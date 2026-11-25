@@ -1,0 +1,7 @@
+{
+  "_note": "可选配置。路径相对站点根目录，例如 brand/partner.png；留空表示不用。公开部署前请确认对图片和音乐有使用权。",
+  "usdcLogo": "",
+  "partnerLogo": "",
+  "tifo": "",
+  "bgm": ""
+}

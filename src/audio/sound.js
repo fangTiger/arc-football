@@ -1,0 +1,301 @@
+// 球场声音：全部用 WebAudio 现场合成（观众底噪、音效、裁判哨、原创颂歌风格背景音乐、体育场混响），不带任何音频文件
+// 背景音乐：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐
+const PREF_SOUND = 'arc-sound', PREF_MUSIC = 'arc-music';
+const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
+const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
+const midi = (n) => 440 * 2 ** ((n - 69) / 12);
+
+export function createAudio({ onChange, bgmSrc = '' } = {}) {
+  let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
+  let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
+  let running = false, bgmMode = null, fileEl = null, timer = 0;
+  let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
+  const notify = () => onChange?.(api.state());
+
+  // ---------- 信号链 ----------
+  function noise(sec, pink) {
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (!pink) { d[i] = w; continue; }
+      b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.18;
+    }
+    return b;
+  }
+  /** 体育场混响：立体声指数衰减噪声脉冲，带 25ms 预延迟 */
+  function impulse(sec = 2.6) {
+    const rate = ctx.sampleRate, len = Math.floor(rate * sec), b = ctx.createBuffer(2, len, rate), pre = Math.floor(rate * 0.025);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = pre; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - (i - pre) / (len - pre), 3.2); }
+    return b;
+  }
+  function bus(gain, send) {
+    const g = ctx.createGain(); g.gain.value = gain; g.connect(master);
+    const s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(revIn);
+    return g;
+  }
+  function build() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.006; comp.release.value = 0.25;
+    master = ctx.createGain(); master.gain.value = 0.0001;
+    analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+    master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+    const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
+    const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(master);
+    sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
+    noiseBuf = noise(2, false); pinkBuf = noise(4, true);
+    buildCrowd();
+  }
+
+  // ---------- 观众底噪：粉红噪声 + 三段"人声"带通，各自被慢速 LFO 调制 ----------
+  function buildCrowd() {
+    crowdGain = ctx.createGain(); crowdGain.gain.value = 0.2; crowdGain.connect(crowd);
+    crowdFilter = ctx.createBiquadFilter(); crowdFilter.type = 'lowpass'; crowdFilter.frequency.value = 1400; crowdFilter.connect(crowdGain);
+    const src = ctx.createBufferSource(); src.buffer = pinkBuf; src.loop = true;
+    [[320, 0.11, 0.9], [720, 0.17, 0.7], [1500, 0.23, 0.35]].forEach(([f, rate, amp]) => {
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 0.9;
+      const g = ctx.createGain(); g.gain.value = amp * 0.7;
+      const lfo = ctx.createOscillator(), depth = ctx.createGain(); lfo.frequency.value = rate; depth.gain.value = amp * 0.3;
+      lfo.connect(depth); depth.connect(g.gain); lfo.start();
+      src.connect(bp); bp.connect(g); g.connect(crowdFilter);
+    });
+    src.start();
+  }
+
+  // ---------- 音效积木 ----------
+  /** 包络：attack 后指数衰减到 0 */
+  function env(g, t, peak, a, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function noiseHit(t, { f = 1000, q = 1, type = 'bandpass', peak = 0.4, a = 0.005, d = 0.2, f2 = null, out = sfx, rate = 1 } = {}) {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = rate;
+    const bp = ctx.createBiquadFilter(); bp.type = type; bp.frequency.setValueAtTime(f, t); bp.Q.value = q;
+    if (f2) bp.frequency.exponentialRampToValueAtTime(f2, t + a + d);
+    const g = ctx.createGain(); env(g, t, peak, a, d);
+    s.connect(bp); bp.connect(g); g.connect(out); s.start(t, Math.random() * 1.5); s.stop(t + a + d + 0.05);
+  }
+  function tone(t, { f = 440, f2 = null, type = 'sine', peak = 0.4, a = 0.005, d = 0.2, out = sfx, lp = 0 } = {}) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + a + d * 0.6);
+    const g = ctx.createGain(); env(g, t, peak, a, d);
+    let node = o; if (lp) { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp; o.connect(l); node = l; }
+    node.connect(g); g.connect(out); o.start(t); o.stop(t + a + d + 0.05);
+  }
+  /** 踢球：低频"嘭" + 皮革咔哒；power 0~1 */
+  function kick(power = 0.5, t = ctx.currentTime) {
+    tone(t, { f: 120 + power * 50, f2: 42, peak: 0.35 + power * 0.5, d: 0.16 + power * 0.08 });
+    noiseHit(t, { f: 2600, q: 0.8, peak: 0.12 + power * 0.18, d: 0.03 });
+  }
+  /** 裁判哨：2.9kHz 正弦 + 约 30Hz 颤音调频 */
+  function whistle(t, len = 0.35) {
+    const o = ctx.createOscillator(); o.frequency.value = 2900;
+    const fm = ctx.createOscillator(), dep = ctx.createGain(); fm.frequency.value = 31; dep.gain.value = 140; fm.connect(dep); dep.connect(o.frequency);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.02); g.gain.setValueAtTime(0.16, t + len - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(sfx); o.start(t); fm.start(t); o.stop(t + len + 0.02); fm.stop(t + len + 0.02);
+  }
+  /** 号角：三个失谐锯齿波的大三和弦，经低通 */
+  function horn(t, root = 62, len = 0.9) {
+    for (const n of [0, 4, 7, 12]) for (const det of [-7, 6]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midi(root + n); o.detune.value = det;
+      const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.setValueAtTime(500, t); l.frequency.exponentialRampToValueAtTime(2200, t + 0.08); l.frequency.exponentialRampToValueAtTime(1100, t + len);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.045, t + 0.05); g.gain.setValueAtTime(0.045, t + len - 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(l); l.connect(g); g.connect(sfx); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+  /** 观众情绪：短时间内抬高底噪（excite 自然回落） */
+  function cheer(level) { excite = Math.min(1.3, Math.max(excite, level)); }
+
+  // ---------- 原创背景音乐：D 大调，132 BPM，八分音符为一步；16 小节循环（A 段人群合唱 + B 段铜管主旋律），共 128 步 ----------
+  // 旋律、和声、节奏均为本项目原创，不取材任何现有曲目
+  const STEP = 60 / 132 / 2;
+  const CH = { D: [62, 66, 69], Bm: [59, 62, 66], G: [59, 62, 67], A: [57, 61, 64] };
+  const ROOT = { D: 38, Bm: 35, G: 43, A: 45 };
+  const BARS = ['D', 'Bm', 'G', 'A', 'D', 'Bm', 'G|A', 'D'];
+  const mel = (list) => new Map(list.map(([s, n, l]) => [s, [n, l]]));
+  // A 段：人群"Oh"合唱 [步, MIDI, 步长]
+  const CHANT = mel([[0, 69, 2], [2, 69, 2], [4, 71, 2], [6, 69, 2], [8, 66, 4], [12, 62, 4], [16, 67, 2], [18, 71, 2], [20, 74, 2], [22, 71, 2], [24, 69, 6],
+    [32, 69, 2], [34, 69, 2], [36, 71, 2], [38, 69, 2], [40, 66, 2], [42, 69, 2], [44, 74, 4], [48, 76, 4], [52, 73, 4], [56, 74, 6]]);
+  // B 段：切分的铜管主旋律（步号相对 B 段起点）
+  const LEAD = mel([[0, 74, 1], [1, 74, 1], [2, 78, 2], [4, 76, 1], [5, 74, 1], [6, 76, 2], [8, 71, 2], [10, 74, 2], [12, 78, 4],
+    [16, 79, 1], [17, 79, 1], [18, 78, 2], [20, 76, 2], [22, 74, 2], [24, 76, 6], [30, 73, 2],
+    [32, 74, 1], [33, 74, 1], [34, 78, 2], [36, 76, 1], [37, 74, 1], [38, 76, 2], [40, 71, 2], [42, 74, 2], [44, 78, 2], [46, 81, 2],
+    [48, 79, 2], [50, 78, 2], [52, 76, 2], [54, 73, 2], [56, 74, 4]]);
+  let step = 0, nextT = 0;
+
+  function saw(t, n, len, { peak = 0.03, cut = 2400, det = [-8, 7], out = bgm, a = 0.03 } = {}) {
+    for (const d of det) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midi(n); o.detune.value = d;
+      const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = 2; l.frequency.setValueAtTime(400, t); l.frequency.exponentialRampToValueAtTime(cut, t + 0.05); l.frequency.exponentialRampToValueAtTime(cut * 0.45, t + len);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a + 0.01, len - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(l); l.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+  const brass = (t, notes, len, peak = 0.026) => notes.forEach((n) => saw(t, n, len, { peak }));
+  /** 人群合唱：6 个失谐锯齿声部（4 个低八度）经元音共振峰；vowel = 'oh' | 'hey' */
+  function voices(t, n, len, vowel = 'oh', peak = 0.13) {
+    const out = ctx.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(peak, t + 0.05); out.gain.setValueAtTime(peak, t + Math.max(0.06, len - 0.08)); out.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.08); out.connect(bgm);
+    const F = vowel === 'hey' ? [[620, 4, 1], [1850, 6, 0.6], [2600, 8, 0.2]] : [[520, 5, 1], [880, 7, 0.55], [2450, 8, 0.12]];
+    const forms = F.map(([f, q, a]) => { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const g = ctx.createGain(); g.gain.value = a; b.connect(g); g.connect(out); return b; });
+    for (let i = 0; i < 6; i++) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midi(n - (i < 4 ? 12 : 0)); o.detune.value = (Math.random() - 0.5) * 36;
+      if (vowel === 'hey') o.frequency.exponentialRampToValueAtTime(midi(n - (i < 4 ? 12 : 0)) * 0.82, t + len);
+      forms.forEach((f) => o.connect(f)); o.start(t + Math.random() * 0.03); o.stop(t + len + 0.12);
+    }
+  }
+  function kickDrum(t, p = 1) { tone(t, { f: 150, f2: 45, peak: 0.55 * p, d: 0.26, out: bgm }); noiseHit(t, { f: 3000, q: 0.7, peak: 0.05 * p, d: 0.02, out: bgm }); }
+  function snare(t, p = 1) { tone(t, { f: 210, f2: 160, peak: 0.16 * p, d: 0.09, out: bgm }); noiseHit(t, { f: 2200, q: 0.6, peak: 0.2 * p, d: 0.14, out: bgm }); }
+  function hat(t, p = 1) { noiseHit(t, { f: 8000, type: 'highpass', q: 0.5, peak: 0.045 * p, d: 0.035, out: bgm }); }
+  function crash(t) { noiseHit(t, { f: 5200, type: 'highpass', q: 0.4, peak: 0.13, a: 0.004, d: 1.7, out: bgm }); }
+  function tom(t, f) { tone(t, { f, f2: f * 0.6, peak: 0.32, d: 0.2, out: bgm }); }
+  function clap(t) { for (let i = 0; i < 6; i++) noiseHit(t + Math.random() * 0.025, { f: 1300 + Math.random() * 600, q: 0.8, peak: 0.055, d: 0.05, out: bgm }); }
+
+  function playStep(s, t) {
+    const B = s >= 64, ls = s & 63, bar = ls >> 3, ib = s & 7, split = BARS[bar].includes('|');
+    const name = split ? BARS[bar].split('|')[ib < 4 ? 0 : 1] : BARS[bar];
+    const fill = B && bar === 7 && ib >= 4; // 每 16 小节末尾的鼓点过门
+    // 鼓：四拍底鼓 + 二四拍军鼓/掌声 + 反拍踩镲；段落开头加镲片
+    if (ls === 0) crash(t);
+    if (!fill) {
+      if (ib % 2 === 0) kickDrum(t);
+      if (ib === 7 && bar % 2 === 1) kickDrum(t, 0.7);
+      if (ib === 2 || ib === 6) { snare(t); clap(t); }
+      if (ib % 2 === 1) hat(t, B ? 1.2 : 0.9);
+    } else {
+      tom(t, [220, 180, 140, 110][ib - 4]); snare(t, 0.6 + (ib - 4) * 0.12); snare(t + STEP / 2, 0.7 + (ib - 4) * 0.12);
+    }
+    // 低音：八分音符八度跳动
+    tone(t, { f: midi(ROOT[name] + (ib % 2 ? 12 : 0)), type: 'triangle', peak: 0.2, a: 0.008, d: STEP * 0.9, out: bgm });
+    // A 段末尾：噪声上扬，推向 B 段
+    if (!B && bar === 7 && ib === 0) noiseHit(t, { f: 300, f2: 6000, q: 1.2, peak: 0.12, a: STEP * 7, d: 0.05, out: bgm });
+    if (!B) {
+      // A 段：铜管在反拍上推和弦，人群合唱旋律
+      if (ib === 0 || (split && ib === 4)) brass(t, CH[name], STEP * 1.6);
+      if (ib === 3 || ib === 7) brass(t, CH[name], STEP * 0.8, 0.02);
+      const m = CHANT.get(ls); if (m) voices(t, m[0], m[1] * STEP);
+    } else {
+      // B 段：铜管主旋律（八度叠加）+ 和弦垫底 + 人群"嘿！"
+      const m = LEAD.get(ls); if (m) { saw(t, m[0], m[1] * STEP * 0.95, { peak: 0.034, cut: 3200 }); saw(t, m[0] - 12, m[1] * STEP * 0.95, { peak: 0.026, cut: 2000 }); }
+      if (ib === 0 || (split && ib === 4)) brass(t, CH[name].map((n) => n - 12), STEP * (split ? 3.6 : 7.6), 0.014);
+      if (ib === 6 && bar % 2 === 1 && bar !== 7) voices(t, 69, 0.2, 'hey', 0.2);
+    }
+  }
+  function schedule() {
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    if (nextT < now - 0.05) nextT = now + 0.05; // 后台恢复后不补播积压的音符
+    while (nextT < now + 0.25) { playStep(step, nextT); step = (step + 1) % 128; nextT += STEP; }
+  }
+
+  // ---------- 背景音乐来源：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐 ----------
+  // 歌单均为美国军乐队演奏录音（美国联邦政府作品，公有领域），来源 Wikimedia Commons，见 README
+  const TRACKS = [
+    { src: 'audio/battle-hymn-glory-glory.mp3', title: 'Glory Glory (Battle Hymn of the Republic)', by: 'U.S. Air Forces in Europe Band' },
+    { src: 'audio/aida-triumphal-march.mp3', title: 'Triumphal March from Aida (Verdi)', by: 'U.S. Marine Band' },
+    { src: 'audio/when-the-saints.mp3', title: 'When the Saints Go Marching In', by: 'U.S. Air Force Band of the West' },
+  ];
+  let list = [], trackIdx = 0, failures = 0;
+  const isAudio = async (u) => { try { const r = await fetch(u, { method: 'HEAD' }); return r.ok && /^audio\//.test(r.headers.get('content-type') || ''); } catch { return false; } };
+  function loadTrack(i) { trackIdx = (i + list.length) % list.length; fileEl.src = list[trackIdx].src; if (running && musicPref && !document.hidden) fileEl.play().catch(() => {}); notify(); }
+  async function pickBgm() {
+    bgmMode = 'synth';
+    const own = typeof bgmSrc === 'function' ? bgmSrc() : bgmSrc;
+    if (own && await isAudio(own)) list = [{ src: own, title: own.split('/').pop(), by: '' }];
+    else if (await isAudio(TRACKS[0].src)) list = TRACKS;
+    if (list.length) {
+      fileEl = new Audio(); fileEl.preload = 'auto';
+      ctx.createMediaElementSource(fileEl).connect(bgm);
+      fileEl.addEventListener('ended', () => loadTrack(trackIdx + 1));
+      fileEl.addEventListener('playing', () => { failures = 0; });
+      fileEl.addEventListener('error', () => { if (++failures >= list.length) { bgmMode = 'synth'; applyMusic(); } else loadTrack(trackIdx + 1); });
+      bgmMode = 'file'; fileEl.src = list[(trackIdx = Math.floor(Math.random() * list.length))].src;
+    }
+    applyMusic(); notify();
+  }
+  function applyMusic() {
+    const on = running && musicPref && !document.hidden;
+    if (ctx) bgm.gain.setTargetAtTime(musicPref ? 0.55 : 0.0001, ctx.currentTime, 0.2);
+    if (fileEl && (bgmMode !== 'file' || !on)) fileEl.pause();
+    if (bgmMode === 'file' && on) fileEl.play().catch(() => {});
+    if (bgmMode === 'synth') { if (on && !timer) { step = 0; nextT = 0; timer = setInterval(schedule, 50); } if (!on && timer) { clearInterval(timer); timer = 0; } }
+  }
+
+  // ---------- 开关 ----------
+  function enable(on) {
+    soundPref = on; writePref(PREF_SOUND, on);
+    if (on) {
+      if (!ctx) build();
+      ctx.resume(); running = true;
+      master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0.9, ctx.currentTime, 0.15);
+      if (bgmMode == null) pickBgm(); else applyMusic();
+    } else if (ctx) {
+      running = false; applyMusic();
+      master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
+      setTimeout(() => { if (!running) ctx.suspend(); }, 400);
+    }
+    notify();
+  }
+  function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); if (on && !soundPref) { enable(true); return; } applyMusic(); notify(); }
+
+  // 偏好为开：浏览器要求先有用户手势，所以在首次点击/按键时自动开声（点声音按钮本身除外，由按钮自己处理）
+  function arm(e) {
+    if (e.target?.closest?.('#soundBtn,#musicBtn')) return;
+    removeEventListener('pointerdown', arm, true); removeEventListener('keydown', arm, true);
+    if (soundPref && !running) enable(true);
+  }
+  addEventListener('pointerdown', arm, true); addEventListener('keydown', arm, true);
+  // 默认开声：先尝试直接启动（用户此前在本站有过媒体互动、或浏览器放宽了自动播放时会成功），失败则等首次交互
+  if (soundPref) {
+    try {
+      build();
+      ctx.onstatechange = () => { if (ctx.state === 'running' && soundPref && !running) enable(true); else notify(); };
+      ctx.resume().catch(() => {});
+    } catch { /* 不支持 WebAudio 时静默 */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) { ctx.suspend(); fileEl?.pause(); } else if (running) { ctx.resume(); applyMusic(); }
+  });
+
+  const live = (fn) => (...a) => { if (running && ctx.state === 'running') fn(...a); };
+  const buf = new Float32Array(1024);
+  const api = {
+    enable, setMusic,
+    /** 录屏用：返回混音总输出的 MediaStream（与扬声器听到的一致） */
+    tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); analyser.connect(d); return d.stream; },
+    toggle() { enable(!(soundPref && running)); },
+    toggleMusic() { setMusic(!musicPref); },
+    /** 切到歌单下一首 */
+    nextTrack() { if (bgmMode === 'file' && list.length > 1) loadTrack(trackIdx + 1); },
+    /** 每帧：观众底噪随 excite 起伏 */
+    update(dt) {
+      excite = Math.max(0, excite - dt * 0.22);
+      if (!running) return;
+      const lvl = 0.16 + excite * 0.55;
+      if (Math.abs(lvl - lastCrowd) > 0.01) { lastCrowd = lvl; crowdGain.gain.setTargetAtTime(lvl, ctx.currentTime, 0.3); crowdFilter.frequency.setTargetAtTime(1100 + excite * 2400, ctx.currentTime, 0.3); }
+    },
+    action: live((kind) => {
+      const t = ctx.currentTime;
+      if (kind === 'pass') kick(0.35, t);
+      else if (kind === 'steal') { kick(0.55, t); cheer(0.3); }
+      else if (kind === 'shot') { kick(1, t); noiseHit(t + 0.02, { f: 700, f2: 3200, q: 1.5, peak: 0.16, a: 0.05, d: 0.4 }); cheer(0.75); }
+      else if (kind === 'throw') noiseHit(t, { f: 900, f2: 2000, q: 1, peak: 0.08, a: 0.04, d: 0.25 });
+      else if (kind === 'out') noiseHit(t, { f: 900, f2: 450, q: 1.2, peak: 0.18, a: 0.12, d: 0.7, out: crowd });
+    }),
+    goal: live(() => {
+      const t = ctx.currentTime;
+      noiseHit(t, { f: 800, f2: 1500, q: 0.5, peak: 0.85, a: 0.25, d: 3.8, out: crowd });
+      horn(t + 0.1, 62, 0.45); horn(t + 0.65, 62, 1.3); cheer(1.3);
+    }),
+    save: live(() => { noiseHit(ctx.currentTime, { f: 1100, f2: 380, q: 1.2, peak: 0.42, a: 0.15, d: 1.3, out: crowd }); cheer(0.5); }),
+    whistle: live((kind) => {
+      const t = ctx.currentTime;
+      if (kind === 'fulltime') { whistle(t, 0.3); whistle(t + 0.45, 0.3); whistle(t + 0.9, 1.0); } else whistle(t, 0.45);
+    }),
+    state() {
+      let rms = 0;
+      if (analyser && running) { analyser.getFloatTimeDomainData(buf); for (const v of buf) rms += v * v; rms = Math.sqrt(rms / buf.length); }
+      const tr = bgmMode === 'file' ? list[trackIdx] : null;
+      return { enabled: soundPref, running, ctx: ctx?.state ?? 'none', bgm: bgmMode, music: musicPref, rms: +rms.toFixed(4), track: tr ? `${tr.title}${tr.by ? ' · ' + tr.by : ''}` : null, playing: !!fileEl && !fileEl.paused && fileEl.currentTime > 0 };
+    },
+  };
+  return api;
+}

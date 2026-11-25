@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arc Night Match · Live USDC transfers as a football match (personal experiment)</title>
+<meta name="description" content="Live USDC transfers on the Arc chain, played out as a 3D night football match. A personal experiment that only reads public data; not an official Arc or Circle work.">
+<meta name="theme-color" content="#050913">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23050913'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%237fe3ff' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23ffd166'/%3E%3C/svg%3E">
+</head>
+<body>
+<section id="brand" class="ui g">
+  <span id="chip"><i></i><span id="chipText"></span></span>
+  <h1 data-i18n-html="brandHtml"></h1>
+  <div id="partner"><span id="usdcMark"></span><b id="pX" hidden>×</b><img id="partnerImg" alt="" hidden><span id="pFallback" data-i18n="partnerFallback"></span></div>
+  <div class="sub" data-i18n="sub"></div>
+  <a id="inspo" href="https://www.chelseafc.com/en/news/article/chelsea-football-club-announces-circle-internet-group-as-principal-partner" target="_blank" rel="noopener" data-i18n="inspo"></a>
+  <dl id="mstats"></dl>
+</section>
+
+<div id="board" class="ui g" role="status" aria-live="polite">
+  <div class="team"><i style="background:var(--t0)"></i><span data-i18n="team0"></span></div>
+  <div class="score num" id="score">0 : 0</div>
+  <div class="team"><span data-i18n="team1"></span><i style="background:var(--t1)"></i></div>
+  <div class="clock num" id="clock">0'</div>
+</div>
+
+<div id="tools" class="ui">
+  <span id="live"></span>
+  <button id="feedBtn" class="opt" type="button" aria-controls="feed" data-i18n="feedBtn"></button>
+  <button id="helpBtn" class="opt" type="button" aria-controls="help" data-i18n="helpBtn"></button>
+  <button id="lookupBtn" class="ico" type="button" aria-controls="lookup" data-i18n-title="lookupBtn" data-i18n-aria="lookupBtn"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <button id="reportBtn" class="ico" type="button" aria-controls="report" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+  <button id="soundBtn" class="ico" type="button" aria-pressed="false"></button>
+  <button id="musicBtn" class="ico" type="button" aria-pressed="false"></button>
+  <button id="tvBtn" type="button" data-i18n-title="tvTitle">TV</button>
+  <button id="langBtn" type="button" data-i18n="langBtn" data-i18n-title="langTitle"></button>
+</div>
+
+<section id="feed" class="ui g" data-i18n-aria="feedEyebrow">
+  <header><span class="eyebrow" data-i18n="feedEyebrow"></span><span data-i18n="feedHint"></span></header>
+  <div id="rows"></div>
+</section>
+
+<section id="help" class="ui g help" hidden data-i18n-aria="helpTitle">
+  <h3 data-i18n="helpTitle"></h3>
+  <ul><li data-i18n-html="help1"></li><li data-i18n-html="help2"></li><li data-i18n-html="help3"></li><li data-i18n-html="help4"></li><li data-i18n-html="help5"></li><li data-i18n="inspoHelp"></li><li data-i18n="musicHelp"></li></ul>
+  <p data-i18n="helpData"></p>
+</section>
+
+<div id="bar" class="ui">
+  <div class="cells g">
+    <div class="cell"><b class="num"><span id="vol">—</span><small>USDC</small></b><span data-i18n="cellVol"></span></div>
+    <div class="cell"><b class="num" id="cnt">—</b><span data-i18n="cellCnt"></span></div>
+    <div class="cell"><b class="num"><span id="bt">—</span><small data-i18n="unitSec"></small></b><span data-i18n="cellBt"></span></div>
+    <div class="cell"><b class="num" id="lights">0</b><span data-i18n="cellLights"></span></div>
+  </div>
+  <button id="nowPlaying" type="button" data-i18n-title="nextTrack"></button>
+  <div id="disclaimer"><span data-i18n-html="disc"></span> · <a id="netSwitch" href="?net=testnet"></a><span id="discPartner" hidden><br><span data-i18n="discPartner"></span></span></div>
+</div>
+
+<section id="lookup" class="ui g" hidden role="dialog"></section>
+<button id="reportNotice" class="ui g" type="button" hidden></button>
+<section id="report" class="ui g" hidden role="dialog" aria-modal="true"></section>
+<section id="card" class="ui g" hidden role="dialog"></section>
+<div id="banner" class="ui"><div class="big" id="bBig"></div><div class="small" id="bSmall"></div></div>
+<div id="tip" hidden></div>
+<button id="soundHint" class="ui g" type="button" hidden data-i18n="soundHint"></button>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

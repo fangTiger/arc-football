@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arc 链上球场 · 原型</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#070b16;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff}
+canvas{display:block}
+.hud{position:fixed;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+#board{left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:rgba(8,12,24,.78);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px 16px;font-size:15px}
+#board .team{display:flex;align-items:center;gap:8px;font-weight:600}
+#board .dot{width:12px;height:12px;border-radius:50%}
+#board .score{font-size:28px;font-weight:800;min-width:72px;text-align:center;font-variant-numeric:tabular-nums}
+#board .clock{font-size:13px;opacity:.8;min-width:96px;text-align:center}
+#stats{left:18px;top:16px;font-size:13px;line-height:1.75;background:rgba(8,12,24,.6);border-radius:10px;padding:10px 14px;min-width:200px}
+#stats b{font-variant-numeric:tabular-nums}
+#feed{right:18px;top:16px;width:330px;font-size:12.5px;background:rgba(8,12,24,.6);border-radius:10px;padding:10px 12px}
+#feed h3{margin:0 0 6px;font-size:13px;opacity:.85;font-weight:600}
+#feed .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.06)}
+#feed .row a{color:#9cc8ff;text-decoration:none;font-family:ui-monospace,Menlo,monospace}
+#feed .tag{opacity:.9;white-space:nowrap}
+#legend{left:18px;bottom:16px;font-size:12.5px;line-height:1.75;background:rgba(8,12,24,.6);border-radius:10px;padding:10px 14px;max-width:470px}
+#net{right:18px;bottom:16px;font-size:12.5px;background:rgba(8,12,24,.6);border-radius:10px;padding:8px 12px}
+#net a{color:#9cc8ff}
+#banner{left:50%;top:30%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+#banner .big{font-size:64px;font-weight:900;letter-spacing:6px}
+#banner .small{font-size:16px;opacity:.9;margin-top:6px;font-family:ui-monospace,Menlo,monospace}
+.tagl{position:fixed;transform:translate(-50%,-100%);font-size:12px;font-family:ui-monospace,Menlo,monospace;background:rgba(8,12,24,.75);padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;transition:opacity .25s}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="board" class="hud">
+  <div class="team"><span class="dot" style="background:#2fb7a8"></span>青队</div>
+  <div class="score" id="score">0 : 0</div>
+  <div class="team">橙队<span class="dot" style="background:#f08a24"></span></div>
+  <div class="clock" id="clock">0'</div>
+</div>
+<div id="stats" class="hud"></div>
+<div id="feed" class="hud"><h3>场上动作（每笔都是 Arc 上的真实转账）</h3><div id="rows"></div></div>
+<div id="legend" class="hud">
+  <b>怎么看</b>：每个球员代表一组 Arc 地址，地址末位是奇数进青队，偶数进橙队。<br>
+  一笔 USDC 转账 = 一次传球，转给对方队的地址就是抢断。<br>
+  打破最近 40 笔最高金额的转账 = 射门；进不进由交易哈希最后一位决定（0–4 进球）。<br>
+  链上铸造 = 界外球入场，销毁 = 球出界。每 3 秒只挑最大的 3 笔上场。
+</div>
+<div id="net" class="hud"></div>
+<div id="banner" class="hud"><div class="big" id="bBig"></div><div class="small" id="bSmall"></div></div>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- 网络配置（只读公开数据） ----------
+const NETS = {
+  mainnet: { name: 'Arc 主网', rpc: 'https://rpc.mainnet.arc.io', tx: 'https://explorer.arc.io/tx/' },
+  testnet: { name: 'Arc 测试网', rpc: 'https://rpc.testnet.arc.io', tx: 'https://testnet.arcscan.app/tx/' },
+};
+const netKey = new URLSearchParams(location.search).get('net') === 'testnet' ? 'testnet' : 'mainnet';
+const NET = NETS[netKey];
+const USDC = '0x3600000000000000000000000000000000000000';
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const ZERO = '0x0000000000000000000000000000000000000000';
+const HIST = 40, HIST_MIN = 12; // 射门 = 打破最近 40 笔上场转账的最高金额
+const POLL_MS = 3000, PICK = 3, QUEUE_MAX = 12, MATCH_SECONDS = 300; // 一场 5 分钟 = 90'
+
+// ---------- 渲染基础 ----------
+const $ = (id) => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#141c33', 160, 520);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 3000);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+scene.add(new THREE.HemisphereLight('#c9d8ff', '#20301c', 0.7));
+const key = new THREE.DirectionalLight('#f2f5ff', 2.0);
+key.position.set(30, 80, 50); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -70, right: 70, top: 50, bottom: -50, near: 1, far: 220 });
+scene.add(key);
+
+// 夜空渐变
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, uniforms: { top: { value: new THREE.Color('#05070f') }, bottom: { value: new THREE.Color('#2a3558') } },
+  vertexShader: 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vp; void main(){ float h = clamp(vp.y*1.8+0.05,0.,1.); gl_FragColor = vec4(mix(bottom, top, pow(h,0.6)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), skyMat); scene.add(sky);
+
+// ---------- 球场（长 105 沿 x，宽 68 沿 z） ----------
+function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function pitchTex() {
+  const W = 2560, H = 1700, [c, g] = cv(W, H), sx = W / 120, X = (x) => (x + 60) * sx, Z = (z) => (z + 40) * sx;
+  for (let i = 0; i < 24; i++) { g.fillStyle = i % 2 ? '#2f7a33' : '#296f2e'; g.fillRect((i * W) / 24, 0, W / 24 + 1, H); }
+  for (let i = 0; i < 60000; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(10,40,10,.10)' : 'rgba(110,160,70,.06)'; g.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 0.13 * sx;
+  g.strokeRect(X(-52.5), Z(-34), 105 * sx, 68 * sx);
+  g.beginPath(); g.moveTo(X(0), Z(-34)); g.lineTo(X(0), Z(34)); g.stroke();
+  g.beginPath(); g.arc(X(0), Z(0), 9.15 * sx, 0, 7); g.stroke();
+  for (const s of [-1, 1]) {
+    const gx = s * 52.5;
+    g.strokeRect(Math.min(X(gx), X(gx - s * 16.5)), Z(-20.16), 16.5 * sx, 40.32 * sx);
+    g.strokeRect(Math.min(X(gx), X(gx - s * 5.5)), Z(-9.16), 5.5 * sx, 18.32 * sx);
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(X(gx - s * 11), Z(0), 0.25 * sx, 0, 7); g.fill();
+  }
+  g.beginPath(); g.arc(X(0), Z(0), 0.3 * sx, 0, 7); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const pitch = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), new THREE.MeshStandardMaterial({ map: pitchTex(), roughness: 0.95 }));
+pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; scene.add(pitch);
+const apron = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ color: '#1b3a1d', roughness: 1 }));
+apron.rotation.x = -Math.PI / 2; apron.position.y = -0.03; scene.add(apron);
+
+// 球门
+const white = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.4 });
+for (const s of [-1, 1]) {
+  const g = new THREE.Group(); g.position.x = s * 52.5; scene.add(g);
+  for (const z of [-3.66, 3.66]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.44, 12), white); p.position.set(0, 1.22, z); p.castShadow = true; g.add(p); }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 7.5, 12), white); bar.rotation.x = Math.PI / 2; bar.position.y = 2.44; g.add(bar);
+  const net = new THREE.Mesh(new THREE.BoxGeometry(2, 2.44, 7.32), new THREE.MeshBasicMaterial({ color: '#fff', wireframe: true, transparent: true, opacity: 0.25 }));
+  net.position.set(s * 1, 1.22, 0); g.add(net);
+}
+// 看台与灯塔
+{
+  const [c, g] = cv(1024, 256); g.fillStyle = '#161a24'; g.fillRect(0, 0, 1024, 256);
+  const cols = ['#2fb7a8', '#f08a24', '#e9e9e9', '#3c4252', '#2a6fd0'];
+  for (let i = 0; i < 9000; i++) { g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.globalAlpha = 0.5; g.fillRect(Math.random() * 1024, Math.random() * 256, 3, 4); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(5, 1);
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.12 });
+  const stand = (len, x, z, ry) => { const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; scene.add(grp);
+    for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(len, 3, 4), m); b.position.set(0, 1.5 + i * 3, -i * 4); grp.add(b); } };
+  stand(140, 0, -48, 0); stand(140, 0, 48, Math.PI); stand(90, -68, 0, Math.PI / 2); stand(90, 68, 0, -Math.PI / 2);
+  for (const [x, z] of [[-66, -46], [66, -46], [-66, 46], [66, 46]]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 40), new THREE.MeshStandardMaterial({ color: '#4a4f5c' })); pole.position.set(x, 20, z); scene.add(pole);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(8, 3.5, 0.6), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 4 }));
+    head.position.set(x, 40, z); head.lookAt(0, 0, 0); scene.add(head);
+  }
+}
+
+// ---------- 球员：每队 11 个位置，每个位置代表一组地址 ----------
+const TEAM_COLORS = ['#2fb7a8', '#f08a24'];
+// 4-3-3，青队向 +x 进攻
+const FORM = [[-48, 0], [-35, -22], [-37, -8], [-37, 8], [-35, 22], [-18, -15], [-20, 0], [-18, 15], [-5, -21], [-2, 0], [-5, 21]];
+const skinM = new THREE.MeshStandardMaterial({ color: '#c99a76', roughness: 0.7 });
+const shortsM = new THREE.MeshStandardMaterial({ color: '#1b1e26', roughness: 0.8 });
+const players = [[], []];
+for (let t = 0; t < 2; t++) for (let i = 0; i < 11; i++) {
+  const g = new THREE.Group();
+  const kit = new THREE.MeshStandardMaterial({ color: i === 0 ? (t ? '#d9d14a' : '#8c6cff') : TEAM_COLORS[t], roughness: 0.55, emissive: TEAM_COLORS[t], emissiveIntensity: 0 });
+  for (const s of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.9, 8), shortsM); leg.position.set(0, 0.45, s * 0.15); leg.name = 'leg'; g.add(leg); }
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.6, 6, 12), kit); body.position.y = 1.35; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), skinM); head.position.y = 2.02; g.add(head);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(1.25);
+  const base = new THREE.Vector2(t ? -FORM[i][0] : FORM[i][0], t ? -FORM[i][1] : FORM[i][1]);
+  g.position.set(base.x, 0, base.y); scene.add(g);
+  players[t].push({ g, kit, base, target: base.clone(), phase: Math.random() * 6, glow: 0 });
+}
+// 地址 → 队伍与位置：末位奇偶分队，其余位决定位置
+function seat(addr) {
+  const a = addr.toLowerCase(), last = parseInt(a.slice(-1), 16);
+  return { team: last % 2 ? 0 : 1, idx: parseInt(a.slice(-7, -1), 16) % 11 };
+}
+
+// ---------- 球 ----------
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 16), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.15 }));
+ball.castShadow = true; ball.position.set(0, 0.35, 0); scene.add(ball);
+const ringMark = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.4, 40), new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.85, depthWrite: false }));
+ringMark.rotation.x = -Math.PI / 2; ringMark.position.y = 0.05; scene.add(ringMark);
+
+// ---------- 比赛状态 ----------
+const S = { score: [0, 0], passes: [0, 0], steals: 0, shots: 0, volume: 0, biggest: 0, seen: 0, start: performance.now(), possession: 0, holder: null, match: 1 };
+const queue = [];
+let anim = null;
+const hist = []; // 当前动作 { from:Vector3, to:Vector3, t, dur, h, ev, kind }
+
+function fmtUsd(v) { return v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2); }
+function shortA(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
+function playerPos(t, i) { const p = players[t][i].g.position; return new THREE.Vector3(p.x, 0.35, p.z); }
+
+// 把一笔转账变成一个场上动作
+function startEvent(ev) {
+  const from = ev.from === ZERO ? null : seat(ev.from), to = ev.to === ZERO ? null : seat(ev.to);
+  let kind, a, b, h;
+  if (!from && to) { kind = 'throw'; b = playerPos(to.team, to.idx); a = new THREE.Vector3(b.x, 0.35, b.z > 0 ? 35 : -35); }
+  else if (from && !to) { kind = 'out'; a = playerPos(from.team, from.idx); b = new THREE.Vector3(a.x, 0.35, a.z > 0 ? 40 : -40); }
+  else if (hist.length >= HIST_MIN && ev.amount > Math.max(...hist)) {
+    kind = 'shot'; a = playerPos(from.team, from.idx);
+    const gx = from.team === 0 ? 52.5 : -52.5, goal = parseInt(ev.hash.slice(-1), 16) <= 4;
+    ev.goal = goal; b = new THREE.Vector3(gx + (goal ? Math.sign(gx) * 1.2 : 0), goal ? 1.4 : 3.6, (Math.random() - 0.5) * (goal ? 5 : 14));
+  } else {
+    kind = from.team === to.team ? 'pass' : 'steal'; a = playerPos(from.team, from.idx); b = playerPos(to.team, to.idx);
+  }
+  // 球不在出脚球员脚下时，从当前位置起脚（看起来像一脚出球）
+  if (kind !== 'throw' && ball.position.distanceTo(a) < 25) a = ball.position.clone();
+  const dist = a.distanceTo(b);
+  if (from && to) { hist.push(ev.amount); if (hist.length > HIST) hist.shift(); }
+  h = kind === 'shot' ? 3 : Math.min(9, Math.max(0.2, Math.log10(ev.amount + 1) * 1.6 - 1)) * Math.min(1, dist / 25);
+  const speed = kind === 'shot' ? 38 : 22, rush = 1 + queue.length / 4;
+  anim = { from: a, to: b, t: 0, dur: Math.max(0.35, dist / speed / rush), h, ev, kind, from_: from, to_: to };
+  // 统计
+  S.seen++; S.volume += ev.amount; S.biggest = Math.max(S.biggest, ev.amount);
+  if (kind === 'pass') S.passes[from.team]++;
+  if (kind === 'steal') { S.steals++; S.passes[from.team]++; }
+  if (kind === 'shot') S.shots++;
+  if (from) flash(from.team, from.idx);
+  addFeed(ev, kind);
+  label(lblA, from ? ev.from : null, a); label(lblB, to ? ev.to : null, b);
+}
+function finishEvent() {
+  const { kind, ev, to_, from_ } = anim;
+  if (kind === 'pass' || kind === 'steal' || kind === 'throw') { S.holder = to_; S.possession = to_.team; flash(to_.team, to_.idx); }
+  if (kind === 'shot') {
+    if (ev.goal) { S.score[from_.team]++; banner('进球！', `${shortA(ev.from)} · ${fmtUsd(ev.amount)} USDC`, TEAM_COLORS[from_.team]); celebrate = 2.5; }
+    else banner('扑出！', `${fmtUsd(ev.amount)} USDC · 哈希末位 ${ev.hash.slice(-1)}`, '#ffffff');
+    // 门将开球：球回到守方门将
+    const gk = 1 - from_.team; S.holder = { team: gk, idx: 0 }; S.possession = gk;
+    setTimeout(() => { ball.position.copy(playerPos(gk, 0)); }, 900);
+  }
+  if (kind === 'out') S.holder = null;
+  anim = null;
+}
+
+// ---------- 链上数据：轮询，每次只挑最大的几笔 ----------
+let lastBlock = 0, rpcOk = true, lastPollCount = 0, totalRead = 0, totalShown = 0;
+async function rpc(method, params) {
+  const r = await fetch(NET.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
+}
+async function poll() {
+  try {
+    const head = parseInt(await rpc('eth_blockNumber', []), 16);
+    const from = lastBlock ? lastBlock + 1 : head - 10;
+    if (head >= from) {
+      const logs = await rpc('eth_getLogs', [{ fromBlock: '0x' + Math.max(from, head - 30).toString(16), toBlock: '0x' + head.toString(16), address: USDC, topics: [TRANSFER] }]);
+      lastPollCount = logs.length; totalRead += logs.length;
+      const evs = logs.map((l) => ({ from: '0x' + l.topics[1].slice(26), to: '0x' + l.topics[2].slice(26), amount: Number(BigInt(l.data)) / 1e6, hash: l.transactionHash, block: parseInt(l.blockNumber, 16), idx: parseInt(l.logIndex, 16) }))
+        .filter((e) => e.amount > 0);
+      const pick = evs.sort((a, b) => b.amount - a.amount).slice(0, PICK).sort((a, b) => a.block - b.block || a.idx - b.idx);
+      queue.push(...pick); totalShown += pick.length;
+      while (queue.length > QUEUE_MAX) queue.shift();
+      lastBlock = head;
+    }
+    rpcOk = true;
+  } catch (e) { rpcOk = false; console.warn('读取链上数据失败', e.message); }
+  renderNet();
+}
+function renderNet() {
+  const other = netKey === 'mainnet' ? 'testnet' : 'mainnet';
+  $('net').innerHTML = `数据：${NET.name}（只读公开 RPC）· 区块 <b>${lastBlock || '…'}</b> · ${rpcOk ? '<span style="color:#7dffa8">● 实时</span>' : '<span style="color:#ff8a8a">● 连接失败，重试中</span>'}<br>` +
+    `已读到 ${totalRead} 笔 USDC 转账，${totalShown} 笔上场 · <a href="?net=${other}">切换到${NETS[other].name}</a>`;
+}
+
+// ---------- 界面 ----------
+const feedRows = [];
+function addFeed(ev, kind) {
+  const name = { pass: '传球', steal: '抢断', shot: ev.goal ? '射门 · 进球' : '射门 · 扑出', throw: '界外球（铸造）', out: '出界（销毁）' }[kind];
+  feedRows.unshift(`<div class="row"><span class="tag">${name}</span><span>${fmtUsd(ev.amount)} USDC</span><a href="${NET.tx}${ev.hash}" target="_blank" rel="noopener">${ev.hash.slice(0, 8)}…</a></div>`);
+  feedRows.length = Math.min(feedRows.length, 9);
+  $('rows').innerHTML = feedRows.join('');
+}
+function renderStats() {
+  const tp = S.passes[0] + S.passes[1] || 1;
+  $('stats').innerHTML = `第 <b>${S.match}</b> 场 · 每场 5 分钟<br>` +
+    `传球 <b>${S.passes[0]}</b> : <b>${S.passes[1]}</b>（控球 ${Math.round((S.passes[0] / tp) * 100)}% : ${Math.round((S.passes[1] / tp) * 100)}%）<br>` +
+    `抢断 <b>${S.steals}</b> · 射门 <b>${S.shots}</b><br>` +
+    `本场流转 <b>${fmtUsd(S.volume)}</b> USDC<br>` +
+    `最大一脚 <b>${fmtUsd(S.biggest)}</b> USDC`;
+  $('score').textContent = `${S.score[0]} : ${S.score[1]}`;
+}
+function banner(big, small, color) { $('bBig').textContent = big; $('bBig').style.color = color; $('bSmall').textContent = small; $('banner').style.opacity = 1; setTimeout(() => ($('banner').style.opacity = 0), 2200); }
+function flash(t, i) { players[t][i].glow = 1; }
+const lblA = document.createElement('div'), lblB = document.createElement('div');
+for (const l of [lblA, lblB]) { l.className = 'tagl'; l.style.opacity = 0; document.body.appendChild(l); }
+function label(el, addr, pos) { if (!addr) { el.style.opacity = 0; return; } el.textContent = shortA(addr); el.dataset.x = pos.x; el.dataset.z = pos.z; el.style.opacity = 1; }
+function placeLabel(el) { if (el.style.opacity === '0') return; const v = new THREE.Vector3(+el.dataset.x, 3.6, +el.dataset.z).project(camera); el.style.left = ((v.x + 1) / 2) * innerWidth + 'px'; el.style.top = ((1 - v.y) / 2) * innerHeight + 'px'; }
+
+// ---------- 主循环 ----------
+let last = performance.now(), celebrate = 0;
+const camPos = new THREE.Vector3(0, 45, 70), camLook = new THREE.Vector3();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  // 比赛时钟
+  const el = (now - S.start) / 1000, minute = Math.min(90, Math.floor((el / MATCH_SECONDS) * 90));
+  $('clock').textContent = minute >= 90 ? '终场' : `${minute}'`;
+  if (el > MATCH_SECONDS + 6) { Object.assign(S, { score: [0, 0], passes: [0, 0], steals: 0, shots: 0, volume: 0, biggest: 0, start: now, match: S.match + 1 }); }
+  // 取下一个动作
+  if (!anim && queue.length && minute < 90) startEvent(queue.shift());
+  if (anim) {
+    anim.t += dt / anim.dur; const u = Math.min(1, anim.t);
+    ball.position.lerpVectors(anim.from, anim.to, u); ball.position.y = THREE.MathUtils.lerp(anim.from.y, anim.to.y, u) + Math.sin(Math.PI * u) * anim.h;
+    ball.rotation.x += dt * 12; ball.rotation.z += dt * 7;
+    if (u >= 1) finishEvent();
+  } else if (S.holder) { const p = playerPos(S.holder.team, S.holder.idx); p.x += (S.holder.team ? -1 : 1) * 0.7; ball.position.lerp(p, 0.15); }
+  // 阵型随控球方前压
+  for (let t = 0; t < 2; t++) for (let i = 0; i < 11; i++) {
+    const P = players[t][i], dir = t ? -1 : 1, attack = S.possession === t ? 10 : -4;
+    const tx = P.base.x + (i ? attack * dir : 0) + (ball.position.x - P.base.x) * 0.12 * (i ? 1 : 0.05);
+    const tz = P.base.y + (ball.position.z - P.base.y) * (i ? 0.18 : 0.08);
+    P.target.set(THREE.MathUtils.clamp(tx, -51, 51), THREE.MathUtils.clamp(tz, -32, 32));
+    const g = P.g, dx = P.target.x - g.position.x, dz = P.target.y - g.position.z;
+    g.position.x += dx * Math.min(1, dt * 0.9); g.position.z += dz * Math.min(1, dt * 0.9);
+    const moving = Math.hypot(dx, dz) > 0.5; P.phase += dt * (moving ? 10 : 2);
+    g.position.y = moving ? Math.abs(Math.sin(P.phase)) * 0.12 : 0;
+    g.lookAt(ball.position.x, 0, ball.position.z);
+    P.glow = Math.max(0, P.glow - dt * 1.2); P.kit.emissiveIntensity = P.glow * 0.9 + (celebrate > 0 ? 0.25 : 0);
+  }
+  celebrate = Math.max(0, celebrate - dt);
+  ringMark.position.x = ball.position.x; ringMark.position.z = ball.position.z;
+  // 转播镜头：侧面高位，跟着球横移
+  const des = new THREE.Vector3(ball.position.x * 0.75, 38, 62), look = new THREE.Vector3(ball.position.x * 0.85, 0, ball.position.z * 0.4);
+  camPos.lerp(des, Math.min(1, dt * 1.5)); camLook.lerp(look, Math.min(1, dt * 2));
+  camera.position.copy(camPos); camera.lookAt(camLook); sky.position.copy(camera.position);
+  placeLabel(lblA); placeLabel(lblB);
+  renderStats();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) queue.splice(0, Math.max(0, queue.length - 3)); });
+window.__debug = { state: () => ({ queue: queue.length, lastBlock, rpcOk, seen: S.seen, score: S.score, shots: S.shots, lastPollCount }) };
+
+renderNet(); poll(); setInterval(poll, POLL_MS);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

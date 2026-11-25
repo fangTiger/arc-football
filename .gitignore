@@ -1,0 +1,14 @@
+node_modules/
+dist/
+fbshots/
+log/
+.DS_Store
+.vercel
+media
+.env*
+!.env.example
+
+# 仓库外的本地文件：测试截图、本地工具配置、内部交接提示词
+output/
+.claude/
+HANDOFF-PROMPT.md

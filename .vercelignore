@@ -1,0 +1,11 @@
+node_modules
+fbshots
+log
+prototype
+tools
+tests
+docs
+openspec
+.claude
+media
+.env*

@@ -1,0 +1,436 @@
+// 地址抽屉：查询生命周期与比赛独立；链上内容只通过文本和经过校验的属性写入。
+import { createLedger, toCsv, filterRows, sortRows, pageRows } from './ledger.js';
+import { xkey } from '../chain/index-source.js';
+import { ZERO, HISTORY_BLOCKS, SCAN_REDRAW_MS, SCAN_KEEP } from '../config.js';
+import { seat, roleOf } from '../match/rules.js';
+import { aggregateTotals, mergeExpansion } from '../graph/aggregate.js';
+import { buildTimeline, cutoffState } from '../graph/timeline.js';
+import { createTimeline } from './timeline.js';
+import { createPassMap } from '../graph/pass-map.js';
+import { bus } from '../bus.js';
+import { t } from '../i18n.js';
+import { fmtUsd, fmtInt, fmtDate, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
+
+const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function button(key, action, attr) {
+  const b = el('button', null, t(key)); b.type = 'button'; if (attr) b.setAttribute('data-action', attr); b.addEventListener('click', action); return b;
+}
+function link(text, value, prefix, pattern) {
+  const a = el('a', 'mono', text);
+  if (pattern.test(value)) { a.setAttribute('href', prefix + value); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+  return a;
+}
+function syncUrl(addr, expanded = false) {
+  const url = new URL(location.href);
+  if (addr) url.searchParams.set('addr', addr); else url.searchParams.delete('addr');
+  if (!addr) url.searchParams.delete('at');
+  if (addr && expanded) url.searchParams.set('view', 'full'); else url.searchParams.delete('view');
+  globalThis.history.replaceState(globalThis.history.state, '', url);
+}
+
+export function createLookup({ net, scanner, history, getRegistry = () => new Map(), onOpenTx }) {
+  const root = document.getElementById('lookup');
+  let expanded = false, opened = false, addr = '', status = 'idle', result = null, graph = null, revision = 0, selected = null;
+  let entry = null, timer = null, lastDraw = 0, drawnSegments = -1, drawnExpansions = -1, drawnTransfers = -1, tv = document.body.classList.contains('tv');
+  let timelineData = null, timelineKey = '', lastTimeline = -Infinity, pendingAt = null, timelineBefore = false, followLedger = true, settingTimeline = false;
+  const entries = new Map(), rendered = new Map();
+  const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+  const attr = (node, key, value) => { if (node.getAttribute(key) !== String(value)) node.setAttribute(key, value); };
+  function changed(key, value) { const signature = JSON.stringify(value); if (rendered.get(key) === signature) return false; rendered.set(key, signature); return true; }
+  let focusBefore = null;
+  const heading = el('h2'), closeBtn = button('close', close), top = el('header', 'lookup-top');
+  const fullBtn = button('lookupFull', () => setExpanded(!expanded), 'full-view');
+  heading.id = 'lookupTitle'; closeBtn.className = 'lookup-close'; top.append(heading, fullBtn, closeBtn);
+  root.setAttribute('aria-labelledby', 'lookupTitle');
+  const form = el('form', 'lookup-form'), input = el('input', 'mono'), submit = el('button');
+  input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('aria-describedby', 'lookupStatus');
+  submit.type = 'submit'; form.append(input, submit);
+  form.addEventListener('submit', e => { e.preventDefault(); open(input.value); });
+  const addressHead = el('div', 'lookup-address'), notice = el('div', 'lookup-status'); notice.id = 'lookupStatus'; notice.setAttribute('role', 'status'); notice.setAttribute('aria-live', 'polite');
+  const progress = el('section', 'lookup-progress'), progressStatus = el('p', 'lookup-scan-status'), progressBar = el('div', 'lookup-progress-bar'), progressFill = el('span'), progressNumbers = el('p', 'lookup-scan-numbers mono'), scanActions = el('div', 'lookup-scan-actions');
+  const sourceLine = el('p', 'lookup-source'), fallbackNotice = el('p', 'lookup-fallback');
+  progress.append(sourceLine, fallbackNotice);
+  progressBar.setAttribute('role', 'progressbar'); progressBar.setAttribute('aria-valuemin', '0'); progressBar.setAttribute('aria-valuemax', '100');
+  progressBar.append(progressFill); progress.append(progressStatus, progressBar, progressNumbers, scanActions);
+  const summary = el('div', 'lookup-summary'), controls = el('div', 'lookup-layout'), graphBox = el('div', 'lookup-graph');
+  const graphTitle = el('h3'); controls.append(graphTitle);
+  for (const layout of ['graph', 'pitch']) {
+    const b = button('layout_' + layout, () => { map.setLayout(layout); layoutTexts(); }); b.setAttribute('data-layout', layout); controls.append(b);
+  }
+  const selection = el('div', 'lookup-selection'), records = el('section', 'lookup-records'), recent = el('section', 'lookup-recent'), disclaimer = el('p', 'lookup-disclaimer');
+  const body = el('div', 'lookup-body'), visual = el('div', 'lookup-visual'), details = el('div', 'lookup-details');
+  const timelineBox = el('section', 'lookup-timeline');
+  visual.append(controls, graphBox, timelineBox); details.append(progress, summary, selection, records, recent, disclaimer); body.append(visual, details);
+  root.replaceChildren(top, form, addressHead, notice, body);
+  let ledgerCenter = '';
+  const openTransfer = (ev, center = addr) => onOpenTx?.(ev, { source: 'lookup', center });
+  const ledger = createLedger(recent, { t, onOpen: ev => openTransfer(ev, ledgerCenter), onChange: query => { if (!settingTimeline && query.maxBlock == null && !timeline.state().latest) followLedger = false; renderRecent(); }, onExport: query => {
+    if (!entry?.handle) return;
+    const rows = ledgerView({ ...query, page: 1, size: Infinity }).rows;
+    const url = URL.createObjectURL(new Blob([toCsv(rows, { t, center: ledgerCenter })], { type: 'text/csv;charset=utf-8' }));
+    const a = el('a'), now = new Date(), date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    a.setAttribute('href', url); a.setAttribute('download', `arc-address-${addr.slice(0, 6)}${addr.slice(-4)}-${date}.csv`);
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } });
+  const map = createPassMap(graphBox, { onNode: node => { selected = { node }; renderSelection(); }, onEdge: edge => {
+    selected = { edge };
+    const source = edge.source.id, target = edge.target.id;
+    if (source !== 'other' && target !== 'other') {
+      const party = source === addr ? target : source;
+      ledger.setFilter(source === addr || target === addr ? { party, pair: null } : { party: target, pair: [source, target] });
+    }
+    renderSelection();
+  } });
+  map.setVisible(false);
+  const timeline = createTimeline(timelineBox, { formatTime: timelineTime, onChange: applyTimeline, onCommit: block => {
+    pendingAt = null;
+    const url = new URL(location.href);
+    if (block == null) url.searchParams.delete('at'); else url.searchParams.set('at', String(block));
+    globalThis.history.replaceState(globalThis.history.state, '', url);
+  } });
+  function timelineTime(block) {
+    const s = entry?.handle?.state(), range = result?.range;
+    const anchorBlock = range?.toTimeBlock ?? s?.head, anchorTime = range?.toTime ?? s?.toTime;
+    // 复用已读范围的区块与日期锚点，保持与扫描器的估算速度一致。
+    const span = (range?.toTimeBlock ?? 0) - (range?.fromTimeBlock ?? 0);
+    const interval = span > 0 ? (range.toTime - range.fromTime) / span : 500;
+    const ms = Number.isFinite(anchorTime) ? anchorTime - (anchorBlock - block) * (interval > 0 ? interval : 500) : null;
+    return Number.isFinite(ms) ? new Date(ms).toLocaleString() : '—';
+  }
+  function applyTimeline({ block, latest, stepBlocks }) {
+    if (!timelineData || !graph) return;
+    map.setCutoff(latest ? null : cutoffState(timelineData, block, { stepBlocks }));
+    if (latest) followLedger = true;
+    const maxBlock = !latest && followLedger ? block : null;
+    if (ledger.state().maxBlock !== maxBlock) {
+      settingTimeline = true;
+      try { ledger.setFilter({ maxBlock, cutoffTime: maxBlock == null ? '' : timelineTime(block) }); }
+      finally { settingTimeline = false; }
+    }
+    // 跟随最新只清理既有 at，播放期间的每一帧不写 history。
+    if (latest && pendingAt == null && !timeline.state().playing && new URL(location.href).searchParams.has('at')) {
+      const url = new URL(location.href); url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url);
+    }
+  }
+  function refreshTimeline() {
+    if (!entry?.handle || !graph) return;
+    const stats = entry.handle.ledgerStats(), s = entry.handle.state();
+    const key = JSON.stringify([stats.version, graph.nodes.map(n => n.id), entry.expansions.length]);
+    if (key !== timelineKey && Date.now() - lastTimeline >= SCAN_REDRAW_MS) {
+      const current = entry;
+      const rows = { *[Symbol.iterator]() {
+        yield* current.handle.orderedRows();
+        // 展开边采用全量图已经去重接受的记录，避免把中心转账重复计入。
+        for (const row of graph.records ?? []) if (row.from !== addr && row.to !== addr) yield row;
+      } };
+      timelineData = buildTimeline(rows, addr, { nodes: graph.nodes });
+      timelineKey = key; lastTimeline = Date.now();
+      let block;
+      if (pendingAt != null && timelineData.totalBlocks.length) {
+        const covered = pendingAt >= timelineData.minBlock && pendingAt <= timelineData.maxBlock;
+        if (covered || s.status === 'done' || stats.dropped) {
+          timelineBefore = pendingAt < timelineData.minBlock; block = pendingAt; pendingAt = null;
+        }
+      }
+      timeline.setData(timelineData, { block, dropped: stats.dropped, before: timelineBefore });
+    } else if (pendingAt != null && timelineData && s.status === 'done' && key === timelineKey) {
+      timelineBefore = pendingAt < timelineData.minBlock; const block = pendingAt; pendingAt = null;
+      timeline.setData(timelineData, { block, dropped: stats.dropped, before: timelineBefore });
+    }
+  }
+
+  function layoutTexts() {
+    graphTitle.textContent = t('passMap');
+    for (const b of controls.children) {
+      const layout = b.getAttribute('data-layout');
+      if (layout) { b.textContent = t('layout_' + layout); b.setAttribute('aria-pressed', String(map.state().layout === layout)); }
+    }
+  }
+  function renderAddress() {
+    addressHead.replaceChildren(); if (!HEX40.test(addr) || addr === ZERO) return;
+    const { team, idx } = seat(addr), full = link(addr, addr, net.addr, HEX40), copy = button('copy', async () => {
+      try { await navigator.clipboard.writeText(addr); copy.textContent = t('copied'); } catch { copy.textContent = t('copyFail'); }
+    });
+    const line = el('div', 'lookup-address-line'); line.append(full, copy);
+    addressHead.append(line, el('div', 'lookup-seat team-' + team, t('lookupSeat', { team: t('team' + team), n: idx, role: t('role_' + roleOf(idx)) })));
+  }
+  function renderSummary() {
+    const state = entry?.handle?.state();
+    if (!changed('summary', [t('lookupSent'), result?.totals, result?.range, result?.counterparties.length, state?.fromTime, state?.toTime, state?.timeEstimated])) return;
+    summary.replaceChildren(); if (!result) return;
+    const range = result.range, s = result.totals;
+    summary.append(el('p', 'mono lookup-range', t('lookupRange', {
+      from: fmtInt(range.fromBlock ?? state.frontier ?? state.head), to: fmtInt(range.toBlock ?? state.head),
+      span: (state.timeEstimated ? t('timeApprox') : '') + fmtSpan(range.fromTime ?? state.fromTime, range.toTime ?? state.toTime) })));
+    const dl = el('dl');
+    const counterparties = result.counterparties.filter(p => p.addr !== addr).length;
+    for (const [key, val] of [['lookupSent', t('lookupCountAmount', { n: fmtInt(s.sent.count), amount: fmtUsd(s.sent.amount) })], ['lookupReceived', t('lookupCountAmount', { n: fmtInt(s.received.count), amount: fmtUsd(s.received.amount) })], ['lookupCounterparties', fmtInt(counterparties)], ['stPassesLookup', fmtInt(s.passes)], ['stSteals', fmtInt(s.steals)]]) dl.append(el('dt', null, t(key)), el('dd', 'num', val));
+    summary.append(dl);
+  }
+  function ledgerView(query) {
+    ledgerCenter = query.pair?.[0] ?? addr;
+    if (!query.pair) return entry.handle.ledger(query);
+    const key = JSON.stringify([query.pair, query.dir, query.sort, query.maxBlock, entry.expansions.length]);
+    if (entry.pairCache?.key !== key) {
+      const [source, target] = query.pair;
+      const events = entry.expansions.flatMap(item => item.transfers).filter(ev =>
+        (ev.from === source && ev.to === target) || (ev.from === target && ev.to === source));
+      const rows = [...new Map(events.map(ev => [ev.id ?? `${ev.hash}:${ev.idx}`, ev])).values()];
+      entry.pairCache = { key, rows: sortRows(filterRows(rows, { center: source, dir: query.dir, maxBlock: query.maxBlock }), query.sort) };
+    }
+    return { ...pageRows(entry.pairCache.rows, query.page, query.size), dropped: 0 };
+  }
+  function renderRecent() {
+    const highlights = [...(entry?.highlights ?? [])].filter(([, until]) => until > Date.now());
+    if (!changed('ledger', [t('ledgerTitle'), drawnTransfers, drawnExpansions, entry?.handle?.ledgerStats?.().version, ledger.state(), highlights])) return;
+    const rootScroll = root.scrollTop, detailScroll = details.scrollTop;
+    const view = (entry?.handle ? ledgerView(ledger.state()) : null) ?? { rows: [], total: 0, page: 1, pages: 1, size: 50 };
+    ledger.render({ ...view, center: ledgerCenter, highlights: new Map(highlights), keyOf: xkey });
+    if (rootScroll != null) root.scrollTop = rootScroll;
+    if (detailScroll != null) details.scrollTop = detailScroll;
+  }
+  function transferList(host, transfers, limit = 20) {
+    const list = el('ul', 'lookup-transfers');
+    for (const ev of transfers.slice(0, limit)) {
+      const row = el('li'), b = el('button', 'lookup-transfer'); b.type = 'button';
+      b.append(el('span', 'mono', `${shortA(ev.from)} → ${shortA(ev.to)}`), el('span', 'num', `${fmtUsd(ev.amount ?? Number(ev.amountRaw) / 1e6)} USDC`), el('span', 'mono', shortA(ev.hash)));
+      b.addEventListener('click', () => {
+        const edge = selected?.edge, source = edge?.source.id ?? edge?.source, target = edge?.target.id ?? edge?.target;
+        openTransfer(ev, edge && source !== addr && target !== addr ? source : addr);
+      }); row.append(b); list.append(row);
+    }
+    host.append(list);
+  }
+  function renderRecords() {
+    const evs = [...getRegistry().values()].filter(e => (e.onPitch || e.kind) && (e.from?.toLowerCase() === addr || e.to?.toLowerCase() === addr)).reverse().slice(0, 10);
+    if (!changed('records', [t('lookupRecords'), evs.map(e => [e.id, e.kind, e.amount, e.block])])) return;
+    records.replaceChildren(); records.append(el('h3', null, t('lookupRecords')));
+    if (!evs.length) records.append(el('p', 'lookup-muted', t('lookupNoRecords')));
+    for (const ev of evs) {
+      const b = el('button', 'lookup-record', `${t('k_' + (ev.kind || 'crowd'))} · ${fmtUsd(ev.amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`);
+      b.type = 'button'; b.addEventListener('click', () => onOpenTx?.(ev)); records.append(b);
+    }
+  }
+  function renderSelection() {
+    selection.replaceChildren(); selection.hidden = !selected; if (!selected) return;
+    const dismiss = button('close', () => { selected = null; renderSelection(); }); dismiss.className = 'lookup-dismiss'; selection.append(dismiss);
+    if (selected.node) {
+      const n = selected.node;
+      selection.append(el('p', 'mono', n.other ? t('otherN', { n: n.otherCount }) : n.team == null ? t('outside') : n.address));
+      if (n.team != null) selection.append(el('p', null, t('lookupSeat', { team: t('team' + n.team), n: n.idx, role: t('role_' + n.role) })));
+      selection.append(el('p', null, t('lookupCountAmount', { n: fmtInt(n.sent.count + n.received.count), amount: fmtUsd(n.sent.amount + n.received.amount) })));
+      if (!n.other && n.id !== addr) selection.append(button('lookupFilter', () => ledger.setFilter({ party: n.id, pair: null }), 'filter-party'));
+      if (n.expandable) {
+        const expandBtn = button('lookupExpand', () => expand(n.id), 'expand'); expandBtn.disabled = entry?.expanding || graph.expanded.includes(n.id); expandBtn.setAttribute('data-neighbor', n.id); expandBtn.setAttribute('data-expanded', String(graph.expanded.includes(n.id)));
+        const center = button('lookupCenter', () => open(n.id), 'center'); selection.append(expandBtn, center);
+      }
+    } else {
+      const e = selected.edge, s = e.source.id ?? e.source, t2 = e.target.id ?? e.target;
+      selection.append(el('h3', null, t('lookupEdgeTransfers')));
+      const transfers = graph.edges.filter(x => (x.source === s && x.target === t2) || (x.source === t2 && x.target === s)).flatMap(x => x.transfers).sort((a, b) => b.block - a.block || b.idx - a.idx);
+      transferList(selection, transfers);
+    }
+  }
+  function renderStatus() {
+    attr(input, 'aria-invalid', String(status === 'invalid' || status === 'zero'));
+    const key = { idle: 'lookupPrompt', invalid: 'lookupInvalid', zero: 'lookupZero', empty: 'lookupEmpty' }[status];
+    const message = key && (status !== 'empty' || entry?.handle?.state().status === 'done') ? t(key) : '';
+    text(notice, message || (entry?.expandError ? t('lookupBusy') : ''));
+    attr(root, 'aria-busy', String(status === 'loading'));
+    progress.hidden = !entry;
+    if (!entry?.handle) return;
+    const s = entry.handle.state();
+    const date = (s.timeEstimated ? t('timeApprox') : '') + fmtDate(s.fromTime);
+    const statusKey = s.source === 'index' && ['confirm', 'done'].includes(s.status) ? 'index_' + s.status : 'scan_' + s.status;
+    text(progressStatus, t(statusKey, { date, n: fmtInt(s.transfers), m: fmtMinutes(s.etaMs), mb: fmtMB(s.estimatedBytes) }));
+    text(sourceLine, t('lookupSource', { source: t(s.source === 'index' ? 'sourceIndex' : 'sourceRpc') }) + (s.quota != null ? ' · ' + t('lookupQuota', { n: s.quota }) : ''));
+    fallbackNotice.hidden = !s.fallbackReason; text(fallbackNotice, s.fallbackReason ? t('indexFallback') : '');
+    const known = s.bound != null && s.frontier != null;
+    const fraction = known ? Math.max(0, Math.min(1, (s.head - s.frontier) / Math.max(1, s.head - s.bound))) : 0;
+    if (changed('bar', [known, fraction, s.status, t('scanProgress')])) {
+      progressBar.setAttribute('aria-label', t('scanProgress'));
+      progressBar.setAttribute('data-indeterminate', String(!known));
+      progressBar.setAttribute('data-status', s.status);
+      if (known) progressBar.setAttribute('aria-valuenow', fmtInt(fraction * 100)); else progressBar.removeAttribute('aria-valuenow');
+      progressFill.style.width = known ? `${fraction * 100}%` : '35%';
+    }
+    text(progressNumbers, t('scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
+    if (!changed('scanActions', [s.status, s.bound, s.source, t('scanPause')])) return;
+    scanActions.replaceChildren();
+    if (['first', 'bound', 'scanning', 'confirm'].includes(s.status)) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
+    if (['paused', 'error'].includes(s.status)) scanActions.append(button('scanResume', resume, 'resume'));
+    if (s.status === 'confirm') scanActions.append(button('scanConfirm', () => { entry.handle.confirm(); update(true); }, 'confirm'));
+    if (s.status === 'done' && s.source !== 'index' && s.bound > 0) scanActions.append(button('scanGenesis', () => { entry.handle.toGenesis(); update(true); }, 'genesis'));
+    if (!['done', 'stopped'].includes(s.status)) scanActions.append(button('scanStop', () => { entry.autoPaused = false; entry.manualPaused = false; entry.handle.stop(); update(true); }, 'stop'));
+  }
+  function texts() {
+    heading.textContent = t('lookupTitle'); input.placeholder = t('lookupPlaceholder'); input.setAttribute('aria-label', t('lookupAddress')); submit.textContent = t('lookupSearch'); closeBtn.textContent = t('close');
+    renderAddress(); renderStatus(); renderSummary(); layoutTexts(); map.texts(); renderSelection(); renderRecords();
+    renderRecent(); timeline.texts(); fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull');
+    disclaimer.textContent = t('lookupDisclaimer');
+    controls.hidden = graphBox.hidden = !graph;
+  }
+  function update(force = false) {
+    if (!entry?.handle || !opened) return;
+    const s = entry.handle.state();
+    status = s.status === 'error' ? 'error' : s.segments ? (s.transfers ? 'ready' : 'empty') : 'loading';
+    renderStatus();
+    if (!s.segments || (!force && graph && Date.now() - lastDraw < SCAN_REDRAW_MS)) { refreshTimeline(); return; }
+    if (drawnSegments !== s.segments || drawnExpansions !== entry.expansions.length || drawnTransfers !== s.transfers) {
+      const rootScroll = root.scrollTop, detailScroll = details.scrollTop;
+      result = entry.handle.snapshot();
+      let next = aggregateTotals(result, addr);
+      for (const { neighbor, transfers } of entry.expansions) next = mergeExpansion(next, neighbor, transfers);
+      const incremental = !!graph; graph = next;
+      map.setGraph(graph, { incremental }); lastDraw = Date.now();
+      drawnSegments = s.segments; drawnTransfers = s.transfers; drawnExpansions = entry.expansions.length;
+      refreshTimeline();
+      if (selected?.node) selected = { node: graph.nodes.find(n => n.id === selected.node.id) ?? selected.node };
+      renderSelection(); renderSummary(); renderRecent(); renderStatus();
+      controls.hidden = graphBox.hidden = false;
+      map.setVisible(opened && !document.hidden && !tv);
+      if (rootScroll != null) root.scrollTop = rootScroll;
+      if (detailScroll != null) details.scrollTop = detailScroll;
+    }
+    refreshTimeline();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!opened) return;
+    timer = setTimeout(() => { update(); schedule(); }, SCAN_REDRAW_MS);
+    timer.unref?.();
+  }
+  function attach(current, resume = true) {
+    current.handle = scanner.start(addr, { resume, onProgress: s => {
+      if (entry !== current || !opened || current.appending) return;
+      const transition = current.lastStatus !== s.status; current.lastStatus = s.status;
+      update(transition && ['done', 'confirm', 'paused', 'stopped', 'error'].includes(s.status));
+    } });
+  }
+  function resume() {
+    entry.autoPaused = false; entry.manualPaused = false;
+    attach(entry); entry.handle.resume(); autoVisibility(); update(true);
+  }
+  function autoVisibility() {
+    if (!entry?.handle) return;
+    const blocked = !opened || document.hidden || tv;
+    if (blocked) timeline.pause();
+    const s = entry.handle.state();
+    if (blocked && ['first', 'bound', 'scanning', 'confirm'].includes(s.status)) {
+      entry.autoPaused = true; entry.handle.pause();
+    } else if (!blocked && entry.autoPaused) {
+      entry.autoPaused = false;
+      if (s.status === 'paused') entry.handle.resume();
+    }
+    map.setVisible(!blocked && !!graph);
+  }
+  async function expand(neighbor) {
+    if (!entry || entry.expanding) return;
+    const current = entry, token = revision, head = current.handle.state().head;
+    current.expanding = true; current.expandError = false; renderSelection();
+    try {
+      // fetchSegment 使用 scanner.queue，以高优先级独占两个近期日志请求。
+      const r = await history.fetchSegment(neighbor, Math.max(0, head - HISTORY_BLOCKS + 1), head);
+      const state = current.handle.state();
+      // 邻居查询明确读取 ERC-20 日志；缺失日期时只估算，不增发请求。
+      const transfers = r.transfers.map(ev => ({ ...ev, kind: 'erc20', amountRaw: BigInt(ev.amountRaw ?? Math.round(ev.amount * 1e6)),
+        blockTime: ev.blockTime ?? (state.toTime ?? Date.now()) - ((state.head ?? ev.block) - ev.block) * 500 }));
+      current.expansions.push({ neighbor, transfers });
+    } catch { current.expandError = true; }
+    finally {
+      current.expanding = false;
+      if (entry === current && token === revision && opened) { update(true); renderSelection(); renderStatus(); }
+    }
+  }
+  function open(value) {
+    const fullLink = !opened && new URL(location.href).searchParams.get('view') === 'full';
+    if (!opened) focusBefore = document.activeElement;
+    opened = true; root.hidden = false; document.body.classList.add('lookup-open');
+    const normalized = typeof value === 'string' ? value.trim().toLowerCase() : addr;
+    if (typeof value !== 'string' && !normalized) { input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }
+    if (entry && normalized !== addr) { autoPause(); }
+    const same = normalized === addr;
+    if (!same) {
+      timeline.pause(false); timelineData = null; timelineKey = ''; lastTimeline = -Infinity; timelineBefore = false; followLedger = true;
+      const url = new URL(location.href), at = url.searchParams.get('at');
+      pendingAt = url.searchParams.get('addr')?.toLowerCase() === normalized && /^\d+$/.test(at ?? '') && Number.isSafeInteger(Number(at)) ? Number(at) : null;
+      if (pendingAt == null) { url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url); }
+      timeline.setData(null); map.setCutoff(null);
+      revision++; result = null; graph = null; selected = null; entry = null;
+      drawnSegments = drawnExpansions = drawnTransfers = -1; rendered.clear(); map.setVisible(false); ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
+    }
+    input.value = normalized;
+    if (!HEX40.test(normalized) || normalized === ZERO) {
+      addr = ''; status = normalized === ZERO ? 'zero' : 'invalid'; syncUrl(''); texts(); schedule(); return Promise.resolve();
+    }
+    addr = normalized; setExpanded(fullLink || expanded); syncUrl(addr, expanded);
+    entry = entries.get(addr);
+    if (!entry) { entry = { handle: null, autoPaused: false, manualPaused: false, expansions: [], highlights: new Map(), lastPollBlock: null }; entries.set(addr, entry); }
+    const shouldResume = !entry.handle || (!entry.manualPaused && !['error', 'stopped'].includes(entry.handle.state().status));
+    const restore = entry.autoPaused;
+    attach(entry, shouldResume);
+    if (restore && shouldResume) { entry.autoPaused = false; entry.handle.resume(); }
+    entries.delete(addr); entries.set(addr, entry);
+    while (entries.size > SCAN_KEEP) entries.delete(entries.keys().next().value);
+    autoVisibility(); update(true); texts(); schedule(); return Promise.resolve();
+  }
+  function autoPause() {
+    if (entry?.handle && ['first', 'bound', 'scanning', 'confirm'].includes(entry.handle.state().status)) { entry.autoPaused = true; entry.handle.pause(); }
+  }
+  function append(events) {
+    if (!opened || !entry?.handle || !events.length) return;
+    const current = entry, state = current.handle.state();
+    const blocks = events.map(event => event.block).filter(Number.isSafeInteger);
+    const highest = Math.max(state.highestBlock ?? state.head ?? 0, current.lastPollBlock ?? 0);
+    if (blocks.length) {
+      const first = Math.min(...blocks), last = Math.max(...blocks);
+      current.lastPollBlock = Math.max(highest, last);
+      if (highest > 0 && first - highest > 30 && !current.gap && !document.hidden && !tv && !['paused', 'stopped'].includes(state.status)) {
+        current.gap = Promise.resolve(current.handle.fillGap?.(highest + 1, last)).catch(() => {}).finally(() => { current.gap = null; });
+      }
+    }
+    const related = events.filter(event => event.from?.toLowerCase() === addr || event.to?.toLowerCase() === addr);
+    // 句柄同步通知会早于高亮标记；等本批入账和标记完成后统一按节流刷新。
+    let accepted;
+    current.appending = true;
+    try { accepted = current.handle.append?.(related.map(ev => ({ ...ev, kind: 'erc20' }))) ?? []; }
+    finally { current.appending = false; }
+    for (const event of accepted) current.highlights.set(xkey(event), Date.now() + 3000);
+    if (accepted.length) {
+      const expiry = setTimeout(() => {
+        for (const [key, until] of current.highlights) if (until <= Date.now()) current.highlights.delete(key);
+        if (entry === current && opened) {
+          if (current.handle.state().transfers === drawnTransfers) renderRecent(); else update();
+        }
+      }, 3000);
+      expiry.unref?.();
+    }
+    update();
+  }
+  function close() {
+    if (!opened) return;
+    timeline.pause(); autoPause(); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); map.setVisible(false); syncUrl('');
+    if (root.contains(document.activeElement)) focusBefore?.focus?.({ preventScroll: true });
+  }
+  function setExpanded(value) {
+    expanded = !!value && (globalThis.innerWidth ?? 1024) > 640 && opened;
+    root.classList.toggle('expanded', expanded); document.body.classList.toggle('lookup-expanded', expanded);
+    fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull'); fullBtn.setAttribute('aria-expanded', String(expanded));
+    fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640;
+    syncUrl(addr, expanded); map.resize();
+  }
+  function collapse() { if (!expanded) return false; setExpanded(false); return true; }
+  globalThis.addEventListener?.('resize', () => { if (opened) setExpanded(expanded); else fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640; });
+  fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640;
+  bus.on('lang', texts);
+  bus.on('action:start', () => { if (opened) renderRecords(); });
+  bus.on('tv', value => { tv = value; autoVisibility(); });
+  document.addEventListener('visibilitychange', autoVisibility);
+  bus.on('lookup:open', () => open());
+  texts();
+  return {
+    open, close, append, collapse,
+    state: () => ({ open: opened, expanded, timeline: timeline.state(), ledger: ledger.state(), addr, status, layout: map.state().layout, nodes: graph?.nodes.length ?? 0, edges: graph?.edges.length ?? 0, segments: entry?.handle?.state().segments ?? 0, truncated: false, scan: entry?.handle ? Object.fromEntries(['status', 'segments', 'requests', 'bytes', 'transfers', 'frontier', 'bound', 'head', 'error', 'gapMs', 'source', 'quota', 'pages', 'fallbackReason'].map(key => [key, entry.handle.state()[key]])) : null }),
+  };
+}

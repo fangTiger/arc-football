@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom, find } from './helpers/dom.mjs';
+import { createTimeline } from '../src/ui/timeline.js';
+import { buildTimeline } from '../src/graph/timeline.js';
+const a = '0x' + '1'.repeat(40), b = '0x' + '2'.repeat(40);
+const data = max => buildTimeline([100, max].map(block => ({ from: a, to: b, block, amount: 1 })), a);
+test('原生滑块提交、rAF 速度、20秒终点停止、最新跟随与隐藏暂停', () => {
+  installDom(); let frame, committed = [], changed = [];
+  globalThis.requestAnimationFrame = fn => { frame = fn; return 1; }; globalThis.cancelAnimationFrame = () => { frame = null; };
+  const host = document.createElement('section');
+  const ui = createTimeline(host, { onChange: v => changed.push(v), onCommit: v => committed.push(v), formatTime: String });
+  const action = key => find(host, n => n.attrs['data-action'] === key);
+  ui.setData(data(1100)); assert.equal(ui.state().block, 1100);
+  const slider = find(host, n => n.type === 'range'); assert.equal(slider.tagName, 'input');
+  slider.value = '600'; slider.fire('input'); assert.equal(committed.length, 0); slider.fire('change'); assert.equal(committed.at(-1), 600); assert.match(host.textContent, /1 transfers/);
+  ui.setData(data(2100)); assert.equal(ui.state().block, 600);
+  action('timeline-latest').fire('click'); ui.setData(data(3100)); assert.equal(ui.state().block, 3100);
+  action('timeline-play').fire('click'); assert.equal(ui.state().block, 100);
+  frame(0); frame(10000); assert.equal(ui.state().block, 1600); assert.equal(committed.at(-1), null);
+  frame(20000); assert.equal(ui.state().playing, false); assert.equal(ui.state().block, 3100);
+  action('timeline-speed').fire('click'); action('timeline-play').fire('click'); frame(0); frame(10000); assert.equal(ui.state().playing, false);
+  action('timeline-speed').fire('click'); assert.equal(ui.state().speed, 4);
+  action('timeline-play').fire('click'); frame(0); frame(5000); assert.equal(ui.state().playing, false); assert.equal(ui.state().block, 3100);
+  action('timeline-play').fire('click'); frame(0); document.hidden = true; document.fire('visibilitychange');
+  assert.equal(ui.state().playing, false); assert.ok(action('timeline-play').getAttribute('aria-label')); ui.setData(null); assert.equal(host.hidden, true);
+});
