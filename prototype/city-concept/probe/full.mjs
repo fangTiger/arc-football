@@ -1,0 +1,9 @@
+// 完整集 16 地址、不带 topic 过滤：每 6 块 / 30 块返回量
+const RPC='https://rpc.mainnet.arc.io';const sleep=ms=>new Promise(r=>setTimeout(r,ms));let id=0;
+async function rpc(m,p,k=6,w=2000){await sleep(400);const j=await (await fetch(RPC,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++id,method:m,params:p})})).json();if(j.error){if(k&&/rate|limit exceeded/i.test(j.error.message)){await sleep(w);return rpc(m,p,k-1,w*2)}throw new Error(j.error.message)}return j.result}
+const hx=n=>'0x'+n.toString(16);
+const FA=['0x3600000000000000000000000000000000000000','0xbEf5f6d51CB62b58e6A8f77868681825C6fe21c1','0xe2E5F173576B513d994073CCbDaCBE027d43DFe6','0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d','0x81D40F21F12A8F0E3252Bccb954D722d4c464B64','0x77777777Dcc4d5A8B6E418Fd04D8997ef11000eE','0x2222222d7164433c4C09B0b0D809a9b52C04C205','0x171A4217b86A807A64eB94757Db6849fb4bDbAA0','0x000000000022D473030F116dDEE9F6B43aC78BA3','0x0000000071727De22E5E9d8BAf0edAc6f37da032','0x8366a39cc670b4001a1121b8f6a443a643e40951','0x82916bee18fcef517b26c72d7cb5f13694e1db41','0x86a68d86465bcf19779454e1b4d31368740503c7','0xad5eea00214715cce97cdc4d0d13e9ee2b57eace','0xc1db5b459bbaf9aedb52e71937566856fee67c4a','0x03a13352ef67977d1601ec1276e9bc27c0ee7b75'];
+const head=parseInt(await rpc('eth_blockNumber',[]),16);const s=[];
+for(let i=0;i<12;i++){const to=head-i*500;const r=await rpc('eth_getLogs',[{address:FA,fromBlock:hx(to-5),toBlock:hx(to)}]);s.push([r.length,JSON.stringify(r).length])}
+const n=s.reduce((a,b)=>a+b[0],0)/s.length,b=s.reduce((a,b)=>a+b[1],0)/s.length;console.log(`16 地址无 topic：每 6 块平均 ${n.toFixed(1)} 条 ${(b/1024).toFixed(1)}KB，最大 ${Math.max(...s.map(x=>x[0]))} 条 ${(Math.max(...s.map(x=>x[1]))/1024).toFixed(1)}KB`);
+const r=await rpc('eth_getLogs',[{address:FA,fromBlock:hx(head-29),toBlock:hx(head)}]);console.log(`30 块 ${r.length} 条 ${(JSON.stringify(r).length/1024).toFixed(0)}KB`);

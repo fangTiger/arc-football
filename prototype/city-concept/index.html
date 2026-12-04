@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Arc 不夜城 · 概念渲染</title>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<link rel="icon" href="data:," />
+<link rel="stylesheet" href="./hud.css" />
+</head>
+<body>
+<div id="labels"></div>
+<div id="hud">
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+  <section id="brand" class="g">
+    <div id="chip"><i></i>ARC MAINNET · LIVE CITY<em>示意数据</em></div>
+    <h1>Arc <span>不夜城</span></h1>
+    <div class="en">ARC AFTER HOURS</div>
+    <p class="sub">城区越亮，此刻链上越热。每出一个块，城市心跳一次。</p>
+    <ul id="legend">
+      <li><b style="--c:#8fe3ff"></b>中央体育场 · 城市起点</li>
+      <li><b style="--c:#e8b04a"></b>金融区</li><li><b style="--c:#3fa9f5"></b>港口区</li>
+      <li><b style="--c:#e0559b"></b>市集区</li><li><b style="--c:#7fd6a0"></b>市政区</li>
+    </ul>
+  </section>
+  <nav id="tools"><button>城市</button><button class="on">热度</button><button>TV</button><button>中文</button></nav>
+  <div id="chain" aria-label="最近区块"></div>
+  <div id="crumb" class="g"><span>Arc 不夜城</span><em>›</em><b>中央体育场</b></div>
+  <div id="enter"><div class="eyebrow">ENTERING · 进入</div><h2>中央体育场</h2><p>ARC NIGHT MATCH · 实时 USDC 转账演成的夜场足球</p></div>
+  <footer id="pulse" class="g">
+    <div class="cell"><b>1,284<small>万 USDC</small></b><span>10 分钟流转</span></div>
+    <div class="cell"><b>2,317</b><span>全城事件</span></div>
+    <div class="cell hot"><b>市集区<small>▲ 2.1×</small></b><span>此刻最热</span></div>
+    <div class="cell beat"><b>0.54<small>s</small><svg viewBox="0 0 64 16" aria-hidden="true"><path d="M0 9 H22 L26 3 L30 14 L34 6 L37 9 H64"/></svg></b><span>出块心跳 · #34,469,021</span></div>
+  </footer>
+  <div id="disclaimer">概念渲染 · 画面数字为示意<br/>个人实验，非 Arc / Circle 官方作品 · 只读公开链上数据</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
