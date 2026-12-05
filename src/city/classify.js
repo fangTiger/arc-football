@@ -61,7 +61,7 @@ export function classify(log, registry, dropped) {
   if (isFx) return { kind, ...base, payload: { tradeId: BigInt(topics[1]) } };
   const tokenKind = `${contract.role}.${kind}`;
   if (kind === 'auth') {
-    return { kind: tokenKind, ...base, payload: { authorizer: topicAddress(topics[1]), nonce: topics[2].toLowerCase() } };
+    return withBlockTime({ kind: tokenKind, ...base, payload: { authorizer: topicAddress(topics[1]), nonce: topics[2].toLowerCase() } }, log);
   }
   if (!isQuantity(data)) return drop('invalid');
   const amountRaw = toRaw6(BigInt(data), contract.decimals);

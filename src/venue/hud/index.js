@@ -28,6 +28,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   function select(action) {
     selected = action;
     paintDrawer();
+    drawer.scrollTop = 0;
     state.onSelect?.(action);
   }
 
@@ -66,6 +67,10 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       cleanupChart = result.dispose;
     } else {
       content = render(describeFeedList(state.actions ?? [], select, state.feedTitle));
+      if (state.feedNotice) {
+        const notice = render({ ...node('p', state.feedNotice), className: 'venue-feed-notice', live: 'polite' });
+        content.firstElementChild.after(notice);
+      }
       retainFeedRows(content);
     }
     if (!charts.length || resolved) drawer.replaceChildren(content);

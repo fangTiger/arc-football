@@ -110,7 +110,9 @@ export function assemble(events, lastSettle = null, { pending = [], dropped } = 
         if (matched) {
           used.add(matched.id);
           const { to, amount, amountRaw } = matched.payload;
-          result.push(compound(event, 'x402', { payer: authorizer, payee: to, amount, nonce, priceTag: PRICE_TAGS.has(amountRaw) }));
+          const sale = compound(event, 'x402', { payer: authorizer, payee: to, amount, nonce, priceTag: PRICE_TAGS.has(amountRaw) });
+          if (event.blockTime != null) sale.blockTime = event.blockTime;
+          result.push(sale);
         }
       } else if (type === 'mint' || type === 'burn') {
         result.push(supply(event, type, transfers, resolved.get(event.id)));

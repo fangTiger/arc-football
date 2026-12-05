@@ -30,7 +30,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
 
     function paintHud() {
       if (!display) return;
-      const data = { state, actions, period: cycle?.current };
+      const data = { state, actions, period: cycle?.current, backfill: backfillStatus };
       display.update({ title: t('cityPlace_' + id), actions, ...hud(data) });
     }
 
@@ -54,19 +54,21 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       if (handlers && events.length) paintHud();
     }
 
-    function startBackfill(ctx) {
+    function startBackfill(ctx, retained) {
       if (!backfill || !rules || backfillStatus.status !== 'idle') return;
       backfillStatus = { status: 'loading' };
-      const read = typeof backfill === 'function' ? () => backfill(ctx) : () => readBackfill({ ...backfill, id });
+      const read = typeof backfill === 'function' ? () => backfill(ctx, retained) : () => readBackfill({ ...backfill, id });
       const task = pendingBackfill = Promise.resolve().then(read).then(result => {
         if (pendingBackfill !== task) return;
         const { events, logs, ...status } = result;
         const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
-        apply(batch, Date.now(), false);
         backfillStatus = { status: 'ready', ...status, events: batch.length };
+        apply(batch, Date.now(), false);
+        if (!batch.length) paintHud();
       }).catch(error => {
         if (pendingBackfill !== task) return;
         backfillStatus = { status: 'error' };
+        paintHud();
         console.warn('场所回填失败：', error);
       });
     }
@@ -113,14 +115,15 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           overlay.append(display.root);
         }
         document.body.append(overlay);
+        let retained;
         if (rules && history) {
           const now = Date.now();
-          const events = bus.history({ kinds: history.kinds, sinceMs: now - history.minutes * 60_000 });
-          replayed = events.length;
-          reduce(events, now, false);
+          retained = bus.history({ kinds: history.kinds, sinceMs: now - (history.minutes ?? 60) * 60_000 });
+          replayed = retained.length;
+          reduce(retained, now, false);
         } else if (rules && cycle) reduce([], Date.now(), false);
         else interior.apply?.([], state, { active: false });
-        startBackfill(ctx);
+        startBackfill(ctx, retained);
         if (rules) subscription = bus.on('city:events', ({ raw, compound }) => apply([...raw, ...compound], Date.now()));
         venue.resume(ctx);
       },

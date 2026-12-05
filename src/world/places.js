@@ -323,7 +323,11 @@ function vending() {
   });
   const fm = new THREE.Mesh(mergeGeometries(fronts), new THREE.MeshBasicMaterial({ map: tex(c), color: new THREE.Color(1, 1, 1).multiplyScalar(1.05) }));
   fm.userData.dynamic = true; g.add(fm);
-  const sg = panel(signTex([{ text: '售货机巷 VENDING ALLEY', color: '#ffe6f2', glow: C.market, blur: 8 }], { w: 1200, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 30, 5, 1.1); sg.position.set(0, 15, -6.9); g.add(sg);
+  g.add(box(54, 7.2, 1.2, dark, 0, 10.8, 16));
+  for (const x of [-25.8, 25.8]) g.add(box(.45, 7.2, .24, neon(C.market, 1.5), x, 10.8, 16.66));
+  const sg = panel(signTex([{ text: '售货机巷 VENDING ALLEY', color: '#fff0f6', glow: C.market, blur: 10 }],
+    { w: 1440, h: 240, font: '700 96px system-ui, sans-serif', border: 'rgba(255,135,188,.9)', glow: 8 }), 50, 8.3, 1.32);
+  sg.position.set(0, 14.55, 16.68); g.add(sg);
   g.add(lightPool(C.market, 40, .3));
   return { group: g, anchor: V(0, 28, 0), hub: V(0, 9, -4) };
 }

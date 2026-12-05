@@ -76,9 +76,17 @@ assert.ok(manifest[lighthouse].dynamicImports?.includes(flow), '落点流向图�
 // 注册入口的动态分支属于各个场所。这里只递归跟随灯塔自身和它的依赖。
 const lighthouseFiles = related(lighthouse, initial, { followDynamic: key => key !== registry });
 budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles])], 80_000);
+const vending = 'src/venue/vending/index.js';
+assert.ok(interiors.includes(vending), '售货机巷应按需加载');
+assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
+const vendingFiles = related(vending, initial, { followDynamic: key => key === vending });
+budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
+budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000);
+// 阶段 B 的首包基线，见阶段 C 的验收记录。
+budget('售货机巷阶段 C 首包 JavaScript', initialJavaScript, 206_170);
 const construction = 'src/venue/construction.js';
 assert.ok(interiors.includes(construction), '场所注册应按需加载施工中室内');
-for (const entry of interiors.filter(entry => entry !== mint && entry !== bridge && entry !== lighthouse)) {
+for (const entry of interiors.filter(entry => entry !== mint && entry !== bridge && entry !== lighthouse && entry !== vending)) {
   budget('施工中室内及所需分块', venueFiles(entry), 60000);
 }
 

@@ -8,7 +8,7 @@ export const LAYOUT = [
   { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'live', clear: 0 },
   { id: 'courier', district: 'harbor', pos: [-610, -728], status: 'planned', clear: 30 },
   { id: 'bazaar', district: 'market', pos: [900, 60], status: 'planned', clear: 72 },
-  { id: 'vending', district: 'market', pos: [1040, 210], status: 'open-soon', clear: 50 },
+  { id: 'vending', district: 'market', pos: [1040, 210], status: 'live', clear: 50 },
   { id: 'keys', district: 'market', pos: [790, 230], status: 'planned', clear: 40 },
   { id: 'clock', district: 'civic', pos: [-150, 700], status: 'live', clear: 80 },
   { id: 'post', district: 'civic', pos: [-440, 830], status: 'planned', clear: 45 },

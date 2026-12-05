@@ -673,7 +673,37 @@ try {
       await page.close();
     }
   }
-  // ---- 1i. 灯塔主网观察（轻量模式也执行） ----
+  // ---- 1i. 售货机巷主网观察（轻量模式也执行） ----
+  {
+    const detailReads = { eth_getTransactionReceipt: 0, eth_getTransactionByHash: 0 };
+    const { page, errs } = await open(BASE + '?place=map&focus=vending&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        const method = request.postDataJSON()?.method;
+        if (Object.hasOwn(detailReads, method)) detailReads[method]++;
+      },
+    });
+    try {
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(() => window.__debug.place().current === 'vending' && !window.__debug.place().transition);
+      await page.waitForTimeout(30_000);
+      const { backfill } = await page.evaluate(() => window.__debug.venue('vending'));
+      const rows = await page.locator('[data-venue=vending] .venue-feed-row').count();
+      const emptyReason = rows ? '' : await page.locator('[data-venue=vending] .venue-feed-notice').allTextContents();
+      log('售货机巷主网 30 秒', { backfill, rows, emptyReason, detailReads });
+      check(backfill.status === 'ready' && Number.isInteger(backfill.requests) &&
+        backfill.requests > 0 && backfill.requests <= 6, '售货机巷回填完成且请求 ≤6 次');
+      check(Number.isFinite(backfill.bytes) && backfill.bytes >= 0 && backfill.bytes <= 80_000,
+        '售货机巷回填响应 ≤80 KB');
+      check(rows > 0 || (backfill.events === 0 && Boolean(backfill.emptyReason) && emptyReason.some(text => text.trim())),
+        '售货机巷流水非空，或页面显示零条的原因');
+      check(Object.values(detailReads).every(count => count === 0), '售货机巷无详情 RPC ' + JSON.stringify(detailReads));
+      check(errs.length === 0, '售货机巷主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
+  // ---- 1j. 灯塔主网观察（轻量模式也执行） ----
   {
     const signature = ({ address, topics }) => JSON.stringify({ address, topics });
     const rolling = new Map([

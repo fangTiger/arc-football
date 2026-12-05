@@ -12,6 +12,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
 const bridgeShots = root + 'output/venue-bridge-c/';
 const mintShots = root + 'output/venue-mint-c/';
+const vendingShots = root + 'output/venue-vending-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
 mkdirSync(root + 'log', { recursive: true });
@@ -30,6 +31,7 @@ const mock = {
   eth_blockNumber: '0x100',
   eth_getLogs: [],
   eth_feeHistory: { oldestBlock: '0xf7', gasUsedRatio: Array(10).fill(0.6) },
+  eth_getTransactionByHash: null,
   eth_getTransactionReceipt: { gasUsed: '0x5208', effectiveGasPrice: '0x1', status: '0x1' },
 };
 const rpcCalls = {};
@@ -120,6 +122,9 @@ const stadiumPin = page => page.locator('.city-pin').filter({ hasText: 'Central 
 const mintEntry = page => page.locator('.city-panel .city-primary').click();
 const lighthouseDebug = page => page.evaluate(() => window.__debug.venue('lighthouse'));
 const lighthouseRows = page => page.locator('[data-venue=lighthouse] .venue-feed-row');
+const vendingDebug = page => page.evaluate(() => window.__debug.venue('vending'));
+const vendingRows = page => page.locator('[data-venue=vending] .venue-feed-row');
+const vendingReady = page => page.waitForFunction(() => window.__debug.venue('vending')?.backfill.status === 'ready');
 const whaleAddress = n => '0x' + n.toString(16).padStart(40, '0');
 function noCityChunks(chunks) {
   assert.deepEqual([...chunks].filter(path => cityChunk.test(path)), [], '意外加载城市分块');
@@ -151,11 +156,17 @@ try {
   const executablePath = process.env.CITY_E2E_CHROMIUM || (existsSync(macChrome) ? macChrome : undefined);
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
   if (process.platform === 'darwin') args.push('--use-angle=metal');
-  // 跨链桥按阶段 B 的口径测量实际帧间隔，其他场景继续使用默认刷新节奏。
+  // 收费站和售货机巷采集实际帧间隔，其余场景继续使用默认刷新节奏。
   browser = await chromium.launch({ executablePath, headless: true,
     args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
   const bridgeRpc = bridgeMock();
   await test('跨链桥离线验收', page => verifyBridge(page, bridgeRpc), { respond: bridgeRpc.respond });
+  const vendingRpc = vendingMock();
+  await test('售货机巷离线验收', page => verifyVending(page, vendingRpc), { respond: vendingRpc.respond });
+  for (const limit of ['requests', 'bytes']) {
+    const rpc = vendingMock({ limit });
+    await test('售货机巷回填上限 ' + limit, page => verifyVendingLimit(page, rpc, limit), { respond: rpc.respond });
+  }
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
@@ -1169,4 +1180,330 @@ async function verifyLighthouseReplay(page, rpc) {
   assert.deepEqual(persisted, baseline);
   assert.deepEqual(persisted.databases, []);
   log('灯塔刷新不持久化', { retained: history.length, rows: 0, localStorageChanges: 0, indexedDB: persisted.databases.length });
+}
+
+function vendingMock({ limit } = {}) {
+  const { logs: [authorization, , transfer] } = JSON.parse(readFileSync(
+    new URL('./fixtures/city/x402.json', import.meta.url), 'utf8'));
+  const hex = n => '0x' + n.toString(16);
+  const word = n => '0x' + n.toString(16).padStart(64, '0');
+  const topic = address => '0x' + address.slice(2).padStart(64, '0');
+  const payer = '0x' + authorization.topics[1].slice(-40);
+  const payee = '0x' + transfer.topics[2].slice(-40);
+  const runner = whaleAddress(0x444);
+  const authTopic = authorization.topics[0];
+  const logs = [], backfill = [], runnerReads = [];
+  let head = Number(authorization.blockNumber) - 1;
+  function sale(at, block, index, options = {}) {
+    const from = topic(options.payer ?? payer), to = topic(options.payee ?? payee);
+    const transactionHash = options.sample ? authorization.transactionHash : word(block * 1000 + index);
+    const stamp = { transactionHash, blockNumber: hex(block), blockTimestamp: hex(Math.floor(at / 1000)) };
+    logs.push({ ...authorization, ...stamp, logIndex: hex(index * 2),
+      topics: [authTopic, from, options.sample ? authorization.topics[2] : word(block * 200 + index)] });
+    logs.push({ ...transfer, ...stamp, logIndex: hex(index * 2 + 1),
+      data: options.sample ? transfer.data : word(options.amount ?? 8500), topics: [TRANSFER_TOPIC, from, to] });
+    return transactionHash;
+  }
+  if (limit) {
+    const at = Date.parse('2026-12-06T21:40:00Z');
+    // 放在首次全城轮询窗口之前，使这批样本只通过场所回填进入。
+    for (let i = 0; i < 51; i++) sale(at, head - 40, i, { payer: whaleAddress(0x500 + i) });
+  }
+  return {
+    get head() { return head; },
+    payer, payee, runner, runnerReads, backfill,
+    add(at, options) {
+      head++;
+      return options.map((row, index) => sale(at, head, index, row));
+    },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method === 'eth_getTransactionByHash') {
+        runnerReads.push(params[0]);
+        return { hash: params[0], from: runner };
+      }
+      if (method !== 'eth_getLogs') return;
+      const filter = params[0], addresses = [filter.address].flat();
+      const historic = filter.address === USDC && Number(filter.toBlock) - Number(filter.fromBlock) > 60;
+      const matches = logs.filter(item => Number(item.blockNumber) >= Number(filter.fromBlock) &&
+        Number(item.blockNumber) <= Number(filter.toBlock) && addresses.includes(item.address) &&
+        (filter.topics ?? []).every((choice, index) => choice == null || [choice].flat().includes(item.topics[index])));
+      if (historic) {
+        backfill.push(filter);
+        if (limit === 'bytes' && backfill.length === 2) {
+          return Array.from({ length: 180 }, () => matches[0]);
+        }
+      }
+      return matches;
+    },
+  };
+}
+
+async function vendingClock(page) {
+  await page.addInitScript(start => {
+    localStorage.setItem('arc-sound', '0');
+    localStorage.setItem('arc-mint-camera-follow', '1');
+    const realNow = Date.now.bind(Date);
+    const hostNow = performance.now.bind(performance);
+    let offset = start - realNow(), hostOffset = 0;
+    Date.now = () => realNow() + offset;
+    performance.now = () => hostNow() + hostOffset;
+    window.__cityE2E.vendingTime = now => { offset = now - realNow(); };
+    window.__cityE2E.expireVending = () => { hostOffset += 301_000; };
+  }, Date.parse('2026-12-06T21:41:00Z'));
+}
+
+function assertVendingBackfill({ status, requests, bytes }) {
+  assert.equal(status, 'ready');
+  assert.ok(Number.isInteger(requests) && requests > 0 && requests <= 6);
+  assert.ok(Number.isFinite(bytes) && bytes > 0 && bytes <= 80_000);
+}
+
+async function verifyVendingLimit(page, rpc, limit) {
+  await vendingClock(page);
+  await open(page, '?place=vending&lang=zh');
+  await settled(page, 'vending');
+  await vendingReady(page);
+  const { backfill, animation } = await vendingDebug(page);
+  assertVendingBackfill(backfill);
+  assert.equal(backfill.incomplete, true);
+  if (limit === 'requests') {
+    assert.equal(backfill.requests, 6);
+    assert.equal(backfill.events, 40);
+    assert.equal(await vendingRows(page).count(), 40);
+  } else {
+    assert.equal(backfill.bytes, 80_000);
+    assert.equal(backfill.requests, 3);
+    assert.equal(backfill.events, 0);
+    assert.equal(await vendingRows(page).count(), 0);
+    assert.equal(animation.active, 0);
+  }
+  assert.equal(backfill.requests, 1 + rpc.backfill.length);
+  assert.equal(animation.played, 0);
+  assert.match(await page.locator('.venue-feed-notice').innerText(), /回填不完整|回填未完整/);
+  log('售货机巷回填上限 ' + limit, backfill);
+}
+
+async function verifyVending(page, rpc) {
+  mkdirSync(vendingShots, { recursive: true });
+  await vendingClock(page);
+  const boundary = Date.parse('2026-12-06T22:00:00Z');
+  const rankAt = boundary - 600_000;
+  const second = whaleAddress((8n << 156n) + 0x191n);
+  const third = whaleAddress((8n << 156n) + 0x192n);
+  const other = whaleAddress((8n << 156n) + 0x193n);
+  const selected = page.locator('.venue-detail');
+  const follow = page.getByRole('checkbox', { name: '镜头跟随' });
+  const setTime = time => page.evaluate(time => window.__cityE2E.vendingTime(time), time);
+  const waitHead = () => page.waitForFunction(head => window.__debug.state().lastBlock === head, rpc.head);
+  const waitSales = n => page.waitForFunction(n => window.__debug.venue('vending').totals.sales === n, n);
+  const enter = async () => { await mintEntry(page); await settled(page, 'vending'); };
+  const exit = async () => {
+    await page.getByRole('button', { name: '← 返回城市' }).click();
+    await settled(page, 'map');
+  };
+  const shot = name => page.screenshot({ path: vendingShots + name + '.png', animations: 'disabled' });
+  const add = async options => rpc.add(await page.evaluate(() => Date.now()), options);
+  const measured = {};
+  const tally = method => rpcCalls[method] ?? 0;
+  const initialReceipts = tally('eth_getTransactionReceipt');
+  const initialRunnerReads = tally('eth_getTransactionByHash');
+
+  async function measure(label, minCustomers, count) {
+    measured[label] = await page.evaluate(({ minCustomers, count }) => new Promise((resolve, reject) => {
+      let prior, samples = [];
+      const read = () => window.__debug.venue('vending');
+      const timeout = setTimeout(() => reject(new Error('售货机巷帧采样超时')), 15_000);
+      function frame(now) {
+        if (read().animation.active >= minCustomers) {
+          if (prior !== undefined) samples.push(now - prior);
+          prior = now;
+        } else {
+          prior = undefined;
+          samples = [];
+        }
+        if (samples.length < count) return requestAnimationFrame(frame);
+        clearTimeout(timeout);
+        const { animation, render } = read();
+        samples.sort((a, b) => a - b);
+        resolve({ samples: samples.length, medianMs: Math.round(samples[Math.floor(samples.length / 2)] * 100) / 100,
+          calls: render.calls, triangles: render.triangles, customers: animation.active, quality: render.quality });
+      }
+      requestAnimationFrame(frame);
+    }), { minCustomers, count });
+    const result = measured[label];
+    budget(result, 'high', 220, 150_000, '售货机巷 ' + label);
+    assert.ok(result.triangles >= 80_000, '默认机位缺少场景细节');
+    assert.ok(result.medianMs <= 12, '帧时间中位数超过 12 ms');
+  }
+
+  await open(page, '?place=map&focus=vending&lang=zh&capture');
+  await settled(page, 'map');
+  await visible(page, '.city-panel .city-primary');
+  await waitHead();
+  await add([{ sample: true }, { payee: second }, { payee: third }]);
+  await waitHead();
+  await shot('09-map-sign');
+  await enter();
+  await vendingReady(page);
+  let debug = await vendingDebug(page);
+  assert.equal(debug.replayed, 3);
+  assert.equal(await vendingRows(page).count(), 3);
+  assert.deepEqual([debug.animation.active, debug.animation.queued, debug.animation.played], [0, 0, 0]);
+  assertVendingBackfill(debug.backfill);
+  assert.equal(debug.backfill.incomplete, false);
+  assert.equal(debug.backfill.requests, rpc.backfill.length);
+  assert.equal(debug.backfill.emptyReason, 'noSales');
+  measured.backfill = debug.backfill;
+  assert.match(await page.locator('.venue-scoreboard').innerText(), /售货机巷 · 第 \d+ 时段/);
+  await shot('01-overview');
+  await measure('idle', 0, 100);
+
+  await add([{}]);
+  await waitSales(4);
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.active > 0);
+  assert.equal((await vendingDebug(page)).animation.regulars, 0);
+  const [fifth] = await add([{ amount: 6000 }]);
+  await waitSales(5);
+  await page.waitForFunction(() => {
+    const { regulars, dispensing } = window.__debug.venue('vending').animation;
+    return regulars > 0 && dispensing[0];
+  });
+  await shot('04-regular');
+  assert.equal(tally('eth_getTransactionReceipt'), initialReceipts);
+  assert.equal(tally('eth_getTransactionByHash'), initialRunnerReads);
+
+  const row = page.locator('li[data-action^="' + fifth + ':"] button');
+  await row.click();
+  await selected.waitFor();
+  assert.match(await selected.innerText(), /熟客（第 5 次）/);
+  assert.match(await selected.innerText(), /EIP-3009 授权代付，常见于 x402/);
+  await selected.getByText(rpc.runner, { exact: true }).waitFor();
+  await page.locator('.venue-detail-close').click();
+  await row.click();
+  await selected.getByText(rpc.runner, { exact: true }).waitFor();
+  assert.equal((await vendingDebug(page)).runnerCache, 1);
+  assert.deepEqual(rpc.runnerReads, [fifth]);
+  await page.locator('.venue-detail-close').click();
+
+  await follow.uncheck();
+  await add(Array.from({ length: 7 }, (_, i) => ({ payer: whaleAddress(0x620 + i), amount: i % 2 ? 6000 : 8500 })));
+  await waitSales(12);
+  assert.equal((await vendingDebug(page)).machines[0].queue, 1);
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.line === 1);
+  await add([{}, {}, {}, {}, {}, {}, {}]);
+  await waitSales(19);
+  assert.equal((await vendingDebug(page)).machines[0].queue, 6);
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.line === 6);
+  await shot('03-queue');
+  await follow.check();
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.dispensing[0]);
+  await shot('02-dispensing');
+  await row.evaluate(button => button.click());
+  await selected.getByText(rpc.runner, { exact: true }).waitFor();
+  await shot('05-transaction');
+  await page.locator('.venue-detail-close').click();
+  await page.getByRole('button', { name: '机器详情' }).click();
+  const firstMachine = page.locator('.vd-machine-details');
+  assert.equal(await firstMachine.locator('.vd-address').innerText(), rpc.payee);
+  assert.ok(await firstMachine.locator('meter').count() >= 2);
+  await shot('06-machine');
+  await page.getByRole('button', { name: '交易流水' }).click();
+
+  await add(Array.from({ length: 19 }, (_, i) => ({ payer: whaleAddress(0x780 + i), payee: second, amount: 9500 })));
+  await waitSales(38);
+  const before = (await vendingDebug(page)).machines.slice(0, 2).map(({ queue, ...machine }) => machine);
+  assert.deepEqual(before.map(machine => machine.payee), [rpc.payee, second]);
+  await setTime(rankAt);
+  await page.waitForFunction(payee => window.__debug.venue('vending').assignment[0] === payee, second);
+  const after = (await vendingDebug(page)).machines.slice(0, 2).map(({ queue, ...machine }) => machine);
+  assert.deepEqual(after, before.toReversed());
+  await page.getByRole('button', { name: '机器详情' }).click();
+  assert.equal(await firstMachine.locator('.vd-address').innerText(), second);
+  assert.equal(await firstMachine.locator('.venue-feed-row').filter({ hasText: '0.009500' }).count(), 15);
+  await page.getByRole('button', { name: '交易流水' }).click();
+
+  await setTime(rankAt + 360_000);
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.active === 0);
+  await shot('08-idle');
+  await follow.uncheck();
+  await add(Array.from({ length: 20 }, (_, i) => ({
+    payee: [second, rpc.payee, third, other][i % 4], payer: whaleAddress(0x900 + i),
+    amount: [9500, 6000, 8500][i % 3],
+  })));
+  await waitSales(58);
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.uniqueCustomers === 12);
+  // 略抬高取景点，便于区分前后两排顾客。
+  await page.mouse.move(640, 710);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(640, 620);
+    await shot('10-twelve-customers');
+    assert.equal((await vendingDebug(page)).animation.uniqueCustomers, 12);
+  } finally { await page.mouse.up(); }
+  await measure('crowd', 12, 35);
+  assert.equal(tally('eth_getTransactionByHash') - initialRunnerReads, 1);
+  assert.equal(tally('eth_getTransactionReceipt'), initialReceipts);
+
+  // 用第一台机器的最后一次出货锁定与阶段 B 一致的跟随机位。
+  await page.waitForFunction(() => {
+    const { active, queued } = window.__debug.venue('vending').animation;
+    return active === 0 && queued === 0;
+  });
+  await follow.check();
+  await add([{ payee: second, payer: whaleAddress(0xa00), amount: 9500 }]);
+  await waitSales(59);
+  await page.waitForFunction(() => window.__debug.venue('vending').animation.dispensing[0]);
+  const reportRequests = [];
+  const record = request => reportRequests.push(request.url());
+  page.on('request', record);
+  try {
+    await setTime(boundary);
+    const receipt = page.locator('.venue-shift-report');
+    await receipt.waitFor();
+    debug = await vendingDebug(page);
+    assert.equal(debug.period.start, boundary);
+    assert.equal(debug.totals.sales, 0);
+    assert.equal(debug.receipts.at(-1).sales, 59);
+    await receipt.evaluate(button => button.click());
+    const report = page.locator('#report[data-venue-report] img');
+    await report.waitFor();
+    assert.deepEqual(await report.evaluate(async image => {
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }), [1200, 675]);
+    assert.deepEqual(reportRequests, []);
+  } finally { page.off('request', record); }
+  await shot('07-receipt');
+  await escape(page);
+  const sound = page.locator('#soundBtn');
+  assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+  await sound.click();
+  await page.waitForFunction(() => window.__debug.state().audio.running);
+  assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+  await sound.click();
+  await page.waitForFunction(() => {
+    const { enabled, ctx } = window.__debug.state().audio;
+    return !enabled && ctx === 'suspended';
+  });
+
+  async function releaseVending() {
+    await page.evaluate(() => window.__cityE2E.expireVending());
+    await page.waitForFunction(() => window.__debug.place().scenes.vending === 'disposed');
+    return sampleMemory(page);
+  }
+  await exit();
+  const baseline = await releaseVending();
+  const samples = [baseline];
+  for (let i = 0; i < 5; i++) {
+    await enter();
+    await exit();
+    samples.push(await releaseVending());
+  }
+  stableMemory(samples, '售货机巷五次进出并释放资源');
+  assert.equal((await counters(page)).webgl2, 1);
+  assert.deepEqual(rpc.runnerReads, [fifth]);
+  measured.runnerReads = rpc.runnerReads.length;
+  measured.memory = samples.map(({ geometries, textures }) => ({ geometries, textures }));
+  writeFileSync(vendingShots + 'render-stats.json', JSON.stringify(measured, null, 2) + '\n');
 }

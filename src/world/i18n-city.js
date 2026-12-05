@@ -7,7 +7,6 @@ registerTranslations({
   en: {
     "cityExitVenue": "← Back to the city",
     "venueOpens": "Planned for phase {n}",
-    "venueDataVending": "Will show Suspected x402 payments and their evidence",
     "venueDataFx": "Will show EURC / USDC exchange settlements",
     "venueFields": "Fields",
     "venueReason": "Mapping reason",
@@ -40,7 +39,6 @@ registerTranslations({
   zh: {
     "cityExitVenue": "← 返回城市",
     "venueOpens": "预计第 {n} 期开放",
-    "venueDataVending": "将展示疑似 x402 支付和判定依据",
     "venueDataFx": "将展示 EURC / USDC 兑换结算",
     "venueFields": "字段",
     "venueReason": "映射原因",

@@ -19,7 +19,7 @@ export function venueReportLayout(metricCount) {
 }
 
 export function drawVenueReport(canvas, report, { language = lang() } = {}) {
-  const { title, period = {}, net, firstBlock, lastBlock, metrics = [], hero, footer = {} } = report;
+  const { title, period = {}, net, firstBlock, lastBlock, metrics = [], hero, paper, footer = {} } = report;
   const L = venueReportLayout(metrics.length);
   const locale = language === 'zh' ? 'zh-CN' : 'en-GB';
   const tr = key => DICT[language]?.[key] ?? DICT.en[key] ?? key;
@@ -50,9 +50,14 @@ export function drawVenueReport(canvas, report, { language = lang() } = {}) {
   ctx.fillStyle = '#29404c';
   ctx.fillRect(40, 111, 1120, 1);
   const box = L.hero;
-  ctx.fillStyle = '#0e1d29';
-  ctx.fillRect(box.x, box.y, box.width, box.height);
-  if (empty) {
+  if (!paper) {
+    ctx.fillStyle = '#0e1d29';
+    ctx.fillRect(box.x, box.y, box.width, box.height);
+  }
+  if (paper) {
+    ctx.save();
+    try { paper(ctx, L); } finally { ctx.restore(); }
+  } else if (empty) {
     text(tr('venueEmpty'), box.x + box.width / 2, box.y + box.height / 2, box.width - 32, 23, MUTED, 600, 'center');
   } else if (hero) {
     ctx.save();

@@ -7,12 +7,12 @@ const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v =
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse'];
+const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending'];
 const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -52,6 +52,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     mintMix = ctx.createGain(); mintMix.gain.value = Number(place === 'mint'); mintMix.connect(master);
     bridgeMix = ctx.createGain(); bridgeMix.gain.value = Number(place === 'bridge'); bridgeMix.connect(master);
     lighthouseMix = ctx.createGain(); lighthouseMix.gain.value = Number(place === 'lighthouse'); lighthouseMix.connect(master);
+    vendingMix = ctx.createGain(); vendingMix.gain.value = Number(place === 'vending'); vendingMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
@@ -61,6 +62,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     if (place === 'mint') buildMintBed();
     if (place === 'bridge') buildBridgeBed();
     if (place === 'lighthouse') buildLensMotor();
+    if (place === 'vending') buildNeon();
   }
 
   // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
@@ -151,6 +153,27 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     tone(t, { f: root * 2.01, peak: .045, a: .28, d: 1.4, out: lighthouseMix });
   });
 
+  function buildNeon() {
+    neon = ctx.createOscillator();
+    neon.type = 'triangle';
+    neon.frequency.value = 104;
+    const level = ctx.createGain();
+    level.gain.value = .028;
+    neon.connect(level); level.connect(vendingMix); neon.start();
+  }
+
+  events.on('vending:sound', kind => {
+    if (place !== 'vending' || !running || ctx.state !== 'running') return;
+    const t = ctx.currentTime, out = vendingMix;
+    if (kind === 'coin') {
+      tone(t, { f: 2410, peak: .09, d: .18, out });
+      tone(t + .033, { f: 3500, peak: .047, d: .13, out });
+    } else {
+      tone(t, { type: 'triangle', f: 133, f2: 57, peak: .19, d: .18, out });
+      noiseHit(t + .012, { f: 780, peak: .065, d: .09, out });
+    }
+  });
+
   function setPlace(id) {
     const next = places.includes(id) ? id : 'interior';
     if (place === next) return;
@@ -161,11 +184,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       if (place === 'mint' && !mintBed) buildMintBed();
       if (place === 'bridge' && !bridgeTraffic) buildBridgeBed();
       if (place === 'lighthouse' && !lensMotor) buildLensMotor();
+      if (place === 'vending' && !neon) buildNeon();
       const now = ctx.currentTime;
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix].forEach(({ gain }, i) => {
         if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);

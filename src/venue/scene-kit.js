@@ -38,7 +38,7 @@ export function createGlow(color, { size = 1, opacity = .35 } = {}) {
   return sprite;
 }
 
-export function createWorker({ clothing, helmet, seed = 23 }) {
+export function createWorker({ clothing, helmet, seed = 23, casual = false }) {
   const actor = createHumanRig(rng(seed));
   const cloth = new THREE.MeshStandardMaterial({ color: clothing, roughness: .86 });
   const trousers = new THREE.MeshStandardMaterial({ color: '#343c40', roughness: .86 });
@@ -71,11 +71,13 @@ export function createWorker({ clothing, helmet, seed = 23 }) {
       mesh.position.y = .057;
     }
     if (name === 'fore') mesh.scale.set(1.12, 1, 1.12);
-    if (name === 'torso') for (const side of [-1, 1]) {
+    if (!casual && name === 'torso') for (const side of [-1, 1]) {
       const strip = part(slot, 'vest-stripe', new THREE.BoxGeometry(.019, .36, .042), vest, .131, .348, side * .083);
       strip.rotation.x = -side * .11;
     }
-    if (name === 'head') {
+    if (casual && name === 'head') {
+      part(slot, 'hair', HUMAN_PARTS.hair0.geo.clone(), new THREE.MeshStandardMaterial({ color: actor.hair }), 0, .034, 0);
+    } else if (name === 'head') {
       slot.children.filter(node => node.userData.part?.startsWith('hair')).forEach(node => { node.visible = false; });
       part(slot, 'helmet', new THREE.SphereGeometry(.153, 16, 8, 0, Math.PI * 2, 0, Math.PI * .58), cap, 0, .058);
       const brim = part(slot, 'helmet-brim', new THREE.CylinderGeometry(.171, .17, .016, 16), cap, .018, .023);
@@ -83,10 +85,15 @@ export function createWorker({ clothing, helmet, seed = 23 }) {
     }
   }
 
+  if (casual) { cap.dispose(); vest.dispose(); }
   actor.idleSeed = seed % 6;
   return {
     root: actor.root,
     update: (dt, time, speed, context) => poseHuman(actor, dt, time, speed, context),
+    reach(amount) {
+      actor.shR.rotation.z = THREE.MathUtils.lerp(actor.shR.rotation.z, -1.28, amount);
+      actor.elR.rotation.z = THREE.MathUtils.lerp(actor.elR.rotation.z, -.37, amount);
+    },
     write(time) {
       actor.body.position.y = -.35 * actor.body.scale.y;
       actor.chest.rotation.z = -.18;

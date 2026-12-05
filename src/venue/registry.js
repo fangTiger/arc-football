@@ -3,7 +3,6 @@ import { defineVenue } from './define.js';
 import { startVenueTransition } from './transition.js';
 
 const CONSTRUCTION_SIGNS = {
-  vending: { dataKey: 'venueDataVending', phase: 5 },
   fx: { dataKey: 'venueDataFx', phase: 6 },
 };
 
@@ -55,6 +54,9 @@ export async function loadVenue(id, city) {
         render: debug.place?.().render,
       };
     };
+  } else if (id === 'vending') {
+    const { loadVending } = await import('./vending/index.js');
+    venue = await loadVending(pickNet(location.search));
   } else {
     if (!Object.hasOwn(CONSTRUCTION_SIGNS, id)) return null;
     venue = await defineVenue({ id, sign: CONSTRUCTION_SIGNS[id], load: () => import('./construction.js') })();
