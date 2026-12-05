@@ -66,17 +66,30 @@ function fx() {
   [['▲ 0.0004', '#ffd166'], ['高 1.0825', '#c9d4ff'], ['低 1.0816', '#c9d4ff'], ['48,200 EURC', '#9fb8ff'], ['⇄ 52,157 USDC', '#9fb8ff']].forEach(([t, col], i) => { x.fillStyle = col; x.fillText(t, 1240, 270 + i * 54); });
   const steps = [['录单', 1], ['买方交付', 1], ['卖方交付', 1], ['结算', 1]];
   steps.forEach(([s, on], i) => { const X0 = 60 + i * 380; x.fillStyle = on ? 'rgba(61,123,255,.35)' : 'rgba(255,255,255,.06)'; x.fillRect(X0, 560, 350, 120); x.strokeStyle = on ? C.euro : '#334'; x.lineWidth = 4; x.strokeRect(X0, 560, 350, 120); x.font = '700 54px -apple-system,"PingFang SC",sans-serif'; x.fillStyle = on ? '#f2f5fb' : '#667'; x.fillText(s, X0 + 30, 638); });
-  const screen = panel(tex(c), 54, 25.6, 1.12); screen.position.set(0, 42, 4); screen.rotation.x = -0.18; g.add(screen);
-  g.add(box(56, .4, .4, neon(C.euro, 1.6), 0, 28.8, 6.6));
+  // v4：汇兑所是一栋塔——柱廊是塔的入口裙楼，塔顶四面中的南北两面是汇率巨屏
+  const TH = 176, TW = 40, TD = 30;
+  g.add(fbox(TW, TH, TD, { base: '#121a28', style: 1, district: 1, temp: 23, occ: .52, seed: .47 }, 0, 23, -6));
+  // v6：汇率巨屏嵌进塔冠——塔冠是一段 27 米高的深色结构框，两侧竖鳍、上下檐口把屏幕框住，屏幕与立面齐平，不再像外挂的一块板
+  const crown = 23 + TH, scr = tex(c), CH = 27, frame = new THREE.MeshStandardMaterial({ color: '#10151e', roughness: .45, metalness: .7 });
+  g.add(box(TW, CH, TD, frame, 0, crown, -6));
+  for (const sgn of [1, -1]) { const sc = panel(scr, TW * .84, TW * .84 * .475, 1.15); sc.position.set(0, crown + CH / 2, -6 + sgn * (TD / 2 + .15)); if (sgn < 0) sc.rotation.y = Math.PI; g.add(sc); }
+  for (const sgn of [1, -1]) { const sc = panel(scr, TD * .84, TD * .84 * .475, 1.1); sc.position.set(sgn * (TW / 2 + .75), crown + CH / 2, -6); sc.rotation.y = sgn * Math.PI / 2; g.add(sc); } // 东西两面也嵌屏（四面都看得到汇率）；v8.1：原来 0.15 米被竖鳍（伸到 0.6 米）整块挡住，从东南看塔冠只剩黑面，现在屏面放到竖鳍外侧
+  for (const sx of [-1, 1]) { // 竖鳍：从塔身延伸上来，外沿一道金色细线
+    g.add(box(1.6, CH + 8, TD + 3, frame, sx * (TW / 2 - .2), crown - 6, -6));
+    g.add(box(.25, CH + 8, .25, neon(C.gold, 1.1), sx * (TW / 2 + .6), crown - 6, -6 + TD / 2 + 1.5), box(.25, CH + 8, .25, neon(C.gold, 1.1), sx * (TW / 2 + .6), crown - 6, -6 - TD / 2 - 1.5));
+  }
+  g.add(box(TW + 2.4, 1.4, TD + 3.4, frame, 0, crown + CH, -6)); g.add(box(TW + 2.6, .3, TD + 3.6, neon(C.gold, 1.2), 0, crown + CH + 1.4, -6)); // 上檐口
+  g.add(box(TW + 1.2, .5, TD + 1.6, neon(C.euro, 1.2), 0, crown - .2, -6)); // 下檐口一道蓝线
+  g.add(fbox(TW * .7, 11, TD * .7, { base: '#121a28', style: 5, district: 1, temp: crown + CH + 1.4, seed: .5, shp: [0, 0, 0, .6] }, 0, crown + CH + 1.4, -6)); // 冠顶格栅
   // 欧元柜台（侧亭）
   g.add(box(12, 7, 10, dark, 34, 0, 8)); g.add(box(12.4, .4, 10.4, neon(C.euro, 1.5), 34, 7, 8));
   const eu = panel(signTex([{ text: '欧元柜台 EURC', color: '#9fb8ff' }], { w: 768, h: 192, border: C.euro }), 11, 2.75); eu.position.set(34, 9.5, 13.3); g.add(eu);
   g.add(lightPool(C.gold, 56, .28), lightPool(C.euro, 26, .3).translateX(34));
-  return { group: g, anchor: V(0, 60, 0), hub: V(0, 30, 6) };
+  return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6) };
 }
 function mint() {
   const g = new THREE.Group();
-  g.add(fbox(46, 14, 28, { base: '#161c28', style: 0, district: 1, temp: 1, occ: .35, seed: .57 }, 0, 0, 0));
+  g.add(fbox(46, 14, 28, { base: '#161c28', style: 0, district: 1, temp: 0, occ: .35, seed: .57 }, 0, 0, 0));
   for (let i = 0; i < 5; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0, 5.2, 5, 3, 1), metal); p.rotation.set(0, 0, Math.PI / 2); p.scale.set(1, 1, 5.4); p.position.set(-18 + i * 9, 16, 0); p.rotation.order = 'YXZ'; g.add(p); }
   // 锯齿屋顶的天窗：一条细暖光
   for (let i = 0; i < 5; i++) g.add(box(.3, .3, 26, neon('#ffc58f', 1.1), -18 + i * 9 + 2.2, 17.2, 0));
@@ -184,8 +197,8 @@ function port() {
     
     return s;
   };
-  g.add(ship(84, 40, -34, 0, true));
-  const sailing = ship(70, -70, -120, 0.35, false); sailing.userData.dynamic = true; g.add(sailing);
+  // v6.1：真实尺度的船改由 ships.js 统一生成（300 m 集装箱船靠在这三台岸桥下），这里的小比例船只在单独展示场所时使用
+  const sailing = ship(70, -70, -120, 0.35, false); sailing.userData.dynamic = true; sailing.visible = false; g.add(sailing);
   // 航迹（加色细长条）
   const wake = new THREE.Mesh(new THREE.PlaneGeometry(120, 5), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color('#9fd8ff').multiplyScalar(.9), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   wake.rotation.set(-Math.PI / 2, 0, -0.35); wake.position.set(-10, .4, -98); wake.userData.dynamic = true; wake.visible = false; g.add(wake);
@@ -223,7 +236,7 @@ function bazaar() {
     base.setMatrixAt(i, m4.makeTranslation(x, 1.6, z)); roofs.setMatrixAt(i, m4.compose(V(x, 4.5, z), q, V(1, 1, 1))); roofs.setColorAt(i, cc.set(pal[Math.floor(r() * pal.length)])); }
   g.add(base, roofs);
   // 灯笼串：悬链线上的实例化光球
-  const LN = LOW ? 160 : 480, lan = new THREE.InstancedMesh(LOW ? new THREE.OctahedronGeometry(.6, 0) : new THREE.SphereGeometry(.55, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }), LN);
+  const LN = LOW ? 160 : 480, lan = new THREE.InstancedMesh(LOW ? new THREE.OctahedronGeometry(.6, 0) : new THREE.SphereGeometry(.55, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), LN);
   let k = 0;
   for (const z of [-14, -7, 7, 14, 0]) for (let s = 0; s < 4; s++) { const x0 = -40 + s * 21, x1 = x0 + 21; for (let i = 0; i <= 22 && k < LN; i += LOW ? 3 : 1) { const u = i / 22, x = x0 + (x1 - x0) * u, y = 9.5 - 2.2 * 4 * u * (1 - u); lan.setMatrixAt(k, m4.makeTranslation(x, y, z)); lan.setColorAt(k++, cc.set(r() < .7 ? C.lantern : C.market).multiplyScalar(1.15 + r() * .35)); } }
   lan.count = k; g.add(lan);
@@ -237,7 +250,7 @@ function bazaar() {
 }
 function vending() {
   const g = new THREE.Group();
-  g.add(fbox(70, 12, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .21 }, 0, 0, -10)); g.add(fbox(70, 9, 6, { base: '#1a1822', style: 3, district: 3, temp: 1, seed: .77 }, 0, 0, 12));
+  g.add(fbox(70, 12, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .21 }, 0, 0, -10)); g.add(fbox(70, 9, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .77 }, 0, 0, 12));
   const cols = [C.market, '#8fe3ff', '#f2f5fb', C.market, '#8fe3ff', C.market, '#f2f5fb', '#8fe3ff'];
   // 8 台售货机的正面画在一张图集上，正面合成一个网格（一次绘制），机身走静态合批
   const [c, x] = canvas(256 * 8, 512), fronts = [];
@@ -327,7 +340,15 @@ function soon(kind) {
   const sg = panel(signTex([{ text: '施工中 · SOON', color: '#d8ecff', font: '600 96px -apple-system,"PingFang SC",sans-serif', blur: 0 }], { w: 900, h: 200, bg: 'rgba(10,20,34,.75)', border: 'rgba(169,216,255,.7)', glow: 0 }), Math.min(w * .9, 16), Math.min(w * .9, 16) * 200 / 900, 1);
   sg.position.set(0, Math.min(h * .5, 10) + 2, d / 2 + .3); g.add(sg);
   g.add(sprite('#ffb02e', 3, w / 2, h + 1, d / 2, 1.4));
-  return { group: g, anchor: V(0, h + 10, 0), hub: null, soon: true };
+  // 工地塔吊（v4）：全息线框融进城市——像一处正在盖楼的真实工地
+  const crane = new THREE.MeshStandardMaterial({ color: '#c99a3a', roughness: .6, metalness: .4, emissive: '#3a2a0c', emissiveIntensity: .5 });
+  const mh = Math.max(h + 26, 40), mx = w / 2 + 5, mz = -d / 2 - 2;
+  g.add(box(2, mh, 2, crane, mx, 0, mz));
+  g.add(box(46, 1.4, 1.4, crane, mx - 14, mh, mz)); g.add(box(4, 3, 3, crane, mx + 8, mh - 3, mz));
+  g.add(box(.15, mh * .55, .15, crane, mx - 24, mh * .45, mz));
+  g.add(sprite('#ff3b30', 3.2, mx - 37, mh + 1.2, mz, 1.6)); g.add(sprite('#ffb02e', 2.6, mx, mh + 2, mz, 1.3));
+  g.add(lightPool('#ffcf8a', Math.max(w, d) * .9, .22));
+  return { group: g, anchor: V(0, Math.max(h, mh) + 10, 0), hub: null, soon: true };
 }
 
 export const BUILDERS = { fx, mint, vault, port, lighthouse, bazaar, vending, keys, clock,
