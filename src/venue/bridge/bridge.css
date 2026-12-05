@@ -1,0 +1,29 @@
+[data-venue=bridge] :is(.venue-scoreboard,.venue-ticker,.venue-drawer,.venue-follow,.venue-shift-report){
+  background:#091722ed;border:1px solid #5e98a782;border-radius:5px;color:#e1f1f2;
+}
+[data-venue=bridge] .venue-scoreboard{font-size:13px;min-width:240px}
+[data-venue=bridge] :is(h2,h3,.bridge-in){color:#86ead7}
+[data-venue=bridge] :is(.bridge-out,.venue-shift-report){color:#ffc681}
+[data-venue=bridge] :is(.venue-scoreboard dd,.venue-feed-row){font-variant-numeric:tabular-nums}
+[data-venue=bridge] .venue-drawer{top:73px;width:344px;max-height:73%;scrollbar-width:thin}
+[data-venue=bridge] .venue-tabs,.bridge-route-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+[data-venue=bridge] .venue-drawer button{background:#132635;border-radius:3px}
+[data-venue=bridge] .venue-drawer button[aria-pressed=true]{border-color:#7ce2ce;color:#9ff4e2}
+[data-venue=bridge] .venue-feed ol{list-style:none;padding:0}
+[data-venue=bridge] .venue-feed-row{
+  display:grid;grid-template-columns:60px 15px minmax(42px,1fr) minmax(42px,72px) max-content;
+  align-items:center;gap:5px;width:100%;text-align:left;
+}
+[data-venue=bridge] .venue-feed-row small{color:#a9bdca}
+[data-venue=bridge] .venue-detail p{overflow-wrap:anywhere}
+[data-venue=bridge] .venue-detail-note{border-left:2px solid #649ca7;padding-left:10px;color:#c2d3df;line-height:1.5}
+.bridge-routes canvas{display:block;width:100%;height:auto;margin-bottom:10px;cursor:pointer}
+[data-venue=bridge] .venue-ticker{max-width:55%;color:#b0f7d7}
+[data-venue=bridge] :is(.venue-follow,.venue-shift-report){position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
+[data-venue=bridge] .venue-follow{top:22px;right:112px;display:flex;align-items:center;gap:7px}
+[data-venue=bridge] .venue-follow input{accent-color:#74e8d4;margin:0}
+[data-venue=bridge] .venue-shift-report{bottom:24px;right:22px}
+@media (min-width:800px){
+  [data-venue=bridge] .venue-drawer{max-height:43%}
+  [data-venue=bridge] .venue-drawer:has(.bridge-routes){width:398px}
+}

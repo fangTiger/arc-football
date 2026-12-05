@@ -1,9 +1,11 @@
 import { ROLES } from '../../city/registry.js';
 import { isTxHash } from '../rules.js';
+import { reasonKey } from './reasons.js';
 import { MINT_SHIFT_MS, MINT_SYMBOLS } from './config.js';
 
 const SCALE = 1_000_000;
 const CURVE_SIZE = 2_000;
+const REASON_RANK = new Map([['other', 1], ['cctp-in', 2], ['cctp-out', 2], ['gateway-in', 2], ['gateway-out', 2]]);
 const RECENT_ACTIONS = 50;
 const SUPPLY_KIND = /^(?:(usdc|eurc)\.)?(mint|burn)$/;
 const perSymbol = make => Object.fromEntries(MINT_SYMBOLS.map(symbol => [symbol, make()]));
@@ -69,6 +71,7 @@ function makeAction(event, now, minters, roles) {
     amount, amountRaw, symbol, ref, block, at: Number.isFinite(event.blockTime) ? event.blockTime : now,
     animate: backfilled !== true, backfilled: backfilled === true,
     crossChecked: payload.crossChecked === true, supplyReason: payload.reason ?? 'pending',
+    supplyEvidence: payload.evidence ?? [],
   };
   if (kind === 'burn') {
     // 金额不足 1 时 log10 为负，火焰至少保留 0.3 米，保证每次销毁都看得见。
@@ -111,38 +114,64 @@ export function createMintRules({ net, roles = ROLES[net?.key ?? 'mainnet'] ?? {
   if (!Number.isSafeInteger(dedupeSize) || dedupeSize < 1) throw new RangeError('去重窗口必须为正整数');
   const initialState = {
     totals: emptyMintTotals(), shift: emptyShift(null), minters: {}, seenRefs: [], recentActions: [],
-    curve: [], curveBase: perSymbol(() => 0n),
+    reasonUpdates: new Map(), curve: [], curveBase: perSymbol(() => 0n),
   };
 
   function reduce(state = initialState, { events, now }) {
     const start = Math.floor(now / MINT_SHIFT_MS) * MINT_SHIFT_MS;
     const shiftStart = Math.max(state.shift.start ?? start, start);
-    const shift = state.shift.start === shiftStart ? state.shift : emptyShift(shiftStart);
+    let shift = state.shift.start === shiftStart ? state.shift : emptyShift(shiftStart);
     const seen = new Set(state.seenRefs);
     const minters = { ...state.minters };
-    const actions = [];
+    const actions = [], updates = new Map();
+    let known;
+    function updateReason(key, reason, evidence = []) {
+      const rank = REASON_RANK.get(reason);
+      if (!rank) return;
+      known ??= new Map([...state.shift.actions, ...state.recentActions].map(action => [reasonKey(action), action.supplyReason]));
+      const previous = updates.get(key)?.reason ?? state.reasonUpdates.get(key)?.reason ?? known.get(key);
+      if (rank > (REASON_RANK.get(previous) ?? 0)) updates.set(key, { reason, evidence });
+    }
     for (const event of candidates(events)) {
-      if (seen.has(event.key)) continue;
-      seen.add(event.key);
-      actions.push(makeAction(event, now, minters, roles));
+      if (seen.has(event.key)) {
+        updateReason(event.key, event.payload.reason, event.payload.evidence);
+      } else {
+        seen.add(event.key);
+        actions.push(makeAction(event, now, minters, roles));
+      }
+    }
+    for (const event of events) {
+      if (event.kind === 'supply.reason' && seen.has(reasonKey(event))) {
+        updateReason(reasonKey(event), event.reason, event.evidence);
+      }
+    }
+    const applyReason = action => {
+      const update = updates.get(reasonKey(action));
+      return update ? { ...action, supplyReason: update.reason, supplyEvidence: update.evidence } : action;
+    };
+    if (updates.size) {
+      shift = { ...shift, actions: shift.actions.map(applyReason) };
+      state = { ...state, recentActions: state.recentActions.map(applyReason),
+        reasonUpdates: new Map([...state.reasonUpdates, ...updates].slice(-dedupeSize)) };
     }
     if (!actions.length) return { state: shift === state.shift ? state : { ...state, shift }, actions };
+    const updatedActions = updates.size ? actions.map(applyReason) : actions;
 
     const totals = { ...state.totals };
     const shiftTotals = { ...shift.totals };
     const shiftActions = [];
-    for (const action of actions) {
+    for (const action of updatedActions) {
       count(totals, action);
       if (action.at < shiftStart || action.at >= shiftStart + MINT_SHIFT_MS) continue;
       count(shiftTotals, action);
       shiftActions.push(action);
     }
     return {
-      actions,
+      actions: updatedActions,
       state: {
-        totals, shift: { start: shiftStart, totals: shiftTotals, actions: [...shift.actions, ...shiftActions] },
+        reasonUpdates: state.reasonUpdates, totals, shift: { start: shiftStart, totals: shiftTotals, actions: [...shift.actions, ...shiftActions] },
         minters, seenRefs: [...seen].slice(-dedupeSize),
-        recentActions: [...state.recentActions, ...actions].sort(timelineOrder).slice(-RECENT_ACTIONS),
+        recentActions: [...state.recentActions, ...updatedActions].sort(timelineOrder).slice(-RECENT_ACTIONS),
         ...appendCurve(state, actions),
       },
     };

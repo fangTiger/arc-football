@@ -65,7 +65,7 @@ test('畸形地址与主题记为无效日志，同批球场转账仍正常处�
   const round = core.ingest([...malformed, logs[0]], 10_000);
   assert.deepEqual(round.transfers, expected.transfers);
   assert.deepEqual(round.picked, expected.picked);
-  assert.deepEqual(core.state.dropped, { unknown: 0, invalid: 2, zero: 0 });
+  assert.deepEqual(core.state.dropped, { unknown: 0, invalid: 2, zero: 0, messagesOnly: 0, nonUsdc: 0 });
 });
 
 test('城市状态与事件载荷的改动不会污染最近结算', () => {

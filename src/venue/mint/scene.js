@@ -1,3 +1,5 @@
+import { formatAmount } from '../amount.js';
+import { reasonForAction } from './reasons.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { rng } from '../../render/textures.js';
@@ -55,7 +57,7 @@ function clearResources(scene) {
   scene.clear();
 }
 
-export function createInterior({ engine, showReport, showDetail, refreshHud, net, runtime }) {
+export function createInterior({ engine, showReport, showDetail, net, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#111318');
   scene.fog = new THREE.FogExp2('#211913', .009);
@@ -114,14 +116,12 @@ export function createInterior({ engine, showReport, showDetail, refreshHud, net
     }
     for (const action of actions) {
       lastBatch = Math.max(lastBatch ?? 0, action.at);
-      // 回填入账，实际发生的批次才会进入收据后台队列。
-      if (!action.backfilled) runtime.request(action);
     }
   }
 
   function snapshot(bounds, current) {
     if (current.shift.start === bounds.start && current.shift.actions.length) {
-      return summarizeMintShift(current.shift, runtime.reasonFor);
+      return summarizeMintShift(current.shift);
     }
   }
 
@@ -173,7 +173,7 @@ export function createInterior({ engine, showReport, showDetail, refreshHud, net
         tilt = Math.sin(progress * Math.PI) * angle;
       } else {
         // 进入支线前允许按最新原因从当前位置改道，保留本帧到达分岔后剩余的路程。
-        const lane = coin.lane ?? laneFor(runtime.reasonFor(action).reason);
+        const lane = coin.lane ?? laneFor(reasonForAction(action, state).reason);
         advanceCoinBelt(coin, lane, exits, Math.min(dt, age - slide) * BELT_V * 1.7);
         actor.position.set(coin.x, hub.y, hub.z + lateral - coin.depth);
         if (actor.position.z < BACK - 1) { flying.splice(i, 1); continue; }
@@ -306,7 +306,7 @@ export function createInterior({ engine, showReport, showDetail, refreshHud, net
     if ((state?.recentActions ?? null) !== lastLed) {
       lastLed = state?.recentActions ?? null;
       drawLed(machines.led, (lastLed ?? []).filter(action => action.amount >= 50_000).slice(-4).reverse().map(action => [
-        `${t(action.type === 'press' ? 'mintPress' : 'mintFurnace')}  ${action.amount.toLocaleString()} ${action.symbol}`,
+        `${t(action.type === 'press' ? 'mintPress' : 'mintFurnace')}  ${formatAmount(action.amount)} ${action.symbol}`,
         action.type === 'press' ? '#b8f0b9' : '#abcfff',
       ]));
     }
@@ -385,12 +385,10 @@ export function createInterior({ engine, showReport, showDetail, refreshHud, net
       incomingPointer = null;
     }, { signal });
     canvas.addEventListener('lostpointercapture', () => { incomingPointer = null; }, { signal });
-    runtime.refresh = refreshHud;
   }
 
   function suspend() {
     active?.abort();
-    runtime.refresh = undefined;
     if (incomingPointer && canvas.hasPointerCapture(incomingPointer.id)) canvas.releasePointerCapture(incomingPointer.id);
     incomingPointer = director = null;
     queue.clear();

@@ -1,0 +1,38 @@
+import { registerTranslations } from '../i18n.js';
+
+registerTranslations({
+  zh: {
+    bridgePeriod: '第 {n} 时段', bridgeRemaining: '时段剩余', bridgeIn: '进城', bridgeOut: '出城',
+    bridgeInTotal: '进城额', bridgeOutTotal: '出城额', bridgeNet: '净流入', bridgeTrips: '车次',
+    bridgeFast: '快速占比', bridgeBusy: '最忙车道', bridgeRoutes: '航线图', bridgeDetail: '跨链详情',
+    bridgeDirection: '方向', bridgeProtocol: '协议与车型', bridgeFrom: '来源链', bridgeTo: '去向链',
+    bridgeAmount: '金额', bridgeFee: '手续费', bridgeSender: '发送方', bridgeRecipient: '接收方',
+    bridgeSupply: '配对记录', bridgeMint: '铸造', bridgeBurn: '销毁', bridgeOther: '其他链',
+    bridgeSameChain: 'Arc 本链', bridgeUnknown: '未知', bridgeDomain: '域 {n}',
+    bridgeFollow: '镜头跟随', bridgePickRoute: '按链查看本页车次',
+    bridgeNoFinality: '未定义档位', bridgeReportLink: '第 {n} 时段结束 · 查看通行报表',
+    bridgeNote: '另一条链上的对应交易需要到对方链的浏览器查看；本站只读取 Arc 一侧的记录',
+    bridgeTopIn: '进城金额前 5', bridgeTopOut: '出城金额前 5', bridgeMix: '车型占比',
+    bridgePeak: '最忙的一分钟', bridgeWholePage: '本页累计',
+    bridgeControl: '通行控制室', bridgeRamp: '造币厂',
+    'bridge-truck': '货车', 'bridge-sports': '跑车', 'bridge-van': '运钞车',
+    'bridge-cctp': 'CCTP 型', 'bridge-gateway': 'Gateway 型',
+  },
+  en: {
+    bridgePeriod: 'Period {n}', bridgeRemaining: 'Time remaining', bridgeIn: 'Inbound', bridgeOut: 'Outbound',
+    bridgeInTotal: 'Inbound total', bridgeOutTotal: 'Outbound total', bridgeNet: 'Net inflow', bridgeTrips: 'Trips',
+    bridgeFast: 'Express share', bridgeBusy: 'Busiest lane', bridgeRoutes: 'Route map', bridgeDetail: 'Bridge detail',
+    bridgeDirection: 'Direction', bridgeProtocol: 'Protocol and vehicle', bridgeFrom: 'Origin chain', bridgeTo: 'Destination chain',
+    bridgeAmount: 'Amount', bridgeFee: 'Fee', bridgeSender: 'Sender', bridgeRecipient: 'Recipient',
+    bridgeSupply: 'Paired record', bridgeMint: 'Mint', bridgeBurn: 'Burn', bridgeOther: 'Other chains',
+    bridgeSameChain: 'Arc (same chain)', bridgeUnknown: 'Unknown', bridgeDomain: 'Domain {n}',
+    bridgeFollow: 'Camera follow', bridgePickRoute: 'Filter trips by chain',
+    bridgeNoFinality: 'Undefined finality tier', bridgeReportLink: 'Period {n} ended · View traffic report',
+    bridgeNote: 'View the corresponding transaction in the other chain’s explorer. This site reads records from Arc only.',
+    bridgeTopIn: 'Top 5 inbound by amount', bridgeTopOut: 'Top 5 outbound by amount', bridgeMix: 'Vehicle share',
+    bridgePeak: 'Busiest minute', bridgeWholePage: 'This page',
+    bridgeControl: 'Traffic Control', bridgeRamp: 'The Mint',
+    'bridge-truck': 'Truck', 'bridge-sports': 'Sports car', 'bridge-van': 'Cash van',
+    'bridge-cctp': 'CCTP type', 'bridge-gateway': 'Gateway type',
+  },
+});

@@ -83,7 +83,7 @@ for (const kind of ['mint', 'burn']) {
     const input = fixture(kind);
     const [event] = pick(assemble(input), kind);
     assert.equal(event.symbol, 'USDC');
-    assert.equal(event.reason, 'pending');
+    assert.equal(event.reason, kind === 'mint' ? 'cctp-in' : 'cctp-out');
     assert.equal(event.crossChecked, true);
     assert.equal(pick(assemble(input.filter(e => e.kind !== 'usdc.transfer')), kind)[0].crossChecked, false);
   });

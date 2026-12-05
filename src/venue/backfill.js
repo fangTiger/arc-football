@@ -6,20 +6,22 @@ const PAGE_BLOCKS = 2000;
 const ESTIMATED_BLOCK_SECONDS = .55;
 const addressPattern = /^0x[0-9a-f]{40}$/;
 const encoder = new TextEncoder();
+const safeAddresses = address => [...new Set([address].flat().filter(value => typeof value === 'string')
+  .map(value => value.toLowerCase()).filter(value => addressPattern.test(value) && value !== USDC_NATIVE_LOG))];
 const hex = n => '0x' + n.toString(16);
 
 /** 同一场所复用首次回填结果；由调用方决定如何与实时事件合并。 */
 export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
   const visits = new Map();
 
-  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false }) {
-    const addresses = [...new Set([address].flat().filter(value => typeof value === 'string')
-      .map(value => value.toLowerCase()).filter(value => addressPattern.test(value) && value !== USDC_NATIVE_LOG))];
+  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, pageBlocks = PAGE_BLOCKS }) {
+    const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
     if (!addresses.length || minutes === 0) return result;
     if (!Number.isFinite(minutes) || minutes < 0 || !Number.isFinite(maxBytes) || maxBytes <= 0) {
       throw new RangeError('回填时长和字节上限必须有效');
     }
+    if (!Number.isSafeInteger(pageBlocks) || pageBlocks < 1) throw new RangeError('回填分页块数必须为正整数');
     const tokens = bucket(net.key);
     async function request(method, params, onBytes, maxBytes) {
       await tokens.acquire('backfill');
@@ -35,31 +37,44 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     const seconds = Number.isFinite(blockSeconds) && blockSeconds > 0 ? blockSeconds : ESTIMATED_BLOCK_SECONDS;
     const start = Math.max(0, head + 1 - Math.ceil(minutes * 60 / seconds));
     const pages = [];
-    for (let to = head; to >= start; to -= PAGE_BLOCKS) {
-      const from = Math.max(start, to - PAGE_BLOCKS + 1);
-      const remaining = maxBytes - result.bytes;
-      if (remaining <= 0) { result.truncated = true; break; }
-      let bytes, logs;
-      try {
-        logs = await request('eth_getLogs', [{
-          address: addresses, topics, fromBlock: hex(from), toBlock: hex(to),
-        }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined);
-      } catch (error) {
-        if (!strictMaxBytes || error.code !== RPC_RESPONSE_LIMIT) throw error;
-        result.bytes = maxBytes;
-        result.truncated = true;
-        break;
+    const filters = [{ address: addresses, ...(topics == null ? {} : { topics }) }];
+    const extra = companion && { address: safeAddresses(companion.address), ...(companion.topics ? { topics: companion.topics } : {}) };
+    if (extra?.address.length) filters.push(extra);
+    for (let to = head; to >= start && !result.truncated; to -= pageBlocks) {
+      const from = Math.max(start, to - pageBlocks + 1);
+      const page = [];
+      for (const filter of filters) {
+        const remaining = maxBytes - result.bytes;
+        if (remaining <= 0) { result.truncated = true; break; }
+        let bytes, logs;
+        try {
+          logs = await request('eth_getLogs', [{
+            ...filter, fromBlock: hex(from), toBlock: hex(to),
+          }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined);
+          if (!Array.isArray(logs)) throw new TypeError('回填日志响应无效');
+        } catch (error) {
+          if (strictMaxBytes && error.code === RPC_RESPONSE_LIMIT) {
+            result.bytes = maxBytes;
+          } else if (filter === extra) {
+            // 证据查询失败时保留这页已读取的代币日志。
+            result.bytes += Math.min(bytes ?? 0, remaining);
+            result.companionFailed = true;
+          } else throw error;
+          result.truncated = true;
+          break;
+        }
+        const used = bytes ?? encoder.encode(JSON.stringify(logs)).byteLength;
+        if (strictMaxBytes && used > remaining) {
+          result.bytes = maxBytes;
+          result.truncated = true;
+          break;
+        }
+        result.bytes += used;
+        page.push(...logs.filter(log => log?.address?.toLowerCase?.() !== USDC_NATIVE_LOG));
+        if (filter === extra) result.companionFromBlock = from;
       }
-      if (!Array.isArray(logs)) throw new TypeError('回填日志响应无效');
-      const used = bytes ?? encoder.encode(JSON.stringify(logs)).byteLength;
-      if (strictMaxBytes && used > remaining) {
-        result.bytes = maxBytes;
-        result.truncated = true;
-        break;
-      }
-      result.bytes += used;
-      pages.push(logs.filter(log => log?.address?.toLowerCase?.() !== USDC_NATIVE_LOG));
-      if (result.bytes >= maxBytes) { result.truncated = true; break; }
+      if (result.bytes >= maxBytes) result.truncated = true;
+      pages.push(page);
     }
     result.logs = pages.reverse().flat();
     return result;

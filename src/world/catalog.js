@@ -21,4 +21,4 @@ export const DISTRICTS = {
   civic: { name: ['市政区', 'CIVIC'], color: '#7fd6a0', label: [-330, 1000] },
 };
 
-export const BRIDGE = { id: 'bridge', district: 'harbor', status: 'open-soon' };
+export const BRIDGE = { id: 'bridge', district: 'harbor', status: 'live' };

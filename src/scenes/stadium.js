@@ -10,8 +10,6 @@ import { createIndexSource } from '../chain/index-source.js';
 import { createScanner } from '../chain/scan.js';
 import { createReport } from '../ui/report.js';
 import { createLookup } from '../ui/lookup.js';
-import { createFeed } from '../chain/feed.js';
-import { createCityBus } from '../city/bus.js';
 import { getFee, _receiptCacheSize } from '../chain/receipt.js';
 import { createMatch } from '../match/engine.js';
 import { createStadium } from '../render/stadium.js';
@@ -101,8 +99,8 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
 
   // ---------- 数据与比赛 ----------
   const match = createMatch((t, i) => players.pos(t, i));
-  const city = createCityBus(net);
-  const feed = createFeed(net, city);
+  let feed;
+  const getHead = () => feed?.state.head ?? 0;
   const registry = new Map(); // 转账 id → 事件对象（上场的转账会被引擎补上 kind/goal/reason）
   const remember = (ev) => { registry.set(ev.id, ev); if (registry.size > 1500) registry.delete(registry.keys().next().value); };
   let lastAction = null, flash = 0, flashColor = '#ffffff';
@@ -118,12 +116,12 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
     const [partner, custom] = await Promise.all([loadImage(site.partnerLogo), loadImage(site.tifo)]);
     if (partner || custom) tifo.setImages({ partner, custom });
   });
-  const getBlockSeconds = () => feed.status().blockTime;
-  const scanner = createScanner({ net, getHead: () => feed.state.head, getBlockSeconds });
+  const getBlockSeconds = () => feed?.status().blockTime;
+  const scanner = createScanner({ net, getHead, getBlockSeconds });
   const addrHistory = createHistory({ net, queue: scanner.queue }); // 邻居近期展开共用扫描队列。
-  const indexSource = createIndexSource({ net, fallback: scanner, getHead: () => feed.state.head, getBlockSeconds });
+  const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
   const lookup = createLookup({ net, scanner: indexSource, history: addrHistory, getRegistry: () => registry, onOpenTx: select });
-  const card = createCard({ net, getFee, onLookup: addr => lookup.open(addr), getHead: () => feed.state.head, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
+  const card = createCard({ net, getFee, onLookup: addr => lookup.open(addr), getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
 
   const report = createReport({ getUrl: () => location.origin + location.pathname });
 
@@ -237,9 +235,13 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
       startedAt = now;
       // 等首帧着色器编译和贴图上传完成，避免首个请求被主线程阻塞到超时。
       setTimeout(() => {
-        feed.start();
-        const addr = new URLSearchParams(location.search).get('addr');
-        if (active && /^0x[0-9a-fA-F]{40}$/.test(addr || '')) lookup.open(addr);
+        // 总线解析器在首帧后载入，场景和交互可直接启动。
+        void import('../city/bus.js').then(({ createCityBus }) => {
+          feed = createCityBus(net);
+          void feed.start();
+          const addr = new URLSearchParams(location.search).get('addr');
+          if (active && /^0x[0-9a-fA-F]{40}$/.test(addr || '')) lookup.open(addr);
+        }).catch(error => console.warn('城市总线加载失败：', error.message));
       }, 0);
     }
     lastStep = now;
@@ -269,7 +271,7 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
   // ---------- 调试接口（自动化测试用） ----------
   Object.assign(window.__debug ??= {}, {
     city: () => {
-      const snapshot = city.cityStatus();
+      const snapshot = feed?.cityStatus() ?? { heat: {} };
       if (snapshot.lastSettle) {
         const { tradeIds, ...settle } = snapshot.lastSettle;
         snapshot.lastSettle = { ...settle, tradeIds: tradeIds.map(String) };
@@ -282,20 +284,20 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
     lookup: () => lookup.state(),
     openLookup: a => lookup.open(a),
     // 仅供自动化测试：注入构造的转账以验证进球流程（正常页面不会调用；页面展示的始终是真实链上数据）
-    inject: (evs) => { const now = Date.now(); const list = evs.map((e, i) => ({ id: `${e.hash}:${i}`, idx: i, block: feed.state.head || 0, seenAt: now, amountRaw: BigInt(Math.round(e.amount * 1e6)), ...e })); bus.emit('picked', list); return list.length; },
+    inject: (evs) => { const now = Date.now(); const list = evs.map((e, i) => ({ id: `${e.hash}:${i}`, idx: i, block: getHead(), seenAt: now, amountRaw: BigInt(Math.round(e.amount * 1e6)), ...e })); bus.emit('picked', list); return list.length; },
     audioTap: () => audio.tap(), // 录屏脚本用：拿到混音输出
     hide: (what) => { const m = { trail: [ball.trail], halos: stadium.halos, crowd: [stadium.crowd], tifo: tifo.meshes }[what] ?? []; m.forEach((o) => { o.visible = !o.visible; }); return m.length; },
     state: () => ({
       render: { quality: gfx.degraded ? 'low' : 'high', ...players.stats, ...stadium.stats, focusDistance: (() => { const p = players.players.flat().find(p => p.selected); return p ? camera.position.distanceTo(new THREE.Vector3(p.root.position.x, 1.3, p.root.position.z)) : null; })() },
-      queue: match.queue.length, lastBlock: feed.state.lastBlock, rpcOk: feed.state.rpcOk, seen: match.S.seen, score: [...match.S.score],
-      shots: match.S.shots, lastPollCount: feed.state.lastPollCount, match: match.S.match, crowdLights: lights.count(elapsed),
-      phase: match.S.phase, minute: match.S.minute, totalRead: feed.state.totalRead, totalShown: feed.state.totalShown, skipped: feed.state.skipped,
+      queue: match.queue.length, lastBlock: feed?.state.lastBlock ?? 0, rpcOk: feed?.state.rpcOk ?? true, seen: match.S.seen, score: [...match.S.score],
+      shots: match.S.shots, lastPollCount: feed?.state.lastPollCount ?? 0, match: match.S.match, crowdLights: lights.count(elapsed),
+      phase: match.S.phase, minute: match.S.minute, totalRead: feed?.state.totalRead ?? 0, totalShown: feed?.state.totalShown ?? 0, skipped: feed?.state.skipped ?? 0,
       receipts: _receiptCacheSize(), audio: audio.state(), lang: lang(), badge: badge.state(), tifo: tifo.state(), fps: Math.round(fps), degraded: gfx.degraded, drawCalls: renderer.info.render.calls, seats: stadium.seats.length, anim: match.anim ? { kind: match.anim.kind, t: +match.anim.t.toFixed(2), dur: +match.anim.dur.toFixed(2) } : null, holder: match.S.holder, lastKickoff: match.S.lastKickoff, mem: { ...renderer.info.memory, programs: renderer.info.programs?.length, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6), dom: document.getElementsByTagName('*').length, tris: renderer.info.render.triangles },
     }),
   });
 
   return {
-    update, tick: advance, feedStatus: feed.status, setAudioPlace: audio.setPlace,
+    update, tick: advance, feedStatus: () => feed?.status(), setAudioPlace: audio.setPlace,
     suspend() {
       active = false;
       hoverXY = null;

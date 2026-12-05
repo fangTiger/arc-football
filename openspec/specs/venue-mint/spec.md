@@ -30,19 +30,15 @@ TBD - created by archiving change add-venue-mint. Update Purpose after archive.
 - **THEN** 3 次的详情卡都显示同一个编号
 
 ### Requirement: 原因识别
-系统 SHALL 按同一笔交易里出现的合约判定铸造或销毁的原因：有 TokenMessengerV2 或 MessageTransmitterV2 的日志时，铸造为“跨链入城”，销毁为“跨链出城”；有 GatewayMinter 或 GatewayWallet 的日志时，铸造为“金库调拨”，销毁为“金库转出”；都没有时为“其他”。尚未读取 receipt 时 SHALL 显示“待识别”。receipt 只在打开详情卡时读取，或由后台队列以每 6 秒最多 1 次的频率读取，经令牌桶，并按交易哈希缓存（最多 500 条）。详情卡 SHALL 列出判定所依据的日志。
+系统 SHALL 用城市总线给出的原因显示铸造或销毁的来由：`cctp-in` / `cctp-out` 显示为“跨链入城 / 跨链出城”，`gateway-in` / `gateway-out` 显示为“金库调拨 / 金库转出”，`other` 显示为“其他”。总线尚未给出原因时 SHALL 显示“待识别”，收到 `supply.reason` 后就地更新流水标签，并让后续硬币改走对应的传送带。造币厂 MUST NOT 为原因识别单独读取 receipt。详情卡 SHALL 列出判定所依据的日志（合约角色、日志序号）。
 
 #### Scenario: 跨链入城
-- **WHEN** 某次铸造的 receipt 中包含 TokenMessengerV2 的日志
+- **WHEN** 某次铸造的同一交易里有 MintAndWithdraw
 - **THEN** 原因为“跨链入城”，硬币沿“跨链桥”传送带流出，详情卡列出该日志的合约角色和日志序号
 
-#### Scenario: 硬币抵达分岔前收到原因
-- **WHEN** 同一笔交易的 receipt 在硬币进入支线前到达
-- **THEN** 硬币从当前传送带位置改走对应支线，已经进入支线的硬币沿原路线离开
-
-#### Scenario: 缓存
-- **WHEN** 用户第二次打开同一笔交易的详情卡
-- **THEN** 不再发出 receipt 请求
+#### Scenario: 不读 receipt
+- **WHEN** 用户在造币厂打开 10 张详情卡
+- **THEN** 没有发出任何 `eth_getTransactionReceipt` 请求
 
 ### Requirement: 班次与班次报表
 系统 SHALL 以 10 分钟为一个班次，按真实时钟整 10 分钟对齐。班次结束时，场景 SHALL 播放换班（汽笛、警示灯、黑板擦写），并生成班次报表报告卡（1200×675）：铸造和销毁的笔数与金额、净发行、最大一炉、原因构成、minter 前 5、EURC 小计，以及网址和非官方声明。报告卡 SHALL 可下载和分享，生成时 MUST NOT 发出网络请求。
@@ -86,4 +82,11 @@ TBD - created by archiving change add-venue-mint. Update Purpose after archive.
 #### Scenario: 调试接口
 - **WHEN** 测试脚本在造币厂内调用 `window.__debug.venue('mint')`
 - **THEN** 返回包含 `shift`、`totals`、`actions`、`reasons`、`backfill` 字段的对象
+
+### Requirement: 场所金额显示
+系统 SHALL 与跨链桥共用金额格式。记分牌、流水和跑马灯固定两位小数，绝对值达到一万时使用中文“万”或英文 K/M 缩写。详情卡金额 SHALL 保留完整六位小数。
+
+#### Scenario: 中文金额显示
+- **WHEN** 一笔铸造金额为 250,000 USDC
+- **THEN** 流水显示“+25.00万 USDC”，详情卡显示“250,000.000000”
 

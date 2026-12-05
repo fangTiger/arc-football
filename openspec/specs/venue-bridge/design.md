@@ -45,7 +45,7 @@
 | 方向 | 协议 | 源事件 | 金额 | 对端域 | 快慢档 | 发送方 / 接收方 |
 |---|---|---|---|---|---|---|
 | 转出 | cctp | DepositForBurn | `amount` | `destinationDomain` | `minFinalityThreshold` | `depositor` / `mintRecipient`（bytes32 → 地址；非 EVM 链显示原始 32 字节缩写） |
-| 转入 | cctp | MintAndWithdraw + 同一交易的 MessageReceived | `amount`（减去 `feeCollected` 后另列手续费） | `sourceDomain` | `finalityThresholdExecuted` | `sender`（bytes32）/ `mintRecipient` |
+| 转入 | cctp | MintAndWithdraw + 同一交易的 MessageReceived | `amount`（即接收方实际铸到的金额；`feeCollected` 是另一笔单独铸给手续费接收方的，详情卡单列；12-06 用真实样本核对） | `sourceDomain` | `finalityThresholdExecuted` | `sender`（bytes32）/ `mintRecipient` |
 | 转出 | gateway | GatewayBurned | `value`（另列 `fee`） | `destinationDomain` | — | `depositor` / `destinationRecipient` |
 | 转入 | gateway | AttestationUsed | `value` | `sourceDomain` | — | `sourceDepositor` / `recipient` |
 
@@ -59,12 +59,12 @@
 - 造币厂订阅 `supply.reason`，更新流水和传送带；删掉 `createReasonQueue` 和 receipt 读取。`classifyReason` 保留，供回填数据复用。
 
 ### D4 车道与周期
-- 车道：按最近 1 小时各对端链的车次排名，前 5 条链各占一条车道，其余并入“其他链”。每 10 分钟按真实时钟重排一次，重排时灯牌翻转。转入转出共用车道，分上下行。
+- 车道：按最近 1 小时各对端链的车次排名，前 5 条链各占一条车道，其余并入“其他链”。每 10 分钟按真实时钟重排一次，重排时灯牌翻转。转入转出共用车道，分上下行。本链域 26 使用独立通道，不参与外链排名。整十分钟确定新排名，变动车道保留原灯牌到正在通行的车辆通过道闸，然后翻牌并放行排队车辆。
 - 通行时段：60 分钟，按整点对齐。报表包括：航线图（各链进出金额）、进城和出城前 5 名、净流入、三种车型占比、最忙的一分钟。
 
 ### D5 场景
 - 场景是一处室外场所：桥头收费站，用夜景和车灯光带来表现。
-  - 6 个收费亭，带抬杆、顶棚灯带，车道上方挂链名灯牌（Canvas 纹理，中英）；
+  - 6 个收费亭共用钢结构顶棚，配筒灯、灯带和双语招牌。车道灯牌显示链名、双向箭头和车次。本链使用侧通道；
   - 桥面双向车流：每辆车是简模加车灯和尾灯，用 InstancedMesh；
   - 远景：斜拉桥塔和缆索、对岸小岛的灯簇、海面反射（复用地图的海面材质）、薄雾。
 - 控制室：收费站旁一间玻璃房，大屏是航线图（Canvas 纹理，实时重绘）。值班员复用 `createWorker`。
@@ -79,6 +79,10 @@
 
 ### D7 声音
 - WebAudio 合成：车流底噪（随车次变化）、喇叭（音高按 log 金额）、抬杆“嘀”、海风。交叉淡化 600 ms，不新增音频文件。
+
+### D8 回填的事件过滤（12-06 验收时补充）
+- 常驻跨链查询仍只按地址过滤。回填改为按 topic 过滤：跨链桥取除 MessageSent 外的 7 个事件，造币厂的证据查询只取判定原因用的 5 个事件。原因是实测 30 分钟的跨链日志里 MessageSent 体积最大，不过滤时 3 个请求就到了 120 KB 上限。
+- 造币厂带证据查询时按 600 块分页（2 页 × 2 个过滤条件），回填请求从 7 个降到 5 个。
 
 ## Risks / Trade-offs
 

@@ -1,17 +1,18 @@
 import { bus as events } from '../bus.js';
 
-// 用同一个 WebAudio 上下文混合球场、城市和造币厂的声音。
+// 用同一个 WebAudio 上下文混合球场、城市、造币厂和跨链桥的声音。
 // 背景音乐：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐
 const PREF_SOUND = 'arc-sound', PREF_MUSIC = 'arc-music';
 const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const placeLevels = id => [Number(id === 'stadium'), Number(id === 'map'), Number(id === 'mint')];
+const places = ['stadium', 'map', 'mint', 'bridge'];
+const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -49,6 +50,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     stadiumMix = ctx.createGain(); stadiumMix.gain.value = Number(place === 'stadium'); stadiumMix.connect(master);
     cityMix = ctx.createGain(); cityMix.gain.value = Number(place === 'map'); cityMix.connect(master);
     mintMix = ctx.createGain(); mintMix.gain.value = Number(place === 'mint'); mintMix.connect(master);
+    bridgeMix = ctx.createGain(); bridgeMix.gain.value = Number(place === 'bridge'); bridgeMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
@@ -56,6 +58,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     buildCrowd();
     if (place === 'map') buildCity();
     if (place === 'mint') buildMintBed();
+    if (place === 'bridge') buildBridgeBed();
   }
 
   // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
@@ -98,20 +101,48 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     }
   });
 
+  function buildBridgeBed() {
+    const source = ctx.createBufferSource();
+    source.buffer = pinkBuf;
+    source.loop = true;
+    for (const [type, frequency, level] of [['lowpass', 166, .035], ['bandpass', 730, .16]]) {
+      const filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      filter.type = type;
+      filter.frequency.value = frequency;
+      filter.Q.value = .58;
+      gain.gain.value = level;
+      source.connect(filter); filter.connect(gain); gain.connect(bridgeMix);
+      if (type === 'lowpass') bridgeTraffic = gain;
+    }
+    source.start();
+  }
+
+  events.on('bridge:sound', ({ kind, amount, count }) => {
+    if (!bridgeTraffic || place !== 'bridge') return;
+    const t = ctx.currentTime, out = bridgeMix;
+    if (kind === 'traffic') {
+      bridgeTraffic.gain.setTargetAtTime(.035 + .045 * Math.sqrt(count), t, .35);
+    } else if (running && ctx.state === 'running') {
+      if (kind === 'gate') tone(t, { f: 1140, peak: .065, d: .092, out });
+      else tone(t, { type: 'triangle', f: 160 + 37 * Math.log10(Math.max(1, amount)), peak: .09, a: .05, d: .32, out });
+    }
+  });
+
   function setPlace(id) {
-    const next = id === 'stadium' || id === 'map' || id === 'mint' ? id : 'interior';
+    const next = places.includes(id) ? id : 'interior';
     if (place === next) return;
     const previous = place;
     place = next;
     if (ctx) {
       if (place === 'map' && !citySource) buildCity();
       if (place === 'mint' && !mintBed) buildMintBed();
+      if (place === 'bridge' && !bridgeTraffic) buildBridgeBed();
       const now = ctx.currentTime;
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix].forEach(({ gain }, i) => {
-        if (i === 2 && from[i] === 0 && to[i] === 0) return;
+      [stadiumMix, cityMix, mintMix, bridgeMix].forEach(({ gain }, i) => {
+        if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);
         gain.linearRampToValueAtTime(to[i], now + PLACE_FADE);

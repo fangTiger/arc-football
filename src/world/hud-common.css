@@ -11,7 +11,7 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
 .city-hud .city-primary{color:var(--city-cyan);border-color:#8fe3ff66}
 .city-about{overflow-wrap:anywhere;font-size:12px}
 .city-about ul{padding-left:16px}
-.city-pulse{position:absolute;left:22px;bottom:40px;display:grid;grid-template-columns:repeat(4,auto);padding:10px 4px;z-index:2}
+.city-pulse{position:absolute;left:22px;bottom:40px;display:grid;grid-template-columns:repeat(5,auto);padding:10px 4px;z-index:2}
 .city-pulse>div{padding:0 14px;border-left:1px solid var(--city-line)}
 .city-pulse>div:first-child{border:0}
 .city-pulse b,.city-pulse span{display:block}

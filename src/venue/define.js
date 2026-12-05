@@ -18,7 +18,7 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
       snapshot: bounds => interior?.snapshot?.(bounds, state),
       ...period,
     });
-    let actions = [], subscription, pendingBackfill;
+    let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod;
     let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
 
     function reduce(events, now, animate) {
@@ -36,9 +36,15 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
 
     function roll(now) {
       const snapshot = cycle?.roll(now);
-      if (snapshot) {
-        if (rules) reduce([], now, false);
-        if (handlers) { interior.roll?.(snapshot); paintHud(); }
+      const epoch = period?.refreshMs && Math.floor(now / period.refreshMs);
+      const refreshing = epoch != null && epoch !== ruleEpoch;
+      if (refreshing) ruleEpoch = epoch;
+      if (rules && (snapshot || refreshing)) reduce([], now, false);
+      if (snapshot && (handlers || period?.refreshMs)) pendingPeriod = snapshot;
+      if (handlers && (pendingPeriod || refreshing)) {
+        if (pendingPeriod) interior.roll?.(pendingPeriod);
+        pendingPeriod = null;
+        paintHud();
       }
     }
 

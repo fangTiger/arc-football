@@ -8,7 +8,6 @@ export const count = value => value.toLocaleString(lang() === 'zh' ? 'zh-CN' : '
 export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) + ' s' : stats();
 
 export function placeSummary(place, data, now = Date.now()) {
-  if (place.id === 'bridge') return t('cityDemoBridge');
   const numbers = hoverNumbers(place.id, data, now);
   if (!numbers) return stats();
   if ('head' in numbers) return '#' + count(numbers.head);
@@ -25,7 +24,7 @@ export function pulseLabel(key, openedAt, now) {
   return t(key + 'Short', { window: t(n === 0 ? 'cityWindowNow' : n === 1 ? 'cityWindowOne' : 'cityWindowMinutes', { n }) });
 }
 
-export const pulseKeys = ['cityVolume', 'cityEvents', 'cityHottest', 'cityBlockTime'];
+export const pulseKeys = ['cityVolume', 'cityEvents', 'cityHottest', 'cityBlockTime', 'cityBridgeTransfers'];
 
 export function pulseValues({ feed, status, heatMap, heat = {} }) {
   const ranked = Object.entries((heatMap ?? districtHeat(heat)).districts).filter(([id]) => id !== 'civic')
@@ -36,5 +35,6 @@ export function pulseValues({ feed, status, heatMap, heat = {} }) {
     feed?.lastBlock && status ? count(status.windowEvents) : stats(),
     hottest ? name(hottest[0]) + ' · ' + hottest[1].toFixed(2) + '×' : stats(),
     blockSeconds(feed),
+    heat.bridge?.rate?.toFixed(1) ?? (feed?.lastBlock ? '0.0' : stats()),
   ];
 }

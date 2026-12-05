@@ -6,7 +6,7 @@ const TOKENS_PER_MS = CITY_TOKEN_RATE / 1000;
 const TIMEOUT_WINDOW_MS = 60_000;
 const RECOVERY_SUCCESSES = 5;
 
-/** 每个网络创建一个桶，注入毫秒时钟和等待函数；每轮主查询只申请一次。 */
+/** 每个网络创建一个桶，注入毫秒时钟和等待函数；每轮主查询和跨链查询分别申请。 */
 export function createTokenBucket({ now, wait }) {
   let tokens = CITY_TOKEN_BURST;
   let lastRefill = now();
@@ -63,7 +63,7 @@ export function getNetworkBucket(key, {
   return networkBuckets.get(key);
 }
 
-/** 仅向状态机报告主轮询结果，成功时调用 record()，失败时传入错误。 */
+/** 每轮记录一次结果，首批查询与跨链查询的失败共用退避。 */
 export function createBackoff({ now, random }) {
   let level = 0;
   let successes = 0;

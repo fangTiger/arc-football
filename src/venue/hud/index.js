@@ -54,7 +54,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     const resolved = selected && (state.actions?.find(action => actionKey(action) === actionKey(selected)) ??
       state.describeAction?.(selected) ?? selected);
     const content = resolved ? render(describeDetailCard(resolved, { net, close, select }))
-      : chart && state.drawChart ? state.drawChart(document)
+      : chart && state.drawChart ? state.drawChart(document, select)
         : render(describeFeedList(state.actions ?? [], select));
     const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
     if (!resolved && !chart) retainFeedRows(content);

@@ -6,8 +6,10 @@ import { assemble } from './assemble.js';
 import { createBackoff, getNetworkBucket } from './budget.js';
 import { classify } from './classify.js';
 import { updateHeat } from './heat.js';
-import { buildL0Filter, REGISTRY } from './registry.js';
+import { buildBridgeFilter, buildL0Filter, REGISTRY } from './registry.js';
 
+const BRIDGE_MAX_BLOCKS = 60, MAX_PENDING_SUPPLY = 500;
+const hexBlock = block => '0x' + block.toString(16);
 const emptyEvents = () => ({ raw: [], compound: [] });
 const copySettle = settle => settle && { ...settle, tradeIds: [...settle.tradeIds] };
 
@@ -21,10 +23,11 @@ function isPitchLog(log) {
 export function createCityCore(net, { registry = REGISTRY[net.key] } = {}) {
   const pitchSeen = new Set(), citySeen = new Set();
   const counts = Object.fromEntries(Object.keys(CITY_BASELINE).map(kind => [kind, 0]));
-  const dropped = { unknown: 0, invalid: 0, zero: 0 };
+  let pending = [];
+  const dropped = { unknown: 0, invalid: 0, zero: 0, messagesOnly: 0, nonUsdc: 0 };
   let heatState = null, heat = {}, lastSettle = null;
 
-  function ingest(logs, now) {
+  function ingest(logs, now, bridgeCursor) {
     const batch = Array.isArray(logs) ? logs : [];
     const evs = batch.filter(isPitchLog)
       .map(l => parseLog(l, now))
@@ -45,11 +48,30 @@ export function createCityCore(net, { registry = REGISTRY[net.key] } = {}) {
       citySeen.add(event.id);
       raw.push(event);
     }
-    const assembled = assemble(raw, lastSettle);
+    const assembled = assemble(raw, lastSettle, { pending, dropped });
     const compound = assembled.events;
     if (assembled.lastSettle !== lastSettle) lastSettle = copySettle(assembled.lastSettle);
-    const events = [...raw, ...compound];
-    for (const { kind } of events) counts[kind] += 1;
+    if (bridgeCursor !== undefined) {
+      const previous = pending;
+      const waiting = [];
+      for (const event of previous) {
+        const resolved = assembled.resolved.get(event.id);
+        if (resolved || event.block <= bridgeCursor) {
+          const { hash, idx } = event;
+          compound.push({ kind: 'supply.reason', ref: { tx: hash, logIndex: idx },
+            ...(resolved ?? { reason: 'other', evidence: [] }) });
+        } else waiting.push(event);
+      }
+      for (const event of compound) {
+        if (event.payload?.reason !== 'pending') continue;
+        if (bridgeCursor === null || event.block <= bridgeCursor) {
+          event.payload.reason = 'other';
+        } else waiting.push(event);
+      }
+      pending = waiting.sort((a, b) => a.block - b.block || a.idx - b.idx).slice(-MAX_PENDING_SUPPLY);
+    }
+    const events = [...raw, ...compound.filter(event => event.kind !== 'supply.reason')];
+    for (const { kind } of events) counts[kind] = (counts[kind] ?? 0) + 1;
     ({ state: heatState, heat } = updateHeat(heatState, events, now));
     return { transfers, picked, cityEvents: { raw, compound }, heat };
   }
@@ -78,6 +100,9 @@ export function createCityBus(net, {
   const stats = new RollingStats(STATS_WINDOW_MS), clock = new BlockClock();
   const core = createCityCore(net, { registry });
   const filters = buildL0Filter(net, registry);
+  const bridgeFilter = buildBridgeFilter(net, registry);
+  const bridge = { polls: 0, bytes: 0, logs: 0 };
+  let bridgeCursor = null, skippedBridgeBlocks = 0;
   const backoff = createBackoff({ now, random });
   let timer, running = false, resumePending = false;
   let interval = backoff.interval(document?.hidden), skippedBlocks = 0;
@@ -94,7 +119,7 @@ export function createCityBus(net, {
       level: backoff.level, interval, lastPoll: { ...lastPoll }, avgBytes: rounds ? totalBytes / rounds : 0,
       // 每条日志平均字节：链上忙时每轮字节会随日志数上升，用它判断是否多读了无关数据。
       bytesPerLog: totalLogs ? totalBytes / totalLogs : 0,
-      counts, dropped, heat, skippedBlocks, lastSettle,
+      counts, dropped, heat, skippedBlocks, lastSettle, bridge: { ...bridge }, skippedBridgeBlocks,
       windowEvents: eventWindow.reduce((sum, entry) => sum + entry.count, 0),
     };
   }
@@ -131,35 +156,61 @@ export function createCityBus(net, {
     try {
       await bucket.acquire('L0');
       reading = true;
-      const head = parseInt(await request('eth_blockNumber', []), 16);
+      const quantity = await request('eth_blockNumber', []);
+      const head = typeof quantity === 'string' && /^0x[0-9a-f]+$/i.test(quantity) ? Number(quantity) : NaN;
+      if (!Number.isSafeInteger(head)) throw new TypeError('主轮询区块高度无效');
       clock.observe(head, now());
       st.head = head;
-      const nextBlock = st.lastBlock ? st.lastBlock + 1 : head - 10;
+      const nextBlock = st.lastBlock ? st.lastBlock + 1 : Math.max(0, head - 10);
+      if (bridgeFilter && bridgeCursor === null) bridgeCursor = nextBlock - 1;
       const from = Math.max(nextBlock, head - MAX_BLOCKS + 1);
       if (head >= from) {
-        const fromBlock = '0x' + from.toString(16), toBlock = '0x' + head.toString(16);
+        const fromBlock = hexBlock(from), toBlock = hexBlock(head);
         for (const filter of filters) {
           const part = await request('eth_getLogs', [{ ...filter, fromBlock, toBlock }]);
           if (Array.isArray(part)) for (const log of part) logs.push(log);
         }
       }
-      reading = false;
-      backoff.record();
-      if (head >= from) {
-        // 多条查询的结果按链上顺序拼回去，保持挑选和广播的顺序。
-        if (filters.length > 1) logs.sort(logOrder);
-        const round = core.ingest(logs, now());
-        ({ cityEvents, heat } = round);
-        const { transfers, picked } = round;
-        st.lastPollCount = transfers.length;
-        st.totalRead += transfers.length;
-        stats.add(transfers.map(({ amount, seenAt }) => ({ amount, seenAt })));
-        st.totalShown += picked.length;
-        emit('transfers', transfers);
-        if (picked.length) emit('picked', picked);
-        st.lastBlock = head;
-        skippedBlocks += from - nextBlock;
+      let bridgeLogs = [], bridgeError, bridgeAdvanced = false;
+      if (bridgeFilter && rounds % 2 === 1 && head > bridgeCursor) {
+        const bridgeFrom = Math.max(bridgeCursor + 1, head - BRIDGE_MAX_BLOCKS + 1);
+        try {
+          await bucket.acquire('L0');
+          bridge.polls++;
+          const part = await rpc(net.rpc, 'eth_getLogs', [{
+            ...bridgeFilter, fromBlock: hexBlock(bridgeFrom), toBlock: hexBlock(head),
+          }], RPC_TIMEOUT_MS, n => { bridge.bytes += n; });
+          if (!Array.isArray(part)) throw new TypeError('跨链日志响应无效');
+          bridgeLogs = part;
+          bridge.logs += part.length;
+          skippedBridgeBlocks += bridgeFrom - bridgeCursor - 1;
+          bridgeCursor = head;
+          bridgeAdvanced = true;
+        } catch (error) {
+          bridgeError = error;
+        }
       }
+      backoff.record(bridgeError);
+      reading = false;
+      // 先提交已成功的首批日志，跨链失败只保留跨链游标。
+      if (head >= from || bridgeAdvanced) {
+        const batch = logs.concat(bridgeLogs);
+        if (filters.length > 1 || bridgeLogs.length) batch.sort(logOrder);
+        const round = core.ingest(batch, now(), bridgeCursor);
+        ({ cityEvents, heat } = round);
+        if (head >= from) {
+          const { transfers, picked } = round;
+          st.lastPollCount = transfers.length;
+          st.totalRead += transfers.length;
+          stats.add(transfers.map(({ amount, seenAt }) => ({ amount, seenAt })));
+          st.totalShown += picked.length;
+          emit('transfers', transfers);
+          if (picked.length) emit('picked', picked);
+          st.lastBlock = head;
+          skippedBlocks += from - nextBlock;
+        }
+      }
+      if (bridgeError) throw bridgeError;
       st.rpcOk = true;
       st.error = '';
     } catch (error) {
@@ -181,7 +232,7 @@ export function createCityBus(net, {
       if (count) eventWindow.push({ at: finishedAt, count });
       emit('feed:status', status());
       // city:events 为 { raw: 原始事件数组, compound: 复合事件数组 }。
-      // 两种事件均为 { kind, id, hash, block, idx, address, payload }，金额原值与成交 ID 可含 BigInt。
+      // supply.reason 使用 { kind, ref, reason, evidence }，其他事件含链上出处和载荷。
       // city:heat 按 kind 给出 { rate, baseline, ratio, lastAt }，时间为毫秒。
       // city:status 使用 D8 的状态快照，interval 为毫秒，bytes 为已解码响应的 UTF-8 字节数。
       emit('city:events', cityEvents);

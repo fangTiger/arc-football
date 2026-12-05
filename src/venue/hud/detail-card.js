@@ -26,7 +26,7 @@ function details(title, content) {
 
 export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select } = {}) {
   const fields = (action.fields ?? []).flatMap(({ label, value, address }) => {
-    const href = lookupHref(address ?? value, search);
+    const href = address === false ? null : lookupHref(address ?? value, search);
     return [node('dt', label), node('dd', null, [
       node('span', display(value)), ...(href ? [{ ...node('a', t('venueLookup')), href }] : []),
     ])];
@@ -45,8 +45,9 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
     ...node('article', null, [
       ...(close ? [{ ...node('button', t('close')), className: 'venue-detail-close', onClick: close }] : []),
       details(action.detailTitle ?? t('venueFields'), node('dl', null, fields)),
-      details(t('venueReason'), reason),
-      details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—')),
+      ...(action.reason != null ? [details(t('venueReason'), reason)] : []),
+      ...(action.evidence ? [details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—'))] : []),
+      ...(action.note ? [{ ...node('p', action.note), className: 'venue-detail-note' }] : []),
       node('p', null, [transaction, ...(block ? [node('br'), block] : [])]),
       ...(related && select ? [details(related.label, {
         ...node('ul', null, related.entries.map(({ action, label }) => node('li', null, [

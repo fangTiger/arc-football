@@ -1,3 +1,4 @@
+import { decodeBridgeLog } from './bridge-decode.js';
 import { HASH_RE, TOPIC_RE, HEX_RE, toRaw6 } from '../chain/parse.js';
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -25,17 +26,21 @@ export function classify(log, registry, dropped) {
   if (typeof log?.address !== 'string' || !ADDRESS_RE.test(log.address)) return drop('invalid');
   const address = log.address.toLowerCase();
   const contract = registry.contracts[address];
-  if (!contract) return drop('unknown');
+  const bridgeContract = registry.bridge?.contracts[address];
+  if (!contract && !bridgeContract) return drop('unknown');
 
   const { topics, data, transactionHash, blockNumber, logIndex } = log;
   if (!Array.isArray(topics) || !isTopic(topics[0])) return drop('invalid');
-  const name = registry.events[topics[0].toLowerCase()];
-  const isFx = contract.role === 'fx';
-  const isToken = contract.role === 'usdc' || contract.role === 'eurc';
+  const topic = topics[0].toLowerCase();
+  const bridgeEvent = bridgeContract && registry.bridge.events[topic];
+  if (bridgeContract && bridgeEvent?.contract !== bridgeContract.name) return drop('unknown');
+  const name = registry.events[topic];
+  const isFx = contract?.role === 'fx';
+  const isToken = contract?.role === 'usdc' || contract?.role === 'eurc';
   const kind = isFx ? FX_KINDS[name] : TOKEN_KINDS[name];
-  if (!kind || (!isFx && !isToken) || (kind === 'auth' && contract.role !== 'usdc')) return drop('unknown');
+  if (!bridgeEvent && (!kind || (!isFx && !isToken) || (kind === 'auth' && contract.role !== 'usdc'))) return drop('unknown');
 
-  const minTopics = isFx || kind === 'burn' ? 2 : 3;
+  const minTopics = bridgeEvent ? 1 : isFx || kind === 'burn' ? 2 : 3;
   if (typeof transactionHash !== 'string' || !HASH_RE.test(transactionHash) ||
       topics.length < minTopics || !Array.from(topics).every(isTopic) || !isHex(data) ||
       !isQuantity(blockNumber) || !isQuantity(logIndex)) {
@@ -45,6 +50,13 @@ export function classify(log, registry, dropped) {
   if (!Number.isSafeInteger(block) || !Number.isSafeInteger(idx)) return drop('invalid');
   const hash = transactionHash.toLowerCase();
   const base = { id: `${hash}:${idx}`, hash, block, idx, address };
+
+  if (bridgeEvent) {
+    if (log.removed) return null;
+    const payload = decodeBridgeLog(bridgeEvent.name, topics, data);
+    return payload ? withBlockTime({ kind: 'bridge.' + bridgeEvent.name, ...base, payload,
+      protocol: bridgeContract.role }, log) : drop('invalid');
+  }
 
   if (isFx) return { kind, ...base, payload: { tradeId: BigInt(topics[1]) } };
   const tokenKind = `${contract.role}.${kind}`;
@@ -60,7 +72,11 @@ export function classify(log, registry, dropped) {
   if (kind === 'mint') Object.assign(payload, { minter: topicAddress(topics[1]), to: topicAddress(topics[2]) });
   if (kind === 'burn') payload.from = topicAddress(topics[1]);
   const event = { kind: tokenKind, ...base, payload };
-  if ((kind === 'mint' || kind === 'burn') && isQuantity(log.blockTimestamp)) {
+  return kind === 'mint' || kind === 'burn' ? withBlockTime(event, log) : event;
+}
+
+function withBlockTime(event, log) {
+  if (isQuantity(log.blockTimestamp)) {
     const blockTime = Number(log.blockTimestamp) * 1000;
     if (Number.isSafeInteger(blockTime)) event.blockTime = blockTime;
   }

@@ -15,25 +15,7 @@ const events = Object.freeze({
 const usdc = Object.freeze({ role: 'usdc', symbol: 'USDC', decimals: 6 });
 const eurc = Object.freeze({ role: 'eurc', symbol: 'EURC', decimals: 6 });
 
-export const REGISTRY = Object.freeze({
-  mainnet: Object.freeze({
-    contracts: Object.freeze({
-      [USDC]: usdc,
-      '0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1': eurc,
-      '0xe2e5f173576b513d994073ccbdacbe027d43dfe6': Object.freeze({ role: 'fx' }),
-    }),
-    events,
-  }),
-  testnet: Object.freeze({
-    contracts: Object.freeze({
-      [USDC]: usdc,
-      '0x89b50855aa3be2f677cd6303cec089b5f319d72a': eurc,
-    }),
-    events,
-  }),
-});
-
-// 原因识别专用，角色合约不参与常驻日志查询。
+// 角色表保留给造币厂标签。跨链查询和分类复用同一份合约地址。
 export const ROLES = Object.freeze({
   mainnet: Object.freeze({
     '0x28b5a0e9c621a5badaa536219b3a228c8168cf5d': Object.freeze({ role: 'cctp', name: 'TokenMessengerV2' }),
@@ -42,6 +24,58 @@ export const ROLES = Object.freeze({
     '0x2222222d7164433c4c09b0b0d809a9b52c04c205': Object.freeze({ role: 'gateway', name: 'GatewayMinter' }),
   }),
   testnet: Object.freeze({}),
+});
+
+const bridgeEvents = Object.freeze(Object.fromEntries([
+  ['0x0c8c1cbdc5190613ebd485511d4e2812cfa45eecb79d845893331fedad5130a5', 'DepositForBurn', 'TokenMessengerV2'],
+  ['0x50c55e915134d457debfa58eb6f4342956f8b0616d51a89a3659360178e1ab63', 'MintAndWithdraw', 'TokenMessengerV2'],
+  ['0xff48c13eda96b1cceacc6b9edeedc9e9db9d6226afbc30146b720c19d3addb1c', 'MessageReceived', 'MessageTransmitterV2'],
+  ['0x8c5261668696ce22758910d05bab8f186d6eb247ceac2af2e82c7dc17669b036', 'MessageSent', 'MessageTransmitterV2'],
+  ['0x12ee2719e7e2dec9f2a0041286b66669153dff0d36719f692b8bbaa4dfe0aa87', 'GatewayBurned', 'GatewayWallet'],
+  ['0x4174a9435a04d04d274c76779cad136a41fde6937c56241c09ab9d3c7064a1a9', 'Deposited', 'GatewayWallet'],
+  ['0x8e9878875610f80a970e0cea1889a4c7de3012c1a52ae169d9d5d3ab2c08b670', 'BatchProcessed', 'GatewayWallet'],
+  ['0xbb312ce0cc311b2cb0746e09ccd2f91fdb9e2ac755d2f11c65300eb0d0fffd63', 'AttestationUsed', 'GatewayMinter'],
+].map(([topic, name, contract]) => [topic, Object.freeze({ name, contract })])));
+
+export const BRIDGE = Object.freeze({ contracts: ROLES.mainnet, events: bridgeEvents });
+
+// 回填专用：去掉体积最大、只计数不解析的 MessageSent，常驻跨链查询仍只按地址过滤。
+export const BRIDGE_BACKFILL_TOPICS = Object.freeze(Object.keys(bridgeEvents).filter(topic => bridgeEvents[topic].name !== 'MessageSent'));
+// 造币厂原因识别只需要这 5 个事件。
+export const BRIDGE_REASON_TOPICS = Object.freeze(Object.keys(bridgeEvents)
+  .filter(topic => ['DepositForBurn', 'MintAndWithdraw', 'MessageReceived', 'GatewayBurned', 'AttestationUsed'].includes(bridgeEvents[topic].name)));
+
+// Noble 域仅用于 CCTP V1，其余来自 D2 所用的域表。
+export const CCTP_DOMAINS = Object.freeze({
+  0: 'Ethereum', 1: 'Avalanche', 2: 'OP Mainnet', 3: 'Arbitrum', 4: 'Noble', 5: 'Solana',
+  6: 'Base', 7: 'Polygon PoS', 8: 'Sui', 9: 'Aptos', 10: 'Unichain', 11: 'Linea', 12: 'Codex',
+  13: 'Sonic', 14: 'World Chain', 15: 'Monad', 16: 'Sei', 17: 'BNB Smart Chain', 18: 'XDC',
+  19: 'HyperEVM', 21: 'Ink', 22: 'Plume', 25: 'Starknet', 26: 'Arc', 27: 'Stellar', 28: 'EDGE',
+  29: 'Injective', 30: 'Morph', 31: 'Pharos', 32: 'Cronos', 33: 'Plasma', 37: 'X Layer',
+});
+
+export function buildBridgeFilter(net, registry = REGISTRY[net.key]) {
+  const address = Object.keys(registry?.bridge?.contracts ?? {});
+  return address.length ? { address } : null;
+}
+
+export const REGISTRY = Object.freeze({
+  mainnet: Object.freeze({
+    contracts: Object.freeze({
+      [USDC]: usdc,
+      '0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1': eurc,
+      '0xe2e5f173576b513d994073ccbdacbe027d43dfe6': Object.freeze({ role: 'fx' }),
+    }),
+    events,
+    bridge: BRIDGE,
+  }),
+  testnet: Object.freeze({
+    contracts: Object.freeze({
+      [USDC]: usdc,
+      '0x89b50855aa3be2f677cd6303cec089b5f319d72a': eurc,
+    }),
+    events,
+  }),
 });
 
 const MAX_ADDRESSES = 20;

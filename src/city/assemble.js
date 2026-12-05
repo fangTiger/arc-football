@@ -1,3 +1,4 @@
+import { assembleBridge } from './bridge-assemble.js';
 import { CITY_WHALE_THRESHOLDS, EURC_FALLBACK_RATE, ZERO } from '../config.js';
 
 const SCALE = 1_000_000n;
@@ -31,13 +32,13 @@ function settlement(transaction, transfers) {
   });
 }
 
-function supply(event, kind, transfers) {
+function supply(event, kind, transfers, reason) {
   const { address, payload } = event;
   const crossChecked = transfers.some(t => t.address === address && t.payload.amountRaw === payload.amountRaw &&
     (kind === 'mint' ? t.payload.from === ZERO && t.payload.to === payload.to :
       t.payload.to === ZERO && t.payload.from === payload.from));
   const timing = event.blockTime == null ? {} : { blockTime: event.blockTime };
-  return { ...compound(event, kind, { ...payload, reason: 'pending', crossChecked }), ...timing };
+  return { ...compound(event, kind, { ...payload, reason: 'pending', ...reason, crossChecked }), ...timing };
 }
 
 function whale(event, lastSettle) {
@@ -55,20 +56,45 @@ function whale(event, lastSettle) {
 const chainOrder = (a, b) => a.block - b.block || a.idx - b.idx;
 
 /** 聚合单轮原始事件，返回新增复合事件和供下一轮使用的最近汇率。 */
-export function assemble(events, lastSettle = null) {
+export function assemble(events, lastSettle = null, { pending = [], dropped } = {}) {
   const transactions = new Map();
   for (const event of [...events].sort(chainOrder)) {
     if (!transactions.has(event.hash)) transactions.set(event.hash, []);
     transactions.get(event.hash).push(event);
   }
 
-  const result = [];
+  const prior = new Map();
+  for (const event of pending) {
+    if (!transactions.has(event.hash)) continue;
+    if (!prior.has(event.hash)) prior.set(event.hash, []);
+    prior.get(event.hash).push(event);
+  }
+  const result = [], resolved = new Map();
   for (const transaction of transactions.values()) {
     const transfers = transaction.filter(e => e.kind === 'usdc.transfer' || e.kind === 'eurc.transfer');
     const settled = settlement(transaction, transfers);
     if (settled) {
       result.push(settled);
       if (settled.payload.rate > 0) lastSettle = { ...settled.payload };
+    }
+
+    if (transaction.some(event => event.kind.startsWith('bridge.'))) {
+      const waiting = prior.get(transaction[0].hash) ?? [];
+      const supplies = transaction.filter(event => /\.(mint|burn)$/.test(event.kind))
+        .map(event => ({ ...event, kind: event.kind.split('.')[1] }));
+      const { bridges, reasons, messagesOnly, nonUsdc } = assembleBridge(transaction, [...waiting, ...supplies]);
+      for (const { event, payload } of bridges) {
+        const timing = event.blockTime == null ? {} : { blockTime: event.blockTime };
+        result.push({ ...compound(event, 'bridge', payload), ...timing });
+      }
+      for (const event of waiting) if (reasons.has(event.id)) resolved.set(event.id, reasons.get(event.id));
+      for (const event of supplies) {
+        if (reasons.has(event.id)) resolved.set(event.id, reasons.get(event.id));
+      }
+      if (dropped) {
+        dropped.messagesOnly = (dropped.messagesOnly ?? 0) + messagesOnly;
+        dropped.nonUsdc = (dropped.nonUsdc ?? 0) + nonUsdc;
+      }
     }
 
     const used = new Set();
@@ -84,12 +110,12 @@ export function assemble(events, lastSettle = null) {
           result.push(compound(event, 'x402', { payer: authorizer, payee: to, amount, nonce, priceTag: PRICE_TAGS.has(amountRaw) }));
         }
       } else if (type === 'mint' || type === 'burn') {
-        result.push(supply(event, type, transfers));
+        result.push(supply(event, type, transfers, resolved.get(event.id)));
       } else if (type === 'transfer') {
         const large = whale(event, lastSettle);
         if (large) result.push(large);
       }
     }
   }
-  return { events: result.sort(chainOrder), lastSettle };
+  return { events: result.sort(chainOrder), lastSettle, resolved };
 }

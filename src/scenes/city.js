@@ -67,6 +67,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
     if (!active || document.hidden) return;
     const now = performance.now();
     bursts = bursts.filter(p => now - p.at < pointLife);
+    world.bridgeTraffic.add(compound);
     const batch = [...compound, ...raw];
     const firstHalo = haloQueue.length;
     for (const item of batch) {
@@ -272,6 +273,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
         else clearTimeout(idle);
         idle = null;
       }
+      world.bridgeTraffic.clear();
       bursts = []; haloQueue = []; lastPoint = {};
       points.geometry.setDrawRange(0, 0);
     },

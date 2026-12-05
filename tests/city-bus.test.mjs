@@ -51,6 +51,7 @@ function setup(deps = {}) {
         onBytes(50);
         return '0x' + (head++).toString(16);
       }
+      if (!params[0].topics) { onBytes(40); return []; }
       onBytes(head === 0x101 ? 800 : 900);
       return [{ ...transfer, blockNumber: params[0].toBlock }];
     },
@@ -59,12 +60,12 @@ function setup(deps = {}) {
   return { city, clock, calls, events, priorities };
 }
 
-test('主网每个有新区块的轮次只取两次 RPC 并只扣一个令牌', async () => {
+test('主网首轮两次 RPC 扣一个令牌，第二轮额外查询跨链并单独扣令牌', async () => {
   const { city, calls, priorities } = setup();
   await city.poll();
   await city.poll();
   assert.deepEqual(calls.map(call => call.method), [
-    'eth_blockNumber', 'eth_getLogs', 'eth_blockNumber', 'eth_getLogs',
+    'eth_blockNumber', 'eth_getLogs', 'eth_blockNumber', 'eth_getLogs', 'eth_getLogs',
   ]);
   const [first] = calls[1].params, [second] = calls[3].params;
   assert.equal(first.address.length, 3);
@@ -73,7 +74,7 @@ test('主网每个有新区块的轮次只取两次 RPC 并只扣一个令牌', 
   assert.equal(first.topics[0].length, 9);
   assert.deepEqual([first.fromBlock, first.toBlock, second.fromBlock, second.toBlock], ['0xf6', '0x100', '0x101', '0x101']);
   assert.ok(calls.every(call => call.timeout === RPC_TIMEOUT_MS));
-  assert.deepEqual(priorities, ['L0', 'L0']);
+  assert.deepEqual(priorities, ['L0', 'L0', 'L0']);
 });
 
 test('按轮合计响应字节和耗时并保持球场广播顺序及状态', async () => {
@@ -87,8 +88,9 @@ test('按轮合计响应字节和耗时并保持球场广播顺序及状态', as
     'transfers', 'feed:status', 'city:events', 'city:heat', 'city:status',
   ]);
   const [, snapshot] = events.at(-1);
-  assert.deepEqual(snapshot.lastPoll, { logs: 1, bytes: 950, ms: 24 });
+  assert.deepEqual(snapshot.lastPoll, { logs: 1, bytes: 950, ms: 36 });
   assert.equal(snapshot.avgBytes, 900);
+  assert.deepEqual(snapshot.bridge, { polls: 1, bytes: 40, logs: 0 });
   assert.equal(snapshot.counts['usdc.transfer'], 1);
   assert.deepEqual(feed.status(), {
     lastBlock: 0x101, head: 0x101, rpcOk: true, inFlight: false, skipped: 0,
@@ -137,17 +139,17 @@ test('后台等待三十秒，恢复前台立即补轮，停止后解绑监听',
   await clock.tick(29999);
   assert.equal(calls.length, 2);
   await clock.tick(1);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   document.hidden = false;
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(city.cityStatus().interval, 6000);
   assert.equal(city.state.inFlight, true);
   await flushAsync();
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
   city.stop();
   document.dispatchEvent(new Event('visibilitychange'));
   await clock.tick(30000);
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
 });
 
 test('进行中的轮询拦住手动轮询，只增加跳过计数', async () => {
@@ -176,6 +178,7 @@ test('只在成功覆盖最近三十块后记录漏块，区块高度不变时�
     async rpc(_url, method, params) {
       if (method === 'eth_blockNumber') return head;
       filters.push(params[0]);
+      if (!params[0].topics) return [];
       if (fail) throw new Error('查询失败');
       return [{ ...transfer, transactionHash: '0x' + filters.length.toString(16).padStart(64, '0') }];
     },
@@ -191,7 +194,8 @@ test('只在成功覆盖最近三十块后记录漏块，区块高度不变时�
   assert.equal(filters.at(-1).fromBlock, '0x133');
   assert.equal(city.cityStatus().skippedBlocks, 50);
   await city.poll();
-  assert.equal(filters.length, 3);
+  assert.equal(filters.filter(filter => filter.topics).length, 3);
+  assert.equal(filters.length, 4);
   assert.equal(city.state.lastPollCount, 1);
   assert.equal(city.cityStatus().lastPoll.logs, 0);
   assert.deepEqual(events.at(-3), ['city:events', { raw: [], compound: [] }]);
@@ -293,4 +297,106 @@ test('已有后台请求时恢复前台，完成后只补一轮', async () => {
   assert.equal(city.state.skipped, 0);
   assert.equal(events.filter(([type]) => type === 'feed:status').length, 2);
   city.stop();
+});
+
+test('假时钟六十秒发五次只带地址的跨链查询，每次单独扣 L0 令牌', async () => {
+  const { city, clock, calls, priorities } = setup();
+  await city.start();
+  await clock.tick(60_000);
+  const bridge = calls.filter(({ method, params }) => method === 'eth_getLogs' && !('topics' in params[0]));
+  assert.equal(bridge.length, 5);
+  assert.ok(bridge.every(({ params: [filter] }) => filter.address.length === 4 &&
+    Object.keys(filter).sort().join(',') === 'address,fromBlock,toBlock'));
+  assert.equal(priorities.length, calls.filter(call => call.method === 'eth_blockNumber').length + bridge.length);
+  assert.ok(priorities.every(priority => priority === 'L0'));
+  assert.equal(city.cityStatus().bridge.polls, 5);
+  city.stop();
+});
+
+test('跨链查询失败不重读已成功的首批日志，退避后用独立游标补发原因', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const { logs } = JSON.parse(readFileSync(new URL('./fixtures/city/bridge.json', import.meta.url), 'utf8'));
+  const mint = logs.find(log => log.topics[0].startsWith('0x50c55e91'));
+  const tokenMint = logs.find(log => log.transactionHash === mint.transactionHash &&
+    REGISTRY.mainnet.events[log.topics[0]] === 'Mint');
+  const other = { ...tokenMint, transactionHash: '0x' + 'f'.repeat(64) };
+  const bridgeRanges = [];
+  let head = Number(mint.blockNumber);
+  const { city, events } = setup({
+    async rpc(_url, method, [filter], _timeout, onBytes) {
+      if (method === 'eth_blockNumber') return '0x' + head.toString(16);
+      if (filter.topics) return Number(filter.toBlock) === Number(mint.blockNumber) ? [tokenMint, other] : [];
+      bridgeRanges.push(filter);
+      onBytes(128);
+      if (bridgeRanges.length === 1) throw Object.assign(new Error('限流'), { status: 429 });
+      return [mint];
+    },
+  });
+  const compounds = () => events.filter(([type]) => type === 'city:events').at(-1)[1].compound;
+  await city.poll();
+  assert.deepEqual(compounds().map(e => e.payload.reason), ['pending', 'pending']);
+  head++;
+  await city.poll();
+  assert.equal(city.state.lastBlock, head);
+  assert.equal(city.cityStatus().interval, 12_000);
+  assert.equal(city.status().rpcOk, false);
+  head++;
+  await city.poll();
+  assert.deepEqual(compounds(), []);
+  head++;
+  await city.poll();
+  const upgrades = compounds().filter(e => e.kind === 'supply.reason');
+  assert.deepEqual(upgrades.map(e => e.reason), ['cctp-in', 'other']);
+  assert.deepEqual(upgrades[0].ref, { tx: mint.transactionHash, logIndex: Number(tokenMint.logIndex) });
+  assert.equal(compounds().find(e => e.kind === 'bridge').payload.supplyRef.tx, mint.transactionHash);
+  assert.equal(bridgeRanges[0].fromBlock, bridgeRanges[1].fromBlock);
+  assert.deepEqual(city.cityStatus().bridge, { polls: 2, bytes: 256, logs: 1 });
+  head += 200;
+  await city.poll();
+  await city.poll();
+  const last = bridgeRanges.at(-1);
+  assert.equal(Number(last.toBlock) - Number(last.fromBlock) + 1, 60);
+  assert.equal(city.cityStatus().skippedBridgeBlocks, 140);
+});
+
+test('测试网第二轮也只查询测试代币，跨链与汇兑保持零计数', async () => {
+  const calls = [];
+  const city = createCityBus(NETS.testnet, {
+    bucket: { async acquire(priority) { assert.equal(priority, 'L0'); } },
+    emit() {},
+    async rpc(_url, method, params) {
+      calls.push([method, params]);
+      return method === 'eth_blockNumber' ? '0x' + (256 + calls.length).toString(16) : [];
+    },
+  });
+  await city.poll();
+  await city.poll();
+  assert.equal(calls.length, 4);
+  for (const [, [filter]] of [calls[1], calls[3]]) {
+    assert.deepEqual(filter.address, Object.keys(REGISTRY.testnet.contracts));
+  }
+  const { counts, bridge } = city.cityStatus();
+  assert.equal(counts['fx.settle'], 0);
+  assert.deepEqual(bridge, { polls: 0, bytes: 0, logs: 0 });
+});
+
+test('无效链头不会污染独立游标，后续正常轮次仍会查跨链', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const bridge = [];
+  let index = 0;
+  const { city } = setup({
+    async rpc(_url, method, params) {
+      if (method === 'eth_blockNumber') return ['0x', '0x100', '0x101', '0x102'][index++];
+      if (!params[0].topics) bridge.push(params[0]);
+      return [];
+    },
+  });
+  await city.poll();
+  assert.equal(city.status().rpcOk, false);
+  await city.poll();
+  await city.poll();
+  await city.poll();
+  assert.equal(bridge.length, 2);
+  assert.equal(bridge[0].fromBlock, '0xf6');
+  assert.equal(bridge[1].fromBlock, '0x101');
 });

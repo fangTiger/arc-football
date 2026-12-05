@@ -11,7 +11,7 @@ registerTranslations({
     mintChecked: 'Matched', mintUnchecked: 'Unverified', mintCause: 'Cause', mintLog: 'Log #{n}',
     mintFollow: 'Camera follow', mintNoBatch: 'Waiting for the first batch', mintSince: '{n}s since the last batch',
     mintReportLink: 'Shift {n} ended · View report', mintMerged: 'Rapid cycle combined {n} actions',
-    'mintReason-pending': 'Pending', 'mintReason-other': 'Other', 'mintReason-cctp-in': 'Bridge deposit',
+    'mintReason-pending': 'Pending', 'mintReason-backfill': 'Unidentified (backfill)', 'mintReason-other': 'Other', 'mintReason-cctp-in': 'Bridge deposit',
     'mintReason-cctp-out': 'Bridge withdrawal', 'mintReason-gateway-in': 'Treasury allocation',
     'mintReason-gateway-out': 'Treasury withdrawal',
   },
@@ -25,7 +25,7 @@ registerTranslations({
     mintChecked: '一致', mintUnchecked: '未校验', mintCause: '原因', mintLog: '日志 #{n}',
     mintFollow: '镜头跟随', mintNoBatch: '等待首炉', mintSince: '距上一炉 {n} 秒',
     mintReportLink: '第 {n} 班结束 · 查看班次报表', mintMerged: '连冲合并 {n} 个动作',
-    'mintReason-pending': '待识别', 'mintReason-other': '其他', 'mintReason-cctp-in': '跨链入城',
+    'mintReason-pending': '待识别', 'mintReason-backfill': '未识别（回填）', 'mintReason-other': '其他', 'mintReason-cctp-in': '跨链入城',
     'mintReason-cctp-out': '跨链出城', 'mintReason-gateway-in': '金库调拨', 'mintReason-gateway-out': '金库转出',
   },
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { NETS, USDC, USDC_NATIVE_LOG } from '../src/config.js';
 import { buildL0Filter, REGISTRY } from '../src/city/registry.js';
+import { RPC_RESPONSE_LIMIT } from '../src/chain/rpc.js';
 import { createBackfill } from '../src/venue/backfill.js';
 import { replay, runRules } from '../src/venue/rules.js';
 
@@ -133,7 +134,8 @@ test('进场只回填一次，按观测出块间隔请求两种代币，日志�
       assert.equal(method, 'eth_getLogs');
       calls.push(filter);
       return [...burnFixture.logs, ...mintFixture.logs].filter(log =>
-        filter.address.includes(log.address) && filter.topics[0].includes(log.topics[0]));
+        filter.address.includes(log.address) && (!filter.topics || filter.topics[0].includes(log.topics[0])) &&
+        Number(log.blockNumber) >= Number(filter.fromBlock) && Number(log.blockNumber) <= Number(filter.toBlock));
     },
   });
   const fill = createMintBackfill({ read, now: () => now });
@@ -141,14 +143,19 @@ test('进场只回填一次，按观测出块间隔请求两种代币，日志�
   const promise = fill({ net, head, blockSeconds: 0.5 });
   assert.equal(fill({ net, head, blockSeconds: 1 }), promise);
   const { events, requests } = await promise;
-  assert.equal(requests, 1);
-  assert.equal(calls.length, 1);
-  assert.equal(Number(calls[0].fromBlock), head - 1_199);
+  // 有跨链证据查询时按 600 块分页：2 页 × 2 个过滤条件。
+  assert.equal(requests, 4);
+  assert.equal(calls.length, 4);
+  assert.equal(Number(calls.at(-1).fromBlock), head - 1_199);
+  assert.equal(calls[1].address.length, 4);
+  // 证据查询只取判定原因用的 5 个事件。
+  assert.equal(calls[1].topics[0].length, 5);
   assert.equal(calls[0].address.length, 2);
   assert.ok(calls[0].address.includes(USDC));
   assert.ok(!calls[0].address.includes(USDC_NATIVE_LOG));
   assert.deepEqual(calls[0].topics[0].map(topic => REGISTRY.mainnet.events[topic]).sort(), ['Burn', 'Mint']);
   assert.equal(events[0].blockTime, first);
+  assert.equal(events[0].payload.reason, 'cctp-in');
   assert.equal(events[1].blockTime, now);
   const { reduce } = createMintRules();
   const { actions, state } = runRules(reduce, undefined, input(events, now));
@@ -170,7 +177,7 @@ test('空回填记录零条的原因，计入区块头与日志请求', async ()
   });
   const result = await createMintBackfill({ read })({ net: NETS.mainnet });
   assert.deepEqual(result, {
-    events: [], requests: 2, bytes: 84, truncated: false, emptyReason: 'no-logs',
+    events: [], requests: 3, bytes: 120, truncated: false, emptyReason: 'no-logs',
   });
 });
 
@@ -218,4 +225,94 @@ test('不足 1 个代币的铸造和销毁仍然看得见：至少 1 枚硬币�
   assert.match(press.reason, /^max\(1, /);
   assert.equal(furnace.flame, 0.3);
   assert.match(furnace.reason, /^max\(0\.3, /);
+});
+
+test('补发原因更新流水与当前班次详情，保留证据且不重复入账或播放', async () => {
+  const { createMintRules } = await import('../src/venue/mint/rules.js');
+  const { reasonForAction } = await import('../src/venue/mint/reasons.js');
+  const { reduce } = createMintRules();
+  const initial = runRules(reduce, undefined, input([event(1, 100)]));
+  const [action] = initial.actions;
+  const evidence = [{ role: 'cctp', address: '0x28b5a0e9c621a5badaa536219b3a228c8168cf5d', logIndex: 14 }];
+  const next = runRules(reduce, initial.state, input([
+    { kind: 'supply.reason', ref: action.ref, reason: 'cctp-in', evidence },
+  ]));
+  assert.equal(next.actions.length, 0);
+  assert.equal(initial.state.recentActions[0].supplyReason, 'pending');
+  assert.equal(next.state.recentActions[0].supplyReason, 'cctp-in');
+  assert.equal(next.state.shift.actions[0].supplyReason, 'cctp-in');
+  assert.deepEqual(reasonForAction(action, next.state), { reason: 'cctp-in', evidence });
+  assert.equal(next.state.totals.USDC.mintCount, 1);
+});
+
+test('造币厂回填在同一时间页读取跨链地址，证据缺页时标记未识别', async () => {
+  const { createMintBackfill } = await import('../src/venue/mint/config.js');
+  const [mint] = mintFixture.logs.filter(log => REGISTRY.mainnet.events[log.topics[0]] === 'Mint');
+  const { address, blockNumber, blockTimestamp, transactionHash } = mint;
+  const calls = [];
+  const read = createBackfill({
+    bucket: () => ({ acquire: async () => {} }),
+    rpc: async (_url, method, [filter], _timeout, onBytes, remaining) => {
+      calls.push([filter, remaining]);
+      if (filter.address.length === 4) {
+        const error = new Error('超过字节上限');
+        error.code = RPC_RESPONSE_LIMIT;
+        throw error;
+      }
+      onBytes(500);
+      return Number(filter.toBlock) === Number(blockNumber) ? [{ ...mint, address, blockTimestamp, transactionHash }] : [];
+    },
+  });
+  const fill = createMintBackfill({ read, now: () => Number(blockTimestamp) * 1000 });
+  const result = await fill({ net: NETS.mainnet, head: Number(blockNumber) });
+  assert.equal(result.events[0].payload.reason, 'backfill');
+  assert.equal(result.bytes, 60_000);
+  assert.equal(calls[1][0].address.length, 4);
+  assert.equal(calls[1][0].topics[0].length, 5);
+  assert.equal(calls[1][0].fromBlock, calls[0][0].fromBlock);
+  assert.equal(calls[1][0].toBlock, calls[0][0].toBlock);
+  assert.equal(calls[1][1], 59_500);
+});
+
+test('同批总线结果可升级已入账的回填记录，同时保留可靠证据', async () => {
+  const { createMintRules } = await import('../src/venue/mint/rules.js');
+  const { reduce } = createMintRules();
+  const incoming = event(7, 150_000);
+  const first = runRules(reduce, undefined, input([{ ...incoming, backfilled: true,
+    payload: { ...incoming.payload, reason: 'backfill' } }]));
+  const evidence = [{ address: minter, role: 'cctp', logIndex: 8 }];
+  const next = runRules(reduce, first.state, input([{ ...incoming,
+    payload: { ...incoming.payload, reason: 'cctp-in', evidence } }]));
+  const [refreshed] = next.state.recentActions;
+  assert.equal(refreshed.supplyReason, 'cctp-in');
+  assert.deepEqual(refreshed.supplyEvidence, evidence);
+  assert.equal(next.actions.length, 0);
+  assert.equal(next.state.totals.USDC.mintCount, 1);
+  const later = runRules(reduce, next.state, input([
+    { kind: 'supply.reason', ref: refreshed.ref, reason: 'other', evidence: [] },
+  ]));
+  assert.equal(later.state.recentActions[0].supplyReason, 'cctp-in');
+});
+
+test('跨链回填请求失败时保留已读代币记录及字节计数', async () => {
+  const { createMintBackfill } = await import('../src/venue/mint/config.js');
+  const [mint] = mintFixture.logs.filter(log => REGISTRY.mainnet.events[log.topics[0]] === 'Mint');
+  const read = createBackfill({
+    bucket: () => ({ acquire: async () => {} }),
+    rpc: async (_url, _method, [filter], _timeout, onBytes) => {
+      const evidence = filter.address.length === 4;
+      onBytes(evidence ? 40 : 500);
+      if (!evidence) return [mint];
+      throw Object.assign(new Error('跨链日志不可用'), { code: -32005 });
+    },
+  });
+  const now = Number(mint.blockTimestamp) * 1000;
+  const result = await createMintBackfill({ read, now: () => now })({
+    net: NETS.mainnet, head: Number(mint.blockNumber),
+  });
+  assert.equal(result.events[0].payload.reason, 'backfill');
+  assert.equal(result.companionFailed, true);
+  assert.equal(result.truncated, true);
+  assert.equal(result.requests, 2);
+  assert.equal(result.bytes, 540);
 });

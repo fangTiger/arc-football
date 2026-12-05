@@ -1,6 +1,6 @@
 const kinds = {
   'usdc.transfer': 'stadium', 'fx.settle': 'fx', 'eurc.transfer': 'fx',
-  mint: 'mint', burn: 'mint', x402: 'vending', whale: 'lighthouse',
+  mint: 'mint', burn: 'mint', x402: 'vending', whale: 'lighthouse', bridge: 'bridge',
 };
 const zones = {
   center: ['stadium'], finance: ['fx', 'mint'], harbor: ['lighthouse'],
@@ -44,7 +44,8 @@ export function hoverNumbers(id, { heat = {}, feed, settle, settleAt } = {}, now
     return { rate: settle.rate, minutes: Number.isFinite(settleAt) ? Math.floor(Math.max(0, now - settleAt) / 60000) : null };
   if (id === 'clock') return feed?.head ? { head: feed.head } : null;
   const entries = Object.keys(kinds).filter(kind => placeForKind(kind) === id && Number.isFinite(heat[kind]?.rate));
-  return entries.length ? Object.fromEntries(entries.map(kind => [kind, heat[kind].rate])) : null;
+  return entries.length ? Object.fromEntries(entries.map(kind => [kind, heat[kind].rate]))
+    : id === 'bridge' && feed?.lastBlock ? { bridge: 0 } : null;
 }
 
 export function fogLevel(ratios) {

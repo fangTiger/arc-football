@@ -3,10 +3,11 @@
 // 主光源是路灯和车流，建筑只是背景暗点；密度场决定高度和亮度（CBD 又密又高又亮，往外变成矮的暖光住宅，再到稀疏郊区）。
 // buildCity() 搭城市、places.js 的 BUILDERS 逐个构建场所的结构保持不变：场所布局仍集中在 LAYOUT。
 import * as THREE from 'three';
-import { C, rng, neon, glowTex, facade, bake, rippleNormal, canvas, tex, signTex, DISTRICT_INDEX, FACADE_U, LAMP_U, LAMP_GLSL, disk } from './kit.js';
+import { C, rng, neon, glowTex, facade, bake, canvas, tex, signTex, DISTRICT_INDEX, FACADE_U, LAMP_U, LAMP_GLSL, disk } from './kit.js';
+import { waterMaterial } from './water.js';
 import { buildStadium } from './city-stadium.js';
 import { BUILDERS, buildHarbor, setPlaceQuality } from './places.js';
-import { buildFxFlow } from './flows.js';
+import { buildBridgeFlow, buildFxFlow } from './flows.js';
 import { lightPoints, sky, haze, SKY, applyHeightFog, lampColor, FOG_A } from './atmos.js';
 import { midLots, macroLights, northTerrain, farRidges } from './macro.js';
 import { buildShips } from './ships.js';
@@ -69,20 +70,6 @@ function groundMat() {
         #include <fog_fragment>
       }` });
 }
-function waterMat(SK) {
-  const n = rippleNormal(); n.repeat.set(900, 900);
-  const m = new THREE.MeshStandardMaterial({ color: '#04070d', roughness: .3, metalness: .9, emissive: '#000000', normalMap: n, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .05 });
-  // 夜景水面不该反射 RoomEnvironment 的室内灯板（v3 收尾查出的白斑来源），只保留 15% 的间接镜面；
-  // v5：水面反射天色——掠射角（菲涅尔）越大越接近天空颜色，俯视时接近黑
-  // v6.1：天光反射压到 v5 的约 35%（.12+.88·fr → .035+.30·fr），并用细波纹法线把连续亮带打碎成碎片（±45%），远海几乎全暗
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSkyW = { value: new THREE.Color(SK.water) };
-    sh.fragmentShader = 'uniform vec3 uSkyW;\n' + sh.fragmentShader
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float fr = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 5.); totalEmissiveRadiance += uSkyW * (.035 + .3 * fr) * (.55 + .9 * clamp(normal.x * 6. + .5, 0., 1.)); }')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectSpecular *= .08;');
-  };
-  return m;
-}
 function terrain(scene, SK) {
   const gm = groundMat();
   const land = new THREE.Mesh(landGeometry(), gm); land.position.y = .4; scene.add(land);
@@ -90,7 +77,7 @@ function terrain(scene, SK) {
   const ig = disk(1, 128), ip = ig.attributes.position;
   for (let i = 1; i < ip.count; i++) { const a = Math.atan2(ip.getY(i), ip.getX(i)), k = 1.04 + .04 * Math.sin(3 * a + .5) + .02 * Math.sin(8 * a + 1.3); ip.setXY(i, ip.getX(i) * k, ip.getY(i) * k); }
   const isl = new THREE.Mesh(ig, gm); isl.rotation.x = -Math.PI / 2; isl.scale.set(ISLAND.rx, ISLAND.rz, 1); isl.position.set(ISLAND.cx, .4, ISLAND.cz); scene.add(isl);
-  const wm = waterMat(SK);
+  const wm = waterMaterial(SK.water, 900);
   // v8：海面推后一点深度（多边形偏移）。陆地只比海面高 0.4 米，俯瞰 3 公里外深度精度约 0.2 米，海面会从地面下“穿”出来，成一条条横向的深色矩形
   wm.polygonOffset = true; wm.polygonOffsetFactor = 2; wm.polygonOffsetUnits = 8;
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000), wm); sea.rotation.x = -Math.PI / 2; sea.position.y = 0; scene.add(sea);
@@ -407,11 +394,12 @@ export function buildCity(scene, { quality = 'high' } = {}) {
   for (let x = PORT.x0 + 26; x < PORT.x1; x += 52) refl.push([x, PORT.z0 - 4, '#ffa04a', 14, 320, .55]);
   const br = net.majors.find((m) => m.name === 'bridge'); for (let i = 4; i < br.pts.length - 4; i += 4) refl.push([br.pts[i][0], br.pts[i][1], '#ffa04a', 8, 140, .4]);
   refl.push(...shipRefl);
+  const bridgeTraffic = buildBridgeFlow(scene, br, places.mint.group.position);
   const aimRefl = reflections(scene, refl);
   applyHeightFog(scene);
-  return { places, bridgeTops, screens: leds, updateReflections: aimRefl, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: L.length / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: macro.north, roads: net.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes },
+  return { places, bridgeTops, bridgeTraffic, screens: leds, updateReflections: aimRefl, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: L.length / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: macro.north, roads: net.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes },
     update(t, opts = {}) {
-      flows.update(t, opts.fx ?? 0); roads.update(t); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
+      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
       if (opts.camera) aimRefl(opts.camera);
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };

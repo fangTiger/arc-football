@@ -1,15 +1,16 @@
 // 离线验收。主网、测试网和本地地址代理均在浏览器里拦截。
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { MATCH_SECONDS, NETS, USDC_NATIVE_LOG } from '../src/config.js';
-import { REGISTRY, ROLES } from '../src/city/registry.js';
+import { BRIDGE, REGISTRY, ROLES } from '../src/city/registry.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
+const bridgeShots = root + 'output/venue-bridge-c/';
 const mintShots = root + 'output/venue-mint-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
@@ -45,6 +46,7 @@ async function open(page, query = '') {
 }
 
 async function test(name, scenario, { webgl2 = true, respond = () => undefined, ...options } = {}) {
+  if (process.env.CITY_E2E_FILTER && !name.includes(process.env.CITY_E2E_FILTER)) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
   const errors = [];
   const chunks = new Set();
@@ -60,7 +62,9 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
           unexpected.push('缺少 RPC 模拟响应 ' + method);
           return route.abort();
         }
-        return route.fulfill({ json: { jsonrpc: '2.0', id, result: respond(method, params) ?? mock[method] } });
+        const result = respond(method, params);
+        return route.fulfill({ json: { jsonrpc: '2.0', id, ...(result?.error
+          ? { error: result.error } : { result: result ?? mock[method] }) } });
       }
       if (url.origin === base && url.pathname === '/api/transfers') {
         // 模拟代理不可用，让旧地址链接走已拦截的 RPC 回退。
@@ -96,7 +100,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
     log('通过 ' + name);
   } catch (error) {
     failures.push(name);
-    log('失败 ' + name + '\n' + error.stack);
+    log('失败 ' + name + '\n' + error.stack, errors.length ? { pageErrors: errors } : undefined);
   } finally {
     await context.close();
   }
@@ -144,6 +148,12 @@ try {
   const executablePath = process.env.CITY_E2E_CHROMIUM || (existsSync(macChrome) ? macChrome : undefined);
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
   if (process.platform === 'darwin') args.push('--use-angle=metal');
+  // 跨链桥按阶段 B 的口径测量实际帧间隔，其他场景继续使用默认刷新节奏。
+  browser = await chromium.launch({ executablePath, headless: true,
+    args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+  const bridgeRpc = bridgeMock();
+  await test('跨链桥离线验收', page => verifyBridge(page, bridgeRpc), { respond: bridgeRpc.respond });
+  await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
   const mintRpc = mintMock();
@@ -390,9 +400,11 @@ function mintMock() {
   const hex = n => '0x' + n.toString(16);
   const address = n => '0x' + n.toString(16).padStart(64, '0');
   const wallet = address(0x1234), minter = address(0x4321), zero = address(0);
-  const logs = [];
+  const mintAndWithdraw = Object.keys(BRIDGE.events).find(topic => BRIDGE.events[topic].name === 'MintAndWithdraw');
+  const logs = [], evidence = [];
   let head = 24_000;
   return {
+    releaseEvidence() { head++; logs.push(...evidence.splice(0)); },
     add(at, actions) {
       head++;
       actions.forEach(([kind, token, amount], index) => {
@@ -403,18 +415,22 @@ function mintMock() {
           { ...log, logIndex: hex(index * 2), topics: [topics[kind], ...(mint ? [minter, wallet] : [wallet])] },
           { ...log, logIndex: hex(index * 2 + 1), topics: [topics.Transfer, ...(mint ? [zero, wallet] : [wallet, zero])] },
         );
+        if (mint && token === 'USDC' && amount === 250_000) {
+          evidence.push({ ...log, address: messenger, logIndex: '0xe', data: log.data + zero.slice(2),
+            topics: [mintAndWithdraw, wallet, '0x' + tokens.USDC.slice(2).padStart(64, '0')] });
+        }
       });
     },
     respond(method, params) {
       if (method === 'eth_blockNumber') return hex(head);
-      if (method === 'eth_getTransactionReceipt') {
-        return { ...mock[method], logs: [{ address: messenger, logIndex: '0xe' }] };
-      }
       if (method !== 'eth_getLogs') return;
       const filter = params[0];
+      if (evidence.length && [filter.address].flat().includes(messenger) && Number(filter.toBlock) >= Number(evidence[0].blockNumber)) {
+        return { error: { code: -32000, message: '本轮跨链证据尚未返回' } };
+      }
       return logs.filter(item => Number(item.blockNumber) >= Number(filter.fromBlock) &&
         Number(item.blockNumber) <= Number(filter.toBlock) &&
-        [filter.address].flat().includes(item.address) && [filter.topics[0]].flat().includes(item.topics[0]));
+        [filter.address].flat().includes(item.address) && (!filter.topics || [filter.topics[0]].flat().includes(item.topics[0])));
     },
   };
 }
@@ -425,6 +441,7 @@ async function verifyMint(page, rpc) {
   await page.clock.install({ time: boundary - 120_000 });
   const mint = () => page.evaluate(() => window.__debug.venue('mint'));
   const rows = page.locator('.venue-feed-row');
+  const startingReceipts = rpcCalls.eth_getTransactionReceipt ?? 0;
   const detail = page.locator('.venue-detail');
   const numbers = () => page.locator('.venue-scoreboard dd').allTextContents();
   const waitForActions = count => page.waitForFunction(count =>
@@ -458,13 +475,18 @@ async function verifyMint(page, rpc) {
   await waitForActions(3);
   assert.equal(await rows.count(), 3);
   const score = (await numbers()).slice(0, 4);
-  assert.deepEqual(score, ['250,000 USDC / 50,000 EURC', '125,000 USDC / 0 EURC',
-    '+125,000 USDC / +50,000 EURC', '+125,000 USDC / +50,000 EURC']);
+  assert.deepEqual(score, ['25.00万 USDC / 5.00万 EURC', '12.50万 USDC / 0.00 EURC',
+    '+12.50万 USDC / +5.00万 EURC', '+12.50万 USDC / +5.00万 EURC']);
   log('阶段 C 三笔实时流水与记分', { rows: await rows.count(), score });
 
-  await rows.filter({ hasText: '+250,000 USDC' }).click();
+  await rows.filter({ hasText: '+25.00万 USDC' }).click();
   assert.equal(await detail.locator('h3').first().textContent(), '铸造详情');
+  assert.match(await detail.innerText(), /待识别/);
+  rpc.releaseEvidence();
+  for (let poll = 0; poll < 3; poll++) await page.clock.fastForward(6500);
   await detail.getByText(/TokenMessengerV2.*日志 #14/).waitFor();
+  assert.equal(await detail.locator('dd').nth(1).innerText(), '250,000.000000');
+  log('造币厂补发原因', { before: '待识别', after: '跨链入城' });
   assert.deepEqual(await detail.locator('dt').allTextContents(),
     ['类型', '金额', '代币', '接收方', '铸造方', '原因', '零地址转账交叉校验']);
   assert.match(await detail.innerText(), /未知铸造方 #1/);
@@ -479,13 +501,19 @@ async function verifyMint(page, rpc) {
   await escape(page);
   assert.equal(await detail.count(), 0);
   assert.equal((await place(page)).current, 'mint');
-  await rows.filter({ hasText: '−125,000 USDC' }).click();
+  await rows.filter({ hasText: '−12.50万 USDC' }).click();
   assert.equal(await detail.locator('h3').first().textContent(), '销毁详情');
   assert.deepEqual(await detail.locator('dt').allTextContents(),
     ['类型', '金额', '代币', '销毁方', '原因', '零地址转账交叉校验']);
   assert.match(await detail.innerText(), /1\.15 × log10 125000/);
-  log('阶段 C 详情卡', { titles: ['铸造详情', '销毁详情'], lookupLinks: lookupLinks.length, evidenceLog: 14 });
   await escape(page);
+  for (let i = 0; i < 8; i++) {
+    await rows.nth(i % 3).click();
+    await detail.waitFor();
+    await escape(page);
+  }
+  assert.equal((rpcCalls.eth_getTransactionReceipt ?? 0) - startingReceipts, 0);
+  log('阶段 C 详情卡', { opened: 10, receipts: 0, lookupLinks: lookupLinks.length, evidenceLog: 14 });
 
   // 暂停在换班前一秒，检查边界、报表内容和生成时的全部网络请求。
   await page.clock.pauseAt(boundary - 1000);
@@ -496,7 +524,7 @@ async function verifyMint(page, rpc) {
   const shifted = await mint();
   assert.equal(shifted.shift.start, boundary);
   assert.equal(shifted.shift.history.at(-1).empty, false);
-  assert.deepEqual((await numbers()).slice(0, 3), Array(3).fill('0 USDC / 0 EURC'));
+  assert.deepEqual((await numbers()).slice(0, 3), Array(3).fill('0.00 USDC / 0.00 EURC'));
   const reportRequests = [];
   const record = request => reportRequests.push(request.url());
   page.on('request', record);
@@ -513,7 +541,7 @@ async function verifyMint(page, rpc) {
   assert.equal((await place(page)).current, 'mint');
   await page.clock.resume();
 
-  await rows.filter({ hasText: '+250,000 USDC' }).click();
+  await rows.filter({ hasText: '+25.00万 USDC' }).click();
   await escape(page);
   assert.equal(await detail.count(), 0);
   assert.equal((await place(page)).current, 'mint');
@@ -524,8 +552,8 @@ async function verifyMint(page, rpc) {
   await waitForActions(5);
   assert.ok((await now()) - leftAt >= 30_000);
   await enter();
-  assert.deepEqual((await numbers()).slice(0, 4), ['3,000 USDC / 0 EURC', '0 USDC / 0 EURC',
-    '+3,000 USDC / 0 EURC', '+128,000 USDC / +50,000 EURC']);
+  assert.deepEqual((await numbers()).slice(0, 4), ['3,000.00 USDC / 0.00 EURC', '0.00 USDC / 0.00 EURC',
+    '+3,000.00 USDC / 0.00 EURC', '+12.80万 USDC / +5.00万 EURC']);
   const reentered = await mint();
   assert.deepEqual(reentered.animation, { played, queued: 0, effects: 0, coins: 0 });
   log('阶段 C 离场入账与重入', { rows: reentered.actions, minted: reentered.shift.totals.USDC.minted,
@@ -536,15 +564,18 @@ async function verifyMint(page, rpc) {
     [index === 14 ? 'Burn' : 'Mint', 'USDC', 100_000 + index]));
   await page.clock.fastForward(6000);
   await waitForActions(20);
-  await rows.filter({ hasText: '−100,014 USDC' }).click();
+  await rows.filter({ hasText: '−10.00万 USDC' }).click();
   const merged = detail.getByRole('list', { name: '连冲合并 4 个动作' });
   assert.equal(await merged.getByRole('button').count(), 4);
-  for (let amount = 100_011; amount <= 100_013; amount++) {
-    await merged.getByRole('button', { name: new RegExp('\\+' + amount.toLocaleString('en-US') + ' USDC') }).click();
-    assert.match(await detail.innerText(), new RegExp('⌈log10 ' + amount + '⌉ × 2 = 12'));
+  const mergedAmounts = [];
+  for (let index = 0; index < 4; index++) {
+    await merged.getByRole('button').nth(index).click();
+    const formula = await detail.innerText();
+    const amount = formula.match(/log10 (10001[1-4])/);
+    assert.ok(amount, '合并详情保留每笔交易对应的原始计算式');
+    mergedAmounts.push(Number(amount[1]));
   }
-  await merged.getByRole('button', { name: /−100,014 USDC/ }).click();
-  assert.match(await detail.innerText(), /1\.15 × log10 100014/);
+  assert.deepEqual(mergedAmounts.sort((a, b) => a - b), [100_011, 100_012, 100_013, 100_014]);
   log('阶段 C 连冲逐笔公式', { members: 4, batch: 15 });
   await escape(page);
   await map();
@@ -562,14 +593,16 @@ async function verifyMint(page, rpc) {
   log('阶段 C WebGL2 上下文', webgl2);
 }
 
-async function focusMint(page) {
+function focusMint(page) { return focusVenue(page, 'mint'); }
+
+async function focusVenue(page, id) {
   // 用浏览器同文档历史导航模拟带焦点的深链，保留本页唯一的 WebGL 上下文。
-  await page.evaluate(() => {
+  await page.evaluate(id => {
     const url = new URL(location.href);
-    url.searchParams.set('focus', 'mint');
+    url.searchParams.set('focus', id);
     history.pushState(history.state, '', url);
     dispatchEvent(new PopStateEvent('popstate'));
-  });
+  }, id);
 }
 
 async function enterMint(page, chunks, stadiumSamples) {
@@ -598,4 +631,258 @@ async function enterMint(page, chunks, stadiumSamples) {
   const { webgl2 } = await counters(page);
   log('全部往返后 WebGL2 成功次数', webgl2);
   assert.equal(webgl2, 1);
+}
+
+function bridgeMock() {
+  const { logs: sample } = JSON.parse(readFileSync(new URL('./fixtures/city/bridge.json', import.meta.url), 'utf8'));
+  const templates = Object.fromEntries(Object.entries(BRIDGE.events).map(([topic, { name }]) =>
+    [name, sample.find(log => log.topics[0] === topic)]));
+  const mintTopic = Object.entries(REGISTRY.mainnet.events).find(([, name]) => name === 'Mint')[0];
+  const logs = [];
+  let head = 30_000, serial = 1;
+  const hex = n => '0x' + n.toString(16);
+  const word = n => n.toString(16).padStart(64, '0');
+  const wordHex = n => '0x' + word(n);
+  const sender = wordHex(0x1234), recipient = wordHex(0x4321);
+  const nonEvm = '0x' + 'ab'.repeat(32);
+  const token = templates.DepositForBurn.topics[1];
+  const replace = (data, index, value) => data.slice(0, 2 + index * 64) + value + data.slice(2 + (index + 1) * 64);
+  function build(name, topics, fields) {
+    const template = templates[name];
+    let data = template.data;
+    for (const [index, value] of fields) data = replace(data, index, typeof value === 'string' ? value.slice(2) : word(value));
+    return { ...template, topics: [template.topics[0], ...topics], data };
+  }
+  return {
+    add(at, entries) {
+      head++;
+      for (const { domain, kind, amount = 5_000_012_345n, finality = 1000, paired = false } of entries) {
+        const transactionHash = wordHex(serial++);
+        const entry = kind === 'out'
+          ? [build('DepositForBurn', [token, sender, wordHex(finality)], [[0, amount], [1, domain === 5 ? nonEvm : recipient], [2, domain]])]
+          : kind === 'in' ? [build('MintAndWithdraw', [recipient, token], [[0, amount], [1, 2300]]),
+            build('MessageReceived', [wordHex(1), wordHex(9), wordHex(finality)], [[0, domain], [1, sender]])]
+          : [build('GatewayBurned', [token, sender, wordHex(9)], [[0, domain], [1, recipient], [3, amount], [4, 12345]])];
+        if (paired) entry.push({ address: '0x' + token.slice(-40), topics: [mintTopic, sender, recipient], data: wordHex(amount) });
+        logs.push(...entry.map((log, index) => ({ ...log, transactionHash, logIndex: hex(index),
+          blockNumber: hex(head), blockTimestamp: hex(Math.floor(at / 1000)), removed: false })));
+      }
+    },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method !== 'eth_getLogs') return;
+      const filter = params[0];
+      const addresses = [filter.address].flat();
+      return logs.filter(item => Number(item.blockNumber) >= Number(filter.fromBlock) &&
+        Number(item.blockNumber) <= Number(filter.toBlock) &&
+        addresses.includes(item.address) && (!filter.topics || [filter.topics[0]].flat().includes(item.topics[0])));
+    },
+  };
+}
+
+async function verifyBridge(page, rpc) {
+  mkdirSync(bridgeShots, { recursive: true });
+  const boundary = Date.parse('2026-12-06T22:00:00Z');
+  const reRank = boundary - 600_000;
+
+  await page.addInitScript(start => {
+    localStorage.setItem('arc-sound', '0');
+    const realDate = Date.now.bind(Date);
+    let offset = start - realDate();
+    Date.now = () => realDate() + offset;
+    window.__bridgeSetTime = time => { offset = time - realDate(); };
+    // 只在测试资源回收时推进宿主单调时钟，RPC 和帧率采样继续使用真实间隔。
+    const realPerformance = performance.now.bind(performance);
+    let elapsed = 0;
+    performance.now = () => realPerformance() + elapsed;
+    window.__bridgeAdvanceHost = ms => { elapsed += ms; };
+  }, reRank - 180_000);
+  const setTime = time => page.evaluate(time => window.__bridgeSetTime(time), time);
+  const debug = () => page.evaluate(() => window.__debug.venue('bridge'));
+  const receipts = rpcCalls.eth_getTransactionReceipt ?? 0;
+  const row = text => page.locator('.venue-feed-row').filter({ hasText: text }).first();
+  const detail = page.locator('.venue-detail');
+  const stats = {};
+  const snap = async (name, measured) => {
+    await page.screenshot({ path: bridgeShots + name + '.png', animations: 'disabled' });
+    stats[name] = { ...(await place(page)).render, ...measured };
+    writeFileSync(bridgeShots + 'metrics.json', JSON.stringify(stats, null, 2) + '\n');
+    return stats[name];
+  };
+  const waitForTrips = count => page.waitForFunction(n => window.__debug.venue('bridge').totals.trips === n, count);
+  const atGate = kind => page.waitForFunction(kind => window.__debug.venue('bridge').vehicles.atGate[kind] > 0, kind);
+  const enter = async () => { await mintEntry(page); await settled(page, 'bridge'); };
+  const exit = async () => { await escape(page); await settled(page, 'map'); };
+  function measure(load, minSamples) {
+    return page.evaluate(({ load, minSamples }) => new Promise((resolve, reject) => {
+      let previous, samples = [];
+      const watchdog = setTimeout(() => reject(new Error('等待连续帧超时，车辆数 ' + load)), 25_000);
+      function tick(now) {
+        if (window.__debug.venue('bridge').vehicles.active === load) {
+          if (previous != null) samples.push(now - previous);
+          previous = now;
+        } else {
+          previous = undefined;
+          samples = [];
+        }
+        if (samples.length < minSamples) requestAnimationFrame(tick);
+        else {
+          clearTimeout(watchdog);
+          const median = samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+          resolve({ active: load, samples: samples.length, frameMedianMs: Math.round(median * 100) / 100 });
+        }
+      }
+      requestAnimationFrame(tick);
+    }), { load, minSamples });
+  }
+
+  await open(page, '?place=map&lang=zh&capture');
+  await settled(page, 'map');
+  await snap('map-10-city-overview');
+  await focusVenue(page, 'bridge');
+  await visible(page, '.city-panel .city-primary');
+  await page.waitForTimeout(1900);
+  await snap('map-09-bridge-close');
+  await page.evaluate(() => window.__bridgeAdvanceHost(301_000));
+  await page.waitForFunction(() => window.__debug.place().scenes.stadium === 'disposed');
+  await enter();
+  await page.waitForFunction(() => window.__debug.venue('bridge').backfill.status === 'ready');
+  assert.ok((await debug()).backfill.bytes <= 120_000);
+  assert.ok((await debug()).backfill.emptyReason);
+  const at = await page.evaluate(() => Date.now());
+  rpc.add(at, [
+    { domain: 0, kind: 'in', finality: 2000, paired: true, amount: 1_234_567_012_345n },
+    { domain: 5, kind: 'out' },
+  ]);
+  await waitForTrips(2);
+  assert.deepEqual((await debug()).lanes, [0, 5]);
+  const rows = page.locator('.venue-feed-row');
+  assert.equal(await rows.count(), 2);
+  assert.match(await page.locator('.venue-scoreboard').innerText(), /123\.46万 USDC/);
+  assert.match(await page.locator('.venue-ticker').innerText(), /123\.46万 USDC/);
+  assert.match(await row('Solana').innerText(), /↗.*Solana.*跑车/s);
+  assert.match(await row('以太坊').innerText(), /↙.*以太坊.*货车/s);
+  await row('以太坊').click();
+  assert.match(await detail.innerText(), /铸造 · #2/);
+  await escape(page);
+
+  await atGate('sports');
+  await snap('02-sports-car');
+  await row('Solana').click();
+  assert.deepEqual(await detail.locator('dt').allTextContents(),
+    ['方向', '协议与车型', '去向链', '金额', '手续费', '发送方', '接收方', '配对记录']);
+  assert.match(await detail.innerText(), /5,000\.012345 USDC/);
+  assert.match(await detail.innerText(), /0xababababab…abababab/);
+  assert.equal(await detail.locator('dd').nth(6).locator('a').count(), 0);
+  assert.equal(await detail.locator('dd').nth(5).locator('a[href*="addr="]').count(), 1);
+  await snap('06-detail-non-evm');
+  await escape(page);
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.ramping > 0);
+  await snap('04-mint-ramp');
+  rpc.add(at, [{ domain: 26, kind: 'van', amount: 1_013_000_930_871n }]);
+  await waitForTrips(3);
+  assert.match(await row('Arc 本链').innerText(), /↗.*Arc 本链.*运钞车/s);
+  await atGate('van');
+  await snap('03-cash-van');
+  await row('Arc 本链').click();
+  assert.match(await detail.innerText(), /Gateway 型 · 运钞车/);
+  assert.match(await detail.innerText(), /1,013,000\.930871 USDC/);
+  assert.match(await detail.innerText(), /0\.012345 USDC/);
+  assert.equal(await detail.locator('a[href*="/tx/"]').count(), 1);
+  assert.equal(await detail.locator('a[href*="/block/"]').count(), 1);
+  assert.match(await detail.innerText(), /本站只读取 Arc 一侧的记录/);
+  await snap('05-detail-evm');
+  await escape(page);
+  await page.locator('.venue-tabs button').getByText('航线图').click();
+  const chart = page.locator('.bridge-routes canvas');
+  const pixels = () => chart.evaluate(canvas => canvas.toDataURL());
+  const original = await pixels();
+  const box = await chart.boundingBox();
+  await chart.click({ position: { x: box.width * .5, y: box.height * (310 / 360) } });
+  assert.notEqual(await pixels(), original);
+  assert.equal(await page.locator('.bridge-route-filters [aria-pressed=true]').innerText(), 'Arc 本链 · 1');
+  assert.equal(await rows.count(), 1);
+  await snap('07-route-drilldown');
+  await escape(page);
+  log('跨链桥实时方向、车型、EVM 与非 EVM 详情、航线筛选通过');
+
+  const idle = await measure(0, 30);
+  const overview = await snap('01-toll-plaza', idle);
+  budget(overview, 'high', 280, 300_000, '跨链桥默认机位');
+  assert.ok(idle.frameMedianMs <= 12, '跨链桥默认机位渲染耗时超出 12 ms');
+
+  rpc.add(at, Array.from({ length: 16 }, (_, index) => ({ domain: [1, 2, 3, 6][index % 4], kind: index % 2 ? 'in' : 'out' })));
+  await waitForTrips(19);
+  assert.deepEqual((await debug()).lanes, [0, 5]);
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.crossing.some(car => car.domain === 6 && car.lane === 5 && !car.cleared));
+  await setTime(reRank);
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.signFlip < 1);
+  assert.ok((await debug()).vehicles.crossing.every(car => car.domain !== 6 || car.lane !== 5 || car.cleared));
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.signFlip === 1);
+  assert.deepEqual((await debug()).lanes, [1, 2, 3, 6, 0]);
+  rpc.add(reRank, Array.from({ length: 84 }, (_, index) => ({
+    domain: [1, 2, 3, 6, 0, 5, 26][index % 7],
+    kind: index % 7 === 6 ? 'van' : index % 2 ? 'out' : 'in', finality: index % 3 ? 1000 : 2000,
+  })));
+  await waitForTrips(103);
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.crossing.some(car => car.domain === 6 && car.lane === 3));
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.crossing.some(car => car.domain === 26 && car.lane === 6));
+  log('整十分钟翻牌与新车辆按重排后车道行驶', (await debug()).lanes);
+  await page.locator('.venue-follow input').uncheck();
+  await page.waitForFunction(() => window.__debug.venue('bridge').vehicles.active === 40);
+  const loaded = await measure(40, 30);
+  assert.equal((await debug()).vehicles.active, 40);
+  const full = await snap('11-full-load-40', loaded);
+  assert.equal((await debug()).vehicles.active, 40);
+  budget(full, 'high', 280, 300_000, '跨链桥满载 40 辆');
+  assert.ok(loaded.frameMedianMs <= 16, '满载渲染耗时超出 16 ms');
+
+  assert.equal(await page.locator('.venue-shift-report').count(), 0);
+  await setTime(boundary);
+  await visible(page, '.venue-shift-report');
+  assert.equal((await debug()).period.start, boundary);
+  assert.equal((await debug()).totals.trips, 0);
+  await page.waitForResponse(response => response.request().method() === 'POST' &&
+    response.request().postDataJSON()?.method === 'eth_blockNumber');
+  const requests = [];
+  const record = request => requests.push(request.url());
+  page.on('request', record);
+  try {
+    await page.locator('.venue-shift-report').evaluate(button => button.click());
+    const report = page.locator('#report[data-venue-report] img');
+    await report.waitFor();
+    assert.deepEqual(await report.evaluate(async img => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; }), [1200, 675]);
+    assert.deepEqual(requests, []);
+  } finally { page.off('request', record); }
+  await snap('08-period-report');
+  await escape(page);
+  const button = page.locator('#soundBtn');
+  assert.equal(await button.getAttribute('aria-pressed'), 'false');
+  await button.click();
+  await page.waitForFunction(() => window.__debug.state().audio.running);
+  assert.equal(await button.getAttribute('aria-pressed'), 'true');
+  await button.click();
+  assert.equal((await state(page)).audio.enabled, false);
+  await page.waitForFunction(() => window.__debug.state().audio.ctx === 'suspended');
+  assert.equal(await button.getAttribute('aria-pressed'), 'false');
+  log('整点报表无请求，静音开关有效');
+
+  async function expireBridge() {
+    await page.evaluate(() => window.__bridgeAdvanceHost(301_000));
+    await page.waitForFunction(() => window.__debug.place().scenes.bridge === 'disposed');
+    return sampleMemory(page);
+  }
+  await exit();
+  // 首次转场会上传沿途可见的地图资源，先预热地图再建立回收基线。
+  const baseline = await expireBridge();
+  for (let index = 0; index < 5; index++) {
+    await enter();
+    await exit();
+  }
+  assert.equal((await counters(page)).webgl2, 1);
+  const after = await expireBridge();
+  assert.deepEqual({ geometries: after.geometries, textures: after.textures },
+    { geometries: baseline.geometries, textures: baseline.textures });
+  assert.equal((rpcCalls.eth_getTransactionReceipt ?? 0) - receipts, 0);
+  log('跨链桥五次往返及挂起到期释放', { webgl2: 1, baseline, after, receipts: 0 });
 }

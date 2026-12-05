@@ -115,7 +115,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
       content.push(hops);
     }
     const buttons = element('div', 'city-actions');
-    if (p.id === 'stadium' || p.id === 'mint' || p.status === 'open-soon') buttons.append(button(
+    if (p.status !== 'planned' && p.id !== 'clock') buttons.append(button(
       t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), () => actions.enter(p.id), 'city-primary',
     ));
     buttons.append(button(t('cityHome'), () => actions.select(null)));
@@ -212,7 +212,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
         el.style.left = ((projected.x + 1) * innerWidth / 2).toFixed(1) + 'px';
         el.style.top = ((1 - projected.y) * innerHeight / 2).toFixed(1) + 'px';
         if (metric) {
-          const text = id === 'bridge' ? t('cityIllustrative') : ratio ? ratio.toFixed(2) + '×' : '';
+          const text = id === 'bridge' ? placeSummary(places[id], data) : ratio ? ratio.toFixed(2) + '×' : '';
           if (metric.textContent !== text) metric.textContent = text;
         }
       }

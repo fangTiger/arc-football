@@ -7,7 +7,6 @@ registerTranslations({
   en: {
     "cityExitVenue": "← Back to the city",
     "venueOpens": "Planned for phase {n}",
-    "venueDataBridge": "Will show Cross-chain deposits and withdrawals",
     "venueDataLighthouse": "Will show Large onchain transfers",
     "venueDataVending": "Will show Suspected x402 payments and their evidence",
     "venueDataFx": "Will show EURC / USDC exchange settlements",
@@ -26,7 +25,6 @@ registerTranslations({
     "cityHome": "← Back to overview",
     "cityHop": "Go to",
     "cityConstruction": "Under construction",
-    "cityIllustrative": "Illustrative",
     "cityHead": "Latest block",
     "cityControls": "Drag to pan · Right-drag to rotate · Scroll to zoom",
     "cityTouch": "Drag to pan · Pinch or turn with two fingers",
@@ -43,7 +41,6 @@ registerTranslations({
   zh: {
     "cityExitVenue": "← 返回城市",
     "venueOpens": "预计第 {n} 期开放",
-    "venueDataBridge": "将展示跨链转入与转出",
     "venueDataLighthouse": "将展示链上大额转账",
     "venueDataVending": "将展示疑似 x402 支付和判定依据",
     "venueDataFx": "将展示 EURC / USDC 兑换结算",
@@ -62,7 +59,6 @@ registerTranslations({
     "cityHome": "← 返回总览",
     "cityHop": "前往",
     "cityConstruction": "施工中",
-    "cityIllustrative": "示意",
     "cityHead": "最新区块",
     "cityControls": "拖动平移 · 右键旋转 · 滚轮缩放",
     "cityTouch": "单指平移 · 双指缩放或旋转",

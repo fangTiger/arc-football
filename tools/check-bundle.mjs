@@ -38,8 +38,8 @@ function related(entry, shared = []) {
 
 const index = manifest['index.html'].file;
 assert.match(index, /^assets\/index-[^/]+\.js$/);
-budget('首包', [index], 217460);
 const initial = related('index.html');
+budget('首包 JavaScript', initial.filter(file => file.endsWith('.js')), 210070);
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 budget('3D 城市分块', [city], 60000);
@@ -53,9 +53,14 @@ assert.ok(!initial.includes(manifest[mint].file), '造币厂分块不能进入�
 const registryFiles = related(registry, initial);
 const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, initial)])];
 budget('造币厂及所需分块', venueFiles(mint), 80000);
+const bridge = 'src/venue/bridge/index.js';
+assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
+assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
+budget('跨链桥入口与样式', [manifest[bridge].file, ...(manifest[bridge].css ?? [])], 80_000);
+budget('跨链桥及所需分块', venueFiles(bridge), 80000);
 const construction = 'src/venue/construction.js';
 assert.ok(interiors.includes(construction), '场所注册应按需加载施工中室内');
-for (const entry of interiors.filter(entry => entry !== mint)) {
+for (const entry of interiors.filter(entry => entry !== mint && entry !== bridge)) {
   budget('施工中室内及所需分块', venueFiles(entry), 60000);
 }
 

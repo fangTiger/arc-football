@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../../render/textures.js';
 import { canvasTexture } from '../scene-kit.js';
-import { lang, t } from '../../world/i18n-city.js';
+import { t } from '../../world/i18n-city.js';
+import { formatAmount as fmt } from '../amount.js';
 
 // ---------- 尺寸（米）：厂房 60 × 46 × 17，原点在地面中心，后墙 z = -22 ----------
 const HW = 30, BACK = -22, FRONT = 24, ROOF = 17;
@@ -25,7 +26,6 @@ function cvs(w, h, draw, srgb = true, rep) {
   texture.userData.redraw = redraw;
   return texture;
 }
-const fmt = n => Math.round(n).toLocaleString(lang() === 'zh' ? 'zh-CN' : 'en-GB');
 const sgn = (n) => (n >= 0 ? '+' : '−') + fmt(Math.abs(n));
 const STD = (o) => new THREE.MeshStandardMaterial(o);
 function mesh(geo, mat, x = 0, y = 0, z = 0, cast = false) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m; }

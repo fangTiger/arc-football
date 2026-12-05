@@ -111,7 +111,7 @@ try {
     if (remaining > 0) await page.waitForTimeout(remaining);
     const requestCount = pollRequests.filter(at => at < deadline).length;
     const city = await page.evaluate(() => window.__debug.city());
-    check(requestCount > 0 && requestCount / 5 <= 2, `主网首 30 秒轮询请求 ${requestCount} 次，平均每 6 秒 ${requestCount / 5} 次`);
+    check(requestCount > 0 && requestCount <= 13, `主网首 30 秒轮询请求 ${requestCount} 次（上限 13）`);
     // 每轮字节随链上繁忙程度变化（12-05 实测平时约 2 KB、忙时约 10 KB），所以按每条日志的字节判定是否多读了数据，每轮只设宽松上限。
     check(city.bytesPerLog > 0 && city.bytesPerLog <= 1024 && city.avgBytes <= 32768,
       `城市总线平均每轮响应 ${Math.round(city.avgBytes)} 字节，每条日志 ${Math.round(city.bytesPerLog)} 字节`);
@@ -637,6 +637,36 @@ try {
         mainnetTraffic.requests - before.requests >= count.requests && mainnetTraffic.bytes - before.bytes >= count.bytes,
         '造币厂主网流量已计入总计：' + JSON.stringify(count));
       check(errs.length === 0, '造币厂主网观察无页面错误' + (errs.length ? '：' + errs.join(' | ') : ''));
+    } finally {
+      await page.close();
+    }
+  }
+  // ---- 1h. 跨链桥主网观察（轻量模式也执行） ----
+  {
+    const before = { ...mainnetTraffic };
+    let receipts = 0;
+    const { page, errs, traffic } = await open(BASE + '?place=map&focus=bridge&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        if (request.postDataJSON()?.method === 'eth_getTransactionReceipt') receipts++;
+      },
+    });
+    try {
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(() => window.__debug.place().current === 'bridge' && !window.__debug.place().transition);
+      await page.waitForTimeout(30_000);
+      const { backfill } = await page.evaluate(() => window.__debug.venue('bridge'));
+      const rows = await page.locator('[data-venue=bridge] .venue-feed-row').count();
+      check(backfill.status === 'ready' && Number.isFinite(backfill.bytes) && backfill.bytes <= 120_000,
+        '跨链桥回填完成且响应 ≤120 KB ' + JSON.stringify(backfill));
+      check(rows > 0 || (backfill.status === 'ready' && backfill.events === 0 && Boolean(backfill.emptyReason)),
+        '跨链桥流水非空，或回填已完成且记录了零条的原因');
+      check(receipts === 0, `跨链桥 30 秒内 eth_getTransactionReceipt 请求 ${receipts} 次`);
+      const count = await traffic();
+      check(count.requests > 0 && count.bytes > 0 &&
+        mainnetTraffic.requests - before.requests >= count.requests && mainnetTraffic.bytes - before.bytes >= count.bytes,
+        '跨链桥主网流量已计入总计 ' + JSON.stringify(count));
+      check(errs.length === 0, '跨链桥主网观察无页面错误 ' + errs.join(' | '));
     } finally {
       await page.close();
     }

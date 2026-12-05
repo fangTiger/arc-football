@@ -2,21 +2,11 @@ import '../../world/i18n-city-mint.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { MINT_SYMBOLS, MINT_SHIFT_MS } from './config.js';
 
-const pref = 'arc-mint-camera-follow';
-let follow;
-export const cameraFollow = {
-  get() {
-    if (follow !== undefined) return follow;
-    try { return follow = localStorage.getItem(pref) !== '0'; } catch { return follow = true; }
-  },
-  set(on) {
-    follow = on;
-    try { localStorage.setItem(pref, on ? '1' : '0'); } catch { /* 浏览器禁用存储时沿用本页偏好 */ }
-  },
-};
+import { formatAmount as amount, formatAmountDetail } from '../amount.js';
+import { cameraFollow } from '../camera-follow.js';
+export { cameraFollow } from '../camera-follow.js';
 export const shiftNumber = start => Math.floor((start - new Date(start).setHours(0, 0, 0, 0)) / MINT_SHIFT_MS) + 1;
 const locale = () => lang() === 'zh' ? 'zh-CN' : 'en-GB';
-const amount = value => value.toLocaleString(locale(), { maximumFractionDigits: 6 });
 const signed = value => (value > 0 ? '+' : '') + amount(value);
 const clock = value => new Date(value).toLocaleTimeString(locale(), { hourCycle: 'h23' });
 const type = action => t(action.type === 'press' ? 'mintPress' : 'mintFurnace');
@@ -40,7 +30,7 @@ function curveCanvas(document, curve, title) {
     ctx.fillStyle = '#415158';
     ctx.fillRect(152, y(value), 472, 1);
     ctx.fillStyle = '#c2c9c8';
-    ctx.fillText(new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value), 12, y(value), 130);
+    ctx.fillText(amount(value), 12, y(value), 130);
   }
   MINT_SYMBOLS.forEach((symbol, index) => {
     const color = index ? '#eabc74' : '#8ad9e7';
@@ -66,7 +56,7 @@ function curveCanvas(document, curve, title) {
   return canvas;
 }
 
-export function mintHud({ state, period }, { reasonFor, roles, request, report, merged }) {
+export function mintHud({ state, period }, { reasonFor, roles, report, merged }) {
   function describeAction(action) {
     const { reason, evidence } = reasonFor(action);
     const pressing = action.type === 'press';
@@ -87,7 +77,7 @@ export function mintHud({ state, period }, { reasonFor, roles, request, report, 
       ],
       fields: [
         { label: t('mintKind'), value: type(action) },
-        { label: t('mintAmount'), value: amount(action.amount) },
+        { label: t('mintAmount'), value: formatAmountDetail(action.amount, action.amountRaw) },
         { label: t('mintToken'), value: action.symbol },
         { label: t(pressing ? 'mintRecipient' : 'mintSender'), value: who },
         ...(pressing ? [{ label: t('mintMinter'), address: action.minter,
@@ -114,7 +104,7 @@ export function mintHud({ state, period }, { reasonFor, roles, request, report, 
   const chartTitle = t('mintChart');
   return {
     title: t('cityPlace_mint') + ' · ' + t('mintShift', { n: shiftNumber(period.start) }),
-    actions, describeAction, onSelect: action => request(action, { urgent: true }),
+    actions, describeAction,
     metrics: [
       { label: t('mintMinted'), value: totals(shift, 'minted', amount) },
       { label: t('mintBurned'), value: totals(shift, 'burned', amount) },
