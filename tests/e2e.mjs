@@ -12,6 +12,8 @@ mkdirSync(shots, { recursive: true }); mkdirSync(logDir, { recursive: true });
 const logFile = logDir + `e2e_${new Date().toISOString().slice(0, 10)}.log`;
 const log = (...a) => { const line = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(line); appendFileSync(logFile, line + '\n'); };
 const SECS = Number(process.argv[2] || 30);
+// 轻量模式（E2E_LIGHT=1）：跳过会大范围读取主网历史的 1d 查地址和 1e 战报用例，主网只跑短时轮询
+const LIGHT = process.env.E2E_LIGHT === '1';
 const fails = [];
 const check = (ok, msg) => { log(ok ? '  ✓' : '  ✗', msg); if (!ok) fails.push(msg); };
 
@@ -23,6 +25,8 @@ const BASE = 'http://127.0.0.1:8942/';
 const chrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
+const mainnetTraffic = { requests: 0, bytes: 0 };
+const mainnetOrigin = 'https://rpc.mainnet.arc.io';
 async function open(url, viewport, { emptyFeed = false, onRequest, init, onFirstLookup } = {}) {
   const page = await browser.newPage({ viewport });
   const errs = [];
@@ -34,10 +38,27 @@ async function open(url, viewport, { emptyFeed = false, onRequest, init, onFirst
     await route.fulfill({ json: { jsonrpc: '2.0', id, result: method === 'eth_blockNumber' ? '0x100' : [] } });
   });
   if (onRequest) page.on('request', onRequest);
+  // 统计真实发往主网 RPC 的请求数和响应字节（被路由拦截的不算），用于报告主网流量
+  const traffic = { requests: 0, bytes: 0 };
+  const pendingTraffic = new Set();
+  if (!emptyFeed) page.on('requestfinished', request => {
+    if (new URL(request.url()).origin !== mainnetOrigin || request.method() !== 'POST') return;
+    const read = (async () => {
+      try {
+        const response = await request.response();
+        if (!response || response.fromServiceWorker()) return;
+        const body = await response.body();
+        traffic.requests++; traffic.bytes += body.length;
+        mainnetTraffic.requests++; mainnetTraffic.bytes += body.length;
+      } catch { /* 页面已关闭 */ }
+    })();
+    pendingTraffic.add(read);
+    void read.finally(() => pendingTraffic.delete(read));
+  });
   if (onFirstLookup) await page.exposeBinding('__recordLookupFirst', (_, snapshot) => onFirstLookup(snapshot));
   if (init) await page.addInitScript(init);
   await page.goto(url, { waitUntil: 'load' });
-  return { page, errs };
+  return { page, errs, async traffic() { await Promise.all(pendingTraffic); return { ...traffic }; } };
 }
 const state = (page) => page.evaluate(() => window.__debug.state());
 
@@ -45,7 +66,15 @@ try {
   log(`\n===== e2e ${new Date().toISOString()} 运行 ${SECS} 秒 =====`);
   // ---- 1. 主网桌面 ----
   {
-    const { page, errs } = await open(BASE + '?capture', { width: 1440, height: 810 });
+    const pollRequests = [], observationStart = performance.now();
+    const { page, errs } = await open(BASE + '?capture', { width: 1440, height: 810 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== 'https://rpc.mainnet.arc.io') return;
+        let method;
+        try { method = request.postDataJSON()?.method; } catch { return; }
+        if (method === 'eth_blockNumber' || method === 'eth_getLogs') pollRequests.push(performance.now());
+      },
+    });
     await page.waitForTimeout(6000);
     const st0 = await state(page);
     check(st0.tifo.raised && st0.tifo.reveal > 0.5, `开场举起看台拼图：${JSON.stringify(st0.tifo)}`);
@@ -73,10 +102,20 @@ try {
     check(s.seats > 3000 && s.seats <= 6000, `座位数 ${s.seats}`);
     check(s.drawCalls > 0 && s.drawCalls <= 300, `每帧绘制调用 ${s.drawCalls}`);
     check(s.fps >= 45, `帧率 ${s.fps} fps`);
-    check(s.seen >= Math.min(s.totalShown - 12, SECS / 3), `上场节奏：已上场 ${s.seen} / 已挑选 ${s.totalShown}`);
+    check(s.seen >= Math.min(s.totalShown - 12, SECS / 6), `上场节奏：已上场 ${s.seen} / 已挑选 ${s.totalShown}`);
     check(s.skipped < 5, `轮询跳过 ${s.skipped} 次`);
     check(await page.isVisible('#disclaimer'), '合规声明可见');
     check(errs.every((e) => !/404/.test(e)), '没有 404 请求');
+    const deadline = (pollRequests[0] ?? observationStart) + 30_000;
+    const remaining = deadline - performance.now();
+    if (remaining > 0) await page.waitForTimeout(remaining);
+    const requestCount = pollRequests.filter(at => at < deadline).length;
+    const city = await page.evaluate(() => window.__debug.city());
+    check(requestCount > 0 && requestCount / 5 <= 2, `主网首 30 秒轮询请求 ${requestCount} 次，平均每 6 秒 ${requestCount / 5} 次`);
+    // 每轮字节随链上繁忙程度变化（12-05 实测平时约 2 KB、忙时约 10 KB），所以按每条日志的字节判定是否多读了数据，每轮只设宽松上限。
+    check(city.bytesPerLog > 0 && city.bytesPerLog <= 1024 && city.avgBytes <= 32768,
+      `城市总线平均每轮响应 ${Math.round(city.avgBytes)} 字节，每条日志 ${Math.round(city.bytesPerLog)} 字节`);
+    check(city.counts['usdc.transfer'] > 0, `城市总线读到 ${city.counts['usdc.transfer']} 笔 USDC 转账`);
     // 详情卡：点第一条动作
     const rows = await page.$$('#rows .row');
     check(rows.length > 0, `动作列表 ${rows.length} 条`);
@@ -186,7 +225,8 @@ try {
     rmSync(root + 'dist/brand', { recursive: true, force: true }); writeFileSync(root + 'dist/site.json', siteOrig);
   }
   // ---- 1d. 查地址与传球网络图（主网真实地址：取最近 300 个区块里往来最多的地址） ----
-  {
+  if (LIGHT) log('轻量模式：跳过 1d 查地址（大范围历史扫描）');
+  else {
     const RPC = 'https://rpc.mainnet.arc.io', USDC = '0x3600000000000000000000000000000000000000';
     const TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
     const call = async (method, params) => (await (await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
@@ -460,7 +500,8 @@ try {
     await m.page.close();
   }
   // ---- 1e. 终场战报（真实主网页面，不拦截 RPC） ----
-  {
+  if (LIGHT) log('轻量模式：跳过 1e 终场战报');
+  else {
     const { page, errs } = await open(BASE + '?capture&lang=en', { width: 1440, height: 810 });
     const requests = [];
     page.on('request', r => {
@@ -543,6 +584,30 @@ try {
     check(m.errs.length === 0, '战报手机无页面错误' + (m.errs.length ? '：' + m.errs.join(' | ') : ''));
     await m.page.close();
   }
+  // ---- 1f. 城市主网观察（轻量模式也执行，无历史回填） ----
+  {
+    let feeHistory = 0;
+    const { page, errs, traffic } = await open(BASE + '?place=map&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        if (request.postDataJSON()?.method === 'eth_feeHistory') feeHistory++;
+      },
+    });
+    try {
+      await page.waitForSelector('.city-pulse');
+      await page.waitForTimeout(30000);
+      const pulse = await page.locator('.city-pulse b').allTextContents();
+      const live = pulse.slice(0, 2).some(text => Number(text.replace(/[,\s]|USDC/g, '')) > 0);
+      const city = await page.evaluate(() => window.__debug.city());
+      check(live && city.windowEvents > 0, '地图脉搏条显示真实链上流转额或事件数：' + pulse.join(' / '));
+      check(feeHistory <= 1, '地图 30 秒内 eth_feeHistory 请求 ' + feeHistory + ' 次');
+      const count = await traffic();
+      check(count.requests > 0 && count.bytes > 0, '城市主网流量已计入总计：' + JSON.stringify({ ...count, feeHistory }));
+      check(errs.length === 0, '城市主网观察无页面错误' + (errs.length ? '：' + errs.join(' | ') : ''));
+    } finally {
+      await page.close();
+    }
+  }
   // ---- 2. 手机竖屏 ----
   {
     const { page, errs } = await open(BASE + '?capture', { width: 390, height: 844 });
@@ -576,6 +641,7 @@ try {
   fails.push('测试异常中断：' + e.message.split('\n')[0]); // 异常必须计为失败，不能让 finally 打印"全部通过"
 } finally {
   await browser.close(); server.kill();
+  log(`主网 RPC 流量：${mainnetTraffic.requests} 次请求，${(mainnetTraffic.bytes / 1024).toFixed(1)} KB（仅页面内，不含脚本直连）`);
   log(fails.length ? `失败 ${fails.length} 项：\n - ${fails.join('\n - ')}` : '全部通过');
   process.exitCode = fails.length ? 1 : 0;
 }

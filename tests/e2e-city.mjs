@@ -1,0 +1,384 @@
+// 离线验收。主网、测试网和本地地址代理均在浏览器里拦截。
+import assert from 'node:assert/strict';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { MATCH_SECONDS, NETS, USDC_NATIVE_LOG } from '../src/config.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const shots = root + 'output/city-map-e2e/';
+const logFile = root + 'log/e2e-city_2026-12-05.log';
+mkdirSync(shots, { recursive: true });
+mkdirSync(root + 'log', { recursive: true });
+writeFileSync(logFile, '');
+await import('../tools/check-bundle.mjs');
+function log(message, data) {
+  const line = data === undefined ? message : message + ' ' + JSON.stringify(data);
+  console.log(line);
+  appendFileSync(logFile, line + '\n');
+}
+
+const desktop = { width: 1440, height: 900 };
+const phone = { width: 390, height: 844 };
+const rpcOrigins = new Set(Object.values(NETS).map(net => new URL(net.rpc).origin));
+const mock = {
+  eth_blockNumber: '0x100',
+  eth_getLogs: [],
+  eth_feeHistory: { oldestBlock: '0xf7', gasUsedRatio: Array(10).fill(0.6) },
+  eth_getTransactionReceipt: { gasUsed: '0x5208', effectiveGasPrice: '0x1', status: '0x1' },
+};
+const rpcCalls = {};
+const unexpected = [];
+const failures = [];
+const cityChunk = /\/assets\/city-[^/]+\.js$/;
+const city3D = /\/assets\/city-(?!lite-)[^/]+\.js$/;
+const forbidden = USDC_NATIVE_LOG.toLowerCase();
+const server = await preview({ root, preview: { host: '127.0.0.1', port: 8962, strictPort: true } });
+const base = 'http://127.0.0.1:8962';
+let browser;
+
+async function open(page, query = '') {
+  await page.goto(base + '/' + query, { waitUntil: 'load' });
+}
+
+async function test(name, scenario, options = {}) {
+  const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
+  const errors = [];
+  const chunks = new Set();
+  try {
+    await context.route('**/*', async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (rpcOrigins.has(url.origin) && request.method() === 'POST') {
+        const { id, method, params } = request.postDataJSON();
+        rpcCalls[method] = (rpcCalls[method] ?? 0) + 1;
+        if (!name.startsWith('旧链接 ?addr=') && JSON.stringify(params ?? []).toLowerCase().includes(forbidden)) unexpected.push('RPC 尝试读取原生 USDC 日志');
+        if (!Object.hasOwn(mock, method)) {
+          unexpected.push('缺少 RPC 模拟响应 ' + method);
+          return route.abort();
+        }
+        return route.fulfill({ json: { jsonrpc: '2.0', id, result: mock[method] } });
+      }
+      if (url.origin === base && url.pathname === '/api/transfers') {
+        // 模拟代理不可用，让旧地址链接走已拦截的 RPC 回退。
+        return route.fulfill({ status: 503, json: { error: 'offline' } });
+      }
+      if (url.origin === base && ['GET', 'HEAD'].includes(request.method()) && !url.pathname.startsWith('/api/')) {
+        if (/\.(js|css)$/.test(url.pathname)) chunks.add(url.pathname);
+        return route.continue();
+      }
+      unexpected.push('已阻断未配置的请求 ' + url.origin + url.pathname);
+      return route.abort();
+    });
+    await context.addInitScript(() => {
+      window.__cityE2E = { webgl2: 0, feeHistory: 0 };
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        const context = getContext.call(this, type, ...args);
+        if (type === 'webgl2' && context) window.__cityE2E.webgl2++;
+        return context;
+      };
+      const fetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (typeof init?.body === 'string' && /"method"\s*:\s*"eth_feeHistory"/.test(init.body)) window.__cityE2E.feeHistory++;
+        return fetch.call(this, input, init);
+      };
+      localStorage.setItem('arc-city-hints', 'seen');
+    });
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    await scenario(page, chunks);
+    assert.deepEqual(errors, [], '页面错误');
+    log('通过 ' + name);
+  } catch (error) {
+    failures.push(name);
+    log('失败 ' + name + '\n' + error.stack);
+  } finally {
+    await context.close();
+  }
+}
+
+const place = page => page.evaluate(() => window.__debug.place());
+const state = page => page.evaluate(() => window.__debug.state());
+const counters = page => page.evaluate(() => window.__cityE2E);
+const screenshot = (page, name) => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
+const settled = (page, id) => page.waitForFunction(id => {
+  const place = window.__debug?.place?.();
+  return place?.current === id && !place.transition;
+}, id);
+const visible = (page, selector) => page.locator(selector).waitFor({ state: 'visible' });
+const escape = page => page.keyboard.press('Escape');
+const stadiumPin = page => page.locator('.city-pin').filter({ hasText: 'Central Stadium' });
+const mintEntry = page => page.locator('.city-panel .city-primary').click();
+function noCityChunks(chunks, pattern = cityChunk) {
+  assert.deepEqual([...chunks].filter(path => pattern.test(path)), [], '意外加载城市分块');
+}
+function budget(render, quality, calls, triangles, label) {
+  log(label, render);
+  assert.equal(render.quality, quality);
+  assert.ok(render.calls > 0 && render.calls <= calls, '绘制调用超出预算');
+  assert.ok(render.triangles > 0 && render.triangles <= triangles, '三角面超出预算');
+}
+function stableMemory(samples, label) {
+  log(label, samples);
+  for (const field of ['geometries', 'textures']) {
+    const first = samples[0][field];
+    assert.ok(first > 0);
+    for (const sample of samples) assert.ok(Math.abs(sample[field] - first) / first <= 0.05, field + ' 偏离基线超过 5%');
+  }
+}
+async function sampleMemory(page) {
+  // 到达后再等一帧，确保已经记录当前场景的绘制信息。
+  return page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
+    const { geometries, textures } = window.__debug.place().render;
+    resolve({ geometries, textures, heap: performance.memory?.usedJSHeapSize ?? null });
+  })));
+}
+
+try {
+  const macChrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+  const executablePath = process.env.CITY_E2E_CHROMIUM || (existsSync(macChrome) ? macChrome : undefined);
+  const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
+  if (process.platform === 'darwin') args.push('--use-angle=metal');
+  browser = await chromium.launch({ executablePath, headless: true, args });
+
+  await test('手机低档预算和底部抽屉', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    budget((await place(page)).render, 'low', 150, 150000, '390×844 低档总览');
+    await screenshot(page, 'map-mobile');
+    await open(page, '?place=map&focus=mint&lang=zh');
+    await visible(page, '.city-panel');
+    await page.locator('.city-panel').evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)));
+    const drawer = await page.locator('.city-panel').boundingBox();
+    log('手机场所抽屉', drawer);
+    assert.ok(drawer.y > phone.height / 2 && drawer.y + drawer.height <= phone.height);
+    assert.ok(drawer.x >= 0 && drawer.x + drawer.width <= phone.width);
+    const brand = await page.locator('.city-brand').boundingBox();
+    const heartbeat = await page.locator('.city-heart').boundingBox();
+    assert.ok(brand.y + brand.height <= heartbeat.y, '区块徽标与返回总览按钮重叠');
+    await screenshot(page, 'map-mobile-drawer');
+  }, { viewport: phone, hasTouch: true, isMobile: true });
+
+  for (const query of ['', '?addr=0x0000000000000000000000000000000000001234&view=full', '?tv', '?lang=zh', '?net=testnet', '?capture']) {
+    await test('旧链接 ' + (query || '/'), async (page, chunks) => {
+      await open(page, query);
+      await settled(page, 'stadium');
+      await visible(page, '#board');
+      await visible(page, '#gl');
+      if (!query) {
+        await escape(page);
+        assert.equal((await place(page)).current, 'stadium');
+        const remaining = await page.evaluate(() => Math.max(0, 10000 - performance.now()));
+        await page.waitForTimeout(remaining);
+      }
+      if (query.startsWith('?addr')) await page.waitForFunction(() => window.__debug.lookup().expanded);
+      if (query === '?tv') assert.equal(await page.locator('#city-entry').isVisible(), false);
+      if (query === '?lang=zh') assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+      if (query === '?net=testnet') assert.equal((await place(page)).route.params.net, 'testnet');
+      if (query === '?capture') assert.equal(await page.locator('#city-entry').count(), 0);
+      noCityChunks(chunks);
+    });
+  }
+
+  await test('高档地图、历史记录、进场帧预算、Esc、60 秒比赛连续、体育场循环', async (page, chunks) => {
+    await open(page, '?place=map&lang=en');
+    await settled(page, 'map');
+    await visible(page, '.city-pulse');
+    budget((await place(page)).render, 'high', 280, 300000, '高档总览');
+    assert.ok([...chunks].some(path => city3D.test(path)), '应加载 3D 城市');
+    assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '未进入室内时不加载室内分块');
+    await screenshot(page, 'map-desktop');
+    // 用页面真实 rAF 时间戳，覆盖过渡开始前一帧到结束帧；着色器由页面正常预热。
+    await page.evaluate(() => {
+      const gaps = window.__cityE2E.entryFrames = [];
+      let last, entering = false;
+      function frame(now) {
+        const transition = window.__debug.place().transition;
+        const active = transition?.from === 'map' && transition.to === 'stadium';
+        if ((active || entering) && last !== undefined) gaps.push(now - last);
+        if (entering && !active) return;
+        entering ||= active;
+        last = now;
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+    await stadiumPin(page).click();
+    await settled(page, 'stadium');
+    const gaps = await page.evaluate(() => window.__cityE2E.entryFrames);
+    const maxFrameMs = Math.max(...gaps);
+    log('1440×900 体育场进场 rAF', { frames: gaps.length, maxFrameMs });
+    assert.ok(gaps.length > 0 && maxFrameMs < 25, '体育场进场单帧须短于 25 ms');
+
+    await page.goBack();
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).searchParams.get('place'), 'map');
+    const stadiumSamples = [];
+    await page.goForward();
+    await settled(page, 'stadium');
+    assert.equal(new URL(page.url()).searchParams.has('place'), false);
+
+    await page.evaluate(() => window.__debug.inject([{
+      from: '0x' + '7'.repeat(39) + '1', to: '0x' + '7'.repeat(39) + '3',
+      amount: 25, hash: '0x' + 'a'.repeat(64),
+    }]));
+    await page.locator('#feed button').first().click();
+    await visible(page, '#card');
+    await escape(page);
+    assert.equal(await page.locator('#card').isVisible(), false);
+    assert.equal((await place(page)).current, 'stadium');
+    await escape(page);
+    await settled(page, 'map');
+
+    const clock = () => page.evaluate(() => ({ t: performance.now(), ...window.__debug.state() }));
+    const before = await clock();
+    // 使用 60 秒真实时间，期间注入一笔动作，再检查挂起时已经处理完毕。
+    await page.evaluate(() => window.__debug.inject([{
+      from: '0x' + '6'.repeat(39) + '1', to: '0x' + '6'.repeat(39) + '3',
+      amount: 30, hash: '0x' + 'b'.repeat(64),
+    }]));
+    await page.waitForTimeout(60000);
+    const away = await clock();
+    assert.equal((await place(page)).scenes.stadium, 'suspended');
+    assert.equal(away.seen, before.seen + 1);
+    assert.equal(away.anim, null);
+    assert.equal(away.queue, 0);
+    await stadiumPin(page).click();
+    await settled(page, 'stadium');
+    const after = await clock();
+    const expected = (after.t - before.t) / 1000 * 90 / MATCH_SECONDS;
+    log('比赛时钟与动作', { before: before.minute, away: away.minute, after: after.minute, expected, awaySeconds: (away.t - before.t) / 1000, seen: [before.seen, away.seen, after.seen] });
+    assert.equal(after.match, before.match);
+    assert.ok(away.minute > before.minute && Math.abs(after.minute - before.minute - expected) <= 1);
+    assert.equal(after.seen, away.seen);
+    assert.equal(after.anim, null);
+    await escape(page);
+    await settled(page, 'map');
+
+    // 独立于长时间离开用例，保留连续十次往返的每一次样本。
+    for (let index = 0; index < 10; index++) {
+      await stadiumPin(page).click();
+      await settled(page, 'stadium');
+      await escape(page);
+      await settled(page, 'map');
+      stadiumSamples.push(await sampleMemory(page));
+    }
+    stableMemory(stadiumSamples, '体育场十次往返的地图资源和堆（字节）');
+    assert.equal((await counters(page)).webgl2, 1);
+    assert.equal((await state(page)).queue, 0);
+    await enterMint(page, chunks, stadiumSamples);
+  });
+
+  await test('汇兑所深链与英文地图', async page => {
+    await open(page, '?place=map&focus=fx&lang=en');
+    await settled(page, 'map');
+    assert.equal((await place(page)).route.focus, 'fx');
+    await visible(page, '.city-panel');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.match(await page.locator('.city-panel h2').textContent(), /Night Exchange/);
+    assert.match(await page.locator('.city-brand h1').textContent(), /Arc Night City/);
+    const districts = await page.locator('.city-district').allTextContents();
+    assert.deepEqual(districts.sort(), ['Civic', 'Financial', 'Harbor', 'Market'].map(name => name + ' District'));
+    assert.match(await page.locator('.city-pulse').innerText(), /Block time/);
+    await screenshot(page, 'map-fx-en');
+    // 钟楼说明也跟随语言。
+    await page.locator('.city-heart').click();
+    await visible(page, '.city-panel .city-about');
+    assert.match(await page.locator('.city-about').innerText(), /data|USDC/i);
+  });
+
+  await test('未知场所提示', async page => {
+    await open(page, '?place=nowhere&lang=zh');
+    await settled(page, 'map');
+    await visible(page, '.city-notice');
+    assert.match(await page.locator('.city-notice').innerText(), /没有这个场所/);
+  });
+
+  await test('关闭城市开关', async (page, chunks) => {
+    await open(page, '?place=map&__e2e_city_disabled');
+    await settled(page, 'stadium');
+    await visible(page, '#board');
+    assert.equal(await page.locator('#city-entry').count(), 0);
+    noCityChunks(chunks);
+  });
+
+  await test('减少动态效果走 2D', async (page, chunks) => {
+    await open(page, '?place=map');
+    await settled(page, 'map');
+    await visible(page, '[data-city-mode="2d"]');
+    assert.equal((await place(page)).render.quality, '2d');
+    assert.equal((await counters(page)).feeHistory, 0);
+    noCityChunks(chunks, city3D);
+    await screenshot(page, 'map-2d');
+  }, { reducedMotion: 'reduce' });
+
+  await test('TV 地图', async page => {
+    await open(page, '?tv&place=map');
+    await settled(page, 'map');
+    for (const selector of ['.city-brand h1', '.city-pulse', '.city-disclaimer']) await visible(page, selector);
+    for (const selector of ['.city-panel', '.city-heart', '.city-tour', '#board']) {
+      assert.equal(await page.locator(selector).isVisible(), false, selector);
+    }
+    await screenshot(page, 'map-tv');
+  });
+
+  await test('钟楼 120 秒节流', async page => {
+    const first = rpcCalls.eth_feeHistory ?? 0;
+    await page.clock.install();
+    await open(page, '?place=map');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__cityE2E.feeHistory > 0);
+    const start = await page.evaluate(() => performance.now());
+    // 以 6 秒为步长推进浏览器时钟，每轮都让页面处理应触发的计时器和动画帧。
+    for (let round = 0; round < 20; round++) await page.clock.fastForward(6000);
+    const { elapsed, calls } = await page.evaluate(start => ({
+      elapsed: performance.now() - start, calls: window.__cityE2E.feeHistory,
+    }), start);
+    log('钟楼模拟时长与请求次数', { elapsed, calls });
+    assert.ok(elapsed >= 120000 && calls > 0 && calls <= 3);
+    assert.equal((rpcCalls.eth_feeHistory ?? 0) - first, calls);
+  });
+} finally {
+  await browser?.close();
+  await server.close();
+  log('模拟 RPC 请求，已放行的公网请求为 0', rpcCalls);
+  assert.deepEqual(unexpected, [], '出现未配置或禁止的网络请求');
+  assert.deepEqual(failures, [], '城市端到端验收失败');
+}
+
+async function enterMint(page, chunks, stadiumSamples) {
+  const samples = [];
+  // 用浏览器同文档历史导航模拟带焦点的深链，保留本页唯一的 WebGL 上下文。
+  await page.evaluate(() => {
+    const url = new URL(location.href);
+    url.searchParams.set('focus', 'mint');
+    history.pushState(history.state, '', url);
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.locator('.city-panel h2').filter({ hasText: 'The Mint' }).waitFor();
+  assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '聚焦时不加载室内分块');
+  for (let index = 0; index < 3; index++) {
+    await mintEntry(page);
+    await settled(page, 'mint');
+    if (index === 0) {
+      budget((await place(page)).render, 'high', 280, 300000, '造币厂施工中室内');
+      await screenshot(page, 'mint-interior');
+    }
+    await escape(page);
+    await settled(page, 'map');
+    assert.equal((await place(page)).route.focus, 'mint');
+    samples.push(await sampleMemory(page));
+  }
+  // 首次加载室内会占用常驻显存，室内循环以首次返回时的资源数为基线。
+  stableMemory(samples, '造币厂三次往返的地图资源和堆（字节）');
+  const heaps = [...stadiumSamples, ...samples].map(sample => sample.heap);
+  if (heaps.every(Number.isFinite)) {
+    assert.ok(heaps.some((heap, index) => index > 0 && heap < heaps[index - 1]), 'JS 堆持续单调增长');
+  } else log('浏览器未提供 performance.memory');
+  const { webgl2 } = await counters(page);
+  log('全部往返后 WebGL2 成功次数', webgl2);
+  assert.equal(webgl2, 1);
+}

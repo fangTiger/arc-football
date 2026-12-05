@@ -1,0 +1,40 @@
+import { STATS_WINDOW_MS } from '../config.js';
+import { lang, t } from './i18n-city-common.js';
+import { districtHeat, hoverNumbers } from './data.js';
+
+export const stats = () => t('cityStats');
+export const name = id => t('cityPlace_' + id);
+export const count = value => value.toLocaleString(lang() === 'zh' ? 'zh-CN' : 'en-US', { maximumFractionDigits: 2 });
+export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) + ' s' : stats();
+
+export function placeSummary(place, data, now = Date.now()) {
+  if (place.id === 'bridge') return t('cityDemoBridge');
+  const numbers = hoverNumbers(place.id, data, now);
+  if (!numbers) return stats();
+  if ('head' in numbers) return '#' + count(numbers.head);
+  if ('rate' in numbers) return 'EURC/USDC ' + numbers.rate.toFixed(5) +
+    (numbers.minutes == null ? '' : ' · ' + t('cityAgo', { n: numbers.minutes }));
+  return Object.entries(numbers).map(([kind, n]) => t('cityRate', { n: n.toFixed(1), label: t('cityRate_' + kind) })).join(' · ');
+}
+
+export function pulseLabel(key, openedAt, now) {
+  if (key !== 'cityVolume' && key !== 'cityEvents') return t(key);
+  const elapsed = Math.max(0, now - openedAt);
+  if (elapsed >= STATS_WINDOW_MS) return t(key);
+  const n = Math.floor(elapsed / 60_000);
+  return t(key + 'Short', { window: t(n === 0 ? 'cityWindowNow' : n === 1 ? 'cityWindowOne' : 'cityWindowMinutes', { n }) });
+}
+
+export const pulseKeys = ['cityVolume', 'cityEvents', 'cityHottest', 'cityBlockTime'];
+
+export function pulseValues({ feed, status, heatMap, heat = {} }) {
+  const ranked = Object.entries((heatMap ?? districtHeat(heat)).districts).filter(([id]) => id !== 'civic')
+    .sort((a, b) => b[1] - a[1]);
+  const hottest = status?.windowEvents > 0 && ranked.find(([, ratio]) => ratio > 0);
+  return [
+    feed?.lastBlock ? count(feed.window.volume) + ' USDC' : stats(),
+    feed?.lastBlock && status ? count(status.windowEvents) : stats(),
+    hottest ? name(hottest[0]) + ' · ' + hottest[1].toFixed(2) + '×' : stats(),
+    blockSeconds(feed),
+  ];
+}

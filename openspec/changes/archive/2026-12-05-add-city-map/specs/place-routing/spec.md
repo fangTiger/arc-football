@@ -1,0 +1,59 @@
+## ADDED Requirements
+
+### Requirement: 单一渲染上下文
+系统 SHALL 在整个页面生命周期内只创建 1 个 WebGL2 上下文和 1 套后期链。城市、体育场、场所室内都通过切换场景和相机来渲染，MUST NOT 为任何场景新建 canvas 或上下文。
+
+#### Scenario: 多次切换后上下文数量
+- **WHEN** 用户从地图进出体育场 10 次，再进出一个施工中室内 3 次
+- **THEN** 页面内 `getContext('webgl2')` 只被成功调用过 1 次
+
+### Requirement: 场景生命周期
+系统 SHALL 用统一的场景契约管理城市、体育场和场所室内：`mount`、`suspend`、`resume`、`dispose`、`update`，以及可选的 `tick`。同一时刻只有 1 个激活场景被渲染。挂起的场景 MUST NOT 渲染，如果实现了 `tick`，就以 4 Hz 调用它。桌面端被挂起的场景常驻显存；移动端或 `deviceMemory ≤ 4` 时，场景离开 60 秒后释放；任何设备离开 5 分钟后释放。共享的渲染目标和后期链 MUST NOT 被释放。
+
+#### Scenario: 进出无泄漏
+- **WHEN** 用户进出体育场 10 次后回到地图
+- **THEN** `renderer.info.memory` 的几何体数和纹理数与第一次回到地图时相差不超过 5%
+
+#### Scenario: 移动端释放
+- **WHEN** 在 `deviceMemory = 4` 的设备上离开体育场超过 60 秒
+- **THEN** 体育场场景已调用 `dispose()`；再次进入时重新挂载，比赛比分和时钟保持连续
+
+### Requirement: 场所路由与历史记录
+系统 SHALL 用 `?place=<id>` 表示当前场景：`map` 是城市地图，`stadium` 是体育场，其余是场所 id。切换场景时 SHALL 用 `history.pushState` 只增删 `place` 参数，其他参数保留；离开体育场时同时删除 `addr`、`view`、`at`。浏览器后退和前进 SHALL 触发对应的反向切换。未知的场所 id SHALL 打开地图，并提示“没有这个场所”。地图上镜头停在某个场所（未进入室内）时，地址栏 SHALL 为 `?place=map&focus=<id>`，同样用 `pushState` 写入；打开带 `focus` 的链接时镜头直接停在该场所。
+
+#### Scenario: 后退返回地图
+- **WHEN** 用户在 `?place=map` 点击体育场进入比赛，然后按浏览器后退
+- **THEN** 地址栏回到 `?place=map`，画面倒放进场过渡回到地图
+
+#### Scenario: 聚焦深链
+- **WHEN** 用户打开 `?place=map&focus=fx`
+- **THEN** 地图加载后镜头停在汇兑所取景机位，场所面板可见
+
+#### Scenario: 未知场所
+- **WHEN** 用户打开 `?place=nowhere`
+- **THEN** 显示城市地图，并出现“没有这个场所”的提示
+
+### Requirement: 旧链接兼容
+系统 SHALL 在没有 `place` 参数时把页面视为 `place=stadium`，行为与本变更之前完全一致：`/`、`?addr=`、`?at=`、`?view=full`、`?tv`、`?lang=`、`?net=`、`?capture` 的首屏、面板、请求和 Esc 行为都不变。
+
+#### Scenario: 打开首页
+- **WHEN** 用户打开 `/`
+- **THEN** 首屏是体育场比赛，不加载城市分块，首屏轮询请求数与之前一致
+
+#### Scenario: 地址深链
+- **WHEN** 用户打开 `/?addr=0x…&view=full`
+- **THEN** 直接打开该地址的查询展开视图，与之前一致
+
+### Requirement: 一键关闭城市
+系统 SHALL 提供配置开关 `CITY_ENABLED`。关闭后不显示城市入口，任何 `place` 参数都按体育场处理。
+
+#### Scenario: 关闭城市
+- **WHEN** `CITY_ENABLED` 为 false，用户打开 `?place=map`
+- **THEN** 页面显示体育场，没有城市入口
+
+### Requirement: 场景调试接口
+系统 SHALL 暴露 `window.__debug.place()`，至少返回：当前场景 id、路由状态、各场景的生命周期状态（mounted / active / suspended / disposed）、过渡进度，以及 `render`（draw call、三角面、几何体数、纹理数、画质档位）。
+
+#### Scenario: 读取场景状态
+- **WHEN** 测试脚本在地图上调用 `window.__debug.place()`
+- **THEN** 返回的 `current` 为 `map`，`render.calls` 为正整数

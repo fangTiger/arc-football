@@ -1,7 +1,7 @@
 // 终场战报：仅消费引擎快照，最近三场只留在内存；图片和分享均在本地生成。
 import { bus } from '../bus.js';
 import { t, lang } from '../i18n.js';
-import { drawReport } from './report-card.js';
+let drawMatchReport;
 
 function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
@@ -9,6 +9,7 @@ export function createReport({ getUrl = () => location.origin + location.pathnam
   const root = document.getElementById('report'), entry = document.getElementById('reportBtn'), notice = document.getElementById('reportNotice');
   const reports = [], labels = [];
   let opened = false, current = null, objectUrl = '', blob = null, file = null, revision = 0, noticeTimer = 0, feedbackTimer = 0, focusBefore = null;
+  let venueCard = null;
   let tvMode = document.body.classList.contains('tv');
   const tv = () => tvMode || document.body.classList.contains('tv');
   const pageUrl = () => String(getUrl()).split(/[?#]/)[0];
@@ -46,7 +47,8 @@ export function createReport({ getUrl = () => location.origin + location.pathnam
     feedbackTimer = setTimeout(() => { feedback.textContent = ''; }, 1800);
   }
   function texts() {
-    heading.textContent = t('rpTitle'); notice.textContent = t('rpNotice');
+    heading.textContent = venueCard ? venueCard.title() : t('rpTitle'); notice.textContent = t('rpNotice');
+    nav.hidden = post.hidden = hint.hidden = !!venueCard;
     entry.disabled = !reports.length; entry.hidden = tv();
     entry.setAttribute('title', t(reports.length ? 'rpButton' : 'rpUnavailable')); entry.setAttribute('aria-label', t('rpButton'));
     for (const [node, key] of labels) node.textContent = t(key);
@@ -62,48 +64,77 @@ export function createReport({ getUrl = () => location.origin + location.pathnam
     download.removeAttribute('href'); download.setAttribute('aria-disabled', 'true'); copy.disabled = true; share.hidden = true;
   }
   function render() {
-    const r = selected(); if (!opened || !r) return;
+    const r = selected(), card = venueCard;
+    if (!opened || (!r && !card)) return;
     const token = ++revision, canvas = el('canvas');
     release(); texts(); feedback.textContent = t('rpRendering');
-    drawReport(canvas, r, { t, lang: lang(), url: pageUrl() });
-    canvas.toBlob(value => {
-      // 关闭、换场或换语言后，过期回调不能再创建 URL 或覆盖预览。
+    function paint(draw) {
       if (token !== revision || !opened) return;
-      if (!value) { message('rpRenderFail'); return; }
-      blob = value; objectUrl = URL.createObjectURL(value); image.setAttribute('src', objectUrl); image.hidden = false;
-      const filename = `arc-night-match-${r.match}.png`;
-      download.setAttribute('href', objectUrl); download.setAttribute('download', filename); download.setAttribute('aria-disabled', 'false');
-      copy.disabled = false; feedback.textContent = '';
-      file = typeof File === 'function' ? new File([value], filename, { type: 'image/png' }) : null;
-      try { share.hidden = !(file && navigator.canShare?.({ files: [file] })); } catch { share.hidden = true; }
-    }, 'image/png');
+      draw();
+      canvas.toBlob(value => {
+        // 关闭、换场或换语言后，过期回调不能再创建 URL 或覆盖预览。
+        if (token !== revision || !opened) return;
+        if (!value) { message('rpRenderFail'); return; }
+        blob = value; objectUrl = URL.createObjectURL(value); image.setAttribute('src', objectUrl); image.hidden = false;
+        const filename = card?.filename ?? `arc-night-match-${r.match}.png`;
+        download.setAttribute('href', objectUrl); download.setAttribute('download', filename); download.setAttribute('aria-disabled', 'false');
+        copy.disabled = false; feedback.textContent = '';
+        file = typeof File === 'function' ? new File([value], filename, { type: 'image/png' }) : null;
+        try { share.hidden = !(file && navigator.canShare?.({ files: [file] })); } catch { share.hidden = true; }
+      }, 'image/png');
+    }
+    if (card) {
+      paint(() => card.draw(canvas));
+      return;
+    }
+    const draw = () => drawMatchReport(canvas, r, { t, lang: lang(), url: pageUrl() });
+    if (drawMatchReport) paint(draw);
+    else void import('./report-card.js').then(({ drawReport }) => {
+      drawMatchReport = drawReport;
+      paint(draw);
+    }).catch(() => { if (token === revision && opened) message('rpRenderFail'); });
+  }
+  function show() {
+    if (!opened) focusBefore = document.activeElement;
+    opened = true; root.hidden = false; notice.hidden = true;
+    render(); closeBtn.focus({ preventScroll: true });
   }
   function open(index = 0) {
-    if (tv() || !reports.length) return;
-    const r = reports[index]; if (!r) return;
-    if (!opened) focusBefore = document.activeElement;
-    current = r.match; opened = true; root.hidden = false; notice.hidden = true; render(); closeBtn.focus({ preventScroll: true });
+    const r = reports[index]; if (tv() || !r) return;
+    venueCard = null; root.removeAttribute('data-venue-report');
+    current = r.match; show();
   }
   function close() {
     if (!opened) return;
     opened = false; revision++; root.hidden = true; clearTimeout(feedbackTimer); release(); feedback.textContent = '';
+    venueCard = null; root.removeAttribute('data-venue-report');
     if (root.contains(document.activeElement) && !tv()) focusBefore?.focus?.({ preventScroll: true });
   }
   function move(delta) { open(reports.findIndex(r => r.match === current) + delta); }
   entry.addEventListener('click', () => open()); notice.addEventListener('click', () => open());
+  root.addEventListener('keydown', event => {
+    if (venueCard && event.key === 'Escape') { event.stopPropagation(); close(); }
+  });
+  bus.on('report:card', card => {
+    if (tv()) return;
+    venueCard = card;
+    root.setAttribute('data-venue-report', '');
+    show();
+  });
+  bus.on('report:close-card', card => { if (venueCard === card) close(); });
   bus.on('fulltime', ({ report }) => {
     if (!report) return;
     const index = reports.findIndex(r => r.match === report.match);
     if (index >= 0) reports.splice(index, 1);
     reports.unshift(structuredClone(report)); reports.splice(3);
-    if (opened && !selected()) current = reports[0].match;
-    texts(); if (opened) render();
+    if (opened && !venueCard && !selected()) current = reports[0].match;
+    texts(); if (opened && !venueCard) render();
     clearTimeout(noticeTimer); notice.hidden = tv() || opened;
     if (!notice.hidden) noticeTimer = setTimeout(() => { notice.hidden = true; }, 15000);
   });
   bus.on('report:update', report => {
     const index = reports.findIndex(r => r.match === report.match); if (index < 0) return;
-    reports[index] = structuredClone(report); if (opened && current === report.match) render();
+    reports[index] = structuredClone(report); if (opened && !venueCard && current === report.match) render();
   });
   bus.on('lang', () => { texts(); if (opened) render(); });
   bus.on('tv', value => { tvMode = !!value; entry.hidden = tv(); if (tv()) { notice.hidden = true; clearTimeout(noticeTimer); close(); } });

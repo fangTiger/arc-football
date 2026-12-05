@@ -1,14 +1,17 @@
-// 球场声音：全部用 WebAudio 现场合成（观众底噪、音效、裁判哨、原创颂歌风格背景音乐、体育场混响），不带任何音频文件
+// 用同一个 WebAudio 上下文混合球场声音和城市环境音。
 // 背景音乐：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐
 const PREF_SOUND = 'arc-sound', PREF_MUSIC = 'arc-music';
 const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
+const PLACE_FADE = .6;
+const placeLevels = id => [Number(id === 'stadium'), Number(id === 'map')];
 
-export function createAudio({ onChange, bgmSrc = '' } = {}) {
+export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
+  let stadiumMix, cityMix, citySource, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
-  let running = false, bgmMode = null, fileEl = null, timer = 0;
+  let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
   const notify = () => onChange?.(api.state());
 
@@ -31,7 +34,7 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
     return b;
   }
   function bus(gain, send) {
-    const g = ctx.createGain(); g.gain.value = gain; g.connect(master);
+    const g = ctx.createGain(); g.gain.value = gain; g.connect(stadiumMix);
     const s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(revIn);
     return g;
   }
@@ -41,11 +44,50 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
     master = ctx.createGain(); master.gain.value = 0.0001;
     analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
     master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+    stadiumMix = ctx.createGain(); stadiumMix.gain.value = Number(place === 'stadium'); stadiumMix.connect(master);
+    cityMix = ctx.createGain(); cityMix.gain.value = Number(place === 'map'); cityMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
-    const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(master);
+    const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
     noiseBuf = noise(2, false); pinkBuf = noise(4, true);
     buildCrowd();
+    if (place === 'map') buildCity();
+  }
+
+  // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
+  function buildCity() {
+    citySource = ctx.createBufferSource(); citySource.buffer = pinkBuf; citySource.loop = true;
+    for (const [type, frequency, level, rate] of [['bandpass', 530, .2, .19], ['lowpass', 150, .25, .09]]) {
+      const filter = ctx.createBiquadFilter(); filter.type = type; filter.frequency.value = frequency; filter.Q.value = .65;
+      const bed = ctx.createGain(); bed.gain.value = level;
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = rate; depth.gain.value = level * .42;
+      lfo.connect(depth); depth.connect(bed.gain); lfo.start();
+      citySource.connect(filter); filter.connect(bed); bed.connect(cityMix);
+    }
+    citySource.start();
+  }
+
+  function setPlace(id) {
+    const next = id === 'stadium' || id === 'map' ? id : 'interior';
+    if (place === next) return;
+    const previous = place;
+    place = next;
+    if (ctx) {
+      if (place === 'map' && !citySource) buildCity();
+      const now = ctx.currentTime;
+      const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
+      const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
+      const to = placeLevels(place);
+      [stadiumMix, cityMix].forEach(({ gain }, i) => {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(from[i], now);
+        gain.linearRampToValueAtTime(to[i], now + PLACE_FADE);
+      });
+      blend = { start: now, from, to };
+      if (place === 'stadium' || previous === 'stadium') applyMusic(place !== 'stadium' && running && !document.hidden);
+    }
+    notify();
   }
 
   // ---------- 观众底噪：粉红噪声 + 三段"人声"带通，各自被慢速 LFO 调制 ----------
@@ -194,12 +236,13 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
   ];
   let list = [], trackIdx = 0, failures = 0;
   const isAudio = async (u) => { try { const r = await fetch(u, { method: 'HEAD' }); return r.ok && /^audio\//.test(r.headers.get('content-type') || ''); } catch { return false; } };
-  function loadTrack(i) { trackIdx = (i + list.length) % list.length; fileEl.src = list[trackIdx].src; if (running && musicPref && !document.hidden) fileEl.play().catch(() => {}); notify(); }
+  function loadTrack(i) { trackIdx = (i + list.length) % list.length; fileEl.src = list[trackIdx].src; applyMusic(); notify(); }
   async function pickBgm() {
-    bgmMode = 'synth';
+    choosingMusic = true;
     const own = typeof bgmSrc === 'function' ? bgmSrc() : bgmSrc;
     if (own && await isAudio(own)) list = [{ src: own, title: own.split('/').pop(), by: '' }];
     else if (await isAudio(TRACKS[0].src)) list = TRACKS;
+    bgmMode = 'synth';
     if (list.length) {
       fileEl = new Audio(); fileEl.preload = 'auto';
       ctx.createMediaElementSource(fileEl).connect(bgm);
@@ -208,13 +251,19 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
       fileEl.addEventListener('error', () => { if (++failures >= list.length) { bgmMode = 'synth'; applyMusic(); } else loadTrack(trackIdx + 1); });
       bgmMode = 'file'; fileEl.src = list[(trackIdx = Math.floor(Math.random() * list.length))].src;
     }
+    choosingMusic = false;
     applyMusic(); notify();
   }
-  function applyMusic() {
-    const on = running && musicPref && !document.hidden;
+  function applyMusic(fadeOut = false) {
+    const on = running && musicPref && place === 'stadium' && !document.hidden;
+    clearTimeout(pauseMusic);
     if (ctx) bgm.gain.setTargetAtTime(musicPref ? 0.55 : 0.0001, ctx.currentTime, 0.2);
-    if (fileEl && (bgmMode !== 'file' || !on)) fileEl.pause();
-    if (bgmMode === 'file' && on) fileEl.play().catch(() => {});
+    if (fileEl) {
+      if (bgmMode === 'file' && on) fileEl.play().catch(() => {});
+      else if (fadeOut) pauseMusic = setTimeout(() => { fileEl.pause(); notify(); }, PLACE_FADE * 1000);
+      else fileEl.pause();
+    }
+    if (on && bgmMode == null && !choosingMusic) void pickBgm();
     if (bgmMode === 'synth') { if (on && !timer) { step = 0; nextT = 0; timer = setInterval(schedule, 50); } if (!on && timer) { clearInterval(timer); timer = 0; } }
   }
 
@@ -225,7 +274,7 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
       if (!ctx) build();
       ctx.resume(); running = true;
       master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0.9, ctx.currentTime, 0.15);
-      if (bgmMode == null) pickBgm(); else applyMusic();
+      applyMusic();
     } else if (ctx) {
       running = false; applyMusic();
       master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
@@ -233,7 +282,7 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
     }
     notify();
   }
-  function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); if (on && !soundPref) { enable(true); return; } applyMusic(); notify(); }
+  function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); applyMusic(); notify(); }
 
   // 偏好为开：浏览器要求先有用户手势，所以在首次点击/按键时自动开声（点声音按钮本身除外，由按钮自己处理）
   function arm(e) {
@@ -252,19 +301,21 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
   }
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
-    if (document.hidden) { ctx.suspend(); fileEl?.pause(); } else if (running) { ctx.resume(); applyMusic(); }
+    if (document.hidden) ctx.suspend();
+    else if (running) ctx.resume();
+    applyMusic();
   });
 
-  const live = (fn) => (...a) => { if (running && ctx.state === 'running') fn(...a); };
+  const live = (fn) => (...a) => { if (place === 'stadium' && running && ctx.state === 'running') fn(...a); };
   const buf = new Float32Array(1024);
   const api = {
-    enable, setMusic,
+    enable, setMusic, setPlace,
     /** 录屏用：返回混音总输出的 MediaStream（与扬声器听到的一致） */
     tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); analyser.connect(d); return d.stream; },
     toggle() { enable(!(soundPref && running)); },
     toggleMusic() { setMusic(!musicPref); },
     /** 切到歌单下一首 */
-    nextTrack() { if (bgmMode === 'file' && list.length > 1) loadTrack(trackIdx + 1); },
+    nextTrack() { if (place === 'stadium' && bgmMode === 'file' && list.length > 1) loadTrack(trackIdx + 1); },
     /** 每帧：观众底噪随 excite 起伏 */
     update(dt) {
       excite = Math.max(0, excite - dt * 0.22);
@@ -293,7 +344,7 @@ export function createAudio({ onChange, bgmSrc = '' } = {}) {
     state() {
       let rms = 0;
       if (analyser && running) { analyser.getFloatTimeDomainData(buf); for (const v of buf) rms += v * v; rms = Math.sqrt(rms / buf.length); }
-      const tr = bgmMode === 'file' ? list[trackIdx] : null;
+      const tr = place === 'stadium' && bgmMode === 'file' ? list[trackIdx] : null;
       return { enabled: soundPref, running, ctx: ctx?.state ?? 'none', bgm: bgmMode, music: musicPref, rms: +rms.toFixed(4), track: tr ? `${tr.title}${tr.by ? ' · ' + tr.by : ''}` : null, playing: !!fileEl && !fileEl.paused && fileEl.currentTime > 0 };
     },
   };

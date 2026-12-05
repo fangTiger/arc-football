@@ -11,7 +11,7 @@ export function transferIndexPlugin(getOptions) {
   }
   return { name: 'transfer-index', configureServer: mount, configurePreviewServer: mount };
 }
-export default defineConfig(({ mode }) => ({ base: './', build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+export default defineConfig(({ mode }) => ({ base: './', build: { target: 'es2022', manifest: true, chunkSizeWarningLimit: 1200 },
   plugins: [transferIndexPlugin(() => {
     const loaded = loadEnv(mode, process.cwd(), '');
     const env = Object.fromEntries(Object.entries(loaded).filter(([key]) => key === 'ALCHEMY_API_KEY' || key.startsWith('INDEX_')));

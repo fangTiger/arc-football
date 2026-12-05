@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createAudio } from '../src/audio/sound.js';
+
+function fixture(t) {
+  const ramps = [];
+  const pref = new Map([['arc-sound', '0']]);
+  const files = [];
+  const params = () => ({
+    value: 0,
+    cancelScheduledValues() {},
+    setTargetAtTime() {},
+    setValueAtTime(value) { this.value = value; },
+    linearRampToValueAtTime(value, time) { ramps.push([this.value, value, time]); },
+  });
+  const node = () => ({
+    gain: params(), frequency: params(), Q: {}, threshold: {}, ratio: {}, attack: {}, release: {},
+    connect() {}, start() {}, getFloatTimeDomainData() {},
+  });
+  const ctx = {
+    state: 'running', currentTime: 10, sampleRate: 8000,
+    createDynamicsCompressor: node, createGain: node, createAnalyser: node, createConvolver: node,
+    createBiquadFilter: node, createBufferSource: node, createOscillator: node,
+    createBuffer: (_channels, len) => ({ getChannelData: () => new Float32Array(len) }),
+    createMediaElementSource: node, resume: async () => {},
+    suspend: async () => { ctx.state = 'suspended'; },
+  };
+  const globals = {
+    window: { AudioContext: function () { return ctx; } },
+    document: { hidden: false, addEventListener() {} },
+    addEventListener() {}, removeEventListener() {},
+    localStorage: { getItem: key => pref.get(key), setItem: (key, value) => pref.set(key, value) },
+    Audio: class {
+      paused = true;
+      currentTime = 3;
+      constructor() { files.push(this); }
+      async play() { this.paused = false; }
+      pause() { this.paused = true; }
+      addEventListener() {}
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+  }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, headers: new Headers({ 'content-type': 'audio/mpeg' }) }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+  return { ctx, ramps, files, fetch, settle };
+}
+
+test('地图首次开声时等待进入体育场再读取及播放音乐', async t => {
+  const { files, fetch, settle } = fixture(t);
+  const audio = createAudio({ place: 'map' });
+  audio.enable(true);
+  await settle();
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(audio.state().playing, false);
+  audio.setPlace('stadium');
+  await settle();
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(files[0].paused, false);
+});
+
+test('地图和体育场双向淡化各用 600 ms，途中反向保持当前音量', async t => {
+  const { ctx, ramps, files, settle } = fixture(t);
+  const audio = createAudio();
+  audio.enable(true);
+  await settle();
+  audio.setPlace('map');
+  assert.deepEqual(ramps, [[1, 0, 10.6], [0, 1, 10.6]]);
+  assert.equal(files[0].paused, false);
+  ctx.currentTime = 10.3;
+  t.mock.timers.tick(300);
+  audio.setPlace('stadium');
+  assert.deepEqual(ramps.slice(2).map(([from, target, time]) => [+from.toFixed(2), target, time]), [[0.5, 1, 10.9], [0.5, 0, 10.9]]);
+  t.mock.timers.tick(300);
+  assert.equal(files[0].paused, false);
+  audio.setPlace('map');
+  t.mock.timers.tick(600);
+  assert.equal(audio.state().playing, false);
+});
+
+test('场景切换和音乐开关维持全局静音偏好', async t => {
+  const { fetch, settle } = fixture(t);
+  const audio = createAudio({ place: 'map' });
+  audio.setMusic(false);
+  audio.setMusic(true);
+  audio.setPlace('stadium');
+  await settle();
+  assert.equal(audio.state().enabled, false);
+  assert.equal(audio.state().running, false);
+  assert.equal(fetch.mock.callCount(), 0);
+});

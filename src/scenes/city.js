@@ -1,0 +1,333 @@
+import { BufferAttribute, BufferGeometry, Color, MathUtils, PerspectiveCamera, Points, PointsMaterial, Scene, Vector3, AdditiveBlending } from 'three';
+import { bus } from '../bus.js';
+import { pickNet } from '../config.js';
+import { t } from '../world/i18n-city.js';
+import { rpc } from '../chain/rpc.js';
+import { getNetworkBucket } from '../city/budget.js';
+import { REGISTRY } from '../city/registry.js';
+import { CITY_GRADE, createStadiumTransition } from '../place/transition.js';
+import { buildCity, LAYOUT } from '../world/city.js';
+import { BRIDGE } from '../world/catalog.js';
+import { createLowFpsWatch } from '../place/quality.js';
+import { createCityControls } from '../world/controls.js';
+import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
+import { DISTRICT_INDEX, FACADE_U, LAMP_U, glowTex } from '../world/kit.js';
+import { createCityHud } from '../world/labels.js';
+import { blockSeconds } from '../world/readouts.js';
+import { createTowerClock } from '../world/tower-clock.js';
+import { FOG_A, fogDensity } from '../world/atmos.js';
+import '../world/hud-common.css';
+import '../world/hud.css';
+
+const fogFactors = [1, 1.9, 3.3];
+const signBrightness = [.42, .62, .83, 1.02, 1.22];
+const pointLife = 2100;
+const fogInterval = 60_000;
+
+export function createCityScene(engine, stadium, { degrade, openedAt }) {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(38, innerWidth / innerHeight, 3, 30_000);
+  const net = pickNet(location.search);
+  const contracts = REGISTRY[net.key]?.contracts ?? {};
+  const phone = matchMedia('(pointer: coarse), (max-width: 650px)').matches;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = motion.matches;
+  const low = () => phone || engine.degraded;
+  const lowFPS = createLowFpsWatch();
+  const towerClock = createTowerClock();
+  let visit, changeScene, builtLow, nextClock = 0;
+  let world, controls, hud, travel, active = false, switching = false, idle;
+  let places, points, signMeshes, dust;
+  let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
+  let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind;
+  let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
+  let nextFog = 0, pendingFog = false, epoch = 0, navigation = 0;
+
+  function setHeat(next, now = performance.now()) {
+    heat = next;
+    heatMap = districtHeat(heat);
+    targetOcc = { start: now, from: [...FACADE_U.uOcc.value], to: Object.keys(DISTRICT_INDEX).map(key => occupancy(heatMap.districts[key])) };
+    panelDirty = true;
+  }
+
+  function setFeed(next) {
+    feed = next;
+    if (!active || document.hidden) towerClock.update(feed, performance.now(), status?.interval, true);
+    panelDirty = true;
+  }
+
+  function setStatus(next) {
+    status = next;
+    if (next.lastSettle) {
+      settle = next.lastSettle;
+      settleAt = next.heat?.['fx.settle']?.lastAt ?? settleAt;
+    }
+    panelDirty = true;
+  }
+
+  function addEvents({ raw, compound }) {
+    if (!active || document.hidden) return;
+    const now = performance.now();
+    bursts = bursts.filter(p => now - p.at < pointLife);
+    const batch = [...compound, ...raw];
+    const firstHalo = haloQueue.length;
+    for (const item of batch) {
+      const id = placeForKind(item.kind);
+      if (admitPoint(id, now, lastPoint, bursts.length)) {
+        lastPoint[id] = now;
+        bursts.push({ id, at: now });
+      }
+      if (item.kind === 'fx.settle') fxAt = now;
+      haloQueue = enqueueHalo(haloQueue, item);
+    }
+    if (!firstHalo) startHalo(now);
+  }
+
+  function startHalo(now) {
+    if (reduced || !hud) { haloQueue = []; return; }
+    const { event, queue } = takeHalo(haloQueue, now, haloAt, hud.tv());
+    haloQueue = queue;
+    if (event) {
+      haloAt = now;
+      haloKind = event.kind;
+      world.places.stadium.flashColumns(now / 1000);
+    }
+  }
+
+  const subscriptions = [
+    bus.on('feed:status', setFeed), bus.on('city:heat', setHeat), bus.on('city:status', setStatus),
+    bus.on('city:events', addEvents), bus.on('goal', () => {
+      if (active && !document.hidden) {
+        haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
+        startHalo(performance.now());
+      }
+    }), bus.on('lang', () => { hud?.localize(); panelDirty = true; }),
+  ];
+
+  async function pollFog(now) {
+    if (pendingFog || !active || document.hidden || status?.level > 0 || !feed?.lastBlock || now < nextFog) return;
+    const visit = epoch;
+    pendingFog = true;
+    nextFog = now + fogInterval;
+    try {
+      await getNetworkBucket(net.key).acquire('ambient');
+      if (!active || epoch !== visit || document.hidden || status?.level > 0) return;
+      nextFog = performance.now() + fogInterval;
+      const result = await rpc(net.rpc, 'eth_feeHistory', ['0xa', 'latest', []]);
+      if (active && epoch === visit) {
+        fog = fogLevel(result?.gasUsedRatio);
+        const density = FOG_A * fogFactors[fog ?? 0];
+        scene.fog.density = fogDensity.value = density;
+        panelDirty = true;
+      }
+    } catch {
+      // 氛围请求失败时沿用上一轮雾量，避免干扰主轮询。
+    } finally {
+      pendingFog = false;
+    }
+  }
+
+  function updateTower(beat) {
+    const height = towerClock.height;
+    hud.head(height);
+    world.places.clock.setHead(height, t('cityHead'), blockSeconds(feed), beat);
+  }
+
+  function updateReadouts() {
+    hud.data({ heat, heatMap, feed, status, settle, settleAt, fog, low: low() });
+    const rate = settle?.rate > 0 ? settle.rate.toFixed(5) : t('cityStats');
+    const head = feed?.head;
+    world.places.fx.setRate(t('cityPlace_fx'), rate, net.key === 'testnet' ? t('cityTestnet') : '');
+    world.screens.paint?.({
+      strip: [t('cityVolume'), feed?.lastBlock ? Math.round(feed.window.volume).toLocaleString() + ' USDC' : t('cityStats')],
+      block: [t('cityHead'), head ? '#' + head.toLocaleString() : t('cityStats')],
+      fx: ['EURC / USDC', rate],
+      mint: [t('cityRate_mint'), Number.isFinite(heat.mint?.rate) ? t('cityRate', { label: 'USDC', n: heat.mint.rate }) : t('cityStats')],
+    });
+    panelDirty = false;
+  }
+
+  function addPoints() {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(120 * 3), 3));
+    geometry.setAttribute('color', new BufferAttribute(new Float32Array(120 * 3), 3));
+    geometry.setDrawRange(0, 0);
+    const material = new PointsMaterial({ size: 11, map: glowTex(), vertexColors: true, transparent: true,
+      depthWrite: false, blending: AdditiveBlending, fog: false });
+    points = new Points(geometry, material);
+    points.frustumCulled = false;
+    dust = new Color('#8fe3ff');
+    scene.add(points);
+  }
+
+  function updatePoints(now) {
+    bursts = bursts.filter(p => now - p.at < pointLife);
+    const pos = points.geometry.getAttribute('position'), color = points.geometry.getAttribute('color');
+    bursts.forEach((point, i) => {
+      const { base } = places[point.id];
+      const phase = (now - point.at) / pointLife;
+      pos.setXYZ(i, base.x + phase * 58, base.y + 10 + Math.sin(phase * Math.PI) * 40, base.z + phase * 32);
+      const alpha = Math.sin(phase * Math.PI);
+      color.setXYZ(i, dust.r * alpha, dust.g * alpha * 1.8, dust.b * alpha * 2);
+    });
+    points.geometry.setDrawRange(0, bursts.length);
+    pos.needsUpdate = color.needsUpdate = true;
+  }
+
+  function updateLights(dt, now) {
+    if (targetOcc) {
+      const u = MathUtils.smoothstep(now - targetOcc.start, 0, 3000);
+      targetOcc.to.forEach((n, i) => { FACADE_U.uOcc.value[i] = MathUtils.lerp(targetOcc.from[i], n, u); });
+    }
+    for (const [id, signs] of Object.entries(signMeshes)) {
+      const ratio = heatMap.places[id] ?? 0;
+      const glow = signBrightness[signLevel(ratio)] * (ratio > 2 && !reduced ? 1 + .14 * Math.sin(now / 350) : 1);
+      for (const { material, userData } of signs) {
+        if (userData.signColor) material.color.copy(userData.signColor).multiplyScalar(userData.sign * glow);
+        else material.color.setScalar(userData.sign * glow);
+      }
+    }
+    startHalo(now);
+    updatePoints(now);
+    world.update(now / 1000, {
+      camera,
+      led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
+      beatAge: (now - beatAt) / 1000,
+      eventPhase: (now - haloAt) / 2800,
+      fx: Math.max(0, 1 - (now - fxAt) / 3600),
+      wave: [(now - haloAt) / 1000, haloKind === 'fx.settle' ? 1 : 0],
+    });
+    if (!switching && !document.hidden) engine.watch(dt);
+  }
+
+  function warmSoon() {
+    const warm = () => {
+      idle = null;
+      if (active && !switching) void travel.prewarm().catch(error => console.warn('场景预热失败：', error));
+    };
+    idle = window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 600);
+  }
+
+  const city = {
+    id: 'map', scene, camera, lowQuality: phone,
+    mount(ctx) {
+      builtLow = low();
+      world = buildCity(scene, { quality: builtLow ? 'low' : 'high' });
+      places = {};
+      signMeshes = {};
+      for (const item of LAYOUT) {
+        const model = world.places[item.id];
+        places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
+        const signs = signMeshes[item.id] = [];
+        model.group.traverse(object => { if (object.userData.sign) signs.push(object); });
+      }
+      const bridge = world.bridgeTops[0];
+      places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
+      addPoints();
+      hud = createCityHud({ places, net, contracts, low: phone, reduced, openedAt });
+      function go(id, opts) {
+        const request = ++navigation;
+        if (id !== 'stadium' || low() || reduced) return ctx.go(id, opts);
+        void travel.prewarm().catch(error => console.warn('场景预热失败：', error)).then(() => {
+          requestAnimationFrame(() => {
+            if (active && request === navigation) ctx.go(id);
+          });
+        });
+      }
+      controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
+      controls.route({ focus: null }, true);
+      travel = createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+      const initialStatus = window.__debug.city();
+      setHeat(initialStatus.heat);
+      setStatus(initialStatus);
+      setFeed(stadium.feedStatus());
+      city.resume(ctx);
+    },
+    resume({ route, go }) {
+      visit = route;
+      changeScene = go;
+      lowFPS(0, false);
+      towerClock.update(feed, performance.now(), status?.interval, true);
+      beatAt = -Infinity;
+      active = true;
+      epoch++;
+      hud.show(true);
+      document.body.classList.add('city-active');
+      engine.setGrade(CITY_GRADE);
+      controls.activate();
+      controls.route(route, true);
+      panelDirty = true;
+      warmSoon();
+    },
+    onRoute(route) { visit = route; navigation++; controls.route(route); },
+    suspend() {
+      navigation++;
+      active = false;
+      epoch++;
+      hud.show(false);
+      document.body.classList.remove('city-active');
+      controls.suspend();
+      if (idle != null) {
+        if (window.cancelIdleCallback) cancelIdleCallback(idle);
+        else clearTimeout(idle);
+        idle = null;
+      }
+      bursts = []; haloQueue = []; lastPoint = {};
+      points.geometry.setDrawRange(0, 0);
+    },
+    dispose() {
+      controls.dispose();
+      travel.dispose();
+      hud.dispose();
+      const resources = new Set([world.places.stadium.maskDisk.geometry, world.places.stadium.maskDisk.material]);
+      scene.traverse(object => {
+        if (object.isInstancedMesh) resources.add(object);
+        if (object.geometry && !object.isSprite) resources.add(object.geometry);
+        for (const mat of [].concat(object.material ?? [])) {
+          resources.add(mat);
+          for (const value of Object.values(mat)) if (value?.isTexture) resources.add(value);
+          for (const uniform of Object.values(mat.uniforms ?? {})) if (uniform.value?.isTexture) resources.add(uniform.value);
+        }
+      });
+      for (const uniform of Object.values(LAMP_U)) if (uniform.value?.isTexture) resources.add(uniform.value);
+      for (const resource of resources) resource.dispose();
+      scene.clear();
+      scene.fog = null;
+      engine.renderer.renderLists.dispose();
+      world = controls = hud = travel = places = points = signMeshes = null;
+    },
+    retire() { for (const unsubscribe of subscriptions) unsubscribe(); },
+    update(dt, now) {
+      if (low() && !builtLow && !switching) {
+        // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
+        city.suspend();
+        city.dispose();
+        city.mount({ route: visit, go: changeScene });
+      }
+      if (lowFPS(dt, low() && !switching && !document.hidden && !visit.params.has('capture'))) degrade();
+      if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
+      controls.update(dt, now);
+      const previousHeight = towerClock.height;
+      const beat = towerClock.update(feed, now, status?.interval, motion.matches || document.hidden);
+      if (beat) {
+        beatAt = now;
+        hud.beat();
+      }
+      if (towerClock.height !== previousHeight || (panelDirty && !switching)) updateTower(beat);
+      if (panelDirty && !switching) updateReadouts();
+      updateLights(dt, now);
+      if (!switching) void pollFog(now);
+    },
+    lookTarget() { return controls.target; },
+    venueView(id) { return { view: controls.pose(id), place: places[id] }; },
+    aimCamera(camera) { world.updateReflections(camera); },
+    setTransition(value) {
+      switching = value;
+      controls.lock(value);
+      document.body.classList.toggle('city-transition', value);
+      if (!value && active) warmSoon();
+    },
+    transition(from, to) { return travel.start(from, to); },
+  };
+  return city;
+}

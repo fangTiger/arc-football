@@ -134,6 +134,9 @@ body.tv #disclaimer{opacity:.75}
 #tools .ico{display:inline-flex;align-items:center;justify-content:center;padding:7px 9px}
 #tools .ico[aria-pressed=true]{color:var(--cy);border-color:rgba(127,227,255,.45)}
 #tools .ico.off{opacity:.45}
+/* 城市和室内继续共用全局声音开关，TV 保持净画面。 */
+body[data-audio-place]:not(.tv,.city-transition)>#tools{display:flex!important;z-index:9}
+body[data-audio-place]>#tools>:not(#soundBtn,#musicBtn),body[data-audio-place].tv>#tools{display:none!important}
 #soundBtn.armed{animation:armed 1.6s ease-in-out infinite}
 @keyframes armed{50%{border-color:var(--cy);box-shadow:0 0 12px rgba(127,227,255,.4)}}
 #langBtn{min-width:44px;font-weight:700}
@@ -203,6 +206,7 @@ body.tv #lookupBtn,body.tv #lookup{display:none}
 /* 终场战报：居中玻璃面板；提示条避开比分牌和底部声明。 */
 #report{left:50%;top:50%;transform:translate(-50%,-50%);width:min(1008px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:18px 23px;z-index:12;background:var(--glass-2);overscroll-behavior:contain}
 #report[hidden],#report [hidden],#reportNotice[hidden]{display:none}
+body.city-active:not(.tv) > #report[data-venue-report]:not([hidden]){display:block!important}
 .report-top,.report-nav,.report-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .report-top{justify-content:space-between;margin-bottom:12px}.report-top h2{font-size:18px;margin:0}
 .report-nav{justify-content:space-between;margin-bottom:12px;font-size:12px}.report-nav span{font-family:var(--mono);color:var(--cy)}
@@ -325,3 +329,7 @@ body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
   .timeline-readout{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.pass-appearing,.pass-appearing circle,.pass-edge.pass-recent{animation:none}}
+
+#city-entry{margin-top:8px;padding:0;border:0;background:none;color:var(--cy);font:inherit;font-size:12px;cursor:pointer}
+#city-entry:hover,#city-entry:focus-visible{text-decoration:underline}
+#webgl-notice{position:fixed;top:50%;left:50%;translate:-50% -50%;color:#bac7d8}

@@ -36,6 +36,7 @@ export function createStadium(scene) {
   // ---------- 草皮 ----------
   const pitchMat = new THREE.MeshStandardMaterial({ map: pitchColor(), normalMap: grassNormal(), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92, metalness: 0 });
   const pitchU = { uDetail: { value: 1 }, uGrass: { value: grassDetail() } };
+  pitchMat.userData.detailTexture = pitchU.uGrass.value;
   pitchMat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, pitchU);
     sh.vertexShader = 'varying vec3 vPitchWorld;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPitchWorld=(modelMatrix*vec4(position,1.)).xyz;');

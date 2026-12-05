@@ -1,0 +1,51 @@
+import { t } from '../../world/i18n-city.js';
+import { isTxHash } from '../rules.js';
+import { node } from './nodes.js';
+
+function display(value) {
+  if (value == null) return '—';
+  if (typeof value !== 'object') return String(value);
+  return JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v, 2);
+}
+
+function lookupHref(value, search) {
+  if (typeof value !== 'string' || !/^0x[0-9a-f]{40}$/i.test(value)) return null;
+  // 使用球场现有的 ?addr= 入口，保留当前网络和语言。
+  const query = new URLSearchParams(search);
+  const params = new URLSearchParams();
+  for (const key of ['net', 'lang']) {
+    if (query.has(key)) params.set(key, query.get(key));
+  }
+  params.set('addr', value);
+  return '?' + params.toString();
+}
+
+function details(title, content) {
+  return node('section', null, [node('h3', title), content]);
+}
+
+export function describeDetailCard(action, { net, search = globalThis.location?.search, close } = {}) {
+  const fields = (action.fields ?? []).flatMap(({ label, value, address }) => {
+    const href = lookupHref(address ?? value, search);
+    return [node('dt', label), node('dd', null, [
+      node('span', display(value)), ...(href ? [{ ...node('a', t('venueLookup')), href }] : []),
+    ])];
+  });
+  const reason = action.reason && typeof action.reason === 'object'
+    ? node('dl', null, Object.entries(action.reason).flatMap(([key, value]) => [node('dt', key), node('dd', display(value))]))
+    : node('p', display(action.reason));
+  const evidence = action.evidence?.map(value => node('li', display(value))) ?? [];
+  const tx = action.ref?.tx;
+  const transaction = isTxHash(tx) && net?.tx
+    ? { ...node('a', t('venueTransaction')), href: net.tx + tx, external: true } : node('span', '—');
+  return {
+    ...node('article', null, [
+      ...(close ? [{ ...node('button', t('close')), className: 'venue-detail-close', onClick: close }] : []),
+      details(t('venueFields'), node('dl', null, fields)),
+      details(t('venueReason'), reason),
+      details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—')),
+      node('p', null, [transaction]),
+    ]),
+    className: 'venue-detail',
+  };
+}

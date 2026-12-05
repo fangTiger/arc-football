@@ -3,6 +3,8 @@ import { bus } from './bus.js';
 
 export const DICT = {
   en: {
+    "cityNoWebgl": "The 3D view requires WebGL2",
+    "cityEntry": "Arc Night City →",
     timelineTitle: 'Relationship timeline', timelineStart: 'Back to start', timelinePlay: 'Play', timelinePause: 'Pause', timelineSpeed: 'Playback speed {speed}×', timelineLatest: 'Jump to latest',
     timelineReadout: 'As of about {date} · {n} transfers · {m} counterparties', timelineFollow: 'Following timeline · As of about {date}', timelineUnfollow: 'Stop following',
     timelineDropped: 'Timeline covers only the latest 50,000 transfers', timelineBefore: 'Requested block precedes retained history; showing the oldest block',
@@ -48,7 +50,7 @@ export const DICT = {
     help2: 'A transfer between same-team addresses = <b>pass</b>; to the other team = <b>steal</b>.',
     help3: 'An amount above the largest of the last 40 on-pitch transfers = <b>shot</b>; a tx hash ending in 0–4 scores.',
     help4: 'Mint on chain = throw-in; burn = ball goes out.',
-    help5: 'Every 3 s only the 3 largest transfers take the pitch; <b>every other one lights up a seat in the stands</b> — click a light for details too.',
+    help5: 'Every 6 s only the 6 largest transfers take the pitch; <b>every other one lights up a seat in the stands</b> — click a light for details too.',
     helpData: 'Data: public chain data via public RPC and Alchemy read-only queries proxied by this site backend. No wallet, no signing, no transactions. Press T for TV mode, Esc closes the card.',
     cellVol: '10-min volume', cellCnt: '10-min transfers', cellBt: 'Block time', cellLights: 'Crowd lights', unitSec: 's',
     disc: 'Personal experiment · Not an official Arc / Circle work<br>Reads public chain data only, no wallet, no betting',
@@ -76,10 +78,12 @@ export const DICT = {
     rSteal: 'Sender {f} plays for {tf}, receiver {t} for {tt} → steal',
     rShot: 'Amount beats the largest of the last {n} on-pitch transfers ({max} USDC) → shot; hash ends in {h}, {res}',
     rGoal: 'within 0–4 → goal', rSaved: 'not within 0–4 → saved',
-    rCrowd: 'Not one of the 3 largest this round, so it lit up a seat in the stands instead ({f} plays for {tf})',
+    rCrowd: 'Not one of the 6 largest this round, so it lit up a seat in the stands instead ({f} plays for {tf})',
     none: 'nobody', mint: 'mint',
   },
   zh: {
+    "cityNoWebgl": "3D 画面需要 WebGL2",
+    "cityEntry": "Arc 不夜城 →",
     timelineTitle: '关系时间轴', timelineStart: '回到开头', timelinePlay: '播放', timelinePause: '暂停', timelineSpeed: '播放速度 {speed}×', timelineLatest: '跳到最新',
     timelineReadout: '截至 约 {date} · {n} 笔 · {m} 个对手方', timelineFollow: '跟随时间轴 · 截至约 {date}', timelineUnfollow: '取消跟随',
     timelineDropped: '时间轴仅覆盖最近 5 万笔', timelineBefore: '指定区块早于已读最旧区块，已定位到最旧位置',
@@ -125,7 +129,7 @@ export const DICT = {
     help2: '同队地址之间转账 = <b>传球</b>；转给对方队 = <b>抢断</b>。',
     help3: '金额打破最近 40 笔上场转账的最高值 = <b>射门</b>；交易哈希末位 0–4 进球。',
     help4: '链上铸造 = 界外球入场；销毁 = 球出界。',
-    help5: '每 3 秒只挑金额最大的 3 笔上场；<b>其余每一笔都化作看台上的一道闪光</b>，点闪光也能看详情。',
+    help5: '每 6 秒只挑金额最大的 6 笔上场；<b>其余每一笔都化作看台上的一道闪光</b>，点闪光也能看详情。',
     helpData: '数据：只读公开链上数据（公共 RPC + 经本站后端代理的 Alchemy 只读查询），不连钱包、不签名、不发交易。按 T 进入 TV 模式，Esc 关闭卡片。',
     cellVol: '最近 10 分钟流转', cellCnt: '最近 10 分钟转账', cellBt: '实测出块', cellLights: '看台闪光', unitSec: '秒',
     disc: '个人实验 · 非 Arc / Circle 官方作品<br>只读公开链上数据，不连钱包，不涉及竞猜',
@@ -153,10 +157,15 @@ export const DICT = {
     rSteal: '发送方{f}属{tf}，接收方{t}属{tt} → 抢断',
     rShot: '金额打破最近 {n} 笔上场转账的最高值（{max} USDC）→ 射门；哈希末位 {h} {res}',
     rGoal: '在 0–4 内 → 进球', rSaved: '不在 0–4 内 → 扑出',
-    rCrowd: '这笔转账不是本轮金额最大的 3 笔之一，没有上场，化作看台上的一道闪光（{f}属{tf}）',
+    rCrowd: '这笔转账不是本轮金额最大的 6 笔之一，没有上场，化作看台上的一道闪光（{f}属{tf}）',
     none: '无', mint: '铸造',
   },
 };
+
+// 场景分块在首次渲染前注册自己的文案，沿用当前语言。
+export function registerTranslations(messages) {
+  for (const key of ['en', 'zh']) Object.assign(DICT[key], messages[key]);
+}
 
 const ok = (l) => l === 'en' || l === 'zh';
 function initial() {

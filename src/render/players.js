@@ -91,7 +91,19 @@ function buildRig(r) {
   return { root, body, hips, chest, neck, slots, skin: SKIN[(r() * SKIN.length) | 0], hair: HAIR[(r() * HAIR.length) | 0], ...limbs };
 }
 
-export function createPlayers(scene) {
+function poseHuman(P, dt, time, speed, ctx) {
+  const q = computePose(P, dt, time, speed, ctx), k = Math.min(1, dt * 14), L = THREE.MathUtils.lerp;
+  for (const name of ['hpL', 'hpR', 'knL', 'knR', 'ankL', 'ankR', 'shL', 'shR', 'elL', 'elR']) P[name].rotation.z = L(P[name].rotation.z, q[name], k);
+  P.shL.rotation.x = L(P.shL.rotation.x, q.shXL, k); P.shR.rotation.x = L(P.shR.rotation.x, q.shXR, k);
+  P.hips.rotation.y = L(P.hips.rotation.y, q.hipYaw, k); P.chest.rotation.y = L(P.chest.rotation.y, q.chestYaw, k);
+  P.hips.rotation.z = L(P.hips.rotation.z, q.lean, k); P.body.rotation.x = L(P.body.rotation.x, q.roll, k);
+  P.body.position.y = L(P.body.position.y, q.bodyY, k); P.body.position.z = L(P.body.position.z, q.bodyZ, k);
+  P.neck.rotation.y = L(P.neck.rotation.y, q.neckYaw, k); P.neck.rotation.z = -q.lean * .6 + q.neckPitch;
+}
+
+export { buildRig as createHumanRig, PARTS as HUMAN_PARTS, poseHuman };
+
+export function createPlayers(scene, ownGeometry = false) {
   const r = rng(2025), players = [[], []], all = [];
   for (let t = 0; t < 2; t++) for (let i = 0; i < 11; i++) {
     const rig = buildRig(r);
@@ -117,11 +129,12 @@ export function createPlayers(scene) {
   const inst = {};
   const col = new THREE.Color();
   for (const [name, def] of Object.entries(PARTS)) {
-    if (def.mat === 'kit' || def.mat === 'sock') {
+    const geometry = ownGeometry ? def.geo.clone() : def.geo;
+    if (!geometry.hasAttribute('aAccent') && (def.mat === 'kit' || def.mat === 'sock')) {
       const colors = all.flatMap(P => Array.from({ length: def.per }, () => new THREE.Color(P.idx === 0 ? TEAM[P.team].keeperAccent : TEAM[P.team].accent).toArray()).flat());
-      def.geo.setAttribute('aAccent', new THREE.InstancedBufferAttribute(new Float32Array(colors), 3));
+      geometry.setAttribute('aAccent', new THREE.InstancedBufferAttribute(new Float32Array(colors), 3));
     }
-    const m = new THREE.InstancedMesh(def.geo, mats[def.mat], N * def.per);
+    const m = new THREE.InstancedMesh(geometry, mats[def.mat], N * def.per);
     m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let k = 0; k < N * def.per; k++) {
       const P = all[Math.floor(k / def.per)];
@@ -220,23 +233,13 @@ export function createPlayers(scene) {
       let dy = face - P.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       P.root.rotation.y += dy * Math.min(1, dt * 6);
       // ---- 姿态 ----
-      pose(P, dt, time, speed, { acceleration: (speed - P.lastSpeed) / Math.max(dt, .001) / 7, turnRate: dy * 6,
+      poseHuman(P, dt, time, speed, { acceleration: (speed - P.lastSpeed) / Math.max(dt, .001) / 7, turnRate: dy * 6,
         ballYaw: Math.atan2(Math.sin(Math.atan2(-(ball.z - P.root.position.z), ball.x - P.root.position.x) - P.root.rotation.y), Math.cos(Math.atan2(-(ball.z - P.root.position.z), ball.x - P.root.position.x) - P.root.rotation.y)),
         keeper, ballNear: Math.hypot(ball.x + dir * 52.5, ball.z) < 30, diveSide: P.actSide * (Math.sign(Math.cos(P.root.rotation.y)) || 1) });
       P.lastSpeed = speed;
       P.glow = Math.max(0, P.glow - dt * 1.1);
     }
     sync(time);
-  }
-
-  function pose(P, dt, time, speed, ctx) {
-    const q = computePose(P, dt, time, speed, ctx), k = Math.min(1, dt * 14), L = THREE.MathUtils.lerp;
-    for (const name of ['hpL', 'hpR', 'knL', 'knR', 'ankL', 'ankR', 'shL', 'shR', 'elL', 'elR']) P[name].rotation.z = L(P[name].rotation.z, q[name], k);
-    P.shL.rotation.x = L(P.shL.rotation.x, q.shXL, k); P.shR.rotation.x = L(P.shR.rotation.x, q.shXR, k);
-    P.hips.rotation.y = L(P.hips.rotation.y, q.hipYaw, k); P.chest.rotation.y = L(P.chest.rotation.y, q.chestYaw, k);
-    P.hips.rotation.z = L(P.hips.rotation.z, q.lean, k); P.body.rotation.x = L(P.body.rotation.x, q.roll, k);
-    P.body.position.y = L(P.body.position.y, q.bodyY, k); P.body.position.z = L(P.body.position.z, q.bodyZ, k);
-    P.neck.rotation.y = L(P.neck.rotation.y, q.neckYaw, k); P.neck.rotation.z = -q.lean * .6 + q.neckPitch;
   }
 
   return {

@@ -23,9 +23,9 @@
 
 ## What it is
 
-Arc produces a block about every half second, and USDC moves in almost every one of them. Arc Night Match reads those transfers from the public RPC every 3 seconds and turns them into a match:
+Arc produces a block about every half second, and USDC moves in almost every one of them. Arc Night Match reads those transfers from the public RPC every 6 seconds and turns them into a match:
 
-- **On the pitch:** the 3 largest transfers of each round become passes, steals, shots, throw-ins and balls out of play.
+- **On the pitch:** the 6 largest transfers of each round become passes, steals, shots, throw-ins and balls out of play.
 - **In the stands:** every other transfer lights up a seat. Click a light to see that transfer.
 - **LED ring:** live transfers scroll around the stadium, and the whole ring flashes the scoring team's color on a goal.
 - **Detail card:** the full 6-decimal amount, block, From/To, the network fee paid in USDC, and *why* this transfer became this play.
@@ -85,7 +85,7 @@ Relationships only reflect USDC transfers. They say nothing about identity.
 
 ## Data
 
-- Match data: `Transfer` events from the USDC ERC-20 interface `0x3600…0000` (6 decimals) via `https://rpc.mainnet.arc.io`. Two small requests every 3 seconds; requests never overlap and time out after 8 seconds.
+- Match data: `Transfer` events from the USDC ERC-20 interface `0x3600…0000` (6 decimals) via `https://rpc.mainnet.arc.io`. Two small requests every 6 seconds; requests never overlap and time out after 8 seconds.
 - Address lookup also reads the system emitter `0xffff…fffe` (18 decimals), which covers native USDC transfers as well as ERC-20 ones.
 - The network fee on a detail card is `gasUsed × effectiveGasPrice` from the receipt, fetched only when you open the card.
 

@@ -1,0 +1,242 @@
+import { MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Ray, RingGeometry, Vector3 } from 'three';
+import { aimPointerRay, createNavigation } from './navigation.js';
+
+export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov: 38 };
+export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
+  blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
+
+const FRAME = { stadium: [30, 500], fx: [140, 900], mint: [60, 560], vault: [40, 520], gold: [40, 480],
+  lighthouse: [40, 700], courier: [20, 420], bazaar: [20, 620], vending: [15, 450], keys: [15, 420],
+  clock: [40, 560], post: [20, 420], apartments: [30, 450] };
+const TOUR = [
+  ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
+  ['finance', { pos: [-380, 300, 60], target: [-860, 110, -440], fov: 36 }],
+  ['bridge', { pos: [260, 300, -640], target: [-260, 60, -1320], fov: 38 }],
+  ['market', { pos: [1420, 430, 720], target: [900, 0, 120], fov: 38 }],
+];
+const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
+const vector = a => new Vector3(...a);
+
+export function createCityControls({ camera, scene, engine, hud, places, go, low, reduced }) {
+  const dom = engine.renderer.domElement;
+  const controls = createNavigation(camera, dom, FLY.tvSpeed);
+  const ring = new Mesh(new RingGeometry(.94, 1, 64).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: .8, depthWrite: false, fog: false }));
+  ring.visible = false;
+  scene.add(ring);
+  const bridge = places.bridge;
+  const bridgePick = new Mesh(new PlaneGeometry(130, 1070).rotateX(-Math.PI / 2), new MeshBasicMaterial());
+  bridgePick.position.copy(bridge.base).add(new Vector3(0, 24, -240));
+  bridgePick.updateMatrixWorld();
+  bridgePick.userData.place = bridge;
+  const groups = [bridgePick];
+  for (const p of Object.values(places)) {
+    if (!p.group) continue;
+    p.group.userData.place = p;
+    groups.push(p.group);
+  }
+
+  const raycaster = { ray: new Ray(), near: camera.near, far: camera.far };
+  const hits = [];
+  const portPool = scene.getObjectByName('portPool'), portCenter = vector([820, 0, -900]);
+  const scratch = new Vector3(), lo = vector([-2400, 0, -1500]), hi = vector([2200, 160, 1700]);
+  let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
+  const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
+
+  function pick(x, y) {
+    aimPointerRay(raycaster.ray, { x: x / innerWidth * 2 - 1, y: 1 - y / innerHeight * 2 }, camera);
+    raycaster.near = camera.near;
+    hits.length = 0;
+    for (const group of groups) group.traverseVisible(object => {
+      if (object.isMesh && !object.userData.bigGlow && object.material?.depthWrite !== false) object.raycast(raycaster, hits);
+    });
+    const hit = hits.reduce((best, current) => !best || current.distance < best.distance ? current : best, null);
+    for (let object = hit?.object; object; object = object.parent) {
+      if (object.userData.place) return object.userData.place;
+    }
+    return null;
+  }
+
+  function clearHover() {
+    ring.visible = false;
+    hud.hover(null);
+    dom.style.cursor = '';
+  }
+
+  function stopTour() {
+    tour = null;
+    hud.touring(false);
+  }
+
+  function markInput() {
+    lastInput = performance.now();
+    controls.autoRotate = false;
+    stopTour();
+  }
+
+  function select(id) {
+    if (locked) return;
+    markInput();
+    if (id === 'stadium') go('stadium');
+    else go('map', { focus: id });
+  }
+
+  function pose(id) {
+    if (!places[id] || hud.tv()) return overview;
+    if (id === 'bridge') return TOUR[2][1];
+    const [height, distance] = FRAME[id];
+    const target = places[id].base.clone().setY(height);
+    const direction = camera.position.clone().sub(target).setY(0);
+    if (direction.lengthSq() < 1) direction.set(.6, 0, .8);
+    const pos = target.clone().addScaledVector(direction.normalize(), distance * Math.cos(.62));
+    pos.y = height + distance * Math.sin(.62);
+    return { pos: pos.toArray(), target: target.toArray(), fov: OVERVIEW.fov };
+  }
+
+  function near() {
+    camera.near = Math.max(3, Math.min(FLY.nearMax, camera.position.distanceTo(controls.target) * FLY.nearK));
+    camera.updateProjectionMatrix();
+  }
+
+  function arrive(id) {
+    flight = null;
+    focus = places[id] ?? null;
+    controls.enabled = !locked && !hud.tv() && Boolean(listeners);
+    engine.grade.uniforms.zoom.value = 0;
+    engine.grade.uniforms.vig.value = .8;
+    hud.flying(false);
+    hud.panel(focus);
+    if (tour) tour.until = performance.now() + FLY.pause * 1000;
+  }
+
+  function setPose(view, id) {
+    camera.position.set(...view.pos);
+    camera.fov = view.fov;
+    controls.target.set(...view.target);
+    camera.lookAt(controls.target);
+    near();
+    arrive(id);
+  }
+
+  function flyTo(view, id) {
+    if (reduced) { setPose(view, id); return; }
+    const from = camera.position.clone(), target = controls.target.clone();
+    const to = vector(view.pos), goal = vector(view.target);
+    const distance = from.distanceTo(to) + target.distanceTo(goal) * .5;
+    flight = { from, to, target, goal, fov: camera.fov, nextFov: view.fov, id, start: performance.now(),
+      duration: Math.min(FLY.maxDur, FLY.minDur + distance * FLY.durPerM),
+      lift: MathUtils.clamp(distance * FLY.liftK, FLY.liftMin, FLY.liftMax) };
+    controls.enabled = false;
+    controls.stop();
+    clearHover();
+    hud.flying(true);
+  }
+
+  function route(route, immediate = false) {
+    stopTour();
+    const view = pose(route.focus);
+    if (immediate) setPose(view, route.focus);
+    else if (flight || (focus?.id ?? null) !== route.focus) flyTo(view, route.focus);
+    hud.notice(route.notice);
+  }
+
+  function nextStop() {
+    const stop = TOUR[tour.index++];
+    if (!stop) {
+      stopTour();
+      const id = new URLSearchParams(location.search).get('focus');
+      flyTo(pose(id), id);
+      return;
+    }
+    tour.until = Infinity;
+    flyTo(stop[1], stop[0]);
+  }
+
+  hud.interact({ select, enter: id => { if (!locked) go(id); }, tour() {
+    if (tour) {
+      stopTour();
+      const id = new URLSearchParams(location.search).get('focus');
+      flyTo(pose(id), id);
+    } else {
+      tour = { index: 0, until: Infinity };
+      hud.touring(true);
+      nextStop();
+    }
+  } });
+
+  return {
+    route, pose,
+    target: controls.target,
+    lock(value) { locked = value; controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight; },
+    activate() {
+      listeners = new AbortController();
+      controls.connect();
+      controls.enabled = !locked && !hud.tv();
+      lastInput = performance.now();
+      const on = (target, event, fn, options) => target.addEventListener(event, fn, { ...options, signal: listeners.signal });
+      on(dom, 'pointerdown', e => { if (e.isPrimary) down = [e.clientX, e.clientY]; else down = null; markInput(); });
+      on(dom, 'pointermove', e => { if (e.pointerType === 'mouse') pointer = e; });
+      on(dom, 'pointerleave', () => { pointer = null; clearHover(); });
+      on(dom, 'pointercancel', () => { down = null; });
+      on(dom, 'wheel', markInput, { passive: true });
+      on(dom, 'pointerup', e => {
+        const start = down; down = null;
+        if (hud.tv() || locked || flight || !start || e.button !== 0 || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return;
+        const hit = pick(e.clientX, e.clientY);
+        if (hit) select(hit.id);
+      });
+      on(window, 'keydown', e => { if (!locked && e.key === 'Escape' && (focus || flight || tour)) select(null); });
+    },
+    suspend() {
+      listeners?.abort(); listeners = null;
+      controls.disconnect();
+      controls.enabled = false;
+      pointer = down = null;
+      stopTour();
+      clearHover();
+    },
+    dispose() {
+      controls.disconnect();
+      bridgePick.geometry.dispose();
+      bridgePick.material.dispose();
+    },
+    update(dt, now) {
+      if (locked) return;
+      if (flight) {
+        const f = flight;
+        const u = Math.min(1, (now - f.start) / 1000 / f.duration), e = ease(u), wave = Math.sin(Math.PI * u);
+        camera.position.lerpVectors(f.from, f.to, e);
+        camera.position.y += f.lift * Math.sin(Math.PI * e ** .75);
+        controls.target.lerpVectors(f.target, f.goal, ease(Math.min(1, u * 1.15)));
+        camera.fov = MathUtils.lerp(f.fov, f.nextFov, e);
+        camera.lookAt(controls.target);
+        engine.grade.uniforms.zoom.value = FLY.blur * wave;
+        engine.grade.uniforms.vig.value = .8 + FLY.vig * wave;
+        if (u === 1) arrive(f.id);
+      } else {
+        controls.enabled = !hud.tv();
+        controls.autoRotate = !reduced && !tour && (hud.tv() || now - lastInput > FLY.idle * 1000);
+        controls.update(Math.min(.05, dt));
+        scratch.copy(controls.target);
+        controls.target.clamp(lo, hi);
+        camera.position.sub(scratch.sub(controls.target)); // 目标受限时保持镜头距离
+        if (tour && now > tour.until) nextStop();
+      }
+      near();
+      camera.updateMatrixWorld();
+      if (portPool) portPool.material.opacity = .35 + .65 * MathUtils.smoothstep(camera.position.distanceTo(portCenter), 700, 1900);
+      if (pointer && !flight && frame++ % 3 === 0 && !hud.tv()) {
+        const p = pick(pointer.clientX, pointer.clientY);
+        ring.visible = Boolean(p);
+        dom.style.cursor = p ? 'pointer' : '';
+        if (p) {
+          const r = p.id === 'stadium' ? 150 : (p.clear || 60) * 1.3;
+          ring.position.copy(p.base).setY(1.2);
+          ring.scale.set(p.id === 'stadium' ? r * 1.3 : r, 1, r);
+        }
+        hud.hover(p, pointer);
+      }
+      hud.labels(camera, { focus, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
+    },
+  };
+}

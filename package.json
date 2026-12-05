@@ -10,6 +10,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 8942 --strictPort",
     "test": "node --test tests/*.test.mjs",
     "e2e": "npm run build && node tests/e2e.mjs",
+    "e2e:city": "npm run build && node tests/e2e-city.mjs",
     "record": "npm run build && node tools/record-video.mjs"
   },
   "dependencies": {

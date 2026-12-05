@@ -1,0 +1,24 @@
+// 3D 地图与 2D 列表共用场所位置和开放状态。
+export const LAYOUT = [
+  { id: 'stadium', district: 'center', pos: [0, 0], status: 'live' },
+  { id: 'fx', district: 'finance', pos: [-860, -400], status: 'open-soon', clear: 60 },
+  { id: 'mint', district: 'finance', pos: [-1070, -230], status: 'open-soon', clear: 58 },
+  { id: 'vault', district: 'finance', pos: [-690, -250], status: 'planned', clear: 50 },
+  { id: 'gold', district: 'finance', pos: [-1150, -470], status: 'planned', clear: 40 },
+  { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'open-soon', clear: 0 },
+  { id: 'courier', district: 'harbor', pos: [-610, -728], status: 'planned', clear: 30 },
+  { id: 'bazaar', district: 'market', pos: [900, 60], status: 'planned', clear: 72 },
+  { id: 'vending', district: 'market', pos: [1040, 210], status: 'open-soon', clear: 50 },
+  { id: 'keys', district: 'market', pos: [790, 230], status: 'planned', clear: 40 },
+  { id: 'clock', district: 'civic', pos: [-150, 700], status: 'live', clear: 80 },
+  { id: 'post', district: 'civic', pos: [-440, 830], status: 'planned', clear: 45 },
+  { id: 'apartments', district: 'civic', pos: [260, 880], status: 'planned', clear: 40 },
+];
+export const DISTRICTS = {
+  finance: { name: ['金融区', 'FINANCE'], color: '#e8b04a', label: [-1080, -60] },
+  harbor: { name: ['港口区', 'HARBOR'], color: '#3fa9f5', label: [700, -820] },
+  market: { name: ['市集区', 'MARKET'], color: '#e0559b', label: [1080, 380] },
+  civic: { name: ['市政区', 'CIVIC'], color: '#7fd6a0', label: [-330, 1000] },
+};
+
+export const BRIDGE = { id: 'bridge', district: 'harbor', status: 'open-soon' };

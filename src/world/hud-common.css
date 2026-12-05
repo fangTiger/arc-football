@@ -1,0 +1,26 @@
+/* 3D 城市与 2D 列表共享的界面样式。 */
+body.city-active > .ui,body.city-active > .tagl,body.city-active > #tip,
+body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #tip{display:none!important}
+.city-hud{position:fixed;inset:0;z-index:8;pointer-events:none;color:#f2f5fb;--city-line:#ffffff24;--city-dim:#c0cbdc;--city-cyan:#8fe3ff}
+.city-hud [hidden],.city-hud[hidden]{display:none!important}
+.city-hud .city-glass{background:#0b101cbd;border:1px solid var(--city-line);border-radius:16px;box-shadow:0 8px 30px #0005;backdrop-filter:blur(14px) saturate(150%)}
+.city-hud button{pointer-events:auto;color:inherit;font:inherit;border:1px solid var(--city-line);background:#101a2ac9;border-radius:9px;padding:6px 10px;cursor:pointer}
+.city-hud button:hover,.city-hud button:focus-visible{color:var(--city-cyan);border-color:var(--city-cyan)}
+.city-brand{position:absolute;top:22px;left:22px;padding:12px 18px;z-index:2}
+.city-brand h1{margin:0;color:var(--city-cyan);font-size:25px;line-height:1.2}
+.city-hud .city-primary{color:var(--city-cyan);border-color:#8fe3ff66}
+.city-about{overflow-wrap:anywhere;font-size:12px}
+.city-about ul{padding-left:16px}
+.city-pulse{position:absolute;left:22px;bottom:40px;display:grid;grid-template-columns:repeat(4,auto);padding:10px 4px;z-index:2}
+.city-pulse>div{padding:0 14px;border-left:1px solid var(--city-line)}
+.city-pulse>div:first-child{border:0}
+.city-pulse b,.city-pulse span{display:block}
+.city-pulse b{font:700 clamp(12px,1.3vw,20px) ui-monospace,monospace}
+.city-pulse span,.city-disclaimer{color:var(--city-dim);font-size:11px}
+.city-disclaimer{position:absolute;left:22px;bottom:13px;text-shadow:0 1px 4px #000}
+@media(max-width:650px){
+  .city-brand{top:12px;left:12px;padding:9px 12px}.city-brand h1{font-size:17px}
+  .city-pulse{left:10px;right:10px;bottom:38px;grid-template-columns:repeat(2,1fr);gap:4px;padding:7px}
+  .city-pulse>div:nth-child(3){border:0}
+  .city-disclaimer{left:12px;right:12px;bottom:8px;font-size:9px}
+}

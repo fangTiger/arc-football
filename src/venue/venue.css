@@ -1,0 +1,11 @@
+body.venue-active > .ui,body.venue-active > .tagl,body.venue-active > #tip{display:none!important}
+body.venue-active:not(.tv) > #report[data-venue-report]:not([hidden]){display:block!important}
+.venue-shell{position:fixed;inset:0;z-index:8;pointer-events:none;color:#f4eee1}
+.venue-shell[hidden],body.tv .venue-shell,.city-transition .venue-shell{display:none}
+.venue-shell > button{pointer-events:auto;cursor:pointer;margin:22px;padding:9px 14px;color:inherit;font:inherit;background:#151512df;border:1px solid #f4dab950;border-radius:9px}
+.venue-shell > button:focus-visible{outline:2px solid #ffcf87}
+.venue-sign-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.venue-sign-fallback{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(85%,440px);padding:24px;background:#151512;box-shadow:0 8px 30px #000;border:1px solid #f4dab950;border-radius:12px}
+.venue-sign-fallback h1{margin:8px 0;font-size:clamp(24px,5vw,34px)}
+.venue-sign-fallback small{color:#ffcf87}
+@media(max-width:650px){.venue-shell > button{margin:12px}}
