@@ -1,3 +1,4 @@
+import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 场所构建器：每个场所返回 { id, group, anchor（标签位置）, hub（数据流端点）, update? }
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
@@ -86,7 +87,7 @@ function fx() {
   g.add(box(12, 7, 10, dark, 34, 0, 8)); g.add(box(12.4, .4, 10.4, neon(C.euro, 1.5), 34, 7, 8));
   const eu = panel(signTex([{ text: '欧元柜台 EURC', color: '#9fb8ff' }], { w: 768, h: 192, border: C.euro }), 11, 2.75); eu.position.set(34, 9.5, 13.3); g.add(eu);
   g.add(lightPool(C.gold, 56, .28), lightPool(C.euro, 26, .3).translateX(34));
-  return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), setRate };
+  return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), beamTarget: V(0, 239, -6), setRate };
 }
 function mintFacade(group) {
   const [surface, ctx] = canvas(512, 160);
@@ -183,7 +184,7 @@ function mint() {
   const sg = panel(signTex([{ text: '造币厂', color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10, y: 98 }, { text: 'THE MINT', color: '#c9b8a6', font: '600 46px "SF Mono",ui-monospace,Menlo,monospace', blur: 0, y: 196 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
   sg.position.set(0, 22.5, 14.2); g.add(sg);
   return {
-    group: g, anchor: V(0, 50, 0), hub: V(8, 18, 6),
+    group: g, anchor: V(0, 50, 0), hub: V(8, 18, 6), beamTarget: V(2, 19, 4),
     update(time, { mintHeat = 0 } = {}) {
       chimneyLight.color.set(C.orange).multiplyScalar(1.1 + mintHeat * .48);
       for (const { puff, cx, h, offset } of smoke) {
@@ -215,7 +216,7 @@ function vault() {
   for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(.24, 4.4, .24), neon(C.gold, 1.1)); sp.rotation.z = i * Math.PI / 3; sp.position.z = .9; door.add(sp); } // 转盘手柄
   g.add(door); g.add(sprite(C.gold, 14, 0, 8, 23, .45));
   g.add(lightPool(C.finance, 40, .3));
-  return { group: g, anchor: V(0, 40, 0), hub: V(0, 20, 0) };
+  return { group: g, anchor: V(0, 40, 0), hub: V(0, 20, 0), beamTarget: V(0, 19, 0) };
 }
 // ---------------- 港口区 ----------------
 export function buildHarbor() {
@@ -261,27 +262,23 @@ function lighthouse() {
   const g = new THREE.Group();
   g.add(cyl(16, 20, 4, stone, 0, -2, 0, 20));
   const [c, x] = canvas(64, 512); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#9aa1ad' : '#5a2c2e'; x.fillRect(0, i * 64, 64, 64); }
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.6, 44, 20), new THREE.MeshStandardMaterial({ map: tex(c), roughness: .5, emissive: '#1a0a0a', emissiveIntensity: .15 }));
+  const stripes = tex(c);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.6, 44, 20), new THREE.MeshStandardMaterial({
+    map: stripes, roughness: .5, emissiveMap: stripes, emissive: '#bac2d1', emissiveIntensity: .24,
+  }));
   tower.position.y = 24; g.add(tower);
+  const lantern = new THREE.Group();
+  lantern.userData.dynamic = true;
   const beacon = cyl(2.6, 2.6, 4, neon('#fff1d0', 1.35).clone(), 0, 47.3, 0, 16);
   beacon.userData.sign = 1.35;
-  beacon.userData.dynamic = true;
   beacon.userData.signColor = beacon.material.color.clone().multiplyScalar(1 / 1.35);
-  g.add(cyl(5, 5, .8, metal, 0, 46, 0, 20), beacon); g.add(cyl(.2, 3.6, 3, metal, 0, 51.8, 0, 16));
-  g.add(sprite('#fff1c2', 7, 0, 49, 0, .9));
-  // 港区的常规航标扫光。
-  const beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { col: { value: new THREE.Color('#fff1c2').multiplyScalar(1.4) }, len: { value: 340 } },
-    vertexShader: 'uniform float len; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY=clamp(1.+position.y/len,0.,1.); vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
-    fragmentShader: 'uniform vec3 col; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vec3 n=vN/max(length(vN),1e-4), v=vV/max(length(vV),1e-4); float edge=pow(clamp(abs(dot(n,v)),0.,1.),1.6); float a=clamp(pow(clamp(vY,0.,1.),3.)*.21*edge,0.,1.); gl_FragColor=vec4(col*a,a); }' }); // 归一化与钳制：避免插值后的零向量产生 NaN（泛光会把 NaN 块放大成一串亮点）
-  const len = 340, beam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 22, len, 32, 1, true), beamM);
-  beam.geometry.translate(0, -len / 2, 0); beam.position.set(0, 49, 0); beam.userData.dynamic = true; g.add(beam);
-  g.add(lightPool('#fff1c2', 30, .16));
-  const axis = V(0, -1, 0), direction = V(0, 0, 0);
-  return { group: g, anchor: V(0, 64, 0), hub: V(0, 8, 0), update(t) {
-    const angle = Math.sin(t * .22) * .85;
-    beam.quaternion.setFromUnitVectors(axis, direction.set(Math.sin(angle), -.12, -Math.cos(angle)).normalize());
-  } };
+  lantern.add(beacon, cyl(.2, 3.6, 3, metal, 0, 51.8, 0, 16), sprite('#fff1c2', 7, 0, 49, 0, .9));
+  g.add(lantern, cyl(5, 5, .8, metal, 0, 46, 0, 20), lightPool('#fff1c2', 30, .16));
+  const beam = createLighthouseBeam(g);
+  return { group: g, anchor: V(0, 64, 0), hub: V(0, 8, 0), beam,
+    setRoomOpen(open) { lantern.visible = !open; },
+    update(time, { lighthouseStart }) { beam.update(time, lighthouseStart); },
+  };
 }
 // ---------------- 市集区 ----------------
 function bazaar() {

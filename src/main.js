@@ -44,7 +44,7 @@ async function loadScene(id) {
     return map ??= module.createCityScene(engine, stadium, { openedAt });
   }
   const { loadVenue } = await import('./venue/registry.js');
-  return loadVenue(id);
+  return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : undefined);
 }
 
 function transition(from, to, route, { interrupted }) {

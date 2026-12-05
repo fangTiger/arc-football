@@ -399,7 +399,7 @@ export function buildCity(scene, { quality = 'high' } = {}) {
   applyHeightFog(scene);
   return { places, bridgeTops, bridgeTraffic, screens: leds, updateReflections: aimRefl, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: L.length / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: macro.north, roads: net.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes },
     update(t, opts = {}) {
-      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
+      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
       if (opts.camera) aimRefl(opts.camera);
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };

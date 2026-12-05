@@ -5,6 +5,8 @@ import { mkdirSync, appendFileSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { chromium } from 'playwright';
+import { MAX_BLOCKS, NETS } from '../src/config.js';
+import { buildBridgeFilter, buildL0Filter } from '../src/city/registry.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = root + 'fbshots/', logDir = root + 'log/';
@@ -667,6 +669,76 @@ try {
         mainnetTraffic.requests - before.requests >= count.requests && mainnetTraffic.bytes - before.bytes >= count.bytes,
         '跨链桥主网流量已计入总计 ' + JSON.stringify(count));
       check(errs.length === 0, '跨链桥主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
+  // ---- 1i. 灯塔主网观察（轻量模式也执行） ----
+  {
+    const signature = ({ address, topics }) => JSON.stringify({ address, topics });
+    const rolling = new Map([
+      ...buildL0Filter(NETS.mainnet).map(filter => [signature(filter), MAX_BLOCKS]),
+      [signature(buildBridgeFilter(NETS.mainnet)), 60],
+    ]);
+    // 常驻轮询按相同的过滤器和不断向前的区块窗口读取。
+    const cursors = new Map();
+    const counts = { map: 0, entry: 0, lighthouse: 0 };
+    const additional = [];
+    let phase = 'startup';
+    const { page, errs } = await open(BASE + '?place=map&focus=lighthouse&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        const url = new URL(request.url());
+        if (url.origin === BASE.slice(0, -1) && url.pathname === '/api/transfers') {
+          if (phase === 'entry' || phase === 'lighthouse') additional.push({ path: url.pathname });
+          return;
+        }
+        if (url.origin !== mainnetOrigin || request.method() !== 'POST') return;
+        if (Object.hasOwn(counts, phase)) counts[phase]++;
+        const body = request.postDataJSON();
+        for (const { method, params } of Array.isArray(body) ? body : [body]) {
+          if (method === 'eth_blockNumber' || method === 'eth_feeHistory') continue;
+          const filter = params?.[0];
+          const key = method === 'eth_getLogs' && filter ? signature(filter) : null;
+          const from = Number(filter?.fromBlock);
+          const to = Number(filter?.toBlock);
+          const previous = cursors.get(key) ?? -1;
+          const live = rolling.has(key) && Number.isSafeInteger(from) && Number.isSafeInteger(to) &&
+            to >= from && to - from + 1 <= rolling.get(key) && from > previous;
+          if (live) cursors.set(key, to);
+          else if (phase === 'entry' || phase === 'lighthouse') additional.push({ method, params });
+        }
+      },
+    });
+    try {
+      await page.waitForSelector('.city-pulse');
+      await page.waitForFunction(() => window.__debug.state().lastBlock > 0);
+      phase = 'map';
+      const mapStart = performance.now();
+      await page.waitForTimeout(60_000);
+      const mapSeconds = (performance.now() - mapStart) / 1000;
+      const mapWhales = await page.evaluate(() => window.__debug.city().counts.whale);
+      phase = 'entry';
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(() => window.__debug.place().current === 'lighthouse' && !window.__debug.place().transition);
+      const rows = page.locator('[data-venue=lighthouse] .venue-feed-row');
+      const replayed = await page.evaluate(() => window.__debug.venue('lighthouse').replayed);
+      const arrivalRows = await rows.count();
+      check(replayed > 0 && arrivalRows > 0 || mapWhales === 0 && replayed === 0,
+        '地图捕获的巨鲸应回放到航海日志');
+      if (replayed === 0 && mapWhales === 0) log('灯塔回放 0 条：地图停留期间未观察到巨鲸');
+      phase = 'lighthouse';
+      const lighthouseStart = performance.now();
+      await page.waitForTimeout(20_000);
+      const lighthouseSeconds = (performance.now() - lighthouseStart) / 1000;
+      const mapRate = counts.map / mapSeconds;
+      const lighthouseRate = counts.lighthouse / lighthouseSeconds;
+      const deviation = mapRate > 0 ? Math.abs(lighthouseRate / mapRate - 1) : Infinity;
+      log('灯塔主网观察', { mapWhales, replayed, arrivalRows, rows: await rows.count(), counts,
+        mapSeconds, lighthouseSeconds, mapRequestsPerMinute: mapRate * 60,
+        lighthouseRequestsPerMinute: lighthouseRate * 60, deviation, additional });
+      check(additional.length === 0, '进入及停留灯塔期间无额外回填请求');
+      check(deviation <= 0.20, '灯塔与地图的 RPC 请求速率差异 ≤20%');
+      check(errs.length === 0, '灯塔主网观察无页面错误 ' + errs.join(' | '));
     } finally {
       await page.close();
     }

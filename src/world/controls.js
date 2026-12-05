@@ -6,7 +6,7 @@ export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, li
   blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
 const FRAME = { stadium: [30, 500], fx: [140, 900], vault: [40, 520], gold: [40, 480],
-  lighthouse: [40, 700], courier: [20, 420], bazaar: [20, 620], vending: [15, 450], keys: [15, 420],
+  courier: [20, 420], bazaar: [20, 620], vending: [15, 450], keys: [15, 420],
   clock: [40, 560], post: [20, 420], apartments: [30, 450] };
 const TOUR = [
   ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
@@ -84,6 +84,10 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function pose(id) {
     if (!places[id] || hud.tv()) return overview;
     if (id === 'bridge') return TOUR[2][1];
+    if (id === 'lighthouse') {
+      // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
+      return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
+    }
     if (id === 'mint') {
       const base = places.mint.base;
       const pos = base.clone().add(vector([29, 38, 56]));
@@ -193,12 +197,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       });
       on(window, 'keydown', e => { if (!locked && e.key === 'Escape' && (focus || flight || tour)) select(null); });
     },
-    suspend() {
+    suspend({ preserve = false } = {}) {
       listeners?.abort(); listeners = null;
       controls.disconnect();
       controls.enabled = false;
       pointer = down = null;
-      stopTour();
+      if (!preserve) stopTour();
       clearHover();
     },
     dispose() {

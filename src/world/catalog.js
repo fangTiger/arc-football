@@ -5,7 +5,7 @@ export const LAYOUT = [
   { id: 'mint', district: 'finance', pos: [-1070, -230], status: 'live', clear: 72 },
   { id: 'vault', district: 'finance', pos: [-690, -250], status: 'planned', clear: 50 },
   { id: 'gold', district: 'finance', pos: [-1150, -470], status: 'planned', clear: 40 },
-  { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'open-soon', clear: 0 },
+  { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'live', clear: 0 },
   { id: 'courier', district: 'harbor', pos: [-610, -728], status: 'planned', clear: 30 },
   { id: 'bazaar', district: 'market', pos: [900, 60], status: 'planned', clear: 72 },
   { id: 'vending', district: 'market', pos: [1040, 210], status: 'open-soon', clear: 50 },
@@ -21,4 +21,5 @@ export const DISTRICTS = {
   civic: { name: ['市政区', 'CIVIC'], color: '#7fd6a0', label: [-330, 1000] },
 };
 
-export const BRIDGE = { id: 'bridge', district: 'harbor', status: 'live' };
+// 跨海大桥由路网生成，落点取桥面中段。
+export const BRIDGE = { id: 'bridge', district: 'harbor', status: 'live', pos: [-240, -1512], y: 33 };

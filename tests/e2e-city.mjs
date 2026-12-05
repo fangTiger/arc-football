@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { MATCH_SECONDS, NETS, USDC_NATIVE_LOG } from '../src/config.js';
+import { MATCH_SECONDS, NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../src/config.js';
 import { BRIDGE, REGISTRY, ROLES } from '../src/city/registry.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -118,6 +118,9 @@ const visible = (page, selector) => page.locator(selector).waitFor({ state: 'vis
 const escape = page => page.keyboard.press('Escape');
 const stadiumPin = page => page.locator('.city-pin').filter({ hasText: 'Central Stadium' });
 const mintEntry = page => page.locator('.city-panel .city-primary').click();
+const lighthouseDebug = page => page.evaluate(() => window.__debug.venue('lighthouse'));
+const lighthouseRows = page => page.locator('[data-venue=lighthouse] .venue-feed-row');
+const whaleAddress = n => '0x' + n.toString(16).padStart(40, '0');
 function noCityChunks(chunks) {
   assert.deepEqual([...chunks].filter(path => cityChunk.test(path)), [], '意外加载城市分块');
 }
@@ -155,6 +158,14 @@ try {
   await test('跨链桥离线验收', page => verifyBridge(page, bridgeRpc), { respond: bridgeRpc.respond });
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
+
+  await test('灯塔借用城市、往返体育场及五次资源回收', verifyLighthouseTravel);
+  const liveWhales = lighthouseMock();
+  await test('灯塔实时三档落点、鲸群、图鉴、换班与静音',
+    page => verifyLighthouseLive(page, liveWhales), { respond: liveWhales.respond });
+  const replayWhales = lighthouseMock();
+  await test('灯塔晚进场回放与刷新不持久化',
+    page => verifyLighthouseReplay(page, replayWhales), { respond: replayWhales.respond });
 
   const mintRpc = mintMock();
   await test('造币厂离线验收', page => verifyMint(page, mintRpc), { respond: mintRpc.respond });
@@ -885,4 +896,277 @@ async function verifyBridge(page, rpc) {
     { geometries: baseline.geometries, textures: baseline.textures });
   assert.equal((rpcCalls.eth_getTransactionReceipt ?? 0) - receipts, 0);
   log('跨链桥五次往返及挂起到期释放', { webgl2: 1, baseline, after, receipts: 0 });
+}
+
+function lighthouseMock() {
+  const logs = [];
+  const hex = value => '0x' + value.toString(16);
+  const word = value => hex(value).slice(2).padStart(64, '0');
+  const topic = address => '0x' + address.slice(2).padStart(64, '0');
+  let head = 40_000;
+  return {
+    add(at, transfers) {
+      head++;
+      transfers.forEach(({ from, to, amount }, index) => {
+        logs.push({
+          address: USDC, topics: [TRANSFER_TOPIC, topic(from), topic(to)],
+          data: '0x' + word(BigInt(amount) * 1_000_000n), blockNumber: hex(head),
+          blockTimestamp: hex(Math.floor(at / 1000)), transactionHash: '0x' + word(head * 100 + index),
+          logIndex: hex(index), removed: false,
+        });
+      });
+      return head;
+    },
+    clear() { logs.length = 0; },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method !== 'eth_getLogs') return;
+      const { address, fromBlock, toBlock, topics } = params[0];
+      return logs.filter(item => [address].flat().includes(item.address)
+        && (!topics || [topics[0]].flat().includes(TRANSFER_TOPIC))
+        && Number(item.blockNumber) >= Number(fromBlock) && Number(item.blockNumber) <= Number(toBlock));
+    },
+  };
+}
+
+async function enterLighthouse(page) {
+  await page.locator('.city-panel .city-primary').click();
+  await settled(page, 'lighthouse');
+  await visible(page, '[data-venue=lighthouse] .venue-scoreboard');
+}
+
+async function verifyLighthouseTravel(page) {
+  await open(page, '?place=map&focus=lighthouse&lang=en');
+  await settled(page, 'map');
+  await visible(page, '.city-panel .city-primary');
+  // 镜头解除转场锁定后一帧，地图控件会把俯仰角约束到可操作范围。
+  const camera = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
+    resolve(window.__debug.place().camera))));
+  const before = await camera();
+  await page.evaluate(() => { window.__cityE2E.mapHud = document.querySelector('.city-hud'); });
+  await enterLighthouse(page);
+  assert.equal(await page.locator('.city-pulse').isVisible(), false);
+  const debug = await lighthouseDebug(page);
+  for (const key of ['watch', 'totals', 'whales', 'replayed', 'render']) assert.ok(key in debug, key);
+  assert.ok(Number.isFinite(debug.watch.start), '调试接口应指向实际挂载的灯塔');
+  log('灯塔调试接口', { watch: debug.watch, totals: debug.totals, whales: debug.whales, replayed: debug.replayed });
+  budget(debug.render, 'high', 300, 350_000, '灯室借用城市的高档默认机位');
+
+  async function returnToMap() {
+    await settled(page, 'map');
+    await visible(page, '.city-pulse');
+    assert.ok(await page.evaluate(() => window.__cityE2E.mapHud === document.querySelector('.city-hud')));
+    const after = await camera();
+    const error = Math.hypot(...after.map((value, index) => value - before[index]));
+    assert.ok(error < 1, '地图相机位置偏差 ' + error + ' 米');
+    return error;
+  }
+
+  await escape(page);
+  const afterLighthouse = await returnToMap();
+  await page.locator('.city-hop').getByRole('button', { name: 'Central Stadium', exact: true }).click();
+  await settled(page, 'stadium');
+  assert.equal(await page.locator('.city-pulse').isVisible(), false);
+  await visible(page, '#board');
+  await page.goBack();
+  const afterStadium = await returnToMap();
+
+  // 首次进场和体育场往返会预热资源，随后以返回地图时的资源数为基线。
+  const samples = [await sampleMemory(page)];
+  for (let index = 0; index < 5; index++) {
+    await enterLighthouse(page);
+    await escape(page);
+    await settled(page, 'map');
+    samples.push(await sampleMemory(page));
+  }
+  const { webgl2 } = await counters(page);
+  assert.equal(webgl2, 1);
+  log('地图往返相机误差（米）及 HUD 恢复', { afterLighthouse, afterStadium, webgl2 });
+  stableMemory(samples, '灯塔五次往返的地图资源');
+}
+
+async function verifyLighthouseLive(page, rpc) {
+  const boundary = Date.parse('2026-12-06T22:00:00Z');
+  await page.clock.install({ time: boundary - 600_000 });
+  await page.addInitScript(() => localStorage.setItem('arc-sound', '0'));
+  await open(page, '?place=map&focus=lighthouse&lang=zh');
+  await enterLighthouse(page);
+
+  const now = () => page.evaluate(() => Date.now());
+  const detail = page.locator('.venue-detail');
+  const rows = lighthouseRows(page);
+  const blue = { from: whaleAddress(0xa001), to: whaleAddress(0xb001), amount: 200_000 };
+  const messenger = Object.keys(ROLES.mainnet).find(address => ROLES.mainnet[address].name === 'TokenMessengerV2');
+  const cases = [
+    { tier: 'blue', landing: 'sea', label: '外海', reason: '双方地址未命中场所，按交易哈希选取海面落点', transfer: blue },
+    { tier: 'white', landing: 'bridge', label: '跨链桥', reason: '收款方为 TokenMessengerV2',
+      transfer: { from: whaleAddress(0xa002), to: messenger, amount: 1_500_000 } },
+    { tier: 'gold', landing: 'mint', label: '造币厂', reason: '付款方为零地址，属于铸造型转账',
+      transfer: { from: ZERO, to: whaleAddress(0xb003), amount: 12_000_000 } },
+  ];
+  const send = async transfers => {
+    const at = await now();
+    const head = rpc.add(at, transfers);
+    await page.clock.fastForward(6500);
+    await page.waitForFunction(head => window.__debug.state().lastBlock === head, head);
+    return at;
+  };
+
+  let firstBlueAt;
+  for (const { tier, landing, label, reason, transfer } of cases) {
+    const at = await send([transfer]);
+    if (tier === 'blue') firstBlueAt = at;
+    await page.waitForFunction(({ tier, landing }) => {
+      const beam = window.__debug.venue('lighthouse').render.beam;
+      return beam.tier === tier && beam.landing === landing && beam.locked;
+    }, { tier, landing });
+    const row = rows.filter({ has: page.locator('.lh-' + tier) });
+    assert.equal(await row.locator('small').first().textContent(), label);
+    await row.click();
+    assert.equal(await detail.locator('section > p').textContent(), reason);
+    await escape(page);
+    log('灯塔实时光束落点和依据', { tier, landing, label, reason });
+  }
+  assert.deepEqual((await lighthouseDebug(page)).totals, { blue: 1, white: 1, gold: 1, amountUsd: 13_700_000 });
+  assert.equal((await lighthouseDebug(page)).whales, 0);
+
+  await send([blue]);
+  const atlas = page.getByRole('button', { name: '鲸鱼图鉴', exact: true });
+  async function senderAtlas(occurrences) {
+    await atlas.click();
+    const entries = page.locator('.lh-atlas-grid button');
+    assert.equal(await entries.count(), 2);
+    for (const entry of await entries.all()) {
+      await entry.click();
+      if (!(await page.locator('.lh-atlas-history h3').textContent()).endsWith('…a001')) continue;
+      assert.match(await entry.locator('small').textContent(), new RegExp('^' + occurrences + ' 次'));
+      const number = await entry.locator('strong').textContent();
+      const pattern = await entry.locator('canvas').evaluate(canvas => canvas.toDataURL());
+      await escape(page);
+      return { number, pattern };
+    }
+    assert.fail('付款方应有图鉴编号');
+  }
+  const second = await senderAtlas(2);
+  const thirdAt = await send([blue]);
+  const spanSeconds = (thirdAt - firstBlueAt) / 1000;
+  assert.ok(spanSeconds > 0 && spanSeconds <= 90, '同一付款方和收款方的三笔巨鲸应在 90 秒内');
+  const pods = rows.filter({ hasText: '鲸群 · 3 笔' });
+  assert.equal(await pods.count(), 1);
+  await page.waitForFunction(() => {
+    const { type, locked } = window.__debug.venue('lighthouse').render.beam;
+    return type === 'pod' && locked;
+  });
+  await pods.click();
+  assert.match(await detail.locator('section > p').textContent(), /同一付款方和收款方.*连续转账 3 笔/);
+  assert.equal(await detail.getByRole('list', { name: '鲸群 · 3 笔' }).getByRole('button').count(), 3);
+  await escape(page);
+  assert.deepEqual(await senderAtlas(3), second);
+  log('灯塔鲸群和图鉴', { spanSeconds, podActions: 1, members: 3, number: second.number, stablePattern: true });
+
+  assert.equal(await page.locator('.venue-shift-report').count(), 0);
+  assert.equal((await lighthouseDebug(page)).watch.count, 5);
+  await page.clock.pauseAt((await now()) + 100);
+  await page.clock.setSystemTime(boundary - 50);
+  await page.clock.runFor(100);
+  const reportButton = page.locator('.venue-shift-report');
+  await reportButton.waitFor();
+  const shifted = await lighthouseDebug(page);
+  assert.equal(shifted.watch.start, boundary);
+  assert.equal(shifted.watch.count, 0);
+  assert.deepEqual(shifted.totals, { blue: 0, white: 0, gold: 0, amountUsd: 0 });
+  const reportRequests = [];
+  const record = request => reportRequests.push(request.url());
+  page.on('request', record);
+  try {
+    await reportButton.evaluate(button => button.click());
+    const report = page.locator('#report[data-venue-report] img');
+    await report.waitFor();
+    const image = await report.evaluate(async img => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    });
+    assert.deepEqual(image, [1200, 675]);
+    assert.deepEqual(reportRequests, []);
+    log('灯塔整点换班守夜日志', { start: new Date(boundary).toISOString(), previousCount: 5, newCount: 0,
+      image, requests: reportRequests.length });
+  } finally {
+    page.off('request', record);
+  }
+  await escape(page);
+  await page.clock.resume();
+  const sound = page.locator('#soundBtn');
+  assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+  await sound.click();
+  await page.waitForFunction(() => window.__debug.state().audio.ctx === 'running');
+  assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+  await sound.click();
+  await page.waitForFunction(() => {
+    const { ctx, enabled } = window.__debug.state().audio;
+    return ctx === 'suspended' && !enabled;
+  });
+  assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+  log('灯塔静音开关', { enabled: (await state(page)).audio.enabled, context: (await state(page)).audio.ctx });
+}
+
+async function verifyLighthouseReplay(page, rpc) {
+  await page.clock.install({ time: new Date('2026-12-06T21:50:00Z') });
+  await page.addInitScript(() => localStorage.setItem('arc-sound', '0'));
+  // 从浏览器已加载的入口读取同一个总线，避免绑定打包后的导出名。
+  function connectBus() {
+    return page.evaluate(async () => {
+      const entry = document.querySelector('script[type=module][src]').src;
+      const modules = await import(entry);
+      const bus = Object.values(modules).find(value =>
+        typeof value?.history === 'function' && typeof value.on === 'function' && typeof value.emit === 'function');
+      if (!bus) throw new Error('入口模块缺少事件总线');
+      window.__cityE2E.bus = bus;
+      const beams = window.__cityE2E.beams = [];
+      bus.on('lighthouse:sound', tier => beams.push(tier));
+    });
+  }
+  function storage() {
+    return page.evaluate(async () => ({
+      local: Object.entries(localStorage).sort(),
+      databases: await indexedDB.databases(),
+    }));
+  }
+
+  await open(page, '?place=map&focus=lighthouse&lang=zh');
+  await settled(page, 'map');
+  await connectBus();
+  await page.waitForFunction(() => window.__debug.state().lastBlock === 40_000);
+  const baseline = await storage();
+  const head = rpc.add(await page.evaluate(() => Date.now()), Array.from({ length: 5 }, (_, index) =>
+    ({ from: whaleAddress(0xa100 + index), to: whaleAddress(0xb100 + index), amount: 200_000 + index })));
+  await page.clock.fastForward(6500);
+  await page.waitForFunction(head => window.__debug.state().lastBlock === head, head);
+  assert.equal(await page.evaluate(() => window.__cityE2E.bus.history({ kinds: ['whale'] }).length), 5);
+  // 地图上真实发生的五次照射先播完，再检查进灯室时是否重新触发。
+  for (let index = 0; index < 6; index++) await page.clock.fastForward(6000);
+  assert.equal(await page.evaluate(() => window.__cityE2E.beams.length), 5);
+  await enterLighthouse(page);
+  await page.clock.fastForward(6500);
+  const { replayed, render: { beam } } = await lighthouseDebug(page);
+  assert.equal(await lighthouseRows(page).count(), 5);
+  assert.ok(replayed >= 5);
+  assert.equal(beam.type, 'cruise');
+  assert.equal(beam.locked, false);
+  const extraBeams = await page.evaluate(() => window.__cityE2E.beams.length - 5);
+  assert.equal(extraBeams, 0);
+  log('灯塔晚进场回放', { rows: 5, replayed, extraBeams, beam: beam.type });
+  assert.deepEqual(await storage(), baseline);
+
+  rpc.clear();
+  await page.reload({ waitUntil: 'load' });
+  await settled(page, 'lighthouse');
+  await connectBus();
+  const history = await page.evaluate(() => window.__cityE2E.bus.history());
+  assert.deepEqual(history, []);
+  assert.equal(await lighthouseRows(page).count(), 0);
+  assert.equal((await lighthouseDebug(page)).replayed, 0);
+  const persisted = await storage();
+  assert.deepEqual(persisted, baseline);
+  assert.deepEqual(persisted.databases, []);
+  log('灯塔刷新不持久化', { retained: history.length, rows: 0, localStorageChanges: 0, indexedDB: persisted.databases.length });
 }

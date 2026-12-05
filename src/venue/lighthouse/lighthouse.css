@@ -1,0 +1,28 @@
+[data-venue=lighthouse] .venue-hud{--lh-brass:#f0cf92;--lh-border:#b69a5c47}
+[data-venue=lighthouse] :is(.venue-drawer,.venue-scoreboard){border-color:var(--lh-border);background:#10161eea}
+[data-venue=lighthouse] :is(.venue-scoreboard h2,.venue-drawer h3,.venue-shift-report){color:var(--lh-brass)}
+[data-venue=lighthouse] .venue-scoreboard dd{font-variant-numeric:tabular-nums;text-align:right}
+[data-venue=lighthouse] .venue-drawer{width:min(416px,calc(100% - 44px));top:73px}
+[data-venue=lighthouse] .venue-tabs{display:flex;gap:6px;margin-bottom:12px}
+[data-venue=lighthouse] .venue-tabs [aria-pressed=true],.lh-atlas [aria-pressed=true]{color:var(--lh-brass);border-color:var(--lh-brass)}
+[data-venue=lighthouse] .venue-feed h3{margin:0;position:absolute;clip-path:inset(50%)}
+[data-venue=lighthouse] .venue-feed ol{list-style:none;padding:0}
+[data-venue=lighthouse] .venue-feed-row{display:grid;width:100%;grid-template-columns:max-content auto 1fr max-content;gap:5px 9px;text-align:left;align-items:center}
+[data-venue=lighthouse] .venue-feed-row time{font-variant-numeric:tabular-nums;color:#aebbc5}
+.lh-tier{white-space:nowrap}
+.lh-tier::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:5px;background:currentColor;box-shadow:0 0 7px currentColor}
+.lh-blue{color:#71c6ff}.lh-white{color:#edf6ff}.lh-gold{color:#ffc45c}
+.lh-pair{grid-column:1/-1;color:#bdcbd8}
+.lh-atlas-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.lh-atlas-grid button{padding:4px;display:grid;gap:4px;text-align:left}
+.lh-atlas canvas{display:block;width:100%;border-radius:4px}
+.lh-atlas small,.lh-flows p{color:#bdcbd8}
+.lh-atlas-history{display:grid;gap:5px;margin-top:10px}
+.lh-flows .pass-legend{display:none}
+.lh-flows .pass-role{fill:#f4e7cd;paint-order:stroke;stroke:#141b22;stroke-width:2.5px}
+.lh-flows .pass-node circle{fill:#806437}
+.lh-flows .pass-node[data-node^="place:"] circle{fill:#27657a}
+[data-venue=lighthouse] :is(.venue-follow,.venue-shift-report){position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--lh-border);border-radius:9px;background:#10161eea;cursor:pointer}
+[data-venue=lighthouse] .venue-follow{top:22px;right:112px;display:flex;align-items:center;gap:7px}
+[data-venue=lighthouse] .venue-follow input{accent-color:#e4bd79;margin:0}
+[data-venue=lighthouse] .venue-shift-report{bottom:26px;right:22px}

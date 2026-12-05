@@ -41,10 +41,11 @@ export function edgePath(s, t2, curved = false) {
   return `M${sx},${sy} Q${cx},${cy} ${tx},${ty}`;
 }
 
-export function createPassMap(container, { onNode, onEdge } = {}) {
+export function createPassMap(container, { onNode, onEdge, presentation } = {}) {
   const svg = svgEl('svg', { viewBox: '-280 -210 560 420', class: 'pass-map', role: 'group' });
   const defs = svgEl('defs'), markerId = `pass-arrow-${++serial}`;
-  const marker = svgEl('marker', { id: markerId, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse' });
+  const marker = svgEl('marker', { id: markerId, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: presentation ? 8 : 5, markerHeight: presentation ? 8 : 5,
+    markerUnits: presentation ? 'userSpaceOnUse' : 'strokeWidth', orient: 'auto-start-reverse' });
   marker.append(svgEl('path', { d: 'M0,0 L10,5 L0,10 Z', fill: '#a4b4c5' })); defs.append(marker);
   const viewport = svgEl('g'), pitch = svgEl('g', { class: 'pass-pitch' });
   pitch.append(svgEl('rect', { x: -250, y: -160, width: 500, height: 320, fill: '#0f3d2a' }));
@@ -78,7 +79,7 @@ export function createPassMap(container, { onNode, onEdge } = {}) {
     }
     if (!Number.isFinite(left)) return;
     if (layout === 'pitch') { left = Math.min(left, -251); right = Math.max(right, 251); top = Math.min(top, -161); bottom = Math.max(bottom, 161); }
-    zoom = Math.max(0.35, Math.min(1, (viewWidth - 32) / (right - left), (viewHeight - 32) / (bottom - top)));
+    zoom = Math.max(0.35, Math.min(presentation?.maxZoom ?? 1, (viewWidth - 32) / (right - left), (viewHeight - 32) / (bottom - top)));
     pan = { x: -(left + right) / 2 * zoom, y: -(top + bottom) / 2 * zoom }; transform();
   }
   function resetView() {
@@ -173,7 +174,7 @@ export function createPassMap(container, { onNode, onEdge } = {}) {
     edges = graph.edges.map(e => ({ ...e, source: byId.get(e.source), target: byId.get(e.target), curved: directions.has(`${e.target}:${e.source}`) }));
     edgeLayer.replaceChildren(); nodeLayer.replaceChildren();
     edgeEls = edges.map(e => {
-      const p = svgEl('path', { class: 'pass-edge', fill: 'none', stroke: '#a4b4c5', 'stroke-width': 1 + Math.min(6, Math.log1p(e.amount) * 0.5), 'stroke-dasharray': e.kind === 'steal' ? '6 4' : 'none', 'marker-end': `url(#${markerId})`, tabindex: 0, role: 'button' });
+      const p = svgEl('path', { class: 'pass-edge', fill: 'none', stroke: '#a4b4c5', 'stroke-width': presentation?.edgeWidth(e) ?? 1 + Math.min(6, Math.log1p(e.amount) * 0.5), 'stroke-dasharray': e.kind === 'steal' ? '6 4' : 'none', 'marker-end': `url(#${markerId})`, tabindex: 0, role: 'button' });
       p.addEventListener('pointerdown', ev => { ev.stopPropagation(); moved = false; trackPointer(ev); p.setPointerCapture(ev.pointerId); });
       p.append(svgEl('title')); activate(p, () => onEdge?.(e)); edgeLayer.append(p); return p;
     });
@@ -194,18 +195,21 @@ export function createPassMap(container, { onNode, onEdge } = {}) {
     simulation.nodes(nodes); texts(); forces(incremental); draw(); applyCutoff();
   }
   function texts() {
-    svg.setAttribute('aria-label', t('passMap'));
+    svg.setAttribute('aria-label', presentation?.title ?? t('passMap'));
     legend.replaceChildren();
-    for (const [key, cls] of [['team0', 'teal'], ['team1', 'orange'], ['legendPass', 'solid'], ['legendSteal', 'dashed'], ['outside', 'grey']]) {
-      const item = document.createElement('span'); item.className = cls; item.textContent = t(key); legend.append(item);
+    if (presentation) legend.hidden = true;
+    else {
+      for (const [key, cls] of [['team0', 'teal'], ['team1', 'orange'], ['legendPass', 'solid'], ['legendSteal', 'dashed'], ['outside', 'grey']]) {
+        const item = document.createElement('span'); item.className = cls; item.textContent = t(key); legend.append(item);
+      }
+      const encoding = document.createElement('span'); encoding.className = 'encoding'; encoding.textContent = t('legendEncoding'); legend.append(encoding);
     }
-    const encoding = document.createElement('span'); encoding.className = 'encoding'; encoding.textContent = t('legendEncoding'); legend.append(encoding);
     nodes.forEach((n, i) => {
-      const g = nodeEls[i]; g.children[1].textContent = label(n); g.children[2].textContent = n.address ? shortA(n.address) : '';
-      const tip = `${n.address || label(n)}\n${identity(n)}\n${t('lookupSent')}: ${t('lookupCountAmount', { n: n.sent.count, amount: fmtUsd(n.sent.amount) })}\n${t('lookupReceived')}: ${t('lookupCountAmount', { n: n.received.count, amount: fmtUsd(n.received.amount) })}`;
+      const g = nodeEls[i]; g.children[1].textContent = presentation?.label(n) ?? label(n); g.children[2].textContent = n.address ? shortA(n.address) : '';
+      const tip = presentation?.node(n) ?? `${n.address || label(n)}\n${identity(n)}\n${t('lookupSent')}: ${t('lookupCountAmount', { n: n.sent.count, amount: fmtUsd(n.sent.amount) })}\n${t('lookupReceived')}: ${t('lookupCountAmount', { n: n.received.count, amount: fmtUsd(n.received.amount) })}`;
       g.children[3].textContent = tip; g.setAttribute('aria-label', tip);
     });
-    edges.forEach((e, i) => { const txt = `${t('k_' + e.kind)} · ${t('lookupCountAmount', { n: e.count, amount: fmtUsd(e.amount) })}`; edgeEls[i].children[0].textContent = txt; edgeEls[i].setAttribute('aria-label', txt); });
+    edges.forEach((e, i) => { const txt = presentation?.edge(e) ?? `${t('k_' + e.kind)} · ${t('lookupCountAmount', { n: e.count, amount: fmtUsd(e.amount) })}`; edgeEls[i].children[0].textContent = txt; edgeEls[i].setAttribute('aria-label', txt); });
   }
   function transform() { viewport.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`); }
   function point(e) {
@@ -267,6 +271,7 @@ export function createPassMap(container, { onNode, onEdge } = {}) {
   pitch.setAttribute('visibility', 'hidden'); texts();
   return {
     setGraph, texts, resize, setCutoff,
+    dispose() { observer?.disconnect(); simulation.stop(); svg.remove(); legend.remove(); },
     setLayout(value) { if (value !== layout && ['graph', 'pitch'].includes(value)) { layout = value; resetView(); forces(); applyCutoff(); } },
     setVisible(value) { visible = value; if (!visible) { simulation.stop(); running = false; } else if (nodes.length && simulation.alpha() >= simulation.alphaMin()) warm(); },
     state: () => ({ layout, running, alpha: simulation.alpha(), nodes: nodes.map(n => ({ id: n.id, x: n.x, y: n.y, vx: n.vx, vy: n.vy, fx: n.fx, fy: n.fy })), edges: edges.length }),

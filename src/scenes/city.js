@@ -15,6 +15,7 @@ import { createCityHud } from '../world/labels.js';
 import { blockSeconds } from '../world/readouts.js';
 import { createTowerClock } from '../world/tower-clock.js';
 import { FOG_A, fogDensity } from '../world/atmos.js';
+import { createLighthouseRules } from '../venue/lighthouse/rules.js';
 import '../world/hud-common.css';
 import '../world/hud.css';
 
@@ -33,11 +34,14 @@ export function createCityScene(engine, stadium, { openedAt }) {
   const reduced = motion.matches;
   const low = () => phone || engine.degraded;
   const towerClock = createTowerClock();
+  const lighthouseRules = createLighthouseRules({ net });
+  let lighthouseState, loan, parked;
+  const running = () => active || Boolean(loan);
   let visit, changeScene, builtLow, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let places, points, signMeshes, dust;
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
-  let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind;
+  let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind, haloTier;
   let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
   let nextFog = 0, pendingFog = false, epoch = 0, navigation = 0;
 
@@ -50,7 +54,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
 
   function setFeed(next) {
     feed = next;
-    if (!active || document.hidden) towerClock.update(feed, performance.now(), status?.interval, true);
+    if (!running() || document.hidden) towerClock.update(feed, performance.now(), status?.interval, true);
     panelDirty = true;
   }
 
@@ -64,10 +68,24 @@ export function createCityScene(engine, stadium, { openedAt }) {
   }
 
   function addEvents({ raw, compound }) {
-    if (!active || document.hidden) return;
+    if (!running() || document.hidden) return;
     const now = performance.now();
     bursts = bursts.filter(p => now - p.at < pointLife);
     world.bridgeTraffic.add(compound);
+    const whales = compound.filter(event => event.kind === 'whale');
+    if (whales.length) {
+      const result = lighthouseRules.reduce(lighthouseState, { events: whales, now: Date.now() });
+      // 地图只保留配对窗口。图鉴、记分和航海日志由灯塔场所维护。
+      lighthouseState = { ...lighthouseRules.initialState, pairs: result.state.pairs };
+      const merged = new Set(result.actions.flatMap(action => action.members?.map(member => member.ref) ?? []));
+      for (const action of result.actions) {
+        if (merged.has(action.ref) && action.type !== 'pod') continue;
+        const { landing } = action;
+        const model = world.places[landing.place];
+        const hit = landing.place === 'bridge' ? world.bridgeTops[0] : model?.world(model.beamTarget ?? model.hub);
+        world.places.lighthouse.beam.enqueue(hit ? { ...action, landing: { ...landing, position: hit.toArray() } } : action);
+      }
+    }
     const batch = [...compound, ...raw];
     const firstHalo = haloQueue.length;
     for (const item of batch) {
@@ -77,7 +95,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
         bursts.push({ id, at: now });
       }
       if (item.kind === 'fx.settle') fxAt = now;
-      haloQueue = enqueueHalo(haloQueue, item);
+      if (item.kind !== 'whale' || item.payload?.tier !== 'gold') haloQueue = enqueueHalo(haloQueue, item);
     }
     if (!firstHalo) startHalo(now);
   }
@@ -89,6 +107,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
     if (event) {
       haloAt = now;
       haloKind = event.kind;
+      haloTier = event.payload?.tier;
       world.places.stadium.flashColumns(now / 1000);
     }
   }
@@ -98,7 +117,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
   bus.on('city:status', setStatus);
   bus.on('city:events', addEvents);
   bus.on('goal', () => {
-    if (active && !document.hidden) {
+    if (running() && !document.hidden) {
       haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
       startHalo(performance.now());
     }
@@ -106,16 +125,16 @@ export function createCityScene(engine, stadium, { openedAt }) {
   bus.on('lang', () => { hud?.localize(); panelDirty = true; });
 
   async function pollFog(now) {
-    if (pendingFog || !active || document.hidden || status?.level > 0 || !feed?.lastBlock || now < nextFog) return;
+    if (pendingFog || !running() || document.hidden || status?.level > 0 || !feed?.lastBlock || now < nextFog) return;
     const visit = epoch;
     pendingFog = true;
     nextFog = now + fogInterval;
     try {
       await getNetworkBucket(net.key).acquire('ambient');
-      if (!active || epoch !== visit || document.hidden || status?.level > 0) return;
+      if (!running() || epoch !== visit || document.hidden || status?.level > 0) return;
       nextFog = performance.now() + fogInterval;
       const result = await rpc(net.rpc, 'eth_feeHistory', ['0xa', 'latest', []]);
-      if (active && epoch === visit) {
+      if (running() && epoch === visit) {
         fog = fogLevel(result?.gasUsedRatio);
         const density = FOG_A * fogFactors[fog ?? 0];
         scene.fog.density = fogDensity.value = density;
@@ -175,7 +194,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
     pos.needsUpdate = color.needsUpdate = true;
   }
 
-  function updateLights(dt, now) {
+  function updateLights(dt, now, viewCamera) {
     if (targetOcc) {
       const u = MathUtils.smoothstep(now - targetOcc.start, 0, 3000);
       targetOcc.to.forEach((n, i) => { FACADE_U.uOcc.value[i] = MathUtils.lerp(targetOcc.from[i], n, u); });
@@ -191,15 +210,21 @@ export function createCityScene(engine, stadium, { openedAt }) {
     startHalo(now);
     updatePoints(now);
     world.update(now / 1000, {
-      camera,
+      camera: viewCamera,
       led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
       mintHeat: signLevel(heat.mint?.ratio ?? 0),
       beatAge: (now - beatAt) / 1000,
       eventPhase: (now - haloAt) / 2800,
+      eventTier: haloTier,
+      lighthouseStart(action) {
+        if (action.tier !== 'gold') return;
+        haloQueue = enqueueHalo(haloQueue, { kind: 'whale', payload: action });
+        startHalo(now);
+      },
       fx: Math.max(0, 1 - (now - fxAt) / 3600),
       wave: [(now - haloAt) / 1000, haloKind === 'fx.settle' ? 1 : 0],
     });
-    if (!switching && !document.hidden) engine.watch(dt);
+    if (!loan && !switching && !document.hidden) engine.watch(dt);
   }
 
   function warmSoon() {
@@ -210,69 +235,123 @@ export function createCityScene(engine, stadium, { openedAt }) {
     idle = window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 600);
   }
 
+  function prepare(ctx) {
+    if (world) return;
+    builtLow = low();
+    world = buildCity(scene, { quality: builtLow ? 'low' : 'high' });
+    places = {};
+    signMeshes = {};
+    for (const item of LAYOUT) {
+      const model = world.places[item.id];
+      places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
+      const signs = signMeshes[item.id] = [];
+      model.group.traverse(object => { if (object.userData.sign) signs.push(object); });
+    }
+    const bridge = world.bridgeTops[0];
+    places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
+    addPoints();
+    hud = createCityHud({ places, net, contracts, low: phone, reduced, openedAt });
+    function go(id, opts) {
+      const request = ++navigation;
+      if (id !== 'stadium' || low() || reduced) return ctx.go(id, opts);
+      void travel.prewarm().catch(error => console.warn('场景预热失败：', error)).then(() => {
+        requestAnimationFrame(() => {
+          if (active && request === navigation) ctx.go(id);
+        });
+      });
+    }
+    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
+    controls.route({ focus: null }, true);
+    travel = createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+    const initialStatus = window.__debug.city();
+    setHeat(initialStatus.heat);
+    setStatus(initialStatus);
+    setFeed(stadium.feedStatus());
+    hud.show(false);
+  }
+
+  function stepWorld(dt, now, viewCamera, mapHud) {
+    const previousHeight = towerClock.height;
+    const beat = towerClock.update(feed, now, status?.interval, motion.matches || document.hidden);
+    if (beat) {
+      beatAt = now;
+      if (mapHud) hud.beat();
+    }
+    if (towerClock.height !== previousHeight || (panelDirty && !switching)) updateTower(beat);
+    if (panelDirty && !switching) updateReadouts();
+    updateLights(dt, now, viewCamera);
+    if (!switching) void pollFog(now);
+  }
+
+  function parkMap(preserve) {
+    parked = preserve;
+    hud.show(false);
+    document.body.classList.remove('city-active');
+    controls.suspend({ preserve });
+    if (idle != null) {
+      if (window.cancelIdleCallback) cancelIdleCallback(idle);
+      else clearTimeout(idle);
+      idle = null;
+    }
+  }
+
+  function showMap() {
+    hud.show(true);
+    document.body.classList.add('city-active');
+    engine.setGrade(CITY_GRADE);
+    controls.activate();
+  }
+
   const city = {
     id: 'map', scene, camera, lowQuality: phone,
-    mount(ctx) {
-      builtLow = low();
-      world = buildCity(scene, { quality: builtLow ? 'low' : 'high' });
-      places = {};
-      signMeshes = {};
-      for (const item of LAYOUT) {
-        const model = world.places[item.id];
-        places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
-        const signs = signMeshes[item.id] = [];
-        model.group.traverse(object => { if (object.userData.sign) signs.push(object); });
-      }
-      const bridge = world.bridgeTops[0];
-      places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
-      addPoints();
-      hud = createCityHud({ places, net, contracts, low: phone, reduced, openedAt });
-      function go(id, opts) {
-        const request = ++navigation;
-        if (id !== 'stadium' || low() || reduced) return ctx.go(id, opts);
-        void travel.prewarm().catch(error => console.warn('场景预热失败：', error)).then(() => {
-          requestAnimationFrame(() => {
-            if (active && request === navigation) ctx.go(id);
-          });
-        });
-      }
-      controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
-      controls.route({ focus: null }, true);
-      travel = createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
-      const initialStatus = window.__debug.city();
-      setHeat(initialStatus.heat);
-      setStatus(initialStatus);
-      setFeed(stadium.feedStatus());
-      city.resume(ctx);
+    mount(ctx) { prepare(ctx); city.resume(ctx); },
+    beamState() {
+      if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: performance.now() - haloAt < 2800 ? haloTier : null };
     },
-    resume({ route, go }) {
+    get retained() { return Boolean(loan); },
+    borrowScene({ camera: borrowerCamera = camera, go = changeScene } = {}) {
+      if (loan) throw new Error('城市场景已经借出');
+      prepare({ go });
+      if (active) parkMap(true);
+      const landmark = world.places.lighthouse;
+      const token = {};
+      loan = token;
+      landmark.setRoomOpen(true);
+      return {
+        scene, landmark, quality: builtLow ? 'low' : 'high',
+        update(dt, now) { if (loan === token) stepWorld(dt, now, borrowerCamera, false); },
+        release() {
+          if (loan !== token) return;
+          loan = null;
+          landmark.setRoomOpen(false);
+          if (active) {
+            showMap();
+            parked = false;
+          }
+        },
+      };
+    },
+    resume({ route, go, from }) {
+      const restore = parked && from === 'lighthouse' && (route.focus === visit?.focus || route.focus === 'lighthouse');
+      parked = false;
       visit = route;
       changeScene = go;
       towerClock.update(feed, performance.now(), status?.interval, true);
       beatAt = -Infinity;
       active = true;
       epoch++;
-      hud.show(true);
-      document.body.classList.add('city-active');
-      engine.setGrade(CITY_GRADE);
-      controls.activate();
-      controls.route(route, true);
+      showMap();
+      if (!restore) controls.route(route, true);
       panelDirty = true;
       warmSoon();
     },
     onRoute(route) { visit = route; navigation++; controls.route(route); },
-    suspend() {
+    suspend({ to } = {}) {
       navigation++;
       active = false;
       epoch++;
-      hud.show(false);
-      document.body.classList.remove('city-active');
-      controls.suspend();
-      if (idle != null) {
-        if (window.cancelIdleCallback) cancelIdleCallback(idle);
-        else clearTimeout(idle);
-        idle = null;
-      }
+      parkMap(to === 'lighthouse');
+      if (parked) return;
       world.bridgeTraffic.clear();
       bursts = []; haloQueue = []; lastPoint = {};
       points.geometry.setDrawRange(0, 0);
@@ -295,10 +374,12 @@ export function createCityScene(engine, stadium, { openedAt }) {
       for (const resource of resources) resource.dispose();
       scene.clear();
       scene.fog = null;
+      parked = false;
       engine.renderer.renderLists.dispose();
       world = controls = hud = travel = places = points = signMeshes = null;
     },
     update(dt, now) {
+      if (loan) return;
       if (low() && !builtLow && !switching) {
         // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
         city.suspend();
@@ -307,16 +388,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
       }
       if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
       controls.update(dt, now);
-      const previousHeight = towerClock.height;
-      const beat = towerClock.update(feed, now, status?.interval, motion.matches || document.hidden);
-      if (beat) {
-        beatAt = now;
-        hud.beat();
-      }
-      if (towerClock.height !== previousHeight || (panelDirty && !switching)) updateTower(beat);
-      if (panelDirty && !switching) updateReadouts();
-      updateLights(dt, now);
-      if (!switching) void pollFog(now);
+      stepWorld(dt, now, camera, true);
     },
     lookTarget() { return controls.target; },
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },

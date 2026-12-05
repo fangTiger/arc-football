@@ -18,10 +18,11 @@ function budget(label, files, max) {
   const bytes = files.reduce((total, file) => total + size(file), 0);
   log(label + ' ' + (bytes / 1000).toFixed(3) + ' kB gzip，预算 ' + max / 1000 + ' kB · ' + files.join('、'));
   assert.ok(bytes <= max, label + '超出体积预算');
+  return bytes;
 }
 
-// 递归计入 Vite 记录的静态依赖和样式，扣除已随首屏下载的资源。
-function related(entry, shared = []) {
+// 递归统计构建清单记录的依赖。深挖检查还会跟随按需加载的分块。
+function related(entry, shared = [], { followDynamic = () => false } = {}) {
   const seen = new Set();
   const files = new Set();
   function visit(key) {
@@ -29,8 +30,12 @@ function related(entry, shared = []) {
     seen.add(key);
     const asset = manifest[key];
     assert.ok(asset, '构建清单缺少 ' + key);
+    if (shared.includes(asset.file)) return;
     for (const file of [asset.file, ...(asset.css ?? []), ...(asset.assets ?? [])]) files.add(file);
     for (const imported of asset.imports ?? []) visit(imported);
+    if (followDynamic(key)) {
+      for (const imported of asset.dynamicImports ?? []) visit(imported);
+    }
   }
   visit(entry);
   return [...files].filter(file => !shared.includes(file));
@@ -39,7 +44,12 @@ function related(entry, shared = []) {
 const index = manifest['index.html'].file;
 assert.match(index, /^assets\/index-[^/]+\.js$/);
 const initial = related('index.html');
-budget('首包 JavaScript', initial.filter(file => file.endsWith('.js')), 210070);
+const initialJavaScript = initial.filter(file => file.endsWith('.js'));
+budget('首包 JavaScript', initialJavaScript, 210_070);
+// 变更前基线取自跨链桥阶段 C 的验收记录。
+const beforeLighthouse = 205_318;
+const lighthouseInitial = budget('灯塔变更后的首包 JavaScript', initialJavaScript, beforeLighthouse + 1_000);
+log('灯塔变更的首包增量 ' + (lighthouseInitial - beforeLighthouse) + ' B gzip');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 budget('3D 城市分块', [city], 60000);
@@ -58,9 +68,17 @@ assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
 budget('跨链桥入口与样式', [manifest[bridge].file, ...(manifest[bridge].css ?? [])], 80_000);
 budget('跨链桥及所需分块', venueFiles(bridge), 80000);
+const lighthouse = 'src/venue/lighthouse/index.js';
+assert.ok(interiors.includes(lighthouse), '灯塔应按需加载');
+assert.ok(!initial.includes(manifest[lighthouse].file), '灯塔不能进入首包依赖');
+const flow = 'src/venue/lighthouse/flows.js';
+assert.ok(manifest[lighthouse].dynamicImports?.includes(flow), '落点流向图应按需加载');
+// 注册入口的动态分支属于各个场所。这里只递归跟随灯塔自身和它的依赖。
+const lighthouseFiles = related(lighthouse, initial, { followDynamic: key => key !== registry });
+budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles])], 80_000);
 const construction = 'src/venue/construction.js';
 assert.ok(interiors.includes(construction), '场所注册应按需加载施工中室内');
-for (const entry of interiors.filter(entry => entry !== mint && entry !== bridge)) {
+for (const entry of interiors.filter(entry => entry !== mint && entry !== bridge && entry !== lighthouse)) {
   budget('施工中室内及所需分块', venueFiles(entry), 60000);
 }
 

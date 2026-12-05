@@ -9,7 +9,7 @@ const units = raw => Number(raw) / 1e6;
 const order = (a, b) => a.at - b.at || a.block - b.block || a.ref.logIndex - b.ref.logIndex;
 const byTrips = (a, b) => b.trips - a.trips || (a.domain ?? Infinity) - (b.domain ?? Infinity);
 
-function toVehicle({ hash, idx, block, blockTime, backfilled, animate, payload }, now) {
+function toVehicle({ hash, idx, block, blockTime, seenAt, backfilled, animate, payload }, now) {
   const { amountRaw, domain, protocol, finality, direction } = payload ?? {};
   if (!isTxHash(hash) || !Number.isSafeInteger(idx) || idx < 0 || typeof amountRaw !== 'bigint' || amountRaw <= 0n ||
       (direction !== 'in' && direction !== 'out') || (protocol !== 'cctp' && protocol !== 'gateway')) return null;
@@ -18,7 +18,7 @@ function toVehicle({ hash, idx, block, blockTime, backfilled, animate, payload }
   const peer = Number.isInteger(domain) && domain >= 0 ? domain : null;
   return {
     ...payload, type: 'vehicle', ref: { tx: hash.toLowerCase(), logIndex: idx }, block,
-    at: Number.isFinite(blockTime) ? blockTime : now, direction, protocol, vehicle, domain: peer, amount,
+    at: Number.isFinite(blockTime) ? blockTime : seenAt ?? now, direction, protocol, vehicle, domain: peer, amount,
     chain: peer == null ? '未知' : CCTP_DOMAINS[peer] ?? '域 ' + peer,
     boxes: Math.max(1, Math.min(8, Math.ceil(Math.log10(amount)))),
     animate: animate !== false && !backfilled, backfilled: !!backfilled, reason: { protocol, direction, finality: finality ?? null },

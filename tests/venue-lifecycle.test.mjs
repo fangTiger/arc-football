@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { bus } from '../src/bus.js';
+import { createMintRules } from '../src/venue/mint/rules.js';
+import { createBridgeRules } from '../src/venue/bridge/rules.js';
 
 // 在 Node 测试中跳过只由浏览器加载的样式。
 register('data:text/javascript,' + encodeURIComponent(`
@@ -12,7 +14,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 `));
 const { defineVenue } = await import('../src/venue/define.js');
 
-test('场所挂起时继续规约，回填适配后只记账，释放后退订', async t => {
+function mockDocument(t) {
   const makeNode = () => {
     const children = [];
     return { children, dataset: {}, append: (...nodes) => children.push(...nodes), querySelector: () => children[0], remove() {} };
@@ -22,6 +24,10 @@ test('场所挂起时继续规约，回填适配后只记账，释放后退订',
     createElement: makeNode, body: { append() {}, classList: { add() {}, remove() {} } },
   };
   t.after(() => { delete globalThis.document; delete globalThis.addEventListener; });
+}
+
+test('场所挂起时继续规约，回填适配后只记账，释放后退订', async t => {
+  mockDocument(t);
   let finish;
   const read = new Promise(resolve => { finish = resolve; });
   const input = [], output = [];
@@ -55,4 +61,79 @@ test('场所挂起时继续规约，回填适配后只记账，释放后退订',
   venue.dispose();
   emit('disposed');
   assert.equal(venue.stats().state, 4);
+});
+
+test('造币厂和跨链桥晚进场先规约留存，回填与实时重叠按 ref 去重', async t => {
+  mockDocument(t);
+  const now = new Date('2026-12-05T10:20:00Z').valueOf();
+  t.mock.method(Date, 'now', () => now);
+  const hash = '0x' + 'b'.repeat(64);
+  const send = (...compound) => bus.emit('city:events', { raw: [], compound });
+  const base = { hash, idx: 1, block: 42, blockTime: now - 60_000, payload: { amountRaw: 100_000_000n } };
+  const mint = { ...base, kind: 'mint', payload: { ...base.payload, symbol: 'USDC' } };
+  const reason = { kind: 'supply.reason', block: 42, ref: { tx: hash, logIndex: 1 }, reason: 'cctp-in' };
+  const bridge = { ...base, kind: 'bridge', idx: 2, payload: { ...base.payload, direction: 'in', protocol: 'cctp' } };
+  send(mint, reason, bridge);
+  for (const [rules, kinds, event, getCount, replayed] of [
+    [createMintRules(), ['mint', 'burn', 'supply.reason'], mint, state => state.totals.USDC.mintCount, 2],
+    [createBridgeRules(), ['bridge'], bridge, state => state.totals.trips, 1],
+  ]) {
+    const output = [];
+    const venue = await defineVenue({
+      id: event.kind,
+      load: async () => ({ createInterior: () => ({
+        apply: (actions, _state, { active }) => output.push(...actions.map(action => ({ action, active }))),
+        dispose() {},
+      }) }),
+      history: { kinds, minutes: 60 },
+      rules,
+      backfill: () => {
+        assert.equal(getCount(venue.stats().state), 1);
+        return { events: [{ ...event, backfilled: true }] };
+      },
+    })();
+    venue.mount({ engine: {}, go() {} });
+    assert.equal(getCount(venue.stats().state), 1);
+    assert.equal(venue.stats().replayed, replayed);
+    if (event.kind === 'mint') assert.equal(venue.stats().state.recentActions[0].supplyReason, 'cctp-in');
+    assert.deepEqual(output.map(({ action, active }) => [action.animate, active]), [[false, false]]);
+    send(event);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(venue.stats().backfill.status, 'ready');
+    assert.equal(getCount(venue.stats().state), 1);
+    assert.equal(output.length, 1);
+    venue.dispose();
+  }
+});
+
+test('灯塔规则接入 VenueKit 后晚进场回放跨整点 30 条记录，全程不触发动画', async t => {
+  mockDocument(t);
+  const { createLighthouseRules } = await import('../src/venue/lighthouse/rules.js');
+  const start = Date.parse('2026-12-05T11:00:00Z');
+  let now = start - 10 * 60_000;
+  t.mock.method(Date, 'now', () => now);
+  const times = [];
+  for (let i = 0; i < 30; i++) {
+    times.push(now);
+    bus.emit('city:events', { raw: [], compound: [{
+      kind: 'whale', block: i, seenAt: now, idx: 0, hash: '0x' + i.toString(16).padStart(64, '0'),
+      payload: { from: '0x' + 'a'.repeat(40), to: '0x' + 'b'.repeat(40), tier: 'blue', amountUsd: 200_000 },
+    }] });
+    now += 40_000;
+  }
+  const applied = [];
+  const venue = await defineVenue({
+    id: 'lighthouse',
+    load: async () => ({ createInterior: () => ({ apply: actions => applied.push(...actions), dispose() {} }) }),
+    history: { kinds: ['whale'], minutes: 20 },
+    rules: createLighthouseRules(),
+  })();
+  venue.mount({ engine: {}, go() {} });
+  const { state, replayed } = venue.stats();
+  assert.equal(replayed, 30);
+  assert.deepEqual(state.recentActions.map(a => a.at), times);
+  assert.equal(state.totals.blue, 15);
+  assert.equal(applied.length, 30);
+  assert.ok(applied.every(action => action.animate === false));
+  venue.dispose();
 });

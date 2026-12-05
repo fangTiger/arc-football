@@ -85,6 +85,12 @@ function createEngine() {
   const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   const view = new RenderPass(null, null);
+  const renderView = view.render.bind(view);
+  view.render = (renderer, write, read) => {
+    const custom = view.camera?.userData.renderView;
+    if (custom) custom(renderer, view.scene, view.camera, read, () => renderView(renderer, write, read));
+    else renderView(renderer, write, read);
+  };
   composer.addPass(view);
   composer.addPass(new ShaderPass(SanitizeShader));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), ...STADIUM_GRADE.bloom);

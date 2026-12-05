@@ -68,7 +68,7 @@ function makeAction(event, now, minters, roles) {
   const amount = units(amountRaw);
   const magnitude = Math.log10(amount);
   const base = {
-    amount, amountRaw, symbol, ref, block, at: Number.isFinite(event.blockTime) ? event.blockTime : now,
+    amount, amountRaw, symbol, ref, block, at: Number.isFinite(event.blockTime) ? event.blockTime : event.seenAt ?? now,
     animate: backfilled !== true, backfilled: backfilled === true,
     crossChecked: payload.crossChecked === true, supplyReason: payload.reason ?? 'pending',
     supplyEvidence: payload.evidence ?? [],

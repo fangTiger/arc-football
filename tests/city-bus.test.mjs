@@ -400,3 +400,20 @@ test('无效链头不会污染独立游标，后续正常轮次仍会查跨链',
   assert.equal(bridge[0].fromBlock, '0xf6');
   assert.equal(bridge[1].fromBlock, '0x101');
 });
+
+test('真实轮询路径给留存巨鲸保留区块时间，缺失时使用观测时钟', async () => {
+  const { bus } = await import('../src/bus.js');
+  const amount = '0x' + (200_000n * 1_000_000n).toString(16).padStart(64, '0');
+  const { city, clock } = setup({
+    emit: bus.emit,
+    async rpc(_url, method) {
+      return method === 'eth_blockNumber' ? '0x100' : [
+        { ...transfer, blockNumber: '0xff', data: amount, transactionHash: '0x' + '1'.repeat(64), blockTimestamp: '0x64' },
+        { ...transfer, blockNumber: '0x100', data: amount, transactionHash: '0x' + '2'.repeat(64), blockTimestamp: undefined },
+      ];
+    },
+  });
+  clock.elapse(101_000);
+  await city.poll();
+  assert.deepEqual(bus.history({ kinds: ['whale'] }).map(event => event.blockTime ?? event.seenAt), [100_000, 101_000]);
+});

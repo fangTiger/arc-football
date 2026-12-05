@@ -72,7 +72,7 @@ export function classify(log, registry, dropped) {
   if (kind === 'mint') Object.assign(payload, { minter: topicAddress(topics[1]), to: topicAddress(topics[2]) });
   if (kind === 'burn') payload.from = topicAddress(topics[1]);
   const event = { kind: tokenKind, ...base, payload };
-  return kind === 'mint' || kind === 'burn' ? withBlockTime(event, log) : event;
+  return withBlockTime(event, log);
 }
 
 function withBlockTime(event, log) {

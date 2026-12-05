@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost } from '../src/place/host.js';
 
-function fixture({ deviceMemory, mobile, search = '', onlyStadium, transition, keepTicking, onRoute } = {}) {
+function fixture({ deviceMemory, mobile, search = '', onlyStadium, transition, keepTicking, onRoute, mapLease } = {}) {
   let time = 0;
   const frames = [], log = [], events = new EventTarget();
   const location = { pathname: '/play', search, hash: '#page' };
@@ -15,7 +15,9 @@ function fixture({ deviceMemory, mobile, search = '', onlyStadium, transition, k
   };
   function scene(id) {
     return {
-      id, scene: id, camera: {}, keepTicking: keepTicking && id === 'stadium',
+      id, scene: id, camera: {},
+      get retained() { return id === 'map' && mapLease?.(); },
+      keepTicking: keepTicking && id === 'stadium',
       onRoute: id === "map" ? onRoute : undefined,
       mount: () => log.push(['mount', id]),
       suspend: () => log.push(['suspend', id]),
@@ -80,6 +82,19 @@ for (const [label, options, timeout] of [
     assert.equal(log.filter(([type]) => type === 'resume').length, 0);
   });
 }
+
+test('城市资源借出期间跨过挂起超时仍保留，归还后可释放', () => {
+  let borrowed = true;
+  const { host, frame, log } = fixture({ deviceMemory: 4, mapLease: () => borrowed });
+  host.go('map');
+  host.go('stadium');
+  frame(60_000);
+  assert.equal(host.stats().scenes.map, 'suspended');
+  borrowed = false;
+  frame(60_020);
+  assert.equal(host.stats().scenes.map, 'disposed');
+  assert.equal(log.filter(([type, id]) => type === 'dispose' && id === 'map').length, 1);
+});
 
 test('切换写入历史并保留全局参数，popstate 只恢复场景和路由', () => {
   const { host, log, pop } = fixture({ search: '?addr=0x123&view=full&lang=en' });

@@ -48,7 +48,7 @@ function wakeTex() {
 }
 
 /**
- * 建船：返回 { stats }，灯点追加到 L（每灯 7 个数），倒影追加到 refl（free=true：镜头在陆上也显示）
+ * 建船：返回统计和每帧更新函数，灯点追加到 L（每灯 7 个数），倒影追加到 refl（free=true：镜头在陆上也显示）
  */
 export function buildShips(scene, L, refl) {
   const r = rng(303), hulls = [], wins = [], wakes = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3(), col = new THREE.Color();
@@ -138,5 +138,10 @@ export function buildShips(scene, L, refl) {
   const wakeMesh = new THREE.Mesh(mergeGeometries(wakes), new THREE.MeshBasicMaterial({ map: wakeTex(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   for (const m of [hullMesh, winMesh, wakeMesh]) scene.add(m);
   const tri = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
-  return { ships: SHIPS.length, calls: 3, tris: Math.round(tri(hullMesh) + tri(winMesh) + tri(wakeMesh)) };
+  return { ships: SHIPS.length, calls: 3, tris: Math.round(tri(hullMesh) + tri(winMesh) + tri(wakeMesh)),
+    update(time) {
+      hullMesh.position.y = winMesh.position.y = .13 * Math.sin(time * .84);
+      wakeMesh.material.opacity = .82 + .18 * Math.sin(time * 1.4);
+    },
+  };
 }

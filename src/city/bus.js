@@ -58,7 +58,7 @@ export function createCityCore(net, { registry = REGISTRY[net.key] } = {}) {
         const resolved = assembled.resolved.get(event.id);
         if (resolved || event.block <= bridgeCursor) {
           const { hash, idx } = event;
-          compound.push({ kind: 'supply.reason', ref: { tx: hash, logIndex: idx },
+          compound.push({ kind: 'supply.reason', block: event.block, ref: { tx: hash, logIndex: idx },
             ...(resolved ?? { reason: 'other', evidence: [] }) });
         } else waiting.push(event);
       }
@@ -70,6 +70,8 @@ export function createCityCore(net, { registry = REGISTRY[net.key] } = {}) {
       }
       pending = waiting.sort((a, b) => a.block - b.block || a.idx - b.idx).slice(-MAX_PENDING_SUPPLY);
     }
+    // 缺少区块时间时，回放沿用原轮询的观测时刻。
+    for (const event of compound) event.seenAt = now;
     const events = [...raw, ...compound.filter(event => event.kind !== 'supply.reason')];
     for (const { kind } of events) counts[kind] = (counts[kind] ?? 0) + 1;
     ({ state: heatState, heat } = updateHeat(heatState, events, now));
@@ -232,7 +234,7 @@ export function createCityBus(net, {
       if (count) eventWindow.push({ at: finishedAt, count });
       emit('feed:status', status());
       // city:events 为 { raw: 原始事件数组, compound: 复合事件数组 }。
-      // supply.reason 使用 { kind, ref, reason, evidence }，其他事件含链上出处和载荷。
+      // supply.reason 含原事件区块、引用和更新原因，其他复合事件带链上出处和载荷。
       // city:heat 按 kind 给出 { rate, baseline, ratio, lastAt }，时间为毫秒。
       // city:status 使用 D8 的状态快照，interval 为毫秒，bytes 为已解码响应的 UTF-8 字节数。
       emit('city:events', cityEvents);

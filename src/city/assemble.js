@@ -48,9 +48,12 @@ function whale(event, lastSettle) {
   const rate = eurc ? (estimated ? EURC_FALLBACK_RATE : knownRate) : 1;
   const usdRaw = event.payload.amountRaw * BigInt(Math.round(rate * Number(SCALE)));
   const tier = tiers.find(([, threshold]) => usdRaw >= threshold)?.[0];
-  return tier && compound(event, 'whale', {
+  if (!tier) return null;
+  const large = compound(event, 'whale', {
     ...event.payload, tier, amountUsd: Number(usdRaw) / Number(SCALE * SCALE), estimated,
   });
+  if (event.blockTime != null) large.blockTime = event.blockTime;
+  return large;
 }
 
 const chainOrder = (a, b) => a.block - b.block || a.idx - b.idx;

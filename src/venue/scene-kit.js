@@ -84,5 +84,19 @@ export function createWorker({ clothing, helmet, seed = 23 }) {
   }
 
   actor.idleSeed = seed % 6;
-  return { root: actor.root, update: (dt, time, speed, context) => poseHuman(actor, dt, time, speed, context) };
+  return {
+    root: actor.root,
+    update: (dt, time, speed, context) => poseHuman(actor, dt, time, speed, context),
+    write(time) {
+      actor.body.position.y = -.35 * actor.body.scale.y;
+      actor.chest.rotation.z = -.18;
+      actor.neck.rotation.z = -.27;
+      for (const side of ['L', 'R']) {
+        actor['hp' + side].rotation.z = 1.42;
+        actor['kn' + side].rotation.z = -1.48;
+        actor['sh' + side].rotation.z = .81;
+        actor['el' + side].rotation.z = 1.05 + (side === 'R' ? .08 * Math.sin(time * 4) : 0);
+      }
+    },
+  };
 }

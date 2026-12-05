@@ -9,7 +9,7 @@ import { createVenueHud } from './hud/index.js';
 import './venue.css';
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
-export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
+export function defineVenue({ id, load, rules, period, backfill, history, hud, sign }) {
   return async function createVenue() {
     const { createInterior } = await load();
     let engine, interior, panel, overlay, handlers, display, closeReport;
@@ -18,7 +18,7 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
       snapshot: bounds => interior?.snapshot?.(bounds, state),
       ...period,
     });
-    let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod;
+    let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
     let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
 
     function reduce(events, now, animate) {
@@ -94,7 +94,8 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
         }
         const net = hud && pickNet(location.search);
         interior = createInterior({
-          id, sign, engine, showReport, net, refreshHud: paintHud,
+          id, sign, engine, showReport, net,
+          go: (...args) => ctx.go(...args), refreshHud: paintHud,
           showDetail: action => display?.select(action),
         });
         overlay = document.createElement('section');
@@ -112,11 +113,16 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
           overlay.append(display.root);
         }
         document.body.append(overlay);
-        if (rules) subscription = bus.on('city:events', ({ raw, compound }) => apply([...raw, ...compound], Date.now()));
-        if (rules && cycle) reduce([], Date.now(), false);
+        if (rules && history) {
+          const now = Date.now();
+          const events = bus.history({ kinds: history.kinds, sinceMs: now - history.minutes * 60_000 });
+          replayed = events.length;
+          reduce(events, now, false);
+        } else if (rules && cycle) reduce([], Date.now(), false);
         else interior.apply?.([], state, { active: false });
-        venue.resume(ctx);
         startBackfill(ctx);
+        if (rules) subscription = bus.on('city:events', ({ raw, compound }) => apply([...raw, ...compound], Date.now()));
+        venue.resume(ctx);
       },
       resume(ctx) {
         handlers = new AbortController();
@@ -142,6 +148,7 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
         closeReport?.();
         overlay.hidden = true;
         document.body.classList.remove('venue-active');
+        display?.suspend?.();
         interior.suspend?.();
       },
       dispose() {
@@ -161,7 +168,7 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
         display?.tick();
       },
       tick() { if (cycle && interior) roll(Date.now()); },
-      stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus }),
+      stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus, replayed }),
     };
     return venue;
   };

@@ -13,13 +13,14 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   root.className = 'venue-hud';
   const drawer = document.createElement('aside');
   drawer.className = 'venue-drawer';
-  let state = {}, selected = null, chart = false, timer, lastTimer, ticker, lastTicker, report, controls;
+  let cleanupChart;
+  let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls;
   const render = description => renderNode(document, description);
 
   function close() {
     if (!selected && !chart) return false;
     if (selected) selected = null;
-    else chart = false;
+    else chart = 0;
     paintDrawer();
     return true;
   }
@@ -51,27 +52,34 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   }
 
   function paintDrawer() {
-    const resolved = selected && (state.actions?.find(action => actionKey(action) === actionKey(selected)) ??
-      state.describeAction?.(selected) ?? selected);
-    const content = resolved ? render(describeDetailCard(resolved, { net, close, select }))
-      : chart && state.drawChart ? state.drawChart(document, select)
-        : render(describeFeedList(state.actions ?? [], select));
+    cleanupChart?.();
+    cleanupChart = null;
+    const charts = state.tabs ?? (state.drawChart ? [{ label: state.chartTitle, draw: state.drawChart }] : []);
+    const resolved = selected && ((!selected.member && state.actions?.find(action => actionKey(action) === actionKey(selected))) ||
+      state.describeAction?.(selected) || selected);
     const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
-    if (!resolved && !chart) retainFeedRows(content);
-    if (!state.drawChart || resolved) {
-      drawer.replaceChildren(content);
-      if (drawer.contains(focus)) focus.focus({ preventScroll: true });
-      return;
+    let content;
+    if (resolved) content = render(describeDetailCard(resolved, { net, close, select }));
+    else if (chart && charts[chart - 1]) {
+      const result = charts[chart - 1].draw(document, select);
+      content = result.root ?? result;
+      cleanupChart = result.dispose;
+    } else {
+      content = render(describeFeedList(state.actions ?? [], select, state.feedTitle));
+      retainFeedRows(content);
     }
-    const tabs = document.createElement('nav');
-    tabs.className = 'venue-tabs';
-    tabs.setAttribute('aria-label', t('venueFields'));
-    for (const [active, label] of [[false, t('venueFeed')], [true, state.chartTitle]]) {
-      const button = render({ ...node('button', label), onClick: () => { chart = active; paintDrawer(); } });
-      button.setAttribute('aria-pressed', String(chart === active));
-      tabs.append(button);
+    if (!charts.length || resolved) drawer.replaceChildren(content);
+    else {
+      const tabs = document.createElement('nav');
+      tabs.className = 'venue-tabs';
+      tabs.setAttribute('aria-label', t('venueFields'));
+      [state.feedTitle ?? t('venueFeed'), ...charts.map(item => item.label)].forEach((label, index) => {
+        const button = render({ ...node('button', label), onClick: () => { chart = index; paintDrawer(); } });
+        button.setAttribute('aria-pressed', String(chart === index));
+        tabs.append(button);
+      });
+      drawer.replaceChildren(tabs, content);
     }
-    drawer.replaceChildren(tabs, content);
     if (drawer.contains(focus)) focus.focus({ preventScroll: true });
   }
 
@@ -124,5 +132,10 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   }
 
   root.append(drawer);
-  return { root, update, tick, select, close, dispose() { root.remove(); } };
+  function suspend() {
+    cleanupChart?.();
+    cleanupChart = null;
+  }
+
+  return { root, update, tick, select, close, suspend, dispose() { suspend(); root.remove(); } };
 }

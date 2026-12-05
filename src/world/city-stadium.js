@@ -225,8 +225,11 @@ export function buildStadium() {
   const team = new THREE.Group(); team.position.y = 1.6; team.userData.dynamic = true; dyn.add(team); let players;
   function update(t, opts = {}) {
     led.offset.x = (t * 0.02) % 1; ledIn.offset.x = -led.offset.x;
-    const ph = opts.eventPhase ?? 1, u = Math.min(1, ph), R = 95 + u * 120;
-    holo.scale.set(R * SX * .8, R, 100); ringM.opacity = (1 - u) * .55; holo.visible = u < 1;
+    const ph = opts.eventPhase ?? 1, u = Math.min(1, ph), gold = opts.eventTier === 'gold';
+    const R = 95 + u * (gold ? 170 : 120);
+    holo.scale.set(R * SX * .8, R, 100);
+    ringM.opacity = (1 - u) * (gold ? .94 : .55);
+    holo.visible = u < 1;
     pitchMat.color.setScalar(opts.pitch ?? 2);
     // 光柱：flashColumns(t) 之后 3 秒内亮起，0.3 秒升起、末尾 1 秒淡出
     const fk = t - flashT, on = fk >= 0 && fk < 3;

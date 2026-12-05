@@ -1,18 +1,18 @@
 import { bus as events } from '../bus.js';
 
-// 用同一个 WebAudio 上下文混合球场、城市、造币厂和跨链桥的声音。
+// 用同一个 WebAudio 上下文混合球场、城市、造币厂、跨链桥和灯塔的声音。
 // 背景音乐：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐
 const PREF_SOUND = 'arc-sound', PREF_MUSIC = 'arc-music';
 const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const places = ['stadium', 'map', 'mint', 'bridge'];
+const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse'];
 const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -51,6 +51,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     cityMix = ctx.createGain(); cityMix.gain.value = Number(place === 'map'); cityMix.connect(master);
     mintMix = ctx.createGain(); mintMix.gain.value = Number(place === 'mint'); mintMix.connect(master);
     bridgeMix = ctx.createGain(); bridgeMix.gain.value = Number(place === 'bridge'); bridgeMix.connect(master);
+    lighthouseMix = ctx.createGain(); lighthouseMix.gain.value = Number(place === 'lighthouse'); lighthouseMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
@@ -59,6 +60,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     if (place === 'map') buildCity();
     if (place === 'mint') buildMintBed();
     if (place === 'bridge') buildBridgeBed();
+    if (place === 'lighthouse') buildLensMotor();
   }
 
   // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
@@ -128,6 +130,27 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     }
   });
 
+  function buildLensMotor() {
+    lensMotor = ctx.createOscillator();
+    lensMotor.type = 'triangle';
+    lensMotor.frequency.value = 44;
+    const level = ctx.createGain(), flutter = ctx.createOscillator(), depth = ctx.createGain();
+    level.gain.value = .037;
+    flutter.frequency.value = 2.8;
+    depth.gain.value = .014;
+    flutter.connect(depth); depth.connect(level.gain);
+    lensMotor.connect(level); level.connect(lighthouseMix);
+    flutter.start(); lensMotor.start();
+  }
+
+  events.on('lighthouse:sound', tier => {
+    if (place !== 'lighthouse' || !running || ctx.state !== 'running') return;
+    const root = { blue: 146, white: 98, gold: 65 }[tier];
+    const t = ctx.currentTime;
+    tone(t, { type: 'triangle', f: root, f2: root * .94, lp: 720, peak: .13, a: .22, d: 1.5, out: lighthouseMix });
+    tone(t, { f: root * 2.01, peak: .045, a: .28, d: 1.4, out: lighthouseMix });
+  });
+
   function setPlace(id) {
     const next = places.includes(id) ? id : 'interior';
     if (place === next) return;
@@ -137,11 +160,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       if (place === 'map' && !citySource) buildCity();
       if (place === 'mint' && !mintBed) buildMintBed();
       if (place === 'bridge' && !bridgeTraffic) buildBridgeBed();
+      if (place === 'lighthouse' && !lensMotor) buildLensMotor();
       const now = ctx.currentTime;
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix, bridgeMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix].forEach(({ gain }, i) => {
         if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);

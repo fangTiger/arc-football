@@ -13,7 +13,7 @@ export function createHost({
   let active, route, firstFrame, lastFrame, runningTransition, navigation = 0;
 
   function expire(entry, time) {
-    if (entry.state === 'suspended' && time - entry.leftAt >= timeout) {
+    if (entry.state === 'suspended' && !entry.scene.retained && time - entry.leftAt >= timeout) {
       entry.scene.dispose();
       entry.state = 'disposed';
     }
@@ -33,7 +33,7 @@ export function createHost({
     const time = now(), from = active;
     expire(next, time);
     if (from) {
-      from.scene.suspend();
+      from.scene.suspend({ to: next.scene.id });
       from.state = 'suspended';
       from.leftAt = from.lastTick = time;
       from.nextTick = time + 250;
@@ -105,6 +105,7 @@ export function createHost({
       return {
         current: active.scene.id, route: { ...route, params: new URLSearchParams(location.search) },
         scenes: Object.fromEntries([...entries].map(([id, entry]) => [id, entry.state])),
+        camera: active.scene.camera?.position?.toArray(),
         transition: runningTransition?.progress?.() ?? null, render,
       };
     },
