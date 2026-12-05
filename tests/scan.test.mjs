@@ -92,12 +92,13 @@ test('限流指数退避、间隔翻倍，连续二十次成功后减半，五�
   const t = setup({ head: 299999, first: 0, reply: (m, p) => {
     if (failures++ < 2) throw busy(); return m === 'eth_getLogs' ? [] : '0x1';
   } }), h = t.start(); await until(() => h.state().status === 'done');
-  assert.ok(t.waits.includes(2000)); assert.ok(t.waits.includes(4000)); assert.ok(t.waits.includes(600));
-  assert.equal(h.state().gapMs, 150);
+  assert.ok(t.waits.includes(2000)); assert.ok(t.waits.includes(4000)); assert.ok(t.waits.includes(1600));
+  assert.equal(h.state().gapMs, 400);
   let fail = true;
   const u = setup({ reply: m => { if (fail) throw busy(); return m === 'eth_getLogs' ? [] : '0x0'; } }), k = u.start();
   await until(() => k.state().status === 'error');
   assert.equal(u.calls.length, 6); assert.deepEqual(u.waits.filter(ms => ms >= 2000), [2000, 4000, 8000, 16000, 30000]);
+  assert.equal(k.state().gapMs, 2000);
   assert.match(k.state().error.message, /RPC 繁忙/); fail = false; k.resume(); await until(() => k.state().status === 'done');
 });
 

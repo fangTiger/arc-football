@@ -14,16 +14,16 @@ export const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11
 export const ZERO = '0x0000000000000000000000000000000000000000';
 
 // 数据量（用户要求：要小）
-export const POLL_MS = 3000;       // 每 3 秒轮询一次
+export const POLL_MS = 6000;       // 每 6 秒轮询一次
 export const MAX_BLOCKS = 30;      // 最多看最近 30 个区块
-export const PICK = 3;             // 每次只挑最大的 3 笔上场
+export const PICK = 6;             // 每次只挑最大的 6 笔上场
 export const QUEUE_MAX = 12;       // 等待上场的队列上限
 export const RPC_TIMEOUT_MS = 8000;
 export const STATS_WINDOW_MS = 10 * 60 * 1000; // 底部统计：最近 10 分钟
 
 // 地址查询：按需读取，限制请求频率、缓存和图谱规模
 export const HISTORY_BLOCKS = 10000;
-export const HISTORY_GAP_MS = 300;
+export const HISTORY_GAP_MS = 600;
 export const HISTORY_BACKOFF_MS = 2000;
 export const HISTORY_CACHE_TTL_MS = 60000;
 export const HISTORY_CACHE_MAX = 20;
@@ -31,8 +31,8 @@ export const GRAPH_NODES_MAX = 80;
 export const GRAPH_EXPAND_MAX = 10;
 
 // 渐进扫描：串行限速、确认门槛与内存缓存。
-export const SCAN_GAP_MS = 150;
-export const SCAN_GAP_MAX_MS = 1000;
+export const SCAN_GAP_MS = 400;
+export const SCAN_GAP_MAX_MS = 2000;
 export const SCAN_BACKOFF_MAX_MS = 30000;
 export const SCAN_FAIL_MAX = 5;
 export const SCAN_CONFIRM_MB = 50;
@@ -56,3 +56,40 @@ export const TEAM = [
 ];
 export const CROWD_LIGHTS_MAX = 400;
 export const CROWD_LIGHT_LIFE = 30; // 秒
+
+// 城市热度冷启动种子，单位为条/分钟，取自 12 月 4 日的摸底数据。
+export const CITY_BASELINE = Object.freeze({
+  'usdc.transfer': 109,
+  'usdc.mint': 2.45,
+  'usdc.burn': 3,
+  'usdc.auth': 1.1,
+  'eurc.transfer': 4.3,
+  'eurc.mint': 3 / 65.7,
+  'eurc.burn': 2 / 65.7,
+  'fx.step1': 0.20,
+  'fx.step2': 0.15,
+  'fx.step3': 0.20,
+  'fx.step4': 0.17,
+  'fx.step5': 0.17,
+  'fx.settle': 0.17,
+  x402: 1.1,
+  mint: 2.45 + 3 / 65.7,
+  burn: 3 + 2 / 65.7,
+  whale: 94 / 60,
+});
+
+// 城市事件的美元折算和巨鲸金额阈值。
+export const EURC_FALLBACK_RATE = 1.08;
+export const CITY_WHALE_THRESHOLDS = Object.freeze({ blue: 100_000, white: 1_000_000, gold: 10_000_000 });
+
+// 主轮询与收据共享的令牌速率、容量和轮询间隔。
+export const CITY_TOKEN_RATE = 0.5;
+export const CITY_TOKEN_BURST = 3;
+export const CITY_BACKOFF_MS = Object.freeze([POLL_MS, 12000, 30000, 60000]);
+export const CITY_POLL_JITTER_MS = 300;
+export const CITY_BACKGROUND_POLL_MS = 30000;
+
+// 场所路由总开关。
+// 回环地址上的 URL 参数仅供端到端测试关闭城市。
+export const CITY_ENABLED = !(globalThis.location?.hostname === '127.0.0.1'
+  && new URLSearchParams(globalThis.location.search).has('__e2e_city_disabled'));

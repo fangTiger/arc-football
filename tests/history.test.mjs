@@ -22,11 +22,11 @@ function setup(reply = () => []) {
   return { h, calls, waits, advance: (ms) => { time += ms; } };
 }
 
-test('两次日志查询串行间隔 300ms，固定合约和事件，地址补零并去重解析', async () => {
+test('两次日志查询串行间隔 600ms，固定合约和事件，地址补零并去重解析', async () => {
   const { h, calls, waits } = setup(() => [log(1), log(1), null, log(2, 20000, A(1), A(1))]);
   const r = await h.fetchSegment(A(1).toUpperCase().replace('0X', '0x'), 10001, 20000);
   assert.equal(calls.length, 2);
-  assert.deepEqual(waits, [300]);
+  assert.deepEqual(waits, [600]);
   for (const c of calls) {
     assert.equal(c.url, NETS.mainnet.rpc); assert.equal(c.method, 'eth_getLogs');
     assert.equal(c.params[0].address, USDC); assert.equal(c.params[0].topics[0], TRANSFER_TOPIC);
@@ -39,7 +39,7 @@ test('两次日志查询串行间隔 300ms，固定合约和事件，地址补�
 test('限流等待 2000ms 后仅重试一次，再失败保留错误码并提示繁忙', async () => {
   const ok = setup((m, p, n) => { if (n === 1) throw error(-32005); return []; });
   await ok.h.fetchSegment(A(1), 0, 9);
-  assert.equal(ok.calls.length, 3); assert.deepEqual(ok.waits, [2000, 300]);
+  assert.equal(ok.calls.length, 3); assert.deepEqual(ok.waits, [2000, 600]);
   const fail = setup(() => { throw error(-32005); });
   await assert.rejects(fail.h.fetchSegment(A(1), 0, 9), (e) => e.code === -32005 && /RPC 繁忙/.test(e.message));
   assert.equal(fail.calls.length, 2);

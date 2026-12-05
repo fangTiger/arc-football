@@ -32,3 +32,16 @@ test('正常结果与字节统计', async () => {
   assert.equal(await rpc('http://x', 'eth_blockNumber', [], 1000, (len) => { n = len; }), '0x10');
   assert.equal(n, body.length);
 });
+
+test('HTTP 429 保留节点错误码和 HTTP 状态', async () => {
+  mockFetch(429, '{"error":{"code":-32000,"message":"请求过多"}}');
+  await assert.rejects(rpc('http://x', 'eth_getLogs', []), (e) => e.code === -32000 && e.status === 429);
+});
+
+test('含中文的 RPC 响应按 UTF-8 字节计量', async () => {
+  const body = '{"result":"链上"}';
+  mockFetch(200, body);
+  let bytes;
+  await rpc('http://x', 'eth_getLogs', [], 1000, (len) => { bytes = len; });
+  assert.equal(bytes, Buffer.byteLength(body));
+});

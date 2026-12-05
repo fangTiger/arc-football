@@ -1,0 +1,94 @@
+import { CITY_WHALE_THRESHOLDS, EURC_FALLBACK_RATE, ZERO } from '../config.js';
+
+const SCALE = 1_000_000n;
+const PRICE_TAGS = new Set([6000n, 8500n, 10000n]);
+const tiers = Object.entries(CITY_WHALE_THRESHOLDS).reverse()
+  .map(([tier, threshold]) => [tier, BigInt(threshold) * SCALE * SCALE]);
+
+function compound(event, kind, payload) {
+  const { id, hash, block, idx, address } = event;
+  return { kind, id: `${id}:${kind}`, hash, block, idx, address, payload };
+}
+
+function settlement(transaction, transfers) {
+  const steps = transaction.filter(e => e.kind.startsWith('fx.step'));
+  const anchor = steps.findLast(e => e.kind === 'fx.step3' || e.kind === 'fx.step5');
+  if (!anchor) return null;
+
+  let usdc = 0n, eurc = 0n;
+  for (const { kind, payload } of transfers) {
+    if (payload.from !== anchor.address) continue;
+    if (kind === 'usdc.transfer') usdc += payload.amountRaw;
+    if (kind === 'eurc.transfer') eurc += payload.amountRaw;
+  }
+  if (usdc <= 0n || eurc <= 0n) return null;
+
+  return compound(anchor, 'fx.settle', {
+    usdcOut: Number(usdc) / Number(SCALE),
+    eurcOut: Number(eurc) / Number(SCALE),
+    rate: Number((usdc * SCALE + eurc / 2n) / eurc) / Number(SCALE),
+    tradeIds: [...new Set(steps.map(e => e.payload.tradeId))],
+  });
+}
+
+function supply(event, kind, transfers) {
+  const { address, payload } = event;
+  const crossChecked = transfers.some(t => t.address === address && t.payload.amountRaw === payload.amountRaw &&
+    (kind === 'mint' ? t.payload.from === ZERO && t.payload.to === payload.to :
+      t.payload.to === ZERO && t.payload.from === payload.from));
+  return compound(event, kind, { ...payload, reason: 'pending', crossChecked });
+}
+
+function whale(event, lastSettle) {
+  const eurc = event.kind === 'eurc.transfer';
+  const knownRate = lastSettle?.rate;
+  const estimated = eurc && !(Number.isFinite(knownRate) && knownRate > 0);
+  const rate = eurc ? (estimated ? EURC_FALLBACK_RATE : knownRate) : 1;
+  const usdRaw = event.payload.amountRaw * BigInt(Math.round(rate * Number(SCALE)));
+  const tier = tiers.find(([, threshold]) => usdRaw >= threshold)?.[0];
+  return tier && compound(event, 'whale', {
+    ...event.payload, tier, amountUsd: Number(usdRaw) / Number(SCALE * SCALE), estimated,
+  });
+}
+
+const chainOrder = (a, b) => a.block - b.block || a.idx - b.idx;
+
+/** 聚合单轮原始事件，返回新增复合事件和供下一轮使用的最近汇率。 */
+export function assemble(events, lastSettle = null) {
+  const transactions = new Map();
+  for (const event of [...events].sort(chainOrder)) {
+    if (!transactions.has(event.hash)) transactions.set(event.hash, []);
+    transactions.get(event.hash).push(event);
+  }
+
+  const result = [];
+  for (const transaction of transactions.values()) {
+    const transfers = transaction.filter(e => e.kind === 'usdc.transfer' || e.kind === 'eurc.transfer');
+    const settled = settlement(transaction, transfers);
+    if (settled) {
+      result.push(settled);
+      if (settled.payload.rate > 0) lastSettle = { ...settled.payload };
+    }
+
+    const used = new Set();
+    for (const event of transaction) {
+      const type = event.kind.split('.')[1];
+      if (type === 'auth') {
+        const { authorizer, nonce } = event.payload;
+        const candidates = transfers.filter(t => t.kind === 'usdc.transfer' && t.payload.from === authorizer && !used.has(t.id));
+        const matched = candidates.find(t => t.idx > event.idx) ?? candidates[0];
+        if (matched) {
+          used.add(matched.id);
+          const { to, amount, amountRaw } = matched.payload;
+          result.push(compound(event, 'x402', { payer: authorizer, payee: to, amount, nonce, priceTag: PRICE_TAGS.has(amountRaw) }));
+        }
+      } else if (type === 'mint' || type === 'burn') {
+        result.push(supply(event, type, transfers));
+      } else if (type === 'transfer') {
+        const large = whale(event, lastSettle);
+        if (large) result.push(large);
+      }
+    }
+  }
+  return { events: result.sort(chainOrder), lastSettle };
+}

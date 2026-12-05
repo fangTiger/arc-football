@@ -1,7 +1,12 @@
 // 链上日志解析（纯函数）：校验、解析、挑选上场转账、滑动窗口统计、出块时间估算
-const HASH_RE = /^0x[0-9a-fA-F]{64}$/;
-const TOPIC_RE = /^0x[0-9a-fA-F]{64}$/;
-const HEX_RE = /^0x[0-9a-fA-F]*$/;
+export const HASH_RE = /^0x[0-9a-fA-F]{64}$/;
+export const TOPIC_RE = /^0x[0-9a-fA-F]{64}$/;
+export const HEX_RE = /^0x[0-9a-fA-F]*$/;
+
+/** 将合约原始整数金额换算为六位定点。 */
+export function toRaw6(raw, decimals) {
+  return decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals);
+}
 
 /** 校验并解析一条 USDC Transfer 日志；不合法或金额为 0 时返回 null */
 export function parseLog(l, seenAt = Date.now(), decimals = 6) {
@@ -11,7 +16,7 @@ export function parseLog(l, seenAt = Date.now(), decimals = 6) {
   if (!HEX_RE.test(l.data || '') || l.data.length < 3) return null;
   if (!HEX_RE.test(l.blockNumber || '') || !HEX_RE.test(l.logIndex || '')) return null;
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) return null;
-  const raw = BigInt(l.data), amountRaw = decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals);
+  const amountRaw = toRaw6(BigInt(l.data), decimals);
   if (amountRaw === 0n) return null;
   const hash = l.transactionHash.toLowerCase(), idx = parseInt(l.logIndex, 16);
   return {

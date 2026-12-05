@@ -58,7 +58,7 @@ FxEscrow 的事件名来自公开签名库，官方 ABI 还没核实（设计文
 - 启动时校验过滤条件：地址不超过 20 个、topic0 不超过 10 个，超出就拆成两个请求并 `console.warn`。
 
 ### D4 classify：纯函数
-输入一条原始日志和 registry，输出 `{kind, id, hash, block, idx, address, payload}`，不认识或格式不对时返回 `null`。格式校验沿用 `parse.js` 的正则，金额统一转成 6 位定点（`amountRaw: bigint`、`amount: number`）。kind 一共 11 种：
+输入一条原始日志和 registry，输出 `{kind, id, hash, block, idx, address, payload}`，不认识或格式不对时返回 `null`。格式校验沿用 `parse.js` 的正则，金额统一转成 6 位定点（`amountRaw: bigint`、`amount: number`）。kind 一共 12 种（USDC 4 种、EURC 3 种、FX 5 种）：
 
 - `usdc.transfer` / `usdc.mint` / `usdc.burn` / `usdc.auth`
 - `eurc.transfer` / `eurc.mint` / `eurc.burn`
@@ -117,7 +117,7 @@ FxEscrow 的事件名来自公开签名库，官方 ABI 还没核实（设计文
 
 1. 单测和回放对拍：用 `tests/fixtures/` 里的少量主网日志样本，对比旧实现（保留一份 `legacyFeedReducer` 作为对拍基准）和新实现的 `transfers` / `picked` 输出。
 2. `npm test` 和 `npm run e2e`：e2e 新增「每 3 秒请求数 ≤ 2」「平均每轮 ≤ 4 KB」「`__debug.city()` 有计数」三条断言。
-3. 先部署 Vercel 预览，观察 10 分钟 `__debug.city()`，再上生产。
+3. 先部署 Vercel 预览，观察 3 分钟 `__debug.city()`（主网测试只用小数据量），再上生产。
 4. 回滚：Vercel 回滚到上一个部署；代码层面可以整体 revert。没有数据迁移。
 
 ## Open Questions
