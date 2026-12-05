@@ -94,17 +94,6 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 页面已经打开 3 分钟
 - **THEN** 流转额与全城事件的副标题均显示“近 3 分钟”，满 10 分钟后显示固定的“10 分钟”窗口
 
-### Requirement: 画质档位与 2D 降级
-城市 SHALL 与体育场共用画质档位（高、中、低），连续 2 秒低于 40 fps 时降一档。地图总览 SHALL 满足：高档 ≤280 draw call、≤30 万三角面；低档 ≤150 draw call、≤15 万三角面。满足 `prefers-reduced-motion: reduce`、没有 WebGL2 或带 `?lite` 的任一条件时，系统 SHALL 直接加载 2D 地图，跳过 3D 城市分块。运行中降到最低档后仍连续 5 秒低于 30 fps，系统 SHALL 释放 3D 地图并切换到 2D 地图。2D 地图 SHALL 按城区列出场所、状态和真实数字。点击体育场后，支持 WebGL2 的浏览器 SHALL 进入 3D 球场；无 WebGL2 时 SHALL 打开球场的数据界面并提示 3D 所需条件。
-
-#### Scenario: 减少动态效果
-- **WHEN** 系统设置为减少动态效果，用户打开 `?place=map`
-- **THEN** 显示 2D 降级地图，没有加载 3D 城市分块
-
-#### Scenario: 高档预算
-- **WHEN** 桌面高档停在总览机位
-- **THEN** `__debug.place().render.calls` ≤ 280，`triangles` ≤ 300000
-
 ### Requirement: 地图的 TV、双语与手机
 系统 SHALL 支持 `?tv&place=map`：隐藏所有面板，只保留城市名、脉搏条和声明，镜头缓慢环绕。所有城市文案 SHALL 有中英两套，跟随 `?lang=`。手机竖屏 SHALL 用纵向构图（港口在上、体育场居中、市政在下），默认低档，单指平移、双指缩放，场所面板改为底部抽屉。
 
@@ -115,4 +104,19 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 #### Scenario: 手机竖屏
 - **WHEN** 在 390×844 的视口打开 `?place=map`
 - **THEN** 画质为低档，场所面板以底部抽屉形式出现，画面上同时最多 2 个热点标签
+
+### Requirement: 画质档位
+城市 SHALL 与体育场共用画质档位（高、中、低），连续 2 秒低于 40 fps 时降一档。地图总览 SHALL 满足：高档 ≤280 draw call、≤30 万三角面；低档 ≤150 draw call、≤15 万三角面。系统 MUST NOT 提供 2D 或其他替代形态的地图；浏览器不支持 WebGL2 时，`?place=map` 和场所路由 SHALL 只显示“需要支持 WebGL2 的浏览器”的提示。
+
+#### Scenario: 高档预算
+- **WHEN** 桌面高档停在总览机位
+- **THEN** `__debug.place().render.calls` ≤ 280，`triangles` ≤ 300000
+
+#### Scenario: 减少动态效果不切换形态
+- **WHEN** 系统设置为减少动态效果，用户打开 `?place=map`
+- **THEN** 仍然加载 3D 城市；钟楼只更新数字，不做闪烁
+
+#### Scenario: 没有 WebGL2
+- **WHEN** 浏览器不支持 WebGL2，用户打开 `?place=map`
+- **THEN** 页面显示“需要支持 WebGL2 的浏览器”，不加载任何城市分块
 

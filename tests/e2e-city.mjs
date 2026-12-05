@@ -32,8 +32,7 @@ const mock = {
 const rpcCalls = {};
 const unexpected = [];
 const failures = [];
-const cityChunk = /\/assets\/city-[^/]+\.js$/;
-const city3D = /\/assets\/city-(?!lite-)[^/]+\.js$/;
+const cityChunk = /\/assets\/city-[^/]+\.(?:js|css)$/;
 const forbidden = USDC_NATIVE_LOG.toLowerCase();
 const server = await preview({ root, preview: { host: '127.0.0.1', port: 8962, strictPort: true } });
 const base = 'http://127.0.0.1:8962';
@@ -43,7 +42,7 @@ async function open(page, query = '') {
   await page.goto(base + '/' + query, { waitUntil: 'load' });
 }
 
-async function test(name, scenario, options = {}) {
+async function test(name, scenario, { webgl2 = true, ...options } = {}) {
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
   const errors = [];
   const chunks = new Set();
@@ -72,10 +71,11 @@ async function test(name, scenario, options = {}) {
       unexpected.push('已阻断未配置的请求 ' + url.origin + url.pathname);
       return route.abort();
     });
-    await context.addInitScript(() => {
+    await context.addInitScript(webgl2 => {
       window.__cityE2E = { webgl2: 0, feeHistory: 0 };
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (type === 'webgl2' && !webgl2) return null;
         const context = getContext.call(this, type, ...args);
         if (type === 'webgl2' && context) window.__cityE2E.webgl2++;
         return context;
@@ -86,7 +86,7 @@ async function test(name, scenario, options = {}) {
         return fetch.call(this, input, init);
       };
       localStorage.setItem('arc-city-hints', 'seen');
-    });
+    }, webgl2);
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await scenario(page, chunks);
@@ -112,8 +112,8 @@ const visible = (page, selector) => page.locator(selector).waitFor({ state: 'vis
 const escape = page => page.keyboard.press('Escape');
 const stadiumPin = page => page.locator('.city-pin').filter({ hasText: 'Central Stadium' });
 const mintEntry = page => page.locator('.city-panel .city-primary').click();
-function noCityChunks(chunks, pattern = cityChunk) {
-  assert.deepEqual([...chunks].filter(path => pattern.test(path)), [], '意外加载城市分块');
+function noCityChunks(chunks) {
+  assert.deepEqual([...chunks].filter(path => cityChunk.test(path)), [], '意外加载城市分块');
 }
 function budget(render, quality, calls, triangles, label) {
   log(label, render);
@@ -143,6 +143,44 @@ try {
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
   if (process.platform === 'darwin') args.push('--use-angle=metal');
   browser = await chromium.launch({ executablePath, headless: true, args });
+
+  await test('减少动态效果仍加载 3D，钟楼只更新数字', async (page, chunks) => {
+    await open(page, '?place=map&lite&lang=en');
+    await settled(page, 'map');
+    assert.ok([...chunks].some(path => cityChunk.test(path)), '应加载 3D 城市');
+    assert.ok((await place(page)).render.calls > 0, '应绘制 3D 城市');
+    const heart = page.locator('.city-heart');
+    await heart.filter({ hasText: '#256' }).waitFor();
+    try {
+      mock.eth_blockNumber = '0x103';
+      await heart.filter({ hasText: '#259' }).waitFor();
+      assert.equal(await heart.evaluate(node => node.getAnimations().length), 0, '区块徽标不闪烁');
+    } finally {
+      mock.eth_blockNumber = '0x100';
+    }
+  }, { reducedMotion: 'reduce' });
+
+  await test('无 WebGL2 时城市路由只显示提示', async (page, chunks) => {
+    for (const [query, message] of [
+      ['?place=map&lang=zh', '需要支持 WebGL2 的浏览器'],
+      ['?place=mint&lang=en', 'A browser with WebGL2 is required'],
+    ]) {
+      await open(page, query);
+      await visible(page, '#webgl-notice');
+      assert.equal((await page.locator('body').innerText()).trim(), message);
+      noCityChunks(chunks);
+      assert.ok(![...chunks].some(path => /^\/assets\/(?:registry|construction)-/.test(path)), '不应加载场所分块');
+    }
+    await open(page, '?lang=en');
+    await visible(page, '#board');
+    assert.equal(await page.locator('#webgl-notice').innerText(), 'The 3D view requires WebGL2');
+    await page.locator('#city-entry').click();
+    await page.getByText('A browser with WebGL2 is required', { exact: true }).waitFor();
+    assert.equal(await page.locator('#board').isVisible(), false);
+    await page.goBack();
+    await visible(page, '#board');
+    noCityChunks(chunks);
+  }, { webgl2: false });
 
   await test('手机低档预算和底部抽屉', async page => {
     await open(page, '?place=map&lang=zh');
@@ -188,7 +226,7 @@ try {
     await settled(page, 'map');
     await visible(page, '.city-pulse');
     budget((await place(page)).render, 'high', 280, 300000, '高档总览');
-    assert.ok([...chunks].some(path => city3D.test(path)), '应加载 3D 城市');
+    assert.ok([...chunks].some(path => cityChunk.test(path)), '应加载 3D 城市');
     assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '未进入室内时不加载室内分块');
     await screenshot(page, 'map-desktop');
     // 用页面真实 rAF 时间戳，覆盖过渡开始前一帧到结束帧；着色器由页面正常预热。
@@ -304,16 +342,6 @@ try {
     assert.equal(await page.locator('#city-entry').count(), 0);
     noCityChunks(chunks);
   });
-
-  await test('减少动态效果走 2D', async (page, chunks) => {
-    await open(page, '?place=map');
-    await settled(page, 'map');
-    await visible(page, '[data-city-mode="2d"]');
-    assert.equal((await place(page)).render.quality, '2d');
-    assert.equal((await counters(page)).feeHistory, 0);
-    noCityChunks(chunks, city3D);
-    await screenshot(page, 'map-2d');
-  }, { reducedMotion: 'reduce' });
 
   await test('TV 地图', async page => {
     await open(page, '?tv&place=map');

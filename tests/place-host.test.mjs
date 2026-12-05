@@ -143,17 +143,6 @@ test('长时间后台恢复时先结束过渡，再释放过期的场景', () =>
   assert.ok(finish >= 0 && dispose > finish);
 });
 
-test('运行期改用 2D 地图，保持焦点、历史和场景生命周期', () => {
-  const { host, log } = fixture();
-  host.go('map', { focus: 'mint' });
-  const pushes = log.filter(([type]) => type === 'push').length;
-  const lite = { id: 'map', scene: null, update() {}, mount: ctx => log.push(['lite', ctx.route.focus]), suspend() {} };
-  host.replaceScene(lite);
-  assert.equal(host.stats().route.focus, 'mint');
-  assert.deepEqual(log.slice(-4), [['suspend', 'map'], ['lite', 'mint'], ['view', null], ['dispose', 'map']]);
-  assert.equal(log.filter(([type]) => type === 'push').length, pushes);
-});
-
 test('过渡中按后退时把已播放的进度交给反向过渡', () => {
   const calls = [];
   const { host, pop } = fixture({ transition: (from, to, route, options) => {

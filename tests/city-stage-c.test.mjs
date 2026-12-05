@@ -1,25 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wantsLite, createLowFpsWatch } from '../src/place/quality.js';
 import { placeSummary, pulseLabel } from '../src/world/readouts.js';
 import { createTowerClock } from '../src/world/tower-clock.js';
-
-test('仅显式简版、减少动态效果或缺少 WebGL2 时启动 2D', () => {
-  assert.equal(wantsLite(new URLSearchParams('lite')), true);
-  assert.equal(wantsLite(new URLSearchParams(), true), true);
-  assert.equal(wantsLite(new URLSearchParams(), false, false), true);
-  assert.equal(wantsLite(new URLSearchParams()), false);
-});
-
-test('最低档连续五秒低于三十帧才触发，单次长帧或后台中断清零', () => {
-  const sample = createLowFpsWatch();
-  for (let n = 0; n < 150; n++) assert.equal(sample(.04, false), false);
-  for (let n = 0; n < 124; n++) assert.equal(sample(.04, true), false);
-  assert.equal(sample(.02, true), false);
-  assert.equal(sample(10, true), false);
-  for (let n = 0; n < 124; n++) assert.equal(sample(.04, true), false);
-  assert.equal(sample(.04, true), true);
-});
 
 test('场所速率固定一位小数，汇率保留五位', () => {
   assert.equal(placeSummary({ id: 'mint' }, { heat: { mint: { rate: 2.43 }, burn: { rate: 1 } } }), 'Mint 2.4/min · Burn 1.0/min');

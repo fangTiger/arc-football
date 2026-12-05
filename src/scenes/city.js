@@ -8,7 +8,6 @@ import { REGISTRY } from '../city/registry.js';
 import { CITY_GRADE, createStadiumTransition } from '../place/transition.js';
 import { buildCity, LAYOUT } from '../world/city.js';
 import { BRIDGE } from '../world/catalog.js';
-import { createLowFpsWatch } from '../place/quality.js';
 import { createCityControls } from '../world/controls.js';
 import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
 import { DISTRICT_INDEX, FACADE_U, LAMP_U, glowTex } from '../world/kit.js';
@@ -24,7 +23,7 @@ const signBrightness = [.42, .62, .83, 1.02, 1.22];
 const pointLife = 2100;
 const fogInterval = 60_000;
 
-export function createCityScene(engine, stadium, { degrade, openedAt }) {
+export function createCityScene(engine, stadium, { openedAt }) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, innerWidth / innerHeight, 3, 30_000);
   const net = pickNet(location.search);
@@ -33,7 +32,6 @@ export function createCityScene(engine, stadium, { degrade, openedAt }) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const reduced = motion.matches;
   const low = () => phone || engine.degraded;
-  const lowFPS = createLowFpsWatch();
   const towerClock = createTowerClock();
   let visit, changeScene, builtLow, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
@@ -94,15 +92,17 @@ export function createCityScene(engine, stadium, { degrade, openedAt }) {
     }
   }
 
-  const subscriptions = [
-    bus.on('feed:status', setFeed), bus.on('city:heat', setHeat), bus.on('city:status', setStatus),
-    bus.on('city:events', addEvents), bus.on('goal', () => {
-      if (active && !document.hidden) {
-        haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
-        startHalo(performance.now());
-      }
-    }), bus.on('lang', () => { hud?.localize(); panelDirty = true; }),
-  ];
+  bus.on('feed:status', setFeed);
+  bus.on('city:heat', setHeat);
+  bus.on('city:status', setStatus);
+  bus.on('city:events', addEvents);
+  bus.on('goal', () => {
+    if (active && !document.hidden) {
+      haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
+      startHalo(performance.now());
+    }
+  });
+  bus.on('lang', () => { hud?.localize(); panelDirty = true; });
 
   async function pollFog(now) {
     if (pendingFog || !active || document.hidden || status?.level > 0 || !feed?.lastBlock || now < nextFog) return;
@@ -246,7 +246,6 @@ export function createCityScene(engine, stadium, { degrade, openedAt }) {
     resume({ route, go }) {
       visit = route;
       changeScene = go;
-      lowFPS(0, false);
       towerClock.update(feed, performance.now(), status?.interval, true);
       beatAt = -Infinity;
       active = true;
@@ -296,7 +295,6 @@ export function createCityScene(engine, stadium, { degrade, openedAt }) {
       engine.renderer.renderLists.dispose();
       world = controls = hud = travel = places = points = signMeshes = null;
     },
-    retire() { for (const unsubscribe of subscriptions) unsubscribe(); },
     update(dt, now) {
       if (low() && !builtLow && !switching) {
         // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
@@ -304,7 +302,6 @@ export function createCityScene(engine, stadium, { degrade, openedAt }) {
         city.dispose();
         city.mount({ route: visit, go: changeScene });
       }
-      if (lowFPS(dt, low() && !switching && !document.hidden && !visit.params.has('capture'))) degrade();
       if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
       controls.update(dt, now);
       const previousHeight = towerClock.height;

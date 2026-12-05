@@ -43,7 +43,6 @@ const initial = related('index.html');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 budget('3D 城市分块', [city], 60000);
-budget('2D 降级增量', related('src/scenes/city-lite.js', initial), 8000);
 const registry = 'src/venue/registry.js';
 budget('场所注册与共享组件', related(registry, initial), 60000);
 const interiors = manifest[registry].dynamicImports ?? [];

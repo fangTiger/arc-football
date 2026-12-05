@@ -333,3 +333,4 @@ body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 #city-entry{margin-top:8px;padding:0;border:0;background:none;color:var(--cy);font:inherit;font-size:12px;cursor:pointer}
 #city-entry:hover,#city-entry:focus-visible{text-decoration:underline}
 #webgl-notice{position:fixed;top:50%;left:50%;translate:-50% -50%;color:#bac7d8}
+body.city-webgl-required > :not(#webgl-notice){display:none!important}

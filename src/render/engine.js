@@ -62,7 +62,7 @@ function createEngine() {
     alpha: true, depth: true, stencil: false, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: capture,
   });
   if (!context) {
-    // 仍保留球场的数据源和 DOM 界面，让无 WebGL2 的设备可以使用简版地图。
+    // 无 WebGL2 时仍保留球场的数据源和 DOM 界面。
     const idle = () => {};
     const counts = { calls: 0, triangles: 0, geometries: 0, textures: 0 };
     return {

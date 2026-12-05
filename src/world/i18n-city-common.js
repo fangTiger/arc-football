@@ -4,7 +4,6 @@ export { DICT, lang, t } from '../i18n.js';
 
 registerTranslations({
   en: {
-    "cityLite": "2D city map",
     "cityVolumeShort": "Volume · {window}",
     "cityEventsShort": "City events · {window}",
     "cityWindowNow": "less than a minute",
@@ -73,7 +72,6 @@ registerTranslations({
     "cityDesc_bridge": "The traffic on the bridge is illustrative.",
   },
   zh: {
-    "cityLite": "城市 2D 地图",
     "cityVolumeShort": "流转 · {window}",
     "cityEventsShort": "全城事件 · {window}",
     "cityWindowNow": "不足 1 分钟",

@@ -98,18 +98,6 @@ export function createHost({
 
   return {
     go,
-    replaceScene(scene) {
-      const previous = entries.get(scene.id);
-      if (previous?.scene === scene) return;
-      entries.set(scene.id, { scene, state: 'disposed' });
-      if (previous === active) switchTo(route, { initial: true });
-      if (previous && previous.state !== 'disposed') {
-        // 若旧地图仍在过渡里，先解除双通道对它的引用。
-        runningTransition?.finish?.();
-        runningTransition = null;
-        previous.scene.dispose();
-      }
-    },
     stats() {
       const render = engine.stats();
       if (active.scene.quality) render.quality = active.scene.quality;
