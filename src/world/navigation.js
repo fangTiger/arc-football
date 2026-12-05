@@ -57,7 +57,7 @@ export function createNavigation(camera, dom, autoSpeed) {
   }
 
   const navigation = {
-    target, enabled: true, autoRotate: false,
+    target, enabled: true, autoRotate: false, minDistance: 120,
     connect() {
       events = new AbortController();
       const on = (type, fn, options) => dom.addEventListener(type, fn, { ...options, signal: events.signal });
@@ -84,7 +84,7 @@ export function createNavigation(camera, dom, autoSpeed) {
       const previous = delta.length();
       const yawAngle = Math.atan2(delta.x, delta.z) + yaw * damping + (navigation.autoRotate ? autoSpeed * Math.PI * dt / 30 : 0);
       const polar = MathUtils.clamp(Math.atan2(Math.hypot(delta.x, delta.z), delta.y) + pitch * damping, .18, 1.32);
-      const radius = MathUtils.clamp(previous * zoom, 120, 4600);
+      const radius = MathUtils.clamp(previous * zoom, navigation.minDistance, 4600);
       if (cursor && radius !== previous) {
         aimPointerRay(ray, ndc, camera);
         ground.constant = -target.y;

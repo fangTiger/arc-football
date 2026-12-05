@@ -9,6 +9,13 @@
 - BatchProcessed 核实方法：用 `tests/fixtures/city/bridge.json` 里的 2 笔批处理交易，看同一交易里的其他日志（Transfer、Burn）与参数的对应关系。确定后在详情卡上命名；不确定就按原始字段显示。
 - 金额只计 USDC，非 USDC 的单独计数。
 
+#### 核实结论
+
+- 样本中的两笔批处理交易（`0xc423…9173`、`0x45db…24f6`）分别只保留了一条 GatewayWallet 的 `BatchProcessed`。两笔交易均没有同交易的 `Transfer` 或 `Burn` 可供交叉比对，`data` 均为 `0x`。
+- `topic[1]` 是两笔不同的 32 字节批次标识，界面按既定用词显示为「批次哈希」，车身印去掉 `0x` 后的前六位。样本无法证明标识的生成算法。
+- `topic[3]` 解出的地址在两笔中均为 Arc USDC，与同份样本其他交易的 USDC `Transfer`、`Burn` 发出合约一致。公开合约的该位置为批次代币地址，因此可标作「代币」，详情同时保留原始地址。
+- `topic[2]` 两笔均为 `0x17759267aac630cdacf6297ab5e110e776fde5bb`。公开源码将此位置称为 signer，样本没有签名恢复或同交易资金流证据可独立核实该地址的角色，详情仍显示「原始字段 topic[2]」和「字段含义待核实」。[公开合约事件声明](https://github.com/circlefin/evm-gateway-contracts/blob/master/src/modules/wallet/Batches.sol)
+
 ### D2 场景
 - 地下金库大厅：
   - 直径 8 米的圆形金库门，带齿轮和辐条，门上有净流入指针表；

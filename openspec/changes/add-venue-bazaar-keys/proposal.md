@@ -13,7 +13,7 @@ DEX 成交与授权是 Arc 上数量最大的两类“日常活动”。12-06 �
 - v3 式 `Swap(address sender, address recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)`，`0xc42079f9`；
 - ERC-20 `Approval`，`0x8c5be1e5`；
 - Permit2 `Approval(address owner, address token, address spender, uint160 amount, uint48 expiration)`，`0xda9fa7c1`；
-- v4 式 `Initialize`，`0xdd466e67`，按需读取池子的币对。
+- v4 式池子的币对：按需读 1 笔成交的收据，从 Transfer 日志识别（Initialize 查询受区块范围上限限制，不可行）。
 
 ## What Changes
 
@@ -29,7 +29,7 @@ DEX 成交与授权是 Arc 上数量最大的两类“日常活动”。12-06 �
     - 招牌价格由 sqrtPriceX96 换算；
     - 新 poolId 搭临时摊位，10 分钟无成交就收摊；
     - 摊位每 5 分钟按热度重排；
-  - 币对：v3 式池子按需 `eth_call` 读 `token0()`、`token1()`，v4 式按需读 Initialize 日志，结果缓存；
+  - 币对：v3 式池子按需 `eth_call` 读 `token0()`、`token1()`，v4 式按需读 1 笔成交收据，结果缓存；
   - 白名单代币（USDC、EURC、cirBTC、WETH）显示名称，其他只显示地址缩写，不展示 meme 代币名；
   - 周期“一夜”30 分钟，生成“夜市榜单”。
 - **钥匙铺开放（`live`）**：

@@ -1,0 +1,42 @@
+.venue-shell[data-venue=vault] {
+  --vault-brass: #f1ce96;
+  --vault-mint: #9ce1d7;
+  --vault-border: #b5c9bf42;
+}
+.venue-shell[data-venue=vault] :is(.venue-scoreboard,.venue-drawer,.venue-ticker,.venue-follow,.venue-shift-report) {
+  background: #10191de8;
+  border: 1px solid var(--vault-border);
+  border-radius: 8px;
+}
+.venue-shell[data-venue=vault] .venue-scoreboard {min-width: 236px;font-size: 14px;line-height: 1.55}
+.venue-shell[data-venue=vault] .venue-scoreboard h2 {color: var(--vault-brass);font-size: 18px;margin-bottom: 8px}
+.venue-shell[data-venue=vault] .venue-scoreboard dd {text-align: right;font-variant-numeric: tabular-nums}
+.venue-shell[data-venue=vault] .venue-scoreboard dd:nth-of-type(3) {color: var(--vault-mint);font-weight: 700}
+.venue-shell[data-venue=vault] .venue-drawer {width: 316px;max-height: 67%;font-size: 14px}
+.venue-shell[data-venue=vault] .venue-drawer h3 {color: var(--vault-brass);font-size: 15px}
+.venue-shell[data-venue=vault] .venue-tabs {display: flex;gap: 6px;margin-bottom: 12px}
+.venue-shell[data-venue=vault] .venue-tabs button[aria-pressed=true] {border-color: var(--vault-brass);color: var(--vault-brass)}
+.venue-shell[data-venue=vault] .venue-feed ol {max-height: 222px;overflow: auto;list-style: none;padding: 0}
+.venue-shell[data-venue=vault] .venue-feed-row {
+  display: grid;grid-template-columns: 64px 1fr max-content;align-items: baseline;gap: 8px;width: 100%;text-align: left;
+  padding: 8px;background: #152227;border-radius: 5px;font-size: 13px;
+}
+.venue-shell[data-venue=vault] .vault-time {color: #b8c6c5;font-variant-numeric: tabular-nums}
+.venue-shell[data-venue=vault] :is(.vault-credit,.vault-deposit) {color: var(--vault-mint)}
+.venue-shell[data-venue=vault] :is(.vault-batch,.vault-withdraw) {color: var(--vault-brass)}
+.venue-shell[data-venue=vault] .venue-ticker {color: var(--vault-mint)}
+.venue-shell[data-venue=vault] .venue-detail dl {grid-template-columns: 77px minmax(0,1fr);gap: 7px 10px}
+.venue-shell[data-venue=vault] .venue-drawer:has(.venue-detail) {width: min(366px, calc(100% - 24px))}
+.venue-shell[data-venue=vault] .vault-copy-field {display: inline-flex;align-items: center;gap: 6px;white-space: nowrap}
+.venue-shell[data-venue=vault] .vault-copy-field .vault-code {margin: 0;font: 12px/1.45 ui-monospace,monospace}
+.venue-shell[data-venue=vault] .vault-copy {padding: 3px 6px;font-size: 12px}
+.venue-shell[data-venue=vault] .venue-detail-note {color: #c0cecc;line-height: 1.48;margin: 8px 0}
+.venue-shell[data-venue=vault] .vault-flow {width: 100%;height: auto;display: block}
+.venue-shell[data-venue=vault] .vault-pairs {width: 100%;border-collapse: collapse;font-size: 13px;text-align: left}
+.venue-shell[data-venue=vault] .vault-pairs :is(th,td) {padding: 7px 4px;border-bottom: 1px solid var(--vault-border)}
+.venue-shell[data-venue=vault] .vault-pairs :is(a,td span) {display: block;color: #c5e6df;white-space: nowrap}
+.venue-shell[data-venue=vault] :is(.venue-follow,.venue-shift-report) {position: absolute;top: 22px;pointer-events: auto;font: inherit;font-size: 13px;padding: 8px 12px;cursor: pointer;color: #f6ead3}
+.venue-shell[data-venue=vault] .venue-follow {right: 111px;display: flex;align-items: center;gap: 7px}
+.venue-shell[data-venue=vault] .venue-follow input {accent-color: var(--vault-brass);margin: 0}
+.venue-shell[data-venue=vault] .venue-shift-report {right: 245px;bottom: auto;color: var(--vault-brass)}
+.venue-shell[data-venue=vault] .vault-pairs :is(th,td):last-child {white-space: nowrap}

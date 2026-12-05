@@ -10,7 +10,8 @@
 - 过滤：`[{ address: V4_MANAGER, topics: [[SWAP_V4]] }, { topics: [[SWAP_V3]] }]`，两个过滤条件分 2 次请求，或在同一轮里串行；v3 式不限地址。
 - 池子：v3 式以地址为键；v4 式以 poolId 为键。币对按需读取，令牌桶 `receipt` 优先级，缓存 500：
   - v3：`eth_call` 读 `token0()` / `token1()`；
-  - v4：`eth_getLogs` 查 Initialize，topic1 = poolId，在最近 200 万块内按 10 万块分段，最多 3 段；查不到就显示“池 #前6位”。
+  - v4：对该 poolId 第一次看到的成交，读 1 次 `eth_getTransactionReceipt`。在同一交易里，取转入或转出池管理器的 Transfer 日志对应的两种代币；日志地址为 `0xffff…fffe` 时视为原生 USDC。识别不出就显示“池 #前6位”。
+  - 12-06 核实：主网 `eth_getLogs` 的区块范围上限在 2 万到 3 万块之间（3 万和 5 万都报 “requested range too large”）。按 Initialize 分段查，最多只能覆盖约 6 万块，大部分池子查不到，所以改用收据。样本见 `tests/fixtures/city/bazaar-keys.json` 的 `v4SwapReceipt`：6 条日志，转入和转出池管理器的两条 Transfer 分别来自原生 USDC 和 1 个代币。
 - 价格：sqrtPriceX96 → price = (sqrtPriceX96 / 2^96)^2 × 10^(dec0 − dec1)，小数位数按白名单取；不在白名单内的，只显示比值，不标单位。
 - 方向：基础资产按白名单优先级确定（cirBTC > WETH > EURC > 其他），计价资产为 USDC；amount 的正负号决定是买入还是卖出。
 - 场景：

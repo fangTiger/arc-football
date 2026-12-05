@@ -14,7 +14,7 @@ const hex = n => '0x' + n.toString(16);
 export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
   const visits = new Map();
 
-  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, pageBlocks = PAGE_BLOCKS }) {
+  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, includeHead = false, beforeBlock = Infinity, pageBlocks = PAGE_BLOCKS }) {
     const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
     if (!addresses.length || minutes === 0) return result;
@@ -35,12 +35,13 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     head = Number(head);
     if (!Number.isSafeInteger(head) || head < 0) throw new RangeError('回填区块高度无效');
     const seconds = Number.isFinite(blockSeconds) && blockSeconds > 0 ? blockSeconds : ESTIMATED_BLOCK_SECONDS;
+    if (includeHead) result.head = head;
     const start = Math.max(0, head + 1 - Math.ceil(minutes * 60 / seconds));
     const pages = [];
     const filters = [{ address: addresses, ...(topics == null ? {} : { topics }) }];
     const extra = companion && { address: safeAddresses(companion.address), ...(companion.topics ? { topics: companion.topics } : {}) };
     if (extra?.address.length) filters.push(extra);
-    for (let to = head; to >= start && !result.truncated; to -= pageBlocks) {
+    for (let to = Math.min(head, beforeBlock - 1); to >= start && !result.truncated; to -= pageBlocks) {
       const from = Math.max(start, to - pageBlocks + 1);
       const page = [];
       for (const filter of filters) {

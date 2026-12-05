@@ -1,4 +1,4 @@
-import { assembleBridge } from './bridge-assemble.js';
+import { assembleBridge, assembleVault } from './bridge-assemble.js';
 import { CITY_WHALE_THRESHOLDS, EURC_FALLBACK_RATE, ZERO } from '../config.js';
 
 const SCALE = 1_000_000n;
@@ -88,9 +88,18 @@ export function assemble(events, lastSettle = null, { pending = [], dropped } = 
       const supplies = transaction.filter(event => /\.(mint|burn)$/.test(event.kind))
         .map(event => ({ ...event, kind: event.kind.split('.')[1] }));
       const { bridges, reasons, messagesOnly, nonUsdc } = assembleBridge(transaction, [...waiting, ...supplies]);
-      for (const { event, payload } of bridges) {
+      const supplyRefs = new Map();
+      for (const { event, payload, vaultSupplyRef } of bridges) {
+        if (vaultSupplyRef) supplyRefs.set(event, vaultSupplyRef);
         const timing = event.blockTime == null ? {} : { blockTime: event.blockTime };
         result.push({ ...compound(event, 'bridge', payload), ...timing });
+      }
+      for (const event of transaction) {
+        if (event.protocol !== 'gateway') continue;
+        const payload = assembleVault(event, supplyRefs.get(event));
+        if (!payload) continue;
+        const timing = event.blockTime == null ? {} : { blockTime: event.blockTime };
+        result.push({ ...compound(event, 'vault', payload), ...timing });
       }
       for (const event of waiting) if (reasons.has(event.id)) resolved.set(event.id, reasons.get(event.id));
       for (const event of supplies) {

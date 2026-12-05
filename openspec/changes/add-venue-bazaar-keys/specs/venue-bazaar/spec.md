@@ -12,7 +12,7 @@
 - **THEN** 该摊位收摊，并从街上移除
 
 ### Requirement: 币对与价格
-系统 SHALL 按需识别池子的币对：v3 式用 `eth_call` 读 `token0()`、`token1()`；v4 式查 Initialize 日志（最多 3 段、每段 10 万块）。结果缓存（最多 500 个池子），查不到就显示“池 #前6位”。招牌价格 SHALL 由 sqrtPriceX96 换算；白名单代币（USDC、EURC、cirBTC、WETH）显示名称和单位，其他代币只显示地址缩写和不带单位的比值，MUST NOT 展示非白名单代币的名称或符号。
+系统 SHALL 按需识别池子的币对：v3 式用 `eth_call` 读 `token0()`、`token1()`；v4 式对每个 poolId 读 1 次成交收据，从转入和转出池管理器的 Transfer 日志识别两种代币（`0xffff…fffe` 视为原生 USDC）。结果缓存（最多 500 个池子），查不到就显示“池 #前6位”。招牌价格 SHALL 由 sqrtPriceX96 换算；白名单代币（USDC、EURC、cirBTC、WETH）显示名称和单位，其他代币只显示地址缩写和不带单位的比值，MUST NOT 展示非白名单代币的名称或符号。
 
 #### Scenario: cirBTC/USDC
 - **WHEN** 读到池子 `0x82916bee…` 的成交

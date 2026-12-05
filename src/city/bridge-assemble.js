@@ -55,11 +55,32 @@ export function assembleBridge(transaction, supply) {
       if (s === match || !reasons.has(s.id)) reasons.set(s.id, { reason, evidence });
     }
     // MintAndWithdraw 的 amount 已是实铸给接收方的数量，手续费另行铸造。
-    bridges.push({ event, payload: {
+    const vaultSupplyRef = match && protocol === 'gateway' &&
+      (direction === 'in' ? match.payload.to === recipient.address : match.payload.from === event.address)
+      ? refFor(match) : null;
+    bridges.push({ event, vaultSupplyRef, payload: {
       direction, protocol, vehicle, domain, chain, amountRaw, amount: amount(amountRaw),
       feeRaw, fee: feeRaw == null ? null : amount(feeRaw), sender, recipient,
       supplyRef: match ? refFor(match) : null, finality, undefinedFinality: finality > 1000 && finality < 2000, partial,
     } });
   }
   return { bridges, reasons, messagesOnly, nonUsdc };
+}
+
+// 金库与桥共用方向日志的解码结果和已核对的铸销引用。
+export function assembleVault(event, supplyRef = null) {
+  const p = event.payload;
+  switch (event.kind) {
+    case 'bridge.Deposited': return { type: 'deposit', ...p };
+    case 'bridge.BatchProcessed': return { type: 'batch', ...p };
+    case 'bridge.GatewayBurned': return {
+      type: 'withdraw', token: p.token, usdc: p.usdc, depositor: p.sender.address,
+      destinationDomain: p.domain, destinationRecipient: p.recipient, value: p.amountRaw, fee: p.feeRaw, supplyRef,
+    };
+    case 'bridge.AttestationUsed': return {
+      type: 'credit', token: p.token, usdc: p.usdc, recipient: p.recipient.address,
+      sourceDomain: p.domain, value: p.amountRaw, supplyRef,
+    };
+    default: return null;
+  }
 }

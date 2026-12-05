@@ -1,5 +1,8 @@
-## ADDED Requirements
+# venue-vault Specification
 
+## Purpose
+TBD - created by archiving change add-venue-vault. Update Purpose after archive.
+## Requirements
 ### Requirement: 金库事件与动作
 系统 SHALL 从 GatewayWallet 与 GatewayMinter 的日志产出 `vault` 复合事件：Deposited 为存入，GatewayBurned 为转出，BatchProcessed 为批处理，AttestationUsed 为铸入。每个事件 SHALL 映射为金库里的一个动作：存入时胶囊滑进金库门，转出时胶囊进气动管、运钞车开向跨链桥，批处理时运钞车开出侧门，车身印批次哈希前 6 位，铸入时运钞车把胶囊送回。本页净流入 = 存入 − 转出。金额只计 USDC。reducer MUST 是纯函数，每个动作带 `ref` 和 `reason`。
 
@@ -12,11 +15,12 @@
 - **THEN** 跨链桥出现一辆出城的运钞车，金库记一笔转出，两边的金额和目的域相同
 
 ### Requirement: 批处理字段
-系统 SHALL 只在核实后给 BatchProcessed 的参数命名；未核实时，详情卡 SHALL 显示“批次哈希”和两个原始地址，并标“字段含义待核实”。
+系统 SHALL 只在核实后给 BatchProcessed 的参数命名；详情卡 SHALL 显示“批次哈希”和两个地址，未核实的地址 SHALL 按原始主题位置显示，并标“字段含义待核实”。
 
 #### Scenario: 未核实
 - **WHEN** 用户点开一次批处理
-- **THEN** 详情卡显示批次哈希前 6 位与完整值，以及两个地址和“字段含义待核实”
+- **THEN** 详情卡在同一行显示批次哈希的 6 位编号、缩写与复制按钮，复制写入完整哈希
+- **AND** 已核实的 `topic[3]` 标为代币，`topic[2]` 保留原始字段名并标“字段含义待核实”，长地址也用缩写与复制按钮展示
 
 ### Requirement: 营业日与金库日报
 系统 SHALL 以 60 分钟为一个营业日，按整点对齐。换班时生成“金库日报”（1200×675）：主视觉是流向桑基图（来源链 → 金库 → 目的链），另有最大存入、最大转出、批次统计，以及网址、网络、区块范围和非官方声明。生成时 MUST NOT 发出网络请求。
@@ -30,7 +34,7 @@
 
 #### Scenario: 回填预算
 - **WHEN** 用户打开页面后立即进入金库
-- **THEN** 回填请求 ≤6 次、≤80 KB，流水里有最近 30 分钟的金库记录
+- **THEN** 回填请求 ≤6 次、≤80 KB，流水显示最近 30 分钟的金库记录，零条时显示原因
 
 ### Requirement: 金库 HUD 与详情
 系统 SHALL 显示记分牌（存入额、转出额、净流入、最热目的域、批次数、班次剩余时间）、流水、跑马灯，以及深挖（目的域流向图；与造币厂“金库调拨 / 金库转出”铸销的配对表，没有配对上的标“未配对”）。详情卡字段包括：类型、存款人或接收方、代币、金额、目的域或来源域（官方域表映射，不认识的显示“域 N”）、手续费、批次哈希、交易哈希与区块，以及 Gateway 统一余额的说明和官方文档链接。链上文本 MUST NOT 写入 innerHTML。
@@ -45,3 +49,9 @@
 #### Scenario: 预算
 - **WHEN** 1440×900 高档停在金库默认机位
 - **THEN** `__debug.place().render.calls` ≤ 250，`triangles` ≤ 250000
+
+#### Scenario: 运钞车道与地面反射
+- **WHEN** 默认机位下运钞车从卷帘门进出
+- **THEN** 运钞车沿地面黄色虚线经过左侧中景，与跨链桥运钞车同比例，整段行程避开金库门表盘
+- **AND** 地面反射保留实物的色调
+

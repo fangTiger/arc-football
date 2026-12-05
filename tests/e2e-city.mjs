@@ -14,11 +14,13 @@ const bridgeShots = root + 'output/venue-bridge-c/';
 const mintShots = root + 'output/venue-mint-c/';
 const vendingShots = root + 'output/venue-vending-c/';
 const fxShots = root + 'output/venue-fx-c/';
+const vaultShots = root + 'output/venue-vault-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
 mkdirSync(root + 'log', { recursive: true });
 writeFileSync(logFile, '');
-const { initialGzip, fxGzip, fxWithDependenciesGzip } = await import('../tools/check-bundle.mjs');
+const { initialGzip, fxGzip, fxWithDependenciesGzip, vaultGzip, vaultWithDependenciesGzip, beforeVaultGzip } =
+  await import('../tools/check-bundle.mjs');
 function log(message, data) {
   const line = data === undefined ? message : message + ' ' + JSON.stringify(data);
   console.log(line);
@@ -158,14 +160,29 @@ const fxShot = (page, name) => page.screenshot({ path: fxShots + name + '.png', 
 const fxHead = (page, rpc) => page.waitForFunction(head => window.__debug.state().lastBlock === head, rpc.head);
 const fxRows = page => page.locator('[data-venue=fx] .venue-feed ol button');
 
+const vaultBoundary = Date.parse('2026-12-06T21:00:00Z');
+const vaultDebug = page => page.evaluate(() => window.__debug.venue('vault'));
+const vaultRows = page => page.locator('[data-venue=vault] .venue-feed-row');
+const vaultReady = page => page.waitForFunction(() => window.__debug.venue('vault')?.backfill.status === 'ready');
+const vaultCityCount = (page, count) => page.waitForFunction(count => window.__debug.city().counts.vault === count, count);
+const vaultEnter = async page => { await mintEntry(page); await settled(page, 'vault'); };
+const vaultExit = async page => { await escape(page); await settled(page, 'map'); };
+const vaultField = (dialog, name) => dialog.getByText(name, { exact: true }).and(dialog.locator('dt'))
+  .locator('xpath=following-sibling::dd[1]');
+
 try {
   const macChrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
   const executablePath = process.env.CITY_E2E_CHROMIUM || (existsSync(macChrome) ? macChrome : undefined);
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
   if (process.platform === 'darwin') args.push('--use-angle=metal');
-  // 收费站和售货机巷采集实际帧间隔，其余场景继续使用默认刷新节奏。
+  // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   browser = await chromium.launch({ executablePath, headless: true,
     args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+  const vaultRpc = vaultMock();
+  await test('金库离线验收', page => verifyVault(page, vaultRpc),
+    { respond: vaultRpc.respond, permissions: ['clipboard-read', 'clipboard-write'] });
+  const lateVault = vaultMock();
+  await test('金库晚进场回放', page => verifyVaultReplay(page, lateVault), { respond: lateVault.respond });
   const fxRpc = fxMock();
   await test('汇兑所离线验收', page => verifyFx(page, fxRpc), { respond: fxRpc.respond, permissions: ['clipboard-read', 'clipboard-write'] });
   const fxHistory = fxMock({ historical: true });
@@ -1843,4 +1860,291 @@ async function verifyFxCloseup(page, rpc) {
   await page.waitForFunction(() => window.__debug.venue('fx').animation.lanternDetails[0]?.label === '12,500 EURC');
   await page.waitForTimeout(3300);
   await fxShot(page, '11-large-lantern-closeup');
+}
+
+function vaultMock() {
+  const fixture = JSON.parse(readFileSync(root + 'tests/fixtures/city/bridge.json', 'utf8'));
+  const template = name => fixture.logs.find(log => BRIDGE.events[log.topics[0]]?.name === name);
+  const logs = [], requests = [];
+  const hex = value => '0x' + value.toString(16);
+  const word = value => '0x' + value.toString(16).padStart(64, '0');
+  let head = fixture.head + 40;
+  const mockVault = {
+    requests,
+    get head() { return head; },
+    advance: () => ++head,
+    rolling: false,
+    add(name, at, { paired = false, nonUsdc = false } = {}) {
+      const source = template(name);
+      const block = ++head;
+      const newTransaction = nonUsdc || (name === 'AttestationUsed' && !paired);
+      const log = { ...source, topics: [...source.topics], blockNumber: hex(block),
+        blockTimestamp: hex(Math.floor(at / 1000)), transactionHash: newTransaction ? word(block) : source.transactionHash };
+      if (name === 'Deposited') log.data = word(50_000_000_000n);
+      if (nonUsdc) log.topics[1] = word(0x123n);
+      logs.push(log);
+      if (paired) {
+        const mint = fixture.logs.find(item => item.transactionHash === source.transactionHash &&
+          item.address === USDC && REGISTRY.mainnet.events[item.topics[0]] === 'Mint');
+        assert.ok(mint, '铸入夹具应含同交易的 USDC 铸造日志');
+        logs.push({ ...mint, blockNumber: log.blockNumber, blockTimestamp: log.blockTimestamp });
+      }
+      return log;
+    },
+    respond(method, params) {
+      const filter = params?.[0];
+      requests.push(method === 'eth_getLogs' ? { method, address: filter.address, topics: filter.topics } : { method });
+      if (method === 'eth_blockNumber') return hex(mockVault.rolling ? ++head : head);
+      if (method !== 'eth_getLogs') return;
+      return logs.filter(log => [filter.address].flat().includes(log.address) &&
+        Number(log.blockNumber) >= Number(filter.fromBlock) && Number(log.blockNumber) <= Number(filter.toBlock) &&
+        (filter.topics ?? []).every((choice, i) => choice == null || [choice].flat().includes(log.topics[i])));
+    },
+  };
+  return mockVault;
+}
+
+async function openVaultMap(page) {
+  await page.addInitScript(() => localStorage.setItem('arc-mint-camera-follow', '0'));
+  await fxClock(page, vaultBoundary - 33 * 60_000);
+  await open(page, '?place=map&focus=vault&lang=zh');
+  await settled(page, 'map');
+  await page.waitForFunction(() => window.__debug.state().lastBlock > 0 && window.__cityE2E.feeHistory > 0);
+}
+
+function sampleVaultFrames(page, phase = null) {
+  return page.evaluate(phase => new Promise((resolve, reject) => {
+    const samples = [];
+    let previous, calls = 0, triangles = 0;
+    function frame(now) {
+      const { render, animation } = window.__debug.venue('vault');
+      if (animation.phase !== phase) return reject(new Error('金库在连续采样 120 帧前已切换动画状态'));
+      if (previous != null) samples.push(now - previous);
+      previous = now;
+      calls = Math.max(calls, render.calls);
+      triangles = Math.max(triangles, render.triangles);
+      if (samples.length < 120) return requestAnimationFrame(frame);
+      samples.sort((a, b) => a - b);
+      resolve({ ...render, calls, triangles, medianMs: (samples[59] + samples[60]) / 2 });
+    }
+    requestAnimationFrame(frame);
+  }), phase);
+}
+
+async function vaultPollingRounds(page, rpc) {
+  const start = rpc.requests.length, head = rpc.head;
+  rpc.rolling = true;
+  try {
+    await page.waitForFunction(target => window.__debug.state().lastBlock >= target, head + 4);
+  } finally { rpc.rolling = false; }
+  return rpc.requests.slice(start);
+}
+
+async function verifyVault(page, rpc) {
+  mkdirSync(vaultShots, { recursive: true });
+  const shot = name => page.screenshot({ path: vaultShots + name + '.png', animations: 'disabled' });
+  const shell = page.locator('[data-venue=vault]');
+  const detail = shell.locator('.venue-detail');
+  const row = name => vaultRows(page).filter({ hasText: name });
+  const add = async (name, options) => rpc.add(name, await page.evaluate(() => Date.now()), options);
+  const waitStage = (name, progress) => page.waitForFunction(([name, progress]) => {
+    const { animation } = window.__debug.venue('vault');
+    return animation.phase === name && animation.progress >= progress;
+  }, [name, progress]);
+  async function stageShot(name, phase, progress, moving = false) {
+    await waitStage(phase, progress);
+    if (moving) {
+      const first = (await vaultDebug(page)).animation.progress;
+      await waitStage(phase, first + .012);
+    }
+    const { render, animation } = await vaultDebug(page);
+    assert.equal(animation.phase, phase);
+    assert.equal(animation.vehicle, phase.endsWith('-van') || phase === 'credit-capsule');
+    budget(render, 'high', 250, 250_000, '金库 ' + phase);
+    await shot(name);
+    return render;
+  }
+
+  await openVaultMap(page);
+  await shot('10-map-sign');
+  const mapRequests = await vaultPollingRounds(page, rpc);
+  await vaultEnter(page);
+  await vaultReady(page);
+  const initial = await vaultDebug(page);
+  assert.ok(Number.isFinite(initial.period.start));
+  assert.equal(initial.score.net, 0);
+  assert.equal(initial.backfill.emptyReason, 'noLogs');
+  assert.ok(initial.backfill.requests <= 6 && initial.backfill.bytes <= 80_000);
+  assert.match(await shell.locator('.venue-feed-notice').innerText(), /最近 30 分钟/);
+  const vaultRequests = await vaultPollingRounds(page, rpc);
+  assert.equal(mapRequests.filter(({ method }) => method === 'eth_blockNumber').length, 4);
+  assert.equal(vaultRequests.filter(({ method }) => method === 'eth_blockNumber').length, 4);
+  const signatures = requests => requests.map(request => JSON.stringify(request)).sort();
+  assert.deepEqual(signatures(vaultRequests), signatures(mapRequests), '同样四轮主轮询的请求数量与过滤器应一致');
+  log('金库前后各四轮常驻请求', { map: mapRequests.length, vault: vaultRequests.length });
+  await shot('01-hall');
+  const idle = await sampleVaultFrames(page);
+  budget(idle, 'high', 250, 250_000, '金库默认机位');
+  assert.ok(idle.medianMs <= 12, '金库默认机位帧时间中位数超出 12 ms');
+
+  const live = [];
+  await add('Deposited');
+  live.push(await stageShot('02-deposit', 'deposit-capsule', .48));
+  await add('GatewayBurned');
+  live.push(await stageShot('03a-withdraw-tube', 'withdraw-tube', .23));
+  live.push(await stageShot('03b-withdraw-van', 'withdraw-van', .67, true));
+  const batch = await add('BatchProcessed');
+  live.push(await stageShot('04-batch', 'batch-van', .40, true));
+  const moving = await sampleVaultFrames(page, 'batch-van');
+  budget(moving, 'high', 250, 250_000, '金库运钞车行驶中');
+  assert.ok(moving.medianMs <= 12, '金库运钞车行驶中帧时间中位数超出 12 ms');
+  live.push(moving);
+  await add('AttestationUsed', { paired: true });
+  live.push(await stageShot('05a-credit-van', 'credit-van', .42, true));
+  live.push(await stageShot('05b-credit-capsule', 'credit-capsule', .70));
+  assert.equal(await vaultRows(page).count(), 4);
+  assert.deepEqual(await vaultRows(page).locator('strong').evaluateAll(items => items.map(item => item.className)),
+    ['vault-credit', 'vault-batch', 'vault-withdraw', 'vault-deposit']);
+  assert.deepEqual((await vaultDebug(page)).score, {
+    deposited: 50_000, withdrawn: 7.007678, net: 49_992.992322, hottest: 3, batches: 1, nonUsdc: 0,
+  });
+
+  await row('批处理').click();
+  await add('AttestationUsed');
+  live.push(await stageShot('06-detail', 'credit-van', .42, true));
+  const hash = vaultField(detail, '批次哈希');
+  assert.equal(await hash.locator('code').innerText(), '#6047AB · 0x6047…94b4');
+  assert.equal(await hash.locator('button').count(), 1);
+  assert.ok(!(await detail.innerText()).includes(batch.topics[1]));
+  assert.equal(await hash.locator('.vault-copy-field').evaluate(line => {
+    const [value, button] = [...line.children].map(item => item.getBoundingClientRect());
+    return line.scrollWidth <= line.parentElement.clientWidth && value.right < button.left &&
+      value.top < button.bottom && button.top < value.bottom;
+  }), true, '哈希与复制按钮应同排且容纳在字段中');
+  await hash.getByRole('button', { name: '复制', exact: true }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), batch.topics[1]);
+  await escape(page);
+  await add('Deposited', { nonUsdc: true });
+  await vaultCityCount(page, 6);
+  const { deposited, withdrawn, net, nonUsdc } = (await vaultDebug(page)).score;
+  assert.deepEqual({ deposited, withdrawn, net, nonUsdc },
+    { deposited: 50_000, withdrawn: 7.007678, net: 49_992.992322, nonUsdc: 1 });
+
+  await shell.getByRole('button', { name: '域流向', exact: true }).click();
+  await visible(page, '.vault-flow');
+  await shot('07-flows');
+  await shell.getByRole('button', { name: '造币厂配对', exact: true }).click();
+  const pairs = shell.locator('.vault-pairs tbody tr').filter({ hasText: '铸入' });
+  assert.deepEqual(await pairs.locator('td:last-child').allTextContents(), ['未配对', '已配对']);
+  assert.match(await pairs.last().locator('td:nth-child(2)').innerText(), /铸造/);
+  await shot('08-pairs');
+  await shell.getByRole('button', { name: '流水', exact: true }).click();
+
+  await page.evaluate(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.width === 1200 && this.canvas.height === 675) window.__cityE2E.reportText.push(text);
+      return fillText.call(this, text, ...args);
+    };
+    window.__cityE2E.reportText = [];
+  });
+  async function report(at) {
+    const requests = [];
+    const record = request => requests.push(request.url());
+    // 在刚完成一轮轮询时跨整点，期间记录所有请求，包括本地资源。
+    const head = rpc.advance();
+    await page.waitForFunction(head => window.__debug.state().lastBlock === head, head);
+    page.on('request', record);
+    try {
+      await page.evaluate(time => {
+        window.__cityE2E.reportText = [];
+        window.__cityE2E.fxTime(time);
+      }, at);
+      await page.waitForFunction(time => window.__debug.venue('vault').period.start === time, at);
+      await shell.locator('.venue-shift-report').evaluate(button => button.click());
+      const image = page.locator('#report[data-venue-report]:not([hidden]) img[src^="blob:"]');
+      assert.deepEqual(await image.evaluate(async img => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      }), [1200, 675]);
+      assert.deepEqual(requests, []);
+      return page.evaluate(() => window.__cityE2E.reportText);
+    } finally { page.off('request', record); }
+  }
+
+  const filledReport = await report(vaultBoundary);
+  assert.ok(filledReport.includes('金库日报'));
+  assert.ok(!filledReport.includes('本周期没有记录'));
+  assert.equal((await vaultDebug(page)).score.net, 0);
+  await shot('09-report');
+  await escape(page);
+  const emptyReport = await report(vaultBoundary + 3_600_000);
+  assert.ok(emptyReport.includes('本周期没有记录'), '空营业日的日报应绘制空周期文案');
+  await escape(page);
+
+  const sound = page.locator('#soundBtn');
+  assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+  await sound.click();
+  await page.waitForFunction(() => window.__debug.state().audio.running);
+  assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+  await sound.click();
+  await page.waitForFunction(() => {
+    const { enabled, ctx } = window.__debug.state().audio;
+    return !enabled && ctx === 'suspended';
+  });
+
+  async function release() {
+    await vaultExit(page);
+    await page.evaluate(() => window.__cityE2E.expireFx());
+    await page.waitForFunction(() => window.__debug.place().scenes.vault === 'disposed');
+    return sampleMemory(page);
+  }
+  // 首次转场会把沿途可见的地图资源上传 GPU，先预热地图并释放金库，再开始五次测量。
+  const memory = [await release()];
+  for (let i = 0; i < 5; i++) {
+    await vaultEnter(page);
+    memory.push(await release());
+  }
+  stableMemory(memory, '金库五次进出并释放资源');
+
+  assert.equal(rpc.requests.filter(({ method }) => method === 'eth_getTransactionReceipt').length, 0);
+  writeFileSync(vaultShots + 'render-stats.json', JSON.stringify({
+    viewport: desktop, idle, moving, peak: { calls: Math.max(idle.calls, ...live.map(render => render.calls)),
+      triangles: Math.max(idle.triangles, ...live.map(render => render.triangles)) },
+    memory: memory.map(({ geometries, textures }) => ({ geometries, textures })),
+    backfill: initial.backfill, polling: { map: mapRequests.length, vault: vaultRequests.length },
+    gzip: { vault: vaultGzip, withDependencies: vaultWithDependenciesGzip, initial: initialGzip,
+      baseline: beforeVaultGzip, delta: initialGzip - beforeVaultGzip },
+  }, null, 2) + '\n');
+}
+
+async function verifyVaultReplay(page, rpc) {
+  await openVaultMap(page);
+  const now = await page.evaluate(() => Date.now());
+  rpc.add('Deposited', now);
+  const burned = rpc.add('GatewayBurned', now);
+  await vaultCityCount(page, 2);
+  await vaultEnter(page);
+  await vaultReady(page);
+  const { replayed, animation } = await vaultDebug(page);
+  assert.equal(replayed, 2);
+  assert.equal(await vaultRows(page).count(), 2);
+  const { phase, progress, played, queued, capsule, vehicle } = animation;
+  assert.deepEqual({ phase, progress, played, queued, capsule, vehicle },
+    { phase: null, progress: 0, played: 0, queued: 0, capsule: false, vehicle: false });
+  const burnedRow = 'li[data-action^="' + burned.transactionHash + ':"] button';
+  await page.locator('[data-venue=vault] ' + burnedRow).click();
+  const vaultDetail = page.locator('[data-venue=vault] .venue-detail');
+  const amount = await vaultField(vaultDetail, '转出').innerText();
+  const domain = await vaultField(vaultDetail, '目的域').innerText();
+  await escape(page);
+  await vaultExit(page);
+  await focusVenue(page, 'bridge');
+  await mintEntry(page);
+  await settled(page, 'bridge');
+  await page.locator('[data-venue=bridge] ' + burnedRow).click();
+  const bridgeDetail = page.locator('[data-venue=bridge] .venue-detail');
+  assert.equal(await vaultField(bridgeDetail, '方向').innerText(), '出城');
+  assert.equal(await vaultField(bridgeDetail, '去向链').innerText(), domain);
+  assert.equal(await vaultField(bridgeDetail, '金额').innerText(), amount);
 }

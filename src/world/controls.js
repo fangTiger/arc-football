@@ -5,7 +5,7 @@ export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov:
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
   blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
-const FRAME = { stadium: [30, 500], vault: [40, 520], gold: [40, 480],
+const FRAME = { stadium: [30, 500], gold: [40, 480],
   courier: [20, 420], bazaar: [20, 620], vending: [15, 330], keys: [15, 420],
   clock: [40, 560], post: [20, 420], apartments: [30, 450] };
 const TOUR = [
@@ -93,6 +93,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       return { pos: base.clone().add(vector([24, 35, 64])).toArray(),
         target: base.clone().add(vector([0, 17, 11])).toArray(), fov: 42 };
     }
+    if (id === 'vault') {
+      const base = places.vault.base;
+      return { pos: base.clone().add(vector([7, 33, 54])).toArray(),
+        target: base.clone().add(vector([0, 12, 11])).toArray(), fov: 42 };
+    }
     if (id === 'mint') {
       const base = places.mint.base;
       const pos = base.clone().add(vector([29, 38, 56]));
@@ -116,6 +121,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function arrive(id) {
     flight = null;
     focus = places[id] ?? null;
+    controls.minDistance = id === 'vault' ? 32 : 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

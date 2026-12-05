@@ -820,6 +820,37 @@ try {
       await page.close();
     }
   }
+  // ---- 1l. 金库主网观察（轻量模式也执行） ----
+  {
+    let receipts = 0;
+    const { page, errs } = await open(BASE + '?place=map&focus=vault&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        const body = request.postDataJSON();
+        for (const { method } of [body].flat()) if (method === 'eth_getTransactionReceipt') receipts++;
+      },
+    });
+    try {
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(() => window.__debug.place().current === 'vault' && !window.__debug.place().transition);
+      await page.waitForTimeout(30_000);
+      const { backfill } = await page.evaluate(() => window.__debug.venue('vault'));
+      const vault = page.locator('[data-venue=vault]');
+      const rows = await vault.locator('.venue-feed-row').count();
+      const notice = rows ? '' : await vault.locator('.venue-feed-notice').allTextContents();
+      log('金库主网 30 秒', { backfill, rows, notice, receipts });
+      check(backfill.status === 'ready' && Number.isInteger(backfill.requests) &&
+        backfill.requests > 0 && backfill.requests <= 6, '金库回填完成且请求 ≤6 次');
+      check(Number.isFinite(backfill.bytes) && backfill.bytes >= 0 && backfill.bytes <= 80_000,
+        '金库回填响应 ≤80 KB');
+      check(rows > 0 || (backfill.events === 0 && Boolean(backfill.emptyReason) && notice.some(text => text.trim())),
+        '金库流水非空，或页面显示零条的原因');
+      check(receipts === 0, '金库未读取交易收据');
+      check(errs.length === 0, '金库主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
   // ---- 2. 手机竖屏 ----
   {
     const { page, errs } = await open(BASE + '?capture', { width: 390, height: 844 });

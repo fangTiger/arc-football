@@ -56,11 +56,21 @@ export function decodeBridgeLog(name, topics, data) {
       sender: addr(topics[2]), recipient: addr(word(1)), usdc: addr(topics[1]).address === USDC };
   }
 
+  if (name === 'Deposited') {
+    const token = addr(topics[1]).address;
+    return { token, usdc: token === USDC, depositor: addr(topics[2]).address,
+      sender: addr(topics[3]).address, value: number(0) };
+  }
+
+  if (name === 'BatchProcessed') {
+    return { batchHash: topics[1].toLowerCase(), topic2: addr(topics[2]).address, token: addr(topics[3]).address };
+  }
+
   if (name === 'GatewayBurned' || name === 'AttestationUsed') {
     const domain = number(0);
     if (domain > MAX_U32) return null;
     const out = name === 'GatewayBurned';
-    return { direction: out ? 'out' : 'in', amountRaw: number(3), domain: Number(domain),
+    return { token: addr(topics[1]).address, direction: out ? 'out' : 'in', amountRaw: number(3), domain: Number(domain),
       feeRaw: out ? number(4) : null, sender: addr(out ? topics[2] : word(1)),
       recipient: addr(out ? word(1) : topics[2]), usdc: addr(topics[1]).address === USDC };
   }

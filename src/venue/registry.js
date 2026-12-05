@@ -53,6 +53,9 @@ export async function loadVenue(id, city, feedStatus) {
   } else if (id === 'vending') {
     const { loadVending } = await import('./vending/index.js');
     venue = await loadVending(pickNet(location.search));
+  } else if (id === 'vault') {
+    const { loadVault } = await import('./vault/index.js');
+    venue = await loadVault(pickNet(location.search));
   } else if (id === 'fx') {
     const { loadFx } = await import('./fx/index.js');
     venue = await loadFx(pickNet(location.search), feedStatus);

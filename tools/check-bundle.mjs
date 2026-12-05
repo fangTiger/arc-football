@@ -90,6 +90,15 @@ assert.ok(!initial.includes(manifest[fx].file), '汇兑所不能进入首包依�
 export const fxGzip = budget('汇兑所入口与样式', [manifest[fx].file, ...(manifest[fx].css ?? [])], 80_000);
 export const fxWithDependenciesGzip = budget('汇兑所及所需分块', venueFiles(fx), 80_000);
 
+const vault = 'src/venue/vault/index.js';
+assert.ok(interiors.includes(vault), '金库应按需加载');
+assert.ok(!initial.includes(manifest[vault].file), '金库不能进入首包依赖');
+export const vaultGzip = budget('金库入口与样式', [manifest[vault].file, ...(manifest[vault].css ?? [])], 80_000);
+export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000);
+export const beforeVaultGzip = 206_248;
+budget('金库变更后的首包 JavaScript', initialJavaScript, beforeVaultGzip + 1_000);
+log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
+
 const examples = /1,284|2,317|2\.1\s*×|1\.0821|5\s*笔\/分|158\s*笔|\b(?:3\.1|1\.2)M\b|34,469,02[01]|186,400\s*USDC|48,200\s*EURC|12\s*笔\/时|2\.45\s*\/分|0\.54\s*(?:秒|s\s*\/\s*block)/;
 const htmlSources = new Map([
   ['i18n.js|e.innerHTML = t(e.dataset.i18nHtml)', '页面静态 data-i18n-html 键对应的内置翻译'],

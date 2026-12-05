@@ -233,10 +233,21 @@ function vault() {
   const dt = tex(dc);
   const plate = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.8, 1, 48), [metal, new THREE.MeshStandardMaterial({ map: dt, bumpMap: dt, bumpScale: 2.5, roughness: .4, metalness: .85 }), metal]);
   plate.rotation.x = Math.PI / 2; door.add(plate);
-  for (const [rr, tt] of [[4.6, .14], [2.6, .12]]) { const gv = new THREE.Mesh(torus(rr, tt, 8, 64), new THREE.MeshStandardMaterial({ color: '#0d1119', roughness: .7, metalness: .6 })); gv.position.z = .52; door.add(gv); }
+  // 低档把凹槽和门体金属合批，为金库招牌保留一次绘制。
+  const groove = LOW ? metal : new THREE.MeshStandardMaterial({ color: '#0d1119', roughness: .7, metalness: .6 });
+  for (const [radius, thickness] of [[4.6, .14], [2.6, .12]]) {
+    const rim = new THREE.Mesh(torus(radius, thickness, 8, 64), groove);
+    rim.position.z = .52;
+    door.add(rim);
+  }
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, .8, 24), metal); hub.rotation.x = Math.PI / 2; hub.position.z = .7; door.add(hub);
   for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(.24, 4.4, .24), neon(C.gold, 1.1)); sp.rotation.z = i * Math.PI / 3; sp.position.z = .9; door.add(sp); } // 转盘手柄
   g.add(door); g.add(sprite(C.gold, 14, 0, 8, 23, .45));
+  const sign = panel(signTex([
+    { text: '金库  VAULT', color: '#ffe7b5', font: '750 108px system-ui,"PingFang SC",sans-serif', y: 111 },
+  ], { w: 1024, h: 220, bg: '#162126', border: '#c99d60', glow: 0 }), 23, 5, 1.0);
+  sign.position.set(0, 17.35, 20.25);
+  g.add(sign);
   g.add(lightPool(C.finance, 40, .3));
   return { group: g, anchor: V(0, 40, 0), hub: V(0, 20, 0), beamTarget: V(0, 19, 0) };
 }
