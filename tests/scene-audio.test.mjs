@@ -93,3 +93,16 @@ test('场景切换和音乐开关维持全局静音偏好', async t => {
   assert.equal(audio.state().running, false);
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test('造币厂的混音与城市在 600 ms 内交叉淡化，并保持全局声音开关', async t => {
+  const { ctx, ramps } = fixture(t);
+  const audio = createAudio({ place: 'map' });
+  audio.enable(true);
+  audio.setPlace('mint');
+  assert.deepEqual(ramps, [[0, 0, 10.6], [1, 0, 10.6], [0, 1, 10.6]]);
+  ctx.currentTime = 10.6;
+  audio.setPlace('map');
+  assert.deepEqual(ramps.slice(3).map(([from, to, time]) => [+from.toFixed(2), to, time]), [[0, 0, 11.2], [0, 1, 11.2], [1, 0, 11.2]]);
+  audio.enable(false);
+  assert.equal(audio.state().running, false);
+});

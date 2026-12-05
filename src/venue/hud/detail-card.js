@@ -24,7 +24,7 @@ function details(title, content) {
   return node('section', null, [node('h3', title), content]);
 }
 
-export function describeDetailCard(action, { net, search = globalThis.location?.search, close } = {}) {
+export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select } = {}) {
   const fields = (action.fields ?? []).flatMap(({ label, value, address }) => {
     const href = lookupHref(address ?? value, search);
     return [node('dt', label), node('dd', null, [
@@ -35,16 +35,25 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
     ? node('dl', null, Object.entries(action.reason).flatMap(([key, value]) => [node('dt', key), node('dd', display(value))]))
     : node('p', display(action.reason));
   const evidence = action.evidence?.map(value => node('li', display(value))) ?? [];
+  const related = action.related?.();
   const tx = action.ref?.tx;
   const transaction = isTxHash(tx) && net?.tx
-    ? { ...node('a', t('venueTransaction')), href: net.tx + tx, external: true } : node('span', '—');
+    ? { ...node('a', action.transactionLabel ?? t('venueTransaction')), href: net.tx + tx, external: true } : node('span', '—');
+  const block = Number.isSafeInteger(action.block) && action.block >= 0 && net?.tx
+    ? { ...node('a', t('block') + ' #' + action.block), href: new URL('/block/' + action.block, net.tx).href, external: true } : null;
   return {
     ...node('article', null, [
       ...(close ? [{ ...node('button', t('close')), className: 'venue-detail-close', onClick: close }] : []),
-      details(t('venueFields'), node('dl', null, fields)),
+      details(action.detailTitle ?? t('venueFields'), node('dl', null, fields)),
       details(t('venueReason'), reason),
       details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—')),
-      node('p', null, [transaction]),
+      node('p', null, [transaction, ...(block ? [node('br'), block] : [])]),
+      ...(related && select ? [details(related.label, {
+        ...node('ul', null, related.entries.map(({ action, label }) => node('li', null, [
+          { ...node('button', label), onClick: () => select(action) },
+        ]))),
+        label: related.label,
+      })] : []),
     ]),
     className: 'venue-detail',
   };

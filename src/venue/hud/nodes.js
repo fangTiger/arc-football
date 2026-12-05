@@ -6,6 +6,7 @@ export function node(tag, text, children) {
 export function renderNode(document, description) {
   const element = document.createElement(description.tag);
   if (description.text !== undefined) element.textContent = description.text;
+  if (description.key) element.dataset.action = description.key;
   if (description.className) element.className = description.className;
   if (description.href) element.href = description.href;
   if (description.external) { element.target = '_blank'; element.rel = 'noopener noreferrer'; }

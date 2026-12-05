@@ -59,5 +59,10 @@ export function classify(log, registry, dropped) {
   if (kind === 'transfer') Object.assign(payload, { from: topicAddress(topics[1]), to: topicAddress(topics[2]) });
   if (kind === 'mint') Object.assign(payload, { minter: topicAddress(topics[1]), to: topicAddress(topics[2]) });
   if (kind === 'burn') payload.from = topicAddress(topics[1]);
-  return { kind: tokenKind, ...base, payload };
+  const event = { kind: tokenKind, ...base, payload };
+  if ((kind === 'mint' || kind === 'burn') && isQuantity(log.blockTimestamp)) {
+    const blockTime = Number(log.blockTimestamp) * 1000;
+    if (Number.isSafeInteger(blockTime)) event.blockTime = blockTime;
+  }
+  return event;
 }

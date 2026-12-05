@@ -1,15 +1,17 @@
-// 用同一个 WebAudio 上下文混合球场声音和城市环境音。
+import { bus as events } from '../bus.js';
+
+// 用同一个 WebAudio 上下文混合球场、城市和造币厂的声音。
 // 背景音乐：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐
 const PREF_SOUND = 'arc-sound', PREF_MUSIC = 'arc-music';
 const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const placeLevels = id => [Number(id === 'stadium'), Number(id === 'map')];
+const placeLevels = id => [Number(id === 'stadium'), Number(id === 'map'), Number(id === 'mint')];
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -46,12 +48,14 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
     stadiumMix = ctx.createGain(); stadiumMix.gain.value = Number(place === 'stadium'); stadiumMix.connect(master);
     cityMix = ctx.createGain(); cityMix.gain.value = Number(place === 'map'); cityMix.connect(master);
+    mintMix = ctx.createGain(); mintMix.gain.value = Number(place === 'mint'); mintMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
     noiseBuf = noise(2, false); pinkBuf = noise(4, true);
     buildCrowd();
     if (place === 'map') buildCity();
+    if (place === 'mint') buildMintBed();
   }
 
   // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
@@ -68,18 +72,46 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     citySource.start();
   }
 
+  function buildMintBed() {
+    mintBed = ctx.createGain(); mintBed.gain.value = .058; mintBed.connect(mintMix);
+    for (const [frequency, level] of [[49.7, 1], [52.4, .52], [100, .19]]) {
+      const motor = ctx.createOscillator(), gain = ctx.createGain();
+      motor.frequency.value = frequency;
+      gain.gain.value = level;
+      motor.connect(gain); gain.connect(mintBed); motor.start();
+    }
+  }
+
+  events.on('mint:sound', kind => {
+    if (place !== 'mint' || !running || ctx.state !== 'running') return;
+    const t = ctx.currentTime, out = mintMix;
+    if (kind === 'press') {
+      tone(t, { f: 136, f2: 38, peak: .43, d: .26, out });
+      tone(t + .035, { f: 1620, f2: 1400, peak: .12, d: .46, out });
+      noiseHit(t, { f: 2500, q: 1.4, peak: .12, d: .08, out });
+    } else if (kind === 'furnace') {
+      noiseHit(t, { f: 370, f2: 990, q: .8, peak: .24, a: .14, d: 1.6, out });
+    } else if (kind === 'shift') {
+      tone(t, { type: 'triangle', f: 330, f2: 292, peak: .20, a: .12, d: 1.5, out });
+      tone(t, { type: 'triangle', f: 486, f2: 440, peak: .09, a: .15, d: 1.2, out });
+      noiseHit(t, { f: 850, q: 1.1, peak: .13, a: .1, d: 1.8, out });
+    }
+  });
+
   function setPlace(id) {
-    const next = id === 'stadium' || id === 'map' ? id : 'interior';
+    const next = id === 'stadium' || id === 'map' || id === 'mint' ? id : 'interior';
     if (place === next) return;
     const previous = place;
     place = next;
     if (ctx) {
       if (place === 'map' && !citySource) buildCity();
+      if (place === 'mint' && !mintBed) buildMintBed();
       const now = ctx.currentTime;
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix].forEach(({ gain }, i) => {
+        if (i === 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);
         gain.linearRampToValueAtTime(to[i], now + PLACE_FADE);

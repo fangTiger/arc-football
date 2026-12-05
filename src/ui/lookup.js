@@ -6,7 +6,6 @@ import { seat, roleOf } from '../match/rules.js';
 import { aggregateTotals, mergeExpansion } from '../graph/aggregate.js';
 import { buildTimeline, cutoffState } from '../graph/timeline.js';
 import { createTimeline } from './timeline.js';
-import { createPassMap } from '../graph/pass-map.js';
 import { bus } from '../bus.js';
 import { t } from '../i18n.js';
 import { fmtUsd, fmtInt, fmtDate, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
@@ -56,7 +55,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   const summary = el('div', 'lookup-summary'), controls = el('div', 'lookup-layout'), graphBox = el('div', 'lookup-graph');
   const graphTitle = el('h3'); controls.append(graphTitle);
   for (const layout of ['graph', 'pitch']) {
-    const b = button('layout_' + layout, () => { map.setLayout(layout); layoutTexts(); }); b.setAttribute('data-layout', layout); controls.append(b);
+    const b = button('layout_' + layout, () => { map?.setLayout(layout); layoutTexts(); }); b.setAttribute('data-layout', layout); controls.append(b);
   }
   const selection = el('div', 'lookup-selection'), records = el('section', 'lookup-records'), recent = el('section', 'lookup-recent'), disclaimer = el('p', 'lookup-disclaimer');
   const body = el('div', 'lookup-body'), visual = el('div', 'lookup-visual'), details = el('div', 'lookup-details');
@@ -73,16 +72,29 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     a.setAttribute('href', url); a.setAttribute('download', `arc-address-${addr.slice(0, 6)}${addr.slice(-4)}-${date}.csv`);
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   } });
-  const map = createPassMap(graphBox, { onNode: node => { selected = { node }; renderSelection(); }, onEdge: edge => {
-    selected = { edge };
-    const source = edge.source.id, target = edge.target.id;
-    if (source !== 'other' && target !== 'other') {
-      const party = source === addr ? target : source;
-      ledger.setFilter(source === addr || target === addr ? { party, pair: null } : { party: target, pair: [source, target] });
-    }
-    renderSelection();
-  } });
-  map.setVisible(false);
+  let map, loadingMap;
+  function loadMap() {
+    if (map || loadingMap) return loadingMap;
+    return loadingMap = import('../graph/pass-map.js').then(({ createPassMap }) => {
+      map = createPassMap(graphBox, { onNode: node => { selected = { node }; renderSelection(); }, onEdge: edge => {
+        selected = { edge };
+        const source = edge.source.id, target = edge.target.id;
+        if (source !== 'other' && target !== 'other') {
+          const party = source === addr ? target : source;
+          ledger.setFilter(source === addr || target === addr ? { party, pair: null } : { party: target, pair: [source, target] });
+        }
+        renderSelection();
+      } });
+      if (graph) {
+        map.setGraph(graph);
+        const { block, latest, speed } = timeline.state();
+        if (timelineData) applyTimeline({ block, latest,
+          stepBlocks: Math.max(1, (timelineData.maxBlock - timelineData.minBlock) / 1200 * speed) });
+      }
+      map.setVisible(opened && !!graph && !document.hidden && !tv);
+      layoutTexts();
+    }).catch(error => console.warn('传球图加载失败：', error)).finally(() => { loadingMap = undefined; });
+  }
   const timeline = createTimeline(timelineBox, { formatTime: timelineTime, onChange: applyTimeline, onCommit: block => {
     pendingAt = null;
     const url = new URL(location.href);
@@ -100,7 +112,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   }
   function applyTimeline({ block, latest, stepBlocks }) {
     if (!timelineData || !graph) return;
-    map.setCutoff(latest ? null : cutoffState(timelineData, block, { stepBlocks }));
+    map?.setCutoff(latest ? null : cutoffState(timelineData, block, { stepBlocks }));
     if (latest) followLedger = true;
     const maxBlock = !latest && followLedger ? block : null;
     if (ledger.state().maxBlock !== maxBlock) {
@@ -144,7 +156,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     graphTitle.textContent = t('passMap');
     for (const b of controls.children) {
       const layout = b.getAttribute('data-layout');
-      if (layout) { b.textContent = t('layout_' + layout); b.setAttribute('aria-pressed', String(map.state().layout === layout)); }
+      if (layout) { b.textContent = t('layout_' + layout); b.setAttribute('aria-pressed', String((map?.state().layout ?? 'graph') === layout)); }
     }
   }
   function renderAddress() {
@@ -266,7 +278,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   }
   function texts() {
     heading.textContent = t('lookupTitle'); input.placeholder = t('lookupPlaceholder'); input.setAttribute('aria-label', t('lookupAddress')); submit.textContent = t('lookupSearch'); closeBtn.textContent = t('close');
-    renderAddress(); renderStatus(); renderSummary(); layoutTexts(); map.texts(); renderSelection(); renderRecords();
+    renderAddress(); renderStatus(); renderSummary(); layoutTexts(); map?.texts(); renderSelection(); renderRecords();
     renderRecent(); timeline.texts(); fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull');
     disclaimer.textContent = t('lookupDisclaimer');
     controls.hidden = graphBox.hidden = !graph;
@@ -283,13 +295,15 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       let next = aggregateTotals(result, addr);
       for (const { neighbor, transfers } of entry.expansions) next = mergeExpansion(next, neighbor, transfers);
       const incremental = !!graph; graph = next;
-      map.setGraph(graph, { incremental }); lastDraw = Date.now();
+      if (map) map.setGraph(graph, { incremental });
+      else loadMap();
+      lastDraw = Date.now();
       drawnSegments = s.segments; drawnTransfers = s.transfers; drawnExpansions = entry.expansions.length;
       refreshTimeline();
       if (selected?.node) selected = { node: graph.nodes.find(n => n.id === selected.node.id) ?? selected.node };
       renderSelection(); renderSummary(); renderRecent(); renderStatus();
       controls.hidden = graphBox.hidden = false;
-      map.setVisible(opened && !document.hidden && !tv);
+      map?.setVisible(opened && !document.hidden && !tv);
       if (rootScroll != null) root.scrollTop = rootScroll;
       if (detailScroll != null) details.scrollTop = detailScroll;
     }
@@ -323,7 +337,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       entry.autoPaused = false;
       if (s.status === 'paused') entry.handle.resume();
     }
-    map.setVisible(!blocked && !!graph);
+    map?.setVisible(!blocked && !!graph);
   }
   async function expand(neighbor) {
     if (!entry || entry.expanding) return;
@@ -356,15 +370,16 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       const url = new URL(location.href), at = url.searchParams.get('at');
       pendingAt = url.searchParams.get('addr')?.toLowerCase() === normalized && /^\d+$/.test(at ?? '') && Number.isSafeInteger(Number(at)) ? Number(at) : null;
       if (pendingAt == null) { url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url); }
-      timeline.setData(null); map.setCutoff(null);
+      timeline.setData(null); map?.setCutoff(null);
       revision++; result = null; graph = null; selected = null; entry = null;
-      drawnSegments = drawnExpansions = drawnTransfers = -1; rendered.clear(); map.setVisible(false); ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
+      drawnSegments = drawnExpansions = drawnTransfers = -1; rendered.clear(); map?.setVisible(false); ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
     }
     input.value = normalized;
     if (!HEX40.test(normalized) || normalized === ZERO) {
       addr = ''; status = normalized === ZERO ? 'zero' : 'invalid'; syncUrl(''); texts(); schedule(); return Promise.resolve();
     }
     addr = normalized; setExpanded(fullLink || expanded); syncUrl(addr, expanded);
+    const ready = loadMap();
     entry = entries.get(addr);
     if (!entry) { entry = { handle: null, autoPaused: false, manualPaused: false, expansions: [], highlights: new Map(), lastPollBlock: null }; entries.set(addr, entry); }
     const shouldResume = !entry.handle || (!entry.manualPaused && !['error', 'stopped'].includes(entry.handle.state().status));
@@ -373,7 +388,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (restore && shouldResume) { entry.autoPaused = false; entry.handle.resume(); }
     entries.delete(addr); entries.set(addr, entry);
     while (entries.size > SCAN_KEEP) entries.delete(entries.keys().next().value);
-    autoVisibility(); update(true); texts(); schedule(); return Promise.resolve();
+    autoVisibility(); update(true); texts(); schedule(); return Promise.resolve(ready);
   }
   function autoPause() {
     if (entry?.handle && ['first', 'bound', 'scanning', 'confirm'].includes(entry.handle.state().status)) { entry.autoPaused = true; entry.handle.pause(); }
@@ -410,7 +425,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   }
   function close() {
     if (!opened) return;
-    timeline.pause(); autoPause(); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); map.setVisible(false); syncUrl('');
+    timeline.pause(); autoPause(); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); map?.setVisible(false); syncUrl('');
     if (root.contains(document.activeElement)) focusBefore?.focus?.({ preventScroll: true });
   }
   function setExpanded(value) {
@@ -418,7 +433,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     root.classList.toggle('expanded', expanded); document.body.classList.toggle('lookup-expanded', expanded);
     fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull'); fullBtn.setAttribute('aria-expanded', String(expanded));
     fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640;
-    syncUrl(addr, expanded); map.resize();
+    syncUrl(addr, expanded); map?.resize();
   }
   function collapse() { if (!expanded) return false; setExpanded(false); return true; }
   globalThis.addEventListener?.('resize', () => { if (opened) setExpanded(expanded); else fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640; });
@@ -431,6 +446,6 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   texts();
   return {
     open, close, append, collapse,
-    state: () => ({ open: opened, expanded, timeline: timeline.state(), ledger: ledger.state(), addr, status, layout: map.state().layout, nodes: graph?.nodes.length ?? 0, edges: graph?.edges.length ?? 0, segments: entry?.handle?.state().segments ?? 0, truncated: false, scan: entry?.handle ? Object.fromEntries(['status', 'segments', 'requests', 'bytes', 'transfers', 'frontier', 'bound', 'head', 'error', 'gapMs', 'source', 'quota', 'pages', 'fallbackReason'].map(key => [key, entry.handle.state()[key]])) : null }),
+    state: () => ({ open: opened, expanded, timeline: timeline.state(), ledger: ledger.state(), addr, status, layout: (map?.state().layout ?? 'graph'), nodes: graph?.nodes.length ?? 0, edges: graph?.edges.length ?? 0, segments: entry?.handle?.state().segments ?? 0, truncated: false, scan: entry?.handle ? Object.fromEntries(['status', 'segments', 'requests', 'bytes', 'transfers', 'frontier', 'bound', 'head', 'error', 'gapMs', 'source', 'quota', 'pages', 'fallbackReason'].map(key => [key, entry.handle.state()[key]])) : null }),
   };
 }

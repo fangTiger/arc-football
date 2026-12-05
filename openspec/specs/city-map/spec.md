@@ -33,7 +33,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **THEN** 镜头从汇兑所直接飞到灯塔，中途不回总览机位
 
 ### Requirement: 场所状态与进入
-系统 SHALL 给每个场所一个状态：`live`（已开放，可进入真实内容）、`open-soon`（首批未开放，可进入施工中室内）、`planned`（第二、三批，只能悬停查看简介）。本变更中 `live` 只有体育场和钟楼；`open-soon` 是汇兑所、造币厂、跨链桥、灯塔、售货机巷。点击 `live` 或 `open-soon` 的场所时，镜头先飞到取景机位并显示面板，面板上有“进入 →”按钮，点击后进入室内；体育场例外，点击体育场 SHALL 直接走两段式进场：飞到顶棚上方，然后俯冲到转播机位，交接真实比赛。
+系统 SHALL 给每个场所一个状态：`live`（已开放，可进入真实内容）、`open-soon`（首批未开放，可进入施工中室内）、`planned`（第二、三批，只能悬停查看简介）。当前 `live` 为体育场、钟楼、造币厂；`open-soon` 为汇兑所、跨链桥、灯塔、售货机巷。点击 `live` 或 `open-soon` 的场所时，镜头先飞到取景机位并显示面板，面板上有“进入 →”按钮，点击后进入室内；体育场例外，点击体育场 SHALL 直接走两段式进场：飞到顶棚上方，然后俯冲到转播机位，交接真实比赛。
 
 #### Scenario: 进入体育场
 - **WHEN** 用户在地图点击体育场
@@ -42,6 +42,10 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 #### Scenario: 规划中的场所
 - **WHEN** 用户点击状态为 `planned` 的钥匙铺
 - **THEN** 镜头飞到钥匙铺，面板显示简介和“规划中”，不进入室内
+
+#### Scenario: 进入造币厂
+- **WHEN** 用户在造币厂面板点“进入 →”
+- **THEN** 进入造币车间室内（不是施工中室内），`__debug.venue('mint')` 可读
 
 ### Requirement: 地图接真实数据
 系统 SHALL 用城市总线的 `city:heat`、`city:events` 和 `feed:status` 驱动地图：

@@ -5,7 +5,7 @@ export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov:
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
   blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
-const FRAME = { stadium: [30, 500], fx: [140, 900], mint: [60, 560], vault: [40, 520], gold: [40, 480],
+const FRAME = { stadium: [30, 500], fx: [140, 900], vault: [40, 520], gold: [40, 480],
   lighthouse: [40, 700], courier: [20, 420], bazaar: [20, 620], vending: [15, 450], keys: [15, 420],
   clock: [40, 560], post: [20, 420], apartments: [30, 450] };
 const TOUR = [
@@ -84,6 +84,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function pose(id) {
     if (!places[id] || hud.tv()) return overview;
     if (id === 'bridge') return TOUR[2][1];
+    if (id === 'mint') {
+      const base = places.mint.base;
+      const pos = base.clone().add(vector([29, 38, 56]));
+      const target = base.clone().add(vector([0, 18, 1]));
+      return { pos: pos.toArray(), target: target.toArray(), fov: 47 };
+    }
     const [height, distance] = FRAME[id];
     const target = places[id].base.clone().setY(height);
     const direction = camera.position.clone().sub(target).setY(0);

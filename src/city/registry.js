@@ -33,6 +33,17 @@ export const REGISTRY = Object.freeze({
   }),
 });
 
+// 原因识别专用，角色合约不参与常驻日志查询。
+export const ROLES = Object.freeze({
+  mainnet: Object.freeze({
+    '0x28b5a0e9c621a5badaa536219b3a228c8168cf5d': Object.freeze({ role: 'cctp', name: 'TokenMessengerV2' }),
+    '0x81d40f21f12a8f0e3252bccb954d722d4c464b64': Object.freeze({ role: 'cctp', name: 'MessageTransmitterV2' }),
+    '0x77777777dcc4d5a8b6e418fd04d8997ef11000ee': Object.freeze({ role: 'gateway', name: 'GatewayWallet' }),
+    '0x2222222d7164433c4c09b0b0d809a9b52c04c205': Object.freeze({ role: 'gateway', name: 'GatewayMinter' }),
+  }),
+  testnet: Object.freeze({}),
+});
+
 const MAX_ADDRESSES = 20;
 const MAX_TOPICS = 10;
 

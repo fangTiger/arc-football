@@ -5,9 +5,13 @@ export function describeFeedList(actions, select) {
   return {
     ...node('section', null, [
       node('h3', t('venueFeed')),
-      actions.length ? node('ol', null, actions.map(action => node('li', null, [
-        { ...node('button', action.label ?? action.type), onClick: () => select(action) },
-      ]))) : node('p', t('venueEmpty')),
+      actions.length ? node('ol', null, actions.map(action => ({ ...node('li', null, [
+        {
+          ...node('button', action.columns ? null : action.label ?? action.type,
+            action.columns?.map(({ tag, value, className }) => ({ ...node(tag, value), className }))),
+          className: action.columns ? 'venue-feed-row' : undefined, onClick: () => select(action),
+        },
+      ]), key: action.ref && action.ref.tx + ':' + action.ref.logIndex }))) : node('p', t('venueEmpty')),
     ]),
     className: 'venue-feed',
   };

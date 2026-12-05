@@ -1,0 +1,433 @@
+import * as THREE from 'three';
+import { bus } from '../../bus.js';
+import { rng } from '../../render/textures.js';
+import { lang, t } from '../../world/i18n-city.js';
+import { aimPointerRay } from '../../world/navigation.js';
+import { createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { advanceCoinBelt, createActionQueue } from './animation.js';
+import { MINT_SHIFT_MS } from './config.js';
+import { cameraFollow, shiftNumber } from './hud.js';
+import { buildShiftReport, summarizeMintShift } from './report.js';
+import {
+  BACK, BELT_V, BELT_Y, CHUTE, CROSS, EURC, FURN, HOLES, PRESS, buildHall, buildMachines,
+  buildParticles, coinFace, drawBoard, drawLed, milled, paintDial, readout,
+} from './workshop.js';
+
+const { Vector3, MathUtils } = THREE;
+const { clamp, damp, smoothstep } = MathUtils;
+const view = (position, target, fov) => ({ position: new Vector3(...position), target: new Vector3(...target), fov });
+const overview = view([2, 12.1, 23], [1.7, 4.8, -5], 63);
+const shots = {
+  press: view([-9.8, 6.5, 11.6], [-12.3, 5.8, -3.8], 52),
+  furnace: view([8.6, 8, 11], [12.8, 6.5, -7], 46),
+  EURC: view([17, 5.5, 10.4], [20.8, 3, -2.2], 43),
+};
+const at = action => action.symbol === 'EURC' ? EURC : action.type === 'press' ? PRESS : FURN;
+const laneFor = reason => reason.startsWith('cctp-') ? 'bridge' : reason.startsWith('gateway-') ? 'vault' : 'other';
+const exits = Object.fromEntries(Object.entries(HOLES).map(([lane, x]) => [lane, x - .55]));
+const impact = .24;
+
+function coinBatch(scene, symbol) {
+  const geometry = new THREE.CylinderGeometry(.31, .31, .09, 20);
+  const side = new THREE.MeshStandardMaterial({ map: milled(), metalness: .85, roughness: .30 });
+  const face = new THREE.MeshStandardMaterial({ map: coinFace(symbol), metalness: .8, roughness: .26, envMapIntensity: 1.8 });
+  const mesh = new THREE.InstancedMesh(geometry, [side, face, face], 640);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+  return { mesh, links: [] };
+}
+
+function clearResources(scene) {
+  const resources = new Set();
+  scene.traverse(object => {
+    if (object.isInstancedMesh) object.dispose();
+    if (object.shadow) object.shadow.dispose();
+    if (object.geometry) resources.add(object.geometry);
+    for (const material of [object.material].flat()) {
+      if (!material) continue;
+      resources.add(material);
+      for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+  scene.clear();
+}
+
+export function createInterior({ engine, showReport, showDetail, refreshHud, net, runtime }) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#111318');
+  scene.fog = new THREE.FogExp2('#211913', .009);
+  // 灯具、屋架和高窗都进入反射预滤波，环境贴图只在挂载时生成。
+  const hall = buildHall(scene), machines = buildMachines(scene, hall);
+  const renderer = engine.renderer;
+  const camera = new THREE.PerspectiveCamera(overview.fov, innerWidth / innerHeight, .12, 125);
+  const previousShadow = hall.shadow.castShadow;
+  hall.shadow.castShadow = false;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const environment = pmrem.fromScene(scene, .025, .1, 100, { size: 128, position: new Vector3(0, 2.5, -4) });
+  pmrem.dispose();
+  hall.shadow.castShadow = previousShadow;
+  scene.environment = environment.texture;
+  scene.environmentIntensity = .67;
+
+  const cool = new THREE.DirectionalLight('#9ab5d3', 1.2);
+  cool.position.set(8, 11, 17);
+  scene.add(cool);
+  const workers = [
+    [-17.7, -.2, -.3, '#4f6b79', '#efbc60'],
+    [8, -9.4, .7, '#875033', '#e4c58c'],
+    [1, 3.5, 2.8, '#426059', '#e4d8a8'],
+  ].map(([x, z, yaw, clothing, helmet], index) => {
+    const worker = createWorker({ clothing, helmet, seed: 13 + index * 11 });
+    worker.root.position.set(x, 0, z);
+    worker.root.rotation.y = yaw;
+    worker.root.scale.setScalar(1.17);
+    if (index === 2) worker.root.traverse(node => { node.castShadow = false; });
+    scene.add(worker.root);
+    return worker;
+  });
+
+  const queue = createActionQueue(), batches = { USDC: coinBatch(scene, 'USDC'), EURC: coinBatch(scene, 'EURC') };
+  const steam = buildParticles(scene, 'steam', 240), sparks = buildParticles(scene, 'spark', 220);
+  const heat = buildParticles(scene, 'heat', 36);
+  const effects = [], flying = [], particles = [];
+  const random = rng(415), actor = new THREE.Object3D();
+  const target = new Vector3(), offset = new Vector3(), ray = { ray: new THREE.Ray(), near: camera.near, far: camera.far };
+  const canvas = renderer.domElement;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let active, state, lastBatch, lastBoard, lastLed, lastRead, lastTime;
+  let time = 0, played = 0, shiftAt = -Infinity, director, incomingPointer, yaw = 0, pitch = 0;
+  runtime.animation = () => ({ played, queued: queue.size, effects: effects.length, coins: flying.length });
+
+  function localize() {
+    lastBoard = lastLed = lastRead = undefined;
+    machines.dial.userData.redraw(paintDial);
+  }
+
+  function apply(actions, next, { active: visible } = {}) {
+    state = next;
+    if (lastBatch == null) lastBatch = state?.recentActions.at(-1)?.at;
+    if (visible && actions.length) {
+      queue.add(actions, runtime.mergeActions);
+    }
+    for (const action of actions) {
+      lastBatch = Math.max(lastBatch ?? 0, action.at);
+      // 回填入账，实际发生的批次才会进入收据后台队列。
+      if (!action.backfilled) runtime.request(action);
+    }
+  }
+
+  function snapshot(bounds, current) {
+    if (current.shift.start === bounds.start && current.shift.actions.length) {
+      return summarizeMintShift(current.shift, runtime.reasonFor);
+    }
+  }
+
+  function roll(report) {
+    shiftAt = time;
+    director = null;
+    lastBoard = undefined;
+    runtime.report = { ...report, open: () => showReport(buildShiftReport(report, { lang: lang(), net })) };
+    bus.emit('mint:sound', 'shift');
+    const origin = hall.whistle.position.clone().add(new Vector3(0, .4, .1));
+    puff(origin, 34, 2.3, 5.5, 1.6);
+  }
+
+  function puff(origin, count, life, rise, scatter) {
+    for (let i = 0; i < count; i++) {
+      const velocity = new Vector3((random() - .5) * scatter, rise * (.6 + .65 * random()), (random() - .5) * scatter);
+      particles.push({ origin, velocity, at: time + random() * .42, life: life * (.7 + random() * .55), kind: 'steam' });
+    }
+  }
+
+  function startCoins(action) {
+    const euro = action.symbol === 'EURC';
+    const origin = euro ? new Vector3(EURC.x, 3.18, EURC.z + .4) : CHUTE[0];
+    const hub = euro ? new Vector3(EURC.x - 1.5, BELT_Y + .07, CROSS.z)
+      : new Vector3(CHUTE[1].x, BELT_Y + .07, CHUTE[1].z);
+    const slide = euro ? .8 : .58;
+    let emission = 0;
+    for (const run of action.coinRuns ?? [action]) {
+      for (let i = 0; i < run.coins; i++) {
+        const starts = time + emission++ * .14;
+        flying.push({ action: run, origin, hub, starts, slide, x: hub.x, depth: 0,
+          lateral: (random() - .5) * .52, angle: random() * Math.PI });
+      }
+    }
+  }
+
+  function updateCoins(dt) {
+    for (const batch of Object.values(batches)) { batch.mesh.count = 0; batch.links.length = 0; }
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const coin = flying[i], age = time - coin.starts;
+      if (age < 0) continue;
+      const { action, hub, origin, slide, lateral, angle } = coin;
+      let tilt = .04;
+      if (age < slide) {
+        const progress = age / slide;
+        actor.position.lerpVectors(origin, hub, progress);
+        actor.position.y += Math.sin(progress * Math.PI) * (.65 + angle * .12);
+        actor.position.x += lateral;
+        tilt = Math.sin(progress * Math.PI) * angle;
+      } else {
+        // 进入支线前允许按最新原因从当前位置改道，保留本帧到达分岔后剩余的路程。
+        const lane = coin.lane ?? laneFor(runtime.reasonFor(action).reason);
+        advanceCoinBelt(coin, lane, exits, Math.min(dt, age - slide) * BELT_V * 1.7);
+        actor.position.set(coin.x, hub.y, hub.z + lateral - coin.depth);
+        if (actor.position.z < BACK - 1) { flying.splice(i, 1); continue; }
+      }
+      actor.rotation.set(tilt, angle, tilt * .3);
+      actor.updateMatrix();
+      const { mesh, links } = batches[action.symbol];
+      if (mesh.count >= mesh.instanceMatrix.count) continue;
+      mesh.setMatrixAt(mesh.count++, actor.matrix);
+      links.push(action);
+    }
+    for (const { mesh } of Object.values(batches)) mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function activate(action) {
+    played++;
+    director = { shot: shots[action.symbol === 'EURC' ? 'EURC' : action.type], at: time };
+    for (const part of action.parts?.values() ?? [action]) {
+      effects.push({ action: part, start: time, fired: false });
+    }
+  }
+
+  function fire(effect) {
+    effect.fired = true;
+    const action = effect.action;
+    bus.emit('mint:sound', action.type);
+    if (action.type === 'press') startCoins(action);
+    const origin = at(action).clone().add(new Vector3(0, action.symbol === 'EURC' ? 3.15 : action.type === 'press' ? 2.55 : 5.65, .7));
+    puff(origin, 16, 1.45, 2.1, 4.4);
+    for (let i = 0; i < 24; i++) {
+      const velocity = new Vector3((random() - .5) * 10, 1.4 + random() * 4, (random() - .5) * 6);
+      particles.push({ origin, velocity, at: time, life: .36 + random() * .43, kind: 'spark' });
+    }
+  }
+
+  function updateEffects(dt) {
+    let ram = 0, flash = 0, blue = 0, euro = 0, blueLink, euroLink;
+    let blueHeight = 0, euroHeight = 0;
+    heat.begin();
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const effect = effects[i], { action } = effect, age = time - effect.start;
+      const pressing = action.type === 'press';
+      const duration = pressing ? 1.35 : 3.2;
+      if (age > duration) { effects.splice(i, 1); continue; }
+      if (age >= impact && !effect.fired) fire(effect);
+      const pulse = smoothstep(age, impact, .56) * (1 - smoothstep(age, .9, duration));
+      if (action.symbol === 'EURC') {
+        if (pulse > euro) { euro = pulse; euroHeight = action.flame ?? 1.45; euroLink = action; }
+      } else if (pressing) {
+        ram = Math.max(ram, age < impact ? (age / impact) ** 2 : 1 - smoothstep(age, impact, .6));
+        if (age >= impact) flash = Math.max(flash, Math.exp(-(age - impact) * 9));
+      } else if (pulse > blue) {
+        blue = pulse; blueHeight = action.flame; blueLink = action;
+      }
+      const origin = at(action);
+      if (pulse > .01) for (let k = 0; k < 6; k++) {
+        const q = (age * .7 + k / 6) % 1;
+        const lip = action.symbol === 'EURC' ? 3.15 : pressing ? 2.55 : 5.6;
+        heat.add(origin.x + Math.sin(k * 2.3 + time * 4) * (1 + q), lip + q * 3,
+          origin.z + Math.cos(k * 2.3) * .8, .23 * pulse * (1 - q), .55 + q * 1.5);
+      }
+    }
+    heat.end();
+    machines.ram.position.y = MathUtils.lerp(machines.ramTop, machines.ramLow, ram);
+    machines.fly.rotation.x += dt * (.42 + 2.6 * ram);
+    machines.flash.intensity = 180 * flash;
+    machines.lamps[1].color.setRGB(ram > .05 ? 3 : .35, .08, .05);
+    machines.blueL.intensity = 420 * blue;
+    machines.fireL.intensity = 130 * (1 + .08 * Math.sin(time * 8)) * (1 - blue * .46);
+    machines.eLight.intensity = 29 + euro * 75;
+    machines.flameBlue.visible = machines.flameCore.visible = blue > .01;
+    machines.flameBlue.userData.action = blueLink;
+    machines.flameE.userData.action = euroLink;
+    machines.flameBlue.scale.y = blueHeight * (.45 + blue * .55);
+    machines.flameCore.scale.set(.56, machines.flameBlue.scale.y * .65, .56);
+    machines.flameE.scale.y = 1.2 + euro * Math.max(0, euroHeight - 1.2);
+    machines.flameBlue.material.uniforms.uK.value = blue * 1.06;
+    machines.flameCore.material.uniforms.uK.value = blue * .4;
+    machines.flameIdle.material.uniforms.uK.value = .56 - blue * .33;
+    machines.flameE.material.uniforms.uK.value = .52 + euro * .91;
+    for (const flame of [machines.flameIdle, machines.flameBlue, machines.flameCore, machines.flameE]) {
+      flame.material.uniforms.uT.value = time;
+    }
+    machines.molten.uniforms.uT.value = machines.moltenE.uniforms.uT.value = time;
+    machines.molten.uniforms.uK.value = .64 + blue * .15;
+    machines.belt.offset.y = (machines.belt.offset.y + dt * (.13 + .6 * Number(flying.length > 0))) % 1;
+    const switching = time - shiftAt < 3.5;
+    hall.beacons.forEach(({ dome, beam }, index) => {
+      beam.visible = switching;
+      beam.material.opacity = .34;
+      beam.parent.rotation.y = time * 7 + index * 2;
+      dome.material.color.set(switching ? '#ffb43a' : '#3a2a10').multiplyScalar(switching ? 3 : 1);
+    });
+    for (const pool of [steam, sparks]) pool.begin();
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const particle = particles[i], age = time - particle.at, progress = age / particle.life;
+      if (age < 0) continue;
+      if (progress > 1) { particles.splice(i, 1); continue; }
+      const { origin, velocity, kind } = particle;
+      const spark = kind === 'spark', pool = spark ? sparks : steam;
+      pool.add(origin.x + velocity.x * age, origin.y + velocity.y * age - (spark ? 4.9 * age * age : 0),
+        origin.z + velocity.z * age, (1 - progress) * (spark ? .95 : .37), spark ? .065 : .38 + progress * 2);
+    }
+    for (const pool of [steam, sparks, heat]) {
+      if (pool !== heat) pool.end();
+      pool.pts.material.uniforms.uScale.value = canvas.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+    }
+  }
+
+  function signs(dt) {
+    const now = Date.now(), start = Math.floor(now / MINT_SHIFT_MS) * MINT_SHIFT_MS;
+    const shift = state?.shift.start === start ? state.shift.totals.USDC : undefined;
+    const net = shift?.net ?? 0, seconds = lastBatch == null ? null : Math.max(0, Math.floor((now - lastBatch) / 1000));
+    machines.needle.rotation.z = damp(machines.needle.rotation.z, -clamp(net / 2e6, -1, 1) * 2.36, 5, dt);
+    if (net !== lastRead) { readout(machines.read, net); lastRead = net; }
+    const wiping = smoothstep(time - shiftAt, 0, .85), wipe = machines.wipe;
+    wipe.visible = wiping < 1;
+    wipe.material.opacity = .58 * Math.sin(wiping * Math.PI);
+    wipe.position.x = -2.2 + 4.4 * wiping;
+    const key = [start, net, shift?.minted, shift?.burned, seconds].join(':');
+    if (wiping >= .67 && key !== lastBoard) {
+      const clock = value => new Date(value).toLocaleTimeString(lang() === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      machines.board.userData.redraw((g, w, h) => drawBoard(g, w, h, {
+        no: shiftNumber(start), span: clock(start) + '–' + clock(start + MINT_SHIFT_MS),
+        mint: shift?.minted ?? 0, burn: shift?.burned ?? 0,
+        note: seconds == null ? t('mintNoBatch') : t('mintSince', { n: seconds }),
+      }));
+      lastBoard = key;
+    }
+    if ((state?.recentActions ?? null) !== lastLed) {
+      lastLed = state?.recentActions ?? null;
+      drawLed(machines.led, (lastLed ?? []).filter(action => action.amount >= 50_000).slice(-4).reverse().map(action => [
+        `${t(action.type === 'press' ? 'mintPress' : 'mintFurnace')}  ${action.amount.toLocaleString()} ${action.symbol}`,
+        action.type === 'press' ? '#b8f0b9' : '#abcfff',
+      ]));
+    }
+    machines.led.offset.x = (time * .047) % 1;
+  }
+
+  function cameraUpdate(dt, now) {
+    const reduced = motion.matches;
+    const age = director ? time - director.at : Infinity;
+    const strength = director && !reduced && cameraFollow.get()
+      ? smoothstep(age, 0, .57) * (1 - smoothstep(age, 2.25, 3.65)) : 0;
+    if (!incomingPointer) {
+      yaw = damp(yaw, 0, 7, dt);
+      pitch = damp(pitch, 0, 7, dt);
+    }
+    camera.position.copy(overview.position);
+    if (strength) camera.position.lerp(director.shot.position, strength);
+    if (!reduced) {
+      camera.position.x += Math.sin(now / 4200) * .24;
+      camera.position.y += Math.sin(now / 2700) * .16;
+    }
+    target.copy(overview.target);
+    if (strength) target.lerp(director.shot.target, strength);
+    offset.copy(camera.position).sub(target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
+    offset.y += pitch * 18;
+    camera.position.copy(target).add(offset);
+    camera.lookAt(target);
+    const fov = strength ? MathUtils.lerp(overview.fov, director.shot.fov, strength) : overview.fov;
+    const aspect = innerWidth / innerHeight;
+    if (fov !== camera.fov || aspect !== camera.aspect) {
+      camera.fov = fov; camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  function pick(event) {
+    const rect = canvas.getBoundingClientRect();
+    aimPointerRay(ray.ray, {
+      x: (event.clientX - rect.left) / rect.width * 2 - 1,
+      y: 1 - (event.clientY - rect.top) / rect.height * 2,
+    }, camera);
+    const candidates = [batches.USDC.mesh, batches.EURC.mesh, machines.flameBlue, machines.flameE]
+      .filter(mesh => mesh.isInstancedMesh ? mesh.count > 0 : mesh.visible && mesh.userData.action);
+    const hits = [];
+    for (const mesh of candidates) {
+      if (mesh.isInstancedMesh) mesh.computeBoundingSphere();
+      mesh.raycast(ray, hits);
+    }
+    const hit = hits.reduce((best, hit) => !best || hit.distance < best.distance ? hit : best, null);
+    if (!hit) return;
+    const action = hit.object.isInstancedMesh
+      ? batches[hit.object === batches.USDC.mesh ? 'USDC' : 'EURC'].links[hit.instanceId] : hit.object.userData.action;
+    if (action) showDetail(action);
+  }
+
+  function resume() {
+    active = new AbortController();
+    const { signal } = active;
+    canvas.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || engine.transitioning) return;
+      incomingPointer = { x: event.clientX, y: event.clientY, id: event.pointerId, yaw, pitch, moved: false };
+      canvas.setPointerCapture(event.pointerId);
+    }, { signal });
+    canvas.addEventListener('pointermove', event => {
+      if (incomingPointer?.id !== event.pointerId) return;
+      const x = event.clientX - incomingPointer.x, y = event.clientY - incomingPointer.y;
+      incomingPointer.moved ||= Math.hypot(x, y) > 4;
+      if (incomingPointer.moved) {
+        yaw = clamp(incomingPointer.yaw - x * .0012, -.22, .22);
+        pitch = clamp(incomingPointer.pitch - y * .0012, -.12, .12);
+      }
+    }, { signal });
+    canvas.addEventListener('pointerup', event => {
+      if (incomingPointer?.id !== event.pointerId) return;
+      if (!incomingPointer.moved) pick(event);
+      incomingPointer = null;
+    }, { signal });
+    canvas.addEventListener('lostpointercapture', () => { incomingPointer = null; }, { signal });
+    runtime.refresh = refreshHud;
+  }
+
+  function suspend() {
+    active?.abort();
+    runtime.refresh = undefined;
+    if (incomingPointer && canvas.hasPointerCapture(incomingPointer.id)) canvas.releasePointerCapture(incomingPointer.id);
+    incomingPointer = director = null;
+    queue.clear();
+    effects.length = flying.length = particles.length = 0;
+    yaw = pitch = 0;
+  }
+
+  function update(dt, now) {
+    // 实际帧间隔推进机械，避免掉帧时跳过正在播放的冲程。
+    dt = Math.min(dt, .1);
+    time += dt;
+    if (!engine.transitioning) {
+      const action = queue.next(time);
+      if (action) activate(action);
+    }
+    cameraUpdate(dt, now);
+    updateEffects(dt);
+    updateCoins(dt);
+    signs(dt);
+    workers.forEach((worker, index) => worker.update(dt, time, index === 2 ? .48 : 0, { ballYaw: Math.sin(time + index * 2) * .4 }));
+    workers[2].root.position.x = 1 + Math.sin(time * .34) * 3.5;
+    hall.shadow.shadow.autoUpdate = effects.length > 0;
+    if (lastTime == null || lastTime !== hall.shadow.shadow.autoUpdate) {
+      hall.shadow.shadow.needsUpdate = true;
+      lastTime = hall.shadow.shadow.autoUpdate;
+    }
+  }
+
+  cameraUpdate(0, performance.now());
+  return {
+    scene, camera, grade: VENUE_GRADE, apply, resume, suspend, localize, update, snapshot, roll,
+    dispose() {
+      suspend();
+      scene.environment = null;
+      environment.dispose();
+      clearResources(scene);
+      renderer.renderLists.dispose();
+    },
+  };
+}

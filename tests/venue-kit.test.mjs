@@ -160,7 +160,7 @@ test('排除地址是唯一过滤项时完全不发起 RPC', async () => {
   const { createBackfill } = await import('../src/venue/backfill.js');
   const backfill = createBackfill({ rpc: () => assert.fail('排除地址不能提交 RPC') });
   const result = await backfill({ id: 'test', net: NETS.testnet, address: USDC_NATIVE_LOG, minutes: 1, maxBytes: 2000 });
-  assert.deepEqual(result, { logs: [], bytes: 0, truncated: false });
+  assert.deepEqual(result, { logs: [], bytes: 0, requests: 0, truncated: false });
 });
 
 test('记分牌、跑马灯和流水列表保留场所提供的纯文本与选择动作', async () => {

@@ -115,7 +115,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
       content.push(hops);
     }
     const buttons = element('div', 'city-actions');
-    if (p.id === 'stadium' || p.status === 'open-soon') buttons.append(button(
+    if (p.id === 'stadium' || p.id === 'mint' || p.status === 'open-soon') buttons.append(button(
       t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), () => actions.enter(p.id), 'city-primary',
     ));
     buttons.append(button(t('cityHome'), () => actions.select(null)));

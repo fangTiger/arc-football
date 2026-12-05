@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { MATCH_SECONDS, NETS, USDC_NATIVE_LOG } from '../src/config.js';
+import { REGISTRY, ROLES } from '../src/city/registry.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
+const mintShots = root + 'output/venue-mint-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
 mkdirSync(root + 'log', { recursive: true });
@@ -42,7 +44,7 @@ async function open(page, query = '') {
   await page.goto(base + '/' + query, { waitUntil: 'load' });
 }
 
-async function test(name, scenario, { webgl2 = true, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, ...options } = {}) {
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
   const errors = [];
   const chunks = new Set();
@@ -58,7 +60,7 @@ async function test(name, scenario, { webgl2 = true, ...options } = {}) {
           unexpected.push('缺少 RPC 模拟响应 ' + method);
           return route.abort();
         }
-        return route.fulfill({ json: { jsonrpc: '2.0', id, result: mock[method] } });
+        return route.fulfill({ json: { jsonrpc: '2.0', id, result: respond(method, params) ?? mock[method] } });
       }
       if (url.origin === base && url.pathname === '/api/transfers') {
         // 模拟代理不可用，让旧地址链接走已拦截的 RPC 回退。
@@ -143,6 +145,9 @@ try {
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
   if (process.platform === 'darwin') args.push('--use-angle=metal');
   browser = await chromium.launch({ executablePath, headless: true, args });
+
+  const mintRpc = mintMock();
+  await test('造币厂离线验收', page => verifyMint(page, mintRpc), { respond: mintRpc.respond });
 
   await test('减少动态效果仍加载 3D，钟楼只更新数字', async (page, chunks) => {
     await open(page, '?place=map&lite&lang=en');
@@ -377,8 +382,187 @@ try {
   assert.deepEqual(failures, [], '城市端到端验收失败');
 }
 
-async function enterMint(page, chunks, stadiumSamples) {
-  const samples = [];
+function mintMock() {
+  const { contracts, events } = REGISTRY.mainnet;
+  const topics = Object.fromEntries(Object.entries(events).map(([topic, event]) => [event, topic]));
+  const tokens = Object.fromEntries(Object.entries(contracts).map(([address, token]) => [token.symbol, address]));
+  const messenger = Object.keys(ROLES.mainnet).find(address => ROLES.mainnet[address].name === 'TokenMessengerV2');
+  const hex = n => '0x' + n.toString(16);
+  const address = n => '0x' + n.toString(16).padStart(64, '0');
+  const wallet = address(0x1234), minter = address(0x4321), zero = address(0);
+  const logs = [];
+  let head = 24_000;
+  return {
+    add(at, actions) {
+      head++;
+      actions.forEach(([kind, token, amount], index) => {
+        const log = { address: tokens[token], data: address(amount * 1_000_000), blockNumber: hex(head),
+          blockTimestamp: hex(Math.floor(at / 1000)), transactionHash: address(head * 100 + index), removed: false };
+        const mint = kind === 'Mint';
+        logs.push(
+          { ...log, logIndex: hex(index * 2), topics: [topics[kind], ...(mint ? [minter, wallet] : [wallet])] },
+          { ...log, logIndex: hex(index * 2 + 1), topics: [topics.Transfer, ...(mint ? [zero, wallet] : [wallet, zero])] },
+        );
+      });
+    },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method === 'eth_getTransactionReceipt') {
+        return { ...mock[method], logs: [{ address: messenger, logIndex: '0xe' }] };
+      }
+      if (method !== 'eth_getLogs') return;
+      const filter = params[0];
+      return logs.filter(item => Number(item.blockNumber) >= Number(filter.fromBlock) &&
+        Number(item.blockNumber) <= Number(filter.toBlock) &&
+        [filter.address].flat().includes(item.address) && [filter.topics[0]].flat().includes(item.topics[0]));
+    },
+  };
+}
+
+async function verifyMint(page, rpc) {
+  mkdirSync(mintShots, { recursive: true });
+  const boundary = Date.parse('2026-12-06T21:50:00Z');
+  await page.clock.install({ time: boundary - 120_000 });
+  const mint = () => page.evaluate(() => window.__debug.venue('mint'));
+  const rows = page.locator('.venue-feed-row');
+  const detail = page.locator('.venue-detail');
+  const numbers = () => page.locator('.venue-scoreboard dd').allTextContents();
+  const waitForActions = count => page.waitForFunction(count =>
+    window.__debug.venue('mint')?.actions === count, count);
+  const now = () => page.evaluate(() => Date.now());
+  const enter = async () => { await mintEntry(page); await settled(page, 'mint'); };
+  const map = async () => { await escape(page); await settled(page, 'map'); };
+
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  const overview = (await place(page)).render;
+  budget(overview, 'high', 280, 300000, '阶段 C 地图总览');
+  await page.screenshot({ path: mintShots + '10-map-overview.png', animations: 'disabled' });
+  await focusMint(page);
+  await visible(page, '.city-panel .city-primary');
+  // 等聚焦镜头完成，再截取厂房近景。
+  await page.waitForTimeout(1850);
+  const near = (await place(page)).render;
+  await page.screenshot({ path: mintShots + '09-map-near.png', animations: 'disabled' });
+  await enter();
+  await page.waitForFunction(() => window.__debug.venue('mint')?.backfill.status === 'ready');
+  const initial = await mint();
+  log('阶段 C 造币厂初始调试状态', { actions: initial.actions, reasons: initial.reasons, backfill: initial.backfill });
+  assert.ok(initial.shift && initial.totals && initial.reasons);
+  const interior = (await place(page)).render;
+  budget(interior, 'high', 280, 300000, '阶段 C 造币厂高档默认机位');
+  writeFileSync(mintShots + 'render-stats.json', JSON.stringify({ near, overview, interior }, null, 2) + '\n');
+
+  rpc.add(await now(), [['Mint', 'USDC', 250_000], ['Burn', 'USDC', 125_000], ['Mint', 'EURC', 50_000]]);
+  await page.clock.fastForward(6000);
+  await waitForActions(3);
+  assert.equal(await rows.count(), 3);
+  const score = (await numbers()).slice(0, 4);
+  assert.deepEqual(score, ['250,000 USDC / 50,000 EURC', '125,000 USDC / 0 EURC',
+    '+125,000 USDC / +50,000 EURC', '+125,000 USDC / +50,000 EURC']);
+  log('阶段 C 三笔实时流水与记分', { rows: await rows.count(), score });
+
+  await rows.filter({ hasText: '+250,000 USDC' }).click();
+  assert.equal(await detail.locator('h3').first().textContent(), '铸造详情');
+  await detail.getByText(/TokenMessengerV2.*日志 #14/).waitFor();
+  assert.deepEqual(await detail.locator('dt').allTextContents(),
+    ['类型', '金额', '代币', '接收方', '铸造方', '原因', '零地址转账交叉校验']);
+  assert.match(await detail.innerText(), /未知铸造方 #1/);
+  assert.match(await detail.innerText(), /跨链入城/);
+  assert.match(await detail.innerText(), /一致/);
+  assert.match(await detail.innerText(), /⌈log10 250000⌉ × 2 = 12/);
+  const lookupLinks = await detail.locator('a[href*="addr="]').evaluateAll(links =>
+    links.map(link => new URL(link.href).searchParams.get('addr')));
+  assert.deepEqual(lookupLinks, ['0x' + '1234'.padStart(40, '0'), '0x' + '4321'.padStart(40, '0')]);
+  assert.equal(await detail.locator('a[href*="/tx/"]').count(), 1);
+  assert.equal(await detail.locator('a[href*="/block/"]').count(), 1);
+  await escape(page);
+  assert.equal(await detail.count(), 0);
+  assert.equal((await place(page)).current, 'mint');
+  await rows.filter({ hasText: '−125,000 USDC' }).click();
+  assert.equal(await detail.locator('h3').first().textContent(), '销毁详情');
+  assert.deepEqual(await detail.locator('dt').allTextContents(),
+    ['类型', '金额', '代币', '销毁方', '原因', '零地址转账交叉校验']);
+  assert.match(await detail.innerText(), /1\.15 × log10 125000/);
+  log('阶段 C 详情卡', { titles: ['铸造详情', '销毁详情'], lookupLinks: lookupLinks.length, evidenceLog: 14 });
+  await escape(page);
+
+  // 暂停在换班前一秒，检查边界、报表内容和生成时的全部网络请求。
+  await page.clock.pauseAt(boundary - 1000);
+  const reportButton = page.locator('.venue-shift-report');
+  assert.equal(await reportButton.count(), 0);
+  await page.clock.fastForward(1000);
+  await visible(page, '.venue-shift-report');
+  const shifted = await mint();
+  assert.equal(shifted.shift.start, boundary);
+  assert.equal(shifted.shift.history.at(-1).empty, false);
+  assert.deepEqual((await numbers()).slice(0, 3), Array(3).fill('0 USDC / 0 EURC'));
+  const reportRequests = [];
+  const record = request => reportRequests.push(request.url());
+  page.on('request', record);
+  try {
+    await reportButton.evaluate(button => button.click());
+    const report = page.locator('#report[data-venue-report] img');
+    await report.waitFor();
+    const image = await report.evaluate(async img => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; });
+    assert.deepEqual(image, [1200, 675]);
+    log('阶段 C 换班报表', { shiftStart: shifted.shift.start, image, requests: reportRequests.length });
+    assert.deepEqual(reportRequests, []);
+  } finally { page.off('request', record); }
+  await escape(page);
+  assert.equal((await place(page)).current, 'mint');
+  await page.clock.resume();
+
+  await rows.filter({ hasText: '+250,000 USDC' }).click();
+  await escape(page);
+  assert.equal(await detail.count(), 0);
+  assert.equal((await place(page)).current, 'mint');
+  await map();
+  const leftAt = await now(), played = (await mint()).animation.played;
+  rpc.add(leftAt, [['Mint', 'USDC', 1000], ['Mint', 'USDC', 2000]]);
+  for (let step = 0; step < 5; step++) await page.clock.fastForward(6000);
+  await waitForActions(5);
+  assert.ok((await now()) - leftAt >= 30_000);
+  await enter();
+  assert.deepEqual((await numbers()).slice(0, 4), ['3,000 USDC / 0 EURC', '0 USDC / 0 EURC',
+    '+3,000 USDC / 0 EURC', '+128,000 USDC / +50,000 EURC']);
+  const reentered = await mint();
+  assert.deepEqual(reentered.animation, { played, queued: 0, effects: 0, coins: 0 });
+  log('阶段 C 离场入账与重入', { rows: reentered.actions, minted: reentered.shift.totals.USDC.minted,
+    elapsed: (await now()) - leftAt, animation: reentered.animation });
+
+  // 15 笔在同一轮进入队列。最后四笔包含被容量上限裁掉的硬币。
+  rpc.add(await now(), Array.from({ length: 15 }, (_, index) =>
+    [index === 14 ? 'Burn' : 'Mint', 'USDC', 100_000 + index]));
+  await page.clock.fastForward(6000);
+  await waitForActions(20);
+  await rows.filter({ hasText: '−100,014 USDC' }).click();
+  const merged = detail.getByRole('list', { name: '连冲合并 4 个动作' });
+  assert.equal(await merged.getByRole('button').count(), 4);
+  for (let amount = 100_011; amount <= 100_013; amount++) {
+    await merged.getByRole('button', { name: new RegExp('\\+' + amount.toLocaleString('en-US') + ' USDC') }).click();
+    assert.match(await detail.innerText(), new RegExp('⌈log10 ' + amount + '⌉ × 2 = 12'));
+  }
+  await merged.getByRole('button', { name: /−100,014 USDC/ }).click();
+  assert.match(await detail.innerText(), /1\.15 × log10 100014/);
+  log('阶段 C 连冲逐笔公式', { members: 4, batch: 15 });
+  await escape(page);
+  await map();
+
+  // 初次进场会加载常驻资源，循环检查使用已预热的地图作为基线。
+  const samples = [await sampleMemory(page)];
+  for (let index = 0; index < 5; index++) {
+    await enter();
+    await map();
+    samples.push(await sampleMemory(page));
+  }
+  stableMemory(samples, '阶段 C 造币厂五次往返的地图资源');
+  const { webgl2 } = await counters(page);
+  assert.equal(webgl2, 1);
+  log('阶段 C WebGL2 上下文', webgl2);
+}
+
+async function focusMint(page) {
   // 用浏览器同文档历史导航模拟带焦点的深链，保留本页唯一的 WebGL 上下文。
   await page.evaluate(() => {
     const url = new URL(location.href);
@@ -386,13 +570,18 @@ async function enterMint(page, chunks, stadiumSamples) {
     history.pushState(history.state, '', url);
     dispatchEvent(new PopStateEvent('popstate'));
   });
+}
+
+async function enterMint(page, chunks, stadiumSamples) {
+  const samples = [];
+  await focusMint(page);
   await page.locator('.city-panel h2').filter({ hasText: 'The Mint' }).waitFor();
   assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '聚焦时不加载室内分块');
   for (let index = 0; index < 3; index++) {
     await mintEntry(page);
     await settled(page, 'mint');
     if (index === 0) {
-      budget((await place(page)).render, 'high', 280, 300000, '造币厂施工中室内');
+      budget((await place(page)).render, 'high', 280, 300000, '造币厂车间');
       await screenshot(page, 'mint-interior');
     }
     await escape(page);

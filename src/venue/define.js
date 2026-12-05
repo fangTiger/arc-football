@@ -18,7 +18,15 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
       snapshot: bounds => interior?.snapshot?.(bounds, state),
       ...period,
     });
-    let actions = [], appliedBackfill = false;
+    let actions = [], subscription, pendingBackfill;
+    let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
+
+    function reduce(events, now, animate) {
+      const result = runRules(rules.reduce, state, { events, now });
+      state = result.state;
+      actions = animate ? result.actions : result.actions.map(action => ({ ...action, animate: false }));
+      interior.apply?.(actions, state, { active: !!handlers });
+    }
 
     function paintHud() {
       if (!display) return;
@@ -29,19 +37,32 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
     function roll(now) {
       const snapshot = cycle?.roll(now);
       if (snapshot) {
-        interior.roll?.(snapshot);
-        paintHud();
+        if (rules) reduce([], now, false);
+        if (handlers) { interior.roll?.(snapshot); paintHud(); }
       }
     }
 
-    function apply(events, now) {
-      if (!rules || !handlers) return;
+    function apply(events, now, animate = !!handlers) {
       roll(now);
-      const result = runRules(rules.reduce, state, { events, now });
-      state = result.state;
-      actions = result.actions;
-      interior.apply?.(actions, state);
-      paintHud();
+      reduce(events, now, animate);
+      if (handlers && events.length) paintHud();
+    }
+
+    function startBackfill(ctx) {
+      if (!backfill || !rules || backfillStatus.status !== 'idle') return;
+      backfillStatus = { status: 'loading' };
+      const read = typeof backfill === 'function' ? () => backfill(ctx) : () => readBackfill({ ...backfill, id });
+      const task = pendingBackfill = Promise.resolve().then(read).then(result => {
+        if (pendingBackfill !== task) return;
+        const { events, logs, ...status } = result;
+        const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
+        apply(batch, Date.now(), false);
+        backfillStatus = { status: 'ready', ...status, events: batch.length };
+      }).catch(error => {
+        if (pendingBackfill !== task) return;
+        backfillStatus = { status: 'error' };
+        console.warn('场所回填失败：', error);
+      });
     }
 
     function localize() {
@@ -65,9 +86,14 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
           closeReport?.();
           closeReport = openVenueReport(report, { id });
         }
-        interior = createInterior({ id, sign, engine, showReport });
+        const net = hud && pickNet(location.search);
+        interior = createInterior({
+          id, sign, engine, showReport, net, refreshHud: paintHud,
+          showDetail: action => display?.select(action),
+        });
         overlay = document.createElement('section');
         overlay.className = 'venue-shell';
+        overlay.dataset.venue = id;
         panel = document.createElement('div');
         panel.className = engine.webgl ? 'venue-sign-text' : 'venue-sign-fallback';
         if (sign) for (const tag of ['small', 'h1', 'p', 'p']) panel.append(document.createElement(tag));
@@ -76,11 +102,15 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
         overlay.append(back, panel);
         // hud 从规则状态生成通用组件所需的展示数据。
         if (hud) {
-          display = createVenueHud({ net: pickNet(location.search) });
+          display = createVenueHud({ net });
           overlay.append(display.root);
         }
         document.body.append(overlay);
+        if (rules) subscription = bus.on('city:events', ({ raw, compound }) => apply([...raw, ...compound], Date.now()));
+        if (rules && cycle) reduce([], Date.now(), false);
+        else interior.apply?.([], state, { active: false });
         venue.resume(ctx);
+        startBackfill(ctx);
       },
       resume(ctx) {
         handlers = new AbortController();
@@ -97,18 +127,8 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
         localize();
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
-        if (rules) {
-          const unsubscribeEvents = bus.on('city:events', ({ raw, compound }) => apply([...raw, ...compound], Date.now()));
-          handlers.signal.addEventListener('abort', unsubscribeEvents, { once: true });
-        }
-        if (backfill && rules && !appliedBackfill) {
-          const signal = handlers.signal;
-          void readBackfill({ ...backfill, id }).then(({ logs }) => {
-            if (signal.aborted || appliedBackfill) return;
-            apply(logs, Date.now());
-            appliedBackfill = true;
-          }).catch(error => console.warn('场所回填失败：', error));
-        }
+        interior.resume?.();
+        if (cycle) roll(Date.now());
       },
       suspend() {
         handlers?.abort();
@@ -119,17 +139,23 @@ export function defineVenue({ id, load, rules, period, backfill, hud, sign }) {
         interior.suspend?.();
       },
       dispose() {
+        if (handlers) venue.suspend();
+        subscription?.();
+        if (backfillStatus.status === 'loading') backfillStatus = { status: 'idle' };
+        pendingBackfill = null;
         display?.dispose?.();
         interior.dispose();
         overlay.remove();
         interior = panel = overlay = display = null;
       },
       update(dt, now) {
-        if (cycle) roll();
+        if (cycle) roll(Date.now());
 
         interior.update?.(dt, now);
+        display?.tick();
       },
-      stats: () => ({ period: cycle?.current, state, actions }),
+      tick() { if (cycle && interior) roll(Date.now()); },
+      stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus }),
     };
     return venue;
   };

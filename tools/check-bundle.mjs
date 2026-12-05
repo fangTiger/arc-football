@@ -43,13 +43,20 @@ const initial = related('index.html');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 budget('3D 城市分块', [city], 60000);
-const registry = 'src/venue/registry.js';
+const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
+assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
 const interiors = manifest[registry].dynamicImports ?? [];
-assert.ok(interiors.includes('src/venue/construction.js'), '场所注册应按需加载施工中室内');
-for (const entry of interiors) {
-  const files = new Set([...related(registry, initial), ...related(entry, initial)]);
-  budget('单个室内及所需分块', [...files], 60000);
+const mint = 'src/venue/mint/index.js';
+assert.ok(interiors.includes(mint), '造币厂应按需加载');
+assert.ok(!initial.includes(manifest[mint].file), '造币厂分块不能进入首包依赖');
+const registryFiles = related(registry, initial);
+const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, initial)])];
+budget('造币厂及所需分块', venueFiles(mint), 80000);
+const construction = 'src/venue/construction.js';
+assert.ok(interiors.includes(construction), '场所注册应按需加载施工中室内');
+for (const entry of interiors.filter(entry => entry !== mint)) {
+  budget('施工中室内及所需分块', venueFiles(entry), 60000);
 }
 
 const examples = /1,284|2,317|2\.1\s*×|1\.0821|5\s*笔\/分|158\s*笔|\b(?:3\.1|1\.2)M\b|34,469,02[01]|186,400\s*USDC|48,200\s*EURC|12\s*笔\/时|2\.45\s*\/分|0\.54\s*(?:秒|s\s*\/\s*block)/;

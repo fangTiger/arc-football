@@ -608,6 +608,39 @@ try {
       await page.close();
     }
   }
+  // ---- 1g. 造币厂主网观察（轻量模式也执行） ----
+  {
+    const before = { ...mainnetTraffic };
+    let receipts = 0;
+    const { page, errs, traffic } = await open(BASE + '?place=mint&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        if (request.postDataJSON()?.method === 'eth_getTransactionReceipt') receipts++;
+      },
+    });
+    try {
+      await page.waitForSelector('.venue-shell[data-venue=mint] .venue-scoreboard');
+      await page.waitForTimeout(30000);
+      const receiptCount = receipts;
+      const { backfill, actions } = await page.evaluate(() => window.__debug.venue('mint'));
+      const rows = await page.locator('.venue-shell[data-venue=mint] .venue-feed-row').count();
+      log('造币厂主网 30 秒', { backfill, actions, rows, receipts: receiptCount });
+      check(backfill.status === 'ready' && Number.isInteger(backfill.requests) &&
+        backfill.requests > 0 && backfill.requests <= 6, '造币厂回填完成且请求 ≤6 次');
+      check(Number.isFinite(backfill.bytes) && backfill.bytes >= 0 && backfill.bytes <= 60_000,
+        '造币厂回填响应 ≤60 KB');
+      check(rows > 0 || (backfill.status === 'ready' && backfill.events === 0 && Boolean(backfill.emptyReason)),
+        '造币厂流水非空，或回填已完成且记录了零条的原因');
+      check(receiptCount <= 5, '造币厂 30 秒内 eth_getTransactionReceipt 请求 ' + receiptCount + ' 次');
+      const count = await traffic();
+      check(count.requests > 0 && count.bytes > 0 &&
+        mainnetTraffic.requests - before.requests >= count.requests && mainnetTraffic.bytes - before.bytes >= count.bytes,
+        '造币厂主网流量已计入总计：' + JSON.stringify(count));
+      check(errs.length === 0, '造币厂主网观察无页面错误' + (errs.length ? '：' + errs.join(' | ') : ''));
+    } finally {
+      await page.close();
+    }
+  }
   // ---- 2. 手机竖屏 ----
   {
     const { page, errs } = await open(BASE + '?capture', { width: 390, height: 844 });

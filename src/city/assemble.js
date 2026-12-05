@@ -36,7 +36,8 @@ function supply(event, kind, transfers) {
   const crossChecked = transfers.some(t => t.address === address && t.payload.amountRaw === payload.amountRaw &&
     (kind === 'mint' ? t.payload.from === ZERO && t.payload.to === payload.to :
       t.payload.to === ZERO && t.payload.from === payload.from));
-  return compound(event, kind, { ...payload, reason: 'pending', crossChecked });
+  const timing = event.blockTime == null ? {} : { blockTime: event.blockTime };
+  return { ...compound(event, kind, { ...payload, reason: 'pending', crossChecked }), ...timing };
 }
 
 function whale(event, lastSettle) {

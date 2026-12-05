@@ -7,7 +7,6 @@ registerTranslations({
   en: {
     "cityExitVenue": "← Back to the city",
     "venueOpens": "Planned for phase {n}",
-    "venueDataMint": "Will show USDC minting and burning",
     "venueDataBridge": "Will show Cross-chain deposits and withdrawals",
     "venueDataLighthouse": "Will show Large onchain transfers",
     "venueDataVending": "Will show Suspected x402 payments and their evidence",
@@ -44,7 +43,6 @@ registerTranslations({
   zh: {
     "cityExitVenue": "← 返回城市",
     "venueOpens": "预计第 {n} 期开放",
-    "venueDataMint": "将展示 USDC 铸造与销毁",
     "venueDataBridge": "将展示跨链转入与转出",
     "venueDataLighthouse": "将展示链上大额转账",
     "venueDataVending": "将展示疑似 x402 支付和判定依据",

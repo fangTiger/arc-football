@@ -192,6 +192,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
     world.update(now / 1000, {
       camera,
       led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
+      mintHeat: signLevel(heat.mint?.ratio ?? 0),
       beatAge: (now - beatAt) / 1000,
       eventPhase: (now - haloAt) / 2800,
       fx: Math.max(0, 1 - (now - fxAt) / 3600),

@@ -88,20 +88,112 @@ function fx() {
   g.add(lightPool(C.gold, 56, .28), lightPool(C.euro, 26, .3).translateX(34));
   return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), setRate };
 }
+function mintFacade(group) {
+  const [surface, ctx] = canvas(512, 160);
+  ctx.fillStyle = '#242330';
+  ctx.fillRect(0, 0, 512, 160);
+  // 把檐下暖光、墙脚洗墙灯和高窗一起烘进四面共用的立面贴图。
+  const wash = ctx.createLinearGradient(0, 0, 0, 160);
+  wash.addColorStop(0, '#694638');
+  wash.addColorStop(.38, '#3c3031');
+  wash.addColorStop(.76, '#31252a');
+  wash.addColorStop(1, '#625041');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, 512, 160);
+  for (let x = 32; x < 512; x += 64) {
+    const pool = ctx.createRadialGradient(x, 160, 2, x, 155, 72);
+    pool.addColorStop(0, '#ffbd79');
+    pool.addColorStop(.27, '#b16d46b0');
+    pool.addColorStop(1, '#76472f00');
+    ctx.fillStyle = pool;
+    ctx.fillRect(x - 40, 80, 80, 80);
+  }
+  ctx.fillStyle = '#28212a70';
+  for (let y = 3; y < 160; y += 7) {
+    ctx.fillRect(0, y, 512, 1);
+    for (let x = y % 2 ? 0 : 12; x < 512; x += 24) ctx.fillRect(x, y, 1, 7);
+  }
+  const glass = ctx.createLinearGradient(0, 18, 0, 58);
+  glass.addColorStop(0, '#ffe4b3');
+  glass.addColorStop(.55, '#ffb267');
+  glass.addColorStop(1, '#c67b50');
+  for (let x = 8; x < 512; x += 64) {
+    ctx.fillStyle = '#211c24';
+    ctx.fillRect(x - 3, 14, 54, 47);
+    ctx.fillStyle = glass;
+    ctx.fillRect(x, 18, 48, 40);
+    ctx.fillStyle = '#6d4938';
+    ctx.fillRect(x + 15, 18, 2, 40);
+    ctx.fillRect(x + 31, 18, 2, 40);
+    ctx.fillRect(x, 36, 48, 2);
+  }
+  const mat = new THREE.MeshBasicMaterial({ map: tex(surface) });
+  for (const direction of [1, -1]) {
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(46, 14), mat);
+    front.position.set(0, 7, direction * 14.02);
+    front.rotation.y = direction < 0 ? Math.PI : 0;
+    const side = new THREE.Mesh(new THREE.PlaneGeometry(28, 14), mat);
+    side.position.set(direction * 23.02, 7, 0);
+    side.rotation.y = direction * Math.PI / 2;
+    group.add(front, side);
+  }
+}
+
 function mint() {
   const g = new THREE.Group();
-  g.add(fbox(46, 14, 28, { base: '#161c28', style: 0, district: 1, temp: 0, occ: .35, seed: .57 }, 0, 0, 0));
-  for (let i = 0; i < 5; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0, 5.2, 5, 3, 1), metal); p.rotation.set(0, 0, Math.PI / 2); p.scale.set(1, 1, 5.4); p.position.set(-18 + i * 9, 16, 0); p.rotation.order = 'YXZ'; g.add(p); }
-  // 锯齿屋顶的天窗：一条细暖光
-  for (let i = 0; i < 5; i++) g.add(box(.3, .3, 26, neon('#ffc58f', 1.1), -18 + i * 9 + 2.2, 17.2, 0));
-  for (const [cx, h] of [[-14, 42], [-6, 34]]) { g.add(cyl(2.4, 3.2, h, stone, cx, 0, -10, 14)); g.add(cyl(2.5, 2.5, .5, neon(C.orange, 1.8), cx, h - 2, -10, 14)); }
+  const shell = new THREE.MeshStandardMaterial({ color: '#392d2c', emissive: '#352724', emissiveIntensity: .8, roughness: .75 });
+  const trim = neon('#ffc58f', 1.1);
+  g.add(box(46, 14, 28, shell, 0, 0, 0));
+  mintFacade(g);
+  for (let i = 0; i < 5; i++) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0, 5.2, 5, 3, 1), shell);
+    p.rotation.set(0, 0, Math.PI / 2);
+    p.scale.set(1, 1, 5.4);
+    p.position.set(-18 + i * 9, 16, 0);
+    p.rotation.order = 'YXZ';
+    g.add(p, box(.3, .3, 26, trim, -18 + i * 9 + 2.2, 17.2, 0));
+  }
+  // 屋檐环形灯带、招牌灯和检修灯沿用屋顶天窗的静态合批。
+  for (const side of [-1, 1]) {
+    g.add(box(46.7, .38, .4, trim, 0, 13.72, side * 14.2));
+    g.add(box(.4, .38, 28.4, trim, side * 23.15, 13.72, 0));
+  }
+  g.add(box(22, .28, .42, trim, 0, 19.36, 14.3));
+  const chimneyLight = neon(C.orange, 1.1).clone();
+  const smoke = [];
+  const vapour = new THREE.SpriteMaterial({ map: glowTex(), color: '#877d76', depthWrite: false, transparent: true });
+  for (const [i, [cx, h]] of [[-14, 42], [-6, 34]].entries()) {
+    const cap = cyl(2.5, 2.5, .5, chimneyLight, cx, h - .4, -10, 14);
+    g.add(cyl(2.4, 3.2, h, shell, cx, 0, -10, 14), cap);
+    for (const fraction of [.43, .66, .85]) {
+      const radius = 3.28 - fraction * .8;
+      g.add(cyl(radius, radius, .26, trim, cx, h * fraction, -10, 14));
+    }
+    const puff = new THREE.Sprite(vapour.clone());
+    puff.userData.dynamic = true;
+    puff.position.set(cx, h, -10);
+    g.add(puff);
+    smoke.push({ puff, cx, h, offset: i * .5 });
+  }
   // 熔炉窗：冲压与熔炼的火光（铸造 / 销毁）
-  g.add(box(16, 6, .4, neon('#ff8a3a', 1.6), 10, 2, 14.1)); g.add(sprite('#ff8a2a', 18, 10, 5, 17, .55));
-  g.add(lightPool('#ff8a2a', 26, .45).translateX(10).translateY(-14));
+  g.add(box(10, 3.6, .2, neon('#ff8a3a', 1.05), 10, 2, 14.1));
+  g.add(sprite('#ff8a2a', 14, 10, 3.8, 15, .28));
+  g.add(lightPool('#ff8a2a', 22, .32).translateX(10).translateY(-16));
   // 招牌：干净的字牌，不用金币图形
-  const sg = panel(signTex([{ text: '造币厂', color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10, y: 98 }, { text: 'THE MINT · MINT / BURN', color: '#c9b8a6', font: '600 46px "SF Mono",ui-monospace,Menlo,monospace', blur: 0, y: 196 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
+  const sg = panel(signTex([{ text: '造币厂', color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10, y: 98 }, { text: 'THE MINT', color: '#c9b8a6', font: '600 46px "SF Mono",ui-monospace,Menlo,monospace', blur: 0, y: 196 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
   sg.position.set(0, 22.5, 14.2); g.add(sg);
-  return { group: g, anchor: V(0, 50, 0), hub: V(8, 18, 6) };
+  return {
+    group: g, anchor: V(0, 50, 0), hub: V(8, 18, 6),
+    update(time, { mintHeat = 0 } = {}) {
+      chimneyLight.color.set(C.orange).multiplyScalar(1.1 + mintHeat * .48);
+      for (const { puff, cx, h, offset } of smoke) {
+        const q = (time / 8 + offset) % 1;
+        puff.position.set(cx + q * 7, h + 1 + q * 19, -10 - q * 3);
+        puff.scale.setScalar(5 + q * 11);
+        puff.material.opacity = .40 * Math.sin(Math.PI * q) * (1 + mintHeat * .13);
+      }
+    },
+  };
 }
 function vault() {
   const g = new THREE.Group();
