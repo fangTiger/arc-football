@@ -69,6 +69,21 @@
 
 **12-05 晚更新**：放慢节奏后的 2 分钟观察里出现了 1 次 `fx.step1`，说明 TradeRecorded 确实由 FxEscrow 发出，只是比其余几步少见。签名和字段含义仍待核实。
 
+**12-06 核实结论**：用 keccak 核对签名，参考 Circle StableFX 文档的合约接口和成交状态，再加上主网约 2.8 小时（20,000 块，10 个请求、23 KB，`log/fx-spike_2026-12-06.log`）的真实日志：
+
+| 步骤 | 事件签名 | 发生在 | 含义 |
+|---|---|---|---|
+| ① 录单 | `TradeRecorded(uint256 indexed id, bytes32 indexed quoteId)` | `recordTrade` 单独一笔交易 | 成交上链，状态进入待结算 |
+| ② 买方交付 | `TakerFunded(uint256 indexed id, address indexed taker)` | 录单后约 4–9 分钟，单独一笔交易，可批量（一笔交易里 3 单） | 买方交付报价货币 |
+| ③ 卖方交付 | `MakerFunded(uint256 indexed id, address indexed maker)` | 买方交付后数十块 | 卖方交付基础货币 |
+| ④ 手续费 | `FeesProcessed(uint256 indexed id, address indexed, uint256, uint256)` | 与 ③ 同一笔交易 | 实测两个数额均为 0 |
+| ⑤ 状态 | `TradeStatusChanged(uint256 indexed id, address indexed actor, uint8 newStatus)` | 与 ③ 同一笔交易 | 实测 `newStatus` 均为 2（完成） |
+
+- 第 1 步“少见”的原因：录单比结算早几分钟到十几分钟，短时间观察容易只看到后半程。
+- 文档里还有 `MakerDelegateFunded(uint256,address,address)`（`0x48a9b2d5…`，代付方交付），主网 2.8 小时内没有出现；加入首批查询后 topic0 正好 10 个，没有超过上限。
+- 成交频率：12-06 约 20 分钟 1 笔（12-05 约 5 分钟 1 笔），汇兑所必须按稀疏场所设计，进场回填改为最近 3 小时。
+- 柜台名可以用业务名：录单 / 买方交付 / 卖方交付 / 结算。
+
 ### 3.2 造币厂 `mint`：钱从哪里来、到哪里去
 
 **一句话**：每次铸造是冲压机落下一串新币，每次销毁是一炉蓝焰；中间的净发行表告诉你此刻 USDC 是在“印”还是在“收”。

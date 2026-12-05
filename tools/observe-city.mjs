@@ -23,6 +23,8 @@ page.on('requestfinished', async (r) => {
 const errs = [];
 page.on('pageerror', (e) => errs.push(e.message));
 await page.goto('http://127.0.0.1:8943/?capture', { waitUntil: 'load' });
+// 城市总线在首帧后才加载，等它就绪再开始采样。
+await page.waitForFunction(() => window.__debug?.city?.()?.counts, null, { timeout: 30000 });
 const samples = [];
 let maxLevel = 0;
 for (let t = 0; t <= SECS; t += 10) {
@@ -30,7 +32,7 @@ for (let t = 0; t <= SECS; t += 10) {
   maxLevel = Math.max(maxLevel, c.level);
   if (t % 30 === 0) {
     const nz = Object.fromEntries(Object.entries(c.counts).filter(([, n]) => n > 0));
-    samples.push({ t, level: c.level, interval: c.interval, avgBytes: Math.round(c.avgBytes), lastPoll: c.lastPoll, counts: nz, dropped: c.dropped, skippedBlocks: c.skippedBlocks, lastSettle: c.lastSettle });
+    samples.push({ t, level: c.level, interval: c.interval, avgBytes: Math.round(c.avgBytes), lastPoll: c.lastPoll, counts: nz, dropped: c.dropped, skippedBlocks: c.skippedBlocks, bridge: c.bridge, skippedBridgeBlocks: c.skippedBridgeBlocks, lastSettle: c.lastSettle });
     console.log(JSON.stringify(samples.at(-1)));
   }
   if (t < SECS) await page.waitForTimeout(10000);
