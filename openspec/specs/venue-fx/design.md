@@ -10,7 +10,7 @@
 ### D1 生命周期表
 - `trades: Map<id, {id, quoteId, steps:{recorded, takerFunded, makerFunded, fees, status}, taker, maker, legs, rate, firstBlock, settleBlock}>`，按最近更新时间保留 200 单。
 - 每个 step 记录 `{tx, block, idx}`。缺步也能推进：先看到结算，就直接出现在结算柜台，详情卡里没出现的步骤标“本页未观测到”。
-- 两腿与汇率：沿用 `fx.settle` 复合事件；买方交付交易里转入 FxEscrow 的金额记为 `takerLeg`。
+- 两腿与汇率：沿用 `fx.settle` 复合事件；买方交付交易里转入 FxEscrow 的金额记为 `takerLeg`。详情卡两腿的收款方来自结算转出日志，付款方来自交付证据。批量成交的交易级汇总不分摊到单笔。
 - 状态码：2 显示为“完成”，其他值显示为“状态 N”（文档没有给数值映射，不猜）。
 
 ### D2 汇率牌与 K 线
@@ -25,9 +25,9 @@
 - 订阅 `eurc.transfer`：每笔一盏灯笼，≥1 万 EURC 用大灯笼。同屏最多 15 盏，超出的合并为一盏，标“+n”。
 
 ### D5 回填
-1. FxEscrow 地址、不加 topic，最近 3 小时（约 21,000 块），按 2,000 块分段串行。
-2. 对结算交易和买方交付交易，读 EURC 和 USDC 的 Transfer：按 FxEscrow 地址作为 topic1 或 topic2 过滤（`[Transfer, FX]` 与 `[Transfer, null, FX]`）。区块范围只覆盖有 FX 日志的块：按块号分组，合并成连续的小区间。
-3. 总上限 80 KB、≤12 个请求，严格字节上限。超限时保留已读的部分，HUD 注明。
+1. FxEscrow 地址、不加 topic，最近 3 小时（约 21,000 块），按 10,000 块分段串行，先读完生命周期，再用剩余预算补资金腿。
+2. 对结算交易和买方交付交易，读 EURC 和 USDC 的 Transfer：按 FxEscrow 地址作为 topic1 或 topic2 过滤（`[Transfer, FX]` 与 `[Transfer, null, FX]`）。每页只查最早到最晚的资金相关事件区块，两种方向各一次。按 FX 日志的交易哈希筛掉区间内无关的转账。
+3. 总上限 80 KB、≤12 个请求，严格字节上限。超限时保留已读的部分，HUD 注明回填不完整及原因。
 
 ### D6 场景
 - 挑高交易大厅，带石材、黄铜、玻璃的质感：

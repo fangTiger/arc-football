@@ -22,7 +22,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
 
     function reduce(events, now, animate) {
-      const result = runRules(rules.reduce, state, { events, now });
+      const result = runRules(rules.reduce, state, { events, now, ...rules.context?.() });
       state = result.state;
       actions = animate ? result.actions : result.actions.map(action => ({ ...action, animate: false }));
       interior.apply?.(actions, state, { active: !!handlers });
@@ -43,8 +43,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       if (snapshot && (handlers || period?.refreshMs)) pendingPeriod = snapshot;
       if (handlers && (pendingPeriod || refreshing)) {
         if (pendingPeriod) interior.roll?.(pendingPeriod);
+        if (pendingPeriod || period.paintOnRefresh !== false) paintHud();
         pendingPeriod = null;
-        paintHud();
       }
     }
 
@@ -124,7 +124,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         } else if (rules && cycle) reduce([], Date.now(), false);
         else interior.apply?.([], state, { active: false });
         startBackfill(ctx, retained);
-        if (rules) subscription = bus.on('city:events', ({ raw, compound }) => apply([...raw, ...compound], Date.now()));
+        if (rules) subscription = bus.on('city:events', ({ raw, compound }) =>
+          apply(rules.select ? rules.select(raw, compound) : [...raw, ...compound], Date.now()));
         venue.resume(ctx);
       },
       resume(ctx) {

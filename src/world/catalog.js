@@ -1,7 +1,7 @@
 // 3D 地图与 2D 列表共用场所位置和开放状态。
 export const LAYOUT = [
   { id: 'stadium', district: 'center', pos: [0, 0], status: 'live' },
-  { id: 'fx', district: 'finance', pos: [-860, -400], status: 'open-soon', clear: 60 },
+  { id: 'fx', district: 'finance', pos: [-860, -400], status: 'live', clear: 60 },
   { id: 'mint', district: 'finance', pos: [-1070, -230], status: 'live', clear: 72 },
   { id: 'vault', district: 'finance', pos: [-690, -250], status: 'planned', clear: 50 },
   { id: 'gold', district: 'finance', pos: [-1150, -470], status: 'planned', clear: 40 },

@@ -5,7 +5,7 @@ export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov:
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
   blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
-const FRAME = { stadium: [30, 500], fx: [140, 900], vault: [40, 520], gold: [40, 480],
+const FRAME = { stadium: [30, 500], vault: [40, 520], gold: [40, 480],
   courier: [20, 420], bazaar: [20, 620], vending: [15, 330], keys: [15, 420],
   clock: [40, 560], post: [20, 420], apartments: [30, 450] };
 const TOUR = [
@@ -87,6 +87,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (id === 'lighthouse') {
       // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
       return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
+    }
+    if (id === 'fx') {
+      const base = places.fx.base;
+      return { pos: base.clone().add(vector([24, 35, 64])).toArray(),
+        target: base.clone().add(vector([0, 17, 11])).toArray(), fov: 42 };
     }
     if (id === 'mint') {
       const base = places.mint.base;

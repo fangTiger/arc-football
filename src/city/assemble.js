@@ -12,8 +12,8 @@ function compound(event, kind, payload) {
 }
 
 function settlement(transaction, transfers) {
-  const steps = transaction.filter(e => e.kind.startsWith('fx.step'));
-  const anchor = steps.findLast(e => e.kind === 'fx.step3' || e.kind === 'fx.step5');
+  const steps = transaction.filter(e => e.kind.startsWith('fx.step') || e.kind === 'fx.makerDelegate');
+  const anchor = steps.findLast(e => e.kind === 'fx.step3' || e.kind === 'fx.makerDelegate' || e.kind === 'fx.step5');
   if (!anchor) return null;
 
   let usdc = 0n, eurc = 0n;
@@ -24,12 +24,14 @@ function settlement(transaction, transfers) {
   }
   if (usdc <= 0n || eurc <= 0n) return null;
 
-  return compound(anchor, 'fx.settle', {
+  const event = compound(anchor, 'fx.settle', {
     usdcOut: Number(usdc) / Number(SCALE),
     eurcOut: Number(eurc) / Number(SCALE),
     rate: Number((usdc * SCALE + eurc / 2n) / eurc) / Number(SCALE),
     tradeIds: [...new Set(steps.map(e => e.payload.tradeId))],
   });
+  if (anchor.blockTime != null) event.blockTime = anchor.blockTime;
+  return event;
 }
 
 function supply(event, kind, transfers, reason) {

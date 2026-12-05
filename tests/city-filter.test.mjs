@@ -1,3 +1,4 @@
+import { toEventSelector } from 'viem';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,11 +8,13 @@ import { legacyFeedReducer } from './helpers/legacy-feed.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/city/merged-30.json', import.meta.url)));
 
-test('主网的三个地址和九个主题与合并查询样本一致', () => {
+test('主网的三个地址和十个主题在同一次合并查询', () => {
   const [filter, ...rest] = buildL0Filter(NETS.mainnet);
   assert.equal(rest.length, 0);
   assert.deepEqual(filter.address, fixture.filter.address.map(addr => addr.toLowerCase()));
-  assert.deepEqual(filter.topics, fixture.filter.topics);
+  const delegated = toEventSelector('MakerDelegateFunded(uint256,address,address)');
+  assert.equal(REGISTRY.mainnet.events[delegated], 'MakerDelegateFunded', delegated);
+  assert.deepEqual(new Set(filter.topics[0]), new Set([...fixture.filter.topics[0], delegated]));
   assert.ok(!filter.address.includes(USDC_NATIVE_LOG));
 });
 
@@ -24,7 +27,7 @@ test('测试网仅查询两个代币地址', () => {
 test('十一种主题拆成两次查询并告警', t => {
   const warn = t.mock.method(console, 'warn', () => {});
   const registry = REGISTRY.mainnet;
-  const topics = { ...registry.events, ['0x' + '1'.repeat(64)]: '测试一', ['0x' + '2'.repeat(64)]: '测试二' };
+  const topics = { ...registry.events, ['0x' + '1'.repeat(64)]: '测试一' };
   const filters = buildL0Filter(NETS.mainnet, { ...registry, events: topics });
   assert.deepEqual(filters.map(f => f.topics[0].length), [10, 1]);
   assert.deepEqual(filters.flatMap(f => f.topics[0]), Object.keys(topics));

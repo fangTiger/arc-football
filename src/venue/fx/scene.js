@@ -1,0 +1,299 @@
+import * as THREE from 'three';
+import { bus } from '../../bus.js';
+import { formatAmountDetail } from '../amount.js';
+import { t } from '../../world/i18n-city.js';
+import { cameraFollow } from '../camera-follow.js';
+import { canvasTexture, createWorker, createGlow, VENUE_GRADE } from '../scene-kit.js';
+import { buildHall, COUNTERS, DOOR_X, placard } from './hall.js';
+import { buildBoard } from './board.js';
+import { counterLabels } from './hud.js';
+import { fxReport, seatText } from './report.js';
+import { summarize, PERIOD_MS, LANTERN_MS, visibleLanterns } from './rules.js';
+
+const { Vector3, MathUtils } = THREE;
+const grade = { ...VENUE_GRADE, exposure: 1.03, bloom: [.44, .32, .86], contrast: 1.06 };
+const shirts = [
+  { clothing: '#304e57', skinColor: '#b37c56', hairStyle: 0, tie: '#ddba72' },
+  { clothing: '#52423d', skinColor: '#efd0ad', hairStyle: 3, tie: '#477c88' },
+  { clothing: '#384232', skinColor: '#795440', hairStyle: 1, tie: '#b66a46' },
+  { clothing: '#3c4358', skinColor: '#dca381', hairStyle: 2, tie: '#7ca58b' },
+];
+const sound = kind => bus.emit('fx:sound', kind);
+
+function disposeScene(scene) {
+  const resources = new Set();
+  scene.traverse(object => {
+    if (object.isInstancedMesh) object.dispose();
+    if (object.geometry) resources.add(object.geometry);
+    if (object.material) {
+      resources.add(object.material);
+      for (const value of Object.values(object.material)) if (value?.isTexture) resources.add(value);
+    }
+  });
+  resources.forEach(resource => resource.dispose());
+  scene.clear();
+}
+
+function buildLanterns(scene) {
+  const paper = canvasTexture(256, 128, (ctx, w, h) => {
+    const light = ctx.createLinearGradient(0, 0, 0, h);
+    light.addColorStop(0, '#cb6637');
+    light.addColorStop(.45, '#ffd795');
+    light.addColorStop(.62, '#ffe5af');
+    light.addColorStop(1, '#de854a');
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#81452255';
+    for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 2, h);
+  }).texture;
+  const body = new THREE.SphereGeometry(1, 16, 10).scale(.41, .5, .41);
+  const frame = new THREE.CylinderGeometry(.32, .32, .11, 16);
+  const threads = [];
+  for (let i = -3; i <= 3; i++) threads.push(0, -.51, 0, i * .032, -.92 + Math.abs(i) * .016, .025);
+  const fringe = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(threads, 3));
+  const cord = new THREE.BufferGeometry().setAttribute('position',
+    new THREE.Float32BufferAttribute([0, 0, .2, 0, -.17, .26], 3));
+  const slots = Array.from({ length: 15 }, () => {
+    const root = new THREE.Group();
+    scene.add(root);
+    const glow = new THREE.Mesh(body, new THREE.MeshBasicMaterial({
+      map: paper, color: new THREE.Color(1.85, 1.45, 1.12), toneMapped: false, transparent: true,
+    }));
+    const wood = new THREE.MeshStandardMaterial({ color: '#66381f', roughness: .82, transparent: true });
+    const upper = new THREE.Mesh(frame, wood), lower = new THREE.Mesh(frame, wood);
+    upper.position.y = .44;
+    lower.position.y = -.44;
+    const tassel = new THREE.LineSegments(fringe, new THREE.LineBasicMaterial({ color: '#d75837', transparent: true }));
+    const tag = placard(root, { x: 0, y: -.75, z: .26, width: 1.05, height: .26, resolution: 384,
+      ink: '#472318', fill: '#ffe8bd' });
+    const hanger = new THREE.LineSegments(cord, new THREE.LineBasicMaterial({ color: '#9b542c', transparent: true }));
+    hanger.position.y = -.48;
+    // 纸签和木框共用透明度，流苏只出现在大灯笼上。
+    root.add(glow, upper, lower, tassel, hanger);
+    root.visible = false;
+    return { root, glow, wood, tassel, tag, hanger };
+  });
+
+  return (rows, now, focus) => {
+    const visible = [];
+    let focused = false;
+    slots.forEach((slot, i) => {
+      const { root, glow, wood, tassel, tag, hanger } = slot;
+      const row = rows[i];
+      root.visible = !!row;
+      if (!row) return;
+      const { large, overflow, until, amount } = row;
+      const phase = MathUtils.clamp(1 - (until - now) / LANTERN_MS, 0, 1);
+      const spread = Math.min(1, phase * 4.8);
+      const lane = overflow ? 3.25 : (i % 5) - 2;
+      const level = overflow ? 0 : Math.floor(i / 5);
+      const scale = large || overflow ? Math.cbrt(2) : 1;
+      root.scale.setScalar(scale);
+      root.position.set(DOOR_X - 5.1 * phase + lane * spread * 1.04,
+        2 + 5.1 * Math.sin(phase * Math.PI / 2) + level * spread * .95 * (1 - .45 * phase),
+        -3.15 + 9.7 * phase - level * spread * 1.33 + lane * spread * .18);
+      root.rotation.z = Math.sin(phase * Math.PI * 3 + i * 1.4) * .12;
+      const fade = MathUtils.smoothstep(phase, 0, .12) * (1 - MathUtils.smoothstep(phase, .74, 1));
+      glow.material.opacity = wood.opacity = tag.mesh.material.opacity = tassel.material.opacity = hanger.material.opacity = fade;
+      tassel.visible = large && !overflow;
+      tag.mesh.position.y = tassel.visible ? -1.04 : -.75;
+      // 大灯笼纸签挂在流苏下方。
+      hanger.scale.y = tassel.visible ? 2.55 : 1;
+      if (slot.amount !== amount || slot.overflow !== overflow) {
+        slot.label = overflow ? '+' + overflow : formatAmountDetail(amount).replace(/\.?0+$/, '') + ' EURC';
+        tag.paint(slot.label);
+        slot.amount = amount;
+        slot.overflow = overflow;
+      }
+      if (large && !overflow && focus && !focused) {
+        focus.copy(root.position);
+        focused = true;
+      }
+      visible.push({ large, overflow: overflow ?? 0, label: slot.label, scale });
+    });
+    return visible;
+  };
+}
+
+export function createInterior({ engine, showReport, showDetail, net, runtime }) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#201e18');
+  scene.fog = new THREE.FogExp2('#211e19', .009);
+  const hall = buildHall(scene);
+  scene.add(new THREE.HemisphereLight('#f1dfbd', '#6c675d', 1.86));
+  const light = new THREE.DirectionalLight('#f6d6a2', 2.2);
+  light.position.set(-5, 8, 12);
+  scene.add(light);
+  const fill = new THREE.DirectionalLight('#bdd6d6', .74);
+  fill.position.set(11, 5, -2);
+  scene.add(fill);
+
+  const camera = new THREE.PerspectiveCamera(47, innerWidth / innerHeight, .12, 60);
+  const home = new Vector3(.3, 3.89, 15.7), look = new Vector3(.22, 4.43, -2.75);
+  camera.position.copy(home);
+  camera.lookAt(look);
+  let environment;
+  if (engine.webgl) {
+    const pmrem = new THREE.PMREMGenerator(engine.renderer);
+    environment = pmrem.fromScene(scene, .055, .1, 75, { size: 64, position: new Vector3(-1, 3.2, 4) });
+    pmrem.dispose();
+    scene.environment = environment.texture;
+    scene.environmentIntensity = .57;
+  }
+
+  const board = buildBoard(scene);
+  const signs = COUNTERS.map(x => placard(scene, { x, y: .62, z: .663, width: 2.06, height: .34 }));
+  const euro = placard(scene, { x: DOOR_X, y: 4.41, z: -3.22, width: 3.24, height: .55, ink: '#ace5ea' });
+  const lamps = Array.from({ length: 8 }, (_, i) => placard(scene, {
+    x: -9.25 + i * 2.08, y: 7.7, z: -4.05 + ((i - 3.5) / 3.5) ** 2 * .77,
+    width: 1.51, height: .43, resolution: 384,
+  }));
+  const staff = COUNTERS.map((x, i) => {
+    const person = createWorker({ ...shirts[i], seed: 51 + i * 31, casual: true });
+    person.root.position.set(x + .08, .215, -1.28);
+    person.root.rotation.y = -Math.PI / 2;
+    person.root.scale.setScalar(1.34);
+    scene.add(person.root);
+    return person;
+  });
+
+  const card = placard(scene, { x: 0, y: 0, z: 0, width: .94, height: .63, resolution: 512, ink: '#3e270c', fill: '#ffe8ad' });
+  const glow = createGlow('#ffbf6b', { size: 2.28, opacity: .57 });
+  scene.add(glow);
+  card.mesh.visible = glow.visible = false;
+  const lanterns = buildLanterns(scene);
+  const lanternFocus = new URLSearchParams(location.search).get('capture') === 'fx-lantern' ? new Vector3() : null;
+  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  let state, summary, bounds, minute, animation, actionAt = -Infinity, pushedAt = -Infinity, currentSeat;
+  let cardQueue = [], lastCard, renderedLanterns = [], active = false, handlers, printedSeat, visibleStage;
+  const canvas = engine.renderer.domElement;
+
+  function timePaint(now, force = false) {
+    if (force || minute !== Math.floor(now / 60_000)) {
+      hall.paintClock(now);
+      minute = Math.floor(now / 60_000);
+    }
+    board.paint(summary, !!state?.replay, state?.latest && Math.max(0, Math.floor((now - state.latest.at) / 60_000)), force);
+  }
+
+  function paintSeats() {
+    const used = state?.seats.size ?? 0;
+    lamps.forEach((lamp, index) => {
+      const seat = String.fromCharCode(65 + index), occupied = index < used;
+      const hit = seat === currentSeat;
+      lamp.paint(seatText(seat), hit ? '#201a13' : occupied ? '#ecd29d' : '#b5ab8d',
+        hit ? '#f4c66d' : occupied ? '#3e3926' : '#162323');
+    });
+    printedSeat = currentSeat;
+  }
+
+  function captureCard(action, ms) {
+    animation = action;
+    actionAt = ms;
+    visibleStage = action.counter;
+    lastCard = action;
+    card.paint('#' + action.tradeId);
+    card.mesh.visible = glow.visible = true;
+  }
+
+  function localize() {
+    signs.forEach((sign, i) => sign.paint(t(counterLabels[i])));
+    euro.paint(t('fxEurc'));
+    paintSeats();
+    timePaint(Date.now(), true);
+  }
+
+  return {
+    scene, camera, grade,
+    apply(actions, next, { active: running }) {
+      state = next;
+      const now = Date.now(), ms = performance.now();
+      const start = Math.floor(now / PERIOD_MS) * PERIOD_MS;
+      if (!bounds || bounds.start !== start || next.settlements !== bounds.settlements) {
+        bounds = { start, end: start + PERIOD_MS, settlements: next.settlements };
+        summary = summarize(next, bounds);
+      }
+      const real = actions.filter(action => action.animate !== false);
+      const settlements = real.filter(action => action.kind === 'settlement');
+      const observed = settlements.at(-1);
+      if (running && observed) {
+        pushedAt = ms;
+        currentSeat = next.trades.get(observed.tradeId)?.seat;
+        sound('settle');
+      }
+      const liveCounters = real.filter(action => action.kind === 'counter');
+      if (running && liveCounters.length) {
+        cardQueue.push(...liveCounters);
+        cardQueue = cardQueue.slice(-24);
+      }
+      const animate = running && (!!observed || actions.some(action => action.kind === 'replay'));
+      board.setPrice((next.replay ?? next.latest)?.rate, ms, animate);
+      timePaint(now);
+      if (currentSeat !== printedSeat || actions.some(action => action.kind === 'counter')) paintSeats();
+    },
+    update(dt, ms) {
+      const time = ms / 1000, now = Date.now();
+      const sinceAction = ms - actionAt;
+      if (cardQueue.length && (!animation || sinceAction > 1070)) captureCard(cardQueue.shift(), ms);
+      const idle = !state?.latest || now - state.latest.at >= 180_000;
+      for (let i = 0; i < staff.length; i++) {
+        const clerk = staff[i];
+        clerk.update(dt, time + i * 1.72, 0);
+        if (animation?.counter === i + 1 && sinceAction < 950) clerk.reach(.69);
+        else if (idle && Math.sin(time * .55 + i * 2.4) > .35) {
+          clerk.write(time + i * .49);
+          clerk.root.position.y = .39;
+        } else clerk.root.position.y = .215;
+      }
+      if (animation) {
+        const x = COUNTERS[animation.counter - 1];
+        const from = animation.from ? COUNTERS[animation.from - 1] : x;
+        const move = MathUtils.smoothstep(ms - actionAt, 0, 660);
+        card.mesh.position.set(MathUtils.lerp(from, x, move), 1.84 + .32 * Math.sin(move * Math.PI),
+          .41 + .17 * Math.sin(time * 2.1));
+        card.mesh.rotation.set(-.12, .18 * Math.sin(time * 1.4), -.13 * (1 - move));
+        glow.position.copy(card.mesh.position).z -= .06;
+        if (ms - actionAt > 7500) {
+          animation = lastCard = null; visibleStage = undefined;
+          card.mesh.visible = glow.visible = false;
+        }
+      }
+
+      board.frame(ms, () => { if (active) sound('flip'); });
+      renderedLanterns = lanterns(visibleLanterns(state?.lanterns.filter(row => row.until > now) ?? []), now, lanternFocus);
+
+      const pushAge = ms - pushedAt;
+      const push = cameraFollow.get() && pushAge < 2400 ? Math.sin(Math.PI * MathUtils.smoothstep(pushAge, 0, 2400)) : 0;
+      camera.position.copy(home);
+      camera.position.x += .16 * Math.sin(time * .35) - push * .52;
+      camera.position.y += .07 * Math.sin(time * .51) + push * .4;
+      camera.position.z += .16 * Math.cos(time * .31) - push * 1.72;
+      camera.lookAt(look.x - push * .89, look.y + push * .48, look.z);
+      if (lanternFocus && renderedLanterns.some(row => row.large && !row.overflow)) {
+        camera.position.set(lanternFocus.x - .95, lanternFocus.y + .24, lanternFocus.z + 3.65);
+        camera.lookAt(lanternFocus.x, lanternFocus.y - .22, lanternFocus.z);
+      }
+      if (currentSeat && pushAge > 3200) { currentSeat = undefined; paintSeats(); }
+      const ratio = innerWidth / innerHeight;
+      if (camera.aspect !== ratio) { camera.aspect = ratio; camera.updateProjectionMatrix(); }
+    },
+    localize,
+    snapshot: (bounds, state) => summarize(state, bounds),
+    roll(snapshot) { runtime.report = () => showReport(fxReport(snapshot, net)); },
+    resume() {
+      active = true;
+      handlers = new AbortController();
+      canvas?.addEventListener('click', event => {
+        if (!lastCard || !card.mesh.visible) return;
+        const rect = canvas.getBoundingClientRect();
+        pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+        ray.setFromCamera(pointer, camera);
+        if (ray.intersectObject(card.mesh).length) showDetail(lastCard);
+      }, { signal: handlers.signal });
+    },
+    suspend() { active = false; handlers?.abort(); cardQueue = []; },
+    dispose() { handlers?.abort(); environment?.dispose(); disposeScene(scene); },
+    stats: () => ({ counter: visibleStage, card: lastCard?.tradeId, flipping: board.turning, replayLabel: board.replayLabel, lanterns: renderedLanterns.length,
+      lanternDetails: renderedLanterns, seat: currentSeat }),
+  };
+}

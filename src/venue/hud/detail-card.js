@@ -25,12 +25,12 @@ function details(title, content) {
 }
 
 export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select } = {}) {
-  const fields = (action.fields ?? []).flatMap(({ label, value, address }) => {
+  const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content }) => {
     const href = address === false ? null : lookupHref(address ?? value, search);
-    return [node('dt', label), node('dd', null, [
+    return [node('dt', label), node('dd', null, content?.(net) ?? [
       node('span', display(value)), ...(href ? [{ ...node('a', t('venueLookup')), href }] : []),
     ])];
-  });
+  }));
   const reason = action.reason && typeof action.reason === 'object'
     ? node('dl', null, Object.entries(action.reason).flatMap(([key, value]) => [node('dt', key), node('dd', display(value))]))
     : node('p', display(action.reason));
@@ -44,11 +44,12 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
   return {
     ...node('article', null, [
       ...(close ? [{ ...node('button', t('close')), className: 'venue-detail-close', onClick: close }] : []),
-      details(action.detailTitle ?? t('venueFields'), node('dl', null, fields)),
+      details(action.detailTitle ?? t('venueFields'), list(action.fields)),
+      ...(action.sections ?? []).map(({ title, fields }) => details(title, list(fields))),
       ...(action.reason != null ? [details(t('venueReason'), reason)] : []),
       ...(action.evidence ? [details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—'))] : []),
       ...(action.note ? [{ ...node('p', action.note), className: 'venue-detail-note' }] : []),
-      node('p', null, [transaction, ...(block ? [node('br'), block] : [])]),
+      ...(action.sections ? [] : [node('p', null, [transaction, ...(block ? [node('br'), block] : [])])]),
       ...(related && select ? [details(related.label, {
         ...node('ul', null, related.entries.map(({ action, label }) => node('li', null, [
           { ...node('button', label), onClick: () => select(action) },

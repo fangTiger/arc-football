@@ -13,11 +13,12 @@ const shots = root + 'output/city-map-e2e/';
 const bridgeShots = root + 'output/venue-bridge-c/';
 const mintShots = root + 'output/venue-mint-c/';
 const vendingShots = root + 'output/venue-vending-c/';
+const fxShots = root + 'output/venue-fx-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
 mkdirSync(root + 'log', { recursive: true });
 writeFileSync(logFile, '');
-await import('../tools/check-bundle.mjs');
+const { initialGzip, fxGzip, fxWithDependenciesGzip } = await import('../tools/check-bundle.mjs');
 function log(message, data) {
   const line = data === undefined ? message : message + ' ' + JSON.stringify(data);
   console.log(line);
@@ -151,6 +152,12 @@ async function sampleMemory(page) {
   })));
 }
 
+const fxBoundary = Date.parse('2026-12-06T22:00:00Z');
+const fxDebug = page => page.evaluate(() => window.__debug.venue('fx'));
+const fxShot = (page, name) => page.screenshot({ path: fxShots + name + '.png', animations: 'disabled' });
+const fxHead = (page, rpc) => page.waitForFunction(head => window.__debug.state().lastBlock === head, rpc.head);
+const fxRows = page => page.locator('[data-venue=fx] .venue-feed ol button');
+
 try {
   const macChrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
   const executablePath = process.env.CITY_E2E_CHROMIUM || (existsSync(macChrome) ? macChrome : undefined);
@@ -159,6 +166,14 @@ try {
   // 收费站和售货机巷采集实际帧间隔，其余场景继续使用默认刷新节奏。
   browser = await chromium.launch({ executablePath, headless: true,
     args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+  const fxRpc = fxMock();
+  await test('汇兑所离线验收', page => verifyFx(page, fxRpc), { respond: fxRpc.respond, permissions: ['clipboard-read', 'clipboard-write'] });
+  const fxHistory = fxMock({ historical: true });
+  await test('汇兑所样本回填', page => verifyFxBackfill(page, fxHistory), { respond: fxHistory.respond });
+  const fxLate = fxMock();
+  await test('汇兑所晚进场回放', page => verifyFxLate(page, fxLate), { respond: fxLate.respond });
+  const fxCloseup = fxMock();
+  await test('汇兑所大灯笼特写', page => verifyFxCloseup(page, fxCloseup), { respond: fxCloseup.respond });
   const bridgeRpc = bridgeMock();
   await test('跨链桥离线验收', page => verifyBridge(page, bridgeRpc), { respond: bridgeRpc.respond });
   const vendingRpc = vendingMock();
@@ -1506,4 +1521,326 @@ async function verifyVending(page, rpc) {
   measured.runnerReads = rpc.runnerReads.length;
   measured.memory = samples.map(({ geometries, textures }) => ({ geometries, textures }));
   writeFileSync(vendingShots + 'render-stats.json', JSON.stringify(measured, null, 2) + '\n');
+}
+
+function fxMock({ historical = false } = {}) {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/city/fx-lifecycle.json', import.meta.url)));
+  const registry = REGISTRY.mainnet;
+  const topic = name => Object.keys(registry.events).find(key => registry.events[key] === name);
+  const escrow = Object.keys(registry.contracts).find(address => registry.contracts[address].role === 'fx');
+  const eurc = Object.keys(registry.contracts).find(address => registry.contracts[address].role === 'eurc');
+  const hex = n => '0x' + n.toString(16);
+  const word = n => '0x' + n.toString(16).padStart(64, '0');
+  const template = (name, id) => fixture.logs.find(log => log.topics[0] === topic(name) && Number(log.topics[1]) === id);
+  const logs = historical ? fixture.logs.slice() : [];
+  const firstL0 = [];
+  let head = fixture.head, sequence = 0;
+  const initialHead = head;
+  function push(at, entries) {
+    head++;
+    logs.push(...entries.map((log, index) => ({ ...log, blockNumber: hex(head), logIndex: hex(index),
+      blockTimestamp: hex(Math.floor(at / 1000)) })));
+    return head;
+  }
+  function transaction(at, name, id, omit) {
+    const { transactionHash } = template(name, id);
+    return push(at, fixture.logs.filter(log => log.transactionHash === transactionHash && log.topics[0] !== topic(omit)));
+  }
+  return {
+    get head() { return head; },
+    firstL0, template, transaction,
+    historicalTime: Math.max(...fixture.logs.map(log => Number(log.blockTimestamp))) * 1000 + 20_000,
+    batch(at, ids) {
+      const source = template('TakerFunded', 7590);
+      const transactionHash = word(++sequence + 0xf000);
+      return push(at, ids.map(id => ({ ...source, transactionHash, topics: [source.topics[0], word(id), source.topics[2]] })));
+    },
+    delegate(at, id) {
+      const source = template('MakerFunded', 7590);
+      return push(at, [{ ...source, transactionHash: word(++sequence + 0xf000),
+        topics: [topic('MakerDelegateFunded'), word(id), source.topics[2], word(0xd313)], data: '0x' }]);
+    },
+    lanterns(at, amounts) {
+      return push(at, amounts.map(amount => ({ address: eurc, transactionHash: word(++sequence + 0xf000),
+        topics: [TRANSFER_TOPIC, word(0x1234), word(0x5678)], data: word(BigInt(amount) * 1_000_000n) })));
+    },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method !== 'eth_getLogs') return;
+      const filter = params[0];
+      const addresses = [filter.address].flat();
+      if (Number(filter.toBlock) === initialHead && Array.isArray(filter.topics?.[0]) &&
+        addresses.some(address => address === escrow || address === eurc || address === USDC)) firstL0.push(filter);
+      // 保留最近一小时回放用例中的日志只能经过地图的 L0 推送。
+      if (!historical && !Array.isArray(filter.topics?.[0])) return [];
+      return logs.filter(log => addresses.includes(log.address) && Number(log.blockNumber) >= Number(filter.fromBlock) &&
+        Number(log.blockNumber) <= Number(filter.toBlock) &&
+        (filter.topics ?? []).every((choice, i) => choice == null || [choice].flat().includes(log.topics[i])));
+    },
+  };
+}
+
+
+async function fxClock(page, start = fxBoundary - 30 * 60_000) {
+  await page.addInitScript(start => {
+    localStorage.setItem('arc-sound', '0');
+    const realDate = Date.now.bind(Date), realPerformance = performance.now.bind(performance);
+    let offset = start - realDate(), hostOffset = 0;
+    Date.now = () => realDate() + offset;
+    performance.now = () => realPerformance() + hostOffset;
+    window.__cityE2E.fxTime = time => { offset = time - realDate(); };
+    window.__cityE2E.expireFx = () => { hostOffset += 301_000; };
+  }, start);
+}
+
+async function verifyFx(page, rpc) {
+  mkdirSync(fxShots, { recursive: true });
+  await fxClock(page);
+  const receipts = rpcCalls.eth_getTransactionReceipt ?? 0;
+  const now = () => page.evaluate(() => Date.now());
+  const detail = page.locator('[data-venue=fx] .venue-detail');
+  const enter = async () => { await mintEntry(page); await settled(page, 'fx'); };
+  const exit = async () => { await escape(page); await settled(page, 'map'); };
+  const show = id => fxRows(page).filter({ hasText: '成交 #' + id }).click();
+  const waitCard = (id, stage) => page.waitForFunction(([id, stage]) => {
+    const { animation } = window.__debug.venue('fx');
+    return animation.card === String(id) && animation.counter === stage;
+  }, [id, stage]);
+  const stage = async (name, counter) => {
+    rpc.transaction(await now(), name, 7590);
+    await waitCard(7590, counter);
+  };
+  const measure = async (label, expectedLanterns) => {
+    const result = await page.evaluate(expected => new Promise((resolve, reject) => {
+      const samples = [];
+      let previous, calls = 0, triangles = 0;
+      const watchdog = setTimeout(() => reject(new Error('汇兑所连续帧采样超时')), 12_000);
+      function frame(time) {
+        const current = window.__debug.venue('fx');
+        if (current.animation.lanterns !== expected) {
+          previous = undefined;
+          samples.length = calls = triangles = 0;
+        } else {
+          if (previous != null) samples.push(time - previous);
+          previous = time;
+          calls = Math.max(calls, current.render.calls);
+          triangles = Math.max(triangles, current.render.triangles);
+        }
+        if (samples.length < 120) return requestAnimationFrame(frame);
+        clearTimeout(watchdog);
+        samples.sort((a, b) => a - b);
+        resolve({ ...current.render, calls, triangles, samples: samples.length,
+          medianMs: (samples[59] + samples[60]) / 2, p95Ms: samples[113] });
+      }
+      requestAnimationFrame(frame);
+    }), expectedLanterns);
+    budget(result, 'high', 280, 300_000, '汇兑所 ' + label);
+    assert.ok(result.medianMs <= 12, label + ' 帧时间中位数超出 12 ms');
+    return result;
+  };
+
+  await open(page, '?place=map&focus=fx&lang=zh');
+  await settled(page, 'map');
+  await fxHead(page, rpc);
+  await fxShot(page, '10-map-sign');
+  assert.equal(rpc.firstL0.length, 1, '首批 L0 不应拆分');
+  assert.equal(rpc.firstL0[0].topics[0].length, 10);
+  assert.equal(new Set(rpc.firstL0[0].topics[0]).size, 10);
+  await enter();
+  await page.waitForFunction(() => window.__debug.venue('fx')?.backfill.status === 'ready');
+  const { backfill } = await fxDebug(page);
+  assert.ok(backfill.requests > 0 && backfill.requests <= 12 && backfill.bytes > 0 && backfill.bytes <= 80_000);
+  assert.equal(backfill.emptyReason, 'noLogs');
+  assert.match(await page.locator('.venue-feed-notice').innerText(), /近三小时未观测到/);
+  assert.match(await page.locator('.venue-scoreboard h2').innerText(), /^夜间汇兑所 · 第 \d+ 时段$/);
+  const scoreBox = await page.locator('.venue-scoreboard').boundingBox();
+  assert.ok(scoreBox.x < 40 && scoreBox.y < 120);
+  const idle = await measure('默认机位', 0);
+
+  await stage('TradeRecorded', 1);
+  await stage('TakerFunded', 2);
+  await page.waitForTimeout(520);
+  await fxShot(page, '02-taker-counter');
+  rpc.transaction(await now(), 'MakerFunded', 7590);
+  await page.waitForFunction(() => window.__debug.venue('fx').animation.flipping);
+  await waitCard(7590, 3);
+  await page.waitForTimeout(260);
+  await fxShot(page, '03-settlement-flaps');
+  await waitCard(7590, 4);
+  let debug = await fxDebug(page);
+  assert.equal(debug.lastPrice, 1.080320);
+  assert.equal(debug.score.count, 1);
+  await show(7590);
+  const section = title => detail.locator('section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  assert.deepEqual(await section('步骤').locator('dt').allTextContents(), ['录单', '买方交付', '卖方交付', '结算']);
+  const links = section('步骤').locator('a');
+  assert.equal(await links.count(), 4);
+  for (const link of await links.all()) {
+    assert.match(await link.innerText(), /^0x[0-9a-f]{4}…[0-9a-f]{4}$/);
+    assert.match(await link.getAttribute('href'), /0x[0-9a-f]{64}$/);
+  }
+  assert.match(await section('两腿').innerText(), /买方付出.*EURC[\s\S]*0x[0-9a-f]{40} → 0x[0-9a-f]{40}[\s\S]*卖方付出.*USDC[\s\S]*1\.080320 USDC\/EURC/s);
+  assert.match(await section('结果').innerText(), /手续费.*0\.000000 \/ 0\.000000[\s\S]*状态.*完成[\s\S]*结算用时/s);
+  assert.doesNotMatch(await detail.innerText(), /映射原因/);
+  await detail.getByRole('button', { name: '复制', exact: true }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), rpc.template('TradeRecorded', 7590).topics[2]);
+  await fxShot(page, '06-trade-details');
+  await escape(page);
+  await page.getByRole('button', { name: '汇率走势', exact: true }).click();
+  await visible(page, '.fx-trend');
+  await fxShot(page, '07-rate-history');
+  await page.getByRole('button', { name: '席位视图', exact: true }).click();
+  await page.locator('.fx-seats summary').first().click();
+  await fxShot(page, '08-maker-seats');
+  await escape(page);
+
+  rpc.transaction(await now(), 'TakerFunded', 7592);
+  await waitCard(7592, 2);
+  await show(7592);
+  assert.equal(await section('步骤').locator('dd').first().innerText(), '本页未观测到');
+  await escape(page);
+  rpc.delegate(await now(), 7592);
+  await waitCard(7592, 3);
+  await show(7592);
+  assert.match(await section('步骤').locator('dd').nth(2).innerText(), /^#\d+.*0x/s);
+  await escape(page);
+  rpc.transaction(await now(), 'MakerFunded', 7592, 'MakerFunded');
+  await waitCard(7592, 4);
+  await show(7592);
+  assert.equal(await section('步骤').locator('dd').first().innerText(), '本页未观测到');
+  assert.equal(await section('结果').locator('dd').nth(1).innerText(), '完成');
+  await escape(page);
+
+  const ids = [7601, 7602, 7603];
+  rpc.batch(await now(), ids);
+  for (const id of ids) await waitCard(id, 2);
+  assert.equal((await fxDebug(page)).tradeCount, 5);
+
+  debug = await fxDebug(page);
+  assert.equal(debug.replay, null);
+  await page.evaluate(at => window.__cityE2E.fxTime(at), debug.latest.at + 180_001);
+  await page.waitForFunction(() => window.__debug.venue('fx').animation.replayLabel === '回放');
+  const replay = await fxDebug(page);
+  assert.equal(replay.replay.tradeId, '7592');
+  assert.deepEqual(replay.score, debug.score);
+  await fxShot(page, '04-idle-replay');
+
+  const lanterns = count => page.waitForFunction(count => window.__debug.venue('fx').animation.lanterns === count, count);
+  rpc.lanterns(await now(), [800, 10_000]);
+  await lanterns(2);
+  const two = (await fxDebug(page)).animation.lanternDetails;
+  assert.deepEqual(two.map(row => [row.large, row.label]), [[false, '800 EURC'], [true, '10,000 EURC']]);
+  assert.ok(Math.abs((two[1].scale / two[0].scale) ** 3 - 2) < .01);
+  rpc.lanterns(await now(), Array.from({ length: 17 }, (_, i) => 100 + i));
+  await lanterns(15);
+  assert.equal((await fxDebug(page)).animation.lanternDetails.at(-1).label, '+5');
+  const loaded = await measure('15 盏灯笼', 15);
+  await page.waitForTimeout(1600);
+  await fxShot(page, '05-eurc-lanterns');
+
+  const requests = [];
+  const record = request => requests.push(request.url());
+  page.on('request', record);
+  try {
+    await page.evaluate(at => window.__cityE2E.fxTime(at), fxBoundary);
+    const button = page.locator('[data-venue=fx] .venue-shift-report');
+    await button.waitFor();
+    await button.evaluate(button => button.click());
+    const report = page.locator('#report[data-venue-report] img');
+    await report.waitFor();
+    assert.deepEqual(await report.evaluate(async image => {
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }), [1200, 675]);
+    assert.equal((await fxDebug(page)).history.at(-1).data.count, 2);
+    assert.equal((await fxDebug(page)).score.count, 0);
+    assert.deepEqual(requests, []);
+  } finally { page.off('request', record); }
+  await fxShot(page, '09-closing-bulletin');
+  await escape(page);
+
+  const sound = page.locator('#soundBtn');
+  assert.equal(await sound.getAttribute('aria-pressed'), 'false');
+  await sound.click();
+  await page.waitForFunction(() => window.__debug.state().audio.running);
+  assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+  await sound.click();
+  await page.waitForFunction(() => {
+    const { enabled, ctx } = window.__debug.state().audio;
+    return !enabled && ctx === 'suspended';
+  });
+
+  async function release() {
+    await exit();
+    await page.evaluate(() => window.__cityE2E.expireFx());
+    await page.waitForFunction(() => window.__debug.place().scenes.fx === 'disposed');
+    return sampleMemory(page);
+  }
+  const memory = [await release()];
+  for (let i = 0; i < 5; i++) {
+    await enter();
+    memory.push(await release());
+  }
+  stableMemory(memory, '汇兑所五次进出并释放资源');
+  assert.equal((await counters(page)).webgl2, 1);
+  assert.equal(rpcCalls.eth_getTransactionReceipt ?? 0, receipts);
+  writeFileSync(fxShots + 'render-stats.json', JSON.stringify({
+    viewport: [desktop.width, desktop.height], idle, loaded, backfill,
+    memory: memory.map(({ geometries, textures }) => ({ geometries, textures })),
+    gzip: { fx: fxGzip, withDependencies: fxWithDependenciesGzip, initial: initialGzip, baseline: 206_155,
+      delta: initialGzip - 206_155 },
+  }, null, 2) + '\n');
+}
+
+async function verifyFxBackfill(page, rpc) {
+  mkdirSync(fxShots, { recursive: true });
+  await fxClock(page, rpc.historicalTime);
+  await open(page, '?place=map&focus=fx&lang=zh');
+  await settled(page, 'map');
+  await fxHead(page, rpc);
+  await mintEntry(page);
+  await settled(page, 'fx');
+  await page.waitForFunction(() => window.__debug.venue('fx')?.backfill.status === 'ready');
+  const { backfill, lastPrice, animation } = await fxDebug(page);
+  assert.equal(backfill.incomplete, false);
+  assert.ok(backfill.requests > 0 && backfill.requests <= 12 && backfill.bytes > 0 && backfill.bytes <= 80_000);
+  assert.equal(await fxRows(page).count(), 4);
+  assert.equal(lastPrice, 1.080310);
+  assert.equal(animation.lanterns, 0);
+  assert.equal(animation.card, undefined);
+  assert.equal(animation.flipping, false);
+  log('汇兑所四笔成交回填', backfill);
+  writeFileSync(fxShots + 'backfill-stats.json', JSON.stringify(backfill, null, 2) + '\n');
+  await fxShot(page, '01-overview');
+}
+
+async function verifyFxLate(page, rpc) {
+  await fxClock(page);
+  await open(page, '?place=map&focus=fx&lang=zh');
+  await settled(page, 'map');
+  await fxHead(page, rpc);
+  rpc.transaction(await page.evaluate(() => Date.now()), 'MakerFunded', 7589);
+  await fxHead(page, rpc);
+  await mintEntry(page);
+  await settled(page, 'fx');
+  await fxRows(page).filter({ hasText: '成交 #7589' }).waitFor();
+  const { replayed, animation, latest } = await fxDebug(page);
+  assert.equal(replayed, 1);
+  assert.equal(latest.tradeId, '7589');
+  assert.equal(animation.flipping, false);
+  assert.equal(animation.counter, undefined);
+  assert.equal(animation.card, undefined);
+  assert.equal(animation.lanterns, 0);
+}
+
+async function verifyFxCloseup(page, rpc) {
+  mkdirSync(fxShots, { recursive: true });
+  await fxClock(page);
+  await open(page, '?place=fx&lang=zh&capture=fx-lantern');
+  await settled(page, 'fx');
+  await fxHead(page, rpc);
+  rpc.lanterns(await page.evaluate(() => Date.now()), [12_500]);
+  await page.waitForFunction(() => window.__debug.venue('fx').animation.lanternDetails[0]?.label === '12,500 EURC');
+  await page.waitForTimeout(3300);
+  await fxShot(page, '11-large-lantern-closeup');
 }

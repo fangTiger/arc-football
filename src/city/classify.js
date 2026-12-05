@@ -7,6 +7,7 @@ const FX_KINDS = {
   TradeRecorded: 'fx.step1',
   TakerFunded: 'fx.step2',
   MakerFunded: 'fx.step3',
+  MakerDelegateFunded: 'fx.makerDelegate',
   FeesProcessed: 'fx.step4',
   TradeStatusChanged: 'fx.step5',
 };
@@ -58,7 +59,28 @@ export function classify(log, registry, dropped) {
       protocol: bridgeContract.role }, log) : drop('invalid');
   }
 
-  if (isFx) return { kind, ...base, payload: { tradeId: BigInt(topics[1]) } };
+  if (isFx) {
+    if (log.removed) return null;
+    if (topics.length < 3) return drop('invalid');
+    const payload = { tradeId: BigInt(topics[1]) };
+    if (name === 'TradeRecorded') payload.quoteId = topics[2].toLowerCase();
+    if (name === 'TakerFunded') payload.taker = topicAddress(topics[2]);
+    if (name === 'MakerFunded' || name === 'MakerDelegateFunded') payload.maker = topicAddress(topics[2]);
+    if (name === 'MakerDelegateFunded') {
+      const delegate = topics[3] ?? data;
+      if (!isTopic(delegate)) return drop('invalid');
+      payload.delegate = topicAddress(delegate);
+    }
+    if (name === 'FeesProcessed') {
+      if (data.length !== 130) return drop('invalid');
+      payload.fees = [BigInt(data.slice(0, 66)), BigInt('0x' + data.slice(66))];
+    }
+    if (name === 'TradeStatusChanged') {
+      if (!isQuantity(data) || BigInt(data) > 255n) return drop('invalid');
+      payload.newStatus = Number(data);
+    }
+    return withBlockTime({ kind, ...base, payload }, log);
+  }
   const tokenKind = `${contract.role}.${kind}`;
   if (kind === 'auth') {
     return withBlockTime({ kind: tokenKind, ...base, payload: { authorizer: topicAddress(topics[1]), nonce: topics[2].toLowerCase() } }, log);

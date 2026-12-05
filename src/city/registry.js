@@ -8,6 +8,7 @@ const events = Object.freeze({
   '0x2614fcea77560c7095ea181b7f810b48af39499760aeeed440be79db28c1ba75': 'TradeRecorded',
   '0x04a32bd17d403350ba1edad0aeac7d61f93257b8e3a8890f4308c7206efadbfe': 'TakerFunded',
   '0x27010dd935a76095c06a5c85372e3eeec074340c892e02dd771454c702cc7175': 'MakerFunded',
+  '0x48a9b2d5c97b340bbf96adb9e926980c18e769b5527ee92500c3fec571bb5aed': 'MakerDelegateFunded',
   '0xaf897ce251cd696d11380febc2db1305f35441cfcf2a88c673885c643f29280d': 'FeesProcessed',
   '0x509c70ba99799df13e09af7eec0632b96e1c0d779a87d040848eaa491f05443c': 'TradeStatusChanged',
 });

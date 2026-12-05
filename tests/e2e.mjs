@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { chromium } from 'playwright';
 import { MAX_BLOCKS, NETS } from '../src/config.js';
-import { buildBridgeFilter, buildL0Filter } from '../src/city/registry.js';
+import { buildBridgeFilter, buildL0Filter, REGISTRY } from '../src/city/registry.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = root + 'fbshots/', logDir = root + 'log/';
@@ -769,6 +769,53 @@ try {
       check(additional.length === 0, '进入及停留灯塔期间无额外回填请求');
       check(deviation <= 0.20, '灯塔与地图的 RPC 请求速率差异 ≤20%');
       check(errs.length === 0, '灯塔主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
+  // ---- 1k. 汇兑所主网观察（轻量模式也执行） ----
+  {
+    const escrow = Object.keys(REGISTRY.mainnet.contracts).find(address => REGISTRY.mainnet.contracts[address].role === 'fx');
+    const firstL0 = [];
+    let receipts = 0;
+    const { page, errs, traffic } = await open(BASE + '?place=map&focus=fx&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        const { method, params } = request.postDataJSON();
+        if (method === 'eth_getTransactionReceipt') receipts++;
+        const filter = params?.[0];
+        if (method === 'eth_getLogs' && Array.isArray(filter?.address) && filter.address.includes(escrow) &&
+          Array.isArray(filter.topics?.[0]) && (!firstL0.length || firstL0[0].from === filter.fromBlock)) {
+          firstL0.push({ from: filter.fromBlock, topics: filter.topics[0], request });
+        }
+      },
+    });
+    try {
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(() => window.__debug.place().current === 'fx' && !window.__debug.place().transition);
+      await page.waitForTimeout(30_000);
+      const { backfill } = await page.evaluate(() => window.__debug.venue('fx'));
+      const rows = await page.locator('[data-venue=fx] .venue-feed ol button').count();
+      const notices = await page.locator('[data-venue=fx] .venue-feed-notice').allTextContents();
+      const complete = backfill.status === 'ready' && !backfill.incomplete;
+      const partial = (backfill.status === 'incomplete' || (backfill.status === 'ready' && backfill.incomplete))
+        && Boolean(backfill.incompleteReason);
+      log('汇兑所主网 30 秒', { backfill, rows, notices, receipts, traffic: await traffic() });
+      check(complete || partial, '汇兑所回填已完成，或有不完整原因');
+      check(Number.isInteger(backfill.requests) && backfill.requests > 0 && backfill.requests <= 12 &&
+        Number.isFinite(backfill.bytes) && backfill.bytes >= 0 && backfill.bytes <= 80_000,
+        '汇兑所回填请求 ≤12 次，响应 ≤80 KB');
+      check(rows > 0 || (Boolean(backfill.emptyReason) && notices.some(text => text.trim())),
+        '汇兑所流水非空，或页面显示零条的原因');
+      check(receipts === 0, '汇兑所未读取交易收据');
+      check(firstL0.length === 1 && firstL0[0].topics.length === 10 && new Set(firstL0[0].topics).size === 10,
+        '首批 L0 单次查询包含 10 个 topic0');
+      if (firstL0[0]) {
+        const response = await firstL0[0].request.response();
+        const body = await response?.json().catch(() => null);
+        check(Array.isArray(body?.result), '首批 10 个 topic0 查询成功 ' + JSON.stringify(body?.error ?? null));
+      }
+      check(errs.length === 0, '汇兑所主网观察无页面错误 ' + errs.join(' | '));
     } finally {
       await page.close();
     }

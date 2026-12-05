@@ -2,16 +2,12 @@ import { pickNet } from '../config.js';
 import { defineVenue } from './define.js';
 import { startVenueTransition } from './transition.js';
 
-const CONSTRUCTION_SIGNS = {
-  fx: { dataKey: 'venueDataFx', phase: 6 },
-};
-
 const loadMint = () => import('./mint/index.js');
 const loadBridge = () => import('./bridge/index.js');
 let lighthouse;
 const plain = value => JSON.parse(JSON.stringify(value, (_, item) => typeof item === 'bigint' ? String(item) : item));
 
-export async function loadVenue(id, city) {
+export async function loadVenue(id, city, feedStatus) {
   if (id === 'lighthouse') {
     lighthouse ??= import('./lighthouse/index.js')
       .then(({ loadLighthouse }) => loadLighthouse(city, pickNet(location.search)))
@@ -57,10 +53,10 @@ export async function loadVenue(id, city) {
   } else if (id === 'vending') {
     const { loadVending } = await import('./vending/index.js');
     venue = await loadVending(pickNet(location.search));
-  } else {
-    if (!Object.hasOwn(CONSTRUCTION_SIGNS, id)) return null;
-    venue = await defineVenue({ id, sign: CONSTRUCTION_SIGNS[id], load: () => import('./construction.js') })();
-  }
+  } else if (id === 'fx') {
+    const { loadFx } = await import('./fx/index.js');
+    venue = await loadFx(pickNet(location.search), feedStatus);
+  } else return null;
   venue.transition = (engine, city, entering, interrupted) => startVenueTransition(engine, city, venue, entering, interrupted);
   return venue;
 }

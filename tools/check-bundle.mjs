@@ -45,7 +45,7 @@ const index = manifest['index.html'].file;
 assert.match(index, /^assets\/index-[^/]+\.js$/);
 const initial = related('index.html');
 const initialJavaScript = initial.filter(file => file.endsWith('.js'));
-budget('首包 JavaScript', initialJavaScript, 210_070);
+export const initialGzip = budget('首包 JavaScript', initialJavaScript, 210_070);
 // 变更前基线取自跨链桥阶段 C 的验收记录。
 const beforeLighthouse = 205_318;
 const lighthouseInitial = budget('灯塔变更后的首包 JavaScript', initialJavaScript, beforeLighthouse + 1_000);
@@ -83,12 +83,12 @@ const vendingFiles = related(vending, initial, { followDynamic: key => key === v
 budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
 budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000);
 // 阶段 B 的首包基线，见阶段 C 的验收记录。
-budget('售货机巷阶段 C 首包 JavaScript', initialJavaScript, 206_170);
-const construction = 'src/venue/construction.js';
-assert.ok(interiors.includes(construction), '场所注册应按需加载施工中室内');
-for (const entry of interiors.filter(entry => entry !== mint && entry !== bridge && entry !== lighthouse && entry !== vending)) {
-  budget('施工中室内及所需分块', venueFiles(entry), 60000);
-}
+budget('售货机巷阶段 C 首包 JavaScript + 汇兑所增量', initialJavaScript, 207_170);
+const fx = 'src/venue/fx/index.js';
+assert.ok(interiors.includes(fx), '汇兑所应按需加载');
+assert.ok(!initial.includes(manifest[fx].file), '汇兑所不能进入首包依赖');
+export const fxGzip = budget('汇兑所入口与样式', [manifest[fx].file, ...(manifest[fx].css ?? [])], 80_000);
+export const fxWithDependenciesGzip = budget('汇兑所及所需分块', venueFiles(fx), 80_000);
 
 const examples = /1,284|2,317|2\.1\s*×|1\.0821|5\s*笔\/分|158\s*笔|\b(?:3\.1|1\.2)M\b|34,469,02[01]|186,400\s*USDC|48,200\s*EURC|12\s*笔\/时|2\.45\s*\/分|0\.54\s*(?:秒|s\s*\/\s*block)/;
 const htmlSources = new Map([

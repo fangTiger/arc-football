@@ -85,7 +85,29 @@ function fx() {
   g.add(fbox(TW * .7, 11, TD * .7, { base: '#121a28', style: 5, district: 1, temp: crown + CH + 1.4, seed: .5, shp: [0, 0, 0, .6] }, 0, crown + CH + 1.4, -6)); // 冠顶格栅
   // 欧元柜台（侧亭）
   g.add(box(12, 7, 10, dark, 34, 0, 8)); g.add(box(12.4, .4, 10.4, neon(C.euro, 1.5), 34, 7, 8));
-  const eu = panel(signTex([{ text: '欧元柜台 EURC', color: '#9fb8ff' }], { w: 768, h: 192, border: C.euro }), 11, 2.75); eu.position.set(34, 9.5, 13.3); g.add(eu);
+  // 两块近景招牌共用图集和一次绘制，保持地图总览的绘制预算。
+  const [signArt, ink] = canvas(1024, 512);
+  const labels = [
+    signTex([
+      { text: '夜间汇兑所', font: '700 104px Georgia,"Songti SC",serif', y: 83, color: '#ffe6ab' },
+      { text: 'NIGHT EXCHANGE', font: '700 52px Georgia,serif', y: 178, color: '#e6c995' },
+    ], { w: 1024, h: 256, border: '#b38d57', bg: '#112322', glow: 4 }),
+    signTex([{ text: '欧元柜台 EURC', color: '#9fb8ff', font: '700 112px system-ui,sans-serif' }],
+      { w: 1024, h: 256, border: C.euro }),
+  ];
+  const surfaces = [[22, 5.5, 0, 16.32, 17.25], [11, 2.75, 34, 9.5, 13.3]].map(([w, h, x, y, z], i) => {
+    ink.drawImage(labels[i].image, 0, i * 256);
+    labels[i].dispose();
+    const surface = new THREE.PlaneGeometry(w, h).translate(x, y, z);
+    const uv = surface.attributes.uv;
+    for (let n = 0; n < uv.count; n++) uv.setY(n, .5 * (1 - i) + (uv.getY(n) * 254 + 1) / 512);
+    return surface;
+  });
+  const signs = panel(tex(signArt), 1, 1, 1.10);
+  signs.geometry.dispose();
+  signs.geometry = mergeGeometries(surfaces);
+  surfaces.forEach(surface => surface.dispose());
+  g.add(signs);
   g.add(lightPool(C.gold, 56, .28), lightPool(C.euro, 26, .3).translateX(34));
   return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), beamTarget: V(0, 239, -6), setRate };
 }

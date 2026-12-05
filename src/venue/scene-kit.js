@@ -38,11 +38,11 @@ export function createGlow(color, { size = 1, opacity = .35 } = {}) {
   return sprite;
 }
 
-export function createWorker({ clothing, helmet, seed = 23, casual = false }) {
+export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairStyle = 0, tie }) {
   const actor = createHumanRig(rng(seed));
   const cloth = new THREE.MeshStandardMaterial({ color: clothing, roughness: .86 });
   const trousers = new THREE.MeshStandardMaterial({ color: '#343c40', roughness: .86 });
-  const skin = new THREE.MeshStandardMaterial({ color: actor.skin, roughness: .75 });
+  const skin = new THREE.MeshStandardMaterial({ color: skinColor ?? actor.skin, roughness: .75 });
   const boots = new THREE.MeshStandardMaterial({ color: '#242426', roughness: .8 });
   const cap = new THREE.MeshStandardMaterial({ color: helmet, roughness: .46 });
   const vest = new THREE.MeshStandardMaterial({ color: '#d1c395', roughness: .7 });
@@ -75,8 +75,23 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false }) {
       const strip = part(slot, 'vest-stripe', new THREE.BoxGeometry(.019, .36, .042), vest, .131, .348, side * .083);
       strip.rotation.x = -side * .11;
     }
+    if (tie && name === 'torso') {
+      const shirt = new THREE.BufferGeometry();
+      shirt.setAttribute('position', new THREE.Float32BufferAttribute([.161, .29, 0, .157, .55, -.081, .157, .55, .081], 3));
+      shirt.computeVertexNormals();
+      part(slot, 'shirt', shirt, new THREE.MeshStandardMaterial({ color: '#ebe0ce' }));
+      const necktie = part(slot, 'tie', new THREE.BoxGeometry(.035, .28, .052),
+        new THREE.MeshStandardMaterial({ color: tie }), .153, .432);
+      necktie.rotation.x = .055;
+    }
     if (casual && name === 'head') {
-      part(slot, 'hair', HUMAN_PARTS.hair0.geo.clone(), new THREE.MeshStandardMaterial({ color: actor.hair }), 0, .034, 0);
+      part(slot, 'hair', HUMAN_PARTS['hair' + hairStyle].geo.clone(), new THREE.MeshStandardMaterial({ color: actor.hair }), 0, .034, 0);
+      if (tie) {
+        const eye = new THREE.SphereGeometry(.013, 8, 5);
+        const iris = new THREE.MeshStandardMaterial({ color: '#261d1b' });
+        for (const side of [-1, 1]) part(slot, 'eye', eye, iris, .112, .009, side * .047);
+        part(slot, 'nose', new THREE.SphereGeometry(.027, 8, 6).scale(.65, 1.06, .58), skin, .118, -.023, 0);
+      }
     } else if (name === 'head') {
       slot.children.filter(node => node.userData.part?.startsWith('hair')).forEach(node => { node.visible = false; });
       part(slot, 'helmet', new THREE.SphereGeometry(.153, 16, 8, 0, Math.PI * 2, 0, Math.PI * .58), cap, 0, .058);

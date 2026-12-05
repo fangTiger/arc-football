@@ -71,7 +71,7 @@ test('主网首轮两次 RPC 扣一个令牌，第二轮额外查询跨链并单
   assert.equal(first.address.length, 3);
   assert.ok(first.address.includes(USDC));
   assert.ok(!first.address.includes(USDC_NATIVE_LOG));
-  assert.equal(first.topics[0].length, 9);
+  assert.equal(first.topics[0].length, 10);
   assert.deepEqual([first.fromBlock, first.toBlock, second.fromBlock, second.toBlock], ['0xf6', '0x100', '0x101', '0x101']);
   assert.ok(calls.every(call => call.timeout === RPC_TIMEOUT_MS));
   assert.deepEqual(priorities, ['L0', 'L0', 'L0']);

@@ -15,7 +15,7 @@ const log = (address = USDC, topic = TRANSFER_TOPIC, data = '0x' + (137_300_000)
   transactionHash: word(42), blockNumber: '0x10', logIndex: '0x3',
 });
 
-test('地址和主题组合覆盖规范列出的全部十二种事件', () => {
+test('地址和主题组合覆盖规范列出的全部十三种事件', () => {
   const burn = address => ({ ...log(address, topics.Burn), topics: [topics.Burn, word(7130)] });
   const cases = [
     ['usdc.transfer', log()],
@@ -26,10 +26,16 @@ test('地址和主题组合覆盖规范列出的全部十二种事件', () => {
     ['eurc.mint', log(eurc, topics.Mint)],
     ['eurc.burn', burn(eurc)],
     ...['TradeRecorded', 'TakerFunded', 'MakerFunded', 'FeesProcessed', 'TradeStatusChanged'].map((name, i) =>
-      ['fx.step' + (i + 1), log(escrow, topics[name], '0x')]),
+      ['fx.step' + (i + 1), log(escrow, topics[name], i === 3 ? word(0) + word(0).slice(2) : i === 4 ? word(2) : '0x')]),
+    ['fx.makerDelegate', { ...log(escrow, topics.MakerDelegateFunded, '0x'),
+      topics: [topics.MakerDelegateFunded, word(7130), word(2), word(3)] }],
   ];
   for (const [kind, raw] of cases) assert.equal(classify(raw, mainnet)?.kind, kind);
-  assert.equal(classify(cases[9][1], mainnet).payload.tradeId, 7130n);
+  assert.equal(classify(cases[7][1], mainnet).payload.quoteId, word(2));
+  assert.equal(classify(cases[8][1], mainnet).payload.taker, '0x' + word(2).slice(26));
+  assert.equal(classify(cases[9][1], mainnet).payload.maker, '0x' + word(2).slice(26));
+  assert.equal(classify(cases[11][1], mainnet).payload.newStatus, 2);
+  assert.equal(classify(cases[12][1], mainnet).payload.delegate, '0x' + word(3).slice(26));
   assert.equal(classify(cases[4][1], mainnet).payload.amount, 137.3);
 });
 
