@@ -1,17 +1,53 @@
 // 启动唯一的场所宿主。地图和室内分别按需导入。
 import { getEngine } from './render/engine.js';
-import { CITY_ENABLED } from './config.js';
+import { CITY_ENABLED, pickNet } from './config.js';
 import { createHost } from './place/host.js';
-import { parse } from './place/router.js';
+import { parse, readHomePreference } from './place/router.js';
 import { createStadiumScene } from './scenes/stadium.js';
 import { applyStatic, t } from './i18n.js';
+import { createSoundControls } from './ui/sound.js';
+import { createReport } from './ui/report.js';
+import { initTvControls } from './ui/hud.js';
 
 const engine = getEngine();
-const stadium = createStadiumScene(engine);
-const initial = parse(location.search);
+const routeOptions = {
+  preference: readHomePreference(),
+  narrow: matchMedia('(max-width: 767px)').matches,
+};
+const initial = parse(location.search, routeOptions);
+const net = pickNet(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const openedAt = performance.timeOrigin;
-let mapModule, map, notice;
+const site = {};
+const audio = createSoundControls({ bgmSrc: () => site.bgm, place: initial.place });
+initTvControls(initial.params.has('tv'));
+const report = createReport();
+let stadium, mapModule, map, notice, feed, feedReady;
+const getFeed = () => feed;
+const feedStatus = () => feed?.status();
+
+const debug = window.__debug ??= {};
+Object.assign(debug, {
+  feed: feedStatus,
+  city: () => {
+    const snapshot = feed?.cityStatus() ?? { heat: {} };
+    if (snapshot.lastSettle) snapshot.lastSettle.tradeIds = snapshot.lastSettle.tradeIds.map(String);
+    return snapshot;
+  },
+  audio: () => audio.state(),
+  audioTap: () => audio.tap(), // 录屏脚本使用同一份混音输出。
+});
+
+function startFeed() {
+  return feedReady ??= import('./city/bus.js').then(({ createCityBus }) => {
+    feed = createCityBus(net);
+    void feed.start();
+  }).catch(error => console.warn('城市总线加载失败：', error.message));
+}
+
+function getStadium() {
+  return stadium ??= createStadiumScene(engine, { audio, report, site, getFeed, startFeed });
+}
 
 function showWebglNotice(city) {
   if (!notice) {
@@ -34,6 +70,7 @@ function preload() {
 }
 
 async function loadScene(id) {
+  if (id === 'stadium') return getStadium();
   if (!engine.webgl) {
     // 让宿主管理提示的显示与隐藏，以保留浏览器的前进和后退。
     const show = () => showWebglNotice(true);
@@ -41,10 +78,10 @@ async function loadScene(id) {
   }
   if (id === 'map') {
     const module = await preload();
-    return map ??= module.createCityScene(engine, stadium, { openedAt });
+    return map ??= module.createCityScene(engine, { openedAt, feedStatus, cityStatus: debug.city, stadiumScene: () => stadium });
   }
   const { loadVenue } = await import('./venue/registry.js');
-  return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : undefined, stadium.feedStatus);
+  return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : undefined, feedStatus);
 }
 
 function transition(from, to, route, { interrupted }) {
@@ -60,25 +97,31 @@ function transition(from, to, route, { interrupted }) {
 }
 
 function start(scene) {
-  // 室内深链直接进场，后台球场继续提供总线数据；首次按 Esc 才加载城市。
-  if (engine.webgl) stadium.setAudioPlace(scene?.id ?? 'stadium');
+  // 室内深链沿用原有的后台比赛。地图首屏独立启动总线，不创建体育场。
+  const background = engine.webgl && scene && scene.id !== 'map' && scene.id !== 'stadium';
+  const first = scene ?? getStadium();
+  applyStatic();
   const host = createHost({
-    engine, scenes: scene && scene !== stadium ? [stadium, scene] : [stadium], initial,
-    background: engine.webgl && scene && scene !== stadium ? 'stadium' : null,
+    engine, scenes: background ? [getStadium(), first] : [first],
+    initial: scene || initial.place === 'stadium' ? initial : { ...initial, place: 'stadium', focus: null }, routeOptions,
+    background: background ? 'stadium' : null,
     loadScene: CITY_ENABLED ? loadScene : undefined,
-    onActivate: engine.webgl ? id => stadium.setAudioPlace(id) : undefined,
+    onActivate(id) {
+      if (id === 'stadium') delete document.body.dataset.audioPlace;
+      else if (engine.webgl) document.body.dataset.audioPlace = id;
+      audio.setPlace(id);
+      if (!engine.webgl && id === 'stadium') showWebglNotice(false);
+    },
     transition,
   });
-  (window.__debug ??= {}).place = () => {
+  debug.place = () => {
     const snapshot = host.stats();
     snapshot.route.params = Object.fromEntries(snapshot.route.params);
     return snapshot;
   };
 
-  if (!engine.webgl) {
-    if (scene) applyStatic();
-    else showWebglNotice(false);
-  }
+  // 等首帧提交后再加载总线，避免着色器编译阻塞首个 RPC。
+  if (first.id !== 'stadium' && engine.webgl) requestAnimationFrame(() => setTimeout(startFeed, 0));
   if (!CITY_ENABLED || initial.params.has('capture')) return;
   const entry = document.createElement('button');
   entry.type = 'button';

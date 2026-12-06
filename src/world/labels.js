@@ -26,7 +26,8 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   const title = element('h1');
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
-  brand.append(title, overview);
+  const watch = button('', () => actions.enter('stadium'), 'city-watch city-primary');
+  brand.append(title, watch, overview);
   const tour = button('', () => actions.tour(), 'city-tour ' + glass);
   const hint = element('p', 'city-controls-hint');
   const heartbeat = button('', () => actions.select('clock'), 'city-heart ' + glass);
@@ -158,6 +159,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     title.textContent = t('cityName');
     hint.textContent = t(low ? 'cityTouch' : 'cityControls');
     overview.textContent = t('cityHome');
+    watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     disclaimer.textContent = t('cityDisclaimer');
     for (const { id, el, pill } of labels) (pill ?? el).textContent = name(id);
@@ -197,7 +199,8 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
         hovering = place;
       }
       card.style.left = Math.min(innerWidth - 265, pointer.clientX + 15) + 'px';
-      card.style.top = Math.min(innerHeight - 105, pointer.clientY + 18) + 'px';
+      const top = Math.max(brand.offsetTop + brand.offsetHeight + 8, pointer.clientY + 18);
+      card.style.top = Math.min(innerHeight - 105, top) + 'px';
     },
     labels(camera, { focus, near, flight }) {
       const hot = Object.entries(data.heatMap?.places ?? {}).filter(([, ratio]) => ratio > 1)

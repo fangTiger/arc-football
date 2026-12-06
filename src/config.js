@@ -89,6 +89,10 @@ export const CITY_BACKOFF_MS = Object.freeze([POLL_MS, 12000, 30000, 60000]);
 export const CITY_POLL_JITTER_MS = 300;
 export const CITY_BACKGROUND_POLL_MS = 30000;
 
+// 首页默认打开地图。回环地址上的覆盖只供端到端测试模拟回滚。
+export const HOME_PLACE = globalThis.location?.hostname === '127.0.0.1'
+  && globalThis.__e2eHomePlace === 'stadium' ? 'stadium' : 'map';
+
 // 场所路由总开关。
 // 回环地址上的 URL 参数仅供端到端测试关闭城市。
 export const CITY_ENABLED = !(globalThis.location?.hostname === '127.0.0.1'

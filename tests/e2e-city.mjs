@@ -16,6 +16,7 @@ import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
+const homeShots = root + 'output/home-map/';
 const bridgeShots = root + 'output/venue-bridge-c/';
 const mintShots = root + 'output/venue-mint-c/';
 const vendingShots = root + 'output/venue-vending-c/';
@@ -166,7 +167,7 @@ async function sampleMemory(page) {
 const fxBoundary = Date.parse('2026-12-06T22:00:00Z');
 const fxDebug = page => page.evaluate(() => window.__debug.venue('fx'));
 const fxShot = (page, name) => page.screenshot({ path: fxShots + name + '.png', animations: 'disabled' });
-const fxHead = (page, rpc) => page.waitForFunction(head => window.__debug.state().lastBlock === head, rpc.head);
+const fxHead = (page, rpc) => page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, rpc.head);
 const fxRows = page => page.locator('[data-venue=fx] .venue-feed ol button');
 
 const vaultBoundary = Date.parse('2026-12-06T21:00:00Z');
@@ -261,7 +262,7 @@ try {
       noCityChunks(chunks);
       assert.ok(![...chunks].some(path => /^\/assets\/(?:registry|construction)-/.test(path)), '不应加载场所分块');
     }
-    await open(page, '?lang=en');
+    await open(page, '?place=stadium&lang=en');
     await visible(page, '#board');
     assert.equal(await page.locator('#webgl-notice').innerText(), 'The 3D view requires WebGL2');
     await page.locator('#city-entry').click();
@@ -290,26 +291,79 @@ try {
     await screenshot(page, 'map-mobile-drawer');
   }, { viewport: phone, hasTouch: true, isMobile: true });
 
-  for (const query of ['', '?addr=0x0000000000000000000000000000000000001234&view=full', '?tv', '?lang=zh', '?net=testnet', '?capture']) {
-    await test('旧链接 ' + (query || '/'), async (page, chunks) => {
+  for (const query of ['?addr=', '?addr=0x0000000000000000000000000000000000001234&view=full', '?tv',
+    '?place=stadium&lang=zh', '?place=stadium&net=testnet', '?capture']) {
+    await test('旧链接 ' + query, async (page, chunks) => {
       await open(page, query);
       await settled(page, 'stadium');
       await visible(page, '#board');
       await visible(page, '#gl');
-      if (!query) {
-        await escape(page);
-        assert.equal((await place(page)).current, 'stadium');
-        const remaining = await page.evaluate(() => Math.max(0, 10000 - performance.now()));
-        await page.waitForTimeout(remaining);
-      }
-      if (query.startsWith('?addr')) await page.waitForFunction(() => window.__debug.lookup().expanded);
+      if (query.includes('view=full')) await page.waitForFunction(() => window.__debug.lookup().expanded);
       if (query === '?tv') assert.equal(await page.locator('#city-entry').isVisible(), false);
-      if (query === '?lang=zh') assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-      if (query === '?net=testnet') assert.equal((await place(page)).route.params.net, 'testnet');
+      if (query.endsWith('lang=zh')) assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+      if (query.endsWith('net=testnet')) assert.equal((await place(page)).route.params.net, 'testnet');
       if (query === '?capture') assert.equal(await page.locator('#city-entry').count(), 0);
       noCityChunks(chunks);
     });
   }
+
+  await test('首页选择：新用户、直接看球、Esc 层级和偏好', async page => {
+    mkdirSync(homeShots, { recursive: true });
+    await open(page);
+    await settled(page, 'map');
+    await visible(page, '.city-pulse');
+    await page.waitForFunction(() => window.__debug.feed()?.lastBlock > 0);
+    assert.deepEqual((await place(page)).scenes, { map: 'active' });
+    assert.equal(await page.evaluate(() => typeof window.__debug.lookup), 'undefined');
+    await page.screenshot({ path: homeShots + 'desktop-home.png' });
+    const watch = page.getByRole('button', { name: 'Watch Football' });
+    await watch.click();
+    await settled(page, 'stadium');
+    assert.equal(new URL(page.url()).search, '?place=stadium');
+    await visible(page, '#city-entry');
+    await page.screenshot({ path: homeShots + 'desktop-stadium.png' });
+
+    await page.locator('#helpBtn').click();
+    await escape(page);
+    assert.equal(await page.locator('#help').isVisible(), false);
+    assert.equal((await place(page)).current, 'stadium');
+    await escape(page);
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).search, '');
+    await page.goBack();
+    await settled(page, 'stadium');
+    await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc.home')), 'stadium');
+    await open(page);
+    await settled(page, 'stadium');
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await page.getByRole('button', { name: '直接看球' }).waitFor();
+    const brand = await page.locator('.city-brand').boundingBox();
+    await page.screenshot({ path: homeShots + 'watch-football.png',
+      clip: { x: brand.x - 8, y: brand.y - 8, width: brand.width + 16, height: brand.height + 16 } });
+  }, { reducedMotion: 'reduce' });
+
+  await test('首页选择：390 像素进入体育场', async (page, chunks) => {
+    await open(page);
+    await settled(page, 'stadium');
+    await visible(page, '#board');
+    noCityChunks(chunks);
+  }, { viewport: phone, hasTouch: true, isMobile: true });
+
+  await test('首页选择：启用回滚使用体育场首页和旧地址', async (page, chunks) => {
+    await page.addInitScript(() => { window.__e2eHomePlace = 'stadium'; });
+    await open(page);
+    await settled(page, 'stadium');
+    assert.equal(new URL(page.url()).search, '');
+    noCityChunks(chunks);
+    await page.locator('#city-entry').click();
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).search, '?place=map');
+    await page.getByRole('button', { name: 'Watch Football' }).click();
+    await settled(page, 'stadium');
+    assert.equal(new URL(page.url()).search, '');
+  }, { reducedMotion: 'reduce' });
 
   await test('高档地图、历史记录、进场帧预算、Esc、60 秒比赛连续、体育场循环', async (page, chunks) => {
     await open(page, '?place=map&lang=en');
@@ -319,6 +373,11 @@ try {
     assert.ok([...chunks].some(path => cityChunk.test(path)), '应加载 3D 城市');
     assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '未进入室内时不加载室内分块');
     await screenshot(page, 'map-desktop');
+    // 首次进场才创建体育场。再次进场测量已有场景的飞行过渡。
+    await stadiumPin(page).click();
+    await settled(page, 'stadium');
+    await page.goBack();
+    await settled(page, 'map');
     // 用页面真实 rAF 时间戳，覆盖过渡开始前一帧到结束帧；着色器由页面正常预热。
     await page.evaluate(() => {
       const gaps = window.__cityE2E.entryFrames = [];
@@ -347,7 +406,7 @@ try {
     const stadiumSamples = [];
     await page.goForward();
     await settled(page, 'stadium');
-    assert.equal(new URL(page.url()).searchParams.has('place'), false);
+    assert.equal(new URL(page.url()).searchParams.get('place'), 'stadium');
 
     await page.evaluate(() => window.__debug.inject([{
       from: '0x' + '7'.repeat(39) + '1', to: '0x' + '7'.repeat(39) + '3',
@@ -818,8 +877,7 @@ async function verifyBridge(page, rpc) {
   await visible(page, '.city-panel .city-primary');
   await page.waitForTimeout(1900);
   await snap('map-09-bridge-close');
-  await page.evaluate(() => window.__bridgeAdvanceHost(301_000));
-  await page.waitForFunction(() => window.__debug.place().scenes.stadium === 'disposed');
+  assert.equal((await place(page)).scenes.stadium, undefined, '跨链桥数据流无需启动体育场');
   await enter();
   await page.waitForFunction(() => window.__debug.venue('bridge').backfill.status === 'ready');
   assert.ok((await debug()).backfill.bytes <= 120_000);
@@ -934,11 +992,11 @@ async function verifyBridge(page, rpc) {
   const button = page.locator('#soundBtn');
   assert.equal(await button.getAttribute('aria-pressed'), 'false');
   await button.click();
-  await page.waitForFunction(() => window.__debug.state().audio.running);
+  await page.waitForFunction(() => window.__debug.audio().running);
   assert.equal(await button.getAttribute('aria-pressed'), 'true');
   await button.click();
-  assert.equal((await state(page)).audio.enabled, false);
-  await page.waitForFunction(() => window.__debug.state().audio.ctx === 'suspended');
+  assert.equal((await page.evaluate(() => window.__debug.audio())).enabled, false);
+  await page.waitForFunction(() => window.__debug.audio().ctx === 'suspended');
   assert.equal(await button.getAttribute('aria-pressed'), 'false');
   log('整点报表无请求，静音开关有效');
 
@@ -1072,7 +1130,7 @@ async function verifyLighthouseLive(page, rpc) {
     const at = await now();
     const head = rpc.add(at, transfers);
     await page.clock.fastForward(6500);
-    await page.waitForFunction(head => window.__debug.state().lastBlock === head, head);
+    await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, head);
     return at;
   };
 
@@ -1162,15 +1220,15 @@ async function verifyLighthouseLive(page, rpc) {
   const sound = page.locator('#soundBtn');
   assert.equal(await sound.getAttribute('aria-pressed'), 'false');
   await sound.click();
-  await page.waitForFunction(() => window.__debug.state().audio.ctx === 'running');
+  await page.waitForFunction(() => window.__debug.audio().ctx === 'running');
   assert.equal(await sound.getAttribute('aria-pressed'), 'true');
   await sound.click();
   await page.waitForFunction(() => {
-    const { ctx, enabled } = window.__debug.state().audio;
+    const { ctx, enabled } = window.__debug.audio();
     return ctx === 'suspended' && !enabled;
   });
   assert.equal(await sound.getAttribute('aria-pressed'), 'false');
-  log('灯塔静音开关', { enabled: (await state(page)).audio.enabled, context: (await state(page)).audio.ctx });
+  log('灯塔静音开关', { enabled: (await page.evaluate(() => window.__debug.audio())).enabled, context: (await page.evaluate(() => window.__debug.audio())).ctx });
 }
 
 async function verifyLighthouseReplay(page, rpc) {
@@ -1191,7 +1249,7 @@ async function verifyLighthouseReplay(page, rpc) {
   }
   function storage() {
     return page.evaluate(async () => ({
-      local: Object.entries(localStorage).sort(),
+      local: Object.entries(localStorage).filter(([key]) => key !== 'arc.home').sort(),
       databases: await indexedDB.databases(),
     }));
   }
@@ -1199,12 +1257,12 @@ async function verifyLighthouseReplay(page, rpc) {
   await open(page, '?place=map&focus=lighthouse&lang=zh');
   await settled(page, 'map');
   await connectBus();
-  await page.waitForFunction(() => window.__debug.state().lastBlock === 40_000);
+  await page.waitForFunction(() => window.__debug.feed()?.lastBlock === 40_000);
   const baseline = await storage();
   const head = rpc.add(await page.evaluate(() => Date.now()), Array.from({ length: 5 }, (_, index) =>
     ({ from: whaleAddress(0xa100 + index), to: whaleAddress(0xb100 + index), amount: 200_000 + index })));
   await page.clock.fastForward(6500);
-  await page.waitForFunction(head => window.__debug.state().lastBlock === head, head);
+  await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, head);
   assert.equal(await page.evaluate(() => window.__cityE2E.bus.history({ kinds: ['whale'] }).length), 5);
   // 地图上真实发生的五次照射先播完，再检查进灯室时是否重新触发。
   for (let index = 0; index < 6; index++) await page.clock.fastForward(6000);
@@ -1348,7 +1406,7 @@ async function verifyVending(page, rpc) {
   const selected = page.locator('.venue-detail');
   const follow = page.getByRole('checkbox', { name: '镜头跟随' });
   const setTime = time => page.evaluate(time => window.__cityE2E.vendingTime(time), time);
-  const waitHead = () => page.waitForFunction(head => window.__debug.state().lastBlock === head, rpc.head);
+  const waitHead = () => page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, rpc.head);
   const waitSales = n => page.waitForFunction(n => window.__debug.venue('vending').totals.sales === n, n);
   const enter = async () => { await mintEntry(page); await settled(page, 'vending'); };
   const exit = async () => {
@@ -1532,11 +1590,11 @@ async function verifyVending(page, rpc) {
   const sound = page.locator('#soundBtn');
   assert.equal(await sound.getAttribute('aria-pressed'), 'false');
   await sound.click();
-  await page.waitForFunction(() => window.__debug.state().audio.running);
+  await page.waitForFunction(() => window.__debug.audio().running);
   assert.equal(await sound.getAttribute('aria-pressed'), 'true');
   await sound.click();
   await page.waitForFunction(() => {
-    const { enabled, ctx } = window.__debug.state().audio;
+    const { enabled, ctx } = window.__debug.audio();
     return !enabled && ctx === 'suspended';
   });
 
@@ -1800,11 +1858,11 @@ async function verifyFx(page, rpc) {
   const sound = page.locator('#soundBtn');
   assert.equal(await sound.getAttribute('aria-pressed'), 'false');
   await sound.click();
-  await page.waitForFunction(() => window.__debug.state().audio.running);
+  await page.waitForFunction(() => window.__debug.audio().running);
   assert.equal(await sound.getAttribute('aria-pressed'), 'true');
   await sound.click();
   await page.waitForFunction(() => {
-    const { enabled, ctx } = window.__debug.state().audio;
+    const { enabled, ctx } = window.__debug.audio();
     return !enabled && ctx === 'suspended';
   });
 
@@ -1930,7 +1988,7 @@ async function openVaultMap(page) {
   await fxClock(page, vaultBoundary - 33 * 60_000);
   await open(page, '?place=map&focus=vault&lang=zh');
   await settled(page, 'map');
-  await page.waitForFunction(() => window.__debug.state().lastBlock > 0 && window.__cityE2E.feeHistory > 0);
+  await page.waitForFunction(() => window.__debug.feed()?.lastBlock > 0 && window.__cityE2E.feeHistory > 0);
 }
 
 function sampleVaultFrames(page, phase = null) {
@@ -1956,7 +2014,7 @@ async function vaultPollingRounds(page, rpc) {
   const start = rpc.requests.length, head = rpc.head;
   rpc.rolling = true;
   try {
-    await page.waitForFunction(target => window.__debug.state().lastBlock >= target, head + 4);
+    await page.waitForFunction(target => window.__debug.feed()?.lastBlock >= target, head + 4);
   } finally { rpc.rolling = false; }
   return rpc.requests.slice(start);
 }
@@ -2074,7 +2132,7 @@ async function verifyVault(page, rpc) {
     const record = request => requests.push(request.url());
     // 在刚完成一轮轮询时跨整点，期间记录所有请求，包括本地资源。
     const head = rpc.advance();
-    await page.waitForFunction(head => window.__debug.state().lastBlock === head, head);
+    await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, head);
     page.on('request', record);
     try {
       await page.evaluate(time => {
@@ -2106,11 +2164,11 @@ async function verifyVault(page, rpc) {
   const sound = page.locator('#soundBtn');
   assert.equal(await sound.getAttribute('aria-pressed'), 'false');
   await sound.click();
-  await page.waitForFunction(() => window.__debug.state().audio.running);
+  await page.waitForFunction(() => window.__debug.audio().running);
   assert.equal(await sound.getAttribute('aria-pressed'), 'true');
   await sound.click();
   await page.waitForFunction(() => {
-    const { enabled, ctx } = window.__debug.state().audio;
+    const { enabled, ctx } = window.__debug.audio();
     return !enabled && ctx === 'suspended';
   });
 
@@ -2330,7 +2388,7 @@ async function sampleMarketFrames(page) {
 
 async function openMarketReport(page, id, title, rpc) {
   const head = rpc.advance();
-  await page.waitForFunction(([id, head]) => window.__debug.state().lastBlock === head &&
+  await page.waitForFunction(([id, head]) => window.__debug.feed()?.lastBlock === head &&
     window.__debug.venue(id).liveQuery.cursor === head, [id, head]);
   // 固定链头再等两次主轮询，确保隔轮运行的跨链查询也已追上。
   for (let poll = 0; poll < 2; poll++) {
@@ -2398,7 +2456,7 @@ async function verifyMarket(page, rpc) {
 
   await open(page, '?place=map&focus=bazaar&lang=zh');
   await settled(page, 'map');
-  await page.waitForFunction(() => window.__debug.state().lastBlock > 0);
+  await page.waitForFunction(() => window.__debug.feed()?.lastBlock > 0);
   await marketShot(page, '14-map-bazaar-sign');
   await focusVenue(page, 'keys');
   await page.locator('.city-panel h2').filter({ hasText: '钥匙铺' }).waitFor();
@@ -2507,7 +2565,7 @@ async function verifyMarket(page, rpc) {
   await setTime(fxAt + 11_000);
   rpc.stockKeys(await now());
   rpc.poolApproval(await now());
-  await page.waitForFunction(head => window.__debug.state().lastBlock >= head, rpc.head);
+  await page.waitForFunction(head => window.__debug.feed()?.lastBlock >= head, rpc.head);
   await enterMarket(page, 'keys');
   await page.waitForFunction(() => window.__debug.venue('keys').wall === 50);
   const poolKeys = await marketDebug(page, 'keys');
@@ -2574,7 +2632,7 @@ async function verifyMarketCadence(page, rpc) {
   const samples = () => rpc.requests.filter(request => request.market);
   const sampled = id => page.waitForFunction(id => window.__debug.marketMap()?.samples[id]?.sampled, id);
   const visibility = hidden => page.evaluate(hidden => window.__cityE2E.marketVisibility(hidden), hidden);
-  const seenHead = async () => page.waitForFunction(head => window.__debug.state().lastBlock >= head, rpc.head);
+  const seenHead = async () => page.waitForFunction(head => window.__debug.feed()?.lastBlock >= head, rpc.head);
   const query = async id => (await marketDebug(page, id)).liveQuery;
   const cursor = (id, block) => page.waitForFunction(([id, block]) => window.__debug.venue(id).liveQuery.cursor === block, [id, block]);
   const exit = async id => {
@@ -2679,7 +2737,7 @@ async function verifyGoldApartments(page, rpc) {
   await fxClock(page, Date.parse('2026-12-06T20:30:00Z'));
   await open(page, '?place=map&focus=gold&lang=zh');
   await settled(page, 'map');
-  await page.waitForFunction(() => window.__debug.state().lastBlock > 0);
+  await page.waitForFunction(() => window.__debug.feed()?.lastBlock > 0);
   const shot = name => page.screenshot({ path: goldApartmentsShots + name + '.png', animations: 'disabled' });
   const venue = id => page.locator('[data-venue=' + id + ']');
   const debug = id => marketDebug(page, id);

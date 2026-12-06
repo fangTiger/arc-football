@@ -2,6 +2,7 @@
 import { TEAM } from '../config.js';
 import { bus } from '../bus.js';
 import { t, lang, setLang, applyStatic } from '../i18n.js';
+import { serialize } from '../place/router.js';
 import { fmtUsd, fmtInt, shortA } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,12 +19,26 @@ export function kindLabel(ev) {
   return { text: ev.onPitch ? t('kQueued') : kindName('crowd'), cls: 'k-crowd' };
 }
 
-export function createHud({ net, onSelect, onTv }) {
+export function initTvControls(initialTv) {
+  function toggleTv(value = !document.body.classList.contains('tv')) {
+    document.body.classList.toggle('tv', value);
+    $('tvBtn').setAttribute('aria-pressed', String(value));
+    bus.emit('tv', value);
+  }
+  $('tvBtn').addEventListener('click', () => toggleTv());
+  addEventListener('keydown', e => {
+    if (e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
+    if (e.key === 't' || e.key === 'T') toggleTv();
+  });
+  if (initialTv) toggleTv(true);
+}
+
+export function createHud({ net, onSelect }) {
   applyStatic();
   // ---- 网络切换与徽章（随语言重写） ----
   const otherKey = net.key === 'mainnet' ? 'testnet' : 'mainnet';
   function netTexts() {
-    $('netSwitch').href = otherKey === 'testnet' ? '?net=testnet' : './';
+    $('netSwitch').href = serialize({ place: 'stadium' }, otherKey === 'testnet' ? '?net=testnet' : '') || './';
     $('netSwitch').textContent = t('switchTo', { net: t(otherKey === 'testnet' ? 'netTest' : 'netMain') });
     setText($('chipText'), t(net.key === 'mainnet' ? 'chipMain' : 'chipTest'));
   }
@@ -75,18 +90,14 @@ export function createHud({ net, onSelect, onTv }) {
   }
 
   // ---- 按钮：TV、帮助、手机动作抽屉、语言 ----
-  function toggleTv(on) { const v = on ?? !document.body.classList.contains('tv'); document.body.classList.toggle('tv', v); $('tvBtn').setAttribute('aria-pressed', String(v)); onTv?.(v); bus.emit('tv', v); }
   $('lookupBtn').addEventListener('click', () => bus.emit('lookup:open'));
-  $('tvBtn').addEventListener('click', () => toggleTv());
   $('helpBtn').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
   $('feedBtn').addEventListener('click', () => $('feed').classList.toggle('open'));
   $('langBtn').addEventListener('click', () => setLang(lang() === 'en' ? 'zh' : 'en'));
   addEventListener('keydown', (e) => {
     if (e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.body.classList.contains('tv')) { e.preventDefault(); bus.emit('lookup:open'); }
-    if (e.key === 't' || e.key === 'T') toggleTv();
   });
-  if (/[?&]tv\b/.test(location.search)) toggleTv(true);
 
   // ---- 语言切换：重写所有动态文字（比赛状态不变） ----
   let lastMatch = null, lastFeed = null;
@@ -124,5 +135,5 @@ export function createHud({ net, onSelect, onTv }) {
   // 首次轮询返回前显示"连接中"
   $('live').textContent = '● ' + t('connecting');
 
-  return { addAction, refreshAction, banner, setLabels, placeLabels, setMatch, setFeed, setLights, toggleTv };
+  return { addAction, refreshAction, banner, setLabels, placeLabels, setMatch, setFeed, setLights };
 }

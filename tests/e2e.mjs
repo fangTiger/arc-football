@@ -31,7 +31,7 @@ const browser = await chromium.launch({ executablePath: chrome, headless: true, 
 
 const mainnetTraffic = { requests: 0, bytes: 0 };
 const mainnetOrigin = 'https://rpc.mainnet.arc.io';
-async function open(url, viewport, { emptyFeed = false, onRequest, init, onFirstLookup } = {}) {
+async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRequest, init, onFirstLookup } = {}) {
   const page = await browser.newPage({ viewport });
   const errs = [];
   page.on('pageerror', (e) => { errs.push(e.message); log('  [页面错误]', e.message); });
@@ -41,6 +41,8 @@ async function open(url, viewport, { emptyFeed = false, onRequest, init, onFirst
     const { id, method } = route.request().postDataJSON();
     await route.fulfill({ json: { jsonrpc: '2.0', id, result: method === 'eth_blockNumber' ? '0x100' : [] } });
   });
+  if (emptyIndex) await page.route(url => url.origin === new URL(BASE).origin && url.pathname === '/api/transfers', route =>
+    route.fulfill({ json: { items: [], cursor: null } }));
   if (onRequest) page.on('request', onRequest);
   // 统计真实发往主网 RPC 的请求数和响应字节（被路由拦截的不算），用于报告主网流量
   const traffic = { requests: 0, bytes: 0 };
@@ -124,11 +126,14 @@ try {
     const rows = await page.$$('#rows .row');
     check(rows.length > 0, `动作列表 ${rows.length} 条`);
     if (rows.length) {
+      const scoreBefore = (await state(page)).score?.join(':');
       await page.locator('#feed button').first().click();
       await page.waitForTimeout(3500);
       await page.screenshot({ path: shots + 'visual-close.png' });
       const close = await state(page);
-      check(close.render.focusDistance !== null && close.render.focusDistance < 19, `详情镜头已拉近：${close.render.focusDistance?.toFixed(2)} 米`);
+      // 进球时镜头优先切到球门机位（约 2.6 秒），此时选中球员的距离不代表详情镜头，跳过判定并记录原因。
+      if (close.score?.join(':') !== scoreBefore) log(`详情镜头判定跳过：等待期间进球 ${scoreBefore} → ${close.score?.join(':')}`);
+      else check(close.render.focusDistance !== null && close.render.focusDistance < 19, `详情镜头已拉近：${close.render.focusDistance?.toFixed(2)} 米`);
       await page.waitForSelector('#card:not([hidden])', { timeout: 3000 });
       await page.waitForFunction(() => !/Loading…|读取中/.test(document.querySelector('#card').textContent), null, { timeout: 12000 }).catch(() => {});
       const txt = await page.textContent('#card');
@@ -228,6 +233,7 @@ try {
     await page.close();
     rmSync(root + 'dist/brand', { recursive: true, force: true }); writeFileSync(root + 'dist/site.json', siteOrig);
   }
+  let homeCheckAddr;
   // ---- 1d. 查地址与传球网络图（主网真实地址：取最近 300 个区块里往来最多的地址） ----
   if (LIGHT) log('轻量模式：跳过 1d 查地址（大范围历史扫描）');
   else {
@@ -296,6 +302,7 @@ try {
         && rows.filter(r => r.block <= middle).length < Math.min(50, rows.length)) { small = candidate; break; }
     }
     if (!small) throw new Error('未找到两页即可读完、在中间时刻有新对手方出现的普通地址');
+    homeCheckAddr = small;
     await page.evaluate(a => window.__debug.openLookup(a), small);
     await page.waitForFunction(() => window.__debug.lookup().scan?.status === 'done' && window.__debug.lookup().scan?.source === 'index', null, { timeout: 45000 });
     await page.click('#langBtn');
@@ -589,17 +596,21 @@ try {
     await m.page.close();
   }
   // ---- 1f. 城市主网观察（轻量模式也执行，无历史回填） ----
+  let mapRequests;
   {
+    const started = [];
     let feeHistory = 0;
     const { page, errs, traffic } = await open(BASE + '?place=map&lang=zh', { width: 1440, height: 900 }, {
       onRequest(request) {
         if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        started.push(performance.now());
         if (request.postDataJSON()?.method === 'eth_feeHistory') feeHistory++;
       },
     });
     try {
       await page.waitForSelector('.city-pulse');
-      await page.waitForTimeout(30000);
+      await page.waitForTimeout(30_000);
+      mapRequests = started.filter(at => at < started[0] + 30_000).length;
       const pulse = await page.locator('.city-pulse b').allTextContents();
       const live = pulse.slice(0, 2).some(text => Number(text.replace(/[,\s]|USDC/g, '')) > 0);
       const city = await page.evaluate(() => window.__debug.city());
@@ -610,6 +621,63 @@ try {
       check(errs.length === 0, '城市主网观察无页面错误' + (errs.length ? '：' + errs.join(' | ') : ''));
     } finally {
       await page.close();
+    }
+  }
+  // ---- 2.2 首页与旧地址深链（轻量模式也执行） ----
+  {
+    const started = [];
+    const { page, errs } = await open(BASE, { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() === 'POST' && new URL(request.url()).origin === mainnetOrigin) started.push(performance.now());
+      },
+    });
+    try {
+      await page.waitForFunction(() => Boolean(window.__debug?.place?.()), null, { timeout: 30_000 });
+      check(await page.evaluate(() => window.__debug.place().current === 'map'), '主网桌面打开 / 首屏为地图');
+      await page.waitForTimeout(30_000);
+      const count = started.filter(at => at < started[0] + 30_000).length;
+      const diff = Math.abs(count - mapRequests);
+      const rateRatio = Math.min(count, mapRequests) / Math.max(count, mapRequests);
+      check(count > 0 && mapRequests > 0 && (diff <= 2 || rateRatio >= 0.8),
+        `首 30 秒 RPC 请求数：/ 为 ${count}，显式地图为 ${mapRequests}，差 ${diff} 次`);
+      check(errs.length === 0, '地图首页主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+
+    const addr = homeCheckAddr ?? Object.keys(REGISTRY.mainnet.contracts)[0];
+    const indexPages = [], historyReads = [];
+    const addressTopic = addr.slice(2).toLowerCase().padStart(64, '0');
+    const address = await open(BASE + '?addr=' + addr, { width: 1440, height: 900 }, {
+      // 完整模式复用已确认两页可读完的地址。轻量模式的索引首页由本地模拟。
+      emptyIndex: LIGHT,
+      onRequest(request) {
+        const url = new URL(request.url());
+        if (url.origin === new URL(BASE).origin && url.pathname === '/api/transfers') {
+          indexPages.push({ dir: url.searchParams.get('dir'), cursor: url.searchParams.has('cursor') });
+          return;
+        }
+        if (url.origin !== mainnetOrigin || request.method() !== 'POST') return;
+        const body = request.postDataJSON();
+        for (const { method, params } of Array.isArray(body) ? body : [body]) {
+          if (method === 'eth_getLogs' && JSON.stringify(params?.[0]?.topics ?? []).toLowerCase().includes(addressTopic)) {
+            historyReads.push(method);
+          }
+        }
+      },
+    });
+    try {
+      await address.page.waitForFunction(() => Boolean(window.__debug?.place?.()), null, { timeout: 30_000 });
+      check(await address.page.evaluate(() => window.__debug.place().current === 'stadium'), '主网地址深链首屏仍为体育场');
+      await address.page.waitForTimeout(30_000);
+      const lookup = await address.page.evaluate(() => window.__debug.lookup?.());
+      check(lookup?.scan?.source === 'index' && indexPages.length === 2 &&
+        indexPages.some(page => page.dir === 'out') && indexPages.some(page => page.dir === 'in') &&
+        indexPages.every(page => !page.cursor) && !historyReads.length,
+        `地址深链 30 秒内只查询两个索引首页，无历史扫描：${JSON.stringify({ indexPages, historyReads })}`);
+      check(address.errs.length === 0, '旧地址深链主网观察无页面错误 ' + address.errs.join(' | '));
+    } finally {
+      await address.page.close();
     }
   }
   // ---- 1g. 造币厂主网观察（轻量模式也执行） ----
@@ -743,7 +811,7 @@ try {
     });
     try {
       await page.waitForSelector('.city-pulse');
-      await page.waitForFunction(() => window.__debug.state().lastBlock > 0);
+      await page.waitForFunction(() => window.__debug.feed()?.lastBlock > 0);
       phase = 'map';
       const mapStart = performance.now();
       await page.waitForTimeout(60_000);

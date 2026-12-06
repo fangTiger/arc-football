@@ -2,14 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost } from '../src/place/host.js';
 
-function fixture({ deviceMemory, mobile, search = '', onlyStadium, transition, keepTicking, onRoute, mapLease } = {}) {
+function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium, transition, keepTicking, onRoute, mapLease, routeOptions, storage } = {}) {
   let time = 0;
   const frames = [], log = [], events = new EventTarget();
   const location = { pathname: '/play', search, hash: '#page' };
   const history = {
     state: { shared: true },
+    replaceState(state) { log.push(['replace', state]); history.state = state; },
     pushState(state, _, url) {
       log.push(['push', state, url]);
+      history.state = state;
       location.search = new URL(url, 'https://example.test').search;
     },
   };
@@ -30,12 +32,18 @@ function fixture({ deviceMemory, mobile, search = '', onlyStadium, transition, k
   const host = createHost({
     scenes: [scene('stadium'), ...(onlyStadium ? [] : [scene('map')])],
     engine: { setView: id => log.push(['view', id]), render: t => log.push(['render', t]), stats: () => ({ calls: 1 }) },
-    now: () => time, raf: cb => frames.push(cb), location, history, events, deviceMemory, mobile, transition,
+    now: () => time, raf: cb => frames.push(cb), location, history, events, deviceMemory, mobile, transition, routeOptions, storage,
   });
   return {
     host, log, frames,
     frame(at) { time = at; frames.shift()(at); },
-    pop(search) { location.search = search; events.dispatchEvent(new Event('popstate')); },
+    pop(search, state = { shared: true }) {
+      location.search = search;
+      history.state = state;
+      events.dispatchEvent(new Event('popstate'));
+    },
+    hide() { events.dispatchEvent(new Event('pagehide')); },
+    replaceSearch(search) { location.search = search; },
   };
 }
 
@@ -100,7 +108,7 @@ test('切换写入历史并保留全局参数，popstate 只恢复场景和路�
   const { host, log, pop } = fixture({ search: '?addr=0x123&view=full&lang=en' });
   assert.equal(log.some(([type]) => type === 'push'), false);
   host.go('map', { focus: 'fx' });
-  assert.deepEqual(log.find(([type]) => type === 'push'), ['push', { shared: true }, '/play?lang=en&place=map&focus=fx#page']);
+  assert.deepEqual(log.find(([type]) => type === 'push'), ['push', { shared: true, arcPlace: 'map' }, '/play?lang=en&focus=fx#page']);
   pop('?addr=0x123&view=full&lang=en');
   assert.equal(host.stats().current, 'stadium');
   assert.equal(host.stats().route.params.get('addr'), '0x123');
@@ -165,6 +173,42 @@ test('过渡中按后退时把已播放的进度交给反向过渡', () => {
     return { progress: () => ({ from: from.id, to: to.id, progress: .4 }) };
   } });
   host.go('map');
-  pop('');
+  pop('?place=stadium');
   assert.deepEqual(calls, [undefined, { from: 'stadium', to: 'map', progress: .4 }]);
+});
+
+test('切到无 place 的地图仍可前进后退，即使首页偏好为球场', () => {
+  const { host, pop, log } = fixture({ search: '', routeOptions: { preference: 'stadium' } });
+  assert.equal(host.stats().current, 'stadium');
+  host.go('map');
+  assert.equal(host.stats().current, 'map');
+  const [, entry, url] = log.find(([type]) => type === 'push');
+  assert.equal(url, '/play#page');
+  pop('');
+  assert.equal(host.stats().current, 'stadium');
+  pop('', entry);
+  assert.equal(host.stats().current, 'map');
+});
+
+test('仅在 pagehide 按激活场景写入唯一的首页偏好键', () => {
+  const values = new Map();
+  const { host, hide } = fixture({ storage: () => ({ setItem: (key, value) => values.set(key, value) }) });
+  assert.equal(values.size, 0);
+  hide();
+  assert.deepEqual([...values], [['arc.home', 'stadium']]);
+  host.go('map');
+  assert.equal(values.get('arc.home'), 'stadium');
+  hide();
+  assert.deepEqual([...values], [['arc.home', 'map']]);
+});
+
+test('地址面板改成无参数地址后，从地图后退仍回到原先的体育场', () => {
+  const { host, log, pop, replaceSearch } = fixture({ search: '?addr=0x123' });
+  assert.equal(host.stats().current, 'stadium');
+  // 地址面板关闭时只修改地址栏。
+  replaceSearch('');
+  host.go('map');
+  const entry = log.find(([type]) => type === 'replace')?.[1];
+  pop('', entry);
+  assert.equal(host.stats().current, 'stadium');
 });

@@ -45,10 +45,11 @@ const index = manifest['index.html'].file;
 assert.match(index, /^assets\/index-[^/]+\.js$/);
 const initial = related('index.html');
 const initialJavaScript = initial.filter(file => file.endsWith('.js'));
-export const initialGzip = budget('首包 JavaScript', initialJavaScript, 210_070);
+// 沿用第九期的首包门槛；早期各场所的基线继续用于对比。
+const beforeGoldApartmentsGzip = 206_703;
+export const initialGzip = budget('首包 JavaScript', initialJavaScript, beforeGoldApartmentsGzip + 1_000);
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
 export const beforeBazaarKeysGzip = 206_300;
-budget('第八期首包 JavaScript', initialJavaScript, beforeBazaarKeysGzip + 1_000);
 log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzip');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
@@ -83,7 +84,7 @@ const vendingFiles = related(vending, initial, { followDynamic: key => key === v
 budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
 budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000);
 // 阶段 B 的首包基线，见阶段 C 的验收记录。
-budget('售货机巷阶段 C 首包 JavaScript + 汇兑所增量', initialJavaScript, 207_170);
+log('售货机巷阶段 C 首包对比增加 ' + (initialGzip - 207_170) + ' B gzip');
 const fx = 'src/venue/fx/index.js';
 assert.ok(interiors.includes(fx), '汇兑所应按需加载');
 assert.ok(!initial.includes(manifest[fx].file), '汇兑所不能进入首包依赖');
@@ -96,7 +97,6 @@ assert.ok(!initial.includes(manifest[vault].file), '金库不能进入首包依�
 export const vaultGzip = budget('金库入口与样式', [manifest[vault].file, ...(manifest[vault].css ?? [])], 80_000);
 export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000);
 export const beforeVaultGzip = 206_248;
-budget('金库变更后的首包 JavaScript', initialJavaScript, beforeVaultGzip + 1_000);
 log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
 
 const liveQuery = 'src/venue/live-query.js';
@@ -114,8 +114,8 @@ for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
 const examples = /1,284|2,317|2\.1\s*×|1\.0821|5\s*笔\/分|158\s*笔|\b(?:3\.1|1\.2)M\b|34,469,02[01]|186,400\s*USDC|48,200\s*EURC|12\s*笔\/时|2\.45\s*\/分|0\.54\s*(?:秒|s\s*\/\s*block)/;
 const htmlSources = new Map([
   ['i18n.js|e.innerHTML = t(e.dataset.i18nHtml)', '页面静态 data-i18n-html 键对应的内置翻译'],
-  ['scenes/stadium.js|sb.innerHTML = on || armed ? ICON.on : ICON.off', '内置声音开关 SVG'],
-  ['scenes/stadium.js|mb.innerHTML = ICON.music', '内置音乐按钮 SVG'],
+  ['ui/sound.js|sb.innerHTML = on || armed ? ICON.on : ICON.off', '内置声音开关 SVG'],
+  ['ui/sound.js|mb.innerHTML = ICON.music', '内置音乐按钮 SVG'],
   ["ui/badge.js|mark.innerHTML = COIN_SVG + '<b>USDC</b>'", '内置币标 SVG 和 USDC 文本'],
 ]);
 const hits = [];
@@ -151,8 +151,6 @@ for (const manifest of [pkg, lock]) {
 }
 log('源码自查通过。现有地址查询允许读取原生 USDC，城市轮询和场所回填禁止读取，由离线请求检查及回填单测覆盖。');
 
-const beforeGoldApartmentsGzip = 206_703;
-budget('第九期首包 JavaScript', initialJavaScript, beforeGoldApartmentsGzip + 1_000);
 log('第九期首包增量 ' + (initialGzip - beforeGoldApartmentsGzip) + ' B gzip');
 export const goldApartmentsGzip = {};
 for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼']]) {

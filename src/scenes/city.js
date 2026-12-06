@@ -25,7 +25,7 @@ const signBrightness = [.42, .62, .83, 1.02, 1.22];
 const pointLife = 2100;
 const fogInterval = 60_000;
 
-export function createCityScene(engine, stadium, { openedAt }) {
+export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stadiumScene }) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, innerWidth / innerHeight, 3, 30_000);
   const net = pickNet(location.search);
@@ -236,10 +236,16 @@ export function createCityScene(engine, stadium, { openedAt }) {
     if (!loan && !switching && !document.hidden) engine.watch(dt);
   }
 
+  function stadiumTransition() {
+    const stadium = stadiumScene();
+    if (stadium) return travel ??= createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+  }
+
   function warmSoon() {
+    if (!stadiumScene()) return;
     const warm = () => {
       idle = null;
-      if (active && !switching) void travel.prewarm().catch(error => console.warn('场景预热失败：', error));
+      if (active && !switching) void stadiumTransition().prewarm().catch(error => console.warn('场景预热失败：', error));
     };
     idle = window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 600);
   }
@@ -268,8 +274,8 @@ export function createCityScene(engine, stadium, { openedAt }) {
     hud = createCityHud({ places, net, contracts, low: phone, reduced, openedAt });
     function go(id, opts) {
       const request = ++navigation;
-      if (id !== 'stadium' || low() || reduced) return ctx.go(id, opts);
-      void travel.prewarm().catch(error => console.warn('场景预热失败：', error)).then(() => {
+      if (id !== 'stadium' || low() || reduced || !stadiumScene()) return ctx.go(id, opts);
+      void stadiumTransition().prewarm().catch(error => console.warn('场景预热失败：', error)).then(() => {
         requestAnimationFrame(() => {
           if (active && request === navigation) ctx.go(id);
         });
@@ -277,14 +283,14 @@ export function createCityScene(engine, stadium, { openedAt }) {
     }
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
     controls.route({ focus: null }, true);
-    travel = createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+    stadiumTransition();
     window.__debug.marketMap = () => ({
       samples: { ...samples }, fxHint: activeKeyHint('fx'), bazaarHint: activeKeyHint('bazaar'),
     });
-    const initialStatus = window.__debug.city();
+    const initialStatus = cityStatus();
     setHeat(initialStatus.heat);
     setStatus(initialStatus);
-    setFeed(stadium.feedStatus());
+    setFeed(feedStatus());
     hud.show(false);
     if (!phone && net.key === 'mainnet') {
       const mounted = world;
@@ -394,7 +400,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
       sampler?.stop();
       sampler = null;
       controls.dispose();
-      travel.dispose();
+      travel?.dispose();
       hud.dispose();
       const resources = new Set([world.places.stadium.maskDisk.geometry, world.places.stadium.maskDisk.material]);
       scene.traverse(object => {
@@ -435,7 +441,10 @@ export function createCityScene(engine, stadium, { openedAt }) {
       document.body.classList.toggle('city-transition', value);
       if (!value && active) warmSoon();
     },
-    transition(from, to) { return travel.start(from, to); },
+    transition(from, to) {
+      // 从地图首次进场直接切镜头，避免在飞行首帧编译刚挂载的体育场。
+      return travel?.start(from, to);
+    },
   };
   return city;
 }

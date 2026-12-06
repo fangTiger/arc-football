@@ -1,12 +1,33 @@
-import { CITY_ENABLED } from '../config.js';
+import { CITY_ENABLED, HOME_PLACE } from '../config.js';
 
 const PLACES = new Set('stadium fx mint vault gold lighthouse courier bazaar vending keys clock post apartments bridge'.split(' '));
 
-export function parse(search, { cityEnabled = CITY_ENABLED } = {}) {
+const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv', 'capture'];
+const HOME_KEY = 'arc.home';
+const localStorage = () => globalThis.localStorage;
+
+export function readHomePreference(storage = localStorage) {
+  try {
+    const value = storage().getItem(HOME_KEY);
+    return value === 'stadium' || value === 'map' ? value : null;
+  } catch { return null; }
+}
+
+export function writeHomePreference(place, storage = localStorage) {
+  try { storage().setItem(HOME_KEY, place === 'stadium' ? 'stadium' : 'map'); }
+  catch { /* 存储不可用时忽略首页偏好。 */ }
+}
+
+export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, preference, narrow } = {}) {
   const params = new URLSearchParams(search);
   const requested = params.get('place');
   const legacy = requested === null;
-  const id = cityEnabled && !legacy ? requested : 'stadium';
+  let id = 'stadium';
+  if (cityEnabled) {
+    if (!legacy) id = requested;
+    else if (!STADIUM_PARAMS.some(key => params.has(key))
+      && home !== 'stadium' && !narrow && preference !== 'stadium') id = 'map';
+  }
   const unknown = id !== 'map' && !PLACES.has(id);
   const place = unknown ? 'map' : id;
   const focus = params.get('focus');
@@ -16,14 +37,16 @@ export function parse(search, { cityEnabled = CITY_ENABLED } = {}) {
   };
 }
 
-export function serialize(state, search, { cityEnabled = CITY_ENABLED } = {}) {
-  const { place: previous, params } = parse(search, { cityEnabled });
+export function serialize(state, search, options = {}) {
+  const { cityEnabled = CITY_ENABLED, home = HOME_PLACE, previous } = options;
+  const route = parse(search, options);
+  const { params } = route;
   const place = cityEnabled ? state.place : 'stadium';
-  if (place === 'stadium') params.delete('place');
+  if (place === (cityEnabled ? home : 'stadium')) params.delete('place');
   else params.set('place', place);
   if (place === 'map' && PLACES.has(state.focus)) params.set('focus', state.focus);
   else params.delete('focus');
-  if (previous === 'stadium' && place !== 'stadium') {
+  if ((previous ?? route.place) === 'stadium' && place !== 'stadium') {
     for (const key of ['addr', 'view', 'at']) params.delete(key);
   }
   const query = params.toString();

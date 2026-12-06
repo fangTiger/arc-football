@@ -1,10 +1,11 @@
-import { parse, serialize } from './router.js';
+import { parse, serialize, writeHomePreference } from './router.js';
 
 // 统一调度场景生命周期。时间戳为毫秒，传给场景的增量为秒。
 export function createHost({
   engine, scenes, initial, transition, background, loadScene, onActivate, now = () => performance.now(),
   raf = globalThis.requestAnimationFrame?.bind(globalThis), history = globalThis.history,
   location = globalThis.location, events = globalThis,
+  routeOptions, storage,
   deviceMemory = globalThis.navigator?.deviceMemory,
   mobile = globalThis.matchMedia?.('(pointer: coarse)').matches,
 }) {
@@ -68,18 +69,38 @@ export function createHost({
     raf(frame);
   }
 
-  const initialRoute = initial ?? parse(location.search);
-  if (background && background !== initialRoute.place) switchTo(parse(''), { initial: true, background: true });
+  function readRoute(search, place) {
+    const next = parse(search, routeOptions);
+    if ((place === 'map' || place === 'stadium') && next.legacy && place !== next.place) {
+      // 无 place 的地址可能代表任一首页，前进后退时恢复当时的场景。
+      const explicit = new URLSearchParams(next.params);
+      explicit.set('place', place);
+      return { ...parse(explicit, routeOptions), legacy: true, params: next.params };
+    }
+    return next;
+  }
+
+  const initialRoute = initial ?? readRoute(location.search);
+  if (background && background !== initialRoute.place)
+    switchTo(parse('?place=' + background, routeOptions), { initial: true, background: true });
   switchTo(initialRoute, { initial: true });
-  events.addEventListener?.('popstate', () => navigate(parse(location.search), { popstate: true }));
+  events.addEventListener?.('pagehide', () => writeHomePreference(active.scene.id, storage));
+  events.addEventListener?.('popstate', event =>
+    navigate(readRoute(location.search, event.state?.arcPlace ?? history.state?.arcPlace), { popstate: true }));
   raf(frame);
 
   function navigate(next, opts, search) {
     const request = ++navigation;
     function apply() {
       if (request !== navigation) return;
-      if (search != null && search !== location.search)
-        history.pushState(history.state, '', location.pathname + search + location.hash);
+      if (search != null && (search !== location.search || next.place !== route.place)) {
+        const state = history.state;
+        if (!new URLSearchParams(location.search).has('place') && state?.arcPlace !== route.place) {
+          history.replaceState({ ...state, arcPlace: route.place }, '');
+        }
+        history.pushState(next.legacy ? { ...state, arcPlace: next.place } : state, '',
+          location.pathname + search + location.hash);
+      }
       switchTo(next, opts);
     }
     if (!entries.has(next.place) && loadScene) {
@@ -92,8 +113,8 @@ export function createHost({
   }
 
   function go(id, opts) {
-    const search = serialize({ place: id, focus: opts?.focus }, location.search);
-    return navigate(parse(search), opts, search);
+    const search = serialize({ place: id, focus: opts?.focus }, location.search, { ...routeOptions, previous: route.place });
+    return navigate(readRoute(search, id), opts, search);
   }
 
   return {

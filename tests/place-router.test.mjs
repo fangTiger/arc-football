@@ -28,12 +28,12 @@ test('未知场所回到地图并返回提示', () => {
 test('离开球场清除地址参数，保留全局参数和重复的自定义参数', () => {
   const search = serialize({ place: 'map', focus: 'fx' }, '?addr=0x123&at=5&view=full&tv&lang=en&tag=a&tag=b');
   assert.deepEqual([...new URLSearchParams(search)], [
-    ['tv', ''], ['lang', 'en'], ['tag', 'a'], ['tag', 'b'], ['place', 'map'], ['focus', 'fx'],
+    ['tv', ''], ['lang', 'en'], ['tag', 'a'], ['tag', 'b'], ['focus', 'fx'],
   ]);
 });
 
-test('回到缺省球场时删除 place 和旧焦点，保留原有地址参数', () => {
-  assert.equal(serialize({ place: 'stadium' }, '?place=map&focus=fx&addr=0x123'), '?addr=0x123');
+test('进入球场写入显式 place 并删除旧焦点，保留原有地址参数', () => {
+  assert.equal(serialize({ place: 'stadium' }, '?place=map&focus=fx&addr=0x123'), '?place=stadium&addr=0x123');
 });
 
 test('关闭城市后解析和序列化都回到球场', () => {
@@ -43,4 +43,38 @@ test('关闭城市后解析和序列化都回到球场', () => {
   assert.equal(route.notice, undefined);
   assert.equal(route.focus, null);
   assert.equal(serialize({ place: 'map', focus: 'fx' }, '?view=full', options), '?view=full');
+});
+
+for (const key of ['addr', 'at', 'view', 'tv', 'capture']) {
+  test('单独出现旧参数 ' + key + ' 时进入球场，显式场所优先', () => {
+    const options = { home: 'stadium', narrow: true, preference: 'stadium' };
+    assert.equal(parse('?' + key + '=', { home: 'map' }).place, 'stadium');
+    assert.equal(parse('?place=map&' + key, options).place, 'map');
+  });
+}
+
+test('桌面默认首页是地图，语言、网络和焦点参数不改变首页', () => {
+  assert.equal(parse('').place, 'map');
+  assert.equal(parse('?lang=zh&net=testnet&focus=fx').focus, 'fx');
+  assert.equal(parse('', { preference: 'invalid' }).place, 'map');
+});
+
+test('体育场偏好、窄屏和回滚开关分别选择体育场', () => {
+  for (const options of [{ preference: 'stadium' }, { narrow: true }, { home: 'stadium' }]) {
+    assert.equal(parse('', options).place, 'stadium');
+    assert.equal(parse('?place=mint', options).place, 'mint');
+  }
+  assert.equal(parse('', { cityEnabled: false }).place, 'stadium');
+});
+
+test('地图首页用空查询表示地图，室内保持显式场所', () => {
+  assert.equal(serialize({ place: 'map' }, '?place=stadium'), '');
+  assert.equal(serialize({ place: 'stadium' }, ''), '?place=stadium');
+  assert.equal(serialize({ place: 'mint' }, ''), '?place=mint');
+});
+
+test('回滚时恢复球场与地图的旧地址写法', () => {
+  const options = { home: 'stadium' };
+  assert.equal(serialize({ place: 'stadium' }, '?place=map', options), '');
+  assert.equal(serialize({ place: 'map' }, '', options), '?place=map');
 });

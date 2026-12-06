@@ -1,6 +1,8 @@
 /* 独立的城市界面。比赛与城市共用画布。 */
 body.city-active #gl{touch-action:none}
 .city-brand button{margin-top:8px}
+.city-brand .city-watch{margin-right:8px}
+@media(max-width:767px){.city-brand .city-watch{display:none}}
 .city-hud .city-tour{position:absolute;right:22px;top:22px;z-index:2}
 .city-hud .city-heart{position:absolute;left:50%;top:22px;transform:translateX(-50%);color:var(--city-cyan);z-index:2;font-size:12px}
 .city-notice{position:absolute;top:76px;left:50%;transform:translateX(-50%);padding:8px 14px}
@@ -30,7 +32,7 @@ body.tv .city-hud :is(.city-tour,.city-heart,.city-controls-hint,.city-panel,.ci
 @media(max-width:650px){
   .city-hud .city-tour{right:12px;top:12px}
   .city-hud .city-heart{top:58px;left:12px;transform:none;font-size:11px}
-  .city-brand:has(button:not([hidden]))~.city-heart{top:98px}
+  .city-brand:has(button:not(.city-watch,[hidden]))~.city-heart{top:98px}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
   .city-onboard{left:10px;bottom:125px}
   .city-controls-hint{display:none}

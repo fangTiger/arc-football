@@ -3,12 +3,11 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { STADIUM_GRADE } from '../render/engine.js';
 import '../ui/hud.css';
-import { pickNet, TEAM } from '../config.js';
+import { CITY_ENABLED, pickNet, TEAM } from '../config.js';
 import { bus } from '../bus.js';
 import { createHistory } from '../chain/history.js';
 import { createIndexSource } from '../chain/index-source.js';
 import { createScanner } from '../chain/scan.js';
-import { createReport } from '../ui/report.js';
 import { createLookup } from '../ui/lookup.js';
 import { getFee, _receiptCacheSize } from '../chain/receipt.js';
 import { createMatch } from '../match/engine.js';
@@ -23,23 +22,16 @@ import { loadSite, loadImage } from '../site.js';
 import { createCard } from '../ui/card.js';
 import { fmtUsd, shortA } from '../ui/format.js';
 import { createHud, teamName, kindName } from '../ui/hud.js';
-import { createAudio } from '../audio/sound.js';
 import { createBadge } from '../ui/badge.js';
 import { t, lang } from '../i18n.js';
 
-export function createStadiumScene(gfx) {
+export function createStadiumScene(gfx, { audio, report, site, getFeed, startFeed }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 4000);
-  let runtime, environment, returnToCity, audioPlace = 'stadium';
-  const routeBack = ctx => { returnToCity = ctx?.from === 'map' ? () => ctx.go('map') : null; };
+  let runtime, environment, returnToCity;
+  const routeBack = ctx => { returnToCity = CITY_ENABLED ? () => ctx.go('map') : null; };
   return {
     id: 'stadium', scene, camera, keepTicking: true,
-    setAudioPlace(id) {
-      audioPlace = id;
-      if (id === 'stadium') delete document.body.dataset.audioPlace;
-      else document.body.dataset.audioPlace = id;
-      runtime?.setAudioPlace(id);
-    },
     mount(ctx) {
       routeBack(ctx);
       // 程序生成反射贴图，保留 PMREM 目标供释放时回收。
@@ -52,7 +44,7 @@ export function createStadiumScene(gfx) {
         room.dispose(); pmrem.dispose();
       }
       if (runtime) runtime.resume();
-      else runtime = setupStadium(gfx, scene, camera, () => returnToCity?.(), audioPlace);
+      else runtime = setupStadium(gfx, scene, camera, () => returnToCity?.(), { audio, report, site, getFeed, startFeed });
     },
     suspend() { runtime.suspend(); },
     resume(ctx) { routeBack(ctx); runtime.resume(); },
@@ -79,12 +71,11 @@ export function createStadiumScene(gfx) {
       for (const resource of resources) resource.dispose();
     },
     update(dt, now) { runtime.update(dt, now); },
-    feedStatus() { return runtime.feedStatus(); },
     tick(dt, now) { runtime.tick(dt, now); },
   };
 }
 
-function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
+function setupStadium(gfx, scene, camera, returnToCity, { audio, report, site, getFeed, startFeed }) {
   const net = pickNet(location.search);
   // ---------- 场景 ----------
   const { renderer } = gfx;
@@ -99,16 +90,13 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
 
   // ---------- 数据与比赛 ----------
   const match = createMatch((t, i) => players.pos(t, i));
-  let feed;
-  const getHead = () => feed?.state.head ?? 0;
+  const getHead = () => getFeed()?.state.head ?? 0;
   const registry = new Map(); // 转账 id → 事件对象（上场的转账会被引擎补上 kind/goal/reason）
   const remember = (ev) => { registry.set(ev.id, ev); if (registry.size > 1500) registry.delete(registry.keys().next().value); };
   let lastAction = null, flash = 0, flashColor = '#ffffff';
 
   // ---------- 界面 ----------
   const hud = createHud({ net, onSelect: select });
-  const site = { usdcLogo: '', partnerLogo: '', tifo: '', bgm: '' };
-  const audio = createAudio({ onChange: soundButtons, bgmSrc: () => site.bgm, place: audioPlace });
   let badge = { state: () => null };
   // 站点配置（可选标识、整张拼图、自备音乐）：异步读取，不阻塞首帧
   loadSite().then(async (cfg) => {
@@ -116,46 +104,22 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
     const [partner, custom] = await Promise.all([loadImage(site.partnerLogo), loadImage(site.tifo)]);
     if (partner || custom) tifo.setImages({ partner, custom });
   });
-  const getBlockSeconds = () => feed?.status().blockTime;
+  const getBlockSeconds = () => getFeed()?.status().blockTime;
   const scanner = createScanner({ net, getHead, getBlockSeconds });
   const addrHistory = createHistory({ net, queue: scanner.queue }); // 邻居近期展开共用扫描队列。
   const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
   const lookup = createLookup({ net, scanner: indexSource, history: addrHistory, getRegistry: () => registry, onOpenTx: select });
   const card = createCard({ net, getFee, onLookup: addr => lookup.open(addr), getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
 
-  const report = createReport({ getUrl: () => location.origin + location.pathname });
-
   // Esc 由此统一分派，一次只关闭最上层战报、详情卡或地址面板。
   addEventListener('keydown', e => {
     if (!active || e.key !== 'Escape') return;
     if (report.isOpen()) report.close(); else if (card.current) card.hide(); else if (lookup.collapse()) return;
     else if (!document.getElementById('lookup').hidden) lookup.close();
+    else if (!document.getElementById('help').hidden) document.getElementById('help').hidden = true;
+    else if (document.getElementById('feed').classList.contains('open')) document.getElementById('feed').classList.remove('open');
     else returnToCity();
   });
-
-  // ---------- 声音按钮（图标为内置固定 SVG） ----------
-  const ICON = {
-    on: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
-    off: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    music: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 18V6l11-2v12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.6" fill="currentColor"/><circle cx="17.5" cy="16" r="2.6" fill="currentColor"/></svg>',
-  };
-  function soundButtons(st = audio.state()) {
-    document.getElementById('soundHint').hidden = !(st.enabled && !st.running);
-    const sb = document.getElementById('soundBtn'), mb = document.getElementById('musicBtn');
-    const on = st.enabled && st.running, armed = st.enabled && !st.running;
-    sb.innerHTML = on || armed ? ICON.on : ICON.off; sb.setAttribute('aria-pressed', String(on)); sb.classList.toggle('armed', armed);
-    sb.title = sb.ariaLabel = t(on ? 'soundOn' : 'soundOff');
-    mb.innerHTML = ICON.music; mb.setAttribute('aria-pressed', String(st.music && on)); mb.classList.toggle('off', !st.music);
-    mb.title = mb.ariaLabel = t(st.music ? 'musicOn' : 'musicOff') + (st.track ? ' · ♪ ' + st.track : '');
-    const np = document.getElementById('nowPlaying'); const txt = on && st.music && st.track ? '♪ ' + st.track : '';
-    if (np.textContent !== txt) np.textContent = txt;
-  }
-  document.getElementById('soundBtn').addEventListener('click', () => audio.toggle());
-  document.getElementById('musicBtn').addEventListener('click', () => audio.toggleMusic());
-  document.getElementById('nowPlaying').addEventListener('click', () => audio.nextTrack());
-  document.getElementById('soundHint').addEventListener('click', () => audio.enable(true));
-  soundButtons();
-  bus.on('lang', () => soundButtons());
 
   /** 打开某笔转账的详情；上场转账会让镜头聚焦到接球（或出脚）球员 */
   function select(ev, options = {}) {
@@ -235,13 +199,10 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
       startedAt = now;
       // 等首帧着色器编译和贴图上传完成，避免首个请求被主线程阻塞到超时。
       setTimeout(() => {
-        // 总线解析器在首帧后载入，场景和交互可直接启动。
-        void import('../city/bus.js').then(({ createCityBus }) => {
-          feed = createCityBus(net);
-          void feed.start();
+        void startFeed().then(() => {
           const addr = new URLSearchParams(location.search).get('addr');
           if (active && /^0x[0-9a-fA-F]{40}$/.test(addr || '')) lookup.open(addr);
-        }).catch(error => console.warn('城市总线加载失败：', error.message));
+        });
       }, 0);
     }
     lastStep = now;
@@ -270,14 +231,6 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
 
   // ---------- 调试接口（自动化测试用） ----------
   Object.assign(window.__debug ??= {}, {
-    city: () => {
-      const snapshot = feed?.cityStatus() ?? { heat: {} };
-      if (snapshot.lastSettle) {
-        const { tradeIds, ...settle } = snapshot.lastSettle;
-        snapshot.lastSettle = { ...settle, tradeIds: tradeIds.map(String) };
-      }
-      return snapshot;
-    },
     endMatch: () => match.endMatch(),
     reports: () => report.list(),
     openReport: i => report.open(i),
@@ -285,19 +238,21 @@ function setupStadium(gfx, scene, camera, returnToCity, audioPlace) {
     openLookup: a => lookup.open(a),
     // 仅供自动化测试：注入构造的转账以验证进球流程（正常页面不会调用；页面展示的始终是真实链上数据）
     inject: (evs) => { const now = Date.now(); const list = evs.map((e, i) => ({ id: `${e.hash}:${i}`, idx: i, block: getHead(), seenAt: now, amountRaw: BigInt(Math.round(e.amount * 1e6)), ...e })); bus.emit('picked', list); return list.length; },
-    audioTap: () => audio.tap(), // 录屏脚本用：拿到混音输出
     hide: (what) => { const m = { trail: [ball.trail], halos: stadium.halos, crowd: [stadium.crowd], tifo: tifo.meshes }[what] ?? []; m.forEach((o) => { o.visible = !o.visible; }); return m.length; },
-    state: () => ({
-      render: { quality: gfx.degraded ? 'low' : 'high', ...players.stats, ...stadium.stats, focusDistance: (() => { const p = players.players.flat().find(p => p.selected); return p ? camera.position.distanceTo(new THREE.Vector3(p.root.position.x, 1.3, p.root.position.z)) : null; })() },
-      queue: match.queue.length, lastBlock: feed?.state.lastBlock ?? 0, rpcOk: feed?.state.rpcOk ?? true, seen: match.S.seen, score: [...match.S.score],
-      shots: match.S.shots, lastPollCount: feed?.state.lastPollCount ?? 0, match: match.S.match, crowdLights: lights.count(elapsed),
-      phase: match.S.phase, minute: match.S.minute, totalRead: feed?.state.totalRead ?? 0, totalShown: feed?.state.totalShown ?? 0, skipped: feed?.state.skipped ?? 0,
-      receipts: _receiptCacheSize(), audio: audio.state(), lang: lang(), badge: badge.state(), tifo: tifo.state(), fps: Math.round(fps), degraded: gfx.degraded, drawCalls: renderer.info.render.calls, seats: stadium.seats.length, anim: match.anim ? { kind: match.anim.kind, t: +match.anim.t.toFixed(2), dur: +match.anim.dur.toFixed(2) } : null, holder: match.S.holder, lastKickoff: match.S.lastKickoff, mem: { ...renderer.info.memory, programs: renderer.info.programs?.length, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6), dom: document.getElementsByTagName('*').length, tris: renderer.info.render.triangles },
-    }),
+    state: () => {
+      const feed = getFeed();
+      return {
+        render: { quality: gfx.degraded ? 'low' : 'high', ...players.stats, ...stadium.stats, focusDistance: (() => { const p = players.players.flat().find(p => p.selected); return p ? camera.position.distanceTo(new THREE.Vector3(p.root.position.x, 1.3, p.root.position.z)) : null; })() },
+        queue: match.queue.length, lastBlock: feed?.state.lastBlock ?? 0, rpcOk: feed?.state.rpcOk ?? true, seen: match.S.seen, score: [...match.S.score],
+        shots: match.S.shots, lastPollCount: feed?.state.lastPollCount ?? 0, match: match.S.match, crowdLights: lights.count(elapsed),
+        phase: match.S.phase, minute: match.S.minute, totalRead: feed?.state.totalRead ?? 0, totalShown: feed?.state.totalShown ?? 0, skipped: feed?.state.skipped ?? 0,
+        receipts: _receiptCacheSize(), audio: audio.state(), lang: lang(), badge: badge.state(), tifo: tifo.state(), fps: Math.round(fps), degraded: gfx.degraded, drawCalls: renderer.info.render.calls, seats: stadium.seats.length, anim: match.anim ? { kind: match.anim.kind, t: +match.anim.t.toFixed(2), dur: +match.anim.dur.toFixed(2) } : null, holder: match.S.holder, lastKickoff: match.S.lastKickoff, mem: { ...renderer.info.memory, programs: renderer.info.programs?.length, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6), dom: document.getElementsByTagName('*').length, tris: renderer.info.render.triangles },
+      };
+    },
   });
 
   return {
-    update, tick: advance, feedStatus: () => feed?.status(), setAudioPlace: audio.setPlace,
+    update, tick: advance,
     suspend() {
       active = false;
       hoverXY = null;
