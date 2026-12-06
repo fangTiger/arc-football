@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { rng } from '../../render/textures.js';
 import { t } from '../../world/i18n-city.js';
-import { canvasTexture, createWorker } from '../scene-kit.js';
+import { canvasTexture } from '../scene-kit.js';
 import { money } from './report.js';
 import { vaultCurve as path, vaultTube } from './curve.js';
 
@@ -236,7 +236,6 @@ function buildFixtures(scene, m) {
   const sign = placard(scene, 3.15, .55, [5.90, 4.88, -4.23]);
   const pneumatic = placard(scene, 4.64, .48, [-8, 7.75, -5.42]);
   const dispatch = placard(scene, 4.22, .45, [-8.35, 4.32, -5.95]);
-  const workers = [];
   const windows = [5.38, 7.90];
   box(scene, m.panel, 6.64, .54, -3.69, 5.10, 1.08, 1.04).receiveShadow = true;
   box(scene, m.steel, 6.64, 1.11, -3.63, 5.26, .13, 1.32);
@@ -247,15 +246,6 @@ function buildFixtures(scene, m) {
     box(scene, m.dark, x, 1.20, -3.44, 1.52, .032, .67);
     box(scene, m.steel, x, 1.38, -3.85, 1.31, .15, .20);
     box(scene, m.lampTeal, x, 1.46, -3.74, .74, .035, .026);
-    const style = index ? { clothing: '#7c6250', skinColor: '#ae7151', hairStyle: 3, tie: '#9fb49d' }
-      : { clothing: '#406a76', skinColor: '#d9aa88', hairStyle: 1, tie: '#e3b471' };
-    const worker = createWorker({ ...style, casual: true, helmet: '#1b2b30', seed: 17 + index * 24 });
-    worker.root.position.set(x, .12, -4.62);
-    worker.root.rotation.y = -Math.PI / 2 + index * .24;
-    worker.root.scale.setScalar(1.2);
-    worker.root.traverse(object => { object.castShadow = false; });
-    scene.add(worker.root);
-    workers.push(worker);
     const id = placard(scene, .74, .30, [x, 3.80, -3.88]);
     id.paint('0' + (index + 1));
   }
@@ -318,7 +308,7 @@ function buildFixtures(scene, m) {
     pneumatic.paint(t('vaultPneumatics'));
     dispatch.paint(t('vaultDispatch'));
   }
-  return { workers, localize };
+  return { localize };
 }
 
 export function buildHall(scene) {

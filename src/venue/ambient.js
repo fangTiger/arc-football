@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import { rng } from '../render/textures.js';
+import { createWorker } from './scene-kit.js';
+
+const outfits = ['#7e4e43', '#456f76', '#6a7150', '#8a7459', '#5e5978', '#526276', '#83646c', '#54604e'];
+const bodyColors = ['#554b45', '#425663', '#54584c', '#634b4d', '#394652', '#5a554e'];
+const { clamp } = THREE.MathUtils;
+const noPick = () => {};
+const hsl = {};
+function muted(color) {
+  color.getHSL(hsl);
+  return color.setHSL(hsl.h, hsl.s * .55, hsl.l * .8);
+}
+const point = values => new THREE.Vector3(...values);
+const frontYaw = (a, b) => Math.atan2(a.z - b.z, b.x - a.x);
+
+export function ambientIntensity(rows, baseline, now) {
+  let count = 0;
+  for (const { at } of rows) if (at > now - 300_000 && at <= now) count++;
+  return clamp(count / baseline, .6, 1.4);
+}
+
+function polyline(points) {
+  const vertices = points.map(point);
+  const segments = vertices.slice(1).map((b, i) => {
+    const a = vertices[i];
+    return { a, b, length: a.distanceTo(b), yaw: frontYaw(a, b) };
+  }).filter(({ length }) => length > 0);
+  const length = segments.reduce((sum, segment) => sum + segment.length, 0);
+  return { length, sample(distance, result) {
+    for (const segment of segments) {
+      if (distance <= segment.length || segment === segments.at(-1)) {
+        result.lerpVectors(segment.a, segment.b, Math.min(1, distance / segment.length));
+        return segment.yaw;
+      }
+      distance -= segment.length;
+    }
+    result.copy(vertices[0]);
+    return 0;
+  } };
+}
+
+export const walk = (...points) => ({ path: points, action: 'walk' });
+export const work = (action, at, yaw, duration = [2.2, 4.2]) => ({ action, at, yaw, duration });
+export const patrol = (...points) => [walk(...points), walk(...points.toReversed())];
+
+function addProp(root, shape, x, y, z, w, h, d, color, roll = false) {
+  const node = new THREE.Object3D();
+  node.position.set(x, y, z);
+  const mesh = new THREE.Object3D();
+  mesh.scale.set(w, h, d);
+  if (roll) mesh.rotation.x = Math.PI / 2;
+  node.add(mesh);
+  root.add(node);
+  return { node, mesh, shape, color: muted(new THREE.Color(color)), roll };
+}
+
+function propsFor(root, type, color) {
+  const add = (...args) => addProp(root, ...args);
+  const wheels = (x, z, r, w) => [-1, 1].map(side =>
+    add('round', x, r / 2, z * side, r, w, r, '#292a2b', true));
+  if (type === 'car') return [
+    add('box', 0, .58, 0, 3.3, .63, 1.54, color),
+    add('box', -.29, 1.04, 0, 1.63, .52, 1.34, '#3b4850'),
+    add('box', 1.65, .51, 0, .12, .17, 1.36, '#837b68'),
+    add('box', -1.65, .53, 0, .12, .16, 1.36, '#704844'),
+    ...wheels(-1.04, .73, .58, .24), ...wheels(1.04, .73, .58, .24),
+  ];
+  if (type === 'cart') return [
+    add('box', 1.04, .39, 0, .83, .09, .62, '#5e625f'),
+    add('box', 1.04, .57, 0, .72, .29, .53, '#8d8067'),
+    add('box', .67, .72, 0, .07, .69, .08, '#606761'),
+    add('box', .67, 1.06, 0, .065, .065, .65, '#606761'),
+    ...wheels(.73, .29, .29, .09), ...wheels(1.34, .29, .29, .09),
+  ];
+  if (type === 'box') return [add('box', .47, 1.22, 0, .37, .32, .45, '#9f8358')];
+  return [];
+}
+
+const primitive = {
+  box: () => new THREE.BoxGeometry(),
+  round: () => new THREE.CylinderGeometry(.5, .46, 1, 6),
+  ball: () => new THREE.SphereGeometry(.5, 8, 5),
+};
+
+export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, blocked }) {
+  const group = new THREE.Group();
+  group.name = 'venue-ambient';
+  scene?.add(group);
+  const random = rng(seed);
+  const compiled = new Map();
+  const batches = new Map();
+  const material = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .86 });
+  const position = new THREE.Vector3(), projected = new THREE.Vector3();
+  let mounted = true, suspended = false, clock = 0, checkedAt = -Infinity, intensity = .6, moving = 0, visible = 0;
+  const assistance = new Map();
+
+  function compile(source) {
+    if (!compiled.has(source)) compiled.set(source, polyline(paths[source] ?? source));
+    return compiled.get(source);
+  }
+
+  function slotsFor(worker) {
+    const slots = [], geometries = new Set(), materials = new Set();
+    worker.root.traverse(node => {
+      if (!node.isMesh) return;
+      slots.push({ mesh: node, shape: node.userData.primitive, color: muted(node.material.color.clone()),
+        shirt: ['torso', 'upper', 'fore'].includes(node.name) });
+      geometries.add(node.geometry);
+      materials.add(node.material);
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const source of materials) source.dispose();
+    return slots;
+  }
+
+  function duration(person, step) {
+    const [min, max] = step.duration ?? [2, 3];
+    return min + person.random() * (max - min);
+  }
+
+  const people = actors.map((actor, index) => {
+    const actorSeed = Math.floor(random() * 0xffffffff);
+    const choice = outfits[Math.floor(random() * outfits.length)];
+    const car = actor.prop === 'car';
+    const worker = car ? null : createWorker({
+      clothing: choice, helmet: '#a8966e', seed: actorSeed, casual: !actor.uniform, lowPoly: true,
+    });
+    const root = worker?.root ?? new THREE.Group();
+    root.scale.setScalar(actor.scale ?? (car ? 1 : .92 + random() * .16));
+    const props = propsFor(root, actor.prop, bodyColors[index % bodyColors.length]);
+    const slots = [...(worker ? slotsFor(worker) : []), ...props];
+    const sequence = typeof actor.loop === 'string' ? loops[actor.loop] : actor.loop;
+    const steps = (sequence ?? []).map(step => ({
+      ...step, route: step.path ? compile(step.path) : null, anchor: step.at ? point(step.at) : null,
+    }));
+    const person = { actor, root, props, slots, worker, steps, index, car,
+      random: rng(actorSeed), speed: (actor.speed ?? 1.54) * (.87 + random() * .26),
+      offset: random() * 20, step: 0, elapsed: 0, distance: 0, rolling: 0, visible: false,
+    };
+    if (steps.length) {
+      const step = steps[0];
+      person.hold = duration(person, step);
+      if (step.route) {
+        person.distance = step.route.length * (actor.phase ?? random() * .85);
+        root.rotation.y = step.route.sample(person.distance, root.position);
+      } else if (step.anchor) {
+        root.position.copy(step.anchor);
+        root.rotation.y = step.yaw ?? 0;
+      }
+    }
+    return person;
+  });
+  const props = people.filter(person => person.car);
+  const humans = people.filter(person => !person.car);
+
+  const capacity = new Map();
+  for (const { slots } of people) for (const { shape } of slots) capacity.set(shape, (capacity.get(shape) ?? 0) + 1);
+  for (const [shape, count] of capacity) {
+    const mesh = new THREE.InstancedMesh(primitive[shape](), material, count);
+    mesh.count = 0;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.raycast = noPick;
+    batches.set(shape, mesh);
+    group.add(mesh);
+  }
+
+  function nextStep(person) {
+    person.step = (person.step + 1) % person.steps.length;
+    person.elapsed = person.distance = 0;
+    person.hold = duration(person, person.steps[person.step]);
+  }
+
+  function move(person, goal, dt, speed) {
+    const { root } = person;
+    const distance = root.position.distanceTo(goal);
+    if (distance < .025) return false;
+    root.rotation.y = frontYaw(root.position, goal);
+    root.position.lerp(goal, Math.min(1, speed * dt / distance));
+    return true;
+  }
+
+  function advance(person, dt) {
+    const { root, actor, worker, car } = person;
+    const speed = person.speed * (car ? 1 : intensity);
+    const step = person.steps[person.step];
+    let stride = false, action = step?.action ?? 'wait', paused = false;
+    const job = assistance.get(person);
+    if (job) {
+      const goal = job.returning ? job.original : job.goal;
+      stride = move(person, goal, dt, speed);
+      action = stride ? 'walk' : 'operate';
+      if (!stride) {
+        if (job.returning) {
+          root.rotation.y = job.yaw;
+          assistance.delete(person);
+        } else {
+          root.rotation.y = job.face;
+          job.remaining -= dt;
+          job.returning = job.remaining <= 0;
+        }
+      }
+    } else if (actor.track) {
+      const target = actor.track(root.position, dt, speed);
+      if (target.recast) {
+        const clothing = outfits[Math.floor(person.random() * outfits.length)];
+        for (const slot of person.slots) if (slot.shirt) muted(slot.color.set(clothing));
+      }
+      position.set(...target.at);
+      stride = move(person, position, dt, speed);
+      action = stride ? 'walk' : target.action ?? 'wait';
+      if (!stride) root.rotation.y = target.yaw ?? root.rotation.y;
+    } else if (step.route) {
+      const distance = Math.min(step.route.length, person.distance + dt * speed);
+      const yaw = step.route.sample(distance, position);
+      paused = blocked?.(position, actor, root.position) ?? false;
+      person.yielding = paused === 'yield';
+      if (!paused) {
+        root.rotation.y = yaw;
+        root.position.copy(position);
+        stride = true;
+        person.distance = distance;
+        if (distance >= step.route.length) nextStep(person);
+      }
+    } else {
+      paused = blocked?.(root.position, actor, root.position) ?? false;
+      if (!paused) {
+        root.position.copy(step.anchor);
+        root.rotation.y = step.yaw ?? root.rotation.y;
+        person.elapsed += dt;
+        if (person.elapsed >= person.hold) nextStep(person);
+      }
+    }
+    const poseTime = clock + person.offset;
+    if (worker) {
+      worker.update(dt, poseTime, stride ? 2.7 + speed : 0,
+        { ballYaw: Math.sin(poseTime * .79) * (action === 'wait' ? .52 : .19) });
+      worker.ambientPose(paused ? 'wait' : action, poseTime, dt);
+    }
+    if (stride) person.rolling += dt * speed;
+    for (const part of person.props) if (part.roll) {
+      part.node.rotation.z = -2 * person.rolling / part.mesh.scale.x;
+    }
+    // 等候动作也在改变重心和视线。被交易挡住时单列为暂停。
+    return !car && !paused;
+  }
+
+  function update(dt, now) {
+    if (suspended || !mounted) return;
+    dt = Math.min(.1, Math.max(0, dt));
+    if (now < checkedAt || now - checkedAt >= 1000) {
+      intensity = ambientIntensity(recent(), baseline, now);
+      checkedAt = now;
+    }
+    clock += dt;
+    visible = Math.min(humans.length, Math.max(minimum, Math.ceil(humans.length * intensity)));
+    const traffic = Math.min(props.length, Math.ceil(props.length * intensity));
+    for (const target of batches.values()) target.count = 0;
+    moving = 0;
+    function render(list, limit) {
+      for (let i = 0; i < list.length; i++) {
+        const person = list[i];
+        person.visible = i < limit;
+        if (!person.visible) continue;
+        moving += Number(advance(person, dt));
+        if (person.yielding) continue;
+        person.root.updateMatrixWorld(true);
+        for (const { mesh, shape, color } of person.slots) {
+          const target = batches.get(shape), offset = target.count++;
+          target.setMatrixAt(offset, mesh.matrixWorld);
+          target.setColorAt(offset, color);
+        }
+      }
+    }
+    render(humans, visible);
+    render(props, traffic);
+    for (const mesh of batches.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  return {
+    group, update,
+    stats: () => ({ actors: visible, moving: suspended ? 0 : moving }),
+    suspend() { suspended = true; },
+    resume() { suspended = false; checkedAt = -Infinity; },
+    assist(at, face, seconds, candidates) {
+      const goal = point(at);
+      let person, closest = Infinity;
+      for (const candidate of humans) {
+        if (!candidate.visible || !candidates.includes(candidate.index)) continue;
+        const distance = candidate.root.position.distanceToSquared(goal);
+        if (distance < closest) { closest = distance; person = candidate; }
+      }
+      if (!person) return;
+      const current = assistance.get(person);
+      assistance.set(person, { goal, face, remaining: seconds,
+        original: current?.original ?? person.root.position.clone(), yaw: current?.yaw ?? person.root.rotation.y });
+    },
+    finishAssistance() {
+      for (const job of assistance.values()) job.returning = true;
+    },
+    carNear(x, z) {
+      return props.some(({ root, visible, yielding }) =>
+        visible && !yielding && Math.abs(root.position.x - x) < .3 && Math.abs(root.position.z - z) < 5);
+    },
+    screenPoint(camera, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      group.updateWorldMatrix(true, false);
+      camera.updateMatrixWorld();
+      let best, score = Infinity;
+      for (const person of humans) {
+        if (!person.visible || person.yielding) continue;
+        for (const { mesh } of person.slots) {
+          if (mesh.name !== 'torso' && mesh.name !== 'head') continue;
+          projected.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(group.matrixWorld).project(camera);
+          if (Math.abs(projected.x) >= 1 || Math.abs(projected.y) >= 1 || Math.abs(projected.z) >= 1) continue;
+          const x = rect.left + (1 + projected.x) * rect.width / 2;
+          const y = rect.top + (1 - projected.y) * rect.height / 2;
+          if (document.elementFromPoint(x, y) !== canvas) continue;
+          const distance = Math.abs(projected.x) + .1 * Math.abs(projected.y);
+          if (distance < score) { score = distance; best = [x, y]; }
+        }
+      }
+      return best;
+    },
+    dispose() {
+      mounted = false;
+      group.removeFromParent();
+      for (const mesh of batches.values()) { mesh.dispose(); mesh.geometry.dispose(); }
+      material.dispose();
+    },
+  };
+}

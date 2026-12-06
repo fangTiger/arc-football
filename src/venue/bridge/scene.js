@@ -1,3 +1,4 @@
+import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { cameraFollow } from '../camera-follow.js';
@@ -94,6 +95,25 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     signFlip: plaza.signFlip(),
   });
 
+  // 中间收费道按方向交错。交易车辆进道时，同道背景车停在远处等待。
+  const streams = [4, 7, 6, 5, 2, 9, 0, 11];
+  const traffic = Array.from({ length: 16 }, (_, i) => {
+    const stream = streams[i % streams.length], inbound = stream % 2 === 0;
+    const x = laneX[stream >> 1] + (inbound ? -1.77 : 1.77);
+    const path = [[x, .05, islandEdge], [x, .05, cityEdge]];
+    return { stream, prop: 'car', phase: (i * .381966 + (inbound ? .57 : .21)) % 1,
+      speed: 14, loop: [walk(...(inbound ? path : path.toReversed()))] };
+  });
+  const ambient = createAmbient({ scene, seed: 877, baseline: 24, recent: () => state?.recent ?? [],
+    actors: [
+      ...[-22.8, -20.9, -23.9, -20].map((x, i) => ({
+        uniform: true, loop: [work(i % 2 ? 'write' : 'operate', [x, .46, 3.55 + (i > 1 ? .9 : 0)], 1.58)],
+      })),
+      ...traffic,
+    ],
+    blocked: (_position, actor) => queue.active.some(entry => entry.lane != null && entry.stream === actor.stream) ? 'yield' : false,
+  });
+
   function apply(actions, next, { active } = {}) {
     state = next;
     if (active) queue.add(actions);
@@ -170,7 +190,11 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
       const height = smoothstep(age, 0, .36) * (1 - smoothstep(age, 2.65, 3.05));
       const { signal, red, green } = plaza.signals[stream];
       signal.material = height > .06 ? green : red;
-      arm.rotation.z = damp(arm.rotation.z, height * 1.18, 13, dt);
+      const inbound = stream % 2 === 0;
+      const lane = laneX[stream >> 1] + (inbound ? -1.77 : 1.77);
+      const occupied = queue.active.some(entry => entry.lane != null && entry.stream === stream);
+      const ambientHeight = !occupied && ambient.carNear(lane, inbound ? -.13 : 1.13) ? 1 : 0;
+      arm.rotation.z = damp(arm.rotation.z, Math.max(height, ambientHeight) * 1.18, 13, dt);
     });
     if (visible !== lastNoise) {
       lastNoise = visible;
@@ -251,7 +275,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
 
   aim(0, 0);
   return {
-    scene, camera, grade, apply, snapshot, roll, resume, suspend,
+    scene, camera, ambient, grade, apply, snapshot, roll, resume, suspend,
     localize: plaza.redrawSigns,
     update(dt, now) {
       dt = Math.min(.10, dt);
@@ -260,7 +284,6 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
       aim(dt, now);
       plaza.updateSigns(signsState, dt);
       plaza.aimReflections(camera, time);
-      plaza.worker.update(dt, time, 0, { ballYaw: Math.sin(time * .43) * .27 });
       const age = time - shift;
       plaza.canopy.color.setScalar(1.3 + (age < 2 ? .75 * (1 - age / 2) * (.5 + .5 * Math.sin(age * 15)) : 0));
     },

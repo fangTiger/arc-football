@@ -1,10 +1,11 @@
+import { createAmbient, work } from '../ambient.js';
 import * as THREE from 'three';
 import { activeKeyHint } from '../key-hints.js';
 import { bus } from '../../bus.js';
 import { formatAmountDetail } from '../amount.js';
 import { t } from '../../world/i18n-city.js';
 import { cameraFollow } from '../camera-follow.js';
-import { canvasTexture, createWorker, createGlow, VENUE_GRADE } from '../scene-kit.js';
+import { canvasTexture, createGlow, VENUE_GRADE } from '../scene-kit.js';
 import { buildHall, COUNTERS, DOOR_X, placard } from './hall.js';
 import { buildBoard } from './board.js';
 import { counterLabels } from './hud.js';
@@ -13,12 +14,6 @@ import { summarize, PERIOD_MS, LANTERN_MS, visibleLanterns } from './rules.js';
 
 const { Vector3, MathUtils } = THREE;
 const grade = { ...VENUE_GRADE, exposure: 1.03, bloom: [.44, .32, .86], contrast: 1.06 };
-const shirts = [
-  { clothing: '#304e57', skinColor: '#b37c56', hairStyle: 0, tie: '#ddba72' },
-  { clothing: '#52423d', skinColor: '#efd0ad', hairStyle: 3, tie: '#477c88' },
-  { clothing: '#384232', skinColor: '#795440', hairStyle: 1, tie: '#b66a46' },
-  { clothing: '#3c4358', skinColor: '#dca381', hairStyle: 2, tie: '#7ca58b' },
-];
 const sound = kind => bus.emit('fx:sound', kind);
 
 function disposeScene(scene) {
@@ -149,15 +144,6 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     x: -9.25 + i * 2.08, y: 7.7, z: -4.05 + ((i - 3.5) / 3.5) ** 2 * .77,
     width: 1.51, height: .43, resolution: 384,
   }));
-  const staff = COUNTERS.map((x, i) => {
-    const person = createWorker({ ...shirts[i], seed: 51 + i * 31, casual: true });
-    person.root.position.set(x + .08, .215, -1.28);
-    person.root.rotation.y = -Math.PI / 2;
-    person.root.scale.setScalar(1.34);
-    scene.add(person.root);
-    return person;
-  });
-
   const approvalSign = placard(scene, { x: DOOR_X, y: 3.53, z: -2.93, width: 3.8, height: .62, ink: '#ffe2a3', fill: '#532e19' });
   approvalSign.mesh.visible = false;
   const card = placard(scene, { x: 0, y: 0, z: 0, width: .94, height: .63, resolution: 512, ink: '#3e270c', fill: '#ffe8ad' });
@@ -170,6 +156,71 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   let state, summary, bounds, minute, animation, actionAt = -Infinity, pushedAt = -Infinity, currentSeat;
   let cardQueue = [], lastCard, renderedLanterns = [], active = false, handlers, printedSeat, visibleStage;
   const canvas = engine.renderer.domElement;
+
+  // 各队位沿现有隔离栏排开。柜台前横向通道和右侧门廊留空。
+  const slots = Array.from({ length: 5 }, (_, i) => [2.87, .03, 2.25 + i * 1.08]);
+  const door = [DOOR_X, .03, -5.52];
+  const line = slots.map((at, i) => ({ position: at, slot: i, route: [], yaw: Math.PI / 2 }));
+  let serving, counter = 2, rest = 1.6, activeCounter = -1;
+  const matches = (position, at) => position.distanceToSquared(queuePoint.set(...at)) < .0016;
+  const queuePoint = new Vector3();
+  function leaveCounter(person, position) {
+    person.dwell = 0;
+    person.leaving = true;
+    person.route = [[position.x, .03, 1.54], [5.37, .03, 1.54], [DOOR_X, .03, .32],
+      door, [DOOR_X, .03, .32], [5.42, .03, 1.54], [5.1, .03, 7.45],
+      [2.87, .03, 7.45], slots.at(-1)];
+  }
+  function lineStep(person, position, dt) {
+    let recast = false;
+    if (person.route.length && matches(position, person.route[0])) {
+      recast = person.route[0] === door;
+      person.route.shift();
+      if (!person.route.length && person === serving) {
+        if (person.leaving) {
+          person.leaving = false;
+          person.slot = line.length - 1;
+          serving = null;
+          rest = 1.5;
+        } else {
+          person.dwell = 2.1;
+          person.yaw = Math.PI / 2;
+        }
+      }
+    }
+    if (person === serving && person.dwell > 0) {
+      person.dwell -= dt;
+      if (person.dwell <= 0) leaveCounter(person, position);
+    }
+    if (person === serving && activeCounter === counter && !person.leaving) leaveCounter(person, position);
+    if (person.slot === 0 && !serving && matches(position, slots[0])) {
+      rest -= dt;
+      if (rest <= 0) {
+        const available = [3, 2, 1, 0].filter(index => index !== activeCounter);
+        counter = available[0];
+        serving = person;
+        person.slot = -1;
+        person.route = [[2.87, .03, 1.51], [COUNTERS[counter], .03, 1.51], [COUNTERS[counter], .03, 1.2]];
+        for (const entry of line) if (entry !== person) entry.slot--;
+      }
+    }
+    return { at: person.route[0] ?? (person === serving ? [COUNTERS[counter], .03, 1.2] : slots[person.slot]),
+      action: person.dwell > 0 ? 'write' : 'wait', yaw: person.yaw, recast };
+  }
+  const ambient = createAmbient({ scene, seed: 351, baseline: 16, minimum: 9,
+    recent: () => state?.settlements ?? [],
+    actors: [
+      ...COUNTERS.map((x, i) => ({ scale: 1.27, loop: [
+        work('write', [x + .08, .22, -1.28], -Math.PI / 2),
+        work('operate', [x + .08, .22, -1.28], -Math.PI / 2, [1.65 + i * .12, 2.7]),
+      ] })),
+      ...line.map(person => ({
+        speed: 1.92, loop: [work('wait', person.position, person.yaw)],
+        track: (position, dt) => lineStep(person, position, dt),
+      })),
+      { scale: .95, loop: [work('sit', [-10.23, .02, 9.32], 0)] },
+    ],
+  });
 
   function timePaint(now, force = false) {
     if (force || minute !== Math.floor(now / 60_000)) {
@@ -208,7 +259,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   }
 
   return {
-    scene, camera, grade,
+    scene, camera, ambient, grade,
     apply(actions, next, { active: running }) {
       state = next;
       const now = Date.now(), ms = performance.now();
@@ -240,16 +291,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
       approvalSign.mesh.visible = Boolean(activeKeyHint('fx', now));
       const sinceAction = ms - actionAt;
       if (cardQueue.length && (!animation || sinceAction > 1070)) captureCard(cardQueue.shift(), ms);
-      const idle = !state?.latest || now - state.latest.at >= 180_000;
-      for (let i = 0; i < staff.length; i++) {
-        const clerk = staff[i];
-        clerk.update(dt, time + i * 1.72, 0);
-        if (animation?.counter === i + 1 && sinceAction < 950) clerk.reach(.69);
-        else if (idle && Math.sin(time * .55 + i * 2.4) > .35) {
-          clerk.write(time + i * .49);
-          clerk.root.position.y = .39;
-        } else clerk.root.position.y = .215;
-      }
+      activeCounter = animation && sinceAction < 1070 ? animation.counter - 1 : -1;
       if (animation) {
         const x = COUNTERS[animation.counter - 1];
         const from = animation.from ? COUNTERS[animation.from - 1] : x;

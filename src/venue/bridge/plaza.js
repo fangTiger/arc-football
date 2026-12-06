@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { waterMaterial } from '../../world/water.js';
-import { canvasTexture, createWorker } from '../scene-kit.js';
+import { canvasTexture } from '../scene-kit.js';
 import { chainName, drawRoutes, inboundColor, outboundColor } from './routes.js';
 
 const { Vector3, MathUtils } = THREE;
@@ -289,11 +289,6 @@ export function buildPlaza(scene) {
   const routeBoard = placard(scene, roomX + .7, 3.37, roomZ + .35, 11.9, 3.83, 1024, 512);
   routeBoard.mesh.rotation.y = .34;
   signs.push([placard(scene, roomX, 5.65, roomZ + 5.22, 8.60, .56, 1024, 96), 'bridgeControl', inboundColor]);
-  const worker = createWorker({ clothing: '#364a50', helmet: '#b5a586', seed: 37 });
-  worker.root.position.set(roomX + 2.5, .45, roomZ + 3.0);
-  worker.root.rotation.y = Math.PI - .14;
-  scene.add(worker.root);
-
   const cables = [];
   for (const [z, top] of [[-55, 24], [-110, 28]]) {
     for (const side of [-1, 1]) {
@@ -399,7 +394,7 @@ export function buildPlaza(scene) {
       lastRoutes = routes ?? null;
     }
   }
-  return { arms, signals, worker, aimReflections, updateSigns, redrawSigns, canopy: white, signFlip: () => flip,
+  return { arms, signals, aimReflections, updateSigns, redrawSigns, canopy: white, signFlip: () => flip,
     disposeSignals() {
       // 未被任何信号灯引用的材质不会经过场景遍历。
       for (const material of [red, green]) {

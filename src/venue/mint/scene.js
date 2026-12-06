@@ -1,3 +1,4 @@
+import { createAmbient, patrol, walk, work } from '../ambient.js';
 import { formatAmount } from '../amount.js';
 import { reasonForAction } from './reasons.js';
 import * as THREE from 'three';
@@ -5,7 +6,7 @@ import { bus } from '../../bus.js';
 import { rng } from '../../render/textures.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { aimPointerRay } from '../../world/navigation.js';
-import { createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { VENUE_GRADE } from '../scene-kit.js';
 import { advanceCoinBelt, createActionQueue } from './animation.js';
 import { MINT_SHIFT_MS } from './config.js';
 import { cameraFollow, shiftNumber } from './hud.js';
@@ -77,18 +78,32 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   const cool = new THREE.DirectionalLight('#9ab5d3', 1.2);
   cool.position.set(8, 11, 17);
   scene.add(cool);
-  const workers = [
-    [-17.7, -.2, -.3, '#4f6b79', '#efbc60'],
-    [8, -9.4, .7, '#875033', '#e4c58c'],
-    [1, 3.5, 2.8, '#426059', '#e4d8a8'],
-  ].map(([x, z, yaw, clothing, helmet], index) => {
-    const worker = createWorker({ clothing, helmet, seed: 13 + index * 11 });
-    worker.root.position.set(x, 0, z);
-    worker.root.rotation.y = yaw;
-    worker.root.scale.setScalar(1.17);
-    if (index === 2) worker.root.traverse(node => { node.castShadow = false; });
-    scene.add(worker.root);
-    return worker;
+  const pressDesk = [-17.25, .02, .19], meltDesk = [9.4, .02, -7.4], euroDesk = [19.3, .02, 1.8];
+  const cartPath = [[-13.5, .02, 5.1], [-6.1, .02, 5.35], [4.9, .02, 5.35]];
+  const record = [-21, .02, 3.4];
+  const records = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.06, 1.8),
+    new THREE.MeshStandardMaterial({ color: '#454044', roughness: .72 }));
+  records.position.set(-20.05, .53, 3.4);
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(.40, .015, .31),
+    new THREE.MeshStandardMaterial({ color: '#cfc5a7', roughness: .89 }));
+  sheet.position.set(-20.35, 1.07, 3.4);
+  scene.add(records, sheet);
+  const ambient = createAmbient({ scene, seed: 31, minimum: 5, baseline: 12,
+    recent: () => state?.recentActions ?? [],
+    actors: [
+      { uniform: true, scale: 1.2, loop: [work('operate', pressDesk, 1.62), work('write', pressDesk, 1.62)] },
+      { uniform: true, scale: 1.16, loop: [work('operate', meltDesk, .16), work('wait', meltDesk, .16)] },
+      { uniform: true, scale: 1.15, loop: [work('operate', euroDesk, 1.16)] },
+      { uniform: true, prop: 'cart', loop: [
+        { ...walk(...cartPath), action: 'push' }, { ...walk(...cartPath.toReversed()), action: 'push' },
+      ] },
+      { uniform: true, loop: [
+        work('write', record, 0), walk(record, [-21.2, .02, 6.6], [-17.2, .02, 6.6]),
+        work('operate', [-17.2, .02, 6.6], 1.2), walk([-17.2, .02, 6.6], [-21.2, .02, 6.6], record),
+      ] },
+      { uniform: true, prop: 'box', loop: patrol([8, .02, 7.7], [13, .02, 7.4], [16.5, .02, 6.2])
+        .map(step => ({ ...step, action: 'carry' })) },
+    ],
   });
 
   const queue = createActionQueue(), batches = { USDC: coinBatch(scene, 'USDC'), EURC: coinBatch(scene, 'EURC') };
@@ -190,6 +205,11 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
 
   function activate(action) {
     played++;
+    // 工位和压印设备之间只跨一步，沿设备外侧的检修通道进出。
+    const station = at(action);
+    if (station === PRESS) ambient.assist([-16.87, .02, .04], 2.09, 2.2, [0, 4]);
+    else if (station === FURN) ambient.assist([10.05, .02, -7.34], .11, 2.5, [1]);
+    else ambient.assist([19.5, .02, 1.33], 1.2, 2.2, [2]);
     director = { shot: shots[action.symbol === 'EURC' ? 'EURC' : action.type], at: time };
     for (const part of action.parts?.values() ?? [action]) {
       effects.push({ action: part, start: time, fired: false });
@@ -388,6 +408,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   }
 
   function suspend() {
+    ambient.finishAssistance();
     active?.abort();
     if (incomingPointer && canvas.hasPointerCapture(incomingPointer.id)) canvas.releasePointerCapture(incomingPointer.id);
     incomingPointer = director = null;
@@ -408,8 +429,6 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     updateEffects(dt);
     updateCoins(dt);
     signs(dt);
-    workers.forEach((worker, index) => worker.update(dt, time, index === 2 ? .48 : 0, { ballYaw: Math.sin(time + index * 2) * .4 }));
-    workers[2].root.position.x = 1 + Math.sin(time * .34) * 3.5;
     hall.shadow.shadow.autoUpdate = effects.length > 0;
     if (lastTime == null || lastTime !== hall.shadow.shadow.autoUpdate) {
       hall.shadow.shadow.needsUpdate = true;
@@ -419,7 +438,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
 
   cameraUpdate(0, performance.now());
   return {
-    scene, camera, grade: VENUE_GRADE, apply, resume, suspend, localize, update, snapshot, roll,
+    scene, camera, ambient, grade: VENUE_GRADE, apply, resume, suspend, localize, update, snapshot, roll,
     dispose() {
       suspend();
       scene.environment = null;

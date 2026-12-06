@@ -193,6 +193,12 @@ try {
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   browser = await chromium.launch({ executablePath, headless: true,
     args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+  for (const [id, people, calls, triangles] of [
+    ['mint', 6, 280, 300_000], ['bridge', 4, 280, 300_000], ['fx', 10, 280, 300_000],
+    ['vending', 5, 220, 150_000], ['lighthouse', 1, 300, 350_000], ['vault', 4, 250, 250_000],
+    ['bazaar', 24, 280, 300_000], ['keys', 2, 220, 200_000], ['gold', 3, 220, 200_000],
+    ['apartments', 8, 200, 200_000],
+  ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, calls, triangles));
   const goldApartmentsRpc = marketMock();
   await test('金店与公寓楼阶段 C 离线验收', page => traceMarket(page, goldApartmentsRpc, verifyGoldApartments),
     { respond: goldApartmentsRpc.respond, timezoneId: 'UTC' });
@@ -3109,4 +3115,65 @@ async function verifyGoldApartments(page, rpc) {
     viewport: desktop, frameSamplesPerVenue: 120, gold, goldActive, apartments, apartmentActive, memory,
     gzip: { initialBytes: initialGzip, ...goldApartmentsGzip },
   }, null, 2) + '\n');
+}
+
+async function verifyAmbient(page, id, people, calls, triangles) {
+  await fxClock(page, Date.now());
+  await open(page, '?place=' + id);
+  await settled(page, id);
+  const entered = await page.evaluate(() => Date.now());
+  const baseline = process.env.CITY_AMBIENT_BASELINE === '1';
+  await page.waitForTimeout(baseline ? 2000 : 10_000);
+  const render = await sampleMarketFrames(page);
+  budget(render, 'high', calls, triangles, '环境帧 ' + id);
+  if (baseline) return;
+
+  const activity = await marketDebug(page, id);
+  const minimumMoving = ['lighthouse', 'keys'].includes(id) ? 1 : 2;
+  assert.ok(activity.ambient.actors >= Math.ceil(people / 2), id + ' 背景人数不足');
+  assert.ok(activity.ambient.moving >= minimumMoving, id + ' 活动人数不足');
+  const rows = page.locator('.venue-feed li button, .venue-feed-row');
+  const ledgerRows = await rows.count();
+  if (id === 'vending') {
+    assert.equal(activity.animation.played, 0);
+    assert.ok(activity.animation.dispensing.every(value => !value));
+  }
+
+  const directory = root + 'output/ambient/';
+  mkdirSync(directory, { recursive: true });
+  const options = { animations: 'disabled' };
+  const first = await page.screenshot(options);
+  await page.waitForTimeout(3000);
+  const second = await page.screenshot(options);
+  const diff = await page.evaluate(async images => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1440;
+    canvas.height = 900;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const [a, b] = await Promise.all(images.map(async png => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
+    }));
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) > 4 || Math.abs(a[i + 1] - b[i + 1]) > 4 ||
+          Math.abs(a[i + 2] - b[i + 2]) > 4) changed++;
+    }
+    return changed / (canvas.width * canvas.height);
+  }, [first, second].map(image => image.toString('base64')));
+  log('环境活动量 ' + id, { ...activity.ambient, diff });
+  assert.ok(diff > .005, '相隔三秒的截图变化须超过 0.5%');
+  // 真实播放十秒以上，再用模拟时钟推进无事件时长。
+  await page.evaluate(entered => window.__cityE2E.fxTime(entered + 60_000), entered);
+  await page.waitForFunction(([id, minimum]) => window.__debug.venue(id).ambient.moving >= minimum, [id, minimumMoving]);
+  assert.equal(await rows.count(), ledgerRows);
+  // 等角色走出遮挡或 HUD 覆盖区域，再点击其在画布上的投影。
+  const target = await page.waitForFunction(id => window.__debug.ambientPoint(id), id, { timeout: 18_000 });
+  const point = await target.jsonValue();
+  await target.dispose();
+  await page.mouse.click(...point);
+  assert.equal(await page.locator('.venue-detail:visible').count(), 0);
+  await page.screenshot({ ...options, path: directory + id + '.png' });
 }

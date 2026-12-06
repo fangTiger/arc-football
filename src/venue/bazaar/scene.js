@@ -1,10 +1,11 @@
+import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { t } from '../../world/i18n-city.js';
 import { cameraFollow } from '../camera-follow.js';
 import { activeKeyHint } from '../key-hints.js';
 import { VENUE_GRADE } from '../scene-kit.js';
-import { disposeMarket, hash, pickMesh, sign, sparkField } from '../market-scene.js';
+import { batch, cube, disposeMarket, hash, instance, pickMesh, sign, sparkField, surface } from '../market-scene.js';
 import { priceText } from '../market-hud.js';
 import { V4_MANAGER } from './filters.js';
 import { pairName } from './hud.js';
@@ -89,6 +90,35 @@ export function createInterior({ engine, runtime, showTab, refreshHud }) {
 
   const visitors = [];
   let marked = [];
+  // 小吃备餐台靠店面，池子摊位在街道中段，留出两条行人通道。
+  const cooks = [[-5.65, .07, 8.6], [5.65, .07, 7.1], [-5.84, .07, -3.2], [5.8, .07, -10.8]];
+  const prep = batch(scene, cube, surface('#594035'), cooks.length * 3);
+  for (const [x, , z] of cooks) {
+    const side = Math.sign(x);
+    instance(prep, prep.count, x - side * .66, .49, z, .55, .94, 1.42);
+    instance(prep, prep.count, x - side * .66, .98, z, .72, .11, 1.62, '#aa825d');
+    instance(prep, prep.count, x - side * .62, 1.1, z - .34, .33, .12, .41, '#767675');
+  }
+  const ambient = createAmbient({ scene, seed: 9104, baseline: 35, minimum: 16,
+    recent: () => state?.recent ?? [],
+    actors: [
+      ...cooks.map(([x, y, z]) => ({ loop: [
+        work('operate', [x, y, z], x > 0 ? Math.PI : 0),
+        work('wipe', [x, y, z], x > 0 ? Math.PI : 0),
+      ] })),
+      ...Array.from({ length: 20 }, (_, i) => {
+        const side = i % 2 ? -1 : 1, x = side * (.83 + i % 4 * .24);
+        const a = [x, .07, i % 2 ? -23 : 10.5], b = [-x, .07, i % 2 ? 10.5 : -23];
+        const pause = [x, .07, 5.8 - (i % 7) * 3.2];
+        return { phase: .1 + (i % 10) * .087, speed: 1.9, scale: .91 + (i % 5) * .048, loop: [
+          walk(a, pause), work('wait', pause, side > 0 ? 0 : Math.PI, [.9, 2.5]),
+          walk(pause, [x, .07, b[2]], b), walk(b, [b[0], .07, a[2]], a),
+        ] };
+      }),
+    ],
+    blocked: point => visitors.some(visitor => Math.abs(visitor.x - point.x) < .55 && Math.abs(visitor.z - point.z) < .56),
+  });
+
   function attach(next, now, ms) {
     const nextStalls = [...next.stalls, ...(next.cluster ? [{ ...next.cluster, pool: 'cluster' }] : [])];
     // 空街保留照明和街边建筑，摊位只代表实际出现的池子。
@@ -123,7 +153,7 @@ export function createInterior({ engine, runtime, showTab, refreshHud }) {
   }
 
   return {
-    scene, camera, grade,
+    scene, camera, ambient, grade,
     apply(actions, next, { active }) {
       state = next;
       const now = Date.now(), ms = performance.now();

@@ -1,9 +1,10 @@
+import { createAmbient, patrol, walk } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { ZERO } from '../../config.js';
 import { t } from '../../world/i18n-city.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
-import { canvasTexture, createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { COLUMNS, FLOORS, WINDOWS } from './rules.js';
 import { buildStreet } from './street.js';
 
@@ -155,11 +156,7 @@ function lobby(scene) {
   mesh(scene, cube, dark, 0, 1.56, 6.22, .13, 3.11, .076);
   for (const x of [-3.8, 3.8]) mesh(scene, cube, beam, x, 1.7, 7.65, .21, 3.4, .21);
   const name = sign(scene, 10.4, 1.3, 0, 4.28, 7.96, { fill: '#172a33', ink: '#fbe8ba', border: '#969171', size: 82 });
-  const guard = createWorker({ clothing: '#53617a', helmet: '#353e4d', seed: 203 });
-  guard.root.position.set(2.08, .18, 7.3);
-  guard.root.rotation.y = -Math.PI / 2;
-  scene.add(guard.root);
-  return { guard, name };
+  return { name };
 }
 
 function skyline(scene) {
@@ -189,7 +186,7 @@ export function createInterior({ runtime }) {
   scene.add(streetLight);
   skyline(scene);
   const windows = building(scene), halos = windowHalos(scene);
-  const { guard, name } = lobby(scene);
+  const { name } = lobby(scene);
   const van = buildStreet(scene);
   const bay = sign(scene, 4.45, 1.04, -6.8, 2.2, 10.3, { fill: '#1b2c35', ink: '#e8d9ac', border: '#7a94a2', size: 79 });
   const vanSign = sign(van, 2.56, .78, -.72, 1.72, -.973, { fill: '#1b3b47', ink: '#fff0cc', border: '#c5af7e', size: 84 });
@@ -208,6 +205,23 @@ export function createInterior({ runtime }) {
   const goal = new THREE.Vector3(), aim = new THREE.Vector3();
   const cameraTarget = look.clone();
   let now = performance.now(), last, follow, nextWave = 0, move, notice, nextFade = 0;
+
+  let recent = [];
+  const ambient = createAmbient({ scene, seed: 203, baseline: 16, minimum: 6, recent: () => recent,
+    actors: [
+      { uniform: true, loop: patrol([-2.92, .18, 7.3], [-.1, .18, 7.35], [2.92, .18, 7.3]) },
+      ...Array.from({ length: 7 }, (_, i) => {
+        const z = 8.25 + (i % 3) * .63, side = i % 2 ? 1 : -1;
+        return { phase: (i + 1) * .107, speed: 1.85, loop: patrol([side * 18, .18, z], [0, .18, z + .36], [-side * 18, .18, z]) };
+      }),
+      ...Array.from({ length: 6 }, (_, i) => {
+        const side = i % 2 ? 1 : -1, z = i % 2 ? 35.4 : 27.2;
+        return { prop: 'car', phase: .33 + (i >> 1) * .18, speed: 12.7, scale: 1.35, loop: [
+          walk([side * 77, .02, z], [-side * 77, .02, z]),
+        ] };
+      }),
+    ],
+  });
 
   function warmth(slot, wallTime) {
     const resident = residents.get(slot);
@@ -335,8 +349,9 @@ export function createInterior({ runtime }) {
   }
 
   return {
-    scene, camera, grade: { ...VENUE_GRADE, exposure: 1.08, vig: .54, bloom: [.25, .37, .86] },
+    scene, camera, ambient, grade: { ...VENUE_GRADE, exposure: 1.08, vig: .54, bloom: [.25, .37, .86] },
     apply(actions, state, { active }) {
+      recent = state.recent;
       if (!actions.length && residents.size === state.residents.size) return;
       residents.clear();
       state.activity.forEach((resident, slot) => residents.set(slot, resident));
@@ -359,7 +374,6 @@ export function createInterior({ runtime }) {
       now = time;
       updateWindows();
       updateStreet();
-      guard.update(dt, time / 1000, 0);
       goal.copy(initial);
       goal.x += Math.sin(time * .00035) * .85;
       goal.y += Math.cos(time * .00043) * .3;

@@ -1,3 +1,4 @@
+import { createAmbient, walk, work } from '../ambient.js';
 import { t } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -203,10 +204,22 @@ export function createInterior({ engine }) {
   const title = sign(scene, 4.85, .83, 0, .87, 2.69, { fill: '#2e1a14', ink: '#fbd78d', size: 91 });
   title.paint(() => t('citySignGold'));
 
-  const clerk = createWorker({ clothing: '#21403e', helmet: '#54301c', seed: 591, casual: true, hairStyle: 2, tie: '#d3a05d' });
-  clerk.root.position.set(0, 0, -.14);
-  clerk.root.rotation.y = -Math.PI / 2;
-  scene.add(clerk.root);
+  const ambient = createAmbient({ scene, seed: 591, baseline: 8, minimum: 2,
+    recent: () => recent,
+    actors: [
+      { scale: 1.11, loop: [
+        work('wipe', [-.9, .02, .27], -Math.PI / 2), walk([-.9, .02, .27], [1.05, .02, .27]),
+        work('operate', [1.05, .02, .27], -Math.PI / 2), walk([1.05, .02, .27], [-.9, .02, .27]),
+      ] },
+      ...[-1, 1].map(side => ({ loop: [
+        walk([side * 5.05, .02, 5.2], [side * 6.05, .02, 3.25]),
+        work('wait', [side * 6.05, .02, 3.25], Math.PI / 2, [1.5, 2.7]),
+        walk([side * 6.05, .02, 3.25], [side * 6.67, .02, 4.4], [side * 5.05, .02, 5.2]),
+      ] })),
+    ],
+    blocked: point => animation?.action.type === 'transfer' && Math.abs(point.x) < 2 && point.z < 1,
+  });
+  let recent = [];
   let customers = [], appearance = [];
   function dress(action) {
     const entries = [action.from, action.to];
@@ -282,8 +295,9 @@ export function createInterior({ engine }) {
   }
 
   return {
-    scene, camera, grade: { ...VENUE_GRADE, exposure: 1.06, vig: .68 },
+    scene, camera, ambient, grade: { ...VENUE_GRADE, exposure: 1.06, vig: .68 },
     apply(actions, state, { active }) {
+      recent = state.recent;
       if (board.set(goldSummary(state), performance.now(), active && actions.some(action => action.type === 'price' && action.animate !== false))) {
         bus.emit('market:sound', { place: 'gold', kind: 'flip' });
       }
@@ -293,7 +307,6 @@ export function createInterior({ engine }) {
       now = time;
       board.update(now);
       updateClock();
-      clerk.update(dt, time / 1000, 0);
       customers.forEach(person => person.update(dt, time / 1000, 0));
       updateAnimation();
       sparks.update(now);

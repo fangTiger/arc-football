@@ -44,7 +44,26 @@ export function createGlow(color, { size = 1, opacity = .35 } = {}) {
   return sprite;
 }
 
-export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairStyle = 0, tie }) {
+// 低模人形保留关节。少量共享原型可按每个关节的矩阵实例化。
+const workerShapes = {
+  torso: ['round', .30, .64, .46, .32],
+  neck: ['round', .13, .12, .13, 0],
+  head: ['ball', .26, .30, .25, 0],
+  upper: ['round', .14, .32, .15, -.145],
+  fore: ['round', .11, .29, .12, -.135],
+  hand: ['ball', .08, .12, .094, 0],
+  shortsWaist: ['round', .25, .18, .35, 0],
+  thigh: ['round', .18, .435, .19, -.205],
+  sock: ['round', .127, .39, .137, -.215],
+  boot: ['box', .24, .095, .114, -.012, .05],
+};
+const workerPrimitives = {
+  round: () => new THREE.CylinderGeometry(.5, .46, 1, 6),
+  ball: () => new THREE.SphereGeometry(.5, 8, 5),
+  box: () => new THREE.BoxGeometry(),
+};
+
+export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairStyle = 0, tie, lowPoly = false }) {
   const actor = createHumanRig(rng(seed));
   const cloth = new THREE.MeshStandardMaterial({ color: clothing, roughness: .86 });
   const trousers = new THREE.MeshStandardMaterial({ color: '#343c40', roughness: .86 });
@@ -65,9 +84,25 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
     return mesh;
   }
 
+  function addShape(slot, name, shape, material) {
+    const [kind, w, h, d, y, x = 0] = shape;
+    if (!geometry.has(kind)) geometry.set(kind, workerPrimitives[kind]());
+    const mesh = part(slot, name, geometry.get(kind), material, x, y);
+    mesh.userData.primitive = kind;
+    mesh.scale.set(w, h, d);
+    mesh.castShadow = false;
+  }
+
   for (const slot of actor.slots) {
     const name = slot.userData.part;
     if (!parts[name]) continue;
+    if (lowPoly) {
+      if (workerShapes[name]) addShape(slot, name, workerShapes[name], parts[name]);
+      if (name === 'head') addShape(slot, casual ? 'hair' : 'helmet',
+        ['round', .278, casual ? .09 : .123, .276, .104],
+        casual ? new THREE.MeshStandardMaterial({ color: actor.hair }) : cap);
+      continue;
+    }
     // 副本归室内释放，保留球场共享部件和实例属性。
     if (!geometry.has(name)) geometry.set(name, HUMAN_PARTS[name].geo.clone());
     const mesh = part(slot, name, geometry.get(name), parts[name]);
@@ -106,11 +141,37 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
     }
   }
 
-  if (casual) { cap.dispose(); vest.dispose(); }
+  if (casual) cap.dispose();
+  if (casual || lowPoly) vest.dispose();
   actor.idleSeed = seed % 6;
   return {
     root: actor.root,
     update: (dt, time, speed, context) => poseHuman(actor, dt, time, speed, context),
+    ambientPose(action, time, dt) {
+      const mix = Math.min(1, dt * 12);
+      const wave = Math.sin(time * 4.8);
+      if (action === 'wait' || action === 'walk') return;
+      if (action === 'sit') {
+        actor.body.position.y = -.39;
+        actor.hpL.rotation.z = actor.hpR.rotation.z = 1.48;
+        actor.knL.rotation.z = actor.knR.rotation.z = -1.48;
+      }
+      const press = action === 'operate';
+      const carry = action === 'carry';
+      const push = action === 'push';
+      const wipe = action === 'wipe';
+      for (const side of ['L', 'R']) {
+        const shoulder = actor['sh' + side];
+        const elbow = actor['el' + side];
+        const right = side === 'R';
+        const lift = carry ? .5 : push ? .85 : press ? .68 + .26 * wave :
+          wipe ? .84 + .13 * wave : .64 + (right ? .05 * wave : 0);
+        shoulder.rotation.z = THREE.MathUtils.lerp(shoulder.rotation.z, lift, mix);
+        shoulder.rotation.x = (right ? 1 : -1) * (wipe && right ? .22 + wave * .34 : .09);
+        elbow.rotation.z = THREE.MathUtils.lerp(elbow.rotation.z,
+          carry ? 1.12 : push ? .38 : .84 + (right ? .13 * wave : 0), mix);
+      }
+    },
     reach(amount) {
       actor.shR.rotation.z = THREE.MathUtils.lerp(actor.shR.rotation.z, -1.28, amount);
       actor.elR.rotation.z = THREE.MathUtils.lerp(actor.elR.rotation.z, -.37, amount);

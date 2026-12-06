@@ -1,8 +1,9 @@
+import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY_GRADE } from '../../place/transition.js';
 import { lang, t } from '../../world/i18n-city.js';
-import { canvasTexture, createWorker } from '../scene-kit.js';
+import { canvasTexture } from '../scene-kit.js';
 import { cameraFollow } from '../camera-follow.js';
 import { formatAmount } from '../amount.js';
 import { beamColors, lampHeight } from './beam.js';
@@ -122,10 +123,6 @@ function buildRoom(renderer, high) {
   box(.83, .10, .77, wood, -.44, .72, 1.18);
   box(.77, .75, .09, wood, -.44, 1.1, 1.55);
   box(.22, .69, .23, iron, -.44, .35, 1.18);
-  const worker = createWorker({ clothing: '#344e5a', helmet: '#8c7441', seed: 21 });
-  worker.root.position.set(-.46, .03, 1.1);
-  worker.root.rotation.y = Math.PI / 2;
-  desk.add(worker.root);
   const readout = canvasTexture(1024, 560);
   const page = mesh(desk, new THREE.PlaneGeometry(1.2, .66),
     new THREE.MeshBasicMaterial({ map: readout.texture, fog: false }), .25, 1.58, -.16);
@@ -159,17 +156,25 @@ function buildRoom(renderer, high) {
     environment.dispose();
   }
 
-  return { group, worker, rotor, flame, readout, transmission, dispose };
+  return { group, rotor, flame, readout, transmission, dispose };
 }
 
 export function createInterior({ city, engine, go, showReport, net, runtime }) {
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .15, 24_000);
   const grade = { ...CITY_GRADE, exposure: 1.23, vig: .66 };
-  const view = new THREE.Vector3(-.96, -.09, .28).normalize();
+  const view = new THREE.Vector3(-.94, -.12, .35).normalize();
   const at = new THREE.Vector3(), horizon = new THREE.Vector3(), heading = new THREE.Vector3();
   const desired = new THREE.Quaternion(), look = new THREE.Matrix4();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let loan, room, lastPage, state;
+
+  const desk = [-.58, .12, 3.78], aisle = [1.42, .12, 3.77], lens = [1.42, .12, 1.14], window = [2.26, .12, 2.72];
+  const ambient = createAmbient({ seed: 21, baseline: 3, recent: () => state?.recentActions ?? [],
+    actors: [{ uniform: true, loop: [
+      work('write', desk, Math.PI / 2 + .19), walk(desk, aisle, lens),
+      work('wipe', lens, 2.63), walk(lens, window), work('wait', window, -1.32, [1, 1.6]), walk(window, aisle, desk),
+    ] }],
+  });
 
   function updateCamera(dt, now) {
     const time = motion.matches ? 0 : now / 1000;
@@ -223,6 +228,7 @@ export function createInterior({ city, engine, go, showReport, net, runtime }) {
   function suspend() {
     if (!loan) return;
     delete camera.userData.renderView;
+    ambient.group.removeFromParent();
     room?.dispose();
     loan.release();
     room = loan = lastPage = null;
@@ -230,7 +236,7 @@ export function createInterior({ city, engine, go, showReport, net, runtime }) {
 
   return {
     get scene() { return loan?.scene; },
-    camera, grade,
+    camera, ambient, grade,
     apply(_actions, value) { state = value; },
     snapshot({ start }, value) {
       if (start === value.watch.start && value.watch.actions.length) return value.watch;
@@ -243,6 +249,7 @@ export function createInterior({ city, engine, go, showReport, net, runtime }) {
       try {
         room = buildRoom(engine.renderer, loan.quality === 'high');
         loan.landmark.group.add(room.group);
+        room.group.add(ambient.group);
         if (room.transmission) camera.userData.renderView = room.transmission.render;
         updateCamera(0, performance.now());
         updatePage();
@@ -258,7 +265,6 @@ export function createInterior({ city, engine, go, showReport, net, runtime }) {
       const beam = loan.landmark.beam;
       room.flame.color.set(beamColors[beam.tier] ?? '#ffe3a3').multiplyScalar(1.75);
       room.rotor.rotation.y = Math.atan2(beam.direction.x, beam.direction.z);
-      room.worker.write(now / 1000);
       updatePage();
     },
   };

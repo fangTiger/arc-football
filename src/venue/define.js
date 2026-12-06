@@ -167,6 +167,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.();
+        interior.ambient?.resume();
         if (cycle) roll(Date.now());
         void query?.start();
       },
@@ -178,6 +179,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         overlay.hidden = true;
         document.body.classList.remove('venue-active');
         display?.suspend?.();
+        interior.ambient?.suspend();
         interior.suspend?.();
       },
       dispose() {
@@ -187,6 +189,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (backfillStatus.status === 'loading') backfillStatus = { status: 'idle' };
         pendingBackfill = null;
         display?.dispose?.();
+        interior.ambient?.dispose();
         interior.dispose();
         overlay.remove();
         interior = panel = overlay = display = null;
@@ -195,8 +198,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (cycle) roll(Date.now());
 
         interior.update?.(dt, now);
+        interior.ambient?.update(dt, Date.now());
         display?.tick();
       },
+      ambientStats: () => interior?.ambient?.stats() ?? { actors: 0, moving: 0 },
+      ambientPoint: () => interior?.ambient?.screenPoint(interior.camera, engine.renderer.domElement),
       tick() { if (cycle && interior) roll(Date.now()); },
       stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus, replayed, liveQuery: query?.status() }),
     };

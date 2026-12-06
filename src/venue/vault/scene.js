@@ -1,3 +1,4 @@
+import { createAmbient, patrol, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { cameraFollow } from '../camera-follow.js';
@@ -98,6 +99,19 @@ export function createInterior({ engine, net, showReport, showDetail, runtime })
   const queue = [];
   let current, state, handlers, elapsed = 0, time = 0, played = 0, rotation = 0, frame = 0;
   let capsuleOn = false, vanOn = false, netRaw = 0n, activeStage = null;
+
+  const ambient = createAmbient({ scene, seed: 248, minimum: 4, baseline: 10, recent: () => state?.rows.values() ?? [],
+    actors: [
+      ...[5.38, 7.9].map((x, i) => ({ scale: 1.15, loop: [
+        work('write', [x, .12, -4.62], -1.57), work('operate', [x, .12, -4.62], -1.57, [1.8 + i, 3.1 + i]),
+      ] })),
+      { uniform: true, loop: patrol([8.4, .06, 1.3], [9.1, .06, 3.3], [9.1, .06, 6.8]) },
+      { uniform: true, prop: 'cart', loop: patrol([.65, .06, 5.7], [3.7, .06, 5.7], [5.25, .06, 3.6])
+        .map(step => ({ ...step, action: 'push' })) },
+    ],
+    blocked: (point, actor) => actor.prop === 'cart' && vanOn &&
+      Math.hypot(vanPoint.x - point.x, vanPoint.z - point.z) < 3.1,
+  });
 
   function clearActors() {
     capsule.root.visible = signs.root.visible = false;
@@ -202,7 +216,7 @@ export function createInterior({ engine, net, showReport, showDetail, runtime })
   lightPoint.copy(target);
   tickCamera(0);
   return {
-    scene, camera, grade, apply, resume, suspend,
+    scene, camera, ambient, grade, apply, resume, suspend,
     localize: hall.localize,
     snapshot: (bounds, value) => buildVaultReport(value, bounds),
     roll(snapshot) {
@@ -221,10 +235,6 @@ export function createInterior({ engine, net, showReport, showDetail, runtime })
       const motor = current && capsuleOn ? .7 + Math.sin(elapsed * 3) * .3 : .026;
       hall.door.gears.forEach((gear, i) => { gear.rotation.z += (i === 1 ? -1 : 1) * step * motor; });
       hall.updateGauge(netRaw, state?.lastAt);
-      hall.workers.forEach((worker, i) => {
-        worker.update(step, time, 0, { ballYaw: Math.sin(time * .39 + i) * .25 });
-        if (current?.type === 'deposit') worker.reach(Math.max(0, 1 - elapsed));
-      });
     },
     stats: () => ({ phase: activeStage, progress: current ? elapsed / duration[current.type] : 0,
       played, queued: queue.length, capsule: capsuleOn, vehicle: vanOn, frameMs: Number(frame.toFixed(2)) }),

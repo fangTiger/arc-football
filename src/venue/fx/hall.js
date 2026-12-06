@@ -95,7 +95,11 @@ export function buildHall(scene) {
   }
 
   // 石墙、护墙板和反复出现的黄铜线脚。
-  add(plaster, 0, 5.4, -4.8, 25, 10.8, .6);
+  // 门洞后留出短门廊，排队者可以从转角进出。
+  const doorLeft = DOOR_X - 1.15, doorRight = DOOR_X + 1.15;
+  add(plaster, (doorLeft - 12.5) / 2, 5.4, -4.8, doorLeft + 12.5, 10.8, .6);
+  add(plaster, (doorRight + 12.5) / 2, 5.4, -4.8, 12.5 - doorRight, 10.8, .6);
+  add(plaster, DOOR_X, 7.23, -4.8, 2.3, 7.14, .6);
   add(ebony, 0, 10.3, 7.5, 25, .35, 24);
   for (const sign of [-1, 1]) {
     add(plaster, sign * 12.1, 5.2, 7.1, .55, 10.4, 24);
@@ -114,12 +118,13 @@ export function buildHall(scene) {
   }
   for (let j = 0; j < 12; j++) {
     const x = -11.55 + j * 2.1;
+    if (x > DOOR_X - 2.28 && x < DOOR_X + 1.26) continue;
     add(limestone, x, 4.4, -4.37, .29, 8.8, .34);
     add(green, x + .95, 1.34, -4.34, 1.8, 2.65, .4);
     add(brass, x, 4.3, -4.16, .041, 8, .04);
     add(limestone, x, 8.8, -4.26, .55, .32, .55);
   }
-  for (const y of [.18, 2.73, 8.7, 9.0]) {
+  for (const y of [8.7, 9.0]) {
     add(limestone, 0, y, -4.21, 24.2, .15, .45);
     add(brass, 0, y + .11, -3.98, 24.2, .027, .035);
   }
@@ -208,14 +213,16 @@ export function buildHall(scene) {
   }
 
   // 侧门的铜框和蓝绿玻璃。
-  add(ebony, DOOR_X, 2.05, -3.89, 3.42, 4.06, .55);
-  add(enamel, DOOR_X, 1.88, -3.56, 2.64, 3.55, .11);
+  add(ebony, DOOR_X, 3.83, -3.89, 3.42, .5, .55);
+  add(enamel, DOOR_X, 1.81, -6.1, 2.79, 3.62, .16);
+  add(floor, DOOR_X, -.05, -4.88, 2.69, .10, 2.85);
+  for (const side of [-1, 1]) add(ebony, DOOR_X + side * 1.28, 1.81, -4.92, .14, 3.62, 2.31);
   for (const d of [-1, 1]) {
     add(limestone, DOOR_X + d * 1.64, 1.98, -3.55, .31, 3.96, .6);
     add(brass, DOOR_X + d * 1.36, 1.91, -3.46, .095, 3.8, .12);
     add(blueLamp, DOOR_X + d * 1.19, 1.87, -3.46, .046, 3.4, .08);
   }
-  for (let i = -4; i <= 4; i++) add(brass, DOOR_X + i * .26, 2.6, -3.44, .045, 1.45, .054);
+  for (let i = -4; i <= 4; i++) add(brass, DOOR_X + i * .26, 2.6, -5.99, .045, 1.45, .054);
   add(richBrass, DOOR_X, 4.06, -3.48, 3.68, .23, .58);
   add(brass, DOOR_X, .11, -3.38, 3.1, .17, .96);
   const doorGlow = createGlow('#41b1d2', { size: 3.5, opacity: .30 });

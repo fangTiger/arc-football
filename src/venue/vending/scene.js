@@ -1,3 +1,4 @@
+import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { cameraFollow } from '../camera-follow.js';
@@ -41,6 +42,21 @@ export function createInterior({ engine, net, showReport, showDetail, refreshHud
     active: visible.length, uniqueCustomers: new Set(visible.map(({ address }) => address)).size, queued: pending.length, line: visible.filter(entry => entry.line).length,
     regulars: visible.filter(({ action }) => action.regular).length, played,
     dispensing: machines.map(({ product }) => product.visible),
+  });
+
+  // 背景路线在左侧通道，观看点留在机器交互区之外。
+  const ambient = createAmbient({ scene, seed: 945, baseline: 12, minimum: 4,
+    recent: () => state?.recent ?? [],
+    actors: Array.from({ length: 5 }, (_, i) => {
+      const x = -2.42 + (i % 2) * .62;
+      const look = [x, .02, 2.95 - i * 1.89], entry = [x, .02, 8.9], exit = [x - .2, .02, -9.5];
+      const route = i % 2 ? [exit, look, entry] : [entry, look, exit];
+      return { phase: .18 + i * .14, loop: [
+        walk(...route.slice(0, 2)), work('wait', look, 0, [1.15, 2.6]), walk(...route.slice(1)),
+        walk(route[2], [route[2][0] - .27, .02, route[2][2] * .83], route[0]),
+      ] };
+    }),
+    blocked: point => visible.some(visitor => Math.abs(visitor.x - point.x) < .65 && Math.abs(visitor.z - point.z) < .8),
   });
 
   function apply(actions, next, { active: foreground } = {}) {
@@ -255,7 +271,7 @@ export function createInterior({ engine, net, showReport, showDetail, refreshHud
   }
 
   aim(0, 0);
-  return { scene, camera, grade, apply, update, resume, suspend, roll, snapshot,
+  return { scene, camera, ambient, grade, apply, update, resume, suspend, roll, snapshot,
     localize() {
       machines.forEach(machine => machine.invalidate());
       customers.localize();

@@ -1,7 +1,8 @@
+import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { t } from '../../world/i18n-city.js';
-import { createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { VENUE_GRADE } from '../scene-kit.js';
 import { disposeMarket, hash, pickMesh, sparkField } from '../market-scene.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { link } from '../market-hud.js';
@@ -28,11 +29,6 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
   const shop = buildShop(scene);
   const wall = buildKeyWall(scene);
   const sparks = sparkField(scene, 192);
-  const clerk = createWorker({ clothing: '#496b62', helmet: '#544135', seed: 91, casual: true, hairStyle: 2, tie: '#ad7143' });
-  clerk.root.position.set(-1.02, .42, -.56);
-  clerk.root.rotation.y = -1.15;
-  clerk.root.scale.setScalar(1.13);
-  scene.add(clerk.root);
   const motion = new THREE.Group();
   const materialKey = movingKey(motion);
   motion.visible = false;
@@ -44,6 +40,21 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
   let state, showing, startedAt = -Infinity, played = 0, stopPicking, attached = false, wallSecond = -1;
   let angle = 0, sparksAt = -1, duration = 1650;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const benchSide = [-1.0, .45, -.51], sorting = [.8, .25, -.38];
+  const ambient = createAmbient({ scene, seed: 81, baseline: 5,
+    recent: () => state?.recent ?? [],
+    actors: [
+      { scale: 1.14, loop: [
+        work('operate', benchSide, -1.5), walk(benchSide, sorting), work('write', sorting, -1.55),
+        walk(sorting, benchSide),
+      ] },
+      { loop: [
+        walk([.65, .02, 3.55], [1.06, .02, 2.35]), work('wait', [1.06, .02, 2.35], 1.58),
+        walk([1.06, .02, 2.35], [.65, .02, 3.55]),
+      ] },
+    ],
+  });
 
   function paintPlates() {
     shop.plates.forEach((plate, i) => {
@@ -68,6 +79,7 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
     duration = queue.length > 24 ? 720 : 1650;
     sparksAt = ms - 60;
     played++;
+    if (row.type !== 'recycle') ambient.assist(benchSide, -1.5, duration / 1000, [0]);
     materialKey.style(row);
     motion.visible = true;
     bus.emit('market:sound', { place: 'keys', kind: row.type === 'recycle' ? 'chime' : 'grind' });
@@ -78,7 +90,11 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
       if (queue.length) play(queue.shift(), ms);
       else { showing = null; motion.visible = false; }
     }
-    if (!showing) return;
+    if (!showing) {
+      angle -= dt * .42;
+      shop.wheel.rotation.z = angle;
+      return;
+    }
     materialKey.update(showing, Date.now());
     const u = (ms - startedAt) / duration;
     if (showing.type === 'recycle') {
@@ -95,7 +111,6 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
     motion.position.set(bench[0] + .79 - .26 * Math.sin(u * Math.PI), 2.07, bench[2] + .30);
     motion.rotation.set(-.28, -.1, -.16 * Math.sin(u * Math.PI * 4));
     motion.scale.setScalar(1.08);
-    clerk.reach(Math.sin(u * Math.PI) * .84);
     if (ms - sparksAt > 56 && u < .74) {
       const seed = hash(showing.ref.tx) + Math.floor(ms / 56);
       for (let k = 0; k < 7; k++) {
@@ -110,7 +125,7 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
   }
 
   return {
-    scene, camera, grade,
+    scene, camera, ambient, grade,
     apply(actions, next, { active }) {
       const changed = state?.topSpenders.map(spenderName).join() !== next.topSpenders.map(spenderName).join()
         || state?.topSpenders.map(row => row.count).join() !== next.topSpenders.map(row => row.count).join();
@@ -126,7 +141,6 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
         wall.paint(state.wall, now);
         wallSecond = Math.floor(now / 1000);
       }
-      clerk.update(dt, time, 0);
       animate(dt, ms);
       sparks.update(ms);
       if (!reduced) {
@@ -150,7 +164,15 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
           }
         });
     },
-    suspend() { stopPicking?.(); attached = false; safety.remove(); queue.length = 0; showing = null; motion.visible = false; },
+    suspend() {
+      ambient.finishAssistance();
+      stopPicking?.();
+      attached = false;
+      safety.remove();
+      queue.length = 0;
+      showing = null;
+      motion.visible = false;
+    },
     stats() {
       const permit = state?.wall.findLast(key => key.permit2);
       return { wall: state?.wall.length ?? 0, ...wall.stats(), safety: Boolean(state?.safetyTip), played, queued: queue.length,

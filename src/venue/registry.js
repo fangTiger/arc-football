@@ -5,12 +5,25 @@ import { startVenueTransition } from './transition.js';
 const loadMint = () => import('./mint/index.js');
 const loadBridge = () => import('./bridge/index.js');
 let lighthouse;
+
+function exposeAmbient(venue) {
+  const debug = window.__debug;
+  const read = debug.venue;
+  const point = debug.ambientPoint;
+  debug.venue = name => {
+    const result = read(name);
+    return name === venue.id && result ? { ...result, ambient: venue.ambientStats() } : result;
+  };
+  debug.ambientPoint = name => name === venue.id ? venue.ambientPoint() : point?.(name);
+  return venue;
+}
 const plain = value => JSON.parse(JSON.stringify(value, (_, item) => typeof item === 'bigint' ? String(item) : item));
 
 export async function loadVenue(id, city, feedStatus) {
   if (id === 'lighthouse') {
     lighthouse ??= import('./lighthouse/index.js')
       .then(({ loadLighthouse }) => loadLighthouse(city, pickNet(location.search)))
+      .then(exposeAmbient)
       .catch(error => { lighthouse = null; throw error; });
     return lighthouse;
   }
@@ -73,5 +86,5 @@ export async function loadVenue(id, city, feedStatus) {
     venue = await loadApartments(pickNet(location.search));
   } else return null;
   venue.transition = (engine, city, entering, interrupted) => startVenueTransition(engine, city, venue, entering, interrupted);
-  return venue;
+  return exposeAmbient(venue);
 }
