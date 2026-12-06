@@ -11,7 +11,7 @@ export function createTokenBucket({ now, wait }) {
   let tokens = CITY_TOKEN_BURST;
   let lastRefill = now();
   let running = false;
-  const queues = new Map([['L0', []], ['receipt', []], ['backfill', []], ['ambient', []]]);
+  const queues = new Map([['L0', []], ['receipt', []], ['venue', []], ['backfill', []], ['ambient', []]]);
   const nextQueue = () => [...queues.values()].find(queue => queue.length);
 
   async function drain() {

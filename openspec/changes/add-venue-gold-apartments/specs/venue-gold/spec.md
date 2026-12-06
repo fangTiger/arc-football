@@ -19,7 +19,7 @@
 - **THEN** 记分牌清零，上一交易日的简报可以打开
 
 ### Requirement: 金店 HUD、场景与调试
-系统 SHALL 显示记分牌（金价、本日涨跌、铸造数、销毁数、过户数、剩余时间）、流水与详情卡。场景是金店柜台：机械翻牌金价牌、玻璃柜里的金条、保险柜、小熔炉、店员；高档 ≤220 draw call、≤20 万三角面。系统 SHALL 只在金店处于前台时运行专属查询（每 6 秒 1 轮），并用 WebAudio 合成翻牌与金属叮当声。系统 SHALL 提供 `window.__debug.venue('gold')`。链上文本 MUST NOT 写入 innerHTML。
+系统 SHALL 显示记分牌（金价、本日涨跌、铸造数、销毁数、过户数、剩余时间）、流水与详情卡。场景是金店柜台：机械翻牌金价牌、玻璃柜里的金条、保险柜、小熔炉、店员；高档 ≤220 draw call、≤20 万三角面。系统 SHALL 只在金店处于前台时运行专属查询（每 12 秒 1 轮，每轮 1 个合并过滤条件），并用 WebAudio 合成翻牌与金属叮当声。系统 SHALL 提供 `window.__debug.venue('gold')`。链上文本 MUST NOT 写入 innerHTML。流水与详情卡的代币数量 SHALL 复用 `src/venue/amount.js` 的 `formatTokenAmount`，按代币小数位换算显示。
 
 #### Scenario: 预算
 - **WHEN** 1440×900 高档停在金店默认机位

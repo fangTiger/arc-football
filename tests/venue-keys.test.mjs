@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { NETS, USDC } from '../src/config.js';
+import { createPeriod } from '../src/venue/period.js';
+import { runRules } from '../src/venue/rules.js';
+
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/city/bazaar-keys.json', import.meta.url)));
+const module = () => import('../src/venue/keys/config.js');
+const fx = '0xe2e5f173576b513d994073ccbdacbe027d43dfe6';
+
+test('真实 USDC、Permit2 授权解码与 EURC 过滤', async () => {
+  const { parseApproval } = await module();
+  const usdc = parseApproval(fixture.approval[0]);
+  assert.deepEqual([usdc.token, usdc.owner, usdc.spender, usdc.amount, usdc.expiration],
+    [USDC, '0xc86896c22c0eeadc1900f6a2e4f9f207d68fb8be', '0x4cd00e387622c35bddb9b4c962c136462338bc31', 0x7ed19n, null]);
+  // 样本的 ERC-20 日志均为 USDC，用同一 ABI 构造 EURC 用例。
+  const eurc = parseApproval({ ...fixture.approval[0], address: '0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1' });
+  assert.equal(eurc.token, '0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1');
+  const permit = parseApproval(fixture.permit2Approval[0]);
+  assert.deepEqual([permit.permit2, permit.owner, permit.token, permit.spender, permit.amount, permit.expiration],
+    [true, '0x5a2b4b07ca0fc5612cb358e0c0360ae41bdc3c31', '0xba5e653f7cc971856d7fe637ff46fd76f3db7777',
+      '0x4fca4a51ab4f23a7447b3284fbd7d73289a89fb1', (1n << 160n) - 1n, 0xffffffffffff]);
+});
+
+test('无限授权产生万能钥匙并提示通用安全说明', async () => {
+  const { parseApproval, createKeysRules } = await module();
+  const event = { ...parseApproval(fixture.approval[0]), amount: (1n << 256n) - 1n };
+  const { state, actions: [action] } = runRules(createKeysRules().reduce, undefined, { events: [event], now: event.at });
+  assert.equal(action.type, 'master');
+  assert.equal(action.teeth, 12);
+  assert.match(state.safetyTip, /区块浏览器/);
+  assert.doesNotMatch(state.safetyTip, /0x[0-9a-f]+/i);
+});
+
+test('零额度回收，齿数在十次幂边界精确计算', async () => {
+  const { parseApproval, createKeysRules, keyTeeth } = await module();
+  const event = { ...parseApproval(fixture.approval[0]), amount: 0n };
+  const { state, actions: [action] } = runRules(createKeysRules().reduce, undefined, { events: [event], now: event.at });
+  assert.equal(action.type, 'recycle');
+  assert.equal(state.shift.recycled, 1);
+  assert.deepEqual([0n, 1n, 10n, 11n, 10n ** 11n, 10n ** 11n + 1n, 10n ** 30n].map(keyTeeth), [1, 1, 1, 2, 11, 12, 12]);
+});
+
+test('Permit2 详情保留到期时间、链上出处和通用撤销说明，过期或为零的沙漏为空', async () => {
+  const { parseApproval, createKeysRules, describeKey } = await module();
+  const permit = parseApproval(fixture.permit2Approval[0]), { reduce } = createKeysRules();
+  const action = reduce(undefined, { events: [permit], now: permit.at }).actions[0];
+  const detail = describeKey(action, NETS.mainnet, permit.at);
+  assert.deepEqual([detail.owner, detail.token, detail.spender, detail.amount, detail.expiration, detail.tx],
+    [permit.owner, action.tokenLabel, permit.spender, '无限', permit.expiration, permit.ref.tx]);
+  assert.match(detail.guide, /撤销授权/);
+  assert.equal(detail.explorer, NETS.mainnet.tx + permit.ref.tx);
+  assert.equal(detail.hourglassEmpty, false);
+  assert.equal(describeKey(action, NETS.mainnet, permit.expiration * 1000).hourglassEmpty, true);
+  assert.equal(describeKey({ ...action, expiration: 0 }, NETS.mainnet, permit.at).hourglassEmpty, true);
+});
+
+test('FxEscrow 与夜市联动只广播轻量提示，十秒内最多一次', async () => {
+  const { parseApproval, createKeysRules, publishKeyHints, V4_MANAGER } = await module();
+  const event = parseApproval(fixture.permit2Approval[0]);
+  const pool = fixture.v3Swap[0].address;
+  const { reduce } = createKeysRules();
+  const emitted = [], emit = (...args) => emitted.push(args);
+  const spenders = [fx, V4_MANAGER, V4_MANAGER, pool];
+  const times = [0, 9999, 10_000, 20_000];
+  let state;
+  spenders.forEach((spender, i) => {
+    const now = event.at + times[i];
+    const result = reduce(state, { now, knownPools: new Set([pool]), events: [{ ...event, at: now, spender, ref: { ...event.ref, logIndex: i } }] });
+    state = result.state;
+    publishKeyHints(result.actions, emit);
+  });
+  assert.deepEqual(emitted, [['keys.hint', { place: 'fx' }], ['keys.hint', { place: 'bazaar', pool: V4_MANAGER }],
+    ['keys.hint', { place: 'bazaar', pool }]]);
+});
+
+test('按次数保留前八个被授权方，钥匙墙超 300 把覆盖最旧', async () => {
+  const { parseApproval, createKeysRules } = await module();
+  const event = parseApproval(fixture.approval[0]);
+  const events = Array.from({ length: 301 }, (_, i) => ({ ...event, spender: i % 2 ? fx : '0x' + (i % 22).toString(16).padStart(40, '0'),
+    ref: { ...event.ref, logIndex: i } }));
+  const { state } = createKeysRules().reduce(undefined, { events, now: event.at });
+  assert.equal(state.wall.length, 300);
+  assert.equal(state.wall[0].ref.logIndex, 1);
+  assert.equal(state.topSpenders.length, 8);
+  assert.equal(state.topSpenders[0].role, 'FxEscrow');
+});
+
+test('换时段清零，上一版安全小报保留比例与区块范围', async () => {
+  const api = await module(), rules = api.createKeysRules();
+  const event = api.parseApproval(fixture.permit2Approval[0]);
+  let state = rules.reduce(undefined, { events: [event], now: event.at }).state;
+  const period = createPeriod({ lengthMs: api.SHIFT_MS, now: () => event.at,
+    snapshot: bounds => api.summarizeKeys(state, bounds, { net: NETS.mainnet, url: 'https://example.test/' }) });
+  const end = period.current.end;
+  period.roll(end);
+  state = rules.reduce(state, { events: [], now: end }).state;
+  assert.equal(state.shift.made, 0);
+  const report = period.history[0].data;
+  assert.deepEqual([report.made, report.unlimitedRatio, report.recycledRatio, report.blocks], [1, 1, 0, [event.block, event.block]]);
+  assert.equal(report.topSpender.address, event.spender);
+  assert.equal(report.network, NETS.mainnet.name);
+});
+
+test('钥匙铺合并地址和签名，查询与抽样都拒绝不匹配的组合', async () => {
+  const { configureKeys, parseApproval } = await module();
+  const { APPROVAL, PERMIT2, PERMIT2_APPROVAL } = await import('../src/venue/keys/filters.js');
+  const { liveQuery, mapSample } = configureKeys(NETS.mainnet);
+  assert.equal(liveQuery.intervalMs, 12_000);
+  assert.deepEqual(liveQuery.filters, [{
+    address: [USDC, '0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1', PERMIT2],
+    topics: [[APPROVAL, PERMIT2_APPROVAL]],
+  }]);
+  assert.equal(mapSample.filters, liveQuery.filters);
+  const crossed = [{ ...fixture.approval[0], address: PERMIT2 }, { ...fixture.permit2Approval[0], address: USDC }];
+  for (const log of crossed) {
+    assert.equal(parseApproval(log), null);
+    assert.equal(mapSample.matches(log), false);
+  }
+});

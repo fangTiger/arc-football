@@ -93,6 +93,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       return { pos: base.clone().add(vector([24, 35, 64])).toArray(),
         target: base.clone().add(vector([0, 17, 11])).toArray(), fov: 42 };
     }
+    if (id === 'bazaar' || id === 'keys') {
+      const base = places[id].base;
+      const market = id === 'bazaar';
+      return { pos: base.clone().add(vector(market ? [39, 61, 122] : [15, 23, 53])).toArray(),
+        target: base.clone().add(vector(market ? [0, 11, 7] : [0, 8, 3])).toArray(), fov: 43 };
+    }
     if (id === 'vault') {
       const base = places.vault.base;
       return { pos: base.clone().add(vector([7, 33, 54])).toArray(),

@@ -120,3 +120,17 @@ test('跨链桥独立混音沿用 600 ms 交叉淡化和全局静音', t => {
   assert.equal(audio.state().enabled, false);
   assert.equal(audio.state().running, false);
 });
+
+test('夜市与钥匙铺之间的混音在 600 ms 内交叉淡化', t => {
+  const { ctx, ramps } = fixture(t);
+  const audio = createAudio({ place: 'map' });
+  audio.enable(true);
+  audio.setPlace('bazaar');
+  assert.deepEqual(ramps, [[0, 0, 10.6], [1, 0, 10.6], [0, 1, 10.6]]);
+  ctx.currentTime += .6;
+  audio.setPlace('keys');
+  assert.deepEqual(ramps.slice(3).map(([from, to, time]) => [+from.toFixed(2), to, time]),
+    [[0, 0, 11.2], [0, 0, 11.2], [1, 0, 11.2], [0, 1, 11.2]]);
+  audio.enable(false);
+  assert.equal(audio.state().running, false);
+});

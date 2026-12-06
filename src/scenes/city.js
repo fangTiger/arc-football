@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, MathUtils, PerspectiveCamera, Points, PointsMaterial, Scene, Vector3, AdditiveBlending } from 'three';
 import { bus } from '../bus.js';
+import { activeKeyHint } from '../venue/key-hints.js';
 import { pickNet } from '../config.js';
 import { t } from '../world/i18n-city.js';
 import { rpc } from '../chain/rpc.js';
@@ -39,7 +40,8 @@ export function createCityScene(engine, stadium, { openedAt }) {
   const running = () => active || Boolean(loan);
   let visit, changeScene, builtLow, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
-  let places, points, signMeshes, dust;
+  let places, points, signMeshes, dust, sampler;
+  const samples = {};
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
   let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind, haloTier;
   let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
@@ -154,7 +156,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
   }
 
   function updateReadouts() {
-    hud.data({ heat, heatMap, feed, status, settle, settleAt, fog, low: low() });
+    hud.data({ heat, heatMap, feed, status, settle, settleAt, fog, samples, low: low() });
     const rate = settle?.rate > 0 ? settle.rate.toFixed(5) : t('cityStats');
     const head = feed?.head;
     world.places.fx.setRate(t('cityPlace_fx'), rate, net.key === 'testnet' ? t('cityTestnet') : '');
@@ -199,9 +201,16 @@ export function createCityScene(engine, stadium, { openedAt }) {
       const u = MathUtils.smoothstep(now - targetOcc.start, 0, 3000);
       targetOcc.to.forEach((n, i) => { FACADE_U.uOcc.value[i] = MathUtils.lerp(targetOcc.from[i], n, u); });
     }
+    const wallTime = Date.now();
+    const fxHint = activeKeyHint('fx', wallTime);
+    const bazaarHint = activeKeyHint('bazaar', wallTime);
+    const flash = hint => hint ? (1 - (wallTime - hint.at) / 10_000) * (.48 + .52 * Math.abs(Math.cos(now / 260))) : 0;
+    world.places.fx.approvalHint(fxHint ? t('cityHintFx') : '', flash(fxHint));
     for (const [id, signs] of Object.entries(signMeshes)) {
-      const ratio = heatMap.places[id] ?? 0;
-      const glow = signBrightness[signLevel(ratio)] * (ratio > 2 && !reduced ? 1 + .14 * Math.sin(now / 350) : 1);
+      const ratio = samples[id] ? Math.log2(1 + samples[id].count) : heatMap.places[id] ?? 0;
+      const glow = signBrightness[signLevel(ratio)] * (ratio > 2 && !reduced ? 1 + .14 * Math.sin(now / 350) : 1)
+        + (id === 'bazaar' ? flash(bazaarHint) * 1.35 : 0);
+      world.places[id].activity?.(glow);
       for (const { material, userData } of signs) {
         if (userData.signColor) material.color.copy(userData.signColor).multiplyScalar(userData.sign * glow);
         else material.color.setScalar(userData.sign * glow);
@@ -263,11 +272,28 @@ export function createCityScene(engine, stadium, { openedAt }) {
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
     controls.route({ focus: null }, true);
     travel = createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+    window.__debug.marketMap = () => ({
+      samples: { ...samples }, fxHint: activeKeyHint('fx'), bazaarHint: activeKeyHint('bazaar'),
+    });
     const initialStatus = window.__debug.city();
     setHeat(initialStatus.heat);
     setStatus(initialStatus);
     setFeed(stadium.feedStatus());
     hud.show(false);
+    if (!phone && net.key === 'mainnet') {
+      const mounted = world;
+      void import('../venue/city-samples.js').then(({ createCitySampler }) => {
+        if (world !== mounted) return;
+        sampler = createCitySampler({
+          net, head: () => feed?.head,
+          publish(id, sample) {
+            samples[id] = sample;
+            panelDirty = true;
+          },
+        });
+        if (active) sampler.start();
+      }).catch(error => console.warn('地图抽样加载失败：', error.message));
+    }
   }
 
   function stepWorld(dt, now, viewCamera, mapHud) {
@@ -341,6 +367,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
       active = true;
       epoch++;
       showMap();
+      sampler?.start();
       if (!restore) controls.route(route, true);
       panelDirty = true;
       warmSoon();
@@ -350,6 +377,7 @@ export function createCityScene(engine, stadium, { openedAt }) {
       navigation++;
       active = false;
       epoch++;
+      sampler?.stop();
       parkMap(to === 'lighthouse');
       if (parked) return;
       world.bridgeTraffic.clear();
@@ -357,6 +385,8 @@ export function createCityScene(engine, stadium, { openedAt }) {
       points.geometry.setDrawRange(0, 0);
     },
     dispose() {
+      sampler?.stop();
+      sampler = null;
       controls.dispose();
       travel.dispose();
       hud.dispose();

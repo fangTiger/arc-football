@@ -142,5 +142,5 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     cleanupChart = null;
   }
 
-  return { root, update, tick, select, close, suspend, dispose() { suspend(); root.remove(); } };
+  return { root, update, tick, select, close, suspend, showTab(index) { selected = null; chart = index; paintDrawer(); }, dispose() { suspend(); root.remove(); } };
 }

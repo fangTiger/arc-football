@@ -109,7 +109,27 @@ function fx() {
   surfaces.forEach(surface => surface.dispose());
   g.add(signs);
   g.add(lightPool(C.gold, 56, .28), lightPool(C.euro, 26, .3).translateX(34));
-  return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), beamTarget: V(0, 239, -6), setRate };
+  const [hintCanvas, hintInk] = canvas(1024, 224);
+  const hint = panel(tex(hintCanvas), 22, 4.8, 1.5);
+  hint.position.set(0, 11, 17.5);
+  hint.visible = false;
+  g.add(hint);
+  let printedHint;
+  return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), beamTarget: V(0, 239, -6), setRate,
+    approvalHint(text, strength) {
+      hint.visible = strength > 0;
+      if (!hint.visible) return;
+      if (text !== printedHint) {
+        printedHint = text;
+        const art = signTex([{ text, color: '#fff4b6', font: text.length > 16 ? '700 47px system-ui,sans-serif' : '700 115px system-ui,sans-serif' }],
+          { w: 1024, h: 224, border: C.gold, bg: '#372619' });
+        hintInk.drawImage(art.image, 0, 0);
+        art.dispose();
+        hint.material.map.needsUpdate = true;
+      }
+      hint.material.color.setScalar(1 + strength * .9);
+    },
+  };
 }
 function mintFacade(group) {
   const [surface, ctx] = canvas(512, 160);
@@ -317,7 +337,7 @@ function lighthouse() {
 function bazaar() {
   const g = new THREE.Group(), r = rng(9);
   const stallN = 36, base = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 3.2, 5), dark, stallN);
-  const roofs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0, 4.8, 2.6, 4), new THREE.MeshStandardMaterial({ roughness: .5, emissive: '#ffffff', emissiveIntensity: .22 }), stallN);
+  const roofs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0, 4.8, 2.6, 4), new THREE.MeshStandardMaterial({ roughness: .56, emissive: '#4c152e', emissiveIntensity: .26 }), stallN);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0)), cc = new THREE.Color(), pal = [C.market, C.lantern, '#b84a7e'];
   const spots = [];
   for (let i = 0; i < stallN; i++) { const row = i % 4, col = Math.floor(i / 4), x = -36 + col * 9, z = -21 + row * 14 + (row > 1 ? 4 : 0); spots.push([x, z]);
@@ -332,9 +352,11 @@ function bazaar() {
   // 牌坊
   for (const x of [-46, 46]) g.add(box(1.2, 16, 1.2, neon(C.market, 1.1), x, 0, 26));
   g.add(box(96, 2.4, 2.4, dark, 0, 16, 26));
-  const sg = panel(signTex([{ text: '夜市  NIGHT BAZAAR', color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 40, 5.7, 1.1); sg.position.set(0, 20.5, 26.2); g.add(sg);
+  const sg = panel(signTex([{ text: '夜市  NIGHT BAZAAR', color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 55, 7.85, 1.18); sg.position.set(0, 18.6, 27.3); g.add(sg);
   g.add(lightPool(C.market, 64, .26), lightPool(C.lantern, 46, .22));
-  return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0) };
+  return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0),
+    activity(level) { lan.material.color.setScalar(level); },
+  };
 }
 function vending() {
   const g = new THREE.Group();
@@ -366,14 +388,29 @@ function vending() {
 }
 function keys() {
   const g = new THREE.Group();
-  g.add(fbox(18, 9, 14, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .44 }, 0, 0, 0)); g.add(box(18.4, .25, 14.4, neon(C.market, 1.3), 0, 9, 0));
+  const oak = new THREE.MeshStandardMaterial({ color: '#634235', roughness: .72 });
+  g.add(fbox(18, 9, 14, { base: '#332126', style: 3, district: 3, temp: 0, seed: .44 }, 0, 0, 0));
+  g.add(box(19.4, .8, 15.6, oak, 0, 9, 0));
+  g.add(box(19.5, .18, .23, neon('#d4a678', .78), 0, 9.19, 7.81));
+  g.add(box(18.6, .7, 3.5, oak, 0, 0, 7.55));
+  for (const x of [-6.1, 5.9]) {
+    g.add(box(4.7, 3.3, .25, oak, x, 1.23, 7.15), box(4.2, 2.86, .27, neon('#df9e64', .66), x, 1.45, 7.3));
+    g.add(box(.22, 2.86, .33, oak, x, 1.45, 7.5), box(4.2, .19, .35, oak, x, 3, 7.5));
+  }
+  g.add(box(3.18, 4.24, .24, oak, 0, .58, 7.18), box(2.59, 2.31, .32, neon('#ddad76', .6), 0, 1.84, 7.34));
   const key = new THREE.Group(), keyMaterial = neon(C.lantern, 1.5);
   key.add(new THREE.Mesh(torus(2.3, .85, 6, 24), keyMaterial));
   key.add(box(11, 1.4, .8, keyMaterial, 8.2, -.7), box(1.7, 2, .8, keyMaterial, 13, -2.5), box(1.5, 1.6, .8, keyMaterial, 10.3, -2.2));
   key.position.set(-7, 16, 0); key.rotation.z = .2; key.userData.dynamic = true; g.add(key); g.add(sprite(C.lantern, 10, 0, 16, 0, .35));
-  const sg = panel(signTex([{ text: '钥匙铺 KEYS', color: '#fff1c8', glow: C.lantern }], { w: 768, h: 192, border: C.market }), 13, 3.25, 1.3); sg.position.set(0, 6.5, 7.1); g.add(sg);
+  const sg = panel(signTex([
+    { text: '钥匙铺', color: '#fff1c8', font: '750 92px system-ui,sans-serif', y: 64 },
+    { text: 'KEY CUTTER', color: '#edbc83', font: '700 58px system-ui,sans-serif', y: 145 },
+  ], { w: 768, h: 208, border: '#be8c61', bg: '#271a16', glow: 4 }), 17, 4.6, 1.24);
+  sg.position.set(0, 6.8, 7.57);
+  g.add(sg);
   g.add(lightPool(C.market, 24, .3));
-  return { group: g, anchor: V(0, 30, 0), hub: V(0, 10, 0), update: (t) => { key.rotation.y = Math.sin(t * .7) * .5; } };
+  return { group: g, anchor: V(0, 30, 0), hub: V(0, 10, 0), activity(level) { keyMaterial.color.set(C.lantern).multiplyScalar(level * 1.5); },
+    update: (t) => { key.rotation.y = Math.sin(t * .7) * .5; } };
 }
 // ---------------- 市政区 ----------------
 function clock() {

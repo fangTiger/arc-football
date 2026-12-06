@@ -8,6 +8,10 @@ import { classify } from './classify.js';
 import { updateHeat } from './heat.js';
 import { buildBridgeFilter, buildL0Filter, REGISTRY } from './registry.js';
 
+// 场所读取最近观察到的块号和降级等级。
+const latest = new Map();
+export const latestCityQueryState = key => latest.get(key);
+
 const BRIDGE_MAX_BLOCKS = 60, MAX_PENDING_SUPPLY = 500;
 const hexBlock = block => '0x' + block.toString(16);
 const emptyEvents = () => ({ raw: [], compound: [] });
@@ -163,6 +167,7 @@ export function createCityBus(net, {
       if (!Number.isSafeInteger(head)) throw new TypeError('主轮询区块高度无效');
       clock.observe(head, now());
       st.head = head;
+      latest.set(net.key, { head, level: backoff.level });
       const nextBlock = st.lastBlock ? st.lastBlock + 1 : Math.max(0, head - 10);
       if (bridgeFilter && bridgeCursor === null) bridgeCursor = nextBlock - 1;
       const from = Math.max(nextBlock, head - MAX_BLOCKS + 1);
@@ -228,6 +233,7 @@ export function createCityBus(net, {
       totalLogs += logs.length;
       rounds++;
       interval = backoff.interval(document?.hidden);
+      if (st.head) latest.set(net.key, { head: st.head, level: backoff.level });
       st.inFlight = false;
       while (eventWindow.length && finishedAt - eventWindow[0].at >= STATS_WINDOW_MS) eventWindow.shift();
       const count = cityEvents.raw.length + cityEvents.compound.length;

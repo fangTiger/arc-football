@@ -37,3 +37,8 @@ test('悬停数字使用实测速率、成交和区块', () => {
   assert.deepEqual(hoverNumbers('clock', { feed: { head: 42 } }), { head: 42 });
   assert.equal(hoverNumbers('bridge', {}), null);
 });
+
+test('夜市和钥匙铺可以进入室内', async () => {
+  const { LAYOUT } = await import('../src/world/catalog.js');
+  assert.deepEqual(LAYOUT.filter(place => ['bazaar', 'keys'].includes(place.id)).map(place => place.status), ['live', 'live']);
+});

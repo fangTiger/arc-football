@@ -1,7 +1,10 @@
-## ADDED Requirements
+# venue-keys Specification
 
+## Purpose
+TBD - created by archiving change add-venue-bazaar-keys. Update Purpose after archive.
+## Requirements
 ### Requirement: 磨钥匙
-钥匙铺 SHALL 把每次 USDC 或 EURC 的 ERC-20 Approval，以及每次 Permit2 Approval，映射为磨一把钥匙挂上墙：齿数 = clamp(⌈log10 额度⌉, 1, 12)，钥匙环颜色 = 代币；额度为无限（ERC-20 为 2^256−1，Permit2 为 2^160−1）时磨出发红光的“万能钥匙”，并亮起通用安全提示；额度为 0 时为“钥匙回收”，钥匙投进回收桶。Permit2 的到期时间显示为钥匙上的沙漏。墙上最多 300 把钥匙，超出时覆盖最旧的。reducer MUST 是纯函数，每个动作带 `ref` 和 `reason`。
+钥匙铺 SHALL 把每次 USDC 或 EURC 的 ERC-20 Approval，以及每次 Permit2 Approval，映射为磨一把钥匙挂上墙。钥匙铺 SHALL 每 12 秒用 1 个合并过滤条件查询 USDC、EURC、Permit2 地址与两种 Approval 签名，降级时间隔为 24 秒，地图抽样复用该过滤条件。解析时只接受 USDC 或 EURC 发出的 ERC-20 Approval，以及 Permit2 发出的 Permit2 Approval。钥匙属性为：齿数 = clamp(⌈log10 额度⌉, 1, 12)，钥匙环颜色 = 代币；额度为无限（ERC-20 为 2^256−1，Permit2 为 2^160−1）时磨出发红光的“万能钥匙”，并亮起通用安全提示；额度为 0 时为“钥匙回收”，钥匙投进回收桶。Permit2 的到期时间显示为钥匙上的沙漏。墙上最多 300 把钥匙，超出时覆盖最旧的。reducer MUST 是纯函数，每个动作带 `ref` 和 `reason`。
 
 #### Scenario: 无限授权
 - **WHEN** 读到一笔额度为 2^256−1 的 USDC Approval
@@ -28,6 +31,12 @@
 ### Requirement: 钥匙铺 HUD、场景与调试
 系统 SHALL 显示记分牌（本时段磨钥匙数、无限授权占比、回收数、剩余时间）、流水、被授权方排行与明细。详情卡字段包括：授权人、代币、被授权方（角色）、额度或“无限”、到期时间、交易哈希，并附“如何查看和撤销授权”的通用说明（只链接区块浏览器，本站不连钱包）。场景是老式钥匙铺：柜台、磨钥机、挂满钥匙的墙、回收桶、店主；高档 ≤220 draw call、≤20 万三角面。系统 SHALL 用 WebAudio 合成磨钥机和钥匙叮当声。系统 SHALL 提供 `window.__debug.venue('keys')`。安全提示 MUST NOT 把任何具体地址标为危险。链上文本 MUST NOT 写入 innerHTML。
 
+#### Scenario: 默认机位与授权流水
+- **WHEN** 1440×900 视口打开钥匙铺
+- **THEN** 左侧完整显示被授权方门牌标题和最多 8 张门牌，正面钥匙可辨别齿形，万能钥匙发红光
+- **AND** 流水每行有时间、代币、额度和被授权方，零额度显示“回收”，无限额度显示“无限”
+
 #### Scenario: 详情卡
 - **WHEN** 用户点击一把 Permit2 钥匙
 - **THEN** 详情卡显示到期时间和上述字段，以及撤销授权的通用说明，没有“连接钱包”按钮
+

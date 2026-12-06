@@ -1,0 +1,198 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bus } from '../src/bus.js';
+import { createTokenBucket } from '../src/city/budget.js';
+import { createCityBus } from '../src/city/bus.js';
+
+async function setup() {
+  const { createLiveQuery, createMapSampler } = await import('../src/venue/live-query.js');
+  let head = 100, level = 0;
+  const timers = new Map(), listeners = new Set(), requests = [], priorities = [];
+  const document = { hidden: false, addEventListener(_, fn) { listeners.add(fn); }, removeEventListener(_, fn) { listeners.delete(fn); } };
+  const options = {
+    net: { key: 'offline', rpc: 'offline' }, head: () => head, level: () => level, document,
+    now: () => 1000,
+    setTimeout(fn, delay) { const key = Symbol(); timers.set(key, { fn, delay }); return key; },
+    clearTimeout(key) { timers.delete(key); },
+    bucket: { async acquire(priority) { priorities.push(priority); } },
+    async rpc(url, method, params, timeout, bytes, limit, signal) {
+      assert.equal(method, 'eth_getLogs');
+      requests.push({ ...params[0], signal });
+      return [{ value: 1 }];
+    },
+  };
+  const filters = [{ topics: ['first'] }, { topics: ['second'] }];
+  const applied = [];
+  const live = overrides => createLiveQuery({ ...options, ...overrides,
+    query: { filters, intervalMs: 6000, parse: log => ({ kind: 'whale', ...log }) },
+    apply: events => applied.push(events),
+  });
+  async function tick() {
+    assert.equal(timers.size, 1);
+    const [key, { fn }] = [...timers][0];
+    timers.delete(key);
+    await fn();
+  }
+  return { createMapSampler, live, applied, priorities, requests, timers, tick, options, filters,
+    setHead(value) { head = value; }, downgrade() { level = 1; },
+    hide(hidden) { document.hidden = hidden; listeners.forEach(fn => fn()); } };
+}
+
+test('专属查询只在启动后运行，挂起时中止请求并取消定时器', async () => {
+  const s = await setup();
+  let signal, finish;
+  const loop = s.live({ rpc: (...args) => { signal = args[6]; return new Promise(resolve => { finish = resolve; }); } });
+  assert.equal(s.timers.size, 0);
+  const round = loop.start();
+  await Promise.resolve();
+  assert.equal(signal.aborted, false);
+  loop.stop();
+  assert.equal(signal.aborted, true);
+  finish([]);
+  await round;
+  assert.equal(s.timers.size, 0);
+  assert.deepEqual(s.applied, []);
+});
+
+test('降级时专属查询间隔加倍', async () => {
+  const s = await setup();
+  await s.live().start();
+  assert.equal([...s.timers.values()][0].delay, 6000);
+  s.downgrade();
+  await s.tick();
+  assert.equal([...s.timers.values()][0].delay, 12000);
+});
+
+test('复用块头，过滤器串行，游标窗口不重叠且每轮最多 30 块', async () => {
+  const s = await setup();
+  const loop = s.live();
+  await loop.start();
+  s.setHead(145);
+  await s.tick();
+  await s.tick();
+  assert.deepEqual(s.requests.map(({ fromBlock, toBlock, topics }) => [Number(fromBlock), Number(toBlock), topics[0]]),
+    [[71, 100, 'first'], [71, 100, 'second'], [101, 130, 'first'], [101, 130, 'second'], [131, 145, 'first'], [131, 145, 'second']]);
+  assert.deepEqual(s.priorities, Array(6).fill('venue'));
+});
+
+test('专属日志送本地 reducer 且不进入城市事件、计数或留存', async () => {
+  const s = await setup();
+  const city = createCityBus(s.options.net);
+  const counts = city.cityStatus().counts;
+  const before = bus.history();
+  let emitted = 0;
+  const unsubscribe = bus.on('city:events', () => { emitted++; });
+  try { await s.live({ rpc: async () => Array.from({ length: 30 }, (_, value) => ({ value })) }).start(); }
+  finally { unsubscribe(); }
+  assert.equal(s.applied[0].length, 60);
+  assert.ok(s.applied[0].every(event => event.kind === 'whale'));
+  assert.equal(emitted, 0);
+  assert.deepEqual(bus.history(), before);
+  assert.deepEqual(city.cityStatus().counts, counts);
+});
+
+test('地图每 120 秒轮流抽样，每次只查一个过滤器和最近 20 块，后台暂停', async () => {
+  const s = await setup(), samples = [];
+  const sampler = s.createMapSampler({ ...s.options,
+    venues: ['bazaar', 'keys'].map(id => ({ id, mapSample: { filters: s.filters, everyMs: 120_000, blocks: 20 } })),
+    publish: (...args) => samples.push(args),
+  });
+  sampler.start();
+  assert.equal([...s.timers.values()][0].delay, 120_000);
+  await s.tick();
+  s.hide(true);
+  assert.equal(s.timers.size, 0);
+  s.hide(false);
+  assert.equal([...s.timers.values()][0].delay, 120_000);
+  await s.tick();
+  await s.tick();
+  assert.deepEqual(s.requests.map(({ fromBlock, toBlock, topics }) => [fromBlock, toBlock, topics[0]]),
+    [['0x51', '0x64', 'first'], ['0x51', '0x64', 'first'], ['0x51', '0x64', 'second']]);
+  assert.deepEqual(samples.map(([id, sample]) => [id, sample.count, sample.sampled]), [['bazaar', 1, true], ['keys', 1, true], ['bazaar', 1, true]]);
+  sampler.stop();
+  assert.equal(s.timers.size, 0);
+});
+
+test('令牌桶按 L0、receipt、venue、backfill、ambient 调度', async () => {
+  let now = 0;
+  const bucket = createTokenBucket({ now: () => now, wait: async ms => { now += ms; } });
+  const order = [];
+  await Promise.all(['backfill', 'receipt', 'ambient', 'venue', 'L0'].map(async priority => {
+    await bucket.acquire(priority);
+    order.push(priority);
+  }));
+  assert.deepEqual(order, ['L0', 'receipt', 'venue', 'backfill', 'ambient']);
+});
+
+test('第二个过滤器失败时游标保持，成功重试后只应用完整批次', async () => {
+  const s = await setup();
+  let fail = true;
+  const loop = s.live({ rpc: (...args) => {
+    if (fail && args[2][0].topics[0] === 'second') throw new Error('测试节点异常');
+    return s.options.rpc(...args);
+  } });
+  await loop.start();
+  assert.equal(loop.status().cursor, undefined);
+  assert.deepEqual(s.applied, []);
+  fail = false;
+  await s.tick();
+  assert.equal(loop.status().cursor, 100);
+  assert.equal(s.applied[0].length, 2);
+});
+
+test('后台切换中止在途抽样，回到前台重新计时', async () => {
+  const s = await setup(), samples = [];
+  let signal, finish;
+  const sampler = s.createMapSampler({ ...s.options,
+    venues: [{ id: 'bazaar', mapSample: { filters: s.filters, everyMs: 120_000, blocks: 20 } }],
+    rpc: (...args) => { signal = args[6]; return new Promise(resolve => { finish = resolve; }); },
+    publish: (...args) => samples.push(args),
+  });
+  sampler.start();
+  const pending = s.tick();
+  await Promise.resolve();
+  s.hide(true);
+  assert.equal(signal.aborted, true);
+  finish([{}]);
+  await pending;
+  assert.deepEqual(samples, []);
+  assert.equal(s.timers.size, 0);
+  s.hide(false);
+  assert.equal([...s.timers.values()][0].delay, 120_000);
+  sampler.stop();
+});
+
+test('首个过滤器返回前不会提交第二个，快速挂起重进也不重叠', async () => {
+  const s = await setup();
+  const calls = [];
+  let finish;
+  const loop = s.live({ rpc: (...args) => {
+    calls.push(args[2][0].topics[0]);
+    if (calls.length === 1) return new Promise(resolve => { finish = resolve; });
+    return s.options.rpc(...args);
+  } });
+  const old = loop.start();
+  await Promise.resolve();
+  assert.deepEqual(calls, ['first']);
+  loop.stop();
+  const next = loop.start();
+  await Promise.resolve();
+  assert.deepEqual(calls, ['first']);
+  finish([{}]);
+  await Promise.all([old, next]);
+  assert.deepEqual(calls, ['first', 'first', 'second']);
+  assert.equal(s.applied.length, 1);
+  loop.stop();
+});
+
+test('调试计数累计已发出的请求、轮数和响应字节', async () => {
+  const s = await setup();
+  const loop = s.live({ rpc: async (_url, _method, _params, _timeout, onBytes) => {
+    onBytes(32);
+    return [];
+  } });
+  await loop.start();
+  await s.tick();
+  loop.stop();
+  assert.deepEqual(loop.status(), { running: false, cursor: 100, error: undefined, rounds: 1, requests: 2, bytes: 64 });
+});

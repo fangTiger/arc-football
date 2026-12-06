@@ -1,0 +1,162 @@
+import * as THREE from 'three';
+import { bus } from '../../bus.js';
+import { t } from '../../world/i18n-city.js';
+import { createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { disposeMarket, hash, pickMesh, sparkField } from '../market-scene.js';
+import { node, renderNode } from '../hud/nodes.js';
+import { link } from '../market-hud.js';
+import { bench, bin, buildShop } from './shop.js';
+import { buildKeyWall, movingKey, sandRatio } from './key-wall.js';
+import { describeApproval, spenderName } from './hud.js';
+
+const grade = { ...VENUE_GRADE, exposure: 1.08, bloom: [.47, .35, .87], vig: .83 };
+
+export function createInterior({ engine, net, runtime, showDetail, showTab }) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#382821');
+  scene.add(new THREE.HemisphereLight('#f3d4b4', '#715044', 2.2));
+  const lamp = new THREE.DirectionalLight('#ffbf84', 2.05);
+  lamp.position.set(-3, 6, 6);
+  const fill = new THREE.DirectionalLight('#c4c4b4', .55);
+  fill.position.set(4, 3, 6);
+  scene.add(lamp, fill);
+  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, .13, 50);
+  const target = new THREE.Vector3(.28, 2.77, -.65);
+  camera.position.set(.38, 3.93, 7.72);
+  camera.lookAt(target);
+
+  const shop = buildShop(scene);
+  const wall = buildKeyWall(scene);
+  const sparks = sparkField(scene, 192);
+  const clerk = createWorker({ clothing: '#496b62', helmet: '#544135', seed: 91, casual: true, hairStyle: 2, tie: '#ad7143' });
+  clerk.root.position.set(-1.02, .42, -.56);
+  clerk.root.rotation.y = -1.15;
+  clerk.root.scale.setScalar(1.13);
+  scene.add(clerk.root);
+  const motion = new THREE.Group();
+  const materialKey = movingKey(motion);
+  motion.visible = false;
+  scene.add(motion);
+  const safety = document.createElement('aside');
+  safety.className = 'market-warning';
+  safety.hidden = true;
+  const queue = [];
+  let state, showing, startedAt = -Infinity, played = 0, stopPicking, attached = false, wallSecond = -1;
+  let angle = 0, sparksAt = -1, duration = 1650;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function paintPlates() {
+    shop.plates.forEach((plate, i) => {
+      const entry = state?.topSpenders[i];
+      plate.paint(entry ? spenderName(entry) + ' · ' + entry.count : '—');
+    });
+  }
+
+  function labels() {
+    shop.machine.paint(t('keysMachine'));
+    shop.recycle.paint(t('keysBin'));
+    shop.header.paint(t('keysWall'));
+    paintPlates();
+    const heading = node('strong', t('keysMaster'));
+    safety.replaceChildren(...[heading, node('p', t('keysSafety')), link(t('keysExplorer'), new URL('/', net.tx).href)]
+      .map(item => renderNode(document, item)));
+  }
+
+  function play(row, ms) {
+    showing = row;
+    startedAt = ms;
+    duration = queue.length > 24 ? 720 : 1650;
+    sparksAt = ms - 60;
+    played++;
+    materialKey.style(row);
+    motion.visible = true;
+    bus.emit('market:sound', { place: 'keys', kind: row.type === 'recycle' ? 'chime' : 'grind' });
+  }
+
+  function animate(dt, ms) {
+    if (ms - startedAt >= duration) {
+      if (queue.length) play(queue.shift(), ms);
+      else { showing = null; motion.visible = false; }
+    }
+    if (!showing) return;
+    materialKey.update(showing, Date.now());
+    const u = (ms - startedAt) / duration;
+    if (showing.type === 'recycle') {
+      motion.position.set(THREE.MathUtils.lerp(bench[0] + .62, bin[0], u),
+        THREE.MathUtils.lerp(2.44, bin[1] + .20, u) + Math.sin(u * Math.PI) * .46,
+        THREE.MathUtils.lerp(bench[2] + .27, bin[2] + .38, u));
+      motion.rotation.set(u * 2.4, u * 2.2, -u * 2.8);
+      if (u > .87) motion.scale.setScalar(Math.max(.1, (1 - u) / .13));
+      else motion.scale.setScalar(1.02);
+      return;
+    }
+    angle -= dt * 24;
+    shop.wheel.rotation.z = angle;
+    motion.position.set(bench[0] + .79 - .26 * Math.sin(u * Math.PI), 2.07, bench[2] + .30);
+    motion.rotation.set(-.28, -.1, -.16 * Math.sin(u * Math.PI * 4));
+    motion.scale.setScalar(1.08);
+    clerk.reach(Math.sin(u * Math.PI) * .84);
+    if (ms - sparksAt > 56 && u < .74) {
+      const seed = hash(showing.ref.tx) + Math.floor(ms / 56);
+      for (let k = 0; k < 7; k++) {
+        const jitter = ((seed * (k + 1)) % 83) / 83;
+        sparks.emit([bench[0] + .53, 2.10, bench[2] + .31],
+          [1.9 * jitter + .22, 1.8 + 1.3 * (k % 3) / 3, .52 + k * .10],
+          showing.type === 'master' ? '#ff4936' : '#ffb04f', ms / 1000);
+      }
+      sparksAt = ms;
+    }
+    if (u > .86 && u - dt * 1000 / duration <= .86) bus.emit('market:sound', { place: 'keys', kind: 'chime' });
+  }
+
+  return {
+    scene, camera, grade,
+    apply(actions, next, { active }) {
+      const changed = state?.topSpenders.map(spenderName).join() !== next.topSpenders.map(spenderName).join()
+        || state?.topSpenders.map(row => row.count).join() !== next.topSpenders.map(row => row.count).join();
+      state = next;
+      safety.hidden = !attached || !state.safetyTip;
+      if (changed) paintPlates();
+      if (active) queue.push(...actions.filter(row => row.animate !== false));
+      if (actions.length) wallSecond = -1;
+    },
+    update(dt, ms) {
+      const time = ms / 1000, now = Date.now();
+      if (state && Math.floor(now / 1000) !== wallSecond) {
+        wall.paint(state.wall, now);
+        wallSecond = Math.floor(now / 1000);
+      }
+      clerk.update(dt, time, 0);
+      animate(dt, ms);
+      sparks.update(ms);
+      if (!reduced) {
+        camera.position.set(.38 + .07 * Math.sin(time * .53), 3.93 + .045 * Math.sin(time * .62), 7.72);
+        camera.lookAt(target);
+      }
+    },
+    localize: labels,
+    resume() {
+      document.querySelector('[data-venue=keys]').append(safety);
+      attached = true;
+      safety.hidden = !state?.safetyTip;
+      stopPicking = pickMesh(engine.renderer.domElement, camera,
+        () => [...wall.targets.filter(part => part.count), ...shop.plates.map(plate => plate.face)], hit => {
+          if (hit.instanceId != null) {
+            const row = wall.action(hit);
+            if (row) showDetail(describeApproval(row));
+          } else {
+            runtime.spender = state?.topSpenders[shop.plates.findIndex(plate => plate.face === hit.object)]?.address;
+            showTab(1);
+          }
+        });
+    },
+    suspend() { stopPicking?.(); attached = false; safety.remove(); queue.length = 0; showing = null; motion.visible = false; },
+    stats() {
+      const permit = state?.wall.findLast(key => key.permit2);
+      return { wall: state?.wall.length ?? 0, ...wall.stats(), safety: Boolean(state?.safetyTip), played, queued: queue.length,
+        recent: state?.recent.map(({ type, teeth, permit2, hourglassEmpty, hint }) => ({ type, teeth, permit2, hourglassEmpty, hint })) ?? [],
+        animation: showing?.type ?? null, sparks: sparks.total, sand: permit ? sandRatio(permit, Date.now()) : null };
+    },
+    dispose() { disposeMarket(scene); },
+  };
+}

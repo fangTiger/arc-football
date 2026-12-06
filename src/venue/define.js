@@ -9,14 +9,16 @@ import { createVenueHud } from './hud/index.js';
 import './venue.css';
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
-export function defineVenue({ id, load, rules, period, backfill, history, hud, sign }) {
+export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample }) {
   return async function createVenue() {
     const { createInterior } = await load();
+    const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport;
+    let query;
     let state = rules?.initialState;
     const cycle = period && createPeriod({
-      snapshot: bounds => interior?.snapshot?.(bounds, state),
       ...period,
+      snapshot: bounds => period.snapshot ? period.snapshot(bounds, state) : interior?.snapshot?.(bounds, state),
     });
     let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
     let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
@@ -84,7 +86,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     }
 
     const venue = {
-      id,
+      id, mapSample,
       get scene() { return interior?.scene; },
       get camera() { return interior?.camera; },
       get grade() { return interior?.grade; },
@@ -94,11 +96,19 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           closeReport?.();
           closeReport = openVenueReport(report, { id });
         }
-        const net = hud && pickNet(location.search);
+        const net = (hud || liveQuery) && pickNet(location.search);
+        if (live && rules) query = live.createLiveQuery({
+          net, query: liveQuery,
+          apply(events, now) {
+            apply(events, now);
+            rules.publish?.(actions);
+          },
+        });
         interior = createInterior({
           id, sign, engine, showReport, net,
           go: (...args) => ctx.go(...args), refreshHud: paintHud,
           showDetail: action => display?.select(action),
+          showTab: index => display?.showTab(index),
         });
         overlay = document.createElement('section');
         overlay.className = 'venue-shell';
@@ -124,7 +134,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         } else if (rules && cycle) reduce([], Date.now(), false);
         else interior.apply?.([], state, { active: false });
         startBackfill(ctx, retained);
-        if (rules) subscription = bus.on('city:events', ({ raw, compound }) =>
+        if (rules && (!liveQuery || rules.select || history)) subscription = bus.on('city:events', ({ raw, compound }) =>
           apply(rules.select ? rules.select(raw, compound) : [...raw, ...compound], Date.now()));
         venue.resume(ctx);
       },
@@ -145,8 +155,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.();
         if (cycle) roll(Date.now());
+        void query?.start();
       },
       suspend() {
+        query?.stop();
         handlers?.abort();
         handlers = null;
         closeReport?.();
@@ -158,6 +170,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       dispose() {
         if (handlers) venue.suspend();
         subscription?.();
+        query = undefined;
         if (backfillStatus.status === 'loading') backfillStatus = { status: 'idle' };
         pendingBackfill = null;
         display?.dispose?.();
@@ -172,7 +185,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         display?.tick();
       },
       tick() { if (cycle && interior) roll(Date.now()); },
-      stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus, replayed }),
+      stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus, replayed, liveQuery: query?.status() }),
     };
     return venue;
   };

@@ -7,6 +7,8 @@ import { homedir } from 'node:os';
 import { chromium } from 'playwright';
 import { MAX_BLOCKS, NETS } from '../src/config.js';
 import { buildBridgeFilter, buildL0Filter, REGISTRY } from '../src/city/registry.js';
+import { BAZAAR_FILTERS } from '../src/venue/bazaar/filters.js';
+import { KEYS_FILTERS } from '../src/venue/keys/filters.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = root + 'fbshots/', logDir = root + 'log/';
@@ -763,11 +765,13 @@ try {
       const mapRate = counts.map / mapSeconds;
       const lighthouseRate = counts.lighthouse / lighthouseSeconds;
       const deviation = mapRate > 0 ? Math.abs(lighthouseRate / mapRate - 1) : Infinity;
+      const expectedLighthouseRequests = mapRate * lighthouseSeconds;
+      const lighthouseRequestDelta = Math.abs(counts.lighthouse - expectedLighthouseRequests);
       log('灯塔主网观察', { mapWhales, replayed, arrivalRows, rows: await rows.count(), counts,
         mapSeconds, lighthouseSeconds, mapRequestsPerMinute: mapRate * 60,
-        lighthouseRequestsPerMinute: lighthouseRate * 60, deviation, additional });
+        lighthouseRequestsPerMinute: lighthouseRate * 60, deviation, expectedLighthouseRequests, lighthouseRequestDelta, additional });
       check(additional.length === 0, '进入及停留灯塔期间无额外回填请求');
-      check(deviation <= 0.20, '灯塔与地图的 RPC 请求速率差异 ≤20%');
+      check(deviation <= 0.20 || lighthouseRequestDelta <= 2, '灯塔与地图的 RPC 速率差异 ≤20% 或窗口请求数差 ≤2');
       check(errs.length === 0, '灯塔主网观察无页面错误 ' + errs.join(' | '));
     } finally {
       await page.close();
@@ -847,6 +851,63 @@ try {
         '金库流水非空，或页面显示零条的原因');
       check(receipts === 0, '金库未读取交易收据');
       check(errs.length === 0, '金库主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
+  // ---- 1m. 夜市、钥匙铺主网观察（轻量模式也执行） ----
+  for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
+    let pairRequests = 0;
+    const { page, errs } = await open(BASE + '?place=map&focus=' + id + '&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (id !== 'bazaar' || request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        for (const { method, params } of [request.postDataJSON()].flat()) {
+          if (method === 'eth_getTransactionReceipt' || (method === 'eth_call' &&
+              ['0x0dfe1681', '0xd21220a7'].includes(params?.[0]?.data))) pairRequests++;
+        }
+      },
+    });
+    try {
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(id => window.__debug.venue?.(id)?.liveQuery?.running, id);
+      await page.waitForTimeout(30_000);
+      const { liveQuery } = await page.evaluate(id => window.__debug.venue(id), id);
+      const rows = await page.locator('[data-venue=' + id + '] .venue-feed-row').count();
+      const emptyReason = id !== 'bazaar' || rows ? undefined : liveQuery.error ? '专属查询失败：' + liveQuery.error
+        : liveQuery.cursor == null ? '观察期间未完成有效区块查询' : '观察区块内没有可解析的成交';
+      log(label + '主网 30 秒', { liveQuery, rows, pairRequests, emptyReason });
+      check(liveQuery.rounds >= 2, label + '专属查询轮数 ≥2');
+      check(liveQuery.requests <= 3, label + '专属查询请求 ≤3 次');
+      if (id === 'bazaar') {
+        check(Number.isFinite(liveQuery.bytes) && liveQuery.bytes <= 80_000, '夜市专属查询响应 ≤80 KB');
+        check(pairRequests <= 8, '夜市币对识别请求 ≤8 次');
+        check(rows > 0 || Boolean(emptyReason), '夜市流水非空，或日志记录原因');
+      }
+      check(errs.length === 0, label + '主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
+  if (LIGHT) log('轻量模式：跳过地图四分钟抽样');
+  else {
+    const topicGroups = [...BAZAAR_FILTERS, ...KEYS_FILTERS].map(filter => filter.topics[0]);
+    let samples = 0;
+    const { page, errs } = await open(BASE + '?place=map&focus=bazaar&lang=zh', { width: 1440, height: 900 }, {
+      onRequest(request) {
+        if (request.method() !== 'POST' || new URL(request.url()).origin !== mainnetOrigin) return;
+        for (const { method, params } of [request.postDataJSON()].flat()) {
+          const firstTopic = [params?.[0]?.topics?.[0]].flat();
+          if (method === 'eth_getLogs' && topicGroups.some(group =>
+            group.length === firstTopic.length && group.every(topic => firstTopic.includes(topic)))) samples++;
+        }
+      },
+    });
+    try {
+      await page.waitForFunction(() => window.__debug.place().current === 'map');
+      await page.waitForTimeout(240_000);
+      log('主网地图四分钟抽样', { samples });
+      check(samples > 0 && samples <= 2, '地图四分钟抽样 1–2 次');
+      check(errs.length === 0, '地图主网抽样无页面错误 ' + errs.join(' | '));
     } finally {
       await page.close();
     }

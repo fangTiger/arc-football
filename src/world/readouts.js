@@ -8,6 +8,8 @@ export const count = value => value.toLocaleString(lang() === 'zh' ? 'zh-CN' : '
 export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) + ' s' : stats();
 
 export function placeSummary(place, data, now = Date.now()) {
+  const sample = data.samples?.[place.id];
+  if (sample) return t('citySampledCount', { n: count(sample.count), blocks: count(sample.blocks) });
   const numbers = hoverNumbers(place.id, data, now);
   if (!numbers) return stats();
   if ('head' in numbers) return '#' + count(numbers.head);

@@ -46,10 +46,10 @@ assert.match(index, /^assets\/index-[^/]+\.js$/);
 const initial = related('index.html');
 const initialJavaScript = initial.filter(file => file.endsWith('.js'));
 export const initialGzip = budget('首包 JavaScript', initialJavaScript, 210_070);
-// 变更前基线取自跨链桥阶段 C 的验收记录。
-const beforeLighthouse = 205_318;
-const lighthouseInitial = budget('灯塔变更后的首包 JavaScript', initialJavaScript, beforeLighthouse + 1_000);
-log('灯塔变更的首包增量 ' + (lighthouseInitial - beforeLighthouse) + ' B gzip');
+// 第八期阶段 A 构建的首包为 206.30 kB gzip。
+export const beforeBazaarKeysGzip = 206_300;
+budget('第八期首包 JavaScript', initialJavaScript, beforeBazaarKeysGzip + 1_000);
+log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzip');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 budget('3D 城市分块', [city], 60000);
@@ -98,6 +98,18 @@ export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFi
 export const beforeVaultGzip = 206_248;
 budget('金库变更后的首包 JavaScript', initialJavaScript, beforeVaultGzip + 1_000);
 log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
+
+const liveQuery = 'src/venue/live-query.js';
+export const marketGzip = {};
+for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
+  const entry = 'src/venue/' + id + '/index.js';
+  assert.ok(interiors.includes(entry), label + '应按需加载');
+  assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
+  const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
+  const files = [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])];
+  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000);
+  marketGzip[id] = { entryBytes, withDependenciesBytes };
+}
 
 const examples = /1,284|2,317|2\.1\s*×|1\.0821|5\s*笔\/分|158\s*笔|\b(?:3\.1|1\.2)M\b|34,469,02[01]|186,400\s*USDC|48,200\s*EURC|12\s*笔\/时|2\.45\s*\/分|0\.54\s*(?:秒|s\s*\/\s*block)/;
 const htmlSources = new Map([

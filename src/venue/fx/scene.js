@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { activeKeyHint } from '../key-hints.js';
 import { bus } from '../../bus.js';
 import { formatAmountDetail } from '../amount.js';
 import { t } from '../../world/i18n-city.js';
@@ -157,6 +158,8 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     return person;
   });
 
+  const approvalSign = placard(scene, { x: DOOR_X, y: 3.53, z: -2.93, width: 3.8, height: .62, ink: '#ffe2a3', fill: '#532e19' });
+  approvalSign.mesh.visible = false;
   const card = placard(scene, { x: 0, y: 0, z: 0, width: .94, height: .63, resolution: 512, ink: '#3e270c', fill: '#ffe8ad' });
   const glow = createGlow('#ffbf6b', { size: 2.28, opacity: .57 });
   scene.add(glow);
@@ -199,6 +202,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   function localize() {
     signs.forEach((sign, i) => sign.paint(t(counterLabels[i])));
     euro.paint(t('fxEurc'));
+    approvalSign.paint(t('cityHintFx'));
     paintSeats();
     timePaint(Date.now(), true);
   }
@@ -233,6 +237,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     },
     update(dt, ms) {
       const time = ms / 1000, now = Date.now();
+      approvalSign.mesh.visible = Boolean(activeKeyHint('fx', now));
       const sinceAction = ms - actionAt;
       if (cardQueue.length && (!animation || sinceAction > 1070)) captureCard(cardQueue.shift(), ms);
       const idle = !state?.latest || now - state.latest.at >= 180_000;

@@ -137,3 +137,48 @@ test('灯塔规则接入 VenueKit 后晚进场回放跨整点 30 条记录，全
   assert.ok(applied.every(action => action.animate === false));
   venue.dispose();
 });
+
+test('VenueKit 从城市总线复用链头，挂起和销毁时终止专属查询', async t => {
+  mockDocument(t);
+  const { NETS } = await import('../src/config.js');
+  const { createCityBus } = await import('../src/city/bus.js');
+  globalThis.location = { search: '' };
+  t.after(() => { delete globalThis.location; });
+  const city = createCityBus(NETS.mainnet, {
+    rpc: async (_, method) => method === 'eth_blockNumber' ? '0x64' : [],
+    bucket: { acquire: async () => {} }, emit() {},
+  });
+  await city.poll();
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (_, { body, signal }) => {
+    requests.push({ ...JSON.parse(body), signal });
+    return new Response(JSON.stringify({ result: [{ kind: 'private' }] }));
+  });
+  const applied = [];
+  const venue = await defineVenue({
+    id: 'sample', load: async () => ({ createInterior: () => ({ dispose() {} }) }),
+    liveQuery: { filters: [{ topics: ['private'] }], intervalMs: 60_000, parse: log => log },
+    mapSample: { filters: [{ topics: ['private'] }], everyMs: 120_000, blocks: 20 },
+    rules: { initialState: 0, reduce(state, { events }) {
+      applied.push(...events);
+      return { state: state + events.length, actions: [] };
+    } },
+  })();
+  assert.equal(venue.mapSample.everyMs, 120_000);
+  assert.deepEqual(requests, []);
+  const ctx = { engine: {}, go() {} };
+  venue.mount(ctx);
+  t.after(() => { if (venue.stats().liveQuery) venue.dispose(); });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(applied, [{ kind: 'private' }]);
+  assert.deepEqual(requests.map(({ method }) => method), ['eth_getLogs']);
+  assert.equal(requests[0].params[0].toBlock, '0x64');
+  venue.suspend();
+  assert.equal(venue.stats().liveQuery.running, false);
+  assert.equal(requests[0].signal.aborted, true);
+  venue.resume(ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, 1);
+  venue.dispose();
+  assert.equal(venue.stats().liveQuery, undefined);
+});

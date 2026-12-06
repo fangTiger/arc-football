@@ -1,4 +1,4 @@
-// 只读 JSON-RPC：带超时（AbortController），不做任何签名或写操作
+// 只读 JSON-RPC：带超时和可选的调用方取消信号。
 import { RPC_TIMEOUT_MS } from '../config.js';
 
 let rid = 0;
@@ -27,10 +27,10 @@ async function readBoundedBody(response, maxBytes) {
   }
 }
 
-async function readRpc(url, method, params, timeoutMs, onText, maxBytes) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
+async function readRpc(url, method, params, timeoutMs, onText, maxBytes, signal) {
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctl.signal,
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
       body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method, params }) });
     const { text, bytes } = maxBytes == null ? { text: await r.text() } : await readBoundedBody(r, maxBytes);
     onText?.(text, bytes);
@@ -46,15 +46,15 @@ async function readRpc(url, method, params, timeoutMs, onText, maxBytes) {
     if (!j) throw new Error('RPC 响应不是 JSON');
     return j.result;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error(`请求超时（${timeoutMs}ms）`);
+    if (e === timeout.reason) throw new Error(`请求超时（${timeoutMs}ms）`);
     throw e;
-  } finally { clearTimeout(timer); }
+  }
 }
 
 /** 可选统计解码后响应文本的 UTF-8 字节数。 */
-export function rpc(url, method, params, timeoutMs = RPC_TIMEOUT_MS, onBytes, maxBytes) {
+export function rpc(url, method, params, timeoutMs = RPC_TIMEOUT_MS, onBytes, maxBytes, signal) {
   return readRpc(url, method, params, timeoutMs,
-    onBytes && ((text, bytes) => onBytes(bytes ?? new TextEncoder().encode(text).byteLength)), maxBytes);
+    onBytes && ((text, bytes) => onBytes(bytes ?? new TextEncoder().encode(text).byteLength)), maxBytes, signal);
 }
 
 /** 地址扫描沿用按响应文本长度计量的口径。 */

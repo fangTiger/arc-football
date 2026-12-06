@@ -1,0 +1,234 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { NETS, USDC } from '../src/config.js';
+import { createPeriod } from '../src/venue/period.js';
+import { runRules } from '../src/venue/rules.js';
+
+const read = name => JSON.parse(readFileSync(new URL('./fixtures/city/' + name + '.json', import.meta.url)));
+const fixture = read('bazaar-keys');
+const module = () => import('../src/venue/bazaar/config.js');
+const word = address => '0x' + address.slice(2).padStart(64, '0');
+const mockPairs = ({ createPairCache }, response, calls, options = {}) => createPairCache({
+  net: NETS.mainnet,
+  bucket: { async acquire(priority) { assert.equal(priority, 'receipt'); } },
+  async rpc(url, method, params) { calls.push([method, params]); return response(method, params); },
+  ...options,
+});
+
+test('真实 v4 和 v3 Swap 解码，v4 摊位火花按基础资产符号定色', async () => {
+  const { parseSwap, createBazaarRules } = await module();
+  const v4 = parseSwap(fixture.v4Swap[0]), v3 = parseSwap(fixture.v3Swap[0]);
+  assert.deepEqual([v4.version, v4.pool, v4.amount0, v4.amount1, v4.tick, v4.fee],
+    ['v4', '0xd2eac0e6610a2a5711efc83e314944d77541444023d42acadd07d63e6ee84640', -0x77a26795a55b96f93n, 0x9158397f0096eafac153en, 112733, 2500]);
+  assert.deepEqual([v3.version, v3.pool, v3.amount0, v3.amount1, v3.tick],
+    ['v3', '0x86a68d86465bcf19779454e1b4d31368740503c7', 38284n, -16720907n, 60795]);
+  assert.equal(parseSwap({ ...fixture.v4Swap[0], address: v3.pool }), null);
+  const { reduce } = createBazaarRules();
+  const { state, actions: [action] } = runRules(reduce, undefined, { events: [v4], now: v4.at });
+  assert.equal(state.stalls[0].pool, v4.pool);
+  assert.equal(action.color, 'cool');
+  assert.match(action.reason, /amount0.*卖出/);
+  assert.deepEqual(action.ref, { tx: fixture.v4Swap[0].transactionHash, logIndex: 12 });
+});
+
+test('临时摊位十分钟无成交收摊，灯笼按一分钟成交数', async () => {
+  const { parseSwap, createBazaarRules } = await module();
+  const event = parseSwap(fixture.v4Swap[0]), { reduce } = createBazaarRules();
+  const { state } = reduce(undefined, { events: [event], now: event.at });
+  assert.equal(state.stalls[0].brightness, 1);
+  assert.equal(reduce(state, { events: [], now: event.at + 60_000 }).state.stalls[0].brightness, 0);
+  const result = runRules(reduce, state, { events: [], now: event.at + 600_000 });
+  assert.equal(result.state.stalls.length, 0);
+  assert.equal(result.actions[0].type, 'close');
+  assert.deepEqual(result.actions[0].ref, event.ref);
+});
+
+test('cirBTC/USDC 招牌按实际 token0/token1 和小数位换算', async () => {
+  const api = await module(), calls = [];
+  const event = api.parseSwap(fixture.v3Swap.find(log => log.address.startsWith('0x82916bee')));
+  const { token0, token1 } = fixture.v3Pairs[fixture.v3Swap[0].address];
+  const cache = mockPairs(api, (_, [{ data }]) => word(data === '0x0dfe1681' ? token0 : token1), calls);
+  const pair = await cache.resolve(event);
+  assert.deepEqual(calls.map(([method, [arg]]) => [method, arg]), [
+    ['eth_call', { to: event.pool, data: '0x0dfe1681' }], ['eth_call', { to: event.pool, data: '0xd21220a7' }],
+  ]);
+  const sign = api.describeSwap({ ...event, pair });
+  assert.equal(sign.label, 'cirBTC / USDC');
+  assert.equal(sign.unit, 'USDC');
+  assert.ok(Math.abs(sign.price / ((Number(event.sqrtPriceX96) / 2 ** 96) ** 2 * 100) - 1) < 1e-12);
+  assert.equal(cache.knownV3Pools().has(event.pool), true);
+});
+
+test('v4 只读取一次成交收据，识别原生 USDC，未知代币只显示缩写和无单位比值', async () => {
+  const api = await module(), calls = [];
+  const event = api.parseSwap(fixture.v4Swap[0]);
+  const cache = mockPairs(api, () => fixture.v4SwapReceipt, calls);
+  const [pair, repeat] = await Promise.all([cache.resolve(event), cache.resolve(event)]);
+  assert.equal(pair, repeat);
+  assert.deepEqual(pair, { token0: USDC, token1: '0xba5e653f7cc971856d7fe637ff46fd76f3db7777', nativeUsdc: true });
+  assert.deepEqual(calls, [['eth_getTransactionReceipt', [event.ref.tx]]]);
+  const sign = api.describeSwap({ ...event, pair });
+  assert.equal(sign.label, '0xba5e…7777 / USDC');
+  assert.equal(sign.unit, null);
+  assert.equal(sign.price, (Number(event.sqrtPriceX96) / 2 ** 96) ** -2);
+  assert.equal(sign.color, 'warm');
+  assert.equal(sign.volumeUsdc, 137.92906446660132);
+});
+
+test('失败时显示池编号，缓存只保留最近使用的池子', async () => {
+  const api = await module(), calls = [];
+  const event = api.parseSwap(fixture.v4Swap[0]);
+  const cache = mockPairs(api, () => null, calls, { capacity: 2 });
+  assert.equal(api.describeSwap({ ...event, pair: await cache.resolve(event) }).label, '池 #d2eac0');
+  const pools = [fixture.v4Swap[1], fixture.v3Swap[0]].map(api.parseSwap);
+  await cache.resolve(pools[0]);
+  await cache.resolve(event);
+  await cache.resolve(pools[1]);
+  assert.equal(cache.size, 2);
+  assert.equal(cache.has(pools[0].pool), false);
+});
+
+test('摊位五分钟重排，最多 16 个摊位与 40 人，其余并入小摊群', async () => {
+  const { parseSwap, createBazaarRules } = await module();
+  const event = parseSwap(fixture.v4Swap[0]), { reduce } = createBazaarRules();
+  const at = Math.floor(event.at / 300_000) * 300_000;
+  const events = Array.from({ length: 60 }, (_, i) => ({ ...event, at, sender: String(i), pool: String(i % 20),
+    ref: { ...event.ref, logIndex: i } }));
+  const { state } = reduce(undefined, { events, now: at });
+  assert.equal(state.stalls.length, 16);
+  assert.equal(state.cluster.pools.length, 4);
+  assert.equal(state.stalls.reduce((n, stall) => n + stall.crowd, state.cluster.crowd), 40);
+  const pool = state.cluster.pools[0];
+  const extra = [{ ...event, pool, at: at + 299_000, ref: { ...event.ref, logIndex: 99 } }];
+  const next = reduce(state, { events: extra, now: at + 299_000 }).state;
+  assert.equal(next.stalls.some(stall => stall.pool === pool), false);
+  assert.equal(reduce(next, { events: [], now: at + 300_000 }).state.stalls[0].pool, pool);
+});
+
+test('换夜时记分牌清零并保留完整榜单数据', async () => {
+  const api = await module(), rules = api.createBazaarRules();
+  const event = api.parseSwap(fixture.v3Swap[0]);
+  event.pair = fixture.v3Pairs[event.pool];
+  let state = rules.reduce(undefined, { events: [event], now: event.at }).state;
+  const period = createPeriod({ lengthMs: api.NIGHT_MS, now: () => event.at,
+    snapshot: bounds => api.summarizeBazaar(state, bounds, { net: NETS.mainnet, url: 'https://example.test/' }) });
+  const end = period.current.end;
+  period.roll(end);
+  state = rules.reduce(state, { events: [], now: end }).state;
+  assert.equal(state.night.count, 0);
+  const report = period.history[0].data;
+  assert.equal(report.trades[0].count, 1);
+  assert.ok(report.volumeUsdc > 0);
+  assert.equal(report.changes[0].change, 0);
+  assert.equal(report.newStalls[0].pool, event.pool);
+  assert.equal(report.busiestMinute.count, 1);
+  assert.deepEqual(report.blocks, [event.block, event.block]);
+  assert.match(report.disclaimer, /不构成交易建议/);
+});
+
+test('币对识别窗口最多读取八次，延后的新池子可在下一窗口识别', async () => {
+  const api = await module(), calls = [];
+  let now = 0;
+  const sample = api.parseSwap(fixture.v3Swap[0]);
+  const { token0, token1 } = fixture.v3Pairs[sample.pool];
+  const cache = mockPairs(api, (_, [{ data }]) => word(data === '0x0dfe1681' ? token0 : token1), calls,
+    { lookupLimit: 8, now: () => now });
+  const events = Array.from({ length: 5 }, (_, i) => ({ ...sample, pool: '0x' + String(i + 1).padStart(40, '0') }));
+  assert.equal((await Promise.all(events.map(event => cache.resolve(event)))).filter(Boolean).length, 4);
+  assert.equal(calls.length, 8);
+  assert.equal(cache.has(events[4].pool), false);
+  now = 30_001;
+  assert.deepEqual(await cache.resolve(events[4]), { token0, token1 });
+});
+
+test('夜市专属查询和地图抽样共用单个合并过滤条件', async () => {
+  const { configureBazaar } = await module();
+  const { SWAP_V3, SWAP_V4 } = await import('../src/venue/bazaar/filters.js');
+  const { liveQuery, mapSample } = configureBazaar(NETS.mainnet);
+  assert.deepEqual(liveQuery.filters, [{ topics: [[SWAP_V4, SWAP_V3]] }]);
+  assert.equal(mapSample.filters, liveQuery.filters);
+  assert.equal(mapSample.matches({ ...fixture.v4Swap[0], address: fixture.v3Swap[0].address }), false);
+});
+
+test('夜市查询不等待币对，识别后原地更新招牌、流水和金额', { timeout: 1000 }, async () => {
+  const api = await module();
+  const { createLiveQuery } = await import('../src/venue/live-query.js');
+  const log = fixture.v3Swap[0], pair = fixture.v3Pairs[log.address];
+  const at = api.parseSwap(log).at;
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const calls = [];
+  const pairs = mockPairs(api, async (_, [{ data }]) => {
+    await waiting;
+    return word(data === '0x0dfe1681' ? pair.token0 : pair.token1);
+  }, calls);
+  const { liveQuery: query, rules } = api.configureBazaar(NETS.mainnet, { pairs });
+  let result, enriched, timer, poll, head = Number(log.blockNumber), requests = 0;
+  const updated = new Promise(resolve => { enriched = resolve; });
+  const live = createLiveQuery({
+    net: NETS.mainnet, query, head: () => head, now: () => at,
+    rpc: async () => requests++ === 0 ? [log, { ...log, logIndex: '0xff' }] : [],
+    bucket: { async acquire() {} },
+    setTimeout(callback, ms) { poll = callback; timer = ms; },
+    apply(events, now) {
+      result = runRules(rules.reduce, result?.state, { events, now });
+      if (events[0]?.kind === 'pair') enriched();
+    },
+  });
+  try {
+    const parsed = query.parse(log, { now: at, defer() {} });
+    assert.equal(parsed?.pair, null);
+    await live.start();
+    assert.equal(live.status().requests, 1);
+    assert.equal(timer, 12_000);
+    assert.equal(result.state.recent.length, 2);
+    assert.equal(result.state.stalls[0].last.label, '池 #86a68d · 识别中');
+    assert.equal(result.state.night.volumeUsdc, 0);
+    head++;
+    await poll();
+    assert.equal(live.status().cursor, head);
+    assert.equal(live.status().requests, 2);
+    assert.equal(result.state.stalls[0].last.pair, null);
+    release();
+    await updated;
+    assert.deepEqual(result.actions, []);
+    assert.equal(result.state.night.count, 2);
+    assert.equal(result.state.stalls[0].last.label, 'cirBTC / USDC');
+    assert.ok(result.state.night.volumeUsdc > 0);
+    assert.equal(result.state.night.volumeUsdc, result.state.recent[0].volumeUsdc * 2);
+    assert.ok(result.state.recent.every(row => row.pair === result.state.stalls[0].last.pair));
+    assert.deepEqual(query.parse(log, { now: at }).pair, pair);
+    assert.equal(calls.length, 2);
+  } finally {
+    live.stop();
+    release();
+  }
+});
+
+test('夜市每轮最多安排八个新池子的后台识别', async () => {
+  const { configureBazaar } = await module();
+  const { createLiveQuery } = await import('../src/venue/live-query.js');
+  const log = fixture.v3Swap[0];
+  const logs = Array.from({ length: 9 }, (_, i) => ({
+    ...log, address: '0x' + String(i + 1).padStart(40, '0'), logIndex: '0x' + i.toString(16),
+  }));
+  const attempts = [], applied = [];
+  const pairs = {
+    get: () => undefined,
+    async resolve(event) { attempts.push(event.pool); return null; },
+  };
+  const { liveQuery: query } = configureBazaar(NETS.mainnet, { pairs });
+  const live = createLiveQuery({
+    net: NETS.mainnet, query, head: () => Number(log.blockNumber),
+    rpc: async () => logs, bucket: { async acquire() {} },
+    apply(events) { applied.push(...events); },
+  });
+  try {
+    await live.start();
+    assert.equal(applied.slice(0, logs.length).filter(event => event.pairPending).length, 8);
+    assert.deepEqual(attempts, logs.slice(0, 8).map(entry => entry.address));
+  } finally {
+    live.stop();
+  }
+});
