@@ -82,7 +82,7 @@ function disposeScene(scene) {
   scene.clear();
 }
 
-export function createInterior({ engine, net, showReport, showDetail, runtime }) {
+export function createInterior({ markTransaction, engine, net, showReport, showDetail, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#182226');
   const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .12, 66);
@@ -93,24 +93,43 @@ export function createInterior({ engine, net, showReport, showDetail, runtime })
   for (const object of scene.children.slice(index)) object.layers.enable(REFLECTION);
   const signs = vanSigns(scene);
   const canvas = engine.renderer.domElement;
-  const vanPoint = new Vector3(), lightPoint = new Vector3(), target = new Vector3(0, 3.85, -4.60);
+  const vanPoint = new Vector3(), lightPoint = new Vector3(), target = new Vector3(2.30, 2.85, -2.7);
   const aim = new Vector3(), interest = new Vector3(), vehicleLift = new Vector3(0, 1.55, 0);
   const raycaster = new THREE.Raycaster();
   const queue = [];
   let current, state, handlers, elapsed = 0, time = 0, played = 0, rotation = 0, frame = 0;
   let capsuleOn = false, vanOn = false, netRaw = 0n, activeStage = null;
 
+  // 队首在一号窗办理，沿外侧离开，再从队尾补位。
+  const queueRoute = [
+    [0, 5.55, 2.55], [2.3, 5.55, 2.55], [6.7, 5.55, -2.19], [9.7, 5.55, -2.19],
+    [11.2, 7.6, -2.19], [14.7, 7.6, 2.72], [16.3, 5.55, 2.55],
+  ];
+  const queueCycle = queueRoute.at(-1)[0];
+  function customerAt(time) {
+    const index = queueRoute.findIndex(([end]) => time < end);
+    const [from, x0, z0] = queueRoute[index - 1], [to, x1, z1] = queueRoute[index];
+    const weight = MathUtils.smoothstep(time, from, to);
+    return { at: [MathUtils.lerp(x0, x1, weight), .01, MathUtils.lerp(z0, z1, weight)], yaw: Math.PI / 2,
+      action: index === 3 ? 'write' : 'wait' };
+  }
+
   const ambient = createAmbient({ scene, seed: 248, minimum: 4, baseline: 10, recent: () => state?.rows.values() ?? [],
     actors: [
-      ...[5.38, 7.9].map((x, i) => ({ scale: 1.15, loop: [
-        work('write', [x, .12, -4.62], -1.57), work('operate', [x, .12, -4.62], -1.57, [1.8 + i, 3.1 + i]),
-      ] })),
-      { uniform: true, loop: patrol([8.4, .06, 1.3], [9.1, .06, 3.3], [9.1, .06, 6.8]) },
-      { uniform: true, prop: 'cart', loop: patrol([.65, .06, 5.7], [3.7, .06, 5.7], [5.25, .06, 3.6])
-        .map(step => ({ ...step, action: 'push' })) },
+      { scale: 1.33, loop: [work('write', [5.38, .01, -4.58], -1.57),
+        work('operate', [5.38, .01, -4.58], -1.57)] },
+      { uniform: true, scale: 1.14, loop: patrol([.45, .01, -.6], [-.8, .01, 1.6], [.45, .01, 4.2]) },
+      ...[.46, .96].map(phase => {
+        let elapsed = phase * queueCycle;
+        const start = customerAt(elapsed);
+        return { scale: 1.12, pace: 3.6, loop: [work(start.action, start.at, start.yaw)],
+          track(_position, dt) {
+            elapsed = (elapsed + dt) % queueCycle;
+            return customerAt(elapsed);
+          },
+        };
+      }),
     ],
-    blocked: (point, actor) => actor.prop === 'cart' && vanOn &&
-      Math.hypot(vanPoint.x - point.x, vanPoint.z - point.z) < 3.1,
   });
 
   function clearActors() {
@@ -186,7 +205,7 @@ export function createInterior({ engine, net, showReport, showDetail, runtime })
     aim.copy(target);
     if (tracking) aim.lerp(interest, .17);
     lightPoint.lerp(aim, 1 - Math.exp(-3 * dt));
-    camera.position.set(.18 * Math.sin(time * .45), 4.27 + .085 * Math.sin(time * .68), 14.85 + .14 * Math.sin(time * .54));
+    camera.position.set(.18 * Math.sin(time * .45), 4.55 + .085 * Math.sin(time * .68), 14.05 + .14 * Math.sin(time * .54));
     camera.lookAt(lightPoint);
   }
 
@@ -229,6 +248,7 @@ export function createInterior({ engine, net, showReport, showDetail, runtime })
       time += step;
       updateActors(step);
       tickCamera(step);
+      if (current) markTransaction(current, capsuleOn ? capsule.root.position : vanPoint, 62, capsuleOn ? 0 : 1.15);
       const angle = Math.sign(Number(netRaw)) * Math.min(Math.PI * 2 / 3, Math.log10(1 + Math.abs(Number(netRaw)) / 100_000_000) * .48);
       rotation = MathUtils.lerp(rotation, -angle, 1 - Math.exp(-3.5 * step));
       hall.door.needle.rotation.z = rotation + Math.sin(time * 1.23) * (current ? .034 : .012);

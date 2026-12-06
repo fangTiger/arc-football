@@ -172,9 +172,9 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
           carry ? 1.12 : push ? .38 : .84 + (right ? .13 * wave : 0), mix);
       }
     },
-    reach(amount) {
-      actor.shR.rotation.z = THREE.MathUtils.lerp(actor.shR.rotation.z, -1.28, amount);
-      actor.elR.rotation.z = THREE.MathUtils.lerp(actor.elR.rotation.z, -.37, amount);
+    reach(amount, direction = -1) {
+      actor.shR.rotation.z = THREE.MathUtils.lerp(actor.shR.rotation.z, direction * 1.28, amount);
+      actor.elR.rotation.z = THREE.MathUtils.lerp(actor.elR.rotation.z, direction * .37, amount);
     },
     write(time) {
       actor.body.position.y = -.35 * actor.body.scale.y;

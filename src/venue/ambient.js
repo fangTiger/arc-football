@@ -3,7 +3,7 @@ import { rng } from '../render/textures.js';
 import { createWorker } from './scene-kit.js';
 
 const outfits = ['#7e4e43', '#456f76', '#6a7150', '#8a7459', '#5e5978', '#526276', '#83646c', '#54604e'];
-const bodyColors = ['#554b45', '#425663', '#54584c', '#634b4d', '#394652', '#5a554e'];
+const bodyColors = ['#805039', '#416d88', '#687649', '#773c51', '#475d83', '#8e7543'];
 const { clamp } = THREE.MathUtils;
 const noPick = () => {};
 const hsl = {};
@@ -52,7 +52,7 @@ function addProp(root, shape, x, y, z, w, h, d, color, roll = false) {
   if (roll) mesh.rotation.x = Math.PI / 2;
   node.add(mesh);
   root.add(node);
-  return { node, mesh, shape, color: muted(new THREE.Color(color)), roll };
+  return { node, mesh, shape, color: shape === 'lamp' ? new THREE.Color(color) : muted(new THREE.Color(color)), roll };
 }
 
 function propsFor(root, type, color) {
@@ -62,8 +62,10 @@ function propsFor(root, type, color) {
   if (type === 'car') return [
     add('box', 0, .58, 0, 3.3, .63, 1.54, color),
     add('box', -.29, 1.04, 0, 1.63, .52, 1.34, '#3b4850'),
-    add('box', 1.65, .51, 0, .12, .17, 1.36, '#837b68'),
-    add('box', -1.65, .53, 0, .12, .16, 1.36, '#704844'),
+    ...[-1, 1].flatMap(side => [
+      add('lamp', 1.65, .59, side * .53, .10, .22, .32, '#fff1b8'),
+      add('lamp', -1.65, .63, side * .57, .10, .20, .26, '#db4c3c'),
+    ]),
     ...wheels(-1.04, .73, .58, .24), ...wheels(1.04, .73, .58, .24),
   ];
   if (type === 'cart') return [
@@ -79,11 +81,12 @@ function propsFor(root, type, color) {
 
 const primitive = {
   box: () => new THREE.BoxGeometry(),
+  lamp: () => new THREE.BoxGeometry(),
   round: () => new THREE.CylinderGeometry(.5, .46, 1, 6),
   ball: () => new THREE.SphereGeometry(.5, 8, 5),
 };
 
-export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, blocked }) {
+export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked }) {
   const group = new THREE.Group();
   group.name = 'venue-ambient';
   scene?.add(group);
@@ -91,6 +94,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   const compiled = new Map();
   const batches = new Map();
   const material = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .86 });
+  const lights = actors.some(actor => actor.prop === 'car') ? new THREE.MeshBasicMaterial({ color: '#fff' }) : null;
   const position = new THREE.Vector3(), projected = new THREE.Vector3();
   let mounted = true, suspended = false, clock = 0, checkedAt = -Infinity, intensity = .6, moving = 0, visible = 0;
   const assistance = new Map();
@@ -135,7 +139,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       ...step, route: step.path ? compile(step.path) : null, anchor: step.at ? point(step.at) : null,
     }));
     const person = { actor, root, props, slots, worker, steps, index, car,
-      random: rng(actorSeed), speed: (actor.speed ?? 1.54) * (.87 + random() * .26),
+      random: rng(actorSeed), speed: actor.pace ?? (actor.speed ?? 1.54) * (.87 + random() * .26),
       offset: random() * 20, step: 0, elapsed: 0, distance: 0, rolling: 0, visible: false,
     };
     if (steps.length) {
@@ -157,7 +161,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   const capacity = new Map();
   for (const { slots } of people) for (const { shape } of slots) capacity.set(shape, (capacity.get(shape) ?? 0) + 1);
   for (const [shape, count] of capacity) {
-    const mesh = new THREE.InstancedMesh(primitive[shape](), material, count);
+    const mesh = new THREE.InstancedMesh(primitive[shape](), shape === 'lamp' ? lights : material, count);
     mesh.count = 0;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -214,10 +218,12 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       action = stride ? 'walk' : target.action ?? 'wait';
       if (!stride) root.rotation.y = target.yaw ?? root.rotation.y;
     } else if (step.route) {
-      const distance = Math.min(step.route.length, person.distance + dt * speed);
+      const next = person.distance + dt * speed;
+      const distance = actor.wrap ? next % step.route.length : Math.min(step.route.length, next);
       const yaw = step.route.sample(distance, position);
       paused = blocked?.(position, actor, root.position) ?? false;
       person.yielding = paused === 'yield';
+      person.driving = car && !paused;
       if (!paused) {
         root.rotation.y = yaw;
         root.position.copy(position);
@@ -257,7 +263,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     }
     clock += dt;
     visible = Math.min(humans.length, Math.max(minimum, Math.ceil(humans.length * intensity)));
-    const traffic = Math.min(props.length, Math.ceil(props.length * intensity));
+    const traffic = Math.min(props.length, Math.max(minimumTraffic, Math.ceil(props.length * intensity)));
     for (const target of batches.values()) target.count = 0;
     moving = 0;
     function render(list, limit) {
@@ -308,6 +314,31 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       return props.some(({ root, visible, yielding }) =>
         visible && !yielding && Math.abs(root.position.x - x) < .3 && Math.abs(root.position.z - z) < 5);
     },
+    framing(camera, canvas, height) {
+      const rect = canvas.getBoundingClientRect();
+      group.updateWorldMatrix(true, false);
+      camera.updateMatrixWorld();
+      const inView = point => Math.abs(point.x) < .98 && Math.abs(point.y) < .98 && Math.abs(point.z) < 1;
+      const onCanvas = point => document.elementFromPoint(rect.left + (1 + point.x) * rect.width / 2,
+        rect.top + (1 - point.y) * rect.height / 2) === canvas;
+      let humans = 0, cars = 0;
+      for (const { root, car, driving, slots, visible, yielding } of people) {
+        if (!visible || yielding) continue;
+        projected.copy(root.position);
+        if (car) projected.y += .65;
+        projected.applyMatrix4(group.matrixWorld).project(camera);
+        if (!inView(projected)) continue;
+        if (car) {
+          if (driving && onCanvas(projected)) cars++;
+          continue;
+        }
+        const feet = projected.y;
+        const head = slots.find(({ mesh }) => mesh.name === 'head').mesh;
+        projected.set(0, .5, 0).applyMatrix4(head.matrixWorld).applyMatrix4(group.matrixWorld).project(camera);
+        if (inView(projected) && onCanvas(projected) && (projected.y - feet) * rect.height / 2 >= height) humans++;
+      }
+      return { humans, cars };
+    },
     screenPoint(camera, canvas) {
       const rect = canvas.getBoundingClientRect();
       group.updateWorldMatrix(true, false);
@@ -333,6 +364,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       group.removeFromParent();
       for (const mesh of batches.values()) { mesh.dispose(); mesh.geometry.dispose(); }
       material.dispose();
+      lights?.dispose();
     },
   };
 }

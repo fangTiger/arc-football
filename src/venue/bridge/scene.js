@@ -10,8 +10,8 @@ import { createVehicleMeshes } from './vehicles.js';
 
 const { Vector3, MathUtils } = THREE;
 const { clamp, damp, lerp, smoothstep } = MathUtils;
-const overview = new Vector3(-1.5, 12.8, 49);
-const overviewTarget = new Vector3(5.8, 5.0, -15);
+const overview = new Vector3(-.8, 17.5, 48);
+const overviewTarget = new Vector3(.1, 2.2, 0);
 const up = new Vector3(0, 1, 0);
 const grade = { ...VENUE_GRADE, exposure: 1.13, bloom: [.32, .54, .9], vig: .82, contrast: 1.025 };
 
@@ -70,7 +70,7 @@ function position(entry, age) {
   return { x, z, yaw: inbound ? 0 : Math.PI };
 }
 
-export function createInterior({ engine, showReport, showDetail, net, runtime }) {
+export function createInterior({ markTransaction, engine, showReport, showDetail, net, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#162b40');
   scene.fog = new THREE.FogExp2('#293a4b', .0043);
@@ -82,7 +82,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const target = new Vector3(), offset = new Vector3(), shot = new Vector3();
+  const target = new Vector3(), offset = new Vector3(), shot = new Vector3(), highlight = new Vector3();
   const lastStart = Array(14).fill(-Infinity), lastGate = Array(14).fill(-Infinity);
   let listeners, pointer, director, state, signsState, time = 0, intake = -Infinity, shift = -Infinity;
   let yaw = 0, pitch = 0, played = 0, visible = 0, lastNoise = -1, ramping = 0, lastHorn = -Infinity;
@@ -95,19 +95,20 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     signFlip: plaza.signFlip(),
   });
 
-  // 中间收费道按方向交错。交易车辆进道时，同道背景车停在远处等待。
-  const streams = [4, 7, 6, 5, 2, 9, 0, 11];
+  // 每条车道的两辆背景车保持半程间隔。交易车进入该车道时背景车隐藏让行。
+  const streams = [4, 7, 6, 5, 2, 9, 3, 8];
   const traffic = Array.from({ length: 16 }, (_, i) => {
     const stream = streams[i % streams.length], inbound = stream % 2 === 0;
     const x = laneX[stream >> 1] + (inbound ? -1.77 : 1.77);
-    const path = [[x, .05, islandEdge], [x, .05, cityEdge]];
-    return { stream, prop: 'car', phase: (i * .381966 + (inbound ? .57 : .21)) % 1,
-      speed: 14, loop: [walk(...(inbound ? path : path.toReversed()))] };
+    const path = [[x, .035, -12], [x, .035, 33]];
+    return { stream, prop: 'car', phase: ((i % 8) * .117 + (i >= 8 ? .5 : 0)) % 1,
+      scale: 1.10, pace: 6.1, wrap: true, loop: [walk(...(inbound ? path : path.toReversed()))] };
   });
-  const ambient = createAmbient({ scene, seed: 877, baseline: 24, recent: () => state?.recent ?? [],
+  const ambient = createAmbient({ scene, seed: 877, baseline: 24, minimumTraffic: 16, minimum: 4, recent: () => state?.recent ?? [],
     actors: [
-      ...[-22.8, -20.9, -23.9, -20].map((x, i) => ({
-        uniform: true, loop: [work(i % 2 ? 'write' : 'operate', [x, .46, 3.55 + (i > 1 ? .9 : 0)], 1.58)],
+      ...[-9.6, -3.2, 3.2, 9.6].map((x, i) => ({
+        uniform: true, scale: .84,
+        loop: [work(i % 2 ? 'write' : 'operate', [x, .24, -.02], -1.58)],
       })),
       ...traffic,
     ],
@@ -189,12 +190,13 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
       const age = time - lastGate[stream];
       const height = smoothstep(age, 0, .36) * (1 - smoothstep(age, 2.65, 3.05));
       const { signal, red, green } = plaza.signals[stream];
-      signal.material = height > .06 ? green : red;
       const inbound = stream % 2 === 0;
       const lane = laneX[stream >> 1] + (inbound ? -1.77 : 1.77);
       const occupied = queue.active.some(entry => entry.lane != null && entry.stream === stream);
       const ambientHeight = !occupied && ambient.carNear(lane, inbound ? -.13 : 1.13) ? 1 : 0;
-      arm.rotation.z = damp(arm.rotation.z, Math.max(height, ambientHeight) * 1.18, 13, dt);
+      const opening = Math.max(height, ambientHeight);
+      signal.material = opening > .06 ? green : red;
+      arm.rotation.z = damp(arm.rotation.z, opening * 1.18, 13, dt);
     });
     if (visible !== lastNoise) {
       lastNoise = visible;
@@ -282,6 +284,9 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
       time += dt;
       advance(dt);
       aim(dt, now);
+      for (const { pose, action } of queue.active) {
+        if (pose && pose.z > -41 && pose.z < 33) markTransaction(action, highlight.set(pose.x, 1.12, pose.z), 62);
+      }
       plaza.updateSigns(signsState, dt);
       plaza.aimReflections(camera, time);
       const age = time - shift;

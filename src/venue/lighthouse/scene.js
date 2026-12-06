@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY_GRADE } from '../../place/transition.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
-import { cameraFollow } from '../camera-follow.js';
+import { lighthouseFollow } from '../camera-follow.js';
 import { formatSummaryAmount as formatAmount } from '../amount.js';
 import { beamColors, lampHeight } from './beam.js';
 import { createLensTransmission } from './transmission.js';
@@ -159,27 +159,28 @@ function buildRoom(renderer, high) {
   return { group, rotor, flame, readout, transmission, dispose };
 }
 
-export function createInterior({ city, engine, go, showReport, net, runtime }) {
+export function createInterior({ markTransaction, city, engine, go, showReport, net, runtime }) {
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .15, 24_000);
   const grade = { ...CITY_GRADE, exposure: 1.23, vig: .66 };
-  const view = new THREE.Vector3(-.94, -.12, .35).normalize();
+  const view = new THREE.Vector3(-.86, -.17, .51).normalize();
+  const highlight = new THREE.Vector3();
   const at = new THREE.Vector3(), horizon = new THREE.Vector3(), heading = new THREE.Vector3();
   const desired = new THREE.Quaternion(), look = new THREE.Matrix4();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let loan, room, lastPage, state;
 
-  const desk = [-.58, .12, 3.78], aisle = [1.42, .12, 3.77], lens = [1.42, .12, 1.14], window = [2.26, .12, 2.72];
+  const desk = [1.30, .115, 2.88], aisle = [1.56, .115, 3.47], lens = [1.64, .115, 1.76], window = [2.23, .115, 2.66];
   const ambient = createAmbient({ seed: 21, baseline: 3, recent: () => state?.recentActions ?? [],
     actors: [{ uniform: true, loop: [
-      work('write', desk, Math.PI / 2 + .19), walk(desk, aisle, lens),
-      work('wipe', lens, 2.63), walk(lens, window), work('wait', window, -1.32, [1, 1.6]), walk(window, aisle, desk),
+      work('write', desk, Math.PI + .19), walk(desk, aisle, lens),
+      work('wipe', lens, 2.63), walk(lens, window), work('wait', window, -1.32, [1, 1.6]), walk(window, desk),
     ] }],
   });
 
   function updateCamera(dt, now) {
     const time = motion.matches ? 0 : now / 1000;
     const { group, beam } = loan.landmark;
-    const follows = cameraFollow.get() && beam.tier;
+    const follows = lighthouseFollow.get() && beam.tier;
     const direction = follows ? beam.direction : view;
     const k = dt ? 1 - Math.exp(-dt * 3.9) : 1;
     if (follows) {
@@ -262,7 +263,11 @@ export function createInterior({ city, engine, go, showReport, net, runtime }) {
     update(dt, now) {
       updateCamera(dt, now);
       loan.update(dt, now);
-      const beam = loan.landmark.beam;
+      const { beam, group } = loan.landmark;
+      if (beam.active) {
+        markTransaction(beam.active, highlight.copy(group.position).addScaledVector(beam.direction, 1.8), 82,
+          lampHeight);
+      }
       room.flame.color.set(beamColors[beam.tier] ?? '#ffe3a3').multiplyScalar(1.75);
       room.rotor.rotation.y = Math.atan2(beam.direction.x, beam.direction.z);
       updatePage();

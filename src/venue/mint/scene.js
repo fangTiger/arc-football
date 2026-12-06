@@ -19,7 +19,7 @@ import {
 const { Vector3, MathUtils } = THREE;
 const { clamp, damp, smoothstep } = MathUtils;
 const view = (position, target, fov) => ({ position: new Vector3(...position), target: new Vector3(...target), fov });
-const overview = view([2, 12.1, 23], [1.7, 4.8, -5], 63);
+const overview = view([-8, 8.5, 19.4], [-8.1, 4.25, -2.8], 63);
 const shots = {
   press: view([-9.8, 6.5, 11.6], [-12.3, 5.8, -3.8], 52),
   furnace: view([8.6, 8, 11], [12.8, 6.5, -7], 46),
@@ -58,7 +58,7 @@ function clearResources(scene) {
   scene.clear();
 }
 
-export function createInterior({ engine, showReport, showDetail, net, runtime }) {
+export function createInterior({ markTransaction, engine, showReport, showDetail, net, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#111318');
   scene.fog = new THREE.FogExp2('#211913', .009);
@@ -78,29 +78,27 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   const cool = new THREE.DirectionalLight('#9ab5d3', 1.2);
   cool.position.set(8, 11, 17);
   scene.add(cool);
-  const pressDesk = [-17.25, .02, .19], meltDesk = [9.4, .02, -7.4], euroDesk = [19.3, .02, 1.8];
-  const cartPath = [[-13.5, .02, 5.1], [-6.1, .02, 5.35], [4.9, .02, 5.35]];
-  const record = [-21, .02, 3.4];
+  const pressDesk = [-16.9, .01, .28], pickup = [-11.05, .01, .87];
+  const cartPath = [[-14, .01, 5.4], [-7.4, .01, 5.4], [1.3, .01, 5.4]];
+  const record = [-18, .01, 6.3];
   const records = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.06, 1.8),
     new THREE.MeshStandardMaterial({ color: '#454044', roughness: .72 }));
-  records.position.set(-20.05, .53, 3.4);
+  records.position.set(-17.1, .53, 6.3);
   const sheet = new THREE.Mesh(new THREE.BoxGeometry(.40, .015, .31),
     new THREE.MeshStandardMaterial({ color: '#cfc5a7', roughness: .89 }));
-  sheet.position.set(-20.35, 1.07, 3.4);
+  sheet.position.set(-17.42, 1.07, 6.3);
   scene.add(records, sheet);
   const ambient = createAmbient({ scene, seed: 31, minimum: 5, baseline: 12,
     recent: () => state?.recentActions ?? [],
     actors: [
       { uniform: true, scale: 1.2, loop: [work('operate', pressDesk, 1.62), work('write', pressDesk, 1.62)] },
-      { uniform: true, scale: 1.16, loop: [work('operate', meltDesk, .16), work('wait', meltDesk, .16)] },
-      { uniform: true, scale: 1.15, loop: [work('operate', euroDesk, 1.16)] },
-      { uniform: true, prop: 'cart', loop: [
+      { uniform: true, scale: 1.2, loop: [work('operate', pickup, 1.57), work('carry', pickup, 1.57)] },
+      { uniform: true, scale: 1.14, speed: 1.4,
+        loop: patrol([-8.4, .01, 1.26], [-4.3, .01, 1.26], [-.8, .01, 1.26]) },
+      { uniform: true, scale: 1.08, prop: 'cart', loop: [
         { ...walk(...cartPath), action: 'push' }, { ...walk(...cartPath.toReversed()), action: 'push' },
       ] },
-      { uniform: true, loop: [
-        work('write', record, 0), walk(record, [-21.2, .02, 6.6], [-17.2, .02, 6.6]),
-        work('operate', [-17.2, .02, 6.6], 1.2), walk([-17.2, .02, 6.6], [-21.2, .02, 6.6], record),
-      ] },
+      { uniform: true, scale: 1.12, loop: [work('write', record, 0)] },
       { uniform: true, prop: 'box', loop: patrol([8, .02, 7.7], [13, .02, 7.4], [16.5, .02, 6.2])
         .map(step => ({ ...step, action: 'carry' })) },
     ],
@@ -111,6 +109,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   const heat = buildParticles(scene, 'heat', 36);
   const effects = [], flying = [], particles = [];
   const random = rng(415), actor = new THREE.Object3D();
+  const highlight = new Vector3();
   const target = new Vector3(), offset = new Vector3(), ray = { ray: new THREE.Ray(), near: camera.near, far: camera.far };
   const canvas = renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -207,9 +206,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     played++;
     // 工位和压印设备之间只跨一步，沿设备外侧的检修通道进出。
     const station = at(action);
-    if (station === PRESS) ambient.assist([-16.87, .02, .04], 2.09, 2.2, [0, 4]);
-    else if (station === FURN) ambient.assist([10.05, .02, -7.34], .11, 2.5, [1]);
-    else ambient.assist([19.5, .02, 1.33], 1.2, 2.2, [2]);
+    if (station === PRESS) ambient.assist(pressDesk, 1.62, 2.2, [0]);
     director = { shot: shots[action.symbol === 'EURC' ? 'EURC' : action.type], at: time };
     for (const part of action.parts?.values() ?? [action]) {
       effects.push({ action: part, start: time, fired: false });
@@ -257,7 +254,9 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
       }
     }
     heat.end();
-    machines.ram.position.y = MathUtils.lerp(machines.ramTop, machines.ramLow, ram);
+    // 低幅空转保留压头运动，只有真实压印触发闪光和出币。
+    const idleStroke = .22 * (.5 - .5 * Math.cos(time * 1.5));
+    machines.ram.position.y = MathUtils.lerp(machines.ramTop, machines.ramLow, Math.max(ram, idleStroke));
     machines.fly.rotation.x += dt * (.42 + 2.6 * ram);
     machines.flash.intensity = 180 * flash;
     machines.lamps[1].color.setRGB(ram > .05 ? 3 : .35, .08, .05);
@@ -428,6 +427,12 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
     cameraUpdate(dt, now);
     updateEffects(dt);
     updateCoins(dt);
+    const action = effects.at(-1)?.action;
+    if (action) {
+      highlight.copy(at(action));
+      highlight.z += 2.6;
+      markTransaction(action, highlight, 80, action.type === 'press' ? 3.5 : 4.5);
+    }
     signs(dt);
     hall.shadow.shadow.autoUpdate = effects.length > 0;
     if (lastTime == null || lastTime !== hall.shadow.shadow.autoUpdate) {

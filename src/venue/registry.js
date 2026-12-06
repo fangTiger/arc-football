@@ -10,11 +10,13 @@ function exposeAmbient(venue) {
   const debug = window.__debug;
   const read = debug.venue;
   const point = debug.ambientPoint;
+  const framing = debug.ambientFraming;
   debug.venue = name => {
     const result = read(name);
     return name === venue.id && result ? { ...result, ambient: venue.ambientStats() } : result;
   };
   debug.ambientPoint = name => name === venue.id ? venue.ambientPoint() : point?.(name);
+  debug.ambientFraming = name => name === venue.id ? venue.ambientFraming() : framing?.(name);
   return venue;
 }
 const plain = value => JSON.parse(JSON.stringify(value, (_, item) => typeof item === 'bigint' ? String(item) : item));

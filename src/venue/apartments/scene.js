@@ -169,12 +169,12 @@ function skyline(scene) {
   }
 }
 
-export function createInterior({ runtime }) {
+export function createInterior({ markTransaction, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#293b52');
   scene.fog = new THREE.FogExp2('#34465c', .0031);
   const camera = new THREE.PerspectiveCamera(49, 1, .25, 240);
-  const initial = new THREE.Vector3(6.5, 3.7, 99), look = new THREE.Vector3(0, 35.9, 5.45);
+  const initial = new THREE.Vector3(2.5, 16.6, 55), look = new THREE.Vector3(0, 10, 8);
   camera.position.copy(initial);
   camera.lookAt(look);
   scene.add(new THREE.HemisphereLight('#b4ccef', '#514230', 2.08));
@@ -198,6 +198,11 @@ export function createInterior({ runtime }) {
   scene.add(paper);
 
   const dark = new THREE.Color('#17222e'), warm = new THREE.Color('#a97c46');
+  const porch = new THREE.Color('#8b7353');
+  const schedule = Array.from({ length: WINDOWS }, (_, slot) => {
+    const seed = hash('background-window:' + slot);
+    return { period: 33 + (seed % 35), phase: ((seed >>> 10) % 1000) / 1000 };
+  });
   const residents = new Map(), flashes = new Map(), arriving = new Map();
   const success = new THREE.Color('#ffe2a2').multiplyScalar(2.5), failure = new THREE.Color('#ff3c2a').multiplyScalar(2.3);
   const pending = [], moveIns = [];
@@ -207,17 +212,20 @@ export function createInterior({ runtime }) {
   let now = performance.now(), last, follow, nextWave = 0, move, notice, nextFade = 0;
 
   let recent = [];
-  const ambient = createAmbient({ scene, seed: 203, baseline: 16, minimum: 6, recent: () => recent,
+  const ambient = createAmbient({ scene, seed: 203, baseline: 16, minimum: 8, minimumTraffic: 6, recent: () => recent,
     actors: [
       { uniform: true, loop: patrol([-2.92, .18, 7.3], [-.1, .18, 7.35], [2.92, .18, 7.3]) },
       ...Array.from({ length: 7 }, (_, i) => {
-        const z = 8.25 + (i % 3) * .63, side = i % 2 ? 1 : -1;
-        return { phase: (i + 1) * .107, speed: 1.85, loop: patrol([side * 18, .18, z], [0, .18, z + .36], [-side * 18, .18, z]) };
+        const z = i % 2 ? 8.55 : 9.46;
+        const x = (i - 3) * 4.25;
+        return { phase: .1 + (i % 4) * .22, speed: 1.22, scale: 1.11,
+          loop: patrol([x - 1.68, .18, z], [x + 1.68, .18, z]) };
       }),
       ...Array.from({ length: 6 }, (_, i) => {
-        const side = i % 2 ? 1 : -1, z = i % 2 ? 35.4 : 27.2;
-        return { prop: 'car', phase: .33 + (i >> 1) * .18, speed: 12.7, scale: 1.35, loop: [
-          walk([side * 77, .02, z], [-side * 77, .02, z]),
+        const side = i % 2 ? 1 : -1, z = i % 2 ? 25.6 : 20.8;
+        const edge = i % 2 ? 29 : 35;
+        return { prop: 'car', phase: (i >> 1) / 3 + (i % 2) * .16, pace: 6.8, scale: 1.2, wrap: true, loop: [
+          walk([side * edge, -.025, z], [-side * edge, -.025, z]),
         ] };
       }),
     ],
@@ -230,13 +238,17 @@ export function createInterior({ runtime }) {
   }
 
   function baseTint(slot, wallTime) {
-    return colour.copy(dark).lerp(warm, warmth(slot, wallTime) * .67);
+    const { period, phase } = schedule[slot];
+    const u = (wallTime / (period * 1000) + phase) % 1;
+    // 每户错峰开灯，亮度低于链上操作的闪窗，且从不绘制光晕。
+    const light = THREE.MathUtils.smoothstep(u, 0, .025) * (1 - THREE.MathUtils.smoothstep(u, .39, .42));
+    return colour.copy(dark).lerp(porch, light).lerp(warm, warmth(slot, wallTime) * .67);
   }
 
   function lightWindow(action, type) {
     const red = type === 'operation' && !action.success;
     const { slot, sender } = action;
-    flashes.set(slot, { at: now, red, sender });
+    flashes.set(slot, { at: now, red, sender, action });
     last = { slot, success: !red, until: now + 6300 };
     const distance = camera.position.distanceToSquared(windowPosition(slot, p));
     if (!follow || follow.at !== now || distance < follow.distance) {
@@ -291,8 +303,8 @@ export function createInterior({ runtime }) {
     }
     const wallTime = Date.now();
     if (now >= nextFade) {
-      for (const slot of residents.keys()) if (!flashes.has(slot)) windows.setColorAt(slot, baseTint(slot, wallTime));
-      if (residents.size) windows.instanceColor.needsUpdate = true;
+      for (let slot = 0; slot < WINDOWS; slot++) if (!flashes.has(slot)) windows.setColorAt(slot, baseTint(slot, wallTime));
+      windows.instanceColor.needsUpdate = true;
       nextFade = now + 1000;
     }
     halos.count = 0;
@@ -309,6 +321,7 @@ export function createInterior({ runtime }) {
         windowPosition(slot, p);
         haloTint.set(flash.red ? '#ff291b' : '#ffae54').multiplyScalar(pulse * .91);
         instance(halos, halos.count++, p.x, p.y, p.z + .25, 2.55, 2.05, 1, haloTint);
+        markTransaction(flash.action, p, 56);
       }
     }
     paper.visible = !!notice && now - notice.at < 4000 && residents.get(notice.slot)?.sender === notice.sender;
@@ -374,6 +387,7 @@ export function createInterior({ runtime }) {
       now = time;
       updateWindows();
       updateStreet();
+      if (move && van.visible) markTransaction(move.action, van.position, 68, 1.6);
       goal.copy(initial);
       goal.x += Math.sin(time * .00035) * .85;
       goal.y += Math.cos(time * .00043) * .3;

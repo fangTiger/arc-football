@@ -12,7 +12,7 @@ import { describeApproval, spenderName } from './hud.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.08, bloom: [.47, .35, .87], vig: .83 };
 
-export function createInterior({ engine, net, runtime, showDetail, showTab }) {
+export function createInterior({ markTransaction, engine, net, runtime, showDetail, showTab }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#382821');
   scene.add(new THREE.HemisphereLight('#f3d4b4', '#715044', 2.2));
@@ -21,9 +21,9 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
   const fill = new THREE.DirectionalLight('#c4c4b4', .55);
   fill.position.set(4, 3, 6);
   scene.add(lamp, fill);
-  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, .13, 50);
-  const target = new THREE.Vector3(.28, 2.77, -.65);
-  camera.position.set(.38, 3.93, 7.72);
+  const camera = new THREE.PerspectiveCamera(47, innerWidth / innerHeight, .13, 50);
+  const target = new THREE.Vector3(.28, 2.05, -.28);
+  camera.position.set(.38, 3.93, 8.65);
   camera.lookAt(target);
 
   const shop = buildShop(scene);
@@ -41,8 +41,8 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
   let angle = 0, sparksAt = -1, duration = 1650;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const benchSide = [-1.0, .45, -.51], sorting = [.8, .25, -.38];
-  const ambient = createAmbient({ scene, seed: 81, baseline: 5,
+  const benchSide = [-1.0, .01, -.62], sorting = [.8, .01, -.62];
+  const ambient = createAmbient({ scene, seed: 81, baseline: 5, minimum: 2,
     recent: () => state?.recent ?? [],
     actors: [
       { scale: 1.14, loop: [
@@ -50,8 +50,8 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
         walk(sorting, benchSide),
       ] },
       { loop: [
-        walk([.65, .02, 3.55], [1.06, .02, 2.35]), work('wait', [1.06, .02, 2.35], 1.58),
-        walk([1.06, .02, 2.35], [.65, .02, 3.55]),
+        walk([.25, .02, 2.72], [1.06, .02, 2.35]), work('wait', [1.06, .02, 2.35], 1.58),
+        walk([1.06, .02, 2.35], [.25, .02, 2.72]),
       ] },
     ],
   });
@@ -91,7 +91,7 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
       else { showing = null; motion.visible = false; }
     }
     if (!showing) {
-      angle -= dt * .42;
+      angle -= dt * 4.5;
       shop.wheel.rotation.z = angle;
       return;
     }
@@ -142,9 +142,10 @@ export function createInterior({ engine, net, runtime, showDetail, showTab }) {
         wallSecond = Math.floor(now / 1000);
       }
       animate(dt, ms);
+      if (showing) markTransaction(showing, motion.position, 75);
       sparks.update(ms);
       if (!reduced) {
-        camera.position.set(.38 + .07 * Math.sin(time * .53), 3.93 + .045 * Math.sin(time * .62), 7.72);
+        camera.position.set(.38 + .07 * Math.sin(time * .53), 3.93 + .045 * Math.sin(time * .62), 8.65);
         camera.lookAt(target);
       }
     },

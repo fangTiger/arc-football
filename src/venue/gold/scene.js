@@ -120,12 +120,12 @@ function clock(scene, brass) {
   };
 }
 
-export function createInterior({ engine }) {
+export function createInterior({ markTransaction, engine }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2e211a');
   const camera = new THREE.PerspectiveCamera(41, 1, .1, 72);
   camera.position.set(.15, 4.65, 15.7);
-  camera.lookAt(0, 3.49, -1.6);
+  camera.lookAt(0, 2.9, .1);
   const wood = oak(), brass = surface('#b38544', { metalness: .74, roughness: .31 });
   const velvet = surface('#531c25', { roughness: .98 }), redInset = surface('#211719');
   const gold = surface('#efb841', { metalness: .86, roughness: .23 });
@@ -204,17 +204,17 @@ export function createInterior({ engine }) {
   const title = sign(scene, 4.85, .83, 0, .87, 2.69, { fill: '#2e1a14', ink: '#fbd78d', size: 91 });
   title.paint(() => t('citySignGold'));
 
-  const ambient = createAmbient({ scene, seed: 591, baseline: 8, minimum: 2,
+  const ambient = createAmbient({ scene, seed: 591, baseline: 8, minimum: 3,
     recent: () => recent,
     actors: [
       { scale: 1.11, loop: [
         work('wipe', [-.9, .02, .27], -Math.PI / 2), walk([-.9, .02, .27], [1.05, .02, .27]),
         work('operate', [1.05, .02, .27], -Math.PI / 2), walk([1.05, .02, .27], [-.9, .02, .27]),
       ] },
-      ...[-1, 1].map(side => ({ loop: [
+      ...[-1, 1].map(side => ({ scale: 1.11, loop: [
         walk([side * 5.05, .02, 5.2], [side * 6.05, .02, 3.25]),
         work('wait', [side * 6.05, .02, 3.25], Math.PI / 2, [1.5, 2.7]),
-        walk([side * 6.05, .02, 3.25], [side * 6.67, .02, 4.4], [side * 5.05, .02, 5.2]),
+        walk([side * 6.05, .02, 3.25], [side * 5.45, .02, 4.4], [side * 5.05, .02, 5.2]),
       ] })),
     ],
     blocked: point => animation?.action.type === 'transfer' && Math.abs(point.x) < 2 && point.z < 1,
@@ -231,9 +231,9 @@ export function createInterior({ engine }) {
       const seed = hash(address), palette = ['#642d37', '#496878', '#836746', '#385d52', '#674970', '#a07555'];
       const person = createWorker({ seed, casual: true, hairStyle: (seed >>> 9) % 4,
         clothing: palette[seed % palette.length], helmet: '#363026' });
-      person.root.position.set(i ? 1.96 : -1.96, 0, 1.27);
+      person.root.position.set(i ? 3.20 : -3.20, .01, 1.92);
       person.root.scale.setScalar(1.13);
-      person.root.rotation.y = i ? .24 : Math.PI - .24;
+      person.root.rotation.y = i ? Math.PI : 0;
       scene.add(person.root);
       return person;
     });
@@ -279,11 +279,14 @@ export function createInterior({ engine }) {
           [Math.sin(i * 2 + now) * 1.5, 1.5 + i * .21, Math.cos(i) * .55], i % 2 ? '#ff722a' : '#ffd483', now / 1000);
       }
     } else {
-      tray.position.set(THREE.MathUtils.lerp(-1.42, 1.42, ease), 1.49 + .43 * Math.sin(p * Math.PI), 1.84);
+      tray.position.set(THREE.MathUtils.lerp(-2.45, 2.45, ease), 1.49 + .43 * Math.sin(p * Math.PI), 1.84);
       movingBar.position.copy(tray.position).y += .08;
       movingBar.rotation.set(0, .13, 0);
-      customers.forEach((person, i) => person.reach(Math.sin(p * Math.PI) * .75 + (i ? ease : 1 - ease) * .24));
+      customers.forEach((person, i) => person.reach(Math.sin(p * Math.PI) * .75 + (i ? ease : 1 - ease) * .24, 1));
     }
+    if (kind === 'transfer') {
+      for (const { root } of customers) markTransaction(animation.action, root.position, 82, 1.4);
+    } else markTransaction(animation.action, movingBar.position, 66);
     if (p === 1) {
       if (kind === 'mint') {
         const { index, x, y } = animation.shelf;
@@ -311,7 +314,7 @@ export function createInterior({ engine }) {
       updateAnimation();
       sparks.update(now);
       camera.position.x = .15 + Math.sin(time * .00041) * .25;
-      camera.lookAt(0, 3.49, -1.6);
+      camera.lookAt(0, 2.9, .1);
     },
     localize: board.localize,
     suspend() { animation = null; queue.length = 0; },

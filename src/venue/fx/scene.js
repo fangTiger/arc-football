@@ -30,7 +30,7 @@ function disposeScene(scene) {
   scene.clear();
 }
 
-function buildLanterns(scene) {
+function buildLanterns(scene, markTransaction) {
   const paper = canvasTexture(256, 128, (ctx, w, h) => {
     const light = ctx.createLinearGradient(0, 0, 0, h);
     light.addColorStop(0, '#cb6637');
@@ -105,13 +105,14 @@ function buildLanterns(scene) {
         focus.copy(root.position);
         focused = true;
       }
+      if (!overflow && fade > .6 && phase < .64) markTransaction(row, root.position, large ? 74 : 50);
       visible.push({ large, overflow: overflow ?? 0, label: slot.label, scale });
     });
     return visible;
   };
 }
 
-export function createInterior({ engine, showReport, showDetail, net, runtime }) {
+export function createInterior({ markTransaction, engine, showReport, showDetail, net, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#201e18');
   scene.fog = new THREE.FogExp2('#211e19', .009);
@@ -150,7 +151,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   const glow = createGlow('#ffbf6b', { size: 2.28, opacity: .57 });
   scene.add(glow);
   card.mesh.visible = glow.visible = false;
-  const lanterns = buildLanterns(scene);
+  const lanterns = buildLanterns(scene, markTransaction);
   const lanternFocus = new URLSearchParams(location.search).get('capture') === 'fx-lantern' ? new Vector3() : null;
   const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
   let state, summary, bounds, minute, animation, actionAt = -Infinity, pushedAt = -Infinity, currentSeat;
@@ -306,6 +307,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
         }
       }
 
+      if (animation && ms - actionAt < 3200) markTransaction(animation, card.mesh.position, 60);
       board.frame(ms, () => { if (active) sound('flip'); });
       renderedLanterns = lanterns(visibleLanterns(state?.lanterns.filter(row => row.until > now) ?? []), now, lanternFocus);
 

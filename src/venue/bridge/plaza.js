@@ -190,8 +190,9 @@ export function buildPlaza(scene) {
 
   for (let i = 0; i < laneX.length; i++) {
     const x = laneX[i], local = i === 6;
+    const staffed = i > 0 && i < 5;
     box(curb, x, .12, -.7, 1.31, .24, 6.9);
-    batch(rounded, boothPaint, x, .83, -.9, 1.16, 1.22, 2.55);
+    batch(rounded, boothPaint, x, staffed ? .53 : .83, -.9, 1.16, staffed ? .58 : 1.22, 2.55);
     batch(rounded, metal, x, 2.62, -.9, 1.34, .30, 2.83);
     box(warm, x, 2.44, -.9, .98, .07, 2.28);
     box(warm, x, 1.96, -2.08, .89, .92, .04);
@@ -200,8 +201,11 @@ export function buildPlaza(scene) {
       for (const z of [-2.13, -.88, .36]) box(metal, x + side * .56, 1.94, z, .10, 1.10, .08);
     }
     box(glass, x, 1.93, .36, 1.12, 1.03, .035);
-    batch(rounded, shade, x, 1.65, -.84, .61, .62, .33);
-    batch(head, shade, x, 2.04, -.80, .30, .34, .30);
+    if (staffed) box(glass, x, 1.09, .36, 1.12, .65, .035);
+    else {
+      batch(rounded, shade, x, 1.65, -.84, .61, .62, .33);
+      batch(head, shade, x, 2.04, -.80, .30, .34, .30);
+    }
     for (const z of [-4.01, 2.65]) {
       batch(rounded, warning, x, .43, z, 1.12, .48, .70);
       for (let stripe = -1; stripe <= 1; stripe++) box(dark, x + stripe * .28, .43, z + .353, .13, .42, .02, 0, -.32);
@@ -210,7 +214,7 @@ export function buildPlaza(scene) {
         batch(cylinder, dark, x + side * .47, .77, z, .166, .15, .166);
       }
     }
-    const number = placard(scene, x, 2.94, .55, .65, .47, 128, 96);
+    const number = placard(scene, x, staffed ? .55 : 2.94, staffed ? .41 : .55, .65, staffed ? .31 : .47, 128, 96);
     number.redraw((g, w, h) => signText(g, w, h, String(i + 1).padStart(2, '0'), '#eadabd'));
 
     for (const side of [-1, 1]) {

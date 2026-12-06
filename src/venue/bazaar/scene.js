@@ -17,7 +17,7 @@ const position = index => [(index % 2 ? 1 : -1) * 3.72, 5 - Math.floor(index / 2
 const colors = { warm: '#ff8f38', cool: '#55d9ff', neutral: '#ffe7b5' };
 const maxSlots = 17;
 
-export function createInterior({ engine, runtime, showTab, refreshHud }) {
+export function createInterior({ markTransaction, engine, runtime, showTab, refreshHud }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#302332');
   scene.fog = new THREE.FogExp2('#332534', .027);
@@ -99,6 +99,7 @@ export function createInterior({ engine, runtime, showTab, refreshHud }) {
     instance(prep, prep.count, x - side * .66, .98, z, .72, .11, 1.62, '#aa825d');
     instance(prep, prep.count, x - side * .62, 1.1, z - .34, .33, .12, .41, '#767675');
   }
+  const highlight = new THREE.Vector3();
   const ambient = createAmbient({ scene, seed: 9104, baseline: 35, minimum: 16,
     recent: () => state?.recent ?? [],
     actors: [
@@ -168,7 +169,7 @@ export function createInterior({ engine, runtime, showTab, refreshHud }) {
         if (trade.type !== 'spark' || trade.animate === false || !active) continue;
         const stall = stalls.get(trade.pool) ?? stalls.get('cluster');
         if (!stall || stall.closing) continue;
-        lastTrade = { stall, ms };
+        lastTrade = { stall, ms, trade };
         const seed = hash(trade.ref.tx + trade.ref.logIndex);
         const x = stall.to[0] + (seed % 29 - 14) * .075;
         sparks.emit([x, 1.32 + (seed % 9) * .09, stall.to[1] + 1.58],
@@ -192,6 +193,9 @@ export function createInterior({ engine, runtime, showTab, refreshHud }) {
       }
       people.update(visitors, dt, seconds);
       const target = lastTrade?.stall;
+      if (target && !target.closing && ms - lastTrade.ms < 3400) {
+        markTransaction(lastTrade.trade, highlight.set(target.x, target.y + 1.45, target.z + 1.58), 68);
+      }
       const following = !reduced && cameraFollow.get() && target && !target.closing && ms - lastTrade.ms < 4600;
       focus.set(following ? target.x * .22 + .73 : .73, following ? 2 : 2.25, following ? Math.min(-5, target.z - 4) : -9);
       look.lerp(focus, 1 - Math.exp(-dt * 1.4));

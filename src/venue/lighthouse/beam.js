@@ -71,6 +71,7 @@ export function createLighthouseBeam(group) {
   return {
     direction,
     get tier() { return active?.tier; },
+    get active() { return active; },
     enqueue(action) {
       if (action.members) {
         for (let i = queue.length - 1; i >= 0; i--) {

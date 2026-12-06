@@ -110,7 +110,11 @@ try {
     check(s.fps >= 45, `帧率 ${s.fps} fps`);
     check(s.seen >= Math.min(s.totalShown - 12, SECS / 6), `上场节奏：已上场 ${s.seen} / 已挑选 ${s.totalShown}`);
     check(s.skipped < 5, `轮询跳过 ${s.skipped} 次`);
-    check(await page.isVisible('#disclaimer'), '合规声明可见');
+    // 声明已收进 About（polish-city-ux）：右下角不再常驻，About 卡里能读到声明和作者。
+    await page.click('#aboutBtn');
+    const aboutText = await page.locator('dialog.project-about').textContent().catch(() => '');
+    check(await page.isHidden('#disclaimer') && /Captain@mycndota/.test(aboutText) && /Circle/.test(aboutText), '合规声明在 About 卡里可见');
+    await page.keyboard.press('Escape');
     check(errs.every((e) => !/404/.test(e)), '没有 404 请求');
     const deadline = (pollRequests[0] ?? observationStart) + 30_000;
     const remaining = deadline - performance.now();
@@ -152,7 +156,7 @@ try {
     // TV 模式
     await page.keyboard.press('t');
     await page.waitForTimeout(800);
-    check(await page.isHidden('#feed') && await page.isVisible('#board') && await page.isVisible('#disclaimer'), 'TV 模式只留比分牌和声明');
+    check(await page.isHidden('#feed') && await page.isVisible('#board') && await page.isHidden('#aboutBtn'), 'TV 模式只留比分牌');
     await page.screenshot({ path: shots + 'main-tv.png' });
     check(errs.length === 0, '无页面错误' + (errs.length ? '：' + errs.slice(0, 3).join(' | ') : ''));
     await page.close();

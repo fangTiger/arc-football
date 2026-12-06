@@ -10,13 +10,13 @@ import { machineFor, QUEUE_MS, queueSize } from './rules.js';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 const grade = { ...VENUE_GRADE, exposure: 1.1, bloom: [.29, .52, .8], contrast: 1.03, vig: .72 };
-const from = new THREE.Vector3(-2.40, 2.81, 11.15);
-const toward = new THREE.Vector3(.11, 1.51, -1.65);
+const from = new THREE.Vector3(-.55, 3.42, 12.6);
+const toward = new THREE.Vector3(2.72, 2.27, -.2);
 const intakeTime = .16;
 const serviceEnd = 1.65;
 const key = action => action.ref.tx + ':' + action.ref.logIndex;
 
-export function createInterior({ engine, net, showReport, showDetail, refreshHud, runtime, runners }) {
+export function createInterior({ markTransaction = () => {}, engine, net, showReport, showDetail, refreshHud, runtime, runners }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#1c2435');
   scene.fog = new THREE.FogExp2('#222a3b', .023);
@@ -34,6 +34,7 @@ export function createInterior({ engine, net, showReport, showDetail, refreshHud
   scene.add(coin);
   let pending = [];
   const active = [], visible = [];
+  const highlight = new THREE.Vector3();
   const lastStart = Array(4).fill(-Infinity), flashed = Array(4).fill(-Infinity);
   let state, time = 0, intake = -Infinity, flip = -Infinity, director, playing = false, played = 0;
   let listeners, pointer, yaw = 0, pitch = 0;
@@ -48,8 +49,8 @@ export function createInterior({ engine, net, showReport, showDetail, refreshHud
   const ambient = createAmbient({ scene, seed: 945, baseline: 12, minimum: 4,
     recent: () => state?.recent ?? [],
     actors: Array.from({ length: 5 }, (_, i) => {
-      const x = -2.42 + (i % 2) * .62;
-      const look = [x, .02, 2.95 - i * 1.89], entry = [x, .02, 8.9], exit = [x - .2, .02, -9.5];
+      const x = -2.70 + (i % 2) * .63;
+      const look = [x, .02, -3.5 - i * 1.13], entry = [x, .02, 1.6 - i * .92], exit = [x - .12, .02, -10.4];
       const route = i % 2 ? [exit, look, entry] : [entry, look, exit];
       return { phase: .18 + i * .14, loop: [
         walk(...route.slice(0, 2)), work('wait', look, 0, [1.15, 2.6]), walk(...route.slice(1)),
@@ -258,6 +259,9 @@ export function createInterior({ engine, net, showReport, showDetail, refreshHud
     const real = Date.now();
     advance(dt, real);
     aim(dt, now);
+    for (const { action, x, z, line } of visible) {
+      if (!line) markTransaction(action, highlight.set(x, 1.26, z), 70);
+    }
     rain(time);
     for (const [index, machine] of machines.entries()) {
       const load = time - flashed[index];

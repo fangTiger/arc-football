@@ -9,3 +9,20 @@ body.venue-active:not(.tv) > #report[data-venue-report]:not([hidden]){display:bl
 .venue-sign-fallback h1{margin:8px 0;font-size:clamp(24px,5vw,34px)}
 .venue-sign-fallback small{color:#ffcf87}
 @media(max-width:650px){.venue-shell > button{margin:12px}}
+
+.venue-shell > .venue-ambient-hint {
+  position:absolute;bottom:66px;left:22px;margin:0;padding:9px 13px;border:1px solid #8fe3ff50;
+  border-radius:9px;background:#111d2bf5;color:#d8f4ff;font:500 13px/1.4 system-ui,sans-serif;
+  animation:venue-ambient-hint 6.5s linear both;
+}
+@keyframes venue-ambient-hint { 0%,91% { opacity:1 } 100% { opacity:0 } }
+.venue-transaction-markers > .venue-transaction-marker {
+  position:absolute;top:0;left:0;margin:0;padding:0;pointer-events:auto;cursor:pointer;border-radius:50%;background:#68d9ff12;
+  border:2px solid #d6f7ff;box-shadow:0 0 8px #59dfff,0 0 17px #66caff80,inset 0 0 8px #7ee5ff75;
+  animation:venue-transaction-glow 1.35s ease-in-out infinite alternate;
+}
+.venue-transaction-markers > .venue-transaction-marker:hover,.venue-transaction-markers > .venue-transaction-marker:focus-visible {
+  background:#a7eaff32;box-shadow:0 0 15px #8ae7ff;
+}
+@keyframes venue-transaction-glow { from { opacity:.82 } to { opacity:1 } }
+@media(prefers-reduced-motion:reduce){.venue-transaction-markers > .venue-transaction-marker{animation:none}}

@@ -5,6 +5,7 @@ import { backfill as readBackfill } from './backfill.js';
 import { createPeriod } from './period.js';
 import { openVenueReport } from './report-card.js';
 import { runRules } from './rules.js';
+import { createAmbientCues } from './hud/ambient-cues.js';
 import { createVenueHud } from './hud/index.js';
 import './venue.css';
 
@@ -13,7 +14,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
   return async function createVenue() {
     const { createInterior } = await load();
     const live = liveQuery && await import('./live-query.js');
-    let engine, interior, panel, overlay, handlers, display, closeReport;
+    let engine, interior, panel, overlay, handlers, display, closeReport, cues;
     let query, signLanguage;
     let state = rules?.initialState;
     const cycle = period && createPeriod({
@@ -90,6 +91,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       signLanguage = language;
       interior.localize?.();
       paintHud();
+      cues?.localize();
     }
 
     const venue = {
@@ -121,6 +123,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           go: (...args) => ctx.go(...args), refreshHud: paintHud,
           showDetail: action => display?.select(action),
           showTab: index => display?.showTab(index),
+          markTransaction: (...args) => cues?.mark(...args),
         });
         signLanguage = lang();
         overlay = document.createElement('section');
@@ -136,6 +139,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (hud) {
           display = createVenueHud({ net });
           overlay.append(display.root);
+          if (interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
         }
         document.body.append(overlay);
         let retained;
@@ -165,6 +169,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         document.body.classList.add('venue-active');
         if (interior.grade) engine.setGrade(interior.grade);
         localize();
+        cues?.resume();
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.();
@@ -180,6 +185,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         overlay.hidden = true;
         document.body.classList.remove('venue-active');
         display?.suspend?.();
+        cues?.suspend();
         interior.ambient?.suspend();
         interior.suspend?.();
       },
@@ -193,7 +199,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         interior.ambient?.dispose();
         interior.dispose();
         overlay.remove();
-        interior = panel = overlay = display = null;
+        interior = panel = overlay = display = cues = null;
       },
       update(dt, now) {
         if (cycle) roll(Date.now());
@@ -201,8 +207,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         interior.update?.(dt, now);
         interior.ambient?.update(dt, Date.now());
         display?.tick();
+        cues?.paint(interior.camera, engine.renderer.domElement, engine.transitioning);
       },
       ambientStats: () => interior?.ambient?.stats() ?? { actors: 0, moving: 0 },
+      ambientFraming: () => interior?.ambient?.framing(interior.camera, engine.renderer.domElement,
+        ['apartments', 'bridge', 'bazaar', 'vending'].includes(id) ? 30 : 60),
       ambientPoint: () => interior?.ambient?.screenPoint(interior.camera, engine.renderer.domElement),
       tick() { if (cycle && interior) roll(Date.now()); },
       stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus, replayed, liveQuery: query?.status() }),

@@ -4,7 +4,7 @@ import { aimPointerRay, createNavigation } from './navigation.js';
 
 export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov: 47 };
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
-  blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
+  blur: .27, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
 const FRAME = { stadium: [30, 500], gold: [40, 480],
   courier: [20, 420], bazaar: [20, 620], vending: [15, 330], keys: [15, 420],

@@ -17,6 +17,9 @@ import { TOKENS } from '../src/venue/venue-tokens.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
 const fixShots = root + 'output/fix-a/';
+const batchBShots = root + 'output/fix-b/';
+mkdirSync(batchBShots, { recursive: true });
+const batchBShot = (page, id) => page.screenshot({ path: batchBShots + id + '.png' });
 mkdirSync(fixShots, { recursive: true });
 const uxShots = root + 'output/ux/';
 const homeShots = root + 'output/home-map/';
@@ -198,12 +201,12 @@ try {
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   browser = await chromium.launch({ executablePath, headless: true,
     args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
-  for (const [id, people, calls, triangles] of [
-    ['mint', 6, 280, 300_000], ['bridge', 4, 280, 300_000], ['fx', 10, 280, 300_000],
-    ['vending', 5, 220, 150_000], ['lighthouse', 1, 300, 350_000], ['vault', 4, 250, 250_000],
-    ['bazaar', 24, 280, 300_000], ['keys', 2, 220, 200_000], ['gold', 3, 220, 200_000],
-    ['apartments', 8, 200, 200_000],
-  ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, calls, triangles));
+  for (const [id, people, cars, calls, triangles] of [
+    ['mint', 5, 0, 280, 300_000], ['bridge', 1, 6, 280, 300_000], ['fx', 9, 0, 280, 300_000],
+    ['vending', 4, 0, 220, 150_000], ['lighthouse', 1, 0, 300, 350_000], ['vault', 4, 0, 250, 250_000],
+    ['bazaar', 16, 0, 280, 300_000], ['keys', 2, 0, 220, 200_000], ['gold', 3, 0, 220, 200_000],
+    ['apartments', 5, 3, 200, 200_000],
+  ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, cars, calls, triangles));
   const goldApartmentsRpc = marketMock();
   await test('金店与公寓楼阶段 C 离线验收', page => traceMarket(page, goldApartmentsRpc, verifyGoldApartments),
     { respond: goldApartmentsRpc.respond, timezoneId: 'UTC' });
@@ -796,6 +799,7 @@ async function verifyMint(page, rpc) {
   assert.deepEqual(score, ['25 万 USDC / 5 万 EURC', '12.5 万 USDC / 0 EURC',
     '+12.5 万 USDC / +5 万 EURC', '+12.5 万 USDC / +5 万 EURC']);
   log('阶段 C 三笔实时流水与记分', { rows: await rows.count(), score });
+  await captureTransaction(page, 'mint');
 
   await rows.filter({ hasText: '+25 万 USDC' }).click();
   assert.equal(await detail.locator('h3').first().textContent(), '铸造详情');
@@ -1101,6 +1105,7 @@ async function verifyBridge(page, rpc) {
     { domain: 5, kind: 'out' },
   ]);
   await waitForTrips(2);
+  await captureTransaction(page, 'bridge');
   assert.deepEqual((await debug()).lanes, [0, 5]);
   const rows = page.locator('.venue-feed-row');
   assert.equal(await rows.count(), 2);
@@ -1359,6 +1364,7 @@ async function verifyLighthouseLive(page, rpc) {
       const beam = window.__debug.venue('lighthouse').render.beam;
       return beam.tier === tier && beam.landing === landing && beam.locked;
     }, { tier, landing });
+    if (tier === 'white') await captureTransaction(page, 'lighthouse');
     const row = rows.filter({ has: page.locator('.lh-' + tier) });
     assert.equal(await row.locator('small').first().textContent(), label);
     await row.click();
@@ -1494,7 +1500,11 @@ async function verifyLighthouseReplay(page, rpc) {
   const extraBeams = await page.evaluate(() => window.__cityE2E.beams.length - 5);
   assert.equal(extraBeams, 0);
   log('灯塔晚进场回放', { rows: 5, replayed, extraBeams, beam: beam.type });
-  assert.deepEqual(await storage(), baseline);
+  // 首次进场可以写一条布景提示偏好，链上回放和鲸群数据仍不得落盘。
+  const withHintPreference = {
+    ...baseline, local: [...baseline.local, ['arc-venue-ambient-hint', 'seen']].sort(),
+  };
+  assert.deepEqual(await storage(), withHintPreference);
 
   rpc.clear();
   await page.reload({ waitUntil: 'load' });
@@ -1505,9 +1515,9 @@ async function verifyLighthouseReplay(page, rpc) {
   assert.equal(await lighthouseRows(page).count(), 0);
   assert.equal((await lighthouseDebug(page)).replayed, 0);
   const persisted = await storage();
-  assert.deepEqual(persisted, baseline);
+  assert.deepEqual(persisted, withHintPreference);
   assert.deepEqual(persisted.databases, []);
-  log('灯塔刷新不持久化', { retained: history.length, rows: 0, localStorageChanges: 0, indexedDB: persisted.databases.length });
+  log('灯塔刷新只保留界面偏好', { retained: history.length, rows: 0, preferencesAdded: 1, indexedDB: persisted.databases.length });
 }
 
 function vendingMock({ limit } = {}) {
@@ -1698,6 +1708,7 @@ async function verifyVending(page, rpc) {
     return regulars > 0 && dispensing[0];
   });
   await shot('04-regular');
+  await captureTransaction(page, 'vending');
   assert.equal(tally('eth_getTransactionReceipt'), initialReceipts);
   assert.equal(tally('eth_getTransactionByHash'), initialRunnerReads);
 
@@ -1979,6 +1990,7 @@ async function verifyFx(page, rpc) {
   await stage('TakerFunded', 2);
   await page.waitForTimeout(520);
   await fxShot(page, '02-taker-counter');
+  await captureTransaction(page, 'fx');
   rpc.transaction(await now(), 'MakerFunded', 7590);
   await page.waitForFunction(() => window.__debug.venue('fx').animation.flipping);
   await waitCard(7590, 3);
@@ -2266,6 +2278,7 @@ async function verifyVault(page, rpc) {
     assert.equal(animation.phase, phase);
     assert.equal(animation.vehicle, phase.endsWith('-van') || phase === 'credit-capsule');
     budget(render, 'high', 250, 250_000, '金库 ' + phase);
+    if (phase === 'deposit-capsule') await captureTransaction(page, 'vault');
     await shot(name);
     return render;
   }
@@ -2707,6 +2720,7 @@ async function verifyMarket(page, rpc) {
     await marketShot(page, '03-bazaar-popup');
     await page.waitForFunction(() => window.__debug.venue('bazaar').sparks >= 41);
     await marketShot(page, '02-bazaar-sparks');
+    await captureTransaction(page, 'bazaar');
     await tradeButton.click();
     assert.match(await bazaarDetail.innerText(), /池 #[0-9a-f]{4}/);
   } finally {
@@ -2759,6 +2773,7 @@ async function verifyMarket(page, rpc) {
     return keys.animation === type && keys.played === played;
   }, [type, played]);
   await waitAnimation('grind', 1);
+  await captureTransaction(page, 'keys');
   await marketShot(page, '08-keys-grinding');
   await waitAnimation('master', 2);
   await marketShot(page, '09-keys-master');
@@ -3022,7 +3037,11 @@ async function verifyGoldApartments(page, rpc) {
     return action?.kind === 'burn' && action.progress > .45;
   });
   await shot('03-gold-furnace');
-  await wait('gold', id => window.__debug.venue(id).animation?.kind === 'transfer');
+  await wait('gold', id => {
+    const animation = window.__debug.venue(id).animation;
+    return animation?.kind === 'transfer' && animation.progress > .24;
+  });
+  await captureTransaction(page, 'gold', handoff.transactionHash);
   const goldActive = await sampleMarketFrames(page);
   await shot('04-gold-transfer');
   for (const event of [mint, burn, handoff]) assert.equal(await row('gold', event).count(), 1);
@@ -3112,6 +3131,7 @@ async function verifyGoldApartments(page, rpc) {
   await wait('apartments', id => window.__debug.venue(id).moving?.arrived);
   const apartmentActive = await sampleMarketFrames(page);
   await shot('10-apartments-van');
+  await captureTransaction(page, 'apartments');
   for (const event of [ok, failed, sponsored, deployed, again]) assert.equal(await row('apartments', event).count(), 1);
   assert.equal(await readWindow(again), successWindow);
   const apartment = await debug('apartments');
@@ -3205,10 +3225,30 @@ async function verifyGoldApartments(page, rpc) {
   }, null, 2) + '\n');
 }
 
-async function verifyAmbient(page, id, people, calls, triangles) {
+async function captureTransaction(page, id, transaction) {
+  const marker = page.locator('.venue-transaction-marker:visible').first();
+  await marker.waitFor({ timeout: 6500 });
+  await batchBShot(page, id + '-transaction');
+  if (!transaction) return;
+  // 演员仍在动画中，点击场景光圈应打开同一笔过户。
+  await marker.click({ force: true });
+  const detail = page.locator('.venue-detail:visible');
+  await detail.waitFor();
+  assert.ok(await detail.locator('a[href*="' + transaction + '"]').count());
+  await escape(page);
+}
+
+async function verifyAmbient(page, id, people, cars, calls, triangles) {
   await fxClock(page, Date.now());
-  await open(page, '?place=' + id);
+  const chinese = id === 'gold';
+  await open(page, '?place=' + id + (chinese ? '&lang=zh' : ''));
   await settled(page, id);
+  if (process.env.CITY_AMBIENT_BASELINE !== '1') {
+    const hint = page.locator('.venue-ambient-hint');
+    await hint.waitFor();
+    assert.equal(await hint.textContent(), chinese ? '带光圈的是链上交易，其余人物和车辆是布景'
+      : 'Glowing figures are on-chain transactions; everyone else is scenery.');
+  }
   const entered = await page.evaluate(() => Date.now());
   const baseline = process.env.CITY_AMBIENT_BASELINE === '1';
   await page.waitForTimeout(baseline ? 2000 : 10_000);
@@ -3216,10 +3256,35 @@ async function verifyAmbient(page, id, people, calls, triangles) {
   budget(render, 'high', calls, triangles, '环境帧 ' + id);
   if (baseline) return;
 
+  const options = { animations: 'disabled' };
+  const first = await page.screenshot({ ...options, path: batchBShots + id + '-idle.png' });
+  await page.waitForTimeout(3000);
+  const second = await page.screenshot({ ...options, path: batchBShots + id + '-idle-3s.png' });
+
+
   const activity = await marketDebug(page, id);
-  const minimumMoving = ['lighthouse', 'keys'].includes(id) ? 1 : 2;
-  assert.ok(activity.ambient.actors >= Math.ceil(people / 2), id + ' 背景人数不足');
-  assert.ok(activity.ambient.moving >= minimumMoving, id + ' 活动人数不足');
+  assert.ok(activity.ambient.actors >= people, id + ' 背景人数不足');
+  assert.ok(activity.ambient.moving >= people, id + ' 活动人数不足');
+  const activityHint = page.locator('.venue-ambient-hint');
+  assert.equal(await page.evaluate(() => localStorage.getItem('arc-venue-ambient-hint')), 'seen');
+  assert.equal(await activityHint.count(), 0, '六秒后应移除布景提示');
+  if (id === 'lighthouse') assert.equal(await page.locator('.venue-follow input').isChecked(), false);
+  const framing = await page.evaluate(id => new Promise(resolve => {
+    const people = [], cars = [];
+    const until = performance.now() + 3000;
+    function sample() {
+      const view = window.__debug.ambientFraming(id);
+      people.push(view.humans);
+      cars.push(view.cars);
+      if (performance.now() < until) requestAnimationFrame(sample);
+      else resolve({ humans: Math.min(...people), cars: Math.min(...cars) });
+    }
+    requestAnimationFrame(sample);
+  }), id);
+  log('默认镜头的活动下限 ' + id, framing);
+  assert.ok(framing.cars >= cars, id + ' 画面移动车辆不足');
+  const inFrame = { mint: 5, bridge: 1, vault: 4, gold: 3, apartments: 4, lighthouse: 1, keys: 2 };
+  assert.ok(framing.humans >= (inFrame[id] ?? 1), id + ' 画面活动人数或像素高度不足');
   const rows = page.locator('.venue-feed li button, .venue-feed-row');
   const ledgerRows = await rows.count();
   if (id === 'vending') {
@@ -3227,12 +3292,6 @@ async function verifyAmbient(page, id, people, calls, triangles) {
     assert.ok(activity.animation.dispensing.every(value => !value));
   }
 
-  const directory = root + 'output/ambient/';
-  mkdirSync(directory, { recursive: true });
-  const options = { animations: 'disabled' };
-  const first = await page.screenshot(options);
-  await page.waitForTimeout(3000);
-  const second = await page.screenshot(options);
   const diff = await page.evaluate(async images => {
     const canvas = document.createElement('canvas');
     canvas.width = 1440;
@@ -3255,7 +3314,7 @@ async function verifyAmbient(page, id, people, calls, triangles) {
   assert.ok(diff > .005, '相隔三秒的截图变化须超过 0.5%');
   // 真实播放十秒以上，再用模拟时钟推进无事件时长。
   await page.evaluate(entered => window.__cityE2E.fxTime(entered + 60_000), entered);
-  await page.waitForFunction(([id, minimum]) => window.__debug.venue(id).ambient.moving >= minimum, [id, minimumMoving]);
+  await page.waitForFunction(([id, minimum]) => window.__debug.venue(id).ambient.moving >= minimum, [id, people]);
   assert.equal(await rows.count(), ledgerRows);
   // 等角色走出遮挡或 HUD 覆盖区域，再点击其在画布上的投影。
   const target = await page.waitForFunction(id => window.__debug.ambientPoint(id), id, { timeout: 18_000 });
@@ -3263,5 +3322,9 @@ async function verifyAmbient(page, id, people, calls, triangles) {
   await target.dispose();
   await page.mouse.click(...point);
   assert.equal(await page.locator('.venue-detail:visible').count(), 0);
-  await page.screenshot({ ...options, path: directory + id + '.png' });
+  if (id === 'gold') {
+    await open(page, '?place=vault&lang=en');
+    await settled(page, 'vault');
+    assert.equal(await activityHint.count(), 0, '重新进入不应再次提示');
+  }
 }

@@ -2,7 +2,7 @@ import { CITY_WHALE_THRESHOLDS } from '../../config.js';
 import { REGISTRY, ROLES } from '../../city/registry.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { formatSummaryAmount as formatAmount, formatAmountDetail } from '../amount.js';
-import { cameraFollow } from '../camera-follow.js';
+import { lighthouseFollow } from '../camera-follow.js';
 import { summarizeWatch } from './report.js';
 
 const tierKeys = { blue: 'lhBlue', white: 'lhWhite', gold: 'lhGold' };
@@ -141,7 +141,7 @@ export function lighthouseHud({ state, period }, { net, report }) {
       const seconds = Math.max(0, Math.ceil((period.end - Date.now()) / 1000));
       return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     } },
-    follow: { ...cameraFollow, label: t('lhFollow') },
+    follow: { ...lighthouseFollow, label: t('lhFollow') },
     tabs: [
       { label: t('lhAtlas'), draw: (doc, select) => atlas(doc, whales, actions, select) },
       { label: t('lhFlow'), draw: (doc, select) => flows(doc, actions, role, select) },
