@@ -184,7 +184,7 @@ const vaultDebug = page => page.evaluate(() => window.__debug.venue('vault'));
 const vaultRows = page => page.locator('[data-venue=vault] .venue-feed-row');
 const vaultReady = page => page.waitForFunction(() => window.__debug.venue('vault')?.backfill.status === 'ready');
 const vaultCityCount = (page, count) => page.waitForFunction(count => window.__debug.city().counts.vault === count, count);
-const vaultEnter = async page => { await mintEntry(page); await settled(page, 'vault'); };
+const vaultEnter = page => enterMarket(page, 'vault');
 const vaultExit = async page => { await escape(page); await settled(page, 'map'); };
 const vaultField = (dialog, name) => dialog.getByText(name, { exact: true }).and(dialog.locator('dt'))
   .locator('xpath=following-sibling::dd[1]');
@@ -282,6 +282,93 @@ try {
   });
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
+
+  await test('场所介绍：再点造币厂、飞行中再点金库、退出回总览', async page => {
+    const pin = id => page.locator('.city-pin[data-place=' + id + ']');
+    const panel = page.locator('.city-panel');
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await pin('mint').click();
+    await panel.getByRole('heading', { name: '造币厂', exact: true }).waitFor();
+    await page.mouse.move(720, 450);
+    await page.waitForFunction(() => window.__debug.place().hover === 'mint');
+    await pin('mint').getByText('再点一下进入', { exact: true }).waitFor();
+    assert.equal(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
+    await page.mouse.click(720, 450);
+    await settled(page, 'mint');
+    assert.ok(await marketDebug(page, 'mint'));
+    await escape(page);
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).searchParams.has('focus'), false);
+
+    await pin('vault').click();
+    await page.locator('.city-flying').waitFor();
+    await pin('vault').click();
+    assert.equal(await panel.isVisible(), false, '还在飞行时不能进入');
+    await settled(page, 'vault');
+    assert.ok(await marketDebug(page, 'vault'));
+    await escape(page);
+    await settled(page, 'map');
+
+    await pin('fx').click();
+    await panel.getByRole('heading', { name: '夜间汇兑所', exact: true }).waitFor();
+    await mintEntry(page);
+    await settled(page, 'fx');
+    await page.getByRole('button', { name: '← 返回城市', exact: true }).click();
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).searchParams.has('focus'), false);
+    assert.equal(await panel.isVisible(), false);
+    const camera = (await place(page)).camera;
+    assert.ok(Math.hypot(...camera.map((value, i) => value - [1150, 1550, 1800][i])) < 1);
+    const recent = page.locator('.city-pin-recent[data-place=fx]');
+    await recent.waitFor();
+    await page.waitForTimeout(1750);
+    assert.equal(await recent.count(), 1);
+    await recent.waitFor({ state: 'detached', timeout: 1800 });
+
+    await pin('post').click();
+    await panel.getByRole('heading', { name: '邮局', exact: true }).waitFor();
+    await pin('post').click();
+    assert.equal(await panel.locator('button').count(), 0);
+    assert.doesNotMatch(await panel.innerText(), /\d/);
+    assert.equal((await place(page)).current, 'map');
+  });
+
+  await test('场所介绍：双语卡片、悬停卡与截图', async page => {
+    const dir = root + 'output/intro/';
+    mkdirSync(dir, { recursive: true });
+    const shot = name => page.screenshot({ path: dir + name + '.png', animations: 'disabled' });
+    const panel = page.locator('.city-panel');
+    const hover = page.locator('.city-hover');
+    const banned = /\b(?:tx|hash|x402|gateway|cctp|permit2|entrypoint|erc-20)\b|0x|哈希|#\d+\s*@/i;
+    for (const lang of ['zh', 'en']) {
+      await open(page, '?place=map&lang=' + lang);
+      await settled(page, 'map');
+      await visible(page, '.city-pin[data-place=stadium]');
+      const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
+      assert.equal(ids.length, 14);
+      if (lang === 'zh') {
+        for (const id of ['mint', 'vending', 'post']) {
+          await page.locator('.city-pin[data-place=' + id + ']').hover();
+          await hover.waitFor();
+          assert.equal((await hover.boundingBox()).width, 280);
+          assert.doesNotMatch(await hover.innerText(), banned);
+          await shot('hover-' + id);
+        }
+      }
+      await page.mouse.move(5, 440);
+      for (const id of ids) {
+        await focusVenue(page, id);
+        await panel.waitFor();
+        assert.equal((await panel.boundingBox()).width, 340);
+        const copy = await panel.innerText();
+        assert.doesNotMatch(copy, banned, id);
+        assert.equal(await panel.locator('.city-hop').count(), 0);
+        assert.ok(await panel.locator('.city-intro dt').count());
+        await shot(lang + '-' + id);
+      }
+    }
+  }, { reducedMotion: 'reduce' });
 
   const broadcastWhale = lighthouseMock(34_919_148);
   const messengerAddress = Object.entries(REGISTRY.mainnet.bridge.contracts)
@@ -394,6 +481,10 @@ try {
     await back.click();
     await settled(page, 'map');
     assert.equal(new URL(page.url()).searchParams.has('place'), false);
+    assert.equal(new URL(page.url()).searchParams.has('focus'), false);
+    const recent = page.locator('.city-pin-recent[data-place=stadium]');
+    await recent.waitFor();
+    assert.equal(await recent.evaluate(pin => pin.getAnimations().length), 0);
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'zh');
   }, { reducedMotion: 'reduce', respond: broadcastWhale.respond });
 
@@ -768,7 +859,7 @@ async function verifyMint(page, rpc) {
   const waitForActions = count => page.waitForFunction(count =>
     window.__debug.venue('mint')?.actions === count, count);
   const now = () => page.evaluate(() => Date.now());
-  const enter = async () => { await mintEntry(page); await settled(page, 'mint'); };
+  const enter = () => enterMarket(page, 'mint');
   const map = async () => { await escape(page); await settled(page, 'map'); };
 
   await open(page, '?place=map&lang=zh');
@@ -948,6 +1039,7 @@ async function focusVenue(page, id) {
   // 用浏览器同文档历史导航模拟带焦点的深链，保留本页唯一的 WebGL 上下文。
   await page.evaluate(id => {
     const url = new URL(location.href);
+    if (url.searchParams.get('focus') === id) return;
     url.searchParams.set('focus', id);
     history.pushState(history.state, '', url);
     dispatchEvent(new PopStateEvent('popstate'));
@@ -960,15 +1052,14 @@ async function enterMint(page, chunks, stadiumSamples) {
   await page.locator('.city-panel h2').filter({ hasText: 'The Mint' }).waitFor();
   assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '聚焦时不加载室内分块');
   for (let index = 0; index < 3; index++) {
-    await mintEntry(page);
-    await settled(page, 'mint');
+    await enterMarket(page, 'mint');
     if (index === 0) {
       budget((await place(page)).render, 'high', 280, 300000, '造币厂车间');
       await screenshot(page, 'mint-interior');
     }
     await escape(page);
     await settled(page, 'map');
-    assert.equal((await place(page)).route.focus, 'mint');
+    assert.equal((await place(page)).route.focus, null);
     samples.push(await sampleMemory(page));
   }
   // 首次加载室内会占用常驻显存，室内循环以首次返回时的资源数为基线。
@@ -1060,7 +1151,7 @@ async function verifyBridge(page, rpc) {
   };
   const waitForTrips = count => page.waitForFunction(n => window.__debug.venue('bridge').totals.trips === n, count);
   const atGate = kind => page.waitForFunction(kind => window.__debug.venue('bridge').vehicles.atGate[kind] > 0, kind);
-  const enter = async () => { await mintEntry(page); await settled(page, 'bridge'); };
+  const enter = () => enterMarket(page, 'bridge');
   const exit = async () => { await escape(page); await settled(page, 'map'); };
   function measure(load, minSamples) {
     return page.evaluate(({ load, minSamples }) => new Promise((resolve, reject) => {
@@ -1274,6 +1365,7 @@ function lighthouseMock(initialHead = 40_000) {
 }
 
 async function enterLighthouse(page) {
+  await focusVenue(page, 'lighthouse');
   await page.locator('.city-panel .city-primary').click();
   await settled(page, 'lighthouse');
   await visible(page, '[data-venue=lighthouse] .venue-scoreboard');
@@ -1286,7 +1378,7 @@ async function verifyLighthouseTravel(page) {
   // 镜头解除转场锁定后一帧，地图控件会把俯仰角约束到可操作范围。
   const camera = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
     resolve(window.__debug.place().camera))));
-  const before = await camera();
+  const before = [1150, 1550, 1800];
   await page.evaluate(() => { window.__cityE2E.mapHud = document.querySelector('.city-hud'); });
   await enterLighthouse(page);
   assert.equal(await page.locator('.city-pulse').isVisible(), false);
@@ -1308,7 +1400,7 @@ async function verifyLighthouseTravel(page) {
 
   await escape(page);
   const afterLighthouse = await returnToMap();
-  await page.locator('.city-hop').getByRole('button', { name: 'Central Stadium', exact: true }).click();
+  await stadiumPin(page).click();
   await settled(page, 'stadium');
   assert.equal(await page.locator('.city-pulse').isVisible(), false);
   await visible(page, '#board');
@@ -1635,7 +1727,7 @@ async function verifyVending(page, rpc) {
   const setTime = time => page.evaluate(time => window.__cityE2E.vendingTime(time), time);
   const waitHead = () => page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, rpc.head);
   const waitSales = n => page.waitForFunction(n => window.__debug.venue('vending').totals.sales === n, n);
-  const enter = async () => { await mintEntry(page); await settled(page, 'vending'); };
+  const enter = () => enterMarket(page, 'vending');
   const exit = async () => {
     await page.getByRole('button', { name: '← 返回城市' }).click();
     await settled(page, 'map');
@@ -1928,7 +2020,7 @@ async function verifyFx(page, rpc) {
   const receipts = rpcCalls.eth_getTransactionReceipt ?? 0;
   const now = () => page.evaluate(() => Date.now());
   const detail = page.locator('[data-venue=fx] .venue-detail');
-  const enter = async () => { await mintEntry(page); await settled(page, 'fx'); };
+  const enter = () => enterMarket(page, 'fx');
   const exit = async () => { await escape(page); await settled(page, 'map'); };
   const show = id => fxRows(page).filter({ hasText: '成交 #' + id }).click();
   const waitCard = (id, stage) => page.waitForFunction(([id, stage]) => {
@@ -3191,7 +3283,7 @@ async function verifyGoldApartments(page, rpc) {
     const y = id === 'post' ? 453 : 494;
     await page.mouse.move(desktop.width / 2, y);
     await hover.filter({ has: page.getByText(name, { exact: true }) }).waitFor();
-    assert.match(await hover.innerText(), /数据核实中/);
+    assert.match(await hover.innerText(), /规划中/);
     if (id === 'post') await shot('15-map-post-hover');
   }
   // 离场后推进链头，给可能残留的计时器一整轮时间。

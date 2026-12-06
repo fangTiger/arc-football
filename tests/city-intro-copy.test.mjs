@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DICT, setLang } from '../src/i18n.js';
+import { BRIDGE, LAYOUT } from '../src/world/catalog.js';
+import { placeSummary } from '../src/world/readouts.js';
+
+const places = [...LAYOUT, BRIDGE];
+const samples = Object.fromEntries(['gold', 'apartments', 'bazaar', 'keys', 'post', 'courier']
+  .map(id => [id, { count: 18, blocks: 20 }]));
+const mock = {
+  samples, feed: { lastBlock: 256, head: 256, window: { count: 42 } },
+  status: { counts: { vault: 7 } },
+  heat: { mint: { rate: .4 }, burn: { rate: .1 }, whale: { rate: 2 }, x402: { rate: 3 }, bridge: { rate: 0 } },
+  settle: { rate: 1.0803 }, settleAt: 0,
+};
+const banned = /\b(?:tx|hash|x402|gateway|cctp|permit2|entrypoint|erc-20)\b|0x|哈希|#\d+\s*@/i;
+
+for (const locale of ['zh', 'en']) {
+  test(locale + ' 介绍文案齐全且不含技术词', () => {
+    for (const { id, status } of places) {
+      assert.ok(DICT[locale]['cityWhat_' + id], id);
+      if (status !== 'planned') assert.ok(DICT[locale]['citySee_' + id], id);
+    }
+    for (const [key, value] of Object.entries(DICT[locale])) {
+      if (!/^city(?:What|See)_/.test(key)) continue;
+      assert.doesNotMatch(value, banned, key);
+    }
+  });
+
+  test(locale + ' 每个场所的此刻文本及无数据状态', () => {
+    setLang(locale);
+    const expected = locale === 'zh' ? {
+      stadium: '近 10 分钟转账 42 笔', mint: '铸造 0.4 笔/分 · 销毁 0.1 笔/分',
+      bridge: '跨链 0.0 笔/分', fx: '1 EURC ≈ 1.0803 USDC · 2 分钟前',
+      lighthouse: '大额转账 2.0 笔/分', vending: '小额付款 3.0 笔/分', vault: '已记录 7 笔',
+      bazaar: '近 20 块 18 笔成交（抽样）', keys: '近 20 块 18 次授权（抽样）',
+      gold: '近 20 块 18 笔（抽样）', apartments: '近 20 块 18 次操作（抽样）',
+      clock: '区块高度 256', post: '规划中', courier: '规划中',
+    } : {
+      stadium: '42 transfers in the last 10 min', mint: '0.4 mints/min · 0.1 burns/min',
+      bridge: '0.0 crossings/min', fx: '1 EURC ≈ 1.0803 USDC · 2 min ago',
+      lighthouse: '2.0 large transfers/min', vending: '3.0 micropayments/min', vault: '7 recorded',
+      bazaar: '18 swaps in 20 blocks (sampled)', keys: '18 approvals in 20 blocks (sampled)',
+      gold: '18 in 20 blocks (sampled)', apartments: '18 actions in 20 blocks (sampled)',
+      clock: 'Block height 256', post: 'Planned', courier: 'Planned',
+    };
+    for (const place of places) {
+      const text = placeSummary(place, mock, 120_000);
+      assert.doesNotMatch(text, banned, place.id);
+      assert.equal(text, expected[place.id], place.id);
+      const empty = placeSummary(place, {});
+      assert.doesNotMatch(empty, banned, place.id);
+      assert.equal(empty, place.status === 'planned' ? expected[place.id] : DICT[locale].cityStats, place.id);
+    }
+    assert.equal(placeSummary(places.find(p => p.id === 'fx'), { feed: mock.feed }), DICT[locale].cityStats);
+  });
+}

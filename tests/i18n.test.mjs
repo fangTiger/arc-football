@@ -77,8 +77,8 @@ test('主表及各分块的中英文翻译键一一对应且非空', async () =>
 test('地图悬停数据显示活动量或核实状态', async () => {
   const { placeSummary } = await import('../src/world/readouts.js');
   const data = { feed: { lastBlock: 100 }, status: { counts: { vault: 2 } } };
-  assert.match(placeSummary({ id: 'vending' }, data), /Suspected x402 0\.0\/min/);
+  assert.match(placeSummary({ id: 'vending' }, data), /0\.0 micropayments\/min/);
   assert.match(placeSummary({ id: 'vault' }, data), /2/);
-  assert.match(placeSummary({ id: 'post', status: 'planned' }, data), /Verifying data/);
-  assert.match(placeSummary({ id: 'courier', status: 'planned' }, data), /Verifying data/);
+  assert.match(placeSummary({ id: 'post', status: 'planned' }, data), /Planned/);
+  assert.match(placeSummary({ id: 'courier', status: 'planned' }, data), /Planned/);
 });

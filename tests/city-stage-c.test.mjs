@@ -4,7 +4,7 @@ import { placeSummary, pulseLabel, pulseValues } from '../src/world/readouts.js'
 import { createTowerClock } from '../src/world/tower-clock.js';
 
 test('场所速率固定一位小数，汇率保留五位', () => {
-  assert.equal(placeSummary({ id: 'mint' }, { heat: { mint: { rate: 2.43 }, burn: { rate: 1 } } }), 'Mint 2.4/min · Burn 1.0/min');
+  assert.equal(placeSummary({ id: 'mint' }, { heat: { mint: { rate: 2.43 }, burn: { rate: 1 } } }), '2.4 mints/min · 1.0 burns/min');
   assert.equal(placeSummary({ id: 'fx' }, { settle: { rate: 1.082359 } }), '1 EURC ≈ 1.08236 USDC');
 });
 

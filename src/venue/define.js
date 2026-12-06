@@ -157,7 +157,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       },
       resume(ctx) {
         handlers = new AbortController();
-        const exit = () => ctx.go('map', { focus: id });
+        const exit = () => ctx.go('map');
         overlay.querySelector('button').onclick = exit;
         addEventListener('keydown', e => {
           if (e.key !== 'Escape' || e.defaultPrevented) return;

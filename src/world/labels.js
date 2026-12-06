@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
 import { DISTRICTS } from './catalog.js';
-import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
+import { name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
@@ -23,7 +23,13 @@ function button(value, action, cls) {
   return el;
 }
 
-export function createCityHud({ places, net, contracts, low, reduced, openedAt }) {
+function introRow(list, label, value, cls) {
+  const body = element('dd', cls, value);
+  list.append(element('dt', '', t('cityIntro' + label)), body);
+  return body;
+}
+
+export function createCityHud({ places, contracts, low, reduced, openedAt }) {
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
@@ -42,8 +48,8 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   panel.hidden = true;
   const card = element('aside', 'city-hover ' + glass);
   card.hidden = true;
-  const hoverStatus = element('small'), hoverName = element('strong'), hoverData = element('span');
-  card.append(hoverStatus, hoverName, hoverData);
+  const hoverName = element('strong'), hoverIntro = element('dl', 'city-intro');
+  card.append(hoverName, hoverIntro);
   const tags = element('div', 'city-labels');
   const pulse = element('section', 'city-pulse ' + glass);
   const pulseCells = pulseKeys.map(key => {
@@ -58,22 +64,24 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   root.append(brand, tour, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding);
   document.body.append(root);
 
-  const tourIds = ['stadium', 'fx', 'bridge', 'bazaar', 'lighthouse', 'mint', 'clock'];
   const labels = Object.entries(DISTRICTS).map(([id, d]) => ({
     id, district: true, priority: 2, point: new Vector3(d.label[0], 32, d.label[1]),
     el: button('', () => actions.flyToDistrict(id), 'city-district'),
   }));
   for (const p of Object.values(places)) {
-    const el = button('', () => actions.select(p.id), 'city-pin');
+    const el = button('', () => actions.pickPlace(p.id), 'city-pin');
     const pill = element('span'), planned = element('small'), metric = element('small', 'city-hot');
-    el.replaceChildren(pill, planned, metric);
+    const enterHint = element('small', 'city-pin-hint');
+    enterHint.hidden = true;
+    enterHint.setAttribute('aria-hidden', 'true');
+    el.replaceChildren(pill, planned, metric, enterHint);
     el.dataset.place = p.id;
     el.onpointerenter = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
     el.onpointermove = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
     el.onpointerleave = () => actions.hoverLabel(null);
     el.style.setProperty('--district', DISTRICTS[p.district]?.color ?? '#8fe3ff');
     const priority = p.id === 'stadium' ? 4 : p.status === 'planned' ? 1 : 3;
-    labels.push({ id: p.id, point: p.at, el, pill, planned, metric, priority });
+    labels.push({ id: p.id, point: p.at, el, pill, planned, metric, enterHint, priority });
   }
   for (const label of labels) {
     if (label.district) {
@@ -85,7 +93,17 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   }
 
   let actions, data = {}, focused, hovering, panelMetric, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
-  let step = 0, hoverPointer;
+  let step = 0, hoverPointer, hoverData, recentLabel, recentTimer, flightLabel;
+  const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
+
+  function recent(id) {
+    clearTimeout(recentTimer);
+    recentLabel?.el.classList.remove('city-pin-recent');
+    recentLabel = placeLabels.get(id);
+    if (!recentLabel) return;
+    recentLabel.el.classList.add('city-pin-recent');
+    recentTimer = setTimeout(() => recent(null), 3000);
+  }
   try { if (localStorage.getItem('arc-city-hints') === 'seen') step = 3; } catch { /* 界面提示仍可关闭 */ }
   const isTv = () => document.body.classList.contains('tv');
   const projected = new Vector3();
@@ -109,14 +127,17 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     panel.hidden = !p;
     panelMetric = aboutStatus = clockStatus = clockUpdated = null;
     if (!p) return;
-    const status = element('small', 'city-kicker', name(p.district) + ' · ' + t('cityStatus_' + p.status));
+    const district = p.district === 'center' ? t('cityDistrictCenter') : name(p.district);
+    const status = element('small', 'city-kicker', district + ' · ' + t('cityStatus_' + p.status));
     const heading = element('h2', '', name(p.id));
-    const description = element('p', '', t('cityDesc_' + p.id));
-    const content = p.id === 'clock' ? [heading] : [status, heading, description];
-    if (p.status !== 'planned') {
-      panelMetric = element('p', 'city-metric', placeSummary(p, data));
-      content.push(panelMetric);
-      if (p.id === 'fx' && net.key === 'testnet') content.push(element('small', '', t('cityTestnet')));
+    const intro = element('dl', 'city-intro');
+    introRow(intro, 'What', t('cityWhat_' + p.id));
+    const content = [status, heading, intro];
+    if (p.status === 'planned') {
+      content.push(element('p', 'city-planned-note', t('cityPlannedNote')));
+    } else {
+      introRow(intro, 'See', t('citySee_' + p.id));
+      panelMetric = introRow(intro, 'Now', '', 'city-metric');
       if (p.id === 'clock') {
         clockStatus = element('p');
         clockUpdated = element('p');
@@ -133,20 +154,18 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
           list.append(row);
         }
         aboutStatus = element('p');
-        details.append(element('summary', '', t('cityTechnical')), element('p', '', t('citySources')), aboutStatus,
+        details.append(element('summary', '', t('cityTechnical')), clockStatus, clockUpdated,
+          element('p', '', t('citySources')), aboutStatus,
           element('p', '', t('cityBudget')), element('p', '', t('cityERC20')), list);
-        content.push(clockStatus, clockUpdated, details);
+        content.push(details);
+      } else {
+        const buttons = element('div', 'city-actions');
+        buttons.append(button(t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'),
+          () => actions.enter(p.id), 'city-primary'));
+        if (!low && p.id !== 'stadium') buttons.append(element('small', '', t('cityEnterOr')));
+        content.push(buttons);
       }
-      const hops = element('div', 'city-hop');
-      hops.append(element('small', '', t('cityHop')));
-      for (const id of tourIds.filter(id => id !== p.id)) hops.append(button(name(id), () => actions.select(id)));
-      if (p.id !== 'clock') content.push(hops);
     }
-    const buttons = element('div', 'city-actions');
-    if (p.status !== 'planned' && p.id !== 'clock') buttons.append(button(
-      t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), () => actions.enter(p.id), 'city-primary',
-    ));
-    if (buttons.childElementCount) content.push(buttons);
     panel.replaceChildren(...content);
     updateDetails();
   }
@@ -169,6 +188,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     const values = pulseValues(value);
     values.forEach((text, i) => { pulseCells[i].val.textContent = text; });
     pulseCells[2].text.hidden = values[2] === t('cityQuiet');
+    pulseCells.at(-1).text.hidden = values.at(-1) !== t('cityStats');
     updateClock();
     updateDetails();
   }
@@ -187,7 +207,8 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     for (const label of labels) {
-      const { id, el, pill, planned, metric } = label;
+      const { id, el, pill, planned, metric, enterHint } = label;
+      if (enterHint) enterHint.textContent = t('cityEnterAgain');
       if (metric) metric.title = t('cityHeatHint');
       (pill ?? el).textContent = name(id);
       if (planned) planned.textContent = places[id].status === 'planned' ? t('cityStatus_planned') : '';
@@ -204,9 +225,10 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   function paintHover(place, pointer, force = false) {
     card.hidden = !place;
     if (place && (place !== hovering || force)) {
-      hoverStatus.textContent = name(place.district) + ' · ' + t('cityStatus_' + place.status);
       hoverName.textContent = name(place.id);
-      hoverData.textContent = placeSummary(place, data);
+      hoverIntro.replaceChildren();
+      introRow(hoverIntro, 'What', t('cityWhat_' + place.id));
+      hoverData = introRow(hoverIntro, 'Now', placeSummary(place, data), 'city-metric');
     }
     hovering = place;
     if (!place || (pointer === hoverPointer && !force)) return;
@@ -222,8 +244,9 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   return {
     tv: isTv,
     interact(value) { actions = value; },
-    show(value) { root.hidden = !value; },
-    dispose() { root.remove(); },
+    show(value) { root.hidden = !value; if (!value) recent(null); },
+    dispose() { recent(null); root.remove(); },
+    recent,
     localize,
     data: updateData,
     broadcast,
@@ -233,9 +256,22 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     clock: updateClock,
     panel: paintPanel,
     notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? t('cityUnknown') : ''; },
-    flying(value) { root.classList.toggle('city-flying', value); },
+    flying(value, id) {
+      flightLabel?.el.classList.remove('city-pin-flight-target');
+      flightLabel = !low && value ? placeLabels.get(id) : null;
+      // 目标标注留在起飞前的位置，鼠标可原地再点一次。
+      if (flightLabel?.el.style.left) {
+        flightLabel.el.hidden = false;
+        flightLabel.el.classList.add('city-pin-flight-target');
+      }
+      root.classList.toggle('city-flying', value);
+    },
     touring(value) { touring = value; tour.textContent = t(value ? 'cityTourStop' : 'cityTour'); },
-    hover: paintHover,
+    hover(place, pointer, canRepeat) {
+      if (hovering) placeLabels.get(hovering.id).enterHint.hidden = true;
+      if (canRepeat) placeLabels.get(place.id).enterHint.hidden = false;
+      paintHover(place, pointer);
+    },
     labels(camera, { focus, district: selectedDistrict, near, flight }) {
       if (flight || isTv()) return;
       const hot = Object.entries(data.heatMap?.places ?? {}).filter(([, ratio]) => ratio > 1)
@@ -244,7 +280,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
       for (const label of labels) {
         const { id, district, point, el, metric } = label;
         const ratio = hot.find(([place]) => place === id)?.[1];
-        const base = district || id === 'stadium' || id === 'bridge';
+        const base = label === recentLabel || district || id === 'stadium' || id === 'bridge';
         const visible = selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
           : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned') || focus?.id === id;
         projected.copy(point).project(camera);
@@ -280,7 +316,8 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
         label.width = label.el.offsetWidth;
         label.height = label.el.offsetHeight;
       }
-      candidates.sort((a, b) => b.priority - a.priority || a.distance - b.distance);
+      const priority = label => label === recentLabel || label.id === focus?.id ? 5 : label.priority;
+      candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
       const occupied = [];
       for (const { el, x, y, width, height } of candidates) {
         const left = x - width / 2, right = x + width / 2, top = y - height;

@@ -29,5 +29,5 @@ test('排队保留超出上限的车次，跳过回放并保持顺序', () => {
 test('桥的悬停卡和底栏来自同一实测速率', () => {
   const data = { heat: { bridge: { rate: 2.34 } } };
   assert.match(placeSummary({ id: 'bridge' }, data), /2\.3/);
-  assert.equal(pulseValues(data).at(-1), '2.3');
+  assert.equal(pulseValues(data).at(-1), '2.3 crossings/min');
 });

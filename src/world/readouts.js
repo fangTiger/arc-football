@@ -1,4 +1,4 @@
-import { formatFxRate, formatSummaryAmount } from '../venue/amount.js';
+import { formatSummaryAmount } from '../venue/amount.js';
 import { STATS_WINDOW_MS } from '../config.js';
 import { lang, t } from './i18n-city-common.js';
 import { districtHeat, hoverNumbers } from './data.js';
@@ -9,18 +9,28 @@ export const count = value => value.toLocaleString(lang() === 'zh' ? 'zh-CN' : '
 export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) + ' s' : stats();
 
 export function placeSummary(place, data, now = Date.now()) {
-  if (place.status === 'planned') return t('cityVerifying');
-  const sample = data.samples?.[place.id];
-  if (sample) return t('citySampledCount', { n: count(sample.count), blocks: count(sample.blocks) });
-  const numbers = hoverNumbers(place.id, data, now);
-  if (!numbers) {
-    if (place.id === 'vault' && data.feed?.lastBlock) return t('cityObserved', { n: count(data.status?.counts?.vault ?? 0) });
-    return stats();
+  const { id, status } = place;
+  if (status === 'planned') return t('cityStatus_planned');
+  const key = 'cityNow_' + id;
+  const sample = data.samples?.[id];
+  if (sample) return t(key, { n: count(sample.count), blocks: count(sample.blocks) });
+  if (id === 'stadium') return Number.isFinite(data.feed?.window?.count) && data.feed.lastBlock
+    ? t(key, { n: count(data.feed.window.count) }) : stats();
+  if (id === 'vault') return data.feed?.lastBlock
+    ? t(key, { n: count(data.status?.counts?.vault ?? 0) }) : stats();
+  const numbers = hoverNumbers(id, data, now);
+  if (!numbers) return stats();
+  if (id === 'clock') return t(key, { height: count(numbers.head) });
+  if (id === 'fx') {
+    if (!('rate' in numbers)) return stats();
+    const rate = numbers.rate.toLocaleString('en-US', { maximumFractionDigits: 5 });
+    if (numbers.minutes == null) return t(key, { rate, ago: '' }).replace(/ · $/, '');
+    const ago = numbers.minutes === 0 ? t('cityJustNow') : t('cityAgo', { n: numbers.minutes });
+    return t(key, { rate, ago });
   }
-  if ('head' in numbers) return '#' + count(numbers.head);
-  if ('rate' in numbers) return formatFxRate(numbers.rate) +
-    (numbers.minutes == null ? '' : ' · ' + (numbers.minutes === 0 ? t('cityJustNow') : t('cityAgo', { n: numbers.minutes })));
-  return Object.entries(numbers).map(([kind, n]) => t('cityRate', { n: n.toFixed(1), label: t('cityRate_' + kind) })).join(' · ');
+  if (id === 'mint') return t(key, { a: (numbers.mint ?? 0).toFixed(1), b: (numbers.burn ?? 0).toFixed(1) });
+  const rate = numbers[{ bridge: 'bridge', lighthouse: 'whale', vending: 'x402' }[id]];
+  return Number.isFinite(rate) ? t(key, { n: rate.toFixed(1) }) : stats();
 }
 
 export function pulseLabel(key, openedAt, now) {
@@ -43,6 +53,6 @@ export function pulseValues({ feed, status, heatMap, heat = {} }) {
     feed?.lastBlock && status ? count(status.windowEvents) : stats(),
     hottest ? name(hottest[0]) + ' · ' + hottest[1].toFixed(2) + '×' : quiet,
     blockSeconds(feed),
-    heat.bridge?.rate?.toFixed(1) ?? (feed?.lastBlock ? '0.0' : stats()),
+    placeSummary({ id: 'bridge' }, { heat, feed }),
   ];
 }

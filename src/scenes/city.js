@@ -40,7 +40,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const lighthouseRules = createLighthouseRules({ net });
   let lighthouseState, loan, parked;
   const running = () => active || Boolean(loan);
-  let visit, changeScene, builtLow, nextClock = 0;
+  let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let places, points, signMeshes, dust, sampler;
   const samples = {};
@@ -175,7 +175,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       strip: [t('cityVolume'), feed?.lastBlock ? formatSummaryAmount(feed.window.volume) + ' USDC' : t('cityStats')],
       block: [t('cityHead'), head ? '#' + head.toLocaleString() : t('cityStats')],
       fx: [t('cityPlace_fx'), rate],
-      mint: [t('cityRate_mint'), Number.isFinite(heat.mint?.rate) ? t('cityRate', { label: 'USDC', n: heat.mint.rate.toFixed(1) }) : t('cityStats')],
+      mint: [t('cityMintLabel'), Number.isFinite(heat.mint?.rate) ? t('cityMintRate', { n: heat.mint.rate.toFixed(1) }) : t('cityStats')],
     });
     panelDirty = false;
   }
@@ -295,7 +295,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const bridge = world.bridgeTops[0];
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
-    hud = createCityHud({ places, net, contracts, low: phone, reduced, openedAt });
+    hud = createCityHud({ places, contracts, low: phone, reduced, openedAt });
     function go(id, opts) {
       const request = ++navigation;
       if (id !== 'stadium' || (warmed && !stadiumScene().mounted)) return ctx.go(id, opts);
@@ -393,7 +393,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       };
     },
     resume({ route, go, from }) {
-      const restore = parked && from === 'lighthouse' && (route.focus === visit?.focus || route.focus === 'lighthouse');
+      const restore = parked && from === 'lighthouse' && route.focus && route.focus === visit?.focus;
       parked = false;
       visit = route;
       changeScene = go;
@@ -404,6 +404,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       showMap();
       sampler?.start();
       if (!restore) controls.route(route, true);
+      recentPlace = !phone && !route.focus && places[from] ? from : null;
       panelDirty = true;
       warmSoon();
     },
@@ -413,6 +414,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       active = false;
       epoch++;
       sampler?.stop();
+      recentPlace = null;
       parkMap(to === 'lighthouse');
       if (parked) return;
       world.bridgeTraffic.clear();
@@ -452,6 +454,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         city.mount({ route: visit, go: changeScene });
       }
       if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
+      if (recentPlace && !switching) {
+        hud.recent(recentPlace);
+        recentPlace = null;
+      }
       controls.update(dt, now);
       hud.broadcast.update(now);
       stepWorld(dt, now, camera, true);

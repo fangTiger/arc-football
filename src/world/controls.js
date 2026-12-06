@@ -44,6 +44,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   let district, hoveredDistrict, labelPlace, hovered, pendingEscape;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
   const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
+  const canEnter = place => place && place.id !== 'clock' && place.status !== 'planned';
 
   function pick(x, y) {
     aimPointerRay(raycaster.ray, { x: x / innerWidth * 2 - 1, y: 1 - y / innerHeight * 2 }, camera);
@@ -73,7 +74,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       ring.material.opacity = place.id === 'clock' ? 1 : .8;
       ring.scale.set(place.id === 'stadium' ? radius * 1.3 : radius, 1, radius);
     }
-    hud.hover(place, at);
+    hud.hover(place, at, !low && place === focus && canEnter(place));
   }
 
   function clearHover() {
@@ -124,6 +125,17 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       district = null;
       flyTo(overview, null);
     } else go('map', { focus: id });
+  }
+
+  function pickPlace(id) {
+    if (locked || hud.tv()) return;
+    if (!low && id === (flight ? flight.id : focus?.id)) {
+      const place = places[id];
+      if (!canEnter(place)) return;
+      markInput();
+      if (flight) flight.enter = true;
+      else go(id);
+    } else if (!flight) select(id);
   }
 
   function pose(id) {
@@ -188,6 +200,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   }
 
   function arrive(id) {
+    const enter = flight?.id === id && flight?.enter;
     flight = null;
     focus = places[id] ?? null;
     controls.minDistance = ({ vault: 32, gold: 38, apartments: 56 })[id] ?? 120;
@@ -198,9 +211,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     hud.panel(focus);
     hud.overview(Boolean(focus || district));
     if (tour) tour.until = performance.now() + FLY.pause * 1000;
+    if (enter) go(id);
   }
 
   function setPose(view, id) {
+    flight = null;
+    clearHover();
     camera.position.set(...view.pos);
     camera.fov = view.fov;
     controls.target.set(...view.target);
@@ -220,7 +236,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       lift: MathUtils.clamp(distance * FLY.liftK, FLY.liftMin, FLY.liftMax) };
     controls.enabled = false;
     controls.stop();
-    hud.flying(true);
+    hud.panel(null);
+    hud.flying(true, id);
   }
 
   function route(route, immediate = false) {
@@ -244,7 +261,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     flyTo(stop[1], stop[0]);
   }
 
-  hud.interact({ select, flyToDistrict, hoverLabel, hoverDistrict, enter: id => { if (!locked) go(id); }, tour() {
+  hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: id => { if (!locked) go(id); }, tour() {
     if (tour) {
       stopTour();
       const id = new URLSearchParams(location.search).get('focus');
@@ -281,9 +298,10 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       on(dom, 'wheel', markInput, { passive: true });
       on(dom, 'pointerup', e => {
         const start = down; down = null;
-        if (hud.tv() || locked || flight || !start || e.button !== 0 || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return;
+        if (hud.tv() || locked || (low && flight) || !start || e.button !== 0 ||
+            Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return;
         const hit = pick(e.clientX, e.clientY);
-        if (hit) select(hit.id);
+        if (hit) pickPlace(hit.id);
       });
       on(window, 'keydown', e => {
         if (e.key !== 'Escape' || e.defaultPrevented || !(focus || flight || tour || district)) return;
