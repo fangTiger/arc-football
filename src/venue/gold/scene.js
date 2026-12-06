@@ -1,3 +1,4 @@
+import { t } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bus } from '../../bus.js';
@@ -200,7 +201,7 @@ export function createInterior({ engine }) {
   const tray = mesh(scene, cube, brass, 0, 1.47, 1.25, 1.15, .074, .6);
   tray.visible = false;
   const title = sign(scene, 4.85, .83, 0, .87, 2.69, { fill: '#2e1a14', ink: '#fbd78d', size: 91 });
-  title.paint('金店 GOLD');
+  title.paint(() => t('citySignGold'));
 
   const clerk = createWorker({ clothing: '#21403e', helmet: '#54301c', seed: 591, casual: true, hairStyle: 2, tie: '#d3a05d' });
   clerk.root.position.set(0, 0, -.14);

@@ -85,7 +85,7 @@ export function vendingHud({ state, period, backfill }, runtime, runners) {
     : backfill.status === 'error' ? t('vdError')
     : !recent.length && backfill.emptyReason ? t('vdNoSales') : '';
   return {
-    title: t('cityPlace_vending') + ' · ' + t('vdPeriod', { n: new Date(period.start).getHours() + 1 }),
+    title: t('venuePeriodTitle', { place: t('cityPlace_vending'), n: new Date(period.start).getHours() + 1 }),
     actions, describeAction,
     feedTitle: t('vdFeed'), feedNotice: status,
     metrics: [
@@ -99,7 +99,7 @@ export function vendingHud({ state, period, backfill }, runtime, runners) {
     } },
     ticker: actions.slice(0, 4).map(sale => sale.label),
     tabs: [{ label: t('vdMachines'), draw: (document, select) => drawMachines(document, state, runtime, describeAction, select) }],
-    follow: { ...cameraFollow, label: t('vdFollow') },
+    follow: cameraFollow,
     shiftReport: runtime.report && { ...runtime.report, label: t('vdRoll') },
     onSelect: action => {
       const read = runners.read(action.ref.tx);

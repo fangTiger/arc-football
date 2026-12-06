@@ -6,6 +6,14 @@ import { pitchColor, grassNormal, grassDetail, suiteWindows, netTexture, canvas,
 import { TEAM } from '../config.js';
 
 export function createStadium(scene) {
+  const build = buildStadiumInSteps(scene);
+  let step;
+  do { step = build.next(); } while (!step.done);
+  return step.value;
+}
+
+// 相同的生成顺序用于直达链接和地图空闲预热。
+export function* buildStadiumInSteps(scene) {
   const r = rng(42);
   scene.fog = new THREE.FogExp2('#0b1224', 0.0026);
   scene.background = new THREE.Color('#050913');
@@ -34,7 +42,9 @@ export function createStadium(scene) {
   }
 
   // ---------- 草皮 ----------
-  const pitchMat = new THREE.MeshStandardMaterial({ map: pitchColor(), normalMap: grassNormal(), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92, metalness: 0 });
+  const pitchMap = yield* pitchColor();
+  yield;
+  const pitchMat = new THREE.MeshStandardMaterial({ map: pitchMap, normalMap: grassNormal(), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92, metalness: 0 });
   const pitchU = { uDetail: { value: 1 }, uGrass: { value: grassDetail() } };
   pitchMat.userData.detailTexture = pitchU.uGrass.value;
   pitchMat.onBeforeCompile = sh => {
@@ -69,6 +79,7 @@ export function createStadium(scene) {
     nets.push({ side: s, back, base: back.position.x, t: 0 });
   }
 
+  yield;
   // ---------- 看台 + 顶棚 + 人群 ----------
   const seats = []; // 每个观众座位的世界坐标（看台闪光也用它）
   const standMat = new THREE.MeshStandardMaterial({ color: '#1a1f2c', roughness: 0.85, metalness: 0.05 });
@@ -108,12 +119,13 @@ export function createStadium(scene) {
     win.applyMatrix4(new THREE.Matrix4().multiplyMatrices(grp.matrixWorld, new THREE.Matrix4().makeTranslation(0, ROW_H * ROWS + 3, -depth + .05))); windowGeos.push(win);
     stripGeos.push(box(len, 0.15, 0.3, 0, backH - 0.6, 4.3, grp));
   }
-  for (const [len, x, z, ry, roofed] of [[150, 0, -45, 0, true], [150, 0, 45, Math.PI, false], [96, -66, 0, Math.PI / 2, true], [96, 66, 0, -Math.PI / 2, true]]) stand(len, x, z, ry, roofed);
+  for (const [len, x, z, ry, roofed] of [[150, 0, -45, 0, true], [150, 0, 45, Math.PI, false], [96, -66, 0, Math.PI / 2, true], [96, 66, 0, -Math.PI / 2, true]]) { stand(len, x, z, ry, roofed); yield; }
   for (const [geos, mat, recv] of [[standGeos, standMat, true], [edgeGeos, stepEdgeMat, true], [roofGeos, roofMat, false], [stripGeos, stripMat, false]]) {
     const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = recv; scene.add(m);
   }
   scene.add(new THREE.Mesh(mergeGeometries(seatGeos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 })));
   const windows = suiteWindows(); scene.add(new THREE.Mesh(mergeGeometries(windowGeos), new THREE.MeshStandardMaterial({ map: windows, emissiveMap: windows, emissive: '#ffffff', emissiveIntensity: .5, roughness: .6 })));
+  yield;
   // 身体底部从零起，座位仍保持台阶顶面坐标。
   const bodyGeo = new THREE.CapsuleGeometry(.2, .42, 1, 5).translate(0, .41, 0), headGeo = new THREE.IcosahedronGeometry(.13, 0).translate(0, .94, 0);
   bodyGeo.setAttribute('aHead', new THREE.Float32BufferAttribute(new Float32Array(bodyGeo.attributes.position.count), 1));
@@ -144,6 +156,7 @@ export function createStadium(scene) {
   crowd.instanceMatrix.needsUpdate = true; crowd.instanceColor.needsUpdate = true; crowd.frustumCulled = false;
   scene.add(crowd);
 
+  yield;
   // 场边设施都按材质合并，避免逐个物件增加绘制。
   const poleGeos = [], flagGeos = [], benchGeos = [], coverGeos = [], cameraGeos = [];
   for (const x of [-52.5, 52.5]) for (const z of [-34, 34]) {
@@ -179,6 +192,7 @@ export function createStadium(scene) {
   scene.add(new THREE.Mesh(mergeGeometries(coverGeos), new THREE.MeshPhysicalMaterial({ color: '#c4dbea', transparent: true, opacity: .35, transmission: 0, roughness: .25, side: THREE.DoubleSide, depthWrite: false })));
   scene.add(new THREE.Mesh(mergeGeometries(cameraGeos), new THREE.MeshStandardMaterial({ color: '#090c13' })));
 
+  yield;
   // ---------- 灯塔 + 光锥 ----------
   const poleMat = new THREE.MeshStandardMaterial({ color: '#3b4152', roughness: 0.5, metalness: 0.6 });
   const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff').multiplyScalar(6) });

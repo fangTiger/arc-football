@@ -6,6 +6,7 @@ import { t } from '../world/i18n-city.js';
 import { rpc } from '../chain/rpc.js';
 import { getNetworkBucket } from '../city/budget.js';
 import { REGISTRY } from '../city/registry.js';
+import { warmStadium } from '../place/stadium-warm.js';
 import { CITY_GRADE, createStadiumTransition } from '../place/transition.js';
 import { buildCity, LAYOUT } from '../world/city.js';
 import { BRIDGE } from '../world/catalog.js';
@@ -13,7 +14,7 @@ import { createCityControls } from '../world/controls.js';
 import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
 import { DISTRICT_INDEX, FACADE_U, LAMP_U, glowTex } from '../world/kit.js';
 import { createCityHud } from '../world/labels.js';
-import { blockSeconds } from '../world/readouts.js';
+import { blockSeconds, count } from '../world/readouts.js';
 import { createTowerClock } from '../world/tower-clock.js';
 import { FOG_A, fogDensity } from '../world/atmos.js';
 import { createLighthouseRules } from '../venue/lighthouse/rules.js';
@@ -124,7 +125,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       startHalo(performance.now());
     }
   });
-  bus.on('lang', () => { hud?.localize(); panelDirty = true; });
+  bus.on('lang', () => {
+    hud?.localize();
+    for (const signs of Object.values(signMeshes ?? {})) {
+      for (const { material } of signs) material.map?.userData.localize?.();
+    }
+    panelDirty = true;
+  });
 
   async function pollFog(now) {
     if (pendingFog || !running() || document.hidden || status?.level > 0 || !feed?.lastBlock || now < nextFog) return;
@@ -161,10 +168,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const head = feed?.head;
     world.places.fx.setRate(t('cityPlace_fx'), rate, net.key === 'testnet' ? t('cityTestnet') : '');
     world.screens.paint?.({
-      strip: [t('cityVolume'), feed?.lastBlock ? Math.round(feed.window.volume).toLocaleString() + ' USDC' : t('cityStats')],
+      strip: [t('cityVolume'), feed?.lastBlock ? count(feed.window.volume) + ' USDC' : t('cityStats')],
       block: [t('cityHead'), head ? '#' + head.toLocaleString() : t('cityStats')],
       fx: ['EURC / USDC', rate],
-      mint: [t('cityRate_mint'), Number.isFinite(heat.mint?.rate) ? t('cityRate', { label: 'USDC', n: heat.mint.rate }) : t('cityStats')],
+      mint: [t('cityRate_mint'), Number.isFinite(heat.mint?.rate) ? t('cityRate', { label: 'USDC', n: heat.mint.rate.toFixed(1) }) : t('cityStats')],
     });
     panelDirty = false;
   }
@@ -238,16 +245,29 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function stadiumTransition() {
     const stadium = stadiumScene();
-    if (stadium) return travel ??= createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+    if (stadium.mounted) return travel ??= createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+  }
+
+  let warming, warmed = false;
+
+  function prewarm() {
+    if (warming) return warming;
+    const stadium = stadiumScene();
+    const current = epoch;
+    const allowed = () => active && !switching && current === epoch;
+    warming = (async () => {
+      if (!stadium.mounted && !warmed) warmed = await warmStadium(engine, stadium, allowed);
+      if (allowed() && stadium.mounted) await stadiumTransition().prewarm();
+    })().catch(error => console.warn('场景预热失败：', error)).finally(() => { warming = null; });
+    return warming;
   }
 
   function warmSoon() {
-    if (!stadiumScene()) return;
-    const warm = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
       idle = null;
-      if (active && !switching) void stadiumTransition().prewarm().catch(error => console.warn('场景预热失败：', error));
-    };
-    idle = window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 600);
+      if (active && !switching) void prewarm();
+    }, 3000);
   }
 
   function prepare(ctx) {
@@ -274,16 +294,15 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     hud = createCityHud({ places, net, contracts, low: phone, reduced, openedAt });
     function go(id, opts) {
       const request = ++navigation;
-      if (id !== 'stadium' || low() || reduced || !stadiumScene()) return ctx.go(id, opts);
-      void stadiumTransition().prewarm().catch(error => console.warn('场景预热失败：', error)).then(() => {
+      if (id !== 'stadium' || (warmed && !stadiumScene().mounted)) return ctx.go(id, opts);
+      void prewarm().then(() => {
         requestAnimationFrame(() => {
-          if (active && request === navigation) ctx.go(id);
+          if (active && request === navigation) ctx.go(id, opts);
         });
       });
     }
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
     controls.route({ focus: null }, true);
-    stadiumTransition();
     window.__debug.marketMap = () => ({
       samples: { ...samples }, fxHint: activeKeyHint('fx'), bazaarHint: activeKeyHint('bazaar'),
     });
@@ -327,8 +346,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     document.body.classList.remove('city-active');
     controls.suspend({ preserve });
     if (idle != null) {
-      if (window.cancelIdleCallback) cancelIdleCallback(idle);
-      else clearTimeout(idle);
+      clearTimeout(idle);
       idle = null;
     }
   }

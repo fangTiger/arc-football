@@ -1,10 +1,8 @@
 [data-venue=lighthouse] .venue-hud{--lh-brass:#f0cf92;--lh-border:#b69a5c47}
-[data-venue=lighthouse] :is(.venue-drawer,.venue-scoreboard){border-color:var(--lh-border);background:#10161eea}
-[data-venue=lighthouse] :is(.venue-scoreboard h2,.venue-drawer h3,.venue-shift-report){color:var(--lh-brass)}
+
 [data-venue=lighthouse] .venue-scoreboard dd{font-variant-numeric:tabular-nums;text-align:right}
-[data-venue=lighthouse] .venue-drawer{width:min(416px,calc(100% - 44px));top:73px}
-[data-venue=lighthouse] .venue-tabs{display:flex;gap:6px;margin-bottom:12px}
-[data-venue=lighthouse] .venue-tabs [aria-pressed=true],.lh-atlas [aria-pressed=true]{color:var(--lh-brass);border-color:var(--lh-brass)}
+
+.lh-atlas [aria-pressed=true]{color:var(--lh-brass);border-color:var(--lh-brass)}
 [data-venue=lighthouse] .venue-feed h3{margin:0;position:absolute;clip-path:inset(50%)}
 [data-venue=lighthouse] .venue-feed ol{list-style:none;padding:0}
 [data-venue=lighthouse] .venue-feed-row{display:grid;width:100%;grid-template-columns:max-content auto 1fr max-content;gap:5px 9px;text-align:left;align-items:center}

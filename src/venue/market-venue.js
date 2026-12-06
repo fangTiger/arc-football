@@ -24,7 +24,7 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
     hud: data => ({
       ...hud(data, runtime),
       ...(data.periodSkippedBlocks && { feedNotice: t('marketSkippedBlocks', { n: data.periodSkippedBlocks }) }),
-      title: t('marketPeriodTitle', {
+      title: t('venuePeriodTitle', {
         place: t('cityPlace_' + id),
         n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),
       }),

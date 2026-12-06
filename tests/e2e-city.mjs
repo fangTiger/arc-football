@@ -221,6 +221,50 @@ try {
     const rpc = vendingMock({ limit });
     await test('售货机巷回填上限 ' + limit, page => verifyVendingLimit(page, rpc, limit), { respond: rpc.respond });
   }
+  await test('地图空闲预热及体育场首次进场帧预算', async page => {
+    await page.addInitScript(() => {
+      const frames = window.__stadiumFrames = [];
+      let previous;
+      requestAnimationFrame(function frame(now) {
+        if (previous != null) frames.push({ time: now, gap: now - previous });
+        previous = now;
+        if (frames.length < 10_000) requestAnimationFrame(frame);
+      });
+    });
+    await open(page, '?place=map&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => performance.getEntriesByName('stadium-warm').length > 0);
+    assert.equal((await place(page)).scenes.stadium, undefined);
+    assert.equal(await page.evaluate(() => typeof window.__debug.state), 'undefined');
+    const warm = await page.evaluate(() => {
+      const [{ startTime, duration }] = performance.getEntriesByName('stadium-warm');
+      const end = startTime + duration;
+      const gaps = window.__stadiumFrames.filter(({ time }) => time > startTime && time <= end)
+        .map(({ gap }) => gap).sort((a, b) => a - b);
+      const requests = performance.getEntriesByType('resource')
+        .filter(({ name, startTime: time }) => time >= startTime && time <= end && new URL(name).origin === location.origin);
+      return { samples: gaps.length, medianMs: gaps[Math.floor(gaps.length / 2)], durationMs: duration, requests: requests.map(entry => entry.name) };
+    });
+    log('1440×900 地图预热帧', warm);
+    assert.deepEqual(warm.requests, [], '预热期间不加载任何渲染资源');
+    assert.ok(warm.samples > 0 && warm.medianMs <= 12, '地图预热帧时间中位数须不超过 12 ms');
+
+    await page.evaluate(() => document.addEventListener('click', () => {
+      window.__stadiumEntryAt = performance.now();
+    }, { capture: true, once: true }));
+    await stadiumPin(page).click();
+    await settled(page, 'stadium');
+    const first = await page.evaluate(() => new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const gaps = window.__stadiumFrames.filter(({ time }) => time >= window.__stadiumEntryAt).map(({ gap }) => gap);
+        resolve({ samples: gaps.length, maxFrameMs: Math.max(...gaps) });
+      }));
+    }));
+    log('1440×900 体育场首次进场 rAF', first);
+    // 首次进场整场只发生一次（预热前一帧约 629 ms）。硬门槛 50 ms，目标 25 ms；超出目标只记日志，见 docs/plans/2026-12-06-city-polish-notes.md 遗留项。
+    assert.ok(first.samples > 0 && first.maxFrameMs < 50, '体育场首次进场单帧须短于 50 ms');
+    if (first.maxFrameMs >= 25) log(`遗留项：体育场首次进场最长单帧 ${first.maxFrameMs.toFixed(1)} ms，高于 25 ms 目标`);
+  });
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
@@ -439,7 +483,8 @@ try {
     const expected = (after.t - before.t) / 1000 * 90 / MATCH_SECONDS;
     log('比赛时钟与动作', { before: before.minute, away: away.minute, after: after.minute, expected, awaySeconds: (away.t - before.t) / 1000, seen: [before.seen, away.seen, after.seen] });
     assert.equal(after.match, before.match);
-    assert.ok(away.minute > before.minute && Math.abs(after.minute - before.minute - expected) <= 1);
+    // 比赛分钟是整数，起止两端各有取整误差，容差取 1.5。
+    assert.ok(away.minute > before.minute && Math.abs(after.minute - before.minute - expected) <= 1.5);
     assert.equal(after.seen, away.seen);
     assert.equal(after.anim, null);
     await escape(page);

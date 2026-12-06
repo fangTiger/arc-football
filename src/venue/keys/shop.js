@@ -1,3 +1,4 @@
+import { t } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { canvasTexture, createGlow } from '../scene-kit.js';
@@ -56,7 +57,7 @@ export function buildShop(scene) {
   mesh(scene, cube, surface('#442e24'), .86, 3.45, -3.065, 5.32, 3.51, .12);
   const rails = batch(scene, cube, brass, 6);
   for (let i = 0; i < 6; i++) instance(rails, i, .86, 4.93 - i * .53, -2.975, 5.31, .028, .067, '#a88c65');
-  sign(scene, 4.2, .55, .86, 5.25, -2.99, { size: 89 }).paint('钥匙铺  KEY CUTTER');
+  sign(scene, 4.2, .55, .86, 5.25, -2.99, { size: 89 }).paint(() => t('citySignKeys'));
 
   // 储物架延伸到右侧，正面陈列最近磨好的钥匙。
   mesh(scene, bevel, trim, 5.32, 3.46, -3.14, 1.48, 3.68, .31);

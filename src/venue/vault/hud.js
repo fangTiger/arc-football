@@ -111,7 +111,7 @@ export function vaultHud({ state, period, backfill }, runtime, net) {
     field('vaultNet', money(score.netRaw)), field('vaultHot', domainName(score.hottest)), field('vaultBatches', score.batches),
   ];
   return {
-    title: t('vaultDay', { n: dayNumber(period.start) }),
+    title: t('venuePeriodTitle', { place: t('cityPlace_vault'), n: dayNumber(period.start) }),
     metrics,
     countdown: { label: t('vaultLeft'), read: () => {
       const seconds = Math.max(0, Math.ceil((period.end - Date.now()) / 1000));
@@ -124,7 +124,7 @@ export function vaultHud({ state, period, backfill }, runtime, net) {
     ticker: visible.slice(0, 7).map(row =>
       [t(keys[row.type]), amountLabel(row), domain(row) == null ? null : domainName(domain(row))].filter(Boolean).join(' · ')),
     describeAction: decorate,
-    follow: { ...cameraFollow, label: t('vaultFollow') },
+    follow: cameraFollow,
     tabs: [
       { label: t('vaultFlow'), draw: document => flowTab(document, score) },
       { label: t('vaultPairs'), draw: (document, select) => pairTab(document, pairs, net, select) },

@@ -125,15 +125,11 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     updateDetails();
   }
 
-  function hoverSummary(place) {
-    return place.status === 'planned' ? t('cityDesc_' + place.id) : placeSummary(place, data);
-  }
-
   function updateDetails() {
     if (panelMetric) panelMetric.textContent = placeSummary(focused, data);
     if (aboutStatus) aboutStatus.textContent = t('cityBackoff', { n: data.status?.level ?? 0 }) +
       (data.fog == null ? '' : ' · ' + t('cityFog' + data.fog));
-    if (hovering) hoverData.textContent = hoverSummary(hovering);
+    if (hovering) hoverData.textContent = placeSummary(hovering, data);
   }
 
   function updateHead(value) {
@@ -195,7 +191,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
       if (place !== hovering) {
         hoverStatus.textContent = name(place.district) + ' · ' + t('cityStatus_' + place.status);
         hoverName.textContent = name(place.id);
-        hoverData.textContent = hoverSummary(place);
+        hoverData.textContent = placeSummary(place, data);
         hovering = place;
       }
       card.style.left = Math.min(innerWidth - 265, pointer.clientX + 15) + 'px';

@@ -1,5 +1,5 @@
 import { bus } from '../bus.js';
-import { t } from '../world/i18n-city.js';
+import { lang, t } from '../world/i18n-city.js';
 import { pickNet } from '../config.js';
 import { backfill as readBackfill } from './backfill.js';
 import { createPeriod } from './period.js';
@@ -14,7 +14,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     const { createInterior } = await load();
     const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport;
-    let query;
+    let query, signLanguage;
     let state = rules?.initialState;
     const cycle = period && createPeriod({
       ...period,
@@ -83,6 +83,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         const labels = [t('cityConstruction'), t('cityPlace_' + id), t(sign.dataKey), t('venueOpens', { n: sign.phase })];
         [...panel.children].forEach((node, i) => { node.textContent = labels[i]; });
       }
+      const language = lang();
+      if (signLanguage && signLanguage !== language) {
+        interior.scene?.traverse(({ material }) => material?.map?.userData?.localize?.());
+      }
+      signLanguage = language;
       interior.localize?.();
       paintHud();
     }
@@ -117,6 +122,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           showDetail: action => display?.select(action),
           showTab: index => display?.showTab(index),
         });
+        signLanguage = lang();
         overlay = document.createElement('section');
         overlay.className = 'venue-shell';
         overlay.dataset.venue = id;

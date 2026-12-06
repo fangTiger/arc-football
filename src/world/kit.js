@@ -265,16 +265,24 @@ export function fbox(w, h, d, opts, x = 0, y = 0, z = 0) {
 /** 文字/标牌贴图 */
 export function signTex(lines, { w = 1024, h = 256, bg = 'rgba(6,10,20,.92)', border = '#7fe3ff', font = '700 120px -apple-system,"PingFang SC",sans-serif', glow = 18, align = 'center' } = {}) {
   const [c, g] = canvas(w, h);
-  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
-  if (border) { g.strokeStyle = border; g.lineWidth = h * 0.04; g.shadowColor = border; g.shadowBlur = glow; g.strokeRect(h * .05, h * .05, w - h * .1, h - h * .1); }
-  const L = Array.isArray(lines) ? lines : [lines];
-  L.forEach((ln, i) => {
-    const o = typeof ln === 'string' ? { text: ln } : ln;
-    g.font = o.font || font; g.fillStyle = o.color || '#f2f5fb'; g.textAlign = o.align || align; g.textBaseline = 'middle';
-    g.shadowColor = o.glow || o.color || '#ffffff'; g.shadowBlur = o.blur ?? glow;
-    g.fillText(o.text, o.x ?? (align === 'center' ? w / 2 : h * .25), o.y ?? (h * (i + 1) / (L.length + 1)));
-  });
-  return tex(c);
+  const texture = tex(c);
+  const L = (Array.isArray(lines) ? lines : [lines]).map(line => typeof line === 'string' ? { text: line } : line);
+  function paint() {
+    g.clearRect(0, 0, w, h);
+    g.shadowBlur = 0;
+    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
+    if (border) { g.strokeStyle = border; g.lineWidth = h * 0.04; g.shadowColor = border; g.shadowBlur = glow; g.strokeRect(h * .05, h * .05, w - h * .1, h - h * .1); }
+    L.forEach((o, i) => {
+      g.font = o.font || font; g.fillStyle = o.color || '#f2f5fb'; g.textAlign = o.align || align; g.textBaseline = 'middle';
+      g.shadowColor = o.glow || o.color || '#ffffff'; g.shadowBlur = o.blur ?? glow;
+      const text = typeof o.text === 'function' ? o.text() : o.text;
+      if (text) g.fillText(text, o.x ?? (align === 'center' ? w / 2 : h * .25), o.y ?? (h * (i + 1) / (L.length + 1)), w - h * .2);
+    });
+    texture.needsUpdate = true;
+  }
+  paint();
+  if (L.some(line => typeof line.text === 'function')) texture.userData.localize = paint;
+  return texture;
 }
 
 /** 径向光斑（地面光池、灯笼、烟花粒子） */

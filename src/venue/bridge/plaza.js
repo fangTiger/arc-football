@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { t } from '../../world/i18n-city.js';
+import { lang, t } from '../../world/i18n-city.js';
 import { waterMaterial } from '../../world/water.js';
 import { canvasTexture, createWorker } from '../scene-kit.js';
 import { chainName, drawRoutes, inboundColor, outboundColor } from './routes.js';
@@ -176,16 +176,16 @@ export function buildPlaza(scene) {
     box(metal, x + .7, 5.68, z, .18, 1.83, .27, 0, -.83);
   }
   const title = placard(scene, 0, 7.19, 3.01, 19.2, 2.45, 2048, 256);
-  title.redraw((ctx, w, h) => {
+  const redrawTitle = () => title.redraw((ctx, w, h) => {
     ctx.fillStyle = '#14212a'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#bda980'; ctx.fillRect(12, h - 7, w - 24, 3);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f5ead5'; ctx.font = '800 128px system-ui';
     ctx.letterSpacing = '23px';
-    ctx.fillText('跨链桥收费站', w / 2, 144);
+    ctx.fillText(lang() === 'zh' ? '跨链桥收费站' : 'CROSS-CHAIN TOLL', w / 2, 144, w - 96);
     ctx.font = '700 61px system-ui';
     ctx.letterSpacing = '12px';
-    ctx.fillText('CROSS-CHAIN TOLL', w / 2, 220);
+    if (lang() === 'zh') ctx.fillText('CROSS-CHAIN TOLL', w / 2, 220);
   });
 
   for (let i = 0; i < laneX.length; i++) {
@@ -360,6 +360,7 @@ export function buildPlaza(scene) {
 
   let lastLayout, lastRoutes, lastTrips, flip = 1, drawn = false;
   function redrawSigns() {
+    redrawTitle();
     signs.forEach(([sign, key, color]) => sign.redraw((g, w, h) => {
       signText(g, w, h, (key === 'bridgeRamp' ? '↱  ' : '') + t(key), color);
     }));

@@ -78,7 +78,7 @@ async function loadScene(id) {
   }
   if (id === 'map') {
     const module = await preload();
-    return map ??= module.createCityScene(engine, { openedAt, feedStatus, cityStatus: debug.city, stadiumScene: () => stadium });
+    return map ??= module.createCityScene(engine, { openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium });
   }
   const { loadVenue } = await import('./venue/registry.js');
   return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : undefined, feedStatus);

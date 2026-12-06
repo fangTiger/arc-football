@@ -46,6 +46,12 @@ export function sign(root, w, h, x, y, z, { fill = '#261719', ink = '#ffe8b1', b
   const face = mesh(root, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture }), x, y, z, w, h);
   let previous;
   return { face, paint(...lines) {
+    if (typeof lines[0] === 'function') {
+      const translate = lines[0];
+      const refresh = texture.userData.localize = () => this.paint(translate());
+      refresh();
+      return;
+    }
     const key = lines.join('\n');
     if (previous === key) return;
     previous = key;

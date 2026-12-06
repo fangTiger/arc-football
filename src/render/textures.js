@@ -7,12 +7,16 @@ export function canvas(w, h) { const c = document.createElement('canvas'); c.wid
 export function rng(seed = 1) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 /** 草皮颜色贴图：割草条纹 + 斑驳 + 标线。场地 105×68，贴图覆盖 120×80 */
-export function pitchColor() {
+export function* pitchColor() {
   const W = 2400, H = 1600, [c, g] = canvas(W, H), sx = W / 120, X = (x) => (x + 60) * sx, Z = (z) => (z + 40) * sx, r = rng(7);
   g.fillStyle = '#17451d'; g.fillRect(0, 0, W, H);
   // 割草条纹：只沿长轴分段，固有明暗差保持很弱
   for (let i = 0; i < 20; i++) { g.fillStyle = i % 2 ? '#226326' : '#205d24'; g.fillRect(X(-52.5) + (i * 105 * sx) / 20, Z(-34) - 2 * sx, (105 * sx) / 20 + 1, 72 * sx); }
-  for (let i = 0; i < 90000; i++) { g.fillStyle = r() < 0.5 ? 'rgba(8,30,8,.12)' : 'rgba(120,170,80,.07)'; g.fillRect(r() * W, r() * H, 2 + r() * 3, 2 + r() * 3); }
+  for (let i = 0; i < 90000; i++) {
+    if (i && i % 6000 === 0) yield;
+    g.fillStyle = r() < 0.5 ? 'rgba(8,30,8,.12)' : 'rgba(120,170,80,.07)';
+    g.fillRect(r() * W, r() * H, 2 + r() * 3, 2 + r() * 3);
+  }
   // 夜场光照不均：四座灯塔方向更亮
   for (const [cx, cz] of [[-40, -26], [40, -26], [-40, 26], [40, 26]]) { const gr = g.createRadialGradient(X(cx), Z(cz), 0, X(cx), Z(cz), 45 * sx); gr.addColorStop(0, 'rgba(255,255,230,.07)'); gr.addColorStop(1, 'rgba(255,255,230,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
   // 球门区草皮磨损

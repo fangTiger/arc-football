@@ -43,9 +43,8 @@ export function hoverNumbers(id, { heat = {}, feed, settle, settleAt } = {}, now
   if (id === 'fx' && Number.isFinite(settle?.rate) && settle.rate > 0)
     return { rate: settle.rate, minutes: Number.isFinite(settleAt) ? Math.floor(Math.max(0, now - settleAt) / 60000) : null };
   if (id === 'clock') return feed?.head ? { head: feed.head } : null;
-  const entries = Object.keys(kinds).filter(kind => placeForKind(kind) === id && Number.isFinite(heat[kind]?.rate));
-  return entries.length ? Object.fromEntries(entries.map(kind => [kind, heat[kind].rate]))
-    : id === 'bridge' && feed?.lastBlock ? { bridge: 0 } : null;
+  const entries = Object.keys(kinds).filter(kind => kinds[kind] === id && (feed?.lastBlock || Number.isFinite(heat[kind]?.rate)));
+  return entries.length ? Object.fromEntries(entries.map(kind => [kind, Number.isFinite(heat[kind]?.rate) ? heat[kind].rate : 0])) : null;
 }
 
 export function fogLevel(ratios) {

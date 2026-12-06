@@ -1,5 +1,6 @@
 // 双语字典测试：中英键一致、占位替换、默认英文、非法语言忽略
 import { test } from 'node:test';
+import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { DICT, t, lang, setLang } from '../src/i18n.js';
 
@@ -38,4 +39,46 @@ test('球场入口先提供双语，地图和场所字典加载后跟随当前�
   } finally {
     setLang('en');
   }
+});
+
+const source = new URL('../src/', import.meta.url);
+
+function checkTable(label, { en, zh }) {
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort(), label + ' 中英文键不一致');
+  assert.ok(Object.keys(en).length, label + ' 缺少翻译');
+  for (const key of Object.keys(en)) {
+    assert.doesNotMatch(en[key], /\p{Script=Han}/u, label + ' ' + key);
+    for (const text of [en[key], zh[key]]) {
+      assert.equal(typeof text, 'string', label + ' ' + key);
+      assert.ok(text.trim(), label + ' ' + key + ' 为空');
+    }
+  }
+}
+
+test('主表及各分块的中英文翻译键一一对应且非空', async () => {
+  checkTable('i18n.js', DICT);
+  // 每次只保留当前分块的注册结果，避免其它分块的同名键掩盖缺漏。
+  const base = { ...DICT };
+  try {
+    for (const file of (await readdir(source, { recursive: true })).sort()) {
+      if (!file.endsWith('.js') || file === 'i18n.js') continue;
+      const url = new URL(file, source);
+      if (!/\bregisterTranslations\s*\(/.test(await readFile(url, 'utf8'))) continue;
+      DICT.en = {};
+      DICT.zh = {};
+      await import(new URL(file + '?i18n-audit', source));
+      checkTable(file, DICT);
+    }
+  } finally {
+    Object.assign(DICT, base);
+  }
+});
+
+test('地图悬停数据显示活动量或核实状态', async () => {
+  const { placeSummary } = await import('../src/world/readouts.js');
+  const data = { feed: { lastBlock: 100 }, status: { counts: { vault: 2 } } };
+  assert.match(placeSummary({ id: 'vending' }, data), /Suspected x402 0\.0\/min/);
+  assert.match(placeSummary({ id: 'vault' }, data), /2/);
+  assert.match(placeSummary({ id: 'post', status: 'planned' }, data), /Verifying data/);
+  assert.match(placeSummary({ id: 'courier', status: 'planned' }, data), /Verifying data/);
 });

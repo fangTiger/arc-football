@@ -2,27 +2,16 @@
   --fx-brass:#edc788;
   --fx-ink:#0d191c;
 }
-.venue-shell[data-venue=fx] .venue-hud :is(.venue-scoreboard,.venue-drawer,.venue-ticker) {
-  border:1px solid #cca97b66;
-  border-radius:5px;
-  background:#0d191cf5;
-}
-.venue-shell[data-venue=fx] .venue-scoreboard h2 {
-  font:600 19px Georgia,"Songti SC",serif;
-}
-.venue-shell[data-venue=fx] .venue-scoreboard dl {font-size:12px}
-.venue-shell[data-venue=fx] .venue-scoreboard dd {font:600 13px ui-monospace,monospace}
-.venue-shell[data-venue=fx] .venue-ticker {color:#f4dfbb;max-width:calc(100% - 236px)}
-.venue-shell[data-venue=fx] .venue-drawer {top:74px;right:24px;width:310px;max-height:68%;scrollbar-color:#9b794a #152226}
+
+.venue-shell[data-venue=fx] .venue-scoreboard dd {font-variant-numeric:tabular-nums}
+
 .venue-shell[data-venue=fx] .venue-drawer:has(.fx-trend) {width:428px}
 .venue-shell[data-venue=fx] .venue-drawer:has(.venue-detail) {width:min(510px,calc(100% - 48px));max-height:84%}
 .venue-shell[data-venue=fx] .venue-detail {display:flex;flex-direction:column}
 .venue-shell[data-venue=fx] .venue-detail-close {position:absolute;top:14px;right:14px}
 .venue-shell[data-venue=fx] .venue-detail dl {grid-template-columns:108px minmax(0,1fr);gap:6px 12px}
 .venue-shell[data-venue=fx] .venue-detail dd span {font:12px/1.35 ui-monospace,"PingFang SC",monospace}
-.venue-shell[data-venue=fx] :is(.venue-scoreboard h2,.venue-drawer h3,.venue-detail a) {color:var(--fx-brass)}
-.venue-shell[data-venue=fx] .venue-drawer button {background:#192729;border-color:#b99a605e;border-radius:4px}
-.venue-shell[data-venue=fx] .venue-drawer button[aria-pressed=true] {background:#eac68a;color:#161c1b}
+
 .venue-shell[data-venue=fx] :is(.venue-follow,.venue-shift-report) {
   position:absolute;
   pointer-events:auto;

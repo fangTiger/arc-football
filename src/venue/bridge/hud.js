@@ -105,7 +105,7 @@ export function bridgeHud({ state, period }, runtime) {
     ['bridgeBusy', totals.busiestLane ? routeName(totals.busiestLane) + ' · ' + totals.busiestLane.trips : '—'],
   ].map(([key, value]) => ({ label: t(key), value }));
   return {
-    title: t('cityPlace_bridge') + ' · ' + t('bridgePeriod', { n: periodNumber(period.start) }),
+    title: t('venuePeriodTitle', { place: t('cityPlace_bridge'), n: periodNumber(period.start) }),
     actions, describeAction: describeBridgeAction, metrics,
     countdown: { label: t('bridgeRemaining'), read() {
       const seconds = Math.max(0, Math.ceil((period.end - Date.now()) / 1000));
@@ -114,7 +114,7 @@ export function bridgeHud({ state, period }, runtime) {
     ticker: actions.filter(action => action.amount >= 1e6).slice(0, 5).map(action => action.label),
     chartTitle: t('bridgeRoutes'),
     drawChart: (document, select) => routeChart(document, state, runtime, select),
-    follow: { ...cameraFollow, label: t('bridgeFollow') },
+    follow: cameraFollow,
     shiftReport: runtime.report && { ...runtime.report, label: t('bridgeReportLink', { n: periodNumber(runtime.report.start) }) },
   };
 }

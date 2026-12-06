@@ -12,6 +12,8 @@ test('球员接口、双色属性、预算与画质开关兼容', () => {
   const scene = new THREE.Scene(), p = createPlayers(scene);
   for (const key of ['pos', 'update', 'kick', 'dive', 'runTo', 'celebrate', 'select', 'flash', 'resetPositions', 'setQuality']) assert.equal(typeof p[key], 'function', key);
   assert.equal(p.players.flat().length, 22); assert.ok(p.stats.playerTriangles < 100000);
+  const rings = scene.children.find(mesh => mesh.geometry.type === 'RingGeometry');
+  assert.equal(rings.instanceColor?.count, p.players.flat().length, '预热前已分配脚下光环的实例颜色');
   p.update(.016, 1, { possession: 0, phase: 'play' }, { x: 0, z: 0 });
   for (const mesh of scene.children) {
     if (mesh.geometry.attributes.aTrim) { assert.ok(mesh.geometry.attributes.aAccent); assert.equal(mesh.geometry.attributes.aAccent.count, mesh.count); }

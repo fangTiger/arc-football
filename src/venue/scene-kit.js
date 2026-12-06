@@ -21,6 +21,12 @@ export function canvasTexture(width, height, paint) {
   return { texture, redraw };
 }
 
+export function localizedCanvasTexture(width, height, paint) {
+  const { texture, redraw } = canvasTexture(width, height, paint);
+  texture.userData.localize = () => redraw(paint);
+  return texture;
+}
+
 export function createGlow(color, { size = 1, opacity = .35 } = {}) {
   const { texture } = canvasTexture(64, 64, (ctx, w, h) => {
     const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);

@@ -124,7 +124,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
         controls.append(input, document.createElement('span'));
         root.append(controls);
       }
-      controls.lastElementChild.textContent = follow.label;
+      controls.lastElementChild.textContent = follow.label ?? t('venueCameraFollow');
     }
     if (shiftReport) {
       if (!report) {

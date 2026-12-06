@@ -1,11 +1,8 @@
 .venue-shell[data-venue=apartments] { --venue-accent:#bde9f2; --venue-bg:#10212bf2; --venue-rule:#79b6ce60 }
-.venue-shell[data-venue=apartments] :is(.venue-scoreboard,.venue-drawer,.venue-ticker,.venue-follow,.venue-shift-report) {
-  background:var(--venue-bg); border-color:var(--venue-rule); border-radius:8px
-}
-.venue-shell[data-venue=apartments] :is(h2,h3,.venue-ticker,.apt-success) { color:var(--venue-accent) }
+
+.venue-shell[data-venue=apartments] :is(h3,.apt-success) { color:var(--venue-accent) }
 .venue-shell[data-venue=apartments] .apt-failed { color:#ffac99 }
-.venue-shell[data-venue=apartments] .venue-scoreboard { min-width:236px; font-size:14px; line-height:1.45 }
-.venue-shell[data-venue=apartments] .venue-drawer { width:285px; max-height:57%; font-size:14px }
+
 .venue-shell[data-venue=apartments] .venue-detail section + section { border-top:1px solid var(--venue-rule); padding-top:12px }
 .venue-shell[data-venue=apartments] :is(.venue-follow,.venue-shift-report) {
   position:absolute; top:24px; padding:8px 12px; border:1px solid var(--venue-rule);

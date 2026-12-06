@@ -8,10 +8,14 @@ export const count = value => value.toLocaleString(lang() === 'zh' ? 'zh-CN' : '
 export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) + ' s' : stats();
 
 export function placeSummary(place, data, now = Date.now()) {
+  if (place.status === 'planned') return t('cityVerifying');
   const sample = data.samples?.[place.id];
   if (sample) return t('citySampledCount', { n: count(sample.count), blocks: count(sample.blocks) });
   const numbers = hoverNumbers(place.id, data, now);
-  if (!numbers) return stats();
+  if (!numbers) {
+    if (place.id === 'vault' && data.feed?.lastBlock) return t('cityObserved', { n: count(data.status?.counts?.vault ?? 0) });
+    return stats();
+  }
   if ('head' in numbers) return '#' + count(numbers.head);
   if ('rate' in numbers) return 'EURC/USDC ' + numbers.rate.toFixed(5) +
     (numbers.minutes == null ? '' : ' · ' + t('cityAgo', { n: numbers.minutes }));

@@ -1,3 +1,4 @@
+import { t } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { canvasTexture } from '../scene-kit.js';
@@ -100,7 +101,7 @@ export function buildStreet(scene) {
     const x = (i - 23) * .25;
     instance(eaves, i, x, 7.34 + .42 * (x / 6) ** 6, .055, .16, .16, 1.9);
   }
-  sign(gate, 8.8, 1.65, 0, 6.3, .56, { size: 88 }).paint('夜市  NIGHT BAZAAR');
+  sign(gate, 8.8, 1.65, 0, 6.3, .56, { size: 88 }).paint(() => t('citySignBazaar'));
 
   const stalls = new THREE.Group();
   scene.add(stalls);

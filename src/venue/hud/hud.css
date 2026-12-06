@@ -1,32 +1,36 @@
 .venue-hud{position:fixed;inset:0;z-index:8;pointer-events:none;color:#eef5fa}
 .venue-hud :is(.venue-scoreboard,.venue-ticker,.venue-drawer){background:#0b101ce8;border:1px solid #ffffff24;border-radius:14px;box-shadow:0 8px 28px #0006}
-.venue-scoreboard{position:absolute;top:22px;left:22px;padding:12px 16px}
+.venue-scoreboard{position:absolute;top:22px;left:22px;padding:12px 16px;font-size:14px;line-height:1.45}
 .venue-shell .venue-scoreboard{top:73px}
 .venue-scoreboard h2,.venue-drawer h3{margin:0 0 8px;color:#8fe3ff}
 .venue-scoreboard h2{font-size:19px}
+.venue-scoreboard dd{text-align:right;font-variant-numeric:tabular-nums}
 .venue-scoreboard dl,.venue-detail dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 14px;margin:0}
 .venue-hud dd{margin:0;color:#f5f9fc;white-space:pre-wrap;overflow-wrap:anywhere}
 .venue-hud dt{color:#aabdcf;overflow-wrap:anywhere}
-.venue-ticker{position:absolute;bottom:24px;left:22px;max-width:calc(100% - 44px);padding:8px 13px;margin:0;color:#8fe3ff;font:13px ui-monospace,monospace;overflow:hidden;white-space:nowrap;pointer-events:auto}
+.venue-ticker{position:absolute;bottom:24px;left:22px;max-width:min(62%,calc(100% - 44px));padding:8px 13px;margin:0;color:#8fe3ff;font:13px ui-monospace,monospace;overflow:hidden;white-space:nowrap;pointer-events:auto}
 .venue-ticker span{display:inline-block;animation:venue-ticker-scroll 28s linear infinite}
 @keyframes venue-ticker-scroll{0%,16%{transform:translateX(0)}100%{transform:translateX(-110%)}}
 .venue-ticker:hover span{animation-play-state:paused}
 .venue-ticker:empty{display:none}
-.venue-drawer{position:absolute;top:88px;right:22px;width:min(350px,calc(100% - 44px));max-height:65%;overflow:auto;padding:14px;pointer-events:auto;overscroll-behavior:contain;font-size:13px}
+.venue-drawer{position:absolute;top:73px;right:22px;width:min(368px,calc(100% - 44px));max-height:65%;overflow:auto;padding:14px;pointer-events:auto;overscroll-behavior:contain;font-size:13px}
+.venue-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.venue-tabs button[aria-pressed=true]{border-color:#8fe3ff;color:#8fe3ff}
 .venue-drawer button{padding:7px 10px;color:inherit;border:1px solid #ffffff24;border-radius:8px;background:#121c2b;cursor:pointer;white-space:normal}
 .venue-drawer :is(button,a):focus-visible{outline:2px solid #8fe3ff;outline-offset:2px}
 .venue-feed ol,.venue-detail ul{padding-left:20px;margin:6px 0;overflow-wrap:anywhere}
 .venue-feed li+li{margin-top:5px}
 .venue-detail dl{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .venue-detail dd a{margin-inline-start:6px}
+.venue-detail{overflow-wrap:anywhere}
 .venue-detail a{color:#8fe3ff}
 .venue-detail section{margin-bottom:12px}
-.venue-detail-close{float:right}
+.venue-detail-close{float:right;margin:0 0 8px 12px}
 body.tv .venue-hud,.venue-hud[hidden]{display:none}
 @media(max-width:650px){
   .venue-scoreboard{top:12px;left:12px}
   .venue-shell .venue-scoreboard{top:61px}
-  .venue-ticker{top:150px;bottom:auto;left:12px}
+  .venue-ticker{top:150px;bottom:auto;left:12px;max-width:calc(100% - 24px)}
   .venue-drawer{top:auto;bottom:0;left:0;right:0;width:auto;max-height:52dvh;border-radius:18px 18px 0 0!important;padding:14px 14px max(14px,env(safe-area-inset-bottom))}
   .venue-drawer button{min-height:40px}
 }

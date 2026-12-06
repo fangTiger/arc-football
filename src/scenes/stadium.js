@@ -11,7 +11,7 @@ import { createScanner } from '../chain/scan.js';
 import { createLookup } from '../ui/lookup.js';
 import { getFee, _receiptCacheSize } from '../chain/receipt.js';
 import { createMatch } from '../match/engine.js';
-import { createStadium } from '../render/stadium.js';
+import { buildStadiumInSteps } from '../render/stadium.js';
 import { createPlayers } from '../render/players.js';
 import { createBall } from '../render/ball.js';
 import { createCrowdLights } from '../render/crowd-lights.js';
@@ -28,23 +28,45 @@ import { t, lang } from '../i18n.js';
 export function createStadiumScene(gfx, { audio, report, site, getFeed, startFeed }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 4000);
-  let runtime, environment, returnToCity;
+  let runtime, visuals, build, environment, returnToCity;
+
+  function* prepare() {
+    if (gfx.webgl && !environment) {
+      const pmrem = new THREE.PMREMGenerator(gfx.renderer);
+      const room = new RoomEnvironment();
+      environment = pmrem.fromScene(room, 0.04);
+      scene.environment = environment.texture;
+      scene.environmentIntensity = 0.35;
+      room.dispose(); pmrem.dispose();
+      yield;
+    }
+    if (visuals) return;
+    const stadium = yield* buildStadiumInSteps(scene);
+    const players = createPlayers(scene);
+    yield;
+    const ball = createBall(scene);
+    const lights = createCrowdLights(scene, stadium.seats);
+    const cam = createCameraRig(camera);
+    cam.update(0, { x: 0, z: 0 });
+    const confetti = createConfetti(scene);
+    const tifo = createTifo(scene);
+    gfx.onDegrade(() => { players.setQuality('low'); stadium.setQuality('low'); });
+    visuals = { stadium, players, ball, lights, cam, confetti, tifo };
+  }
+
+  function prepareStep() {
+    return (build ??= prepare()).next().done;
+  }
+
   const routeBack = ctx => { returnToCity = CITY_ENABLED ? () => ctx.go('map') : null; };
   return {
-    id: 'stadium', scene, camera, keepTicking: true,
+    id: 'stadium', scene, camera, keepTicking: true, prepareStep,
+    get mounted() { return !!runtime; },
     mount(ctx) {
       routeBack(ctx);
-      // 程序生成反射贴图，保留 PMREM 目标供释放时回收。
-      if (gfx.webgl) {
-        const pmrem = new THREE.PMREMGenerator(gfx.renderer);
-        const room = new RoomEnvironment();
-        environment = pmrem.fromScene(room, 0.04);
-        scene.environment = environment.texture;
-        scene.environmentIntensity = 0.35;
-        room.dispose(); pmrem.dispose();
-      }
+      while (!prepareStep()) { /* 直达链接同步完成剩余建场步骤。 */ }
       if (runtime) runtime.resume();
-      else runtime = setupStadium(gfx, scene, camera, () => returnToCity?.(), { audio, report, site, getFeed, startFeed });
+      else runtime = setupStadium(gfx, camera, () => returnToCity?.(), { audio, report, site, getFeed, startFeed }, visuals);
     },
     suspend() { runtime.suspend(); },
     resume(ctx) { routeBack(ctx); runtime.resume(); },
@@ -52,6 +74,7 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
       // 回收显存，保留连续比赛需要的 CPU 状态及可重新上传的资源。
       scene.environment = null;
       environment?.dispose();
+      environment = build = null;
       gfx.renderer.renderLists.dispose();
       const resources = new Set();
       scene.traverse(obj => {
@@ -75,18 +98,10 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
   };
 }
 
-function setupStadium(gfx, scene, camera, returnToCity, { audio, report, site, getFeed, startFeed }) {
+function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed, startFeed }, visuals) {
   const net = pickNet(location.search);
-  // ---------- 场景 ----------
   const { renderer } = gfx;
-  const stadium = createStadium(scene);
-  const players = createPlayers(scene);
-  gfx.onDegrade(() => { players.setQuality('low'); stadium.setQuality('low'); });
-  const ball = createBall(scene);
-  const lights = createCrowdLights(scene, stadium.seats);
-  const cam = createCameraRig(camera);
-  const confetti = createConfetti(scene);
-  const tifo = createTifo(scene);
+  const { stadium, players, ball, lights, cam, confetti, tifo } = visuals;
 
   // ---------- 数据与比赛 ----------
   const match = createMatch((t, i) => players.pos(t, i));

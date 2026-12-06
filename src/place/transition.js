@@ -2,6 +2,7 @@
 import { Color, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three';
 import { DualPass } from '../render/dual-pass.js';
 import { STADIUM_GRADE } from '../render/engine.js';
+import { idleFrame } from './stadium-warm.js';
 
 const { lerp, smoothstep } = MathUtils;
 const top = new Vector3(0, 225, 70);
@@ -73,23 +74,37 @@ export function createStadiumTransition(engine, city, stadium, landmark, low) {
     }
     await compiled;
     if (engine.transitioning || disposed) return;
-    const counts = { ...renderer.info.render };
+    // 分帧上传城市场景和比赛场景各自新进入视锥的资源。
+    function draw(buffer, action) {
+      const oldTarget = renderer.getRenderTarget();
+      const counts = { ...renderer.info.render };
+      try {
+        renderer.setRenderTarget(buffer);
+        action();
+      } finally {
+        renderer.setRenderTarget(oldTarget);
+        Object.assign(renderer.info.render, counts);
+      }
+    }
     landmark.addPlayers(true);
     try {
-      renderer.setRenderTarget(pass.a);
-      renderer.clear();
-      renderer.render(city.scene, camera);
-      renderer.setRenderTarget(pass.b);
-      renderer.clear();
-      renderer.render(stadium.scene, stadium.camera);
-      renderer.setRenderTarget(target);
+      draw(pass.a, () => renderer.render(city.scene, camera));
+    } finally {
+      landmark.addPlayers(false);
+    }
+    await idleFrame();
+    if (engine.transitioning || disposed) return;
+    // 双场景混合起点从空中俯视，转播机位容易裁掉两侧看台和灯塔。
+    matchCamera.copy(camera);
+    matchCamera.far = stadium.camera.far;
+    matchCamera.updateProjectionMatrix();
+    draw(pass.b, () => renderer.render(stadium.scene, matchCamera));
+    await idleFrame();
+    if (engine.transitioning || disposed) return;
+    draw(target, () => {
       pass.quad.render(renderer);
       renderMask();
-    } finally {
-      renderer.setRenderTarget(previous);
-      landmark.addPlayers(false);
-      Object.assign(renderer.info.render, counts);
-    }
+    });
   }
   return {
     prewarm() {

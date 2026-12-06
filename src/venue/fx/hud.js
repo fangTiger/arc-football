@@ -64,7 +64,7 @@ function tradeAction(state, action) {
         field('fxRate', rate == null ? missing() : rateText(rate) + ' USDC/EURC'),
       ] },
       { title: t('fxResult'), fields: [
-        { label: t('fxFees') + ' (taker / maker)', value: trade?.fees?.map(raw => formatAmountDetail(null, raw)).join(' / ') ?? missing() },
+        { label: t('fxFees'), value: trade?.fees?.map(raw => formatAmountDetail(null, raw)).join(' / ') ?? missing() },
         field('fxStatus', trade?.status === 2 ? t('fxComplete') :
           trade?.status == null ? missing() : t('fxStatusValue', { n: trade.status })),
         field('fxDuration', trade?.seconds == null && action.seconds == null ? missing() : timeText(trade?.seconds ?? action.seconds)),
@@ -143,7 +143,7 @@ export function fxHud({ state, period, backfill }, runtime) {
   const reason = backfillReason && t('fxBackfill_' + backfillReason);
   const large = state.transfers.filter(row => row.large).at(-1);
   return {
-    title: t('fxSession', { n: new Date(period.start).getHours() + 1 }),
+    title: t('venuePeriodTitle', { place: t('cityPlace_fx'), n: new Date(period.start).getHours() + 1 }),
     metrics: [
       metric(t('fxCount'), String(summary.count)), metric(t('fxVolume'), formatAmount(summary.usdc) + ' USDC'),
       metric('VWAP', rateText(summary.vwap)), metric(t('fxHigh'), rateText(summary.high)),
@@ -160,7 +160,7 @@ export function fxHud({ state, period, backfill }, runtime) {
     feedNotice: backfill.incomplete || backfill.status === 'error' ? [t('fxIncomplete'), reason].filter(Boolean).join(' · ') :
       backfill.status === 'loading' ? t('fxLoading') : !state.trades.size ? reason : undefined,
     describeAction: action => tradeAction(state, action),
-    follow: { ...cameraFollow, label: t('fxFollow') },
+    follow: cameraFollow,
     tabs: [
       { label: t('fxTrend'), draw: document => trend(document, state, runtime) },
       { label: t('fxSeats'), draw: (document, select) => seats(document, state, select, runtime.selectedSeats ??= new Set()) },

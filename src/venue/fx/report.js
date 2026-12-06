@@ -6,7 +6,7 @@ export const rateText = value => Number.isFinite(value) ? value.toFixed(6) : 'â€
 export const timeText = value => Number.isFinite(value) ? t('fxSeconds', { n: value.toFixed(1) }) : 'â€”';
 export const seatText = seat => seat ? t('fxSeat', { n: seat }) : t('fxUnassigned');
 export const ohlc = [['fxOpen', 'open'], ['fxHigh', 'high'], ['fxLow', 'low'], ['fxClose', 'close']];
-export const clockText = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const clockText = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function graph(ctx, rows, { x, y, width, height, start, end, candles }) {
   const low = Math.min(...rows.map(row => candles ? row.low : row.rate));

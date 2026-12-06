@@ -242,6 +242,8 @@ export function createPlayers(scene, ownGeometry = false) {
     sync(time);
   }
 
+  // 预热前写入初始姿态和实例颜色，首帧沿用同一套着色器。
+  sync(0);
   return {
     setQuality(level) { shadows.visible = level !== 'low'; },
     get stats() { return { playerParts: Object.keys(inst).length + 2, floodShadows: shadows.visible, playerTriangles: Object.values(inst).reduce((n, I) => n + (I.mesh.geometry.index?.count ?? I.mesh.geometry.attributes.position.count) / 3 * I.mesh.count, 0) + N * 82 }; },

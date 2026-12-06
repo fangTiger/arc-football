@@ -3,7 +3,7 @@ import { registerTranslations } from '../../i18n.js';
 registerTranslations({
   zh: {
     fxRecorded: '录单', fxTakerFunded: '买方交付', fxMakerFunded: '卖方交付', fxSettled: '结算',
-    fxFees: '手续费', fxStatus: '状态', fxStatusValue: '状态 {n}', fxComplete: '完成',
+    fxFees: '手续费（买方 / 卖方）', fxStatus: '状态', fxStatusValue: '状态 {n}', fxComplete: '完成',
     fxSession: '夜间汇兑所 · 第 {n} 时段', fxSteps: '步骤', fxLegs: '两腿', fxResult: '结果',
     fxTakerPays: '买方付出', fxMakerPays: '卖方付出',
     fxBackfill_requests: '已用完请求预算', fxBackfill_bytes: '已用完响应体积预算',
@@ -24,7 +24,7 @@ registerTranslations({
   },
   en: {
     fxRecorded: 'Trade recorded', fxTakerFunded: 'Taker funding', fxMakerFunded: 'Maker funding', fxSettled: 'Settlement',
-    fxFees: 'Fees', fxStatus: 'Status', fxStatusValue: 'Status {n}', fxComplete: 'Complete',
+    fxFees: 'Fees (taker / maker)', fxStatus: 'Status', fxStatusValue: 'Status {n}', fxComplete: 'Complete',
     fxSession: 'Night Exchange · Session {n}', fxSteps: 'Steps', fxLegs: 'Payment legs', fxResult: 'Result',
     fxTakerPays: 'Taker pays', fxMakerPays: 'Maker pays',
     fxBackfill_requests: 'Request budget reached', fxBackfill_bytes: 'Response size budget reached',

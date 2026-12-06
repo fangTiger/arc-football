@@ -1,3 +1,4 @@
+import { lang, t } from './i18n-city-common.js';
 import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 场所构建器：每个场所返回 { id, group, anchor（标签位置）, hub（数据流端点）, update? }
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
@@ -89,21 +90,29 @@ function fx() {
   const [signArt, ink] = canvas(1024, 512);
   const labels = [
     signTex([
-      { text: '夜间汇兑所', font: '700 104px Georgia,"Songti SC",serif', y: 83, color: '#ffe6ab' },
-      { text: 'NIGHT EXCHANGE', font: '700 52px Georgia,serif', y: 178, color: '#e6c995' },
+      { text: () => t('citySignFx'), font: '700 104px Georgia,"Songti SC",serif', y: 83, color: '#ffe6ab' },
+      { text: () => lang() === 'zh' ? 'NIGHT EXCHANGE' : '', font: '700 52px Georgia,serif', y: 178, color: '#e6c995' },
     ], { w: 1024, h: 256, border: '#b38d57', bg: '#112322', glow: 4 }),
-    signTex([{ text: '欧元柜台 EURC', color: '#9fb8ff', font: '700 112px system-ui,sans-serif' }],
+    signTex([{ text: () => t('citySignEuro'), color: '#9fb8ff', font: '700 112px system-ui,sans-serif' }],
       { w: 1024, h: 256, border: C.euro }),
   ];
   const surfaces = [[22, 5.5, 0, 16.32, 17.25], [11, 2.75, 34, 9.5, 13.3]].map(([w, h, x, y, z], i) => {
-    ink.drawImage(labels[i].image, 0, i * 256);
-    labels[i].dispose();
     const surface = new THREE.PlaneGeometry(w, h).translate(x, y, z);
     const uv = surface.attributes.uv;
     for (let n = 0; n < uv.count; n++) uv.setY(n, .5 * (1 - i) + (uv.getY(n) * 254 + 1) / 512);
     return surface;
   });
-  const signs = panel(tex(signArt), 1, 1, 1.10);
+  const atlas = tex(signArt);
+  atlas.userData.localize = () => {
+    labels.forEach((label, i) => {
+      label.userData.localize();
+      ink.clearRect(0, i * 256, 1024, 256);
+      ink.drawImage(label.image, 0, i * 256);
+    });
+    atlas.needsUpdate = true;
+  };
+  atlas.userData.localize();
+  const signs = panel(atlas, 1, 1, 1.10);
   signs.geometry.dispose();
   signs.geometry = mergeGeometries(surfaces);
   surfaces.forEach(surface => surface.dispose());
@@ -223,7 +232,7 @@ function mint() {
   g.add(sprite('#ff8a2a', 14, 10, 3.8, 15, .28));
   g.add(lightPool('#ff8a2a', 22, .32).translateX(10).translateY(-16));
   // 招牌：干净的字牌，不用金币图形
-  const sg = panel(signTex([{ text: '造币厂', color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10, y: 98 }, { text: 'THE MINT', color: '#c9b8a6', font: '600 46px "SF Mono",ui-monospace,Menlo,monospace', blur: 0, y: 196 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
+  const sg = panel(signTex([{ text: () => t('citySignMint'), color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10, y: 98 }, { text: () => lang() === 'zh' ? 'THE MINT' : '', color: '#c9b8a6', font: '600 46px "SF Mono",ui-monospace,Menlo,monospace', blur: 0, y: 196 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
   sg.position.set(0, 22.5, 14.2); g.add(sg);
   return {
     group: g, anchor: V(0, 50, 0), hub: V(8, 18, 6), beamTarget: V(2, 19, 4),
@@ -264,7 +273,7 @@ function vault() {
   for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(.24, 4.4, .24), neon(C.gold, 1.1)); sp.rotation.z = i * Math.PI / 3; sp.position.z = .9; door.add(sp); } // 转盘手柄
   g.add(door); g.add(sprite(C.gold, 14, 0, 8, 23, .45));
   const sign = panel(signTex([
-    { text: '金库  VAULT', color: '#ffe7b5', font: '750 108px system-ui,"PingFang SC",sans-serif', y: 111 },
+    { text: () => t('citySignVault'), color: '#ffe7b5', font: '750 108px system-ui,"PingFang SC",sans-serif', y: 111 },
   ], { w: 1024, h: 220, bg: '#162126', border: '#c99d60', glow: 0 }), 23, 5, 1.0);
   sign.position.set(0, 17.35, 20.25);
   g.add(sign);
@@ -352,7 +361,7 @@ function bazaar() {
   // 牌坊
   for (const x of [-46, 46]) g.add(box(1.2, 16, 1.2, neon(C.market, 1.1), x, 0, 26));
   g.add(box(96, 2.4, 2.4, dark, 0, 16, 26));
-  const sg = panel(signTex([{ text: '夜市  NIGHT BAZAAR', color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 55, 7.85, 1.18); sg.position.set(0, 18.6, 27.3); g.add(sg);
+  const sg = panel(signTex([{ text: () => t('citySignBazaar'), color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 55, 7.85, 1.18); sg.position.set(0, 18.6, 27.3); g.add(sg);
   g.add(lightPool(C.market, 64, .26), lightPool(C.lantern, 46, .22));
   return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0),
     activity(level) { lan.material.color.setScalar(level); },
@@ -380,7 +389,7 @@ function vending() {
   fm.userData.dynamic = true; g.add(fm);
   g.add(box(54, 7.2, 1.2, dark, 0, 10.8, 16));
   for (const x of [-25.8, 25.8]) g.add(box(.45, 7.2, .24, neon(C.market, 1.5), x, 10.8, 16.66));
-  const sg = panel(signTex([{ text: '售货机巷 VENDING ALLEY', color: '#fff0f6', glow: C.market, blur: 10 }],
+  const sg = panel(signTex([{ text: () => t('citySignVending'), color: '#fff0f6', glow: C.market, blur: 10 }],
     { w: 1440, h: 240, font: '700 96px system-ui, sans-serif', border: 'rgba(255,135,188,.9)', glow: 8 }), 50, 8.3, 1.32);
   sg.position.set(0, 14.55, 16.68); g.add(sg);
   g.add(lightPool(C.market, 40, .3));
@@ -403,8 +412,8 @@ function keys() {
   key.add(box(11, 1.4, .8, keyMaterial, 8.2, -.7), box(1.7, 2, .8, keyMaterial, 13, -2.5), box(1.5, 1.6, .8, keyMaterial, 10.3, -2.2));
   key.position.set(-7, 16, 0); key.rotation.z = .2; key.userData.dynamic = true; g.add(key); g.add(sprite(C.lantern, 10, 0, 16, 0, .35));
   const sg = panel(signTex([
-    { text: '钥匙铺', color: '#fff1c8', font: '750 92px system-ui,sans-serif', y: 64 },
-    { text: 'KEY CUTTER', color: '#edbc83', font: '700 58px system-ui,sans-serif', y: 145 },
+    { text: () => t('citySignKeys'), color: '#fff1c8', font: '750 92px system-ui,sans-serif', y: 64 },
+    { text: () => lang() === 'zh' ? 'KEY CUTTER' : '', color: '#edbc83', font: '700 58px system-ui,sans-serif', y: 145 },
   ], { w: 768, h: 208, border: '#be8c61', bg: '#271a16', glow: 4 }), 17, 4.6, 1.24);
   sg.position.set(0, 6.8, 7.57);
   g.add(sg);
@@ -479,7 +488,7 @@ function gold() {
   group.add(box(8.8, 7.9, .4, dark, 0, 1.05, 8.16));
   group.add(box(7.56, 7.25, .25, neon('#b9a087', .5), 0, 1.1, 8.43));
   group.add(box(.18, 7.25, .37, oak, 0, 1.1, 8.59));
-  const sign = panel(signTex([{ text: '金店 GOLD', color: '#ffe9ad', font: '750 104px system-ui,"PingFang SC",sans-serif', blur: 0 }],
+  const sign = panel(signTex([{ text: () => t('citySignGold'), color: '#ffe9ad', font: '750 104px system-ui,"PingFang SC",sans-serif', blur: 0 }],
     { w: 860, h: 186, bg: '#260f0b', border: '#b18b50', glow: 0 }), 23.2, 4.26, 1.14);
   sign.position.set(0, 10.75, 8.65);
   group.add(sign, lightPool('#ffc777', 28, .35).translateZ(10));
@@ -501,7 +510,7 @@ function apartments() {
   group.add(box(34, 7.2, 5.6, metal, 0, 1.4, 9.1));
   for (const x of [-12, -6, 0, 6, 12]) group.add(box(5.16, 4.4, .22, neon('#edc498', .67), x, 2.05, 12));
   group.add(box(24, .46, 5.2, stone, 0, 6.35, 12.9));
-  const sign = panel(signTex([{ text: '公寓楼 APARTMENTS', color: '#fff1c6', font: '720 86px system-ui,"PingFang SC",sans-serif', blur: 0 }],
+  const sign = panel(signTex([{ text: () => t('citySignApartments'), color: '#fff1c6', font: '720 86px system-ui,"PingFang SC",sans-serif', blur: 0 }],
     { w: 1240, h: 208, bg: '#14202b', border: '#b3a487', glow: 0 }), 31.5, 5.12, 1.12);
   sign.position.set(0, 10.6, 12);
   group.add(sign, lightPool('#eec48a', 28, .29).translateZ(12));
@@ -524,7 +533,7 @@ function soon(kind) {
   for (let yy = 4; yy < h; yy += 4) { const q = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]; for (let k = 0; k < 4; k++) { const [a0, b0] = q[k], [a1, b1] = q[(k + 1) % 4]; pts.push(a0, yy, b0, a1, yy, b1); } }
   const fl = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: new THREE.Color('#a9d8ff').multiplyScalar(.35), transparent: true, opacity: .8 }));
   fl.userData.dynamic = true; g.add(fl);
-  const sg = panel(signTex([{ text: '规划中 · PLANNED', color: '#d8ecff', font: '600 96px -apple-system,"PingFang SC",sans-serif', blur: 0 }], { w: 900, h: 200, bg: 'rgba(10,20,34,.75)', border: 'rgba(169,216,255,.7)', glow: 0 }), Math.min(w * .9, 16), Math.min(w * .9, 16) * 200 / 900, 1);
+  const sg = panel(signTex([{ text: () => t('citySignPlanned'), color: '#d8ecff', font: '600 96px -apple-system,"PingFang SC",sans-serif', blur: 0 }], { w: 900, h: 200, bg: 'rgba(10,20,34,.75)', border: 'rgba(169,216,255,.7)', glow: 0 }), Math.min(w * .9, 16), Math.min(w * .9, 16) * 200 / 900, 1);
   sg.position.set(0, Math.min(h * .5, 10) + 2, d / 2 + .3); g.add(sg);
   g.add(sprite('#ffb02e', 3, w / 2, h + 1, d / 2, 1.4));
   // 工地塔吊（v4）：全息线框融进城市——像一处正在盖楼的真实工地

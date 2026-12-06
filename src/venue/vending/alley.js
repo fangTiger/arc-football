@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../../render/textures.js';
-import { canvasTexture } from '../scene-kit.js';
+import { canvasTexture, localizedCanvasTexture } from '../scene-kit.js';
 import { formatAmountDetail } from '../amount.js';
-import { t } from '../../world/i18n-city.js';
+import { lang, t } from '../../world/i18n-city.js';
 import { idleMinutes } from './rules.js';
 import { machineName } from './report.js';
 import { AC_UNITS, addStreetMist, buildStreetDetails } from './street-details.js';
@@ -103,17 +103,15 @@ function reflectionTexture() {
   }).texture;
 }
 
-function neonSign(group, lines, color, x, y, z, w, h, yaw = 0) {
-  const { texture } = canvasTexture(1024, 320, (g, width, height) => {
+function neonSign(group, zh, en, color, x, y, z, w, h, yaw = 0) {
+  const texture = localizedCanvasTexture(1024, 320, (g, width, height) => {
     g.fillStyle = '#14121d'; g.fillRect(0, 0, width, height);
     g.strokeStyle = color; g.shadowBlur = 21; g.shadowColor = color;
     g.lineWidth = 4; g.strokeRect(18, 18, width - 36, height - 36);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    lines.forEach((text, i) => {
-      g.font = '700 ' + (i ? 59 : 102) + 'px ' + mono;
-      g.fillStyle = i ? color : '#fff1dd';
-      g.fillText(text, width / 2, lines.length === 1 ? height / 2 : 108 + i * 108, width - 90);
-    });
+    g.font = '700 102px ' + mono;
+    g.fillStyle = '#fff1dd';
+    g.fillText(lang() === 'zh' ? zh : en, width / 2, height / 2, width - 90);
   });
   return plane(group, new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setScalar(1.5) }), x, y, z, w, h, yaw);
 }
@@ -249,11 +247,11 @@ export function buildAlley(scene) {
 
   const sign = new THREE.Group();
   scene.add(sign);
-  neonSign(sign, ['售货机巷', 'VENDING ALLEY'], '#ff78af', .43, 3.67, 4.2, 4.2, 1.18, -.20);
-  neonSign(sign, ['饮料'], '#75e5fa', 3.74, 3.14, -1.7, 3, .66, -Math.PI / 2);
-  neonSign(sign, ['零食'], '#ffc779', -3.77, 2.46, 1.4, 2, .63, Math.PI / 2);
-  neonSign(sign, ['出口'], '#a0efbb', -.07, 3.42, -28.73, 2.7, .55);
-  neonSign(sign, ['24H'], '#6ad9f7', -3.72, 2.63, -10.1, 1.08, .49, Math.PI / 2);
+  neonSign(sign, '售货机巷', 'VENDING ALLEY', '#ff78af', .43, 3.67, 4.2, 4.2, 1.18, -.20);
+  neonSign(sign, '饮料', 'DRINKS', '#75e5fa', 3.74, 3.14, -1.7, 3, .66, -Math.PI / 2);
+  neonSign(sign, '零食', 'SNACKS', '#ffc779', -3.77, 2.46, 1.4, 2, .63, Math.PI / 2);
+  neonSign(sign, '出口', 'EXIT', '#a0efbb', -.07, 3.42, -28.73, 2.7, .55);
+  neonSign(sign, '24H', '24H', '#6ad9f7', -3.72, 2.63, -10.1, 1.08, .49, Math.PI / 2);
 
   const reflect = reflectionTexture();
   function reflection(color, x, z, w, length) {

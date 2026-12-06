@@ -103,7 +103,7 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
   const shift = state.shift.totals;
   const chartTitle = t('mintChart');
   return {
-    title: t('cityPlace_mint') + ' · ' + t('mintShift', { n: shiftNumber(period.start) }),
+    title: t('venuePeriodTitle', { place: t('venueMintTitle'), n: shiftNumber(period.start) }),
     actions, describeAction,
     metrics: [
       { label: t('mintMinted'), value: totals(shift, 'minted', amount) },
@@ -117,7 +117,7 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
     } },
     ticker: actions.filter(action => action.amount >= 50_000).slice(0, 5).map(action => action.label),
     chartTitle, drawChart: document => curveCanvas(document, state.curve, chartTitle),
-    follow: { ...cameraFollow, label: t('mintFollow') },
+    follow: cameraFollow,
     shiftReport: report && { ...report, label: t('mintReportLink', { n: shiftNumber(report.start) }) },
   };
 }
