@@ -16,6 +16,7 @@ import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
+const uxShots = root + 'output/ux/';
 const homeShots = root + 'output/home-map/';
 const bridgeShots = root + 'output/venue-bridge-c/';
 const mintShots = root + 'output/venue-mint-c/';
@@ -268,6 +269,82 @@ try {
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
+  const broadcastWhale = lighthouseMock();
+  const messengerAddress = Object.entries(REGISTRY.mainnet.bridge.contracts)
+    .find(([, { name }]) => name === 'TokenMessengerV2')[0];
+  await test('城市体验：双语、标注、广播、关于和体育场返回', async (page, chunks) => {
+    mkdirSync(uxShots, { recursive: true });
+    const shot = name => page.screenshot({ path: uxShots + name + '.png', animations: 'disabled' });
+    await open(page, '?place=map&lang=en');
+    await settled(page, 'map');
+    await page.locator('.city-heart').filter({ hasText: '#40,000' }).waitFor();
+    assert.equal(await page.locator('.city-pin').count(), 14);
+    assert.equal(await page.locator('.city-district').count(), 4);
+    await shot('map-en');
+    assert.equal(await page.locator('.city-pin:visible').count(), 14);
+    assert.equal(await page.locator('.city-district:visible').count(), 4);
+    assert.equal(await page.locator('.city-disclaimer').count(), 0);
+    const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
+    await page.locator('#langBtn').click();
+    assert.match(await page.locator('.city-pulse').innerText(), /出块间隔/);
+    assert.equal(new URL(page.url()).searchParams.get('lang'), 'zh');
+    assert.equal(await page.evaluate(() => window.__debug.feed().lastBlock), feedHead);
+    await shot('map-zh');
+
+    const vault = page.getByRole('button', { name: '金库', exact: true });
+    assert.ok((await vault.boundingBox())?.height >= 28);
+    await vault.hover();
+    await page.locator('.city-hover strong').filter({ hasText: '金库' }).waitFor();
+    assert.equal(await page.evaluate(() => window.__debug.place().hover), 'vault');
+    await shot('map-hover');
+    await page.mouse.move(5, 440);
+    await page.waitForFunction(() => window.__debug.place().hover == null);
+
+    const before = (await place(page)).camera;
+    await page.getByRole('button', { name: '港口区', exact: true }).click();
+    await page.waitForFunction(before => Math.hypot(...window.__debug.place().camera.map((v, i) => v - before[i])) > 100, before);
+    await escape(page);
+    await page.getByRole('button', { name: '灯塔', exact: true }).click();
+    await page.locator('.city-panel h2').filter({ hasText: '灯塔' }).waitFor();
+    assert.equal((await place(page)).route.focus, 'lighthouse');
+    await escape(page);
+
+    await page.locator('#aboutBtn').click();
+    const about = page.getByRole('dialog', { name: '关于' });
+    await about.getByText('Captain@mycndota', { exact: true }).waitFor();
+    assert.ok([...chunks].some(path => /\/assets\/about-/.test(path)), 'About 内容按需加载');
+    await shot('about');
+    await escape(page);
+    await about.waitFor({ state: 'hidden' });
+    await page.locator('#aboutBtn').click();
+    await about.waitFor();
+    await page.mouse.click(8, 8);
+    await about.waitFor({ state: 'hidden' });
+
+    broadcastWhale.add(Date.now(), [{ from: whaleAddress(201), to: messengerAddress, amount: 1_200_000 }]);
+    const message = page.locator('.city-broadcast-message').filter({ hasText: '灯塔 · 120 万 USDC 大额转账驶向跨链桥' });
+    await message.waitFor();
+    // 两倍倍率截取广播周围的画面，输出仍为 1440×900。
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const { data } = await cdp.send('Page.captureScreenshot', {
+        format: 'png', clip: { x: 360, y: 0, width: 720, height: 450, scale: 2 },
+      });
+      writeFileSync(uxShots + 'broadcast.png', Buffer.from(data, 'base64'));
+    } finally { await cdp.detach(); }
+    await message.click();
+    await page.locator('.city-panel h2').filter({ hasText: '灯塔' }).waitFor();
+    await page.locator('.city-watch').click();
+    await settled(page, 'stadium');
+    const back = page.getByRole('button', { name: '← 城市地图', exact: true });
+    await back.waitFor();
+    await shot('stadium-return');
+    await back.click();
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).searchParams.has('place'), false);
+    assert.equal(new URL(page.url()).searchParams.get('lang'), 'zh');
+  }, { reducedMotion: 'reduce', respond: broadcastWhale.respond });
+
   await test('灯塔借用城市、往返体育场及五次资源回收', verifyLighthouseTravel);
   const liveWhales = lighthouseMock();
   await test('灯塔实时三档落点、鲸群、图鉴、换班与静音',
@@ -401,12 +478,7 @@ try {
     await settled(page, 'stadium');
     assert.equal(new URL(page.url()).search, '');
     noCityChunks(chunks);
-    await page.locator('#city-entry').click();
-    await settled(page, 'map');
-    assert.equal(new URL(page.url()).search, '?place=map');
-    await page.getByRole('button', { name: 'Watch Football' }).click();
-    await settled(page, 'stadium');
-    assert.equal(new URL(page.url()).search, '');
+    assert.equal(await page.locator('#city-entry').isVisible(), false);
   }, { reducedMotion: 'reduce' });
 
   await test('高档地图、历史记录、进场帧预算、Esc、60 秒比赛连续、体育场循环', async (page, chunks) => {
@@ -540,8 +612,8 @@ try {
   await test('TV 地图', async page => {
     await open(page, '?tv&place=map');
     await settled(page, 'map');
-    for (const selector of ['.city-brand h1', '.city-pulse', '.city-disclaimer']) await visible(page, selector);
-    for (const selector of ['.city-panel', '.city-heart', '.city-tour', '#board']) {
+    for (const selector of ['.city-brand h1', '.city-broadcast', '.city-heart']) await visible(page, selector);
+    for (const selector of ['.city-panel', '.city-pulse', '.city-tour', '.city-disclaimer', '#board', '#langBtn', '#aboutBtn']) {
       assert.equal(await page.locator(selector).isVisible(), false, selector);
     }
     await screenshot(page, 'map-tv');
@@ -677,6 +749,27 @@ async function verifyMint(page, rpc) {
   assert.deepEqual(lookupLinks, ['0x' + '1234'.padStart(40, '0'), '0x' + '4321'.padStart(40, '0')]);
   assert.equal(await detail.locator('a[href*="/tx/"]').count(), 1);
   assert.equal(await detail.locator('a[href*="/block/"]').count(), 1);
+  // 捕获切换时重绘的场景招牌，同时校验详情与累计值。
+  const totalsBeforeLanguage = (await mint()).totals;
+  const painted = await page.evaluate(() => {
+    const context = CanvasRenderingContext2D.prototype;
+    const fillText = context.fillText;
+    const texts = [];
+    context.fillText = function (value, ...args) {
+      texts.push(value);
+      return fillText.call(this, value, ...args);
+    };
+    try { document.querySelector('#langBtn').click(); }
+    finally { context.fillText = fillText; }
+    return texts.includes('PRESS № 1');
+  });
+  assert.ok(painted, '中英文切换立即重绘冲压机招牌');
+  assert.equal(new URL(page.url()).searchParams.get('lang'), 'en');
+  assert.match(await detail.locator('h3').first().textContent(), /Mint/i);
+  assert.deepEqual((await mint()).totals, totalsBeforeLanguage);
+  assert.equal((await mint()).actions, 3);
+  await page.locator('#langBtn').evaluate(button => button.click());
+  assert.deepEqual((await numbers()).slice(0, 4), score);
   await escape(page);
   assert.equal(await detail.count(), 0);
   assert.equal((await place(page)).current, 'mint');
@@ -716,6 +809,12 @@ async function verifyMint(page, rpc) {
     log('阶段 C 换班报表', { shiftStart: shifted.shift.start, image, requests: reportRequests.length });
     assert.deepEqual(reportRequests, []);
   } finally { page.off('request', record); }
+  await page.locator('#aboutBtn').evaluate(button => button.click());
+  const about = page.getByRole('dialog', { name: '关于' });
+  await about.getByText('Captain@mycndota', { exact: true }).waitFor();
+  await escape(page);
+  await about.waitFor({ state: 'hidden' });
+  await visible(page, '#report[data-venue-report]');
   await escape(page);
   assert.equal((await place(page)).current, 'mint');
   await page.clock.resume();

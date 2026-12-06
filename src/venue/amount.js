@@ -4,9 +4,15 @@ const fixed = (value, digits) => value.toLocaleString('en-GB', {
   minimumFractionDigits: digits, maximumFractionDigits: digits,
 });
 
-export function formatAmount(value, language = lang()) {
+export function formatAmount(value, language = lang(), { compact = false } = {}) {
   if (value == null) return '—';
   const magnitude = Math.abs(value);
+  if (compact) {
+    const short = (n, digits) => n.toLocaleString(language, { maximumFractionDigits: digits });
+    if (magnitude < 10_000) return short(value, 6);
+    if (language === 'zh') return short(value / 10_000, 2) + ' 万';
+    return magnitude < 1_000_000 ? short(value / 1000, 2) + 'K' : short(value / 1_000_000, 2) + 'M';
+  }
   if (magnitude < 10_000) return fixed(value, 2);
   if (language === 'zh') return fixed(value / 10_000, 2) + '万';
   return magnitude < 1_000_000 ? fixed(value / 1000, 2) + 'K' : fixed(value / 1_000_000, 2) + 'M';

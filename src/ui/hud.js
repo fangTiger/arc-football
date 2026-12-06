@@ -30,6 +30,11 @@ export function initTvControls(initialTv) {
     if (e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
     if (e.key === 't' || e.key === 'T') toggleTv();
   });
+  $('langBtn').addEventListener('click', () => setLang(lang() === 'en' ? 'zh' : 'en'));
+  $('aboutBtn').addEventListener('click', () => {
+    import('../world/about.js').then(({ openAbout }) => openAbout())
+      .catch(error => console.warn('简介加载失败：', error));
+  });
   if (initialTv) toggleTv(true);
 }
 
@@ -93,7 +98,6 @@ export function createHud({ net, onSelect }) {
   $('lookupBtn').addEventListener('click', () => bus.emit('lookup:open'));
   $('helpBtn').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
   $('feedBtn').addEventListener('click', () => $('feed').classList.toggle('open'));
-  $('langBtn').addEventListener('click', () => setLang(lang() === 'en' ? 'zh' : 'en'));
   addEventListener('keydown', (e) => {
     if (e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.body.classList.contains('tv')) { e.preventDefault(); bus.emit('lookup:open'); }

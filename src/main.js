@@ -1,6 +1,6 @@
 // 启动唯一的场所宿主。地图和室内分别按需导入。
 import { getEngine } from './render/engine.js';
-import { CITY_ENABLED, pickNet } from './config.js';
+import { CITY_ENABLED, HOME_PLACE, pickNet } from './config.js';
 import { createHost } from './place/host.js';
 import { parse, readHomePreference } from './place/router.js';
 import { createStadiumScene } from './scenes/stadium.js';
@@ -122,14 +122,15 @@ function start(scene) {
 
   // 等首帧提交后再加载总线，避免着色器编译阻塞首个 RPC。
   if (first.id !== 'stadium' && engine.webgl) requestAnimationFrame(() => setTimeout(startFeed, 0));
-  if (!CITY_ENABLED || initial.params.has('capture')) return;
+  if (!CITY_ENABLED || HOME_PLACE === 'stadium' || initial.params.has('capture')) return;
   const entry = document.createElement('button');
   entry.type = 'button';
   entry.id = 'city-entry';
   entry.dataset.i18n = 'cityEntry';
   entry.textContent = t('cityEntry');
-  document.getElementById('brand').append(entry);
-  entry.addEventListener('click', () => host.go('map'));
+  // 放在品牌卡最上方，与场所里的“← 返回城市”位置一致。
+  document.getElementById('brand').prepend(entry);
+  entry.addEventListener('click', () => getStadium().returnToMap());
   if (!engine.webgl) return;
   const prefetch = () => { void preload().catch(() => {}); };
   let hoverTimer;

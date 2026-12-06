@@ -2,7 +2,12 @@
 import { Vector3 } from 'three';
 import { t } from './i18n-city.js';
 import { DISTRICTS } from './catalog.js';
-import { name, count, stats, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
+import { name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
+import { createBroadcast } from './broadcast.js';
+
+// 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
+const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], post: [-36, 0] };
+const NO_OFFSET = [0, 0];
 
 function element(tag, cls, value) {
   const node = document.createElement(tag);
@@ -30,7 +35,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   brand.append(title, watch, overview);
   const tour = button('', () => actions.tour(), 'city-tour ' + glass);
   const hint = element('p', 'city-controls-hint');
-  const heartbeat = button('', () => actions.select('clock'), 'city-heart ' + glass);
+  const broadcast = createBroadcast({ element, button, select: id => actions.select(id), reduced });
   const notice = element('div', 'city-notice ' + glass);
   notice.hidden = true;
   const panel = element('aside', 'city-panel ' + glass);
@@ -47,28 +52,33 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     cell.append(val, text); pulse.append(cell);
     return { key, val, text };
   });
-  const disclaimer = element('small', 'city-disclaimer');
   const onboarding = element('aside', 'city-onboard ' + glass);
   const stepText = element('p'), stepNext = button('', advanceHint);
   onboarding.append(stepText, stepNext);
-  root.append(brand, tour, heartbeat, notice, tags, hint, panel, card, pulse, disclaimer, onboarding);
+  root.append(brand, tour, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding);
   document.body.append(root);
 
   const tourIds = ['stadium', 'fx', 'bridge', 'bazaar', 'lighthouse', 'mint', 'clock'];
   const labels = Object.entries(DISTRICTS).map(([id, d]) => ({
-    id, district: true, point: new Vector3(d.label[0], 32, d.label[1]), el: element('span', 'city-district'),
+    id, district: true, priority: 2, point: new Vector3(d.label[0], 32, d.label[1]),
+    el: button('', () => actions.flyToDistrict(id), 'city-district'),
   }));
   for (const p of Object.values(places)) {
     const el = button('', () => actions.select(p.id), 'city-pin');
-    const pill = element('span'), metric = element('small');
-    el.replaceChildren(pill, metric);
+    const pill = element('span'), planned = element('small'), metric = element('small', 'city-hot');
+    el.replaceChildren(pill, planned, metric);
+    el.dataset.place = p.id;
+    el.onpointerenter = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
+    el.onpointermove = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
+    el.onpointerleave = () => actions.hoverLabel(null);
     el.style.setProperty('--district', DISTRICTS[p.district]?.color ?? '#8fe3ff');
-    labels.push({ id: p.id, point: p.at, el, pill, metric });
+    const priority = p.id === 'stadium' ? 4 : p.status === 'planned' ? 1 : 3;
+    labels.push({ id: p.id, point: p.at, el, pill, planned, metric, priority });
   }
   for (const label of labels) tags.append(label.el);
 
   let actions, data = {}, focused, hovering, panelMetric, about, aboutStatus, touring, noticeKey;
-  let step = 0, height;
+  let step = 0, hoverPointer;
   try { if (localStorage.getItem('arc-city-hints') === 'seen') step = 3; } catch { /* 界面提示仍可关闭 */ }
   const isTv = () => document.body.classList.contains('tv');
   const projected = new Vector3();
@@ -90,7 +100,6 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     if (!preserve) about = p?.id === 'clock';
     focused = p;
     panel.hidden = !p;
-    overview.hidden = !p;
     panelMetric = aboutStatus = null;
     if (!p) return;
     const status = element('small', 'city-kicker', name(p.district) + ' · ' + t('cityStatus_' + p.status));
@@ -132,11 +141,6 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     if (hovering) hoverData.textContent = placeSummary(hovering, data);
   }
 
-  function updateHead(value) {
-    height = value;
-    heartbeat.textContent = t('cityHead') + ' · ' + (height ? '#' + count(height) : stats());
-  }
-
   function updateData(value) {
     data = value;
     pulseValues(value).forEach((text, i) => { pulseCells[i].val.textContent = text; });
@@ -157,13 +161,33 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     overview.textContent = t('cityHome');
     watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
-    disclaimer.textContent = t('cityDisclaimer');
-    for (const { id, el, pill } of labels) (pill ?? el).textContent = name(id);
+    for (const label of labels) {
+      const { id, el, pill, planned } = label;
+      (pill ?? el).textContent = name(id);
+      if (planned) planned.textContent = places[id].status === 'planned' ? t('cityStatus_planned') : '';
+      label.width = 0;
+    }
     if (noticeKey) notice.textContent = t('cityUnknown');
     if (focused) paintPanel(focused, true);
     hints();
-    updateHead(height);
+    if (hovering) paintHover(hovering, hoverPointer, true);
+    broadcast.localize();
     updateData(data);
+  }
+
+  function paintHover(place, pointer, force = false) {
+    card.hidden = !place;
+    if (place && (place !== hovering || force)) {
+      hoverStatus.textContent = name(place.district) + ' · ' + t('cityStatus_' + place.status);
+      hoverName.textContent = name(place.id);
+      hoverData.textContent = placeSummary(place, data);
+    }
+    hovering = place;
+    if (!place || (pointer === hoverPointer && !force)) return;
+    hoverPointer = pointer;
+    card.style.left = Math.min(innerWidth - 265, pointer.clientX + 15) + 'px';
+    const top = Math.max(brand.offsetTop + brand.offsetHeight + 8, pointer.clientY + 18);
+    card.style.top = Math.min(innerHeight - 105, top) + 'px';
   }
 
   localize();
@@ -174,50 +198,64 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     dispose() { root.remove(); },
     localize,
     data: updateData,
-    head: updateHead,
+    broadcast,
+    head: broadcast.head,
+    beat: broadcast.beat,
+    overview(value) { overview.hidden = !value; },
     clock: updateClock,
     panel: paintPanel,
     notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? t('cityUnknown') : ''; },
     flying(value) { root.classList.toggle('city-flying', value); },
     touring(value) { touring = value; tour.textContent = t(value ? 'cityTourStop' : 'cityTour'); },
-    beat() {
-      if (reduced) return;
-      heartbeat.getAnimations().forEach(animation => animation.cancel());
-      heartbeat.animate([{ boxShadow: '0 0 26px #7fe3ff' }, { boxShadow: '0 4px 20px #0004' }], { duration: 420 });
-    },
-    hover(place, pointer) {
-      card.hidden = !place;
-      if (!place) { hovering = null; return; }
-      if (place !== hovering) {
-        hoverStatus.textContent = name(place.district) + ' · ' + t('cityStatus_' + place.status);
-        hoverName.textContent = name(place.id);
-        hoverData.textContent = placeSummary(place, data);
-        hovering = place;
-      }
-      card.style.left = Math.min(innerWidth - 265, pointer.clientX + 15) + 'px';
-      const top = Math.max(brand.offsetTop + brand.offsetHeight + 8, pointer.clientY + 18);
-      card.style.top = Math.min(innerHeight - 105, top) + 'px';
-    },
+    hover: paintHover,
     labels(camera, { focus, near, flight }) {
+      if (flight || isTv()) return;
       const hot = Object.entries(data.heatMap?.places ?? {}).filter(([, ratio]) => ratio > 1)
         .sort((a, b) => b[1] - a[1]).slice(0, low || data.low ? 2 : 3);
-      for (const { id, district, point, el, metric } of labels) {
+      const candidates = [];
+      for (const label of labels) {
+        const { id, district, point, el, metric } = label;
         const ratio = hot.find(([place]) => place === id)?.[1];
         const base = district || id === 'stadium' || id === 'bridge';
-        const vis = !flight && !isTv() && (base || ratio || (near && places[id]?.status !== 'planned') || focus?.id === id);
+        const visible = (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned') || focus?.id === id;
         projected.copy(point).project(camera);
-        if (district && !near && !focus) {
+        if (low && district && !near && !focus) {
           projected.x = Math.max(-.82, Math.min(.82, projected.x));
           projected.y = Math.max(-.62, Math.min(.72, projected.y));
         }
-        el.hidden = !vis || projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > .93 || Math.abs(projected.y) > .93;
-        if (el.hidden) continue;
-        el.style.left = ((projected.x + 1) * innerWidth / 2).toFixed(1) + 'px';
-        el.style.top = ((1 - projected.y) * innerHeight / 2).toFixed(1) + 'px';
-        if (metric) {
-          const text = id === 'bridge' ? placeSummary(places[id], data) : ratio ? ratio.toFixed(2) + '×' : '';
-          if (metric.textContent !== text) metric.textContent = text;
+        if (!visible || projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > .95 || Math.abs(projected.y) > .95) {
+          el.hidden = true;
+          continue;
         }
+        if (metric) {
+          const text = ratio ? ratio.toFixed(2) + '×' : '';
+          if (metric.textContent !== text) {
+            metric.textContent = text;
+            label.width = 0;
+          }
+        }
+        const [dx, dy] = (!low && !focus && !near && OVERVIEW_OFFSETS[id]) || NO_OFFSET;
+        label.x = (projected.x + 1) * innerWidth / 2 + dx;
+        label.y = (1 - projected.y) * innerHeight / 2 + dy;
+        label.distance = camera.position.distanceToSquared(point);
+        candidates.push(label);
+      }
+      // 先批量显示待量尺寸的标注，再读尺寸，避免逐项触发布局。
+      for (const label of candidates) if (!label.width) label.el.hidden = false;
+      for (const label of candidates) {
+        if (label.width) continue;
+        label.width = label.el.offsetWidth;
+        label.height = label.el.offsetHeight;
+      }
+      candidates.sort((a, b) => b.priority - a.priority || a.distance - b.distance);
+      const occupied = [];
+      for (const { el, x, y, width, height } of candidates) {
+        const left = x - width / 2, right = x + width / 2, top = y - height;
+        el.hidden = occupied.some(box => left < box.right && right > box.left && top < box.bottom && y > box.top);
+        if (el.hidden) continue;
+        occupied.push({ left, right, top, bottom: y });
+        el.style.left = x.toFixed(1) + 'px';
+        el.style.top = y.toFixed(1) + 'px';
       }
     },
   };

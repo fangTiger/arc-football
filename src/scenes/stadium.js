@@ -58,15 +58,16 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
     return (build ??= prepare()).next().done;
   }
 
+  const returnToMap = () => returnToCity?.();
   const routeBack = ctx => { returnToCity = CITY_ENABLED ? () => ctx.go('map') : null; };
   return {
-    id: 'stadium', scene, camera, keepTicking: true, prepareStep,
+    id: 'stadium', scene, camera, keepTicking: true, prepareStep, returnToMap,
     get mounted() { return !!runtime; },
     mount(ctx) {
       routeBack(ctx);
       while (!prepareStep()) { /* 直达链接同步完成剩余建场步骤。 */ }
       if (runtime) runtime.resume();
-      else runtime = setupStadium(gfx, camera, () => returnToCity?.(), { audio, report, site, getFeed, startFeed }, visuals);
+      else runtime = setupStadium(gfx, camera, returnToMap, { audio, report, site, getFeed, startFeed }, visuals);
     },
     suspend() { runtime.suspend(); },
     resume(ctx) { routeBack(ctx); runtime.resume(); },

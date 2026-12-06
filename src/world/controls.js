@@ -1,7 +1,8 @@
 import { MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Ray, RingGeometry, Vector3 } from 'three';
+import { DISTRICTS } from './catalog.js';
 import { aimPointerRay, createNavigation } from './navigation.js';
 
-export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov: 38 };
+export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov: 47 };
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
   blur: .45, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
@@ -40,6 +41,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   const hits = [];
   const portPool = scene.getObjectByName('portPool'), portCenter = vector([820, 0, -900]);
   const scratch = new Vector3(), lo = vector([-2400, 0, -1500]), hi = vector([2200, 160, 1700]);
+  let district, labelPlace, hovered;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
   const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
 
@@ -59,10 +61,29 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     return null;
   }
 
+  function showHover(place, at) {
+    hovered = place;
+    ring.visible = Boolean(place);
+    dom.style.cursor = place && !labelPlace ? 'pointer' : '';
+    if (place) {
+      const radius = place.id === 'stadium' ? 150 : (place.clear || 60) * 1.3;
+      ring.position.copy(place.base).setY(1.2);
+      ring.scale.set(place.id === 'stadium' ? radius * 1.3 : radius, 1, radius);
+    }
+    hud.hover(place, at);
+  }
+
   function clearHover() {
-    ring.visible = false;
-    hud.hover(null);
-    dom.style.cursor = '';
+    labelPlace = null;
+    showHover(null);
+  }
+
+  function hoverLabel(place, event) {
+    if (locked || flight || hud.tv()) return;
+    if (!place && !labelPlace) return;
+    pointer = null;
+    labelPlace = place;
+    showHover(place, event);
   }
 
   function stopTour() {
@@ -80,7 +101,10 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (locked) return;
     markInput();
     if (id === 'stadium') go('stadium');
-    else go('map', { focus: id });
+    else if (id == null && district) {
+      district = null;
+      flyTo(overview, null);
+    } else go('map', { focus: id });
   }
 
   function pose(id) {
@@ -124,7 +148,18 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (direction.lengthSq() < 1) direction.set(.6, 0, .8);
     const pos = target.clone().addScaledVector(direction.normalize(), distance * Math.cos(.62));
     pos.y = height + distance * Math.sin(.62);
-    return { pos: pos.toArray(), target: target.toArray(), fov: OVERVIEW.fov };
+    return { pos: pos.toArray(), target: target.toArray(), fov: 38 };
+  }
+
+  function flyToDistrict(id) {
+    if (locked) return;
+    markInput();
+    if (focus || flight?.id) go('map', { focus: null });
+    district = id;
+    const [x, z] = DISTRICTS[id].label;
+    const view = id === 'finance' ? TOUR[1][1] : id === 'market' ? TOUR[3][1]
+      : { pos: [x + 380, 510, z + 540], target: [x, 35, z], fov: 38 };
+    flyTo(view, null);
   }
 
   function near() {
@@ -141,6 +176,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     engine.grade.uniforms.vig.value = .8;
     hud.flying(false);
     hud.panel(focus);
+    hud.overview(Boolean(focus || district));
     if (tour) tour.until = performance.now() + FLY.pause * 1000;
   }
 
@@ -154,6 +190,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   }
 
   function flyTo(view, id) {
+    clearHover();
     if (reduced) { setPose(view, id); return; }
     const from = camera.position.clone(), target = controls.target.clone();
     const to = vector(view.pos), goal = vector(view.target);
@@ -163,12 +200,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       lift: MathUtils.clamp(distance * FLY.liftK, FLY.liftMin, FLY.liftMax) };
     controls.enabled = false;
     controls.stop();
-    clearHover();
     hud.flying(true);
   }
 
   function route(route, immediate = false) {
     stopTour();
+    district = null;
     const view = pose(route.focus);
     if (immediate) setPose(view, route.focus);
     else if (flight || (focus?.id ?? null) !== route.focus) flyTo(view, route.focus);
@@ -187,7 +224,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     flyTo(stop[1], stop[0]);
   }
 
-  hud.interact({ select, enter: id => { if (!locked) go(id); }, tour() {
+  hud.interact({ select, flyToDistrict, hoverLabel, enter: id => { if (!locked) go(id); }, tour() {
     if (tour) {
       stopTour();
       const id = new URLSearchParams(location.search).get('focus');
@@ -202,6 +239,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   return {
     route, pose,
     target: controls.target,
+    get hover() { return ring.visible ? hovered.id : null; },
     lock(value) { locked = value; controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight; },
     activate() {
       listeners = new AbortController();
@@ -220,7 +258,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         const hit = pick(e.clientX, e.clientY);
         if (hit) select(hit.id);
       });
-      on(window, 'keydown', e => { if (!locked && e.key === 'Escape' && (focus || flight || tour)) select(null); });
+      on(window, 'keydown', e => { if (!locked && e.key === 'Escape' && (focus || flight || tour || district)) select(null); });
     },
     suspend({ preserve = false } = {}) {
       listeners?.abort(); listeners = null;
@@ -237,6 +275,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     },
     update(dt, now) {
       if (locked) return;
+      const tv = hud.tv();
+      if (tv && hovered) clearHover();
       if (flight) {
         const f = flight;
         const u = Math.min(1, (now - f.start) / 1000 / f.duration), e = ease(u), wave = Math.sin(Math.PI * u);
@@ -249,8 +289,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         engine.grade.uniforms.vig.value = .8 + FLY.vig * wave;
         if (u === 1) arrive(f.id);
       } else {
-        controls.enabled = !hud.tv();
-        controls.autoRotate = !reduced && !tour && (hud.tv() || now - lastInput > FLY.idle * 1000);
+        controls.enabled = !tv;
+        controls.autoRotate = !reduced && !tour && (tv || now - lastInput > FLY.idle * 1000);
         controls.update(Math.min(.05, dt));
         scratch.copy(controls.target);
         controls.target.clamp(lo, hi);
@@ -260,16 +300,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       near();
       camera.updateMatrixWorld();
       if (portPool) portPool.material.opacity = .35 + .65 * MathUtils.smoothstep(camera.position.distanceTo(portCenter), 700, 1900);
-      if (pointer && !flight && frame++ % 3 === 0 && !hud.tv()) {
-        const p = pick(pointer.clientX, pointer.clientY);
-        ring.visible = Boolean(p);
-        dom.style.cursor = p ? 'pointer' : '';
-        if (p) {
-          const r = p.id === 'stadium' ? 150 : (p.clear || 60) * 1.3;
-          ring.position.copy(p.base).setY(1.2);
-          ring.scale.set(p.id === 'stadium' ? r * 1.3 : r, 1, r);
-        }
-        hud.hover(p, pointer);
+      if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
+        showHover(pick(pointer.clientX, pointer.clientY), pointer);
       }
       hud.labels(camera, { focus, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
     },

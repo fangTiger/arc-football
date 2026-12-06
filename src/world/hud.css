@@ -4,14 +4,21 @@ body.city-active #gl{touch-action:none}
 .city-brand .city-watch{margin-right:8px}
 @media(max-width:767px){.city-brand .city-watch{display:none}}
 .city-hud .city-tour{position:absolute;right:22px;top:22px;z-index:2}
-.city-hud .city-heart{position:absolute;left:50%;top:22px;transform:translateX(-50%);color:var(--city-cyan);z-index:2;font-size:12px}
+.city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;max-width:min(510px,42vw);z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
+.city-hud .city-broadcast-message{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;background:transparent;text-align:left}
+.city-broadcast-message:disabled{pointer-events:none;color:var(--city-dim)}
+.city-broadcast-separator{white-space:pre;color:var(--city-dim)}
+.city-hud .city-heart{margin-left:4px;padding:4px 9px;white-space:nowrap;color:var(--city-cyan);font:600 11px ui-monospace,monospace}
 .city-notice{position:absolute;top:76px;left:50%;transform:translateX(-50%);padding:8px 14px}
 .city-labels{position:absolute;inset:0;transition:opacity .2s}
 .city-hud .city-pin,.city-district{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;text-align:center}
 .city-hud .city-pin{background:#080c18dc;border-radius:999px;box-shadow:0 4px 18px #0006;padding:4px 11px;color:#f2f5fb}
 .city-pin span::before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;vertical-align:2px;background:var(--district);box-shadow:0 0 8px var(--district)}
+.city-pin small:empty{display:none}
 .city-pin small{color:var(--district);font:600 10px ui-monospace,monospace;margin-left:4px}
-.city-district{color:#eef3fa;font-size:13px;font-weight:650;letter-spacing:.28em;text-shadow:0 1px 6px #000,0 1px 12px #000}
+.city-hud .city-district{background:#080c18c9;color:#eef3fa;font-size:13px;font-weight:650;letter-spacing:.28em;text-shadow:0 1px 6px #000,0 1px 12px #000}
+.city-hud :is(.city-pin,.city-district){min-height:28px}
+.city-hud .city-pin[data-place=stadium]{border-color:#8fe3ff80;color:#8fe3ff}
 .city-hover{position:absolute;display:grid;gap:4px;width:250px;padding:12px 14px;font-size:12px;z-index:4}
 .city-hover strong{font-size:15px}
 .city-hover small,.city-kicker{color:var(--city-dim)}
@@ -28,17 +35,21 @@ body.city-active #gl{touch-action:none}
 .city-blackout{position:fixed;inset:0;z-index:15;background:#000;pointer-events:none}
 .city-transition .city-hud{visibility:hidden}
 .city-flying :is(.city-labels,.city-panel,.city-hover){opacity:0;visibility:hidden}
-body.tv .city-hud :is(.city-tour,.city-heart,.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button){display:none}
+body.tv .city-hud :is(.city-tour,.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse){display:none}
 @media(max-width:650px){
   .city-hud .city-tour{right:12px;top:12px}
-  .city-hud .city-heart{top:58px;left:12px;transform:none;font-size:11px}
-  .city-brand:has(button:not(.city-watch,[hidden]))~.city-heart{top:98px}
+  .city-hud .city-broadcast{top:58px;left:12px;transform:none;font-size:11px;max-width:calc(100% - 24px)}
+  .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:98px}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
   .city-onboard{left:10px;bottom:125px}
   .city-controls-hint{display:none}
   .city-district{font-size:10px}.city-hud .city-pin{font-size:11px;padding:3px 6px}
 }
 @media(prefers-reduced-motion:reduce){.city-hud *{animation:none!important;transition:none!important}}
-.city-hud .city-tour{right:102px}
+.city-hud .city-tour{right:240px}
 body.tv .city-hud .city-notice{display:none}
+@media(max-width:767px){.city-hud .city-tour{right:102px}}
 @media(max-width:650px){.city-hud .city-tour{right:88px}}
+
+body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
+@media(min-width:768px) and (max-width:1050px){.city-hud .city-broadcast{top:66px}}

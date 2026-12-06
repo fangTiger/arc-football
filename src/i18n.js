@@ -5,7 +5,7 @@ export const DICT = {
   en: {
     "cityNoWebgl": "The 3D view requires WebGL2",
     "cityRequiresWebgl": "A browser with WebGL2 is required",
-    "cityEntry": "Arc Night City →",
+    "cityEntry": "← City Map", aboutBtn: "About",
     timelineTitle: 'Relationship timeline', timelineStart: 'Back to start', timelinePlay: 'Play', timelinePause: 'Pause', timelineSpeed: 'Playback speed {speed}×', timelineLatest: 'Jump to latest',
     timelineReadout: 'As of about {date} · {n} transfers · {m} counterparties', timelineFollow: 'Following timeline · As of about {date}', timelineUnfollow: 'Stop following',
     timelineDropped: 'Timeline covers only the latest 50,000 transfers', timelineBefore: 'Requested block precedes retained history; showing the oldest block',
@@ -85,7 +85,7 @@ export const DICT = {
   zh: {
     "cityNoWebgl": "3D 画面需要 WebGL2",
     "cityRequiresWebgl": "需要支持 WebGL2 的浏览器",
-    "cityEntry": "Arc 不夜城 →",
+    "cityEntry": "← 城市地图", aboutBtn: "关于",
     timelineTitle: '关系时间轴', timelineStart: '回到开头', timelinePlay: '播放', timelinePause: '暂停', timelineSpeed: '播放速度 {speed}×', timelineLatest: '跳到最新',
     timelineReadout: '截至 约 {date} · {n} 笔 · {m} 个对手方', timelineFollow: '跟随时间轴 · 截至约 {date}', timelineUnfollow: '取消跟随',
     timelineDropped: '时间轴仅覆盖最近 5 万笔', timelineBefore: '指定区块早于已读最旧区块，已定位到最旧位置',
@@ -188,7 +188,12 @@ export function setLang(l) {
   if (!ok(l) || l === cur) return;
   cur = l;
   try { globalThis.localStorage?.setItem('arc-lang', l); } catch { /* 忽略 */ }
-  if (globalThis.document) applyStatic();
+  if (globalThis.document) {
+    const url = new URL(location.href);
+    url.searchParams.set('lang', l);
+    history.replaceState(history.state, '', url);
+    applyStatic();
+  }
   bus.emit('lang', l);
 }
 /** 重写带 data-i18n* 属性的静态节点（字典里的固定文本，不含任何链上数据） */

@@ -126,6 +126,7 @@ export function createHost({
       return {
         current: active.scene.id, route: { ...route, params: new URLSearchParams(location.search) },
         scenes: Object.fromEntries([...entries].map(([id, entry]) => [id, entry.state])),
+        ...(active.scene.id === 'map' && { hover: active.scene.hover }),
         camera: active.scene.camera?.position?.toArray(),
         transition: runningTransition?.progress?.() ?? null, render,
       };

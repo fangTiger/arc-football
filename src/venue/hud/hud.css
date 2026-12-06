@@ -35,3 +35,10 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
   .venue-drawer button{min-height:40px}
 }
 @media(prefers-reduced-motion:reduce){.venue-ticker span{animation:none}.venue-ticker{overflow-x:auto}}
+
+/* 桌面场所的跟随按钮和顶部报告按钮避开全局声音、语言和简介控件。 */
+@media(min-width:768px){
+  .venue-shell .venue-follow,
+  .venue-shell:is([data-venue=fx],[data-venue=vault],[data-venue=gold],[data-venue=apartments],[data-venue=bazaar],[data-venue=keys])
+    .venue-shift-report{translate:-110px 0}
+}

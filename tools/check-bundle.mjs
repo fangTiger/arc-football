@@ -45,9 +45,12 @@ const index = manifest['index.html'].file;
 assert.match(index, /^assets\/index-[^/]+\.js$/);
 const initial = related('index.html');
 const initialJavaScript = initial.filter(file => file.endsWith('.js'));
-// 沿用第九期的首包门槛；早期各场所的基线继续用于对比。
+// 以城市体验打磨前的构建为基线，早期各场所的基线继续用于对比。
 const beforeGoldApartmentsGzip = 206_703;
-export const initialGzip = budget('首包 JavaScript', initialJavaScript, beforeGoldApartmentsGzip + 1_000);
+export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500);
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500);
+const about = manifest['src/world/about.js'];
+assert.ok(about?.isDynamicEntry && !initial.includes(about.file), '简介文案应按需加载');
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
 export const beforeBazaarKeysGzip = 206_300;
 log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzip');

@@ -74,6 +74,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (!running() || document.hidden) return;
     const now = performance.now();
     bursts = bursts.filter(p => now - p.at < pointLife);
+    if (active) hud.broadcast.events(compound, now);
     world.bridgeTraffic.add(compound);
     const whales = compound.filter(event => event.kind === 'whale');
     if (whales.length) {
@@ -319,6 +320,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           net, head: () => feed?.head,
           publish(id, sample) {
             samples[id] = sample;
+            hud.broadcast.sample(id, sample);
             panelDirty = true;
           },
         });
@@ -448,8 +450,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       }
       if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
       controls.update(dt, now);
+      hud.broadcast.update(now);
       stepWorld(dt, now, camera, true);
     },
+    get hover() { return controls?.hover; },
     lookTarget() { return controls.target; },
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },
     aimCamera(camera) { world.updateReflections(camera); },

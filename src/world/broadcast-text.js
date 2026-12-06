@@ -1,0 +1,63 @@
+import { CCTP_DOMAINS, REGISTRY } from '../city/registry.js';
+import { formatAmount } from '../venue/amount.js';
+
+const places = {
+  whale: 'lighthouse', mint: 'mint', burn: 'mint', bridge: 'bridge',
+  'fx.settle': 'fx', x402: 'vending', vault: 'vault',
+};
+const names = {
+  lighthouse: ['灯塔', 'Lighthouse'], mint: ['造币厂', 'The Mint'],
+  bridge: ['跨链桥', 'Cross-chain Bridge'], fx: ['汇兑所', 'Night Exchange'],
+  vending: ['售货机巷', 'Vending Alley'], vault: ['金库', 'The Vault'],
+  bazaar: ['夜市', 'Night Bazaar'], keys: ['钥匙铺', 'Key Cutter'],
+  gold: ['金店', 'Gold Counter'], apartments: ['公寓楼', 'Apartments'],
+};
+
+export function broadcastEvent({ kind, payload }) {
+  return Object.hasOwn(places, kind) && payload ? { place: places[kind], kind, payload } : null;
+}
+
+export function broadcastText(entry, language, height) {
+  const zh = language === 'zh';
+  const pick = (chinese, english) => zh ? chinese : english;
+  const number = value => value.toLocaleString(language, { maximumFractionDigits: 0 });
+  if (!entry) {
+    const quiet = pick('城市安静中', 'City is quiet');
+    return height ? quiet + ' · #' + number(height) : quiet;
+  }
+  const { place, kind, payload: p, sample } = entry;
+  const prefix = names[place][zh ? 0 : 1] + ' · ';
+  if (sample) {
+    const n = number(sample.count), blocks = number(sample.blocks);
+    return prefix + pick(`近 ${blocks} 块 ${n} 笔成交（抽样）`, `${n} events in the last ${blocks} blocks (sample)`);
+  }
+  const amount = value => formatAmount(value, language, { compact: true });
+  const value = () => amount(p.amount) + ' ' + (p.symbol ?? 'USDC');
+  switch (kind) {
+    case 'whale': {
+      const to = REGISTRY.mainnet.bridge.contracts[p.to?.toLowerCase()];
+      const bridge = to?.role === 'cctp';
+      return prefix + value() + pick(bridge ? ' 大额转账驶向跨链桥' : ' 大额转账',
+        bridge ? ' whale transfer heads to the bridge' : ' whale transfer');
+    }
+    case 'mint': return prefix + pick('新铸 ', 'Minted ') + value();
+    case 'burn': return prefix + pick('销毁 ', 'Burned ') + value();
+    case 'bridge': {
+      const peer = CCTP_DOMAINS[p.domain] ?? (p.domain == null ? pick('未知链', 'Unknown chain') : pick('域 ', 'Domain ') + p.domain);
+      const route = p.direction === 'in' ? peer + ' → Arc' : 'Arc → ' + peer;
+      return prefix + route + ' ' + value();
+    }
+    case 'fx.settle': {
+      const id = p.tradeIds?.at(-1);
+      return prefix + pick('成交', 'Trade') + (id == null ? '' : ' #' + id) + ' @ ' + p.rate.toFixed(4);
+    }
+    case 'x402': return prefix + pick('疑似 x402 ', 'Possible x402 ') + value();
+    case 'vault': {
+      if (p.type === 'batch') return prefix + pick('批次已处理', 'Batch processed');
+      const verb = p.type === 'withdraw' ? pick('提取 ', 'Withdrew ')
+        : p.type === 'credit' ? pick('入账 ', 'Credited ') : pick('存入 ', 'Deposited ');
+      if (!p.usdc) return prefix + pick('金库活动已确认', 'Vault activity confirmed');
+      return prefix + verb + amount(Number(p.value) / 1e6) + ' USDC';
+    }
+  }
+}

@@ -1,0 +1,67 @@
+import { lang, t } from '../i18n.js';
+import { bus } from '../bus.js';
+import './about.css';
+
+const AUTHOR = 'Captain@mycndota';
+const copy = {
+  zh: [
+    'Arc 不夜城把 Arc 主网上实时的 USDC 转账演成一座 3D 夜城。',
+    '数据来源：Arc 主网公开日志，只读，不连钱包，不存储链上数据。',
+    '免责声明：个人项目，与 Arc、Circle 没有关联。',
+  ],
+  en: [
+    'Arc Night City turns live USDC transfers on Arc mainnet into a 3D night city.',
+    'Data source: public logs on Arc mainnet. Read-only, with no wallet connection or on-chain data storage.',
+    'Disclaimer: a personal project unaffiliated with Arc or Circle.',
+  ],
+};
+
+let dialog, heading, intro, source, disclaimer, authorLabel, closeButton;
+
+function paint() {
+  const language = lang();
+  heading.textContent = t('aboutBtn');
+  [intro.textContent, source.textContent, disclaimer.textContent] = copy[language];
+  authorLabel.textContent = language === 'zh' ? '作者' : 'Author';
+  closeButton.textContent = t('close');
+}
+
+export function openAbout() {
+  if (document.body.classList.contains('tv')) return;
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.className = 'project-about';
+    dialog.setAttribute('aria-labelledby', 'project-about-title');
+    heading = document.createElement('h2');
+    heading.id = 'project-about-title';
+    [intro, source, disclaimer] = copy.en.map(() => document.createElement('p'));
+    closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.onclick = () => dialog.close();
+    const credit = document.createElement('footer');
+    authorLabel = document.createElement('span');
+    const author = document.createElement('strong');
+    author.textContent = AUTHOR;
+    credit.append(authorLabel, author);
+    dialog.append(heading, intro, source, disclaimer, credit, closeButton);
+    document.body.append(dialog);
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return;
+      const { left, right, top, bottom } = dialog.getBoundingClientRect();
+      const { clientX: x, clientY: y } = event;
+      if (x < left || x > right || y < top || y > bottom) dialog.close();
+    });
+    // 捕获 Escape，先关简介，阻止底层场景关闭报告、详情或返回城市。
+    window.addEventListener('keydown', event => {
+      if (!dialog.open || event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dialog.close();
+    }, { capture: true });
+    window.addEventListener('popstate', () => dialog.close());
+    bus.on('tv', value => { if (value) dialog.close(); });
+    bus.on('lang', paint);
+  }
+  paint();
+  if (!dialog.open) dialog.showModal();
+}
