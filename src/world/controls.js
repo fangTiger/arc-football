@@ -277,6 +277,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     route, pose,
     target: controls.target,
     get hover() { return hovered?.id ?? hoveredDistrict ?? null; },
+    /** 调试用：场所地面中心在屏幕上的像素位置（e2e 在飞行中点击建筑）。 */
+    screenOf(id) {
+      const p = places[id] && new Vector3().copy(places[id].base).setY(20).project(camera);
+      return p && { x: (p.x + 1) * innerWidth / 2, y: (1 - p.y) * innerHeight / 2 };
+    },
     lock(value) {
       locked = value;
       controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight;

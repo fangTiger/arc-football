@@ -307,6 +307,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
     controls.route({ focus: null }, true);
+    window.__debug.placeScreen = id => controls.screenOf(id);
     window.__debug.marketMap = () => ({
       samples: { ...samples }, fxHint: activeKeyHint('fx'), bazaarHint: activeKeyHint('bazaar'),
     });

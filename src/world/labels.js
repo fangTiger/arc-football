@@ -61,7 +61,10 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
   const onboarding = element('aside', 'city-onboard ' + glass);
   const stepText = element('p'), stepNext = button('', advanceHint);
   onboarding.append(stepText, stepNext);
-  root.append(brand, tour, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding);
+  // 选中场所时，它的名字已隐藏，悬停建筑只在指针旁提示“再点一下进入”。
+  const enterTip = element('div', 'city-enter-tip');
+  enterTip.hidden = true;
+  root.append(brand, tour, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding, enterTip);
   document.body.append(root);
 
   const labels = Object.entries(DISTRICTS).map(([id, d]) => ({
@@ -71,17 +74,14 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
   for (const p of Object.values(places)) {
     const el = button('', () => actions.pickPlace(p.id), 'city-pin');
     const pill = element('span'), planned = element('small'), metric = element('small', 'city-hot');
-    const enterHint = element('small', 'city-pin-hint');
-    enterHint.hidden = true;
-    enterHint.setAttribute('aria-hidden', 'true');
-    el.replaceChildren(pill, planned, metric, enterHint);
+    el.replaceChildren(pill, planned, metric);
     el.dataset.place = p.id;
     el.onpointerenter = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
     el.onpointermove = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
     el.onpointerleave = () => actions.hoverLabel(null);
     el.style.setProperty('--district', DISTRICTS[p.district]?.color ?? '#8fe3ff');
     const priority = p.id === 'stadium' ? 4 : p.status === 'planned' ? 1 : 3;
-    labels.push({ id: p.id, point: p.at, el, pill, planned, metric, enterHint, priority });
+    labels.push({ id: p.id, point: p.at, el, pill, planned, metric, priority });
   }
   for (const label of labels) {
     if (label.district) {
@@ -207,8 +207,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     for (const label of labels) {
-      const { id, el, pill, planned, metric, enterHint } = label;
-      if (enterHint) enterHint.textContent = t('cityEnterAgain');
+      const { id, el, pill, planned, metric } = label;
       if (metric) metric.title = t('cityHeatHint');
       (pill ?? el).textContent = name(id);
       if (planned) planned.textContent = places[id].status === 'planned' ? t('cityStatus_planned') : '';
@@ -256,20 +255,23 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     clock: updateClock,
     panel: paintPanel,
     notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? t('cityUnknown') : ''; },
-    flying(value, id) {
-      flightLabel?.el.classList.remove('city-pin-flight-target');
-      flightLabel = !low && value ? placeLabels.get(id) : null;
-      // 目标标注留在起飞前的位置，鼠标可原地再点一次。
-      if (flightLabel?.el.style.left) {
-        flightLabel.el.hidden = false;
-        flightLabel.el.classList.add('city-pin-flight-target');
-      }
+    flying(value) {
+      // 飞行中隐藏全部标注（含城区名），飞行中再点建筑仍可排队进入。
+      if (value) for (const { el } of labels) el.hidden = true;
+      enterTip.hidden = true;
       root.classList.toggle('city-flying', value);
     },
     touring(value) { touring = value; tour.textContent = t(value ? 'cityTourStop' : 'cityTour'); },
     hover(place, pointer, canRepeat) {
-      if (hovering) placeLabels.get(hovering.id).enterHint.hidden = true;
-      if (canRepeat) placeLabels.get(place.id).enterHint.hidden = false;
+      enterTip.hidden = !canRepeat;
+      if (canRepeat) {
+        // 右侧介绍卡已有详情，这里不再弹出重复的悬停卡。
+        paintHover(null);
+        enterTip.textContent = t('cityEnterAgain');
+        enterTip.style.left = Math.min(innerWidth - 180, pointer.clientX + 16) + 'px';
+        enterTip.style.top = Math.max(12, pointer.clientY - 34) + 'px';
+        return;
+      }
       paintHover(place, pointer);
     },
     labels(camera, { focus, district: selectedDistrict, near, flight }) {
@@ -282,7 +284,9 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
         const ratio = hot.find(([place]) => place === id)?.[1];
         const base = label === recentLabel || district || id === 'stadium' || id === 'bridge';
         const visible = selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
-          : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned') || focus?.id === id;
+          : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned');
+        // 被点中的场所由右侧介绍卡显示名字，地图上的名字隐藏。
+        if (focus?.id === id) { el.hidden = true; continue; }
         projected.copy(point).project(camera);
         if (selectedDistrict && visible) {
           projected.x = Math.max(-.86, Math.min(.86, projected.x));

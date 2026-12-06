@@ -292,7 +292,10 @@ try {
     await panel.getByRole('heading', { name: '造币厂', exact: true }).waitFor();
     await page.mouse.move(720, 450);
     await page.waitForFunction(() => window.__debug.place().hover === 'mint');
-    await pin('mint').getByText('再点一下进入', { exact: true }).waitFor();
+    // 选中后地图上的名字隐藏，指针旁提示再点进入，不再弹出重复的悬停卡。
+    assert.equal(await pin('mint').isHidden(), true);
+    await page.locator('.city-enter-tip', { hasText: '再点一下进入' }).waitFor();
+    assert.equal(await page.locator('.city-hover').isHidden(), true);
     assert.equal(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
     await page.mouse.click(720, 450);
     await settled(page, 'mint');
@@ -303,7 +306,11 @@ try {
 
     await pin('vault').click();
     await page.locator('.city-flying').waitFor();
-    await pin('vault').click();
+    // 飞行中所有名字都隐藏（含城区名），再点建筑本身排队进入。
+    assert.equal(await page.locator('.city-labels > :not([hidden])').evaluateAll(els => els.filter(el => getComputedStyle(el).visibility !== 'hidden').length), 0);
+    await page.waitForTimeout(500);
+    const at = await page.evaluate(() => window.__debug.placeScreen('vault'));
+    await page.mouse.click(at.x, at.y);
     assert.equal(await panel.isVisible(), false, '还在飞行时不能进入');
     await settled(page, 'vault');
     assert.ok(await marketDebug(page, 'vault'));
@@ -328,7 +335,10 @@ try {
 
     await pin('post').click();
     await panel.getByRole('heading', { name: '邮局', exact: true }).waitFor();
-    await pin('post').click();
+    await page.waitForFunction(() => !document.querySelector('.city-flying'));
+    const post = await page.evaluate(() => window.__debug.placeScreen('post'));
+    await page.mouse.click(post.x, post.y);
+    await page.waitForTimeout(600);
     assert.equal(await panel.locator('button').count(), 0);
     assert.doesNotMatch(await panel.innerText(), /\d/);
     assert.equal((await place(page)).current, 'map');
