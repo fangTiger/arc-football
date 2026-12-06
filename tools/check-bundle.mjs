@@ -150,3 +150,17 @@ for (const manifest of [pkg, lock]) {
   }
 }
 log('源码自查通过。现有地址查询允许读取原生 USDC，城市轮询和场所回填禁止读取，由离线请求检查及回填单测覆盖。');
+
+const beforeGoldApartmentsGzip = 206_703;
+budget('第九期首包 JavaScript', initialJavaScript, beforeGoldApartmentsGzip + 1_000);
+log('第九期首包增量 ' + (initialGzip - beforeGoldApartmentsGzip) + ' B gzip');
+export const goldApartmentsGzip = {};
+for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼']]) {
+  const entry = 'src/venue/' + id + '/index.js';
+  assert.ok(interiors.includes(entry), label + '应按需加载');
+  assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
+  const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
+  const withDependenciesBytes = budget(label + '及所需分块',
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], 80_000);
+  goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
+}

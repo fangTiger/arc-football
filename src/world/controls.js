@@ -48,7 +48,9 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     raycaster.near = camera.near;
     hits.length = 0;
     for (const group of groups) group.traverseVisible(object => {
-      if (object.isMesh && !object.userData.bigGlow && object.material?.depthWrite !== false) object.raycast(raycaster, hits);
+      if (object.isMesh && !object.userData.bigGlow && (object.material?.depthWrite !== false || object.userData.pickable)) {
+        object.raycast(raycaster, hits);
+      }
     });
     const hit = hits.reduce((best, current) => !best || current.distance < best.distance ? current : best, null);
     for (let object = hit?.object; object; object = object.parent) {
@@ -99,6 +101,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       return { pos: base.clone().add(vector(market ? [39, 61, 122] : [15, 23, 53])).toArray(),
         target: base.clone().add(vector(market ? [0, 11, 7] : [0, 8, 3])).toArray(), fov: 43 };
     }
+    if (id === 'gold' || id === 'apartments') {
+      const base = places[id].base;
+      const shop = id === 'gold';
+      return { pos: base.clone().add(vector(shop ? [12, 15, 52] : [12, 31, 74])).toArray(),
+        target: base.clone().add(vector(shop ? [0, 8, 4] : [0, 24, 5])).toArray(), fov: 42 };
+    }
     if (id === 'vault') {
       const base = places.vault.base;
       return { pos: base.clone().add(vector([7, 33, 54])).toArray(),
@@ -127,7 +135,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function arrive(id) {
     flight = null;
     focus = places[id] ?? null;
-    controls.minDistance = id === 'vault' ? 32 : 120;
+    controls.minDistance = ({ vault: 32, gold: 38, apartments: 56 })[id] ?? 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

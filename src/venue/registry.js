@@ -65,6 +65,12 @@ export async function loadVenue(id, city, feedStatus) {
   } else if (id === 'keys') {
     const { loadKeys } = await import('./keys/index.js');
     venue = await loadKeys(pickNet(location.search));
+  } else if (id === 'gold') {
+    const { loadGold } = await import('./gold/index.js');
+    venue = await loadGold(pickNet(location.search));
+  } else if (id === 'apartments') {
+    const { loadApartments } = await import('./apartments/index.js');
+    venue = await loadApartments(pickNet(location.search));
   } else return null;
   venue.transition = (engine, city, entering, interrupted) => startVenueTransition(engine, city, venue, entering, interrupted);
   return venue;

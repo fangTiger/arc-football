@@ -462,12 +462,61 @@ function clock() {
   g.add(lightPool(civ, 56, .16));
   return { group: g, anchor: V(0, y + 15 + S / 2 + 22, 0), hub: V(0, y + 15, 0), setHead };
 }
+function gold() {
+  const group = new THREE.Group(), brass = neon('#e6bb6c', .63);
+  const oak = new THREE.MeshStandardMaterial({ color: '#523124', roughness: .52 });
+  group.add(box(30, 1, 23, stone), box(26, 13, 18, oak, 0, 1, -1));
+  group.add(box(27.5, 1.52, 19.5, metal, 0, 13.1, -.7));
+  group.add(box(26.4, .24, 2, brass, 0, 12.87, 8.57));
+  for (const x of [-11.2, -5.45, 5.45, 11.2]) {
+    group.add(box(.36, 9.2, .41, brass, x, 1, 8.03));
+  }
+  for (const x of [-8.25, 8.25]) {
+    group.add(box(5.58, 5.5, .32, metal, x, 2, 8.18));
+    group.add(box(4.92, 4.9, .2, neon('#eabc78', .76), x, 2.3, 8.41));
+    group.add(box(.16, 4.93, .38, oak, x, 2.3, 8.54));
+  }
+  group.add(box(8.8, 7.9, .4, dark, 0, 1.05, 8.16));
+  group.add(box(7.56, 7.25, .25, neon('#b9a087', .5), 0, 1.1, 8.43));
+  group.add(box(.18, 7.25, .37, oak, 0, 1.1, 8.59));
+  const sign = panel(signTex([{ text: '金店 GOLD', color: '#ffe9ad', font: '750 104px system-ui,"PingFang SC",sans-serif', blur: 0 }],
+    { w: 860, h: 186, bg: '#260f0b', border: '#b18b50', glow: 0 }), 23.2, 4.26, 1.14);
+  sign.position.set(0, 10.75, 8.65);
+  group.add(sign, lightPool('#ffc777', 28, .35).translateZ(10));
+  return { group, anchor: V(0, 20, 0), hub: V(0, 5, 9) };
+}
+
+function apartments() {
+  const group = new THREE.Group();
+  group.add(box(45, 1.4, 29, stone));
+  group.add(fbox(33, 79, 21, { base: '#343e53', style: 1, district: 4, temp: 0, occ: .56, seed: .51 }, 0, 1.4, -3));
+  group.add(fbox(10, 68, 17, { base: '#2e3649', style: 1, district: 4, temp: 0, occ: .45, seed: .62 }, 18, 1.4, -4.5));
+  for (const x of [-15.8, -5.4, 5.4, 15.8]) group.add(box(.48, 76, .65, stone, x, 3.7, 7.64));
+  group.add(box(37, .84, 22, metal, 0, 80.2, -2.7));
+  for (const x of [-7.2, 8.2]) {
+    group.add(cyl(2.46, 2.46, 3.8, stone, x, 81, -.8, 26));
+    group.add(cyl(2, 2.63, 1.2, metal, x, 84.6, -.8, 26));
+    group.add(box(.22, 7.4, .24, metal, x + 4, 81, -3));
+  }
+  group.add(box(34, 7.2, 5.6, metal, 0, 1.4, 9.1));
+  for (const x of [-12, -6, 0, 6, 12]) group.add(box(5.16, 4.4, .22, neon('#edc498', .67), x, 2.05, 12));
+  group.add(box(24, .46, 5.2, stone, 0, 6.35, 12.9));
+  const sign = panel(signTex([{ text: '公寓楼 APARTMENTS', color: '#fff1c6', font: '720 86px system-ui,"PingFang SC",sans-serif', blur: 0 }],
+    { w: 1240, h: 208, bg: '#14202b', border: '#b3a487', glow: 0 }), 31.5, 5.12, 1.12);
+  sign.position.set(0, 10.6, 12);
+  group.add(sign, lightPool('#eec48a', 28, .29).translateZ(12));
+  return { group, anchor: V(0, 91, 0), hub: V(0, 8, 14) };
+}
+
 // 第三批（v3）：淡色全息线框剪影 + 楼层线 + "施工中"标识（不再是没有标注的黑色方碑）
 const holoFill = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fb8e8').multiplyScalar(.07), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 function soon(kind) {
   const g = new THREE.Group();
-  const dims = { gold: [16, 10, 14], post: [34, 14, 22], apartments: [22, 64, 18], courier: [30, 5, 10] }[kind];
-  const [w, h, d] = dims, m = box(w, h, d, holoFill); m.userData.dynamic = true; g.add(m);
+  const dims = { post: [34, 14, 22], courier: [30, 5, 10] }[kind];
+  const [w, h, d] = dims, m = box(w, h, d, holoFill);
+  m.userData.dynamic = true;
+  m.userData.pickable = true;
+  g.add(m);
   const outline = new THREE.LineSegments(boxOutline(w, h, d), lineNeon('#a9d8ff', .7, .9));
   outline.position.copy(m.position); g.add(outline);
   // 楼层线：每 4 米一圈
@@ -490,4 +539,4 @@ function soon(kind) {
 }
 
 export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock,
-  gold: () => soon('gold'), post: () => soon('post'), apartments: () => soon('apartments'), courier: () => soon('courier') };
+  gold, apartments, post: () => soon('post'), courier: () => soon('courier') };

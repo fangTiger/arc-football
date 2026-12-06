@@ -1,0 +1,12 @@
+.venue-shell[data-venue=gold] { --venue-accent:#ffd59a; --venue-bg:#1e1410f2; --venue-rule:#c198645c }
+.venue-shell[data-venue=gold] :is(.venue-scoreboard,.venue-drawer,.venue-ticker,.venue-shift-report) {
+  background:var(--venue-bg); border-color:var(--venue-rule); border-radius:8px
+}
+.venue-shell[data-venue=gold] :is(h2,h3,.venue-ticker) { color:var(--venue-accent) }
+.venue-shell[data-venue=gold] .venue-scoreboard { min-width:236px; font-size:14px; line-height:1.45 }
+.venue-shell[data-venue=gold] .venue-drawer { width:272px; max-height:57%; font-size:14px }
+.venue-shell[data-venue=gold] .venue-detail section + section { border-top:1px solid var(--venue-rule); padding-top:12px }
+.venue-shell[data-venue=gold] .venue-shift-report {
+  position:absolute; right:114px; top:23px; padding:9px 14px; border:1px solid var(--venue-rule);
+  color:var(--venue-accent); pointer-events:auto; cursor:pointer
+}

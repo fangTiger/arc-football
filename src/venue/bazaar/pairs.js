@@ -25,9 +25,11 @@ function receiptPair(receipt, event) {
 
 export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Date.now, rpc = readRpc, bucket = getNetworkBucket(net.key) }) {
   const cache = new Map(), pending = new Map();
+  const verified = new Map();
   const lookups = [];
 
   function get(pool) {
+    if (verified.has(pool)) return verified.get(pool);
     const hit = cache.get(pool);
     if (!hit) return undefined;
     cache.delete(pool);
@@ -50,10 +52,14 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
   }
 
   return {
-    get size() { return cache.size; },
-    has: pool => cache.has(pool),
+    get size() { return cache.size + verified.size; },
+    has: pool => verified.has(pool) || cache.has(pool),
     get,
-    knownV3Pools: () => new Set([...cache].filter(([, entry]) => entry.version === 'v3' && entry.pair).map(([pool]) => pool)),
+    addVerifiedV3(pool, pair) {
+      cache.delete(pool);
+      verified.set(pool, pair);
+    },
+    knownV3Pools: () => new Set([...verified.keys(), ...[...cache].filter(([, entry]) => entry.version === 'v3' && entry.pair).map(([pool]) => pool)]),
     async resolve(event, { signal } = {}) {
       const { pool } = event;
       signal?.throwIfAborted();
@@ -72,6 +78,7 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
         return null;
       }).then(pair => {
         signal?.throwIfAborted();
+        if (verified.has(pool)) return verified.get(pool);
         cache.set(pool, { version: event.version, pair });
         if (cache.size > capacity) cache.delete(cache.keys().next().value);
         return pair;

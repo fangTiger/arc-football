@@ -21,6 +21,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       snapshot: bounds => period.snapshot ? period.snapshot(bounds, state) : interior?.snapshot?.(bounds, state),
     });
     let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
+    let periodSkippedBlocks = 0;
     let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
 
     function reduce(events, now, animate) {
@@ -32,12 +33,13 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
 
     function paintHud() {
       if (!display) return;
-      const data = { state, actions, period: cycle?.current, backfill: backfillStatus };
+      const data = { state, actions, period: cycle?.current, backfill: backfillStatus, periodSkippedBlocks };
       display.update({ title: t('cityPlace_' + id), actions, ...hud(data) });
     }
 
     function roll(now) {
       const snapshot = cycle?.roll(now);
+      if (snapshot) periodSkippedBlocks = 0;
       const epoch = period?.refreshMs && Math.floor(now / period.refreshMs);
       const refreshing = epoch != null && epoch !== ruleEpoch;
       if (refreshing) ruleEpoch = epoch;
@@ -102,6 +104,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           apply(events, now) {
             apply(events, now);
             rules.publish?.(actions);
+          },
+          onSkip(blocks, now) {
+            roll(now);
+            periodSkippedBlocks += blocks;
+            paintHud();
           },
         });
         interior = createInterior({

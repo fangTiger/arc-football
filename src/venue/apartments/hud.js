@@ -1,0 +1,48 @@
+import { ZERO } from '../../config.js';
+import { t } from '../../world/i18n-city.js';
+import { formatAmount, formatTokenAmount } from '../amount.js';
+import { copyField, field, getRows, percent, section, time, transaction, bulletin } from '../market-hud.js';
+import { shortAddress } from '../log-fields.js';
+import { apartmentSummary } from './rules.js';
+
+export function apartmentRow(action) {
+  const deployed = action.type === 'deploy';
+  const result = t(deployed ? 'aptMove' : action.success ? 'aptSuccess' : 'aptFailed');
+  const paymaster = action.paymaster === ZERO
+    ? (deployed ? [] : [field('aptPaymaster', t('aptOwn'))]) : [copyField('aptPaymaster', action.paymaster)];
+  return {
+    ...action, reason: undefined, detailTitle: t('marketOverview'), label: result + ' · ' + shortAddress(action.sender),
+    columns: [{ value: result, className: deployed ? '' : action.success ? 'apt-success' : 'apt-failed' },
+      { value: shortAddress(action.sender) }, { value: time(action.at) }],
+    fields: [field('aptResult', result), copyField('aptAccount', action.sender), field('aptWindow', t('aptLocation', action)), ...paymaster],
+    sections: [
+      ...(deployed ? [] : [section('marketAmounts', [
+        field('aptGasCost', formatTokenAmount(action.gasCost, 18) + ' USDC'), field('aptGasUsed', formatAmount(Number(action.gasUsed))),
+        field('aptNonce', String(action.nonce)),
+      ])]),
+      section('marketChain', [copyField('aptUserOp', action.userOpHash), transaction(action.ref.tx),
+        ...(deployed ? [copyField('aptFactory', action.factory)] : [])]),
+    ],
+  };
+}
+
+export function apartmentHud({ state }, runtime) {
+  const score = apartmentSummary(state), rows = getRows(state.recent, apartmentRow);
+  return {
+    metrics: [field('aptOperations', score.operations), field('aptActive', score.active), field('aptNew', score.newResidents),
+      field('aptSponsored', percent(score.sponsoredRate)), field('aptFailure', percent(score.failureRate))],
+    actions: rows, ticker: rows.slice(0, 6).map(row => row.label),
+    follow: { get: () => runtime.follow ?? false, set: value => { runtime.follow = value; }, label: t('aptFollow') },
+  };
+}
+
+export function apartmentReport(snapshot, net) {
+  const data = snapshot.data;
+  return bulletin(snapshot, net, t('apartmentsReport'), [
+    field('aptActive', data.active), field('aptNew', data.newResidents), field('aptSponsored', percent(data.sponsoredRate)),
+    field('aptFailure', percent(data.failureRate)),
+  ], [
+    { heading: t('aptResidents'), rows: [t('aptActive') + '   ' + data.active, t('aptNew') + '   ' + data.newResidents] },
+    { heading: t('aptPerformance'), rows: [t('aptOperations') + '   ' + data.operations, t('aptEntryEvents') + '   ' + data.before] },
+  ], data.count + data.before, t('rpDisclaimer'));
+}

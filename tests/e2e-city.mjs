@@ -9,6 +9,9 @@ import { MATCH_SECONDS, NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from
 import { BRIDGE, REGISTRY, ROLES } from '../src/city/registry.js';
 import { SWAP_V3, SWAP_V4, V4_MANAGER } from '../src/venue/bazaar/filters.js';
 import { APPROVAL, PERMIT2, PERMIT2_APPROVAL } from '../src/venue/keys/filters.js';
+import { CIRBTC, GOLD_FILTERS, GOLD_POOLS } from '../src/venue/gold/filters.js';
+import { ACCOUNT_DEPLOYED, APARTMENT_FILTERS, ENTRY_POINT, USER_OPERATION } from '../src/venue/apartments/filters.js';
+import { windowHash } from '../src/venue/apartments/rules.js';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -19,11 +22,12 @@ const vendingShots = root + 'output/venue-vending-c/';
 const fxShots = root + 'output/venue-fx-c/';
 const vaultShots = root + 'output/venue-vault-c/';
 const marketShots = root + 'output/venue-bazaar-keys-c/';
+const goldApartmentsShots = root + 'output/venue-gold-apartments-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
 mkdirSync(root + 'log', { recursive: true });
 writeFileSync(logFile, '');
-const { initialGzip, fxGzip, fxWithDependenciesGzip, vaultGzip, vaultWithDependenciesGzip, beforeVaultGzip, marketGzip } =
+const { initialGzip, fxGzip, fxWithDependenciesGzip, vaultGzip, vaultWithDependenciesGzip, beforeVaultGzip, marketGzip, goldApartmentsGzip } =
   await import('../tools/check-bundle.mjs');
 function log(message, data) {
   const line = data === undefined ? message : message + ' ' + JSON.stringify(data);
@@ -187,10 +191,13 @@ try {
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   browser = await chromium.launch({ executablePath, headless: true,
     args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+  const goldApartmentsRpc = marketMock();
+  await test('金店与公寓楼阶段 C 离线验收', page => traceMarket(page, goldApartmentsRpc, verifyGoldApartments),
+    { respond: goldApartmentsRpc.respond, timezoneId: 'UTC' });
   const marketRpc = marketMock();
   await test('夜市和钥匙铺离线验收', page => traceMarket(page, marketRpc, verifyMarket), { respond: marketRpc.respond, timezoneId: 'UTC' });
   const samplingRpc = marketMock();
-  await test('夜市和钥匙铺地图抽样与降级节流', page => traceMarket(page, samplingRpc, verifyMarketCadence),
+  await test('四个场所地图抽样与降级节流', page => traceMarket(page, samplingRpc, verifyMarketCadence),
     { respond: samplingRpc.respond, reducedMotion: 'reduce' });
   const vaultRpc = vaultMock();
   await test('金库离线验收', page => verifyVault(page, vaultRpc),
@@ -2171,7 +2178,7 @@ function marketMock() {
   const v3Pool = whaleAddress(0x301), v4Pool = '0x' + word(0x401);
   const logs = [], receipts = new Map(), requests = [];
   const pairs = new Map([[v3Pool, [weth, USDC]]]);
-  let head = 100_000, index = 0, throttle = false, pairGate;
+  let head = 100_000, index = 0, throttle = false, pairGate, overload = false;
   function append(at, address, topics, values) {
     const log = { address, topics, data: '0x' + values.map(word).join(''), blockNumber: hex(head),
       blockTimestamp: hex(Math.floor(at / 1000)), logIndex: hex(index), transactionHash: '0x' + word(++index) };
@@ -2191,6 +2198,21 @@ function marketMock() {
     expiry == null ? [amount] : [amount, expiry]);
   return {
     get head() { return head; }, v3Pool, v4Pool, requests,
+    goldTransfer(at, from, to, amount) {
+      return append(at, CIRBTC, [TRANSFER_TOPIC, topic(from), topic(to)], [amount]);
+    },
+    goldSwap(at, price) {
+      const trader = topic(whaleAddress(0x1008));
+      return append(at, GOLD_POOLS[0], [SWAP_V3, trader, trader],
+        [-10_000_000, Math.round(price * 100_000), BigInt(Math.round(2 ** 96 * Math.sqrt(price / 100))), 1, 0]);
+    },
+    operation(at, sender, { success = true, paymaster = ZERO } = {}) {
+      return append(at, ENTRY_POINT, [USER_OPERATION, topic(index + 0x1000), topic(sender), topic(paymaster)],
+        [index, Number(success), 48_000_000_000_000n, 72_000]);
+    },
+    deploy(at, sender) {
+      return append(at, ENTRY_POINT, [ACCOUNT_DEPLOYED, topic(index + 0x1000), topic(sender)], [0xabc, 0]);
+    },
     holdPair() {
       let release;
       pairGate = new Promise(resolve => { release = resolve; });
@@ -2198,6 +2220,7 @@ function marketMock() {
     },
     advance() { head++; return head; },
     throttle() { throttle = true; },
+    overload() { overload = true; },
     swaps(at) {
       head++;
       const representative = swap(at, v3Pool, whaleAddress(0x811), -52332442881802664n, 70000000, false);
@@ -2251,8 +2274,10 @@ function marketMock() {
       if (method === 'eth_blockNumber') return hex(head);
       const [arg] = params ?? [];
       const topic0 = [arg?.topics?.[0]].flat();
-      const market = method === 'eth_getLogs' && topic0.length === 2 &&
-        (topic0.includes(SWAP_V4) && topic0.includes(SWAP_V3) || topic0.includes(APPROVAL) && topic0.includes(PERMIT2_APPROVAL));
+      const market = method === 'eth_getLogs' && (
+        topic0.length === 2 && (topic0.includes(SWAP_V4) && topic0.includes(SWAP_V3) || topic0.includes(APPROVAL) && topic0.includes(PERMIT2_APPROVAL)) ||
+        [arg?.address].flat().includes(CIRBTC) || arg?.address === ENTRY_POINT
+      );
       if (market || method === 'eth_call' || method === 'eth_getTransactionReceipt') {
         requests.push({ method, arg, market, at: performance.now() });
       }
@@ -2263,6 +2288,10 @@ function marketMock() {
         return pair ? topic(pair[arg.data === '0x0dfe1681' ? 0 : 1]) : '0x';
       }
       if (method !== 'eth_getLogs') return;
+      if (overload && market) {
+        overload = false;
+        return [{ data: '0x' + '0'.repeat(36_000) }];
+      }
       if (throttle && !market) {
         throttle = false;
         return { error: { code: -32005, message: '模拟限流' } };
@@ -2339,9 +2368,9 @@ async function traceMarket(page, rpc, scenario) {
   } catch (error) {
     const state = await page.evaluate(() => ({
       place: window.__debug?.place?.(), head: window.__debug?.state?.().lastBlock,
-      market: ['bazaar', 'keys'].map(id => {
+      market: ['bazaar', 'keys', 'gold', 'apartments'].map(id => {
         const venue = window.__debug?.venue?.(id);
-        return venue && { query: venue.liveQuery, stalls: venue.stalls, sparks: venue.sparks, wall: venue.wall };
+        return venue && { id, query: venue.liveQuery, stalls: venue.stalls, sparks: venue.sparks, wall: venue.wall };
       }),
     }));
     log('场所验收失败时的查询状态', { ...state, requests: rpc.requests.slice(-12) });
@@ -2564,15 +2593,22 @@ async function verifyMarketCadence(page, rpc) {
   assert.ok(samples().length >= 1 && samples().length <= 2, '地图四分钟内只有 1–2 次专属抽样');
   await page.clock.fastForward(1000);
   await sampled('keys');
-  assert.equal(samples().length, 2, '地图抽样在夜市与钥匙铺之间轮转');
+  assert.equal(samples().length, 2, '地图先抽样夜市与钥匙铺');
+  for (const [id, [filter]] of [['gold', GOLD_FILTERS], ['apartments', APARTMENT_FILTERS]]) {
+    await page.clock.fastForward(121_000);
+    await sampled(id);
+    const { address, topics } = samples().at(-1).arg;
+    assert.deepEqual({ address, topics }, { address: filter.address, topics: undefined });
+  }
+  assert.equal(samples().length, 4, '地图每轮只查询一个场所');
   const firstSample = await page.evaluate(() => window.__debug.marketMap().samples.bazaar.at);
   await visibility(true);
   await page.clock.fastForward(240_000);
-  assert.equal(samples().length, 2, '地图在后台四分钟期间没有专属抽样');
+  assert.equal(samples().length, 4, '地图在后台四分钟期间没有专属抽样');
   await visibility(false);
   await page.clock.fastForward(121_000);
   await page.waitForFunction(at => window.__debug.marketMap().samples.bazaar.at > at, firstSample);
-  assert.equal(samples().length, 3, '回到前台后恢复抽样');
+  assert.equal(samples().length, 5, '回到前台后恢复抽样');
 
   await enterMarket(page, 'bazaar');
   await cursor('bazaar', rpc.head);
@@ -2584,6 +2620,29 @@ async function verifyMarketCadence(page, rpc) {
   await page.clock.fastForward(6500);
   await cursor('bazaar', rpc.head);
   assert.equal((await query('bazaar')).rounds, normal + 1, '正常轮询间隔约 12 秒');
+
+  const rows = page.locator('[data-venue=bazaar] .venue-feed li[data-action]');
+  const notice = page.locator('[data-venue=bazaar] .venue-feed > h3 + .venue-feed-notice');
+  const rowCount = await rows.count();
+  const tradeCount = (await marketDebug(page, 'bazaar')).score.count;
+  let skipped = 0;
+  for (let round = 1; round <= 2; round++) {
+    const previous = (await query('bazaar')).cursor;
+    rpc.overload();
+    rpc.advance();
+    await page.clock.fastForward(6500);
+    await seenHead();
+    await page.clock.fastForward(6500);
+    await cursor('bazaar', rpc.head);
+    const status = await query('bazaar');
+    skipped += status.cursor - previous;
+    assert.equal(status.skippedBlocks, skipped);
+    assert.equal(status.busyRounds, round);
+    assert.equal(status.maxRequestBytes, 36_000);
+    assert.equal(await notice.innerText(), '成交过密，已跳过 ' + skipped + ' 块');
+    assert.equal(await rows.count(), rowCount);
+    assert.equal((await marketDebug(page, 'bazaar')).score.count, tradeCount);
+  }
 
   await exit('bazaar');
   const stopped = (await query('bazaar')).rounds;
@@ -2613,4 +2672,239 @@ async function verifyMarketCadence(page, rpc) {
   await seenHead();
   assert.equal((await query('bazaar')).rounds, after, '退出夜市的轮数保持不变');
   assert.equal((await query('keys')).rounds, keysAfter, '退出钥匙铺的轮数保持不变');
+}
+
+async function verifyGoldApartments(page, rpc) {
+  mkdirSync(goldApartmentsShots, { recursive: true });
+  await fxClock(page, Date.parse('2026-12-06T20:30:00Z'));
+  await open(page, '?place=map&focus=gold&lang=zh');
+  await settled(page, 'map');
+  await page.waitForFunction(() => window.__debug.state().lastBlock > 0);
+  const shot = name => page.screenshot({ path: goldApartmentsShots + name + '.png', animations: 'disabled' });
+  const venue = id => page.locator('[data-venue=' + id + ']');
+  const debug = id => marketDebug(page, id);
+  const moment = () => page.evaluate(() => Date.now());
+  const wait = (id, predicate) => page.waitForFunction(predicate, id);
+  const cursor = id => page.waitForFunction(([id, head]) => window.__debug.venue(id)?.liveQuery?.cursor === head, [id, rpc.head]);
+  const row = (id, log) => venue(id).locator('li[data-action^="' + log.transactionHash + ':"] button');
+  const exit = async id => {
+    await venue(id).locator(':scope > button').click();
+    await settled(page, 'map');
+    assert.equal((await debug(id)).liveQuery.running, false);
+  };
+  const halt = (id, address) => {
+    const count = () => rpc.requests.filter(request => JSON.stringify(request.arg?.address) === JSON.stringify(address)).length;
+    const before = count();
+    return async () => {
+      assert.equal((await debug(id)).liveQuery.running, false);
+      assert.equal(count(), before, id + ' 离场超过一轮后没有专属请求');
+    };
+  };
+  const release = async ids => {
+    await page.evaluate(() => window.__cityE2E.expireFx());
+    await page.waitForFunction(ids => ids.every(id => window.__debug.place().scenes[id] === 'disposed'), ids);
+    return sampleMemory(page);
+  };
+
+  await shot('13-map-gold-sign');
+  await enterMarket(page, 'gold');
+  await cursor('gold');
+  const firstGold = (await debug('gold')).liveQuery;
+  assert.deepEqual([firstGold.rounds, firstGold.requests], [1, 1]);
+  rpc.advance();
+  let at = await moment();
+  rpc.goldSwap(at, 42_612.37);
+  const mint = rpc.goldTransfer(at, ZERO, whaleAddress(0x101), 120_000_000);
+  const burn = rpc.goldTransfer(at, whaleAddress(0x102), ZERO, 87_654_321);
+  const handoff = rpc.goldTransfer(at, whaleAddress(0x103), whaleAddress(0x104), 10_000_000);
+  const small = rpc.goldTransfer(at, whaleAddress(0x105), whaleAddress(0x104), 9_999_999);
+  const poolOut = rpc.goldTransfer(at, GOLD_POOLS[0], whaleAddress(0x104), 50_000_000);
+  const poolIn = rpc.goldTransfer(at, whaleAddress(0x104), GOLD_POOLS[1], 50_000_000);
+  await cursor('gold');
+  await wait('gold', id => {
+    const action = window.__debug.venue(id).animation;
+    return action?.kind === 'mint' && action.progress > .4;
+  });
+  await shot('02-gold-mint');
+  await wait('gold', id => {
+    const action = window.__debug.venue(id).animation;
+    return action?.kind === 'burn' && action.progress > .45;
+  });
+  await shot('03-gold-furnace');
+  await wait('gold', id => window.__debug.venue(id).animation?.kind === 'transfer');
+  const goldActive = await sampleMarketFrames(page);
+  await shot('04-gold-transfer');
+  for (const event of [mint, burn, handoff]) assert.equal(await row('gold', event).count(), 1);
+  for (const event of [small, poolOut, poolIn]) assert.equal(await row('gold', event).count(), 0);
+  assert.equal(await marketRows(page, 'gold').count(), 3);
+  assert.doesNotMatch(await venue('gold').locator('.venue-ticker').innerText(), /金价/);
+  assert.match(await venue('gold').locator('.venue-scoreboard').innerText(), /42,612\.37 USDC/);
+  await row('gold', handoff).click();
+  assert.match(await venue('gold').locator('.venue-detail').innerText(), /0\.10000000 cirBTC/);
+  await shot('05-gold-detail');
+  await escape(page);
+  await wait('gold', id => !window.__debug.venue(id).animation);
+  await shot('01-gold-overview');
+  const gold = await sampleMarketFrames(page);
+
+  rpc.advance();
+  const swap = rpc.goldSwap(await moment(), 42_719.58);
+  await cursor('gold');
+  const afterSwap = await debug('gold');
+  assert.equal(afterSwap.priceBoard, '42,719.58');
+  assert.equal(await row('gold', swap).count(), 0);
+  assert.equal(await marketRows(page, 'gold').count(), 3);
+  assert.deepEqual([afterSwap.score.mints, afterSwap.score.burns, afterSwap.score.transfers], [1, 1, 1]);
+  assert.deepEqual([afterSwap.score.open, afterSwap.score.high, afterSwap.score.low, afterSwap.score.close]
+    .map(value => value.toFixed(2)), ['42612.37', '42719.58', '42612.37', '42719.58']);
+  assert.ok(afterSwap.liveQuery.rounds > firstGold.rounds);
+  assert.equal(afterSwap.liveQuery.rounds, afterSwap.liveQuery.requests);
+  const goldRequests = rpc.requests.filter(request => JSON.stringify(request.arg?.address) === JSON.stringify(GOLD_FILTERS[0].address));
+  assert.equal(goldRequests.length, afterSwap.liveQuery.rounds);
+  assert.ok(goldRequests.every(({ method, arg }) => method === 'eth_getLogs' && !arg.topics));
+  await openMarketReport(page, 'gold', '金价简报', rpc);
+  await shot('06-gold-report');
+  await escape(page);
+  await exit('gold');
+  const goldStopped = halt('gold', GOLD_FILTERS[0].address);
+
+  await focusVenue(page, 'apartments');
+  await page.getByRole('heading', { name: '公寓楼', exact: true }).waitFor();
+  await shot('14-map-apartments-sign');
+  await mintEntry(page);
+  await settled(page, 'apartments');
+  await cursor('apartments');
+  await shot('07-apartments-overview');
+  const apartmentCounters = (await debug('apartments')).liveQuery;
+  assert.equal((await debug('apartments')).warmWindows, 0);
+
+  // 选择容易在默认机位观察的窗位，跟随样本选择有室内剪影的窗。
+  const addresses = Array.from({ length: 1500 }, (_, i) => whaleAddress(i + 1));
+  const senderAt = slot => addresses.find(address => windowHash(address) === slot);
+  const success = senderAt(292), failure = senderAt(366), sponsor = senderAt(336), arrival = senderAt(173);
+  rpc.advance();
+  at = await moment();
+  const ok = rpc.operation(at, success);
+  const failed = rpc.operation(at, failure, { success: false });
+  await cursor('apartments');
+  await wait('apartments', id => window.__debug.venue(id).flashing.length === 2);
+  await page.waitForTimeout(200);
+  await shot('08-apartments-success-failure');
+  await row('apartments', failed).click();
+  const details = venue('apartments').locator('.venue-detail');
+  assert.match(await details.innerText(), /执行失败/);
+  const failedWindow = await vaultField(details, '窗位').innerText();
+  await shot('11-apartments-detail');
+  await escape(page);
+  const readWindow = async log => {
+    await row('apartments', log).click();
+    const text = await vaultField(details, '窗位').innerText();
+    await escape(page);
+    return text;
+  };
+  const successWindow = await readWindow(ok);
+
+  rpc.advance();
+  at = await moment();
+  const sponsored = rpc.operation(at, sponsor, { paymaster: whaleAddress(0x6000) });
+  const deployed = rpc.deploy(at, arrival);
+  const again = rpc.operation(at, success);
+  await cursor('apartments');
+  await wait('apartments', id => window.__debug.venue(id).sponsored);
+  await page.waitForTimeout(620);
+  await shot('09-apartments-sponsored');
+  await wait('apartments', id => window.__debug.venue(id).moving?.arrived);
+  const apartmentActive = await sampleMarketFrames(page);
+  await shot('10-apartments-van');
+  for (const event of [ok, failed, sponsored, deployed, again]) assert.equal(await row('apartments', event).count(), 1);
+  assert.equal(await readWindow(again), successWindow);
+  const apartment = await debug('apartments');
+  assert.deepEqual([apartment.score.operations, apartment.score.newResidents, apartment.occupied], [4, 1, 4]);
+  assert.equal(apartment.score.sponsoredRate, .25);
+  assert.equal(apartment.score.failureRate, .25);
+  assert.ok(apartment.liveQuery.rounds > apartmentCounters.rounds);
+  assert.equal(apartment.liveQuery.requests, apartment.liveQuery.rounds);
+  assert.equal(apartment.warmWindows, 4);
+  await goldStopped();
+
+  await venue('apartments').getByLabel('跟随亮窗').check();
+  rpc.advance();
+  rpc.operation(await moment(), sponsor);
+  await cursor('apartments');
+  await wait('apartments', id => window.__debug.venue(id).following === 336);
+  await page.waitForTimeout(1500);
+  await shot('16-apartments-follow-window');
+  await venue('apartments').getByLabel('跟随亮窗').uncheck();
+  await openMarketReport(page, 'apartments', '入住报告', rpc);
+  await shot('12-apartments-report');
+  await escape(page);
+  assert.equal((await debug('apartments')).score.operations, 0);
+  await page.evaluate(() => window.__cityE2E.fxTime(Date.now() + 601_000));
+  assert.equal((await debug('apartments')).warmWindows, 0, '十分钟后已活动的窗也恢复暗色');
+
+  const existing = [success, failure, sponsor, arrival];
+  const newcomers = addresses.filter(sender => !existing.includes(sender)).slice(0, 596);
+  // 分批填满窗位，每轮响应都在专属查询的字节上限内。
+  for (let i = 0; i < newcomers.length; i += 40) {
+    rpc.advance();
+    at = await moment();
+    for (const sender of newcomers.slice(i, i + 40)) rpc.operation(at, sender);
+    await cursor('apartments');
+  }
+  const filled = await debug('apartments');
+  assert.equal(filled.occupied, 600);
+  assert.equal(filled.liveQuery.skippedBlocks, 0);
+  const apartments = await sampleMarketFrames(page);
+  rpc.advance();
+  const replacement = rpc.operation(await moment(), whaleAddress(0x7000));
+  await cursor('apartments');
+  assert.equal((await debug('apartments')).occupied, 600);
+  assert.equal(await readWindow(replacement), failedWindow, '第 601 个住户接替最久未活跃的窗位');
+  await exit('apartments');
+  const apartmentsStopped = halt('apartments', ENTRY_POINT);
+
+  // 只经过地图的规划场所，验证射线命中的真实悬停卡和进入按钮。
+  const hover = page.locator('.city-hover');
+  for (const [id, name] of [['post', '邮局'], ['courier', '跑腿码头']]) {
+    await focusVenue(page, id);
+    const panel = page.locator('.city-panel');
+    await panel.getByRole('heading', { name, exact: true }).waitFor();
+    assert.match(await panel.innerText(), /规划中/);
+    assert.equal(await panel.locator('.city-primary').count(), 0);
+    // 取景以建筑为中心。塔吊上方的标签锚点与全息模型的地面高度不同。
+    const y = id === 'post' ? 453 : 494;
+    await page.mouse.move(desktop.width / 2, y);
+    await hover.filter({ has: page.getByText(name, { exact: true }) }).waitFor();
+    assert.match(await hover.innerText(), /数据核实中/);
+    if (id === 'post') await shot('15-map-post-hover');
+  }
+  // 离场后推进链头，给可能残留的计时器一整轮时间。
+  rpc.advance();
+  await page.waitForTimeout(12_500);
+  await apartmentsStopped();
+
+  for (const [label, sample, calls] of [
+    ['金店默认机位', gold, 220], ['金店过户动画', goldActive, 220],
+    ['公寓楼搬家动画', apartmentActive, 200], ['公寓楼满住默认机位', apartments, 200],
+  ]) {
+    budget(sample, 'high', calls, 200_000, label);
+    assert.ok(sample.medianMs <= 12, label + '帧时间中位数应 ≤12 ms');
+  }
+  const baseline = await release(['gold', 'apartments']);
+  const memory = {};
+  for (const id of ['gold', 'apartments']) {
+    const samples = [baseline];
+    for (let i = 0; i < 5; i++) {
+      await enterMarket(page, id);
+      await exit(id);
+      samples.push(await release([id]));
+    }
+    stableMemory(samples, id + ' 五次进出并释放资源');
+    memory[id] = samples.map(({ geometries, textures }) => ({ geometries, textures }));
+  }
+
+  writeFileSync(goldApartmentsShots + 'render-stats.json', JSON.stringify({
+    viewport: desktop, frameSamplesPerVenue: 120, gold, goldActive, apartments, apartmentActive, memory,
+    gzip: { initialBytes: initialGzip, ...goldApartmentsGzip },
+  }, null, 2) + '\n');
 }

@@ -873,15 +873,42 @@ try {
       await page.waitForTimeout(30_000);
       const { liveQuery } = await page.evaluate(id => window.__debug.venue(id), id);
       const rows = await page.locator('[data-venue=' + id + '] .venue-feed-row').count();
-      const emptyReason = id !== 'bazaar' || rows ? undefined : liveQuery.error ? '专属查询失败：' + liveQuery.error
+      const emptyReason = id !== 'bazaar' || rows ? undefined : liveQuery.skippedBlocks ? '成交过密，已跳过区块'
+        : liveQuery.error ? '专属查询失败：' + liveQuery.error
         : liveQuery.cursor == null ? '观察期间未完成有效区块查询' : '观察区块内没有可解析的成交';
       log(label + '主网 30 秒', { liveQuery, rows, pairRequests, emptyReason });
       check(liveQuery.rounds >= 2, label + '专属查询轮数 ≥2');
       check(liveQuery.requests <= 3, label + '专属查询请求 ≤3 次');
+      check(Number.isFinite(liveQuery.maxRequestBytes) && liveQuery.maxRequestBytes <= 36_000, label + '每次专属查询响应 ≤36 KB');
       if (id === 'bazaar') {
-        check(Number.isFinite(liveQuery.bytes) && liveQuery.bytes <= 80_000, '夜市专属查询响应 ≤80 KB');
         check(pairRequests <= 8, '夜市币对识别请求 ≤8 次');
         check(rows > 0 || Boolean(emptyReason), '夜市流水非空，或日志记录原因');
+      }
+      check(errs.length === 0, label + '主网观察无页面错误 ' + errs.join(' | '));
+    } finally {
+      await page.close();
+    }
+  }
+  // ---- 1n. 金店、公寓楼主网观察（轻量模式也执行） ----
+  for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼']]) {
+    const { page, errs } = await open(BASE + '?place=map&focus=' + id + '&lang=zh', { width: 1440, height: 900 });
+    try {
+      await page.locator('.city-panel .city-primary').click();
+      await page.waitForFunction(id => window.__debug.venue?.(id)?.liveQuery?.running, id);
+      await page.waitForTimeout(30_000);
+      const { liveQuery } = await page.evaluate(id => window.__debug.venue(id), id);
+      check(liveQuery.rounds >= 2, label + '专属查询轮数 ≥2');
+      check(liveQuery.requests <= 3, label + '专属查询请求 ≤3 次');
+      check(Number.isFinite(liveQuery.maxRequestBytes) && liveQuery.maxRequestBytes <= 36_000, label + '每次专属查询响应 ≤36 KB');
+      if (id === 'gold') {
+        const rows = await page.locator('[data-venue=gold] .venue-feed-row').count();
+        const emptyReason = rows ? undefined : liveQuery.skippedBlocks ? '成交过密，已跳过区块'
+          : liveQuery.error ? '专属查询失败：' + liveQuery.error
+          : liveQuery.cursor == null ? '观察期间未完成有效区块查询' : '观察区块内无可展示的铸造、销毁或柜台过户';
+        log(label + '主网 30 秒', { liveQuery, rows, emptyReason });
+        check(rows > 0 || Boolean(emptyReason), '金店流水非空，或日志记录原因');
+      } else {
+        log(label + '主网 30 秒', { liveQuery });
       }
       check(errs.length === 0, label + '主网观察无页面错误 ' + errs.join(' | '));
     } finally {

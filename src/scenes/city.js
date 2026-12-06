@@ -250,11 +250,17 @@ export function createCityScene(engine, stadium, { openedAt }) {
     world = buildCity(scene, { quality: builtLow ? 'low' : 'high' });
     places = {};
     signMeshes = {};
+    const newSigns = new Set(['gold', 'apartments']);
     for (const item of LAYOUT) {
       const model = world.places[item.id];
       places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
       const signs = signMeshes[item.id] = [];
-      model.group.traverse(object => { if (object.userData.sign) signs.push(object); });
+      model.group.traverse(object => {
+        if (!object.userData.sign) return;
+        signs.push(object);
+        // 新招牌会在飞行机位中进入视锥，和地图一并上传，避免切换场所时才分配纹理。
+        if (newSigns.has(item.id) && object.material.map) engine.renderer.initTexture(object.material.map);
+      });
     }
     const bridge = world.bridgeTops[0];
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };

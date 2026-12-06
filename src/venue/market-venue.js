@@ -2,7 +2,7 @@ import { defineVenue } from './define.js';
 import { t } from '../world/i18n-city.js';
 import './market.css';
 
-export async function loadMarketVenue(id, config, build, hud, summarize, report) {
+export async function loadMarketVenue(id, config, build, hud, summarize, report, { autoReport = false } = {}) {
   const runtime = {};
   let lastRender;
   const venue = await defineVenue({
@@ -13,12 +13,17 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report)
       runtime.stats = interior.stats;
       return {
         ...interior,
-        roll(snapshot) { runtime.report = snapshot; },
+        roll(snapshot) {
+          if (autoReport && !snapshot.data) return;
+          runtime.report = snapshot;
+          if (autoReport) runtime.open();
+        },
         dispose() { interior.dispose(); runtime.stats = undefined; },
       };
     } }),
     hud: data => ({
       ...hud(data, runtime),
+      ...(data.periodSkippedBlocks && { feedNotice: t('marketSkippedBlocks', { n: data.periodSkippedBlocks }) }),
       title: t('marketPeriodTitle', {
         place: t('cityPlace_' + id),
         n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),

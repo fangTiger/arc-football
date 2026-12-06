@@ -7,12 +7,12 @@ const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v =
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys'];
+const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments'];
 const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, marketCrowd, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -57,6 +57,8 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     vaultMix = ctx.createGain(); vaultMix.gain.value = Number(place === 'vault'); vaultMix.connect(master);
     bazaarMix = ctx.createGain(); bazaarMix.gain.value = Number(place === 'bazaar'); bazaarMix.connect(master);
     keysMix = ctx.createGain(); keysMix.gain.value = Number(place === 'keys'); keysMix.connect(master);
+    goldMix = ctx.createGain(); goldMix.gain.value = Number(place === 'gold'); goldMix.connect(master);
+    apartmentsMix = ctx.createGain(); apartmentsMix.gain.value = Number(place === 'apartments'); apartmentsMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
@@ -69,6 +71,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     if (place === 'vending') buildNeon();
     if (place === 'fx') buildFxBed();
     if (place === 'bazaar') buildMarketCrowd();
+    if (place === 'apartments') buildApartmentStreet();
   }
 
   // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
@@ -223,11 +226,30 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     source.start();
   }
 
+  function buildApartmentStreet() {
+    apartmentStreet = ctx.createBufferSource();
+    apartmentStreet.buffer = pinkBuf;
+    apartmentStreet.loop = true;
+    const filter = ctx.createBiquadFilter(), level = ctx.createGain();
+    filter.type = 'lowpass';
+    filter.frequency.value = 195;
+    level.gain.value = .38;
+    apartmentStreet.connect(filter); filter.connect(level); level.connect(apartmentsMix);
+    apartmentStreet.start();
+  }
+
   events.on('market:sound', ({ place: id, kind, heat }) => {
     if (place !== id || !ctx) return;
     const at = ctx.currentTime;
     if (kind === 'crowd') marketCrowd?.gain.setTargetAtTime(.035 + .033 * Math.log2(1 + heat), at, .32);
     if (!running || ctx.state !== 'running') return;
+    if (kind === 'flip') noiseHit(at, { f: 2400, q: 1.45, peak: .13, d: .085, out: goldMix });
+    if (kind === 'switch') noiseHit(at, { f: 3050, q: 1.2, peak: .12, d: .065, out: apartmentsMix });
+    if (kind === 'furnace') noiseHit(at, { f: 330, f2: 864, a: .14, peak: .23, d: 1.42, out: goldMix });
+    if (kind === 'metal') {
+      tone(at, { f: 1280, peak: .14, d: .46, out: goldMix });
+      tone(at + .036, { f: 2130, peak: .062, d: .26, out: goldMix });
+    }
     if (kind === 'spark') noiseHit(at, { f: 2200, f2: 650, peak: .12, d: .12, out: bazaarMix });
     if (kind === 'grind') noiseHit(at, { f: 1380, f2: 640, peak: .15, a: .055, d: .67, out: keysMix });
     if (kind === 'chime') {
@@ -249,11 +271,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       if (place === 'vending' && !neon) buildNeon();
       if (place === 'fx' && !fxBed) buildFxBed();
       if (place === 'bazaar' && !marketCrowd) buildMarketCrowd();
+      if (place === 'apartments' && !apartmentStreet) buildApartmentStreet();
       const now = ctx.currentTime;
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix].forEach(({ gain }, i) => {
         if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);

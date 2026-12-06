@@ -5,6 +5,10 @@ export { DICT, lang, t } from '../i18n.js';
 
 registerTranslations({
   en: {
+    cityDesc_gold: 'See cirBTC pool prices, minting, burns and over-the-counter transfers.',
+    cityDesc_apartments: 'Windows light up for smart account activity on EntryPoint.',
+    cityDesc_post: 'Data verification in progress. Contract identity and event meanings are unverified. This venue is closed for now.',
+    cityDesc_courier: 'Data verification in progress. Contract identity and event meanings are unverified. This venue is closed for now.',
     "cityExitVenue": "← Back to the city",
     "venueOpens": "Planned for phase {n}",
     "venueDataFx": "Will show EURC / USDC exchange settlements",
@@ -37,6 +41,10 @@ registerTranslations({
     "cityFog2": "Dense fog",
   },
   zh: {
+    cityDesc_gold: '查看 cirBTC 池价、铸造、销毁和柜台过户。',
+    cityDesc_apartments: '智能账户执行操作时，公寓窗户会亮起。',
+    cityDesc_post: '数据核实中：合约身份与事件含义尚未核实，暂不开放',
+    cityDesc_courier: '数据核实中：合约身份与事件含义尚未核实，暂不开放',
     "cityExitVenue": "← 返回城市",
     "venueOpens": "预计第 {n} 期开放",
     "venueDataFx": "将展示 EURC / USDC 兑换结算",

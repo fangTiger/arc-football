@@ -19,18 +19,19 @@ export function formatAmountDetail(value, raw) {
     String(magnitude % 1_000_000n).padStart(6, '0');
 }
 
-export function formatTokenAmount(raw, decimals) {
+export function formatTokenAmount(raw, decimals, fractionDigits) {
   if (decimals == null) return String(raw);
-  if (raw === 0n) return '0';
+  if (raw === 0n && fractionDigits == null) return '0';
   const magnitude = raw < 0n ? -raw : raw;
   const integerDigits = magnitude.toString().length - decimals;
-  const places = integerDigits > 0 ? 4 : 6 - integerDigits;
+  const places = fractionDigits ?? (integerDigits > 0 ? 4 : 6 - integerDigits);
   const shift = decimals - places;
   const divisor = 10n ** BigInt(Math.max(shift, 0));
   const rounded = shift > 0 ? (magnitude + divisor / 2n) / divisor : magnitude * 10n ** BigInt(-shift);
   const unit = 10n ** BigInt(places);
   const whole = rounded / unit;
-  const fraction = String(rounded % unit).padStart(places, '0').replace(/0+$/, '');
-  const digits = whole > 0n ? fraction.padEnd(2, '0') : fraction;
+  const fraction = places ? String(rounded % unit).padStart(places, '0') : '';
+  const significant = fraction.replace(/0+$/, '');
+  const digits = fractionDigits != null ? fraction : whole > 0n ? significant.padEnd(2, '0') : significant;
   return (raw < 0n ? '-' : '') + fixed(whole, 0) + (digits ? '.' + digits : '');
 }

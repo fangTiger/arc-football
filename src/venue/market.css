@@ -54,3 +54,13 @@
 }
 .market-row-amount { font-variant-numeric: tabular-nums; text-align: right }
 .venue-shell[data-venue=keys] .venue-feed-row span:last-child { justify-self: end }
+
+.venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-feed ol { list-style:none; padding:0 }
+.venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-feed-row {
+  display:grid; width:100%; grid-template-columns:76px minmax(0,1fr) auto; align-items:baseline;
+  gap:8px; text-align:left; font-size:12px; background:transparent
+}
+.venue-shell[data-venue=gold] .venue-feed-row { grid-template-columns:39px minmax(0,1fr) auto }
+.venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-feed-row span:last-child { color:#b7b5a9 }
+.venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-scoreboard dd { text-align:right; font-variant-numeric:tabular-nums }
+.venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-detail :is(dd,a,code) { font-size:13px }
