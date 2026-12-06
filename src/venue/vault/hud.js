@@ -1,4 +1,6 @@
 import { USDC } from '../../config.js';
+import { fmtInt } from '../../ui/format.js';
+import { copyField as marketCopyField } from '../market-hud.js';
 import { t } from '../../world/i18n-city.js';
 import { formatAmountDetail } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
@@ -23,10 +25,8 @@ function copyValue(value, text, href) {
 }
 
 function copyField(key, value, prefix) {
-  return {
-    label: t(key),
-    content: () => [copyValue(value, prefix ? prefix + ' · ' + short(value) : short(value))],
-  };
+  if (/^0x[0-9a-f]{40}$/i.test(value)) return marketCopyField(key, value, { prefix });
+  return { label: t(key), content: () => [copyValue(value, prefix ? prefix + ' · ' + short(value) : short(value))] };
 }
 
 function amountLabel(row) {
@@ -52,7 +52,7 @@ function describe(row, supplyRef) {
   const { tx, logIndex } = row.ref;
   const result = [
     { label: t('venueTransaction'), content: net => [copyValue(tx, short(tx) + ' · #' + logIndex, net?.tx && net.tx + tx)] },
-    { label: t('block'), content: net => [net?.tx ? link('#' + row.block, new URL('/block/' + row.block, net.tx).href) : node('span', row.block)] },
+    { label: t('block'), content: net => [net?.tx ? link('#' + fmtInt(row.block), new URL('/block/' + row.block, net.tx).href) : node('span', fmtInt(row.block))] },
     ...(row.usdc && ['credit', 'withdraw'].includes(row.type) ? [field('vaultPairs', t(supplyRef ? 'vaultPaired' : 'vaultUnpaired'))] : []),
     { label: 'Gateway', content: () => [link(t('vaultDocs'), 'https://developers.circle.com/gateway')] },
   ];

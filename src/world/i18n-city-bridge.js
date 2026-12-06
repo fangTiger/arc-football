@@ -19,7 +19,7 @@ registerTranslations({
     'bridge-cctp': 'CCTP 型', 'bridge-gateway': 'Gateway 型',
   },
   en: {
-    bridgePeriod: 'Period {n}', bridgeRemaining: 'Time remaining', bridgeIn: 'Inbound', bridgeOut: 'Outbound',
+    bridgePeriod: 'Period {n}', bridgeRemaining: 'Time left', bridgeIn: 'Inbound', bridgeOut: 'Outbound',
     bridgeInTotal: 'Inbound total', bridgeOutTotal: 'Outbound total', bridgeNet: 'Net inflow', bridgeTrips: 'Trips',
     bridgeFast: 'Express share', bridgeBusy: 'Busiest lane', bridgeRoutes: 'Route map', bridgeDetail: 'Bridge detail',
     bridgeDirection: 'Direction', bridgeProtocol: 'Protocol and vehicle', bridgeFrom: 'Origin chain', bridgeTo: 'Destination chain',

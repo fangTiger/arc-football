@@ -1,16 +1,15 @@
 import { ZERO } from '../../config.js';
 import { t } from '../../world/i18n-city.js';
-import { formatTokenAmount } from '../amount.js';
+import { formatSummaryAmount, formatTokenAmount } from '../amount.js';
 import { shortAddress } from '../log-fields.js';
 import { bulletin, copyField, field, getRows, percent, section, time, transaction } from '../market-hud.js';
 import { CIRBTC_DECIMALS, formatGoldPrice, goldSummary } from './rules.js';
 
 const labels = { mint: 'goldMint', burn: 'goldBurn', transfer: 'goldTransfer' };
-const price = value => value == null ? '—' : formatGoldPrice(value) + ' USDC';
+const price = value => value == null ? '—' : '1 cirBTC ≈ ' + formatGoldPrice(value) + ' USDC';
 
 function amount(value) {
-  const [whole, fraction = ''] = formatTokenAmount(value, CIRBTC_DECIMALS).split('.');
-  return whole + '.' + fraction.padEnd(4, '0').slice(0, CIRBTC_DECIMALS) + ' cirBTC';
+  return formatSummaryAmount(Number(value) / 10 ** CIRBTC_DECIMALS) + ' cirBTC';
 }
 
 export function goldRow(action) {

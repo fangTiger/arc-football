@@ -316,3 +316,15 @@ test('跨链回填请求失败时保留已读代币记录及字节计数', async
   assert.equal(result.requests, 2);
   assert.equal(result.bytes, 540);
 });
+
+test('零金额不生成流水，最小正额仍可在摘要读出', async () => {
+  const { createMintRules } = await import('../src/venue/mint/rules.js');
+  const { mintHud } = await import('../src/venue/mint/hud.js');
+  const { reduce } = createMintRules();
+  const { state } = reduce(undefined, input([event(0, 0), event(1, .000001)]));
+  const { actions } = mintHud({ state, period: { start: 0, end: 600_000 } }, {
+    reasonFor: () => ({ reason: 'other', evidence: [] }), merged() {}, roles: {},
+  });
+  assert.equal(actions.length, 1);
+  assert.match(actions[0].label, /\+0\.000001 USDC/);
+});

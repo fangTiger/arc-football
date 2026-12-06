@@ -20,9 +20,7 @@
 .mint-curve {display:block;width:100%;height:auto}
 [data-venue=mint] .venue-detail p {overflow-wrap:anywhere}
 
-.venue-follow,.venue-shift-report {
+.venue-shift-report {
   position:absolute;pointer-events:auto;color:inherit;font:inherit;font-size:13px;padding:8px 12px;
 }
-.venue-follow {top:22px;right:112px;display:flex;align-items:center;gap:7px;cursor:pointer}
-.venue-follow input {accent-color:#d8ad73;margin:0}
 .venue-shift-report {bottom:24px;right:22px;cursor:pointer;color:#f0c783}

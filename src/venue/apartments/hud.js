@@ -17,7 +17,7 @@ export function apartmentRow(action) {
     fields: [field('aptResult', result), copyField('aptAccount', action.sender), field('aptWindow', t('aptLocation', action)), ...paymaster],
     sections: [
       ...(deployed ? [] : [section('marketAmounts', [
-        field('aptGasCost', formatTokenAmount(action.gasCost, 18) + ' USDC'), field('aptGasUsed', formatAmount(Number(action.gasUsed))),
+        field('aptGasCost', formatTokenAmount(action.gasCost, 18, 18) + ' USDC'), field('aptGasUsed', formatAmount(Number(action.gasUsed))),
         field('aptNonce', String(action.nonce)),
       ])]),
       section('marketChain', [copyField('aptUserOp', action.userOpHash), transaction(action.ref.tx),
@@ -30,17 +30,19 @@ export function apartmentHud({ state }, runtime) {
   const score = apartmentSummary(state), rows = getRows(state.recent, apartmentRow);
   return {
     metrics: [field('aptOperations', score.operations), field('aptActive', score.active), field('aptNew', score.newResidents),
-      field('aptSponsored', percent(score.sponsoredRate)), field('aptFailure', percent(score.failureRate))],
+      field('aptSponsored', score.operations ? percent(score.sponsoredRate) : '— · ' + t('venueNoSamples')), field('aptFailure', score.operations ? percent(score.failureRate) : '— · ' + t('venueNoSamples'))],
     actions: rows, ticker: rows.slice(0, 6).map(row => row.label),
-    follow: { get: () => runtime.follow ?? false, set: value => { runtime.follow = value; }, label: t('aptFollow') },
+    follow: { get: () => runtime.follow ?? true, set: value => { runtime.follow = value; }, label: t('aptFollow') },
   };
 }
 
 export function apartmentReport(snapshot, net) {
   const data = snapshot.data;
+  const noSamples = '— · ' + t('venueNoSamples');
+  const rate = (label, value) => ({ ...field(label, data.operations ? percent(value) : noSamples), emptyValue: noSamples });
   return bulletin(snapshot, net, t('apartmentsReport'), [
-    field('aptActive', data.active), field('aptNew', data.newResidents), field('aptSponsored', percent(data.sponsoredRate)),
-    field('aptFailure', percent(data.failureRate)),
+    field('aptActive', data.active), field('aptNew', data.newResidents), rate('aptSponsored', data.sponsoredRate),
+    rate('aptFailure', data.failureRate),
   ], [
     { heading: t('aptResidents'), rows: [t('aptActive') + '   ' + data.active, t('aptNew') + '   ' + data.newResidents] },
     { heading: t('aptPerformance'), rows: [t('aptOperations') + '   ' + data.operations, t('aptEntryEvents') + '   ' + data.before] },

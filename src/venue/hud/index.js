@@ -1,3 +1,4 @@
+import { createFollowToggle } from './follow.js';
 import { describeDetailCard } from './detail-card.js';
 import { describeFeedList } from './feed-list.js';
 import { node, renderNode } from './nodes.js';
@@ -73,6 +74,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       }
       retainFeedRows(content);
     }
+    const scroll = resolved ? drawer.scrollTop : 0;
     if (!charts.length || resolved) drawer.replaceChildren(content);
     else {
       const tabs = document.createElement('nav');
@@ -85,6 +87,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       });
       drawer.replaceChildren(tabs, content);
     }
+    drawer.scrollTop = scroll;
     if (drawer.contains(focus)) focus.focus({ preventScroll: true });
   }
 
@@ -105,7 +108,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     lastTimer = undefined;
     tick();
 
-    const message = entries.join('\n');
+    const message = t('venueRecent') + entries.join('\n');
     if (message !== lastTicker) {
       ticker?.remove();
       ticker = render(describeTicker(entries));
@@ -115,15 +118,10 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
 
     if (follow) {
       if (!controls) {
-        controls = document.createElement('label');
-        controls.className = 'venue-follow';
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.checked = follow.get();
-        input.onchange = () => state.follow.set(input.checked);
-        controls.append(input, document.createElement('span'));
+        controls = createFollowToggle(document, checked => state.follow.set(checked));
         root.append(controls);
       }
+      controls.firstElementChild.checked = follow.get();
       controls.lastElementChild.textContent = follow.label ?? t('venueCameraFollow');
     }
     if (shiftReport) {

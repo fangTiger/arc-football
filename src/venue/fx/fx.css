@@ -12,7 +12,7 @@
 .venue-shell[data-venue=fx] .venue-detail dl {grid-template-columns:108px minmax(0,1fr);gap:6px 12px}
 .venue-shell[data-venue=fx] .venue-detail dd span {font:12px/1.35 ui-monospace,"PingFang SC",monospace}
 
-.venue-shell[data-venue=fx] :is(.venue-follow,.venue-shift-report) {
+.venue-shell[data-venue=fx] .venue-shift-report {
   position:absolute;
   pointer-events:auto;
   cursor:pointer;
@@ -23,8 +23,7 @@
   padding:7px 12px;
   font:inherit;
 }
-.venue-shell[data-venue=fx] .venue-follow {top:22px;right:113px;display:flex;gap:7px;align-items:center}
-.venue-shell[data-venue=fx] .venue-follow input {accent-color:var(--fx-brass);margin:0}
+.venue-shell[data-venue=fx] .venue-follow {right:113px}
 .venue-shell[data-venue=fx] .venue-feed h3 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .venue-shell[data-venue=fx] .venue-feed-notice {color:#e0c8a5;margin:9px 0 7px}
 .venue-shell[data-venue=fx] .venue-detail dd {font-variant-numeric:tabular-nums}

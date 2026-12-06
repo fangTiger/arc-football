@@ -60,7 +60,7 @@ test('cirBTC/USDC 招牌按实际 token0/token1 和小数位换算', async () =>
   assert.equal(cache.knownV3Pools().has(event.pool), true);
 });
 
-test('v4 只读取一次成交收据，识别原生 USDC，未知代币只显示缩写和无单位比值', async () => {
+test('v4 只读取一次成交收据，识别原生 USDC，未知代币只显示池编号', async () => {
   const api = await module(), calls = [];
   const event = api.parseSwap(fixture.v4Swap[0]);
   const cache = mockPairs(api, () => fixture.v4SwapReceipt, calls);
@@ -69,9 +69,9 @@ test('v4 只读取一次成交收据，识别原生 USDC，未知代币只显示
   assert.deepEqual(pair, { token0: USDC, token1: '0xba5e653f7cc971856d7fe637ff46fd76f3db7777', nativeUsdc: true });
   assert.deepEqual(calls, [['eth_getTransactionReceipt', [event.ref.tx]]]);
   const sign = api.describeSwap({ ...event, pair });
-  assert.equal(sign.label, '0xba5e…7777 / USDC');
+  assert.equal(sign.label, '池 #d2ea');
   assert.equal(sign.unit, null);
-  assert.equal(sign.price, (Number(event.sqrtPriceX96) / 2 ** 96) ** -2);
+  assert.equal(sign.price, null);
   assert.equal(sign.color, 'warm');
   assert.equal(sign.volumeUsdc, 137.92906446660132);
 });
@@ -80,7 +80,7 @@ test('失败时显示池编号，缓存只保留最近使用的池子', async ()
   const api = await module(), calls = [];
   const event = api.parseSwap(fixture.v4Swap[0]);
   const cache = mockPairs(api, () => null, calls, { capacity: 2 });
-  assert.equal(api.describeSwap({ ...event, pair: await cache.resolve(event) }).label, '池 #d2eac0');
+  assert.equal(api.describeSwap({ ...event, pair: await cache.resolve(event) }).label, '池 #d2ea');
   const pools = [fixture.v4Swap[1], fixture.v3Swap[0]].map(api.parseSwap);
   await cache.resolve(pools[0]);
   await cache.resolve(event);
@@ -183,7 +183,7 @@ test('夜市查询不等待币对，识别后原地更新招牌、流水和金�
     assert.equal(live.status().requests, 1);
     assert.equal(timer, 12_000);
     assert.equal(result.state.recent.length, 2);
-    assert.equal(result.state.stalls[0].last.label, '池 #86a68d · 识别中');
+    assert.equal(result.state.stalls[0].last.label, '池 #86a6');
     assert.equal(result.state.night.volumeUsdc, 0);
     head++;
     await poll();

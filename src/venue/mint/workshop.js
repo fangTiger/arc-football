@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../../render/textures.js';
 import { canvasTexture, localizedCanvasTexture } from '../scene-kit.js';
 import { lang, t } from '../../world/i18n-city.js';
-import { formatAmount as fmt } from '../amount.js';
+import { formatSummaryAmount as fmt } from '../amount.js';
 
 // ---------- 尺寸（米）：厂房 60 × 46 × 17，原点在地面中心，后墙 z = -22 ----------
 const HW = 30, BACK = -22, FRONT = 24, ROOF = 17;

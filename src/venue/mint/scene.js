@@ -1,5 +1,5 @@
 import { createAmbient, patrol, walk, work } from '../ambient.js';
-import { formatAmount } from '../amount.js';
+import { formatSummaryAmount as formatAmount } from '../amount.js';
 import { reasonForAction } from './reasons.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';

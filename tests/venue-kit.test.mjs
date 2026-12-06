@@ -78,7 +78,7 @@ test('空报告仍绘制双语空态与零指标，按 fitText 截断长文案',
     hero() { assert.fail('空周期不调用场所绘制器'); },
   }, { language: 'zh' });
   assert.deepEqual([canvas.width, canvas.height], [1200, 675]);
-  assert.ok(calls.some(({ value }) => value === '本周期没有记录'));
+  assert.ok(calls.some(({ value }) => value === '本时段没有记录'));
   assert.ok(calls.some(({ value }) => value === '0'));
   assert.ok(calls.some(({ value }) => value.endsWith('…')));
   assert.ok(calls.some(({ value }) => value.startsWith('https://example.test')));
@@ -172,7 +172,7 @@ test('记分牌、跑马灯和流水列表保留场所提供的纯文本与选�
   const scoreboard = describeScoreboard('造币厂', [{ label: '链上数据', value: payload }]);
   assert.deepEqual(scoreboard.children[1].children[1], { tag: 'dd', text: payload });
   const ticker = describeTicker([payload]);
-  assert.equal(ticker.children[0].text, payload);
+  assert.equal(ticker.children[1].children[0].text, payload);
   assert.equal(ticker.live, 'polite');
   const feed = describeFeedList([action], selected => assert.equal(selected, action));
   const row = feed.children[1].children[0].children[0];

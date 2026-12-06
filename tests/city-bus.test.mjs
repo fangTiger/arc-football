@@ -417,3 +417,16 @@ test('真实轮询路径给留存巨鲸保留区块时间，缺失时使用观�
   await city.poll();
   assert.deepEqual(bus.history({ kinds: ['whale'] }).map(event => event.blockTime ?? event.seenAt), [100_000, 101_000]);
 });
+
+test('全城事件只统计链上记录，大额转账衍生巨鲸不重复计数', async () => {
+  const { city, events } = setup({
+    async rpc(url, method, params) {
+      if (method === 'eth_blockNumber') return '0x100';
+      return [{ ...transfer, blockNumber: params[0].toBlock, data: '0x' + (1_200_000_000_000n).toString(16).padStart(64, '0') }];
+    },
+  });
+  await city.poll();
+  const status = events.find(([kind]) => kind === 'city:status')[1];
+  assert.equal(status.counts.whale, 1);
+  assert.equal(status.windowEvents, 1);
+});

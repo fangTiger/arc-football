@@ -119,3 +119,12 @@ test('钥匙铺合并地址和签名，查询与抽样都拒绝不匹配的组�
     assert.equal(mapSample.matches(log), false);
   }
 });
+
+test('额度超过一万亿枚为无限额，阈值按代币精度计算', async () => {
+  const { parseApproval, createKeysRules } = await module();
+  const event = parseApproval(fixture.approval[0]);
+  const { reduce } = createKeysRules();
+  const type = amount => reduce(undefined, { events: [{ ...event, amount }], now: event.at }).actions[0].type;
+  assert.equal(type(10n ** 18n), 'grind');
+  assert.equal(type(10n ** 18n + 1n), 'master');
+});

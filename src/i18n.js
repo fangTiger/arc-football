@@ -120,7 +120,7 @@ export const DICT = {
     brandHtml: 'Arc <span>夜场</span>',
     sub: '每一笔都是 Arc 上的真实 USDC 转账',
     chipMain: 'ARC 主网 · 真实 USDC', chipTest: 'ARC 测试网 · 测试 USDC',
-    netMain: 'Arc 主网', netTest: 'Arc 测试网', switchTo: '切换到{net}',
+    netMain: 'Arc 主网', netTest: 'Arc 测试网', switchTo: '切换到 {net}',
     team0: '青队', team1: '橙队',
     connecting: '连接中…', live: '实时 · 区块 {n}', lost: '连接失败，重试中',
     feedBtn: '动作', helpBtn: '怎么看', tvTitle: 'TV 模式（快捷键 T）', langBtn: 'EN', langTitle: '切换至英文',

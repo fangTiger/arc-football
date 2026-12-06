@@ -1,8 +1,9 @@
+import { fmtInt } from '../../ui/format.js';
 import { t } from '../../world/i18n-city.js';
-import { formatAmount, formatAmountDetail } from '../amount.js';
+import { formatSummaryAmount as formatAmount, formatAmountDetail, formatFxRate } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
 import { node } from '../hud/nodes.js';
-import { clockText, drawTrend, rateText, seatText, timeText } from './report.js';
+import { clockText, drawTrend, seatText, timeText } from './report.js';
 import { PERIOD_MS, summarize } from './rules.js';
 
 export const counterLabels = ['fxRecorded', 'fxTakerFunded', 'fxMakerFunded', 'fxSettled'];
@@ -14,7 +15,7 @@ const field = (key, value) => ({ label: t(key), value });
 
 function stepField(label, step) {
   return { label, value: missing(), content: step ? net => [
-    node('span', '#' + step.block),
+    node('span', '#' + fmtInt(step.block) + ' · '),
     { ...node(net?.tx ? 'a' : 'span', shortHash(step.tx)), ...(net?.tx && { href: net.tx + step.tx, external: true }) },
   ] : undefined };
 }
@@ -43,7 +44,7 @@ function tradeAction(state, action) {
   const trade = state.trades.get(action.tradeId);
   const detailTitle = quote(action.tradeId);
   const rate = trade?.rate ?? action.rate;
-  const title = rate != null ? rateText(rate) : t(counterLabels[(trade?.counter ?? 4) - 1]);
+  const title = rate != null ? formatFxRate(rate) : t(counterLabels[(trade?.counter ?? 4) - 1]);
   const settled = trade?.status === 2 ? trade.steps.status :
     (trade?.settle && { block: trade.settle.block, tx: trade.settle.ref.tx });
   const takerLeg = trade?.paymentLegs?.taker ?? trade?.takerLeg;
@@ -61,10 +62,10 @@ function tradeAction(state, action) {
         stepField(t(counterLabels[index]), step === 'settled' ? settled : trade?.steps[step])) },
       { title: t('fxLegs'), fields: [
         paymentField('fxTakerPays', takerLeg), paymentField('fxMakerPays', makerLeg),
-        field('fxRate', rate == null ? missing() : rateText(rate) + ' USDC/EURC'),
+        field('fxRate', rate == null ? missing() : formatFxRate(rate)),
       ] },
       { title: t('fxResult'), fields: [
-        { label: t('fxFees'), value: trade?.fees?.map(raw => formatAmountDetail(null, raw)).join(' / ') ?? missing() },
+        { label: t('fxFees'), value: trade?.fees?.map((raw, i) => formatAmountDetail(null, raw) + ' ' + ([takerLeg, makerLeg][i]?.symbol ?? '—')).join(' / ') ?? missing() },
         field('fxStatus', trade?.status === 2 ? t('fxComplete') :
           trade?.status == null ? missing() : t('fxStatusValue', { n: trade.status })),
         field('fxDuration', trade?.seconds == null && action.seconds == null ? missing() : timeText(trade?.seconds ?? action.seconds)),
@@ -120,7 +121,7 @@ function seats(document, state, select, selectedSeats) {
     for (const action of (data?.trades ?? []).slice().reverse()) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = quote(action.tradeId) + ' · ' + rateText(action.rate);
+      button.textContent = quote(action.tradeId) + ' · ' + formatFxRate(action.rate);
       button.onclick = () => select(tradeAction(state, action));
       details.append(button);
     }
@@ -141,25 +142,29 @@ export function fxHud({ state, period, backfill }, runtime) {
     });
   const backfillReason = backfill.incompleteReason ?? backfill.emptyReason;
   const reason = backfillReason && t('fxBackfill_' + backfillReason);
-  const large = state.transfers.filter(row => row.large).at(-1);
+  const transfers = state.transfers.filter(action => !action.exchange).slice(-20).map(action => ({
+    ...action, detailTitle: t('fxEurcTransfer'), reason: undefined,
+    label: [clockText(action.at), t('fxEurcTransfer'), formatAmount(action.amount) + ' EURC'].join(' · '),
+    fields: [field('fxEurcTransfer', formatAmountDetail(action.amount, action.amountRaw) + ' EURC')],
+  }));
   return {
     title: t('venuePeriodTitle', { place: t('cityPlace_fx'), n: new Date(period.start).getHours() + 1 }),
     metrics: [
       metric(t('fxCount'), String(summary.count)), metric(t('fxVolume'), formatAmount(summary.usdc) + ' USDC'),
-      metric('VWAP', rateText(summary.vwap)), metric(t('fxHigh'), rateText(summary.high)),
-      metric(t('fxLow'), rateText(summary.low)), metric(t('fxAverage'), timeText(summary.average)),
+      metric('VWAP', formatFxRate(summary.vwap)), metric(t('fxHigh'), formatFxRate(summary.high)),
+      metric(t('fxLow'), formatFxRate(summary.low)), metric(t('fxAverage'), timeText(summary.average)),
     ],
     countdown: { label: t('fxRemaining'), read: () => {
       const seconds = Math.max(0, Math.ceil((period.end - Date.now()) / 1000));
       return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     } },
-    ticker: [...latest.map(action => quote(action.tradeId) + ' · ' + rateText(action.rate) + ' USDC/EURC'),
-      ...(large ? [t('fxEurc') + ' · ' + formatAmount(large.amount) + ' EURC'] : [])],
-    actions: [...state.settlements.slice(-60).reverse(), ...unsettled].map(action => tradeAction(state, action)),
+    ticker: [...latest.map(action => quote(action.tradeId) + ' · ' + formatFxRate(action.rate)), ...transfers.slice(-3).reverse().map(action => action.label)],
+    actions: [...[...state.settlements.slice(-60), ...unsettled].map(action => tradeAction(state, action)), ...transfers]
+      .sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     feedTitle: t('fxFeed'),
     feedNotice: backfill.incomplete || backfill.status === 'error' ? [t('fxIncomplete'), reason].filter(Boolean).join(' · ') :
       backfill.status === 'loading' ? t('fxLoading') : !state.trades.size ? reason : undefined,
-    describeAction: action => tradeAction(state, action),
+    describeAction: action => action.kind === 'lantern' ? transfers.find(row => row.ref === action.ref) : tradeAction(state, action),
     follow: cameraFollow,
     tabs: [
       { label: t('fxTrend'), draw: document => trend(document, state, runtime) },

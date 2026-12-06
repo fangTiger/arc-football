@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeSummary, pulseLabel } from '../src/world/readouts.js';
+import { placeSummary, pulseLabel, pulseValues } from '../src/world/readouts.js';
 import { createTowerClock } from '../src/world/tower-clock.js';
 
 test('场所速率固定一位小数，汇率保留五位', () => {
   assert.equal(placeSummary({ id: 'mint' }, { heat: { mint: { rate: 2.43 }, burn: { rate: 1 } } }), 'Mint 2.4/min · Burn 1.0/min');
-  assert.equal(placeSummary({ id: 'fx' }, { settle: { rate: 1.082359 } }), 'EURC/USDC 1.08236');
+  assert.equal(placeSummary({ id: 'fx' }, { settle: { rate: 1.082359 } }), '1 EURC ≈ 1.08236 USDC');
 });
 
 test('脉搏副标题用当前分钟数，十分钟后回到固定窗口', () => {
@@ -47,4 +47,10 @@ test('减少动态效果时钟楼直接更新数字且不触发心跳，恢复�
   assert.equal(clock.update({ head: 112 }, 6500), false);
   assert.equal(clock.update({ head: 124 }, 12_000), true);
   assert.equal(clock.height, 113);
+});
+
+test('热度小于一时全城偏静，体育场使用地图上的名称', () => {
+  const pulse = center => pulseValues({ status: { windowEvents: 1 }, heatMap: { districts: { center, finance: .5 } } })[2];
+  assert.equal(pulse(.7), 'Citywide quiet');
+  assert.equal(pulse(1.4), 'Central Stadium · 1.40×');
 });

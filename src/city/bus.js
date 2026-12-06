@@ -236,7 +236,7 @@ export function createCityBus(net, {
       if (st.head) latest.set(net.key, { head: st.head, level: backoff.level });
       st.inFlight = false;
       while (eventWindow.length && finishedAt - eventWindow[0].at >= STATS_WINDOW_MS) eventWindow.shift();
-      const count = cityEvents.raw.length + cityEvents.compound.length;
+      const count = cityEvents.raw.length;
       if (count) eventWindow.push({ at: finishedAt, count });
       emit('feed:status', status());
       // city:events 为 { raw: 原始事件数组, compound: 复合事件数组 }。

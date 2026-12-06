@@ -60,7 +60,10 @@ export function createGoldBoard(scene, brass, wood) {
       ctx.fillStyle = '#ebc27b';
       ctx.textAlign = 'center';
       ctx.font = '700 61px Georgia, "PingFang SC", serif';
-      ctx.fillText('cirBTC / USDC', w / 2, 106);
+      ctx.font = '600 41px ui-monospace, monospace';
+      ctx.fillText('1 cirBTC ≈', 168, 277, 260);
+      ctx.fillText('USDC', w - 164, 277);
+      ctx.fillText(t('goldPrice'), w / 2, 106);
       ctx.strokeStyle = '#7f6542';
       ctx.beginPath();
       ctx.moveTo(48, 373);
@@ -89,7 +92,7 @@ export function createGoldBoard(scene, brass, wood) {
       paintCell(cell, ' ');
       cells.push(cell);
     }
-    const width = Math.min(.83, 8.7 / display.length);
+    const width = Math.min(.65, 6 / display.length);
     cells.forEach((cell, i) => {
       cell.root.visible = i < display.length;
       cell.root.position.set((i - (display.length - 1) / 2) * width, .12, .29);

@@ -4,5 +4,6 @@
 .project-about p{margin:12px 0;color:#c0cbdc;font-size:14px;line-height:1.65}
 .project-about h2+p{color:inherit;font-size:17px}
 .project-about footer{display:flex;gap:10px;align-items:baseline;margin-top:20px;padding-top:14px;border-top:1px solid #ffffff24;color:#c0cbdc;font-size:13px}
+.project-about a{color:#8fe3ff}
 .project-about strong{color:#f2f5fb}
 .project-about button{position:absolute;top:24px;right:26px}

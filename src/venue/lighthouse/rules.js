@@ -44,14 +44,14 @@ function resolveLanding({ from, to, ref }, registry, roles) {
 
 function toBeam(event, now, registry, roles) {
   const { hash, idx, block, blockTime, seenAt, payload } = event;
-  const { from, to, tier, amount, amountUsd, estimated, symbol } = payload ?? {};
+  const { from, to, tier, amount, amountRaw, amountUsd, estimated, symbol } = payload ?? {};
   if (!isTxHash(hash) || !Number.isSafeInteger(idx) || idx < 0 || !ADDRESS.test(from) || !ADDRESS.test(to)
       || !Object.hasOwn(TIER_NAMES, tier) || !Number.isFinite(amountUsd)) return null;
   const ref = { tx: hash.toLowerCase(), logIndex: idx };
   const addresses = { from: from.toLowerCase(), to: to.toLowerCase() };
   const landing = resolveLanding({ ...addresses, ref }, registry, roles);
   return {
-    type: 'beam', ref, block, at: blockTime ?? seenAt ?? now, ...addresses, tier, amount, amountUsd, estimated, symbol,
+    type: 'beam', ref, block, at: blockTime ?? seenAt ?? now, ...addresses, tier, amount, amountRaw, amountUsd, estimated, symbol,
     landing, durationMs: BEAM_MS,
     reason: `${TIER_NAMES[tier]}（≥ ${CITY_WHALE_THRESHOLDS[tier]} USD）· ${landing.reason}`,
   };

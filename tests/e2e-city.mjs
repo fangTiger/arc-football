@@ -16,6 +16,8 @@ import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shots = root + 'output/city-map-e2e/';
+const fixShots = root + 'output/fix-a/';
+mkdirSync(fixShots, { recursive: true });
 const uxShots = root + 'output/ux/';
 const homeShots = root + 'output/home-map/';
 const bridgeShots = root + 'output/venue-bridge-c/';
@@ -42,6 +44,7 @@ const phone = { width: 390, height: 844 };
 const rpcOrigins = new Set(Object.values(NETS).map(net => new URL(net.rpc).origin));
 const mock = {
   eth_blockNumber: '0x100',
+  eth_getBlockByNumber: { timestamp: '0x' + Math.floor(Date.now() / 1000).toString(16) },
   eth_getLogs: [],
   eth_feeHistory: { oldestBlock: '0xf7', gasUsedRatio: Array(10).fill(0.6) },
   eth_getTransactionByHash: null,
@@ -62,7 +65,8 @@ async function open(page, query = '') {
 }
 
 async function test(name, scenario, { webgl2 = true, respond = () => undefined, ...options } = {}) {
-  if (process.env.CITY_E2E_FILTER && !name.includes(process.env.CITY_E2E_FILTER)) return;
+  const filters = process.env.CITY_E2E_FILTER?.split('|');
+  if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
   const errors = [];
   const chunks = new Set();
@@ -122,6 +126,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
   }
 }
 
+const fixShot = (page, name) => page.screenshot({ path: fixShots + name + '.png', animations: 'disabled' });
 const place = page => page.evaluate(() => window.__debug.place());
 const state = page => page.evaluate(() => window.__debug.state());
 const counters = page => page.evaluate(() => window.__cityE2E);
@@ -275,7 +280,7 @@ try {
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
-  const broadcastWhale = lighthouseMock();
+  const broadcastWhale = lighthouseMock(34_919_148);
   const messengerAddress = Object.entries(REGISTRY.mainnet.bridge.contracts)
     .find(([, { name }]) => name === 'TokenMessengerV2')[0];
   await test('城市体验：双语、标注、广播、关于和体育场返回', async (page, chunks) => {
@@ -283,10 +288,12 @@ try {
     const shot = name => page.screenshot({ path: uxShots + name + '.png', animations: 'disabled' });
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
-    await page.locator('.city-heart').filter({ hasText: '#40,000' }).waitFor();
+    await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
     assert.equal(await page.locator('.city-pin').count(), 14);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
+    await fixShot(page, '01-map-en');
+    assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
     assert.equal(await page.locator('.city-pin:visible').count(), 14);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
@@ -296,6 +303,7 @@ try {
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'zh');
     assert.equal(await page.evaluate(() => window.__debug.feed().lastBlock), feedHead);
     await shot('map-zh');
+    await fixShot(page, '02-map-zh');
 
     const vault = page.getByRole('button', { name: '金库', exact: true });
     assert.ok((await vault.boundingBox())?.height >= 28);
@@ -303,12 +311,22 @@ try {
     await page.locator('.city-hover strong').filter({ hasText: '金库' }).waitFor();
     assert.equal(await page.evaluate(() => window.__debug.place().hover), 'vault');
     await shot('map-hover');
+    const labelBox = await vault.boundingBox();
+    const hoverBox = await page.locator('.city-hover').boundingBox();
+    assert.ok(hoverBox.y + hoverBox.height < labelBox.y);
+    await fixShot(page, '03-venue-hover');
+    const district = page.getByRole('button', { name: '港口区', exact: true });
+    await district.hover();
+    await page.waitForFunction(() => window.__debug.place().hover === 'harbor');
+    await fixShot(page, '04-district-hover');
     await page.mouse.move(5, 440);
     await page.waitForFunction(() => window.__debug.place().hover == null);
 
     const before = (await place(page)).camera;
     await page.getByRole('button', { name: '港口区', exact: true }).click();
     await page.waitForFunction(before => Math.hypot(...window.__debug.place().camera.map((v, i) => v - before[i])) > 100, before);
+    for (const id of ['bridge', 'lighthouse', 'courier']) await visible(page, '.city-pin[data-place=' + id + ']');
+    await fixShot(page, '05-district-focus');
     await escape(page);
     await page.getByRole('button', { name: '灯塔', exact: true }).click();
     await page.locator('.city-panel h2').filter({ hasText: '灯塔' }).waitFor();
@@ -338,6 +356,9 @@ try {
       });
       writeFileSync(uxShots + 'broadcast.png', Buffer.from(data, 'base64'));
     } finally { await cdp.detach(); }
+    assert.equal(await page.locator('.city-pulse b').nth(1).textContent(), '1');
+    await page.locator('.city-broadcast-age').filter({ hasText: '刚刚' }).waitFor({ timeout: 12000 });
+    await fixShot(page, '06-broadcast-recent');
     await message.click();
     await page.locator('.city-panel h2').filter({ hasText: '灯塔' }).waitFor();
     await page.locator('.city-watch').click();
@@ -345,6 +366,28 @@ try {
     const back = page.getByRole('button', { name: '← 城市地图', exact: true });
     await back.waitFor();
     await shot('stadium-return');
+    const board = page.locator('#board'), scorebar = board.locator('.board-score'), sync = board.locator('#live');
+    const overlap = async () => (await scorebar.boundingBox()).y + (await scorebar.boundingBox()).height > (await sync.boundingBox()).y + 1;
+    assert.equal(await overlap(), false);
+    const soundHint = await page.locator('#soundHint').boundingBox();
+    if (soundHint) assert.ok(soundHint.y > (await sync.boundingBox()).y + (await sync.boundingBox()).height);
+    await sync.filter({ hasText: /区块 34,919,149/ }).waitFor();
+    await fixShot(page, '08-stadium-zh');
+    await page.locator('#langBtn').click();
+    assert.equal(await overlap(), false);
+    await sync.filter({ hasText: /Block 34,919,149/ }).waitFor();
+    await fixShot(page, '07-stadium-en');
+    await page.locator('#aboutBtn').click();
+    const switchNetwork = page.getByRole('link', { name: 'Switch to Arc Testnet' });
+    assert.match(await switchNetwork.getAttribute('href'), /net=testnet/);
+    assert.equal(await page.locator('#disclaimer').count(), 0);
+    await fixShot(page, '09-stadium-about-en');
+    await escape(page);
+    await page.locator('#langBtn').click();
+    await page.locator('#aboutBtn').click();
+    await page.getByRole('link', { name: '切换到 Arc 测试网' }).waitFor();
+    await fixShot(page, '25-stadium-about-zh');
+    await escape(page);
     await back.click();
     await settled(page, 'map');
     assert.equal(new URL(page.url()).searchParams.has('place'), false);
@@ -582,6 +625,19 @@ try {
     await enterMint(page, chunks, stadiumSamples);
   });
 
+  await test('地图过渡中再按 Esc 会回总览', async page => {
+    await open(page, '?place=fx&lang=zh');
+    await settled(page, 'fx');
+    await escape(page);
+    await page.waitForFunction(() => window.__debug.place().transition?.from === 'fx');
+    await escape(page);
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.place().route.focus === null);
+    await page.locator('.city-pin:visible').first().waitFor();
+    assert.equal(await page.locator('.city-panel').isVisible(), false);
+    await fixShot(page, '26-esc-overview');
+  });
+
   await test('汇兑所深链与英文地图', async page => {
     await open(page, '?place=map&focus=fx&lang=en');
     await settled(page, 'map');
@@ -597,6 +653,11 @@ try {
     // 钟楼说明也跟随语言。
     await page.locator('.city-heart').click();
     await visible(page, '.city-panel .city-about');
+    assert.equal(await page.locator('.city-about').evaluate(details => details.open), false);
+    await fixShot(page, '10-clock-summary');
+    await page.locator('.city-about summary').click();
+    assert.ok(await page.locator('.city-about').getByRole('button', { name: 'Copy' }).count());
+    await fixShot(page, '11-clock-technical');
     assert.match(await page.locator('.city-about').innerText(), /data|USDC/i);
   });
 
@@ -732,11 +793,11 @@ async function verifyMint(page, rpc) {
   await waitForActions(3);
   assert.equal(await rows.count(), 3);
   const score = (await numbers()).slice(0, 4);
-  assert.deepEqual(score, ['25.00万 USDC / 5.00万 EURC', '12.50万 USDC / 0.00 EURC',
-    '+12.50万 USDC / +5.00万 EURC', '+12.50万 USDC / +5.00万 EURC']);
+  assert.deepEqual(score, ['25 万 USDC / 5 万 EURC', '12.5 万 USDC / 0 EURC',
+    '+12.5 万 USDC / +5 万 EURC', '+12.5 万 USDC / +5 万 EURC']);
   log('阶段 C 三笔实时流水与记分', { rows: await rows.count(), score });
 
-  await rows.filter({ hasText: '+25.00万 USDC' }).click();
+  await rows.filter({ hasText: '+25 万 USDC' }).click();
   assert.equal(await detail.locator('h3').first().textContent(), '铸造详情');
   assert.match(await detail.innerText(), /待识别/);
   rpc.releaseEvidence();
@@ -749,7 +810,8 @@ async function verifyMint(page, rpc) {
   assert.match(await detail.innerText(), /未知铸造方 #1/);
   assert.match(await detail.innerText(), /跨链入城/);
   assert.match(await detail.innerText(), /一致/);
-  assert.match(await detail.innerText(), /⌈log10 250000⌉ × 2 = 12/);
+  assert.doesNotMatch(await detail.innerText(), /log10/);
+  await fixShot(page, '12-mint-detail');
   const lookupLinks = await detail.locator('a[href*="addr="]').evaluateAll(links =>
     links.map(link => new URL(link.href).searchParams.get('addr')));
   assert.deepEqual(lookupLinks, ['0x' + '1234'.padStart(40, '0'), '0x' + '4321'.padStart(40, '0')]);
@@ -779,11 +841,11 @@ async function verifyMint(page, rpc) {
   await escape(page);
   assert.equal(await detail.count(), 0);
   assert.equal((await place(page)).current, 'mint');
-  await rows.filter({ hasText: '−12.50万 USDC' }).click();
+  await rows.filter({ hasText: '−12.5 万 USDC' }).click();
   assert.equal(await detail.locator('h3').first().textContent(), '销毁详情');
   assert.deepEqual(await detail.locator('dt').allTextContents(),
     ['类型', '金额', '代币', '销毁方', '原因', '零地址转账交叉校验']);
-  assert.match(await detail.innerText(), /1\.15 × log10 125000/);
+  assert.doesNotMatch(await detail.innerText(), /log10/);
   await escape(page);
   for (let i = 0; i < 8; i++) {
     await rows.nth(i % 3).click();
@@ -802,7 +864,7 @@ async function verifyMint(page, rpc) {
   const shifted = await mint();
   assert.equal(shifted.shift.start, boundary);
   assert.equal(shifted.shift.history.at(-1).empty, false);
-  assert.deepEqual((await numbers()).slice(0, 3), Array(3).fill('0.00 USDC / 0.00 EURC'));
+  assert.deepEqual((await numbers()).slice(0, 3), Array(3).fill('0 USDC / 0 EURC'));
   const reportRequests = [];
   const record = request => reportRequests.push(request.url());
   page.on('request', record);
@@ -825,7 +887,7 @@ async function verifyMint(page, rpc) {
   assert.equal((await place(page)).current, 'mint');
   await page.clock.resume();
 
-  await rows.filter({ hasText: '+25.00万 USDC' }).click();
+  await rows.filter({ hasText: '+25 万 USDC' }).click();
   await escape(page);
   assert.equal(await detail.count(), 0);
   assert.equal((await place(page)).current, 'mint');
@@ -836,8 +898,8 @@ async function verifyMint(page, rpc) {
   await waitForActions(5);
   assert.ok((await now()) - leftAt >= 30_000);
   await enter();
-  assert.deepEqual((await numbers()).slice(0, 4), ['3,000.00 USDC / 0.00 EURC', '0.00 USDC / 0.00 EURC',
-    '+3,000.00 USDC / 0.00 EURC', '+12.80万 USDC / +5.00万 EURC']);
+  assert.deepEqual((await numbers()).slice(0, 4), ['3,000 USDC / 0 EURC', '0 USDC / 0 EURC',
+    '+3,000 USDC / 0 EURC', '+12.8 万 USDC / +5 万 EURC']);
   const reentered = await mint();
   assert.deepEqual(reentered.animation, { played, queued: 0, effects: 0, coins: 0 });
   log('阶段 C 离场入账与重入', { rows: reentered.actions, minted: reentered.shift.totals.USDC.minted,
@@ -848,19 +910,18 @@ async function verifyMint(page, rpc) {
     [index === 14 ? 'Burn' : 'Mint', 'USDC', 100_000 + index]));
   await page.clock.fastForward(6000);
   await waitForActions(20);
-  await rows.filter({ hasText: '−10.00万 USDC' }).click();
+  await rows.filter({ hasText: '−10 万 USDC' }).click();
   const merged = detail.getByRole('list', { name: '连冲合并 4 个动作' });
   assert.equal(await merged.getByRole('button').count(), 4);
   const mergedAmounts = [];
   for (let index = 0; index < 4; index++) {
     await merged.getByRole('button').nth(index).click();
-    const formula = await detail.innerText();
-    const amount = formula.match(/log10 (10001[1-4])/);
-    assert.ok(amount, '合并详情保留每笔交易对应的原始计算式');
-    mergedAmounts.push(Number(amount[1]));
+    const fullAmount = await detail.locator('dd').nth(1).innerText();
+    assert.match(fullAmount, /^100,01[1-4]\.000000$/);
+    mergedAmounts.push(Number(fullAmount.replaceAll(',', '')));
   }
   assert.deepEqual(mergedAmounts.sort((a, b) => a - b), [100_011, 100_012, 100_013, 100_014]);
-  log('阶段 C 连冲逐笔公式', { members: 4, batch: 15 });
+  log('阶段 C 连冲逐笔原始金额', { members: 4, batch: 15 });
   await escape(page);
   await map();
 
@@ -1033,6 +1094,8 @@ async function verifyBridge(page, rpc) {
   assert.ok((await debug()).backfill.bytes <= 120_000);
   assert.ok((await debug()).backfill.emptyReason);
   const at = await page.evaluate(() => Date.now());
+  assert.match(await page.locator('.venue-scoreboard').innerText(), /— · 暂无样本/);
+  await fixShot(page, '14-bridge-empty');
   rpc.add(at, [
     { domain: 0, kind: 'in', finality: 2000, paired: true, amount: 1_234_567_012_345n },
     { domain: 5, kind: 'out' },
@@ -1041,11 +1104,14 @@ async function verifyBridge(page, rpc) {
   assert.deepEqual((await debug()).lanes, [0, 5]);
   const rows = page.locator('.venue-feed-row');
   assert.equal(await rows.count(), 2);
-  assert.match(await page.locator('.venue-scoreboard').innerText(), /123\.46万 USDC/);
-  assert.match(await page.locator('.venue-ticker').innerText(), /123\.46万 USDC/);
+  assert.match(await page.locator('.venue-scoreboard').innerText(), /123\.46 万 USDC/);
+  assert.match(await page.locator('.venue-ticker').innerText(), /123\.46 万 USDC/);
   assert.match(await row('Solana').innerText(), /↗.*Solana.*跑车/s);
   assert.match(await row('以太坊').innerText(), /↙.*以太坊.*货车/s);
   await row('以太坊').click();
+  const drawer = page.locator('[data-venue=bridge] .venue-drawer');
+  assert.equal(await drawer.evaluate(node => getComputedStyle(node).overflowY), 'auto');
+  await fixShot(page, '13-bridge-detail');
   assert.match(await detail.innerText(), /铸造 · #2/);
   await escape(page);
 
@@ -1055,7 +1121,8 @@ async function verifyBridge(page, rpc) {
   assert.deepEqual(await detail.locator('dt').allTextContents(),
     ['方向', '协议与车型', '去向链', '金额', '手续费', '发送方', '接收方', '配对记录']);
   assert.match(await detail.innerText(), /5,000\.012345 USDC/);
-  assert.match(await detail.innerText(), /0xababababab…abababab/);
+  assert.equal(await detail.locator('dd').nth(6).locator('code').innerText(), '0x' + 'ab'.repeat(32));
+  assert.equal(await detail.locator('dd').nth(6).getByRole('button', { name: '复制' }).count(), 1);
   assert.equal(await detail.locator('dd').nth(6).locator('a').count(), 0);
   assert.equal(await detail.locator('dd').nth(5).locator('a[href*="addr="]').count(), 1);
   await snap('06-detail-non-evm');
@@ -1170,12 +1237,12 @@ async function verifyBridge(page, rpc) {
   log('跨链桥五次往返及挂起到期释放', { webgl2: 1, baseline, after, receipts: 0 });
 }
 
-function lighthouseMock() {
+function lighthouseMock(initialHead = 40_000) {
   const logs = [];
   const hex = value => '0x' + value.toString(16);
   const word = value => hex(value).slice(2).padStart(64, '0');
   const topic = address => '0x' + address.slice(2).padStart(64, '0');
-  let head = 40_000;
+  let head = initialHead;
   return {
     add(at, transfers) {
       head++;
@@ -1663,6 +1730,7 @@ async function verifyVending(page, rpc) {
   await row.evaluate(button => button.click());
   await selected.getByText(rpc.runner, { exact: true }).waitFor();
   await shot('05-transaction');
+  await fixShot(page, '15-vending-detail');
   await page.locator('.venue-detail-close').click();
   await page.getByRole('button', { name: '机器详情' }).click();
   const firstMachine = page.locator('.vd-machine-details');
@@ -1681,7 +1749,7 @@ async function verifyVending(page, rpc) {
   assert.deepEqual(after, before.toReversed());
   await page.getByRole('button', { name: '机器详情' }).click();
   assert.equal(await firstMachine.locator('.vd-address').innerText(), second);
-  assert.equal(await firstMachine.locator('.venue-feed-row').filter({ hasText: '0.009500' }).count(), 15);
+  assert.equal(await firstMachine.locator('.venue-feed-row').filter({ hasText: '0.0095 USDC' }).count(), 15);
   await page.getByRole('button', { name: '交易流水' }).click();
 
   await setTime(rankAt + 360_000);
@@ -1715,26 +1783,30 @@ async function verifyVending(page, rpc) {
   await add([{ payee: second, payer: whaleAddress(0xa00), amount: 9500 }]);
   await waitSales(59);
   await page.waitForFunction(() => window.__debug.venue('vending').animation.dispensing[0]);
-  const reportRequests = [];
-  const record = request => reportRequests.push(request.url());
-  page.on('request', record);
-  try {
-    await setTime(boundary);
-    const receipt = page.locator('.venue-shift-report');
-    await receipt.waitFor();
-    debug = await vendingDebug(page);
-    assert.equal(debug.period.start, boundary);
-    assert.equal(debug.totals.sales, 0);
-    assert.equal(debug.receipts.at(-1).sales, 59);
-    await receipt.evaluate(button => button.click());
-    const report = page.locator('#report[data-venue-report] img');
-    await report.waitFor();
-    assert.deepEqual(await report.evaluate(async image => {
-      await image.decode();
-      return [image.naturalWidth, image.naturalHeight];
-    }), [1200, 675]);
-    assert.deepEqual(reportRequests, []);
-  } finally { page.off('request', record); }
+  await setTime(boundary);
+  const receipt = page.locator('.venue-shift-report');
+  await receipt.waitFor();
+  debug = await vendingDebug(page);
+  assert.equal(debug.period.start, boundary);
+  assert.equal(debug.totals.sales, 0);
+  assert.equal(debug.receipts.at(-1).sales, 59);
+  // 在打开报告的同一次调用中记录读取，避开整点切时触发的常驻轮询。
+  const reportRequests = await receipt.evaluate(button => {
+    const requests = [], fetch = window.fetch;
+    window.fetch = (input, ...args) => {
+      requests.push(String(input?.url ?? input));
+      return fetch(input, ...args);
+    };
+    try { button.click(); } finally { window.fetch = fetch; }
+    return requests;
+  });
+  const report = page.locator('#report[data-venue-report] img');
+  await report.waitFor();
+  assert.deepEqual(await report.evaluate(async image => {
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }), [1200, 675]);
+  assert.deepEqual(reportRequests, []);
   await shot('07-receipt');
   await escape(page);
   const sound = page.locator('#soundBtn');
@@ -1925,12 +1997,13 @@ async function verifyFx(page, rpc) {
     assert.match(await link.innerText(), /^0x[0-9a-f]{4}…[0-9a-f]{4}$/);
     assert.match(await link.getAttribute('href'), /0x[0-9a-f]{64}$/);
   }
-  assert.match(await section('两腿').innerText(), /买方付出.*EURC[\s\S]*0x[0-9a-f]{40} → 0x[0-9a-f]{40}[\s\S]*卖方付出.*USDC[\s\S]*1\.080320 USDC\/EURC/s);
-  assert.match(await section('结果').innerText(), /手续费.*0\.000000 \/ 0\.000000[\s\S]*状态.*完成[\s\S]*结算用时/s);
+  assert.match(await section('双方实际支付').innerText(), /买方付出.*EURC[\s\S]*0x[0-9a-f]{40} → 0x[0-9a-f]{40}[\s\S]*卖方付出.*USDC[\s\S]*1 EURC ≈ 1\.08032 USDC/s);
+  assert.match(await section('结果').innerText(), /手续费.*0\.000000 (EURC|USDC) \/ 0\.000000 (EURC|USDC)[\s\S]*状态.*完成[\s\S]*结算用时/s);
   assert.doesNotMatch(await detail.innerText(), /映射原因/);
-  await detail.getByRole('button', { name: '复制', exact: true }).click();
+  await detail.getByRole('button', { name: '复制', exact: true }).first().click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), rpc.template('TradeRecorded', 7590).topics[2]);
   await fxShot(page, '06-trade-details');
+  await fixShot(page, '16-fx-detail');
   await escape(page);
   await page.getByRole('button', { name: '汇率走势', exact: true }).click();
   await visible(page, '.fx-trend');
@@ -1975,7 +2048,7 @@ async function verifyFx(page, rpc) {
   rpc.lanterns(await now(), [800, 10_000]);
   await lanterns(2);
   const two = (await fxDebug(page)).animation.lanternDetails;
-  assert.deepEqual(two.map(row => [row.large, row.label]), [[false, '800 EURC'], [true, '10,000 EURC']]);
+  assert.deepEqual(two.map(row => [row.large, row.label]), [[false, '800 EURC'], [true, '1 万 EURC']]);
   assert.ok(Math.abs((two[1].scale / two[0].scale) ** 3 - 2) < .01);
   rpc.lanterns(await now(), Array.from({ length: 17 }, (_, i) => 100 + i));
   await lanterns(15);
@@ -1983,6 +2056,7 @@ async function verifyFx(page, rpc) {
   const loaded = await measure('15 盏灯笼', 15);
   await page.waitForTimeout(1600);
   await fxShot(page, '05-eurc-lanterns');
+  await fixShot(page, '17-fx-lanterns');
 
   const requests = [];
   const record = request => requests.push(request.url());
@@ -2003,6 +2077,7 @@ async function verifyFx(page, rpc) {
     assert.deepEqual(requests, []);
   } finally { page.off('request', record); }
   await fxShot(page, '09-closing-bulletin');
+  await fixShot(page, '18-fx-report');
   await escape(page);
 
   const sound = page.locator('#soundBtn');
@@ -2058,6 +2133,7 @@ async function verifyFxBackfill(page, rpc) {
   log('汇兑所四笔成交回填', backfill);
   writeFileSync(fxShots + 'backfill-stats.json', JSON.stringify(backfill, null, 2) + '\n');
   await fxShot(page, '01-overview');
+  await fixShot(page, '32-fx-trade-board');
 }
 
 async function verifyFxLate(page, rpc) {
@@ -2086,7 +2162,7 @@ async function verifyFxCloseup(page, rpc) {
   await settled(page, 'fx');
   await fxHead(page, rpc);
   rpc.lanterns(await page.evaluate(() => Date.now()), [12_500]);
-  await page.waitForFunction(() => window.__debug.venue('fx').animation.lanternDetails[0]?.label === '12,500 EURC');
+  await page.waitForFunction(() => window.__debug.venue('fx').animation.lanternDetails[0]?.label === '1.25 万 EURC');
   await page.waitForTimeout(3300);
   await fxShot(page, '11-large-lantern-closeup');
 }
@@ -2241,13 +2317,15 @@ async function verifyVault(page, rpc) {
   await row('批处理').click();
   await add('AttestationUsed');
   live.push(await stageShot('06-detail', 'credit-van', .42, true));
+  await fixShot(page, '19-vault-detail');
   const hash = vaultField(detail, '批次哈希');
   assert.equal(await hash.locator('code').innerText(), '#6047AB · 0x6047…94b4');
   assert.equal(await hash.locator('button').count(), 1);
   assert.ok(!(await detail.innerText()).includes(batch.topics[1]));
   assert.equal(await hash.locator('.vault-copy-field').evaluate(line => {
     const [value, button] = [...line.children].map(item => item.getBoundingClientRect());
-    return line.scrollWidth <= line.parentElement.clientWidth && value.right < button.left &&
+    const drawer = line.closest('.venue-drawer').getBoundingClientRect();
+    return button.right < drawer.right && value.right < button.left &&
       value.top < button.bottom && button.top < value.bottom;
   }), true, '哈希与复制按钮应同排且容纳在字段中');
   await hash.getByRole('button', { name: '复制', exact: true }).click();
@@ -2303,12 +2381,12 @@ async function verifyVault(page, rpc) {
 
   const filledReport = await report(vaultBoundary);
   assert.ok(filledReport.includes('金库日报'));
-  assert.ok(!filledReport.includes('本周期没有记录'));
+  assert.ok(!filledReport.includes('本时段没有记录'));
   assert.equal((await vaultDebug(page)).score.net, 0);
   await shot('09-report');
   await escape(page);
   const emptyReport = await report(vaultBoundary + 3_600_000);
-  assert.ok(emptyReport.includes('本周期没有记录'), '空营业日的日报应绘制空周期文案');
+  assert.ok(emptyReport.includes('本时段没有记录'), '空营业日的日报应绘制空时段文案');
   await escape(page);
 
   const sound = page.locator('#soundBtn');
@@ -2621,7 +2699,7 @@ async function verifyMarket(page, rpc) {
   const tradeButton = page.locator('[data-venue=bazaar] li[data-action^="' + representative + ':"] button');
   const bazaarDetail = page.locator('[data-venue=bazaar] .venue-detail');
   try {
-    await tradeButton.getByText('池 #' + rpc.v3Pool.slice(2, 8) + ' · 识别中', { exact: true }).waitFor();
+    await tradeButton.getByText('池 #' + rpc.v3Pool.slice(-4), { exact: true }).waitFor();
     const pending = await marketDebug(page, 'bazaar');
     assert.ok(pending.liveQuery.cursor >= rpc.head);
     assert.equal(pending.liveQuery.requests, pending.liveQuery.rounds);
@@ -2630,19 +2708,23 @@ async function verifyMarket(page, rpc) {
     await page.waitForFunction(() => window.__debug.venue('bazaar').sparks >= 41);
     await marketShot(page, '02-bazaar-sparks');
     await tradeButton.click();
-    assert.match(await bazaarDetail.innerText(), /识别中/);
+    assert.match(await bazaarDetail.innerText(), /池 #[0-9a-f]{4}/);
   } finally {
     releasePair();
   }
   await bazaarDetail.getByText('WETH / USDC', { exact: true }).waitFor();
-  assert.match(await bazaarDetail.innerText(), /0\.0523324 WETH/);
+  assert.match(await bazaarDetail.innerText(), /0\.0523324\d* WETH/);
   assert.equal((await marketDebug(page, 'bazaar')).sparks, 41, '补足币对时没有重复播放成交火花');
   await escape(page);
-  const unknownAsset = marketRows(page, 'bazaar').getByText(/^买入 0x[0-9a-f]{4}…22ab$/);
+  const unknownAsset = marketRows(page, 'bazaar').getByText(/^池 #[0-9a-f]{4}$/);
   await unknownAsset.first().waitFor();
   await marketRows(page, 'bazaar').filter({ hasText: '卖出 cirBTC' }).first().waitFor();
   await waitDebug('bazaar', 'popups', 0);
   await marketShot(page, '01-bazaar-overview');
+  const timeCell = marketRows(page, 'bazaar').first().locator('time');
+  assert.match(await timeCell.innerText(), /^\d{2}:\d{2}:\d{2}$/);
+  assert.ok(await timeCell.evaluate(node => node.scrollWidth <= node.clientWidth));
+  await fixShot(page, '20-bazaar');
   const bazaar = await marketDebug(page, 'bazaar');
   assert.equal(bazaar.stalls, 16);
   assert.ok(bazaar.crowd > 20);
@@ -2660,7 +2742,7 @@ async function verifyMarket(page, rpc) {
   assert.ok(bazaarRender.medianMs <= 12, '夜市帧时间中位数超出 12 ms');
   await tradeButton.click();
   assert.match(await bazaarDetail.innerText(), /买入 WETH/);
-  assert.match(await bazaarDetail.innerText(), /0\.0523324 WETH/);
+  assert.match(await bazaarDetail.innerText(), /0\.0523324\d* WETH/);
   await marketShot(page, '04-bazaar-detail');
   await escape(page);
   await page.getByRole('button', { name: '摊位', exact: true }).click();
@@ -2694,14 +2776,15 @@ async function verifyMarket(page, rpc) {
   assert.ok(keys.sand > 0 && keys.sand < 1);
   assert.deepEqual(keys.recent.flatMap(row => row.hint ?? []), [{ place: 'fx' }]);
   const fxAt = await page.evaluate(() => window.__debug.marketMap().fxHint.at);
-  assert.match(await marketRows(page, 'keys').filter({ hasText: 'FxEscrow' }).first().innerText(), /USDC\s+无限\s+FxEscrow/);
-  assert.match(await marketRows(page, 'keys').filter({ hasText: '回收' }).innerText(), /\d\d:\d\d\s+USDC\s+回收\s+0x/);
-  assert.match(await marketRows(page, 'keys').filter({ hasText: '34.00' }).innerText(), /\d\d:\d\d\s+USDC\s+34\.00\s+FxEscrow/);
+  assert.match(await marketRows(page, 'keys').filter({ hasText: 'FxEscrow' }).first().innerText(), /USDC\s+无限额\s+FxEscrow/);
+  assert.match(await marketRows(page, 'keys').filter({ hasText: '回收' }).innerText(), /\d\d:\d\d:\d\d\s+USDC\s+回收\s+0x/);
+  assert.match(await marketRows(page, 'keys').filter({ has: page.getByText('34', { exact: true }) }).innerText(), /\d\d:\d\d:\d\d\s+USDC\s+34\s+FxEscrow/);
   await page.locator('[data-venue=keys] li[data-action^="' + permit.transactionHash + ':"] button').click();
   const keysDetail = page.locator('[data-venue=keys] .venue-detail');
   assert.match(await keysDetail.innerText(), /Permit2 到期/);
-  assert.match(await keysDetail.innerText(), /0\.25 USDC/);
+  assert.match(await keysDetail.innerText(), /0\.250000 USDC/);
   await marketShot(page, '12-keys-detail');
+  await fixShot(page, '21-keys-detail');
   await escape(page);
   await setTime(fxAt + 1000);
   await exit('keys');
@@ -2953,6 +3036,7 @@ async function verifyGoldApartments(page, rpc) {
   await escape(page);
   await wait('gold', id => !window.__debug.venue(id).animation);
   await shot('01-gold-overview');
+  await fixShot(page, '22-gold-overview');
   const gold = await sampleMarketFrames(page);
 
   rpc.advance();
@@ -2970,8 +3054,9 @@ async function verifyGoldApartments(page, rpc) {
   const goldRequests = rpc.requests.filter(request => JSON.stringify(request.arg?.address) === JSON.stringify(GOLD_FILTERS[0].address));
   assert.equal(goldRequests.length, afterSwap.liveQuery.rounds);
   assert.ok(goldRequests.every(({ method, arg }) => method === 'eth_getLogs' && !arg.topics));
-  await openMarketReport(page, 'gold', '金价简报', rpc);
+  await openMarketReport(page, 'gold', 'cirBTC 成交价简报', rpc);
   await shot('06-gold-report');
+  await fixShot(page, '23-gold-report');
   await escape(page);
   await exit('gold');
   const goldStopped = halt('gold', GOLD_FILTERS[0].address);
@@ -2983,6 +3068,9 @@ async function verifyGoldApartments(page, rpc) {
   await settled(page, 'apartments');
   await cursor('apartments');
   await shot('07-apartments-overview');
+  assert.match(await venue('apartments').locator('.venue-scoreboard').innerText(), /— · 暂无样本/);
+  assert.equal(await venue('apartments').locator('.venue-follow input').isChecked(), true);
+  await fixShot(page, '24-apartments-empty');
   const apartmentCounters = (await debug('apartments')).liveQuery;
   assert.equal((await debug('apartments')).warmWindows, 0);
 

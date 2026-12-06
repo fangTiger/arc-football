@@ -66,11 +66,11 @@ export function drawVenueReport(canvas, report, { language = lang() } = {}) {
     ctx.clip();
     try { hero(ctx, box); } finally { ctx.restore(); }
   }
-  metrics.forEach(({ label, value }, index) => {
+  metrics.forEach(({ label, value, emptyValue = 0 }, index) => {
     const cell = L.metrics[index];
     const size = Math.min(cell.height * .45, 30);
     text(label, cell.x + 8, cell.y + cell.height * .25, cell.width - 16, Math.min(size * .65, 16), MUTED);
-    text(empty ? 0 : value, cell.x + 8, cell.y + cell.height * .7, cell.width - 16, size, undefined, 650);
+    text(empty ? emptyValue : value, cell.x + 8, cell.y + cell.height * .7, cell.width - 16, size, undefined, 650);
   });
   ctx.fillStyle = '#29404c';
   ctx.fillRect(L.footer.x, L.footer.y, L.footer.width, 1);

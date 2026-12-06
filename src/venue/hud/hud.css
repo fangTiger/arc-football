@@ -8,8 +8,10 @@
 .venue-scoreboard dl,.venue-detail dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 14px;margin:0}
 .venue-hud dd{margin:0;color:#f5f9fc;white-space:pre-wrap;overflow-wrap:anywhere}
 .venue-hud dt{color:#aabdcf;overflow-wrap:anywhere}
-.venue-ticker{position:absolute;bottom:24px;left:22px;max-width:min(62%,calc(100% - 44px));padding:8px 13px;margin:0;color:#8fe3ff;font:13px ui-monospace,monospace;overflow:hidden;white-space:nowrap;pointer-events:auto}
-.venue-ticker span{display:inline-block;animation:venue-ticker-scroll 28s linear infinite}
+.venue-ticker{position:absolute;bottom:24px;left:22px;max-width:min(62%,calc(100% - 44px));padding:8px 13px;margin:0;color:#8fe3ff;font:13px ui-monospace,monospace;overflow:hidden;white-space:nowrap;pointer-events:auto;display:flex;align-items:center;gap:9px}
+.venue-ticker b{font:600 11px system-ui,sans-serif;color:#aabdcf}
+.venue-ticker-window{min-width:0;overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 9px)}
+.venue-ticker-window span{padding-left:9px;display:inline-block;animation:venue-ticker-scroll 28s linear infinite}
 @keyframes venue-ticker-scroll{0%,16%{transform:translateX(0)}100%{transform:translateX(-110%)}}
 .venue-ticker:hover span{animation-play-state:paused}
 .venue-ticker:empty{display:none}
@@ -21,7 +23,13 @@
 .venue-feed ol,.venue-detail ul{padding-left:20px;margin:6px 0;overflow-wrap:anywhere}
 .venue-feed li+li{margin-top:5px}
 .venue-detail dl{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-.venue-detail dd a{margin-inline-start:6px}
+.venue-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;margin-top:3px}
+.venue-detail :is(.venue-detail-actions a,button){white-space:nowrap;overflow-wrap:normal}
+.venue-detail-actions button{padding:2px 6px;font-size:12px}
+.venue-hud .venue-follow{position:absolute;top:22px;right:112px;display:flex;align-items:center;gap:7px;padding:8px 12px;pointer-events:auto;cursor:pointer;border:1px solid #ffffff24;border-radius:999px;background:#0b101ce8;font-size:13px}
+.venue-hud .venue-follow input{margin:0;accent-color:#8fe3ff}
+@media(min-width:768px){.venue-hud .venue-drawer:has(.venue-detail){max-height:calc(100dvh - 114px);overflow:auto}}
+[data-venue=bazaar] .venue-scoreboard{box-sizing:border-box;width:300px}
 .venue-detail{overflow-wrap:anywhere}
 .venue-detail a{color:#8fe3ff}
 .venue-detail section{margin-bottom:12px}

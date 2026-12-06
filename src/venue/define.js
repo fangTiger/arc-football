@@ -157,6 +157,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         overlay.querySelector('button').onclick = exit;
         addEventListener('keydown', e => {
           if (e.key !== 'Escape' || e.defaultPrevented) return;
+          e.preventDefault();
           if (document.querySelector('#report[data-venue-report]:not([hidden])')) closeReport?.();
           else if (!display?.close?.()) exit();
         }, { signal: handlers.signal });

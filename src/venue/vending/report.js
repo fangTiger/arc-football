@@ -1,4 +1,4 @@
-import { formatAmountDetail } from '../amount.js';
+import { formatSummaryAmount } from '../amount.js';
 import { t } from '../../world/i18n-city.js';
 
 const short = address => address ? address.slice(0, 8) + '…' + address.slice(-4) : '—';
@@ -41,7 +41,7 @@ export function vendingReport({ start, end, data }, net) {
     paper(ctx, { width, hero, footer }) {
       const rankedPrices = [...summary.prices].sort((a, b) => b.count - a.count || a.amount - b.amount);
       const prices = rankedPrices.slice(0, 4).map(({ amount, count }) =>
-        ({ label: formatAmountDetail(amount) + ' USDC', count }));
+        ({ label: formatSummaryAmount(amount) + ' USDC', count }));
       if (rankedPrices.length > 4) prices.push({
         label: t('vdOtherPrices'), count: rankedPrices.slice(4).reduce((sum, row) => sum + row.count, 0),
       });
@@ -95,7 +95,7 @@ export function vendingReport({ start, end, data }, net) {
       rule(totals);
       line(t('vdTopCustomer'), summary.regular ? short(summary.regular.address) + ' ×' + summary.regular.count : '—', totals + 24);
       line(t('vdNew'), String(summary.newCustomers), totals + 54);
-      line(t('vdRevenue'), formatAmountDetail(summary.revenue, summary.revenueRaw) + ' USDC', totals + 91, 19);
+      line(t('vdRevenue'), formatSummaryAmount(summary.revenue) + ' USDC', totals + 91, 19);
     },
   };
 }

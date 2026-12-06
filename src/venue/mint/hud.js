@@ -2,7 +2,7 @@ import '../../world/i18n-city-mint.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { MINT_SYMBOLS, MINT_SHIFT_MS } from './config.js';
 
-import { formatAmount as amount, formatAmountDetail } from '../amount.js';
+import { formatSummaryAmount as amount, formatAmountDetail } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
 export { cameraFollow } from '../camera-follow.js';
 export const shiftNumber = start => Math.floor((start - new Date(start).setHours(0, 0, 0, 0)) / MINT_SHIFT_MS) + 1;
@@ -64,7 +64,6 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
     const cause = t('mintReason-' + reason);
     const delta = change(action);
     const combined = action.mergeGroup ?? merged(action);
-    const formula = lang() === 'en' ? action.reason.replace(' 米', ' m') : action.reason;
     return {
       ...action,
       detailTitle: t(pressing ? 'mintPressDetail' : 'mintBurnDetail'),
@@ -85,7 +84,7 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
         { label: t('mintCause'), value: cause },
         { label: t('mintCheck'), value: t(action.crossChecked ? 'mintChecked' : 'mintUnchecked') },
       ],
-      reason: formula,
+      reason: undefined,
       related: combined && (() => ({
         label: t('mintMerged', { n: combined.length }),
         entries: combined.map((entry, index) => ({
@@ -115,7 +114,7 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
       const seconds = Math.max(0, Math.ceil((period.end - Date.now()) / 1000));
       return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     } },
-    ticker: actions.filter(action => action.amount >= 50_000).slice(0, 5).map(action => action.label),
+    ticker: actions.slice(0, 5).map(action => action.label),
     chartTitle, drawChart: document => curveCanvas(document, state.curve, chartTitle),
     follow: cameraFollow,
     shiftReport: report && { ...report, label: t('mintReportLink', { n: shiftNumber(report.start) }) },

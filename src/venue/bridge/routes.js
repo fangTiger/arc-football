@@ -2,7 +2,7 @@ import '../../world/i18n-city-bridge.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { CCTP_DOMAINS } from '../../city/registry.js';
 
-import { formatAmount } from '../amount.js';
+import { formatSummaryAmount } from '../amount.js';
 import { SAME_CHAIN } from './traffic.js';
 
 export const inboundColor = '#74e8d4', outboundColor = '#ffc276';
@@ -12,7 +12,7 @@ export const chainName = domain => domain == null ? t('bridgeUnknown')
   : (lang() === 'zh' ? chineseChains[domain] : undefined) ?? CCTP_DOMAINS[domain] ?? t('bridgeDomain', { n: domain });
 export const routeName = row => row?.lane === 'other' ? t('bridgeOther') : chainName(row?.domain);
 const locale = () => lang() === 'zh' ? 'zh-CN' : 'en-GB';
-export const compact = formatAmount;
+export const compact = formatSummaryAmount;
 export const money = n => n == null ? '—' : compact(n) + ' USDC';
 export const percent = n => n.toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 });
 export const clock = (at, short = false) => new Date(at).toLocaleTimeString(locale(), {

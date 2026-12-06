@@ -45,7 +45,27 @@ export function createLiveQuery({
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new RangeError('场所查询字节上限必须为正整数');
   const read = logReader(net, bucket, rpc, maxBytes);
   const initialWindow = Math.min(MAX_BLOCKS, Math.max(1, Math.floor(query.intervalMs / 500)));
+  const timestamps = new Map();
   let controller, timer, cursor, pending, error;
+
+  async function timestamped(log, signal) {
+    if (!query.blockTimestamps || log.removed || /^0x[\da-f]+$/i.test(log.blockTimestamp)
+      || !/^0x[\da-f]+$/i.test(log.blockNumber)) return log;
+    const block = hex(Number(log.blockNumber));
+    if (!timestamps.has(block)) {
+      await bucket.acquire('venue');
+      signal.throwIfAborted();
+      metrics.requests++;
+      const header = await rpc(net.rpc, 'eth_getBlockByNumber', [block, false], undefined, bytes => {
+        metrics.bytes += bytes;
+        metrics.maxRequestBytes = Math.max(metrics.maxRequestBytes, bytes);
+      }, maxBytes, signal);
+      if (!/^0x[\da-f]+$/i.test(header?.timestamp)) throw new TypeError('场所区块时间无效');
+      if (timestamps.size >= 256) timestamps.delete(timestamps.keys().next().value);
+      timestamps.set(block, header.timestamp);
+    }
+    return { ...log, blockTimestamp: timestamps.get(block) };
+  }
   let windowBlocks = MAX_BLOCKS, cleanRounds = 0;
   const metrics = { rounds: 0, requests: 0, bytes: 0, maxRequestBytes: 0, skippedBlocks: 0, busyRounds: 0 };
 
@@ -87,7 +107,7 @@ export function createLiveQuery({
       const events = [];
       for (const log of logs.sort(logOrder)) {
         active.signal.throwIfAborted();
-        const event = await query.parse(log, context);
+        const event = await query.parse(await timestamped(log, active.signal), context);
         if (event) events.push(event);
       }
       active.signal.throwIfAborted();

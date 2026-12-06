@@ -3,7 +3,7 @@ import { registerTranslations } from '../../i18n.js';
 registerTranslations({
   zh: {
     vdPeriod: '第 {n} 时段', vdSales: '售出次数', vdRevenue: '营业额', vdCustomers: '独立顾客', vdHot: '最热机器',
-    vdInterval: '平均间隔', vdSeconds: '{n} 秒', vdRemaining: '剩余时间', vdFeed: '交易流水',
+    vdInterval: '平均间隔', vdSeconds: '{n} 秒', vdRemaining: '时段剩余', vdFeed: '交易流水',
     vdMachines: '机器详情', vdMachine: '售货机 {n}', vdMisc: '杂货机', vdSold: '本时段售出 {n}',
     vdSince: '距上一单 {n} 分钟', vdWaiting: '本页尚无交易', vdPrice: '疑似按次计费',
     vdRegular: '熟客（第 {n} 次）', vdDetail: '授权代付', vdPayer: '付款方', vdPayee: '收款方',

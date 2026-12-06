@@ -300,3 +300,25 @@ test('专属查询拒绝无效的字节上限', async () => {
     assert.throws(() => s.live({ query: { maxBytesPerRequest } }), RangeError);
   }
 });
+
+test('场所历史日志缺少时间时，按区块补读时间并复用同块结果', async () => {
+  const { createLiveQuery } = await import('../src/venue/live-query.js');
+
+  const calls = [], batches = [];
+  const live = createLiveQuery({
+    net: { key: 'mainnet', rpc: 'mock' }, head: () => 100,
+    query: { intervalMs: 12000, filters: [{}], blockTimestamps: true, parse: log => log },
+    bucket: { async acquire() {} }, setTimeout() {},
+    async rpc(url, method, params) {
+      calls.push([method, params]);
+      if (method === 'eth_getBlockByNumber') return { timestamp: '0x67890000' };
+      return [{ blockNumber: '0x63', logIndex: '0x0' }, { blockNumber: '0x63', logIndex: '0x1' },
+        { blockNumber: '0x64', logIndex: '0x0', blockTimestamp: '0x67890001' }];
+    },
+    apply: events => batches.push(events),
+  });
+  await live.start();
+  live.stop();
+  assert.deepEqual(calls.filter(([method]) => method === 'eth_getBlockByNumber'), [['eth_getBlockByNumber', ['0x63', false]]]);
+  assert.deepEqual(batches[0].map(log => log.blockTimestamp), ['0x67890000', '0x67890000', '0x67890001']);
+});

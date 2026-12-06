@@ -21,7 +21,7 @@ const vector = a => new Vector3(...a);
 export function createCityControls({ camera, scene, engine, hud, places, go, low, reduced }) {
   const dom = engine.renderer.domElement;
   const controls = createNavigation(camera, dom, FLY.tvSpeed);
-  const ring = new Mesh(new RingGeometry(.94, 1, 64).rotateX(-Math.PI / 2),
+  const ring = new Mesh(new RingGeometry(.91, 1, 64).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: .8, depthWrite: false, fog: false }));
   ring.visible = false;
   scene.add(ring);
@@ -41,7 +41,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   const hits = [];
   const portPool = scene.getObjectByName('portPool'), portCenter = vector([820, 0, -900]);
   const scratch = new Vector3(), lo = vector([-2400, 0, -1500]), hi = vector([2200, 160, 1700]);
-  let district, labelPlace, hovered;
+  let district, hoveredDistrict, labelPlace, hovered, pendingEscape;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
   const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
 
@@ -63,11 +63,14 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   function showHover(place, at) {
     hovered = place;
+    hoveredDistrict = null;
     ring.visible = Boolean(place);
     dom.style.cursor = place && !labelPlace ? 'pointer' : '';
     if (place) {
       const radius = place.id === 'stadium' ? 150 : (place.clear || 60) * 1.3;
-      ring.position.copy(place.base).setY(1.2);
+      ring.position.copy(place.base).setY(place.id === 'clock' ? 2.4 : 1.2);
+      ring.material.color.set(place.id === 'clock' ? '#c6f6ff' : '#8fe3ff');
+      ring.material.opacity = place.id === 'clock' ? 1 : .8;
       ring.scale.set(place.id === 'stadium' ? radius * 1.3 : radius, 1, radius);
     }
     hud.hover(place, at);
@@ -84,6 +87,22 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     pointer = null;
     labelPlace = place;
     showHover(place, event);
+  }
+
+  function hoverDistrict(id) {
+    if (locked || flight || hud.tv() || (!id && !hoveredDistrict)) return;
+    pointer = null;
+    clearHover();
+    if (!id) return;
+    const members = Object.values(places).filter(place => place.district === id).map(place => place.base);
+    const xs = members.map(point => point.x), zs = members.map(point => point.z);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    ring.position.set((x0 + x1) / 2, 2, (z0 + z1) / 2);
+    ring.scale.set((x1 - x0) * .65 + 120, 1, (z1 - z0) * .65 + 120);
+    ring.material.color.set(DISTRICTS[id].color);
+    ring.material.opacity = .42;
+    ring.visible = true;
+    hoveredDistrict = id;
   }
 
   function stopTour() {
@@ -157,7 +176,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (focus || flight?.id) go('map', { focus: null });
     district = id;
     const [x, z] = DISTRICTS[id].label;
-    const view = id === 'finance' ? TOUR[1][1] : id === 'market' ? TOUR[3][1]
+    const view = id === 'harbor' ? { pos: [460, 1140, -120], target: [390, 20, -1100], fov: 53 }
+      : id === 'finance' ? TOUR[1][1] : id === 'market' ? TOUR[3][1]
       : { pos: [x + 380, 510, z + 540], target: [x, 35, z], fov: 38 };
     flyTo(view, null);
   }
@@ -224,7 +244,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     flyTo(stop[1], stop[0]);
   }
 
-  hud.interact({ select, flyToDistrict, hoverLabel, enter: id => { if (!locked) go(id); }, tour() {
+  hud.interact({ select, flyToDistrict, hoverLabel, hoverDistrict, enter: id => { if (!locked) go(id); }, tour() {
     if (tour) {
       stopTour();
       const id = new URLSearchParams(location.search).get('focus');
@@ -239,8 +259,15 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   return {
     route, pose,
     target: controls.target,
-    get hover() { return ring.visible ? hovered.id : null; },
-    lock(value) { locked = value; controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight; },
+    get hover() { return hovered?.id ?? hoveredDistrict ?? null; },
+    lock(value) {
+      locked = value;
+      controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight;
+      if (!value && pendingEscape) {
+        pendingEscape = false;
+        if (listeners) select(null);
+      }
+    },
     activate() {
       listeners = new AbortController();
       controls.connect();
@@ -258,10 +285,15 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         const hit = pick(e.clientX, e.clientY);
         if (hit) select(hit.id);
       });
-      on(window, 'keydown', e => { if (!locked && e.key === 'Escape' && (focus || flight || tour || district)) select(null); });
+      on(window, 'keydown', e => {
+        if (e.key !== 'Escape' || e.defaultPrevented || !(focus || flight || tour || district)) return;
+        if (locked) pendingEscape = true;
+        else select(null);
+      });
     },
     suspend({ preserve = false } = {}) {
       listeners?.abort(); listeners = null;
+      pendingEscape = false;
       controls.disconnect();
       controls.enabled = false;
       pointer = down = null;
@@ -303,7 +335,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
         showHover(pick(pointer.clientX, pointer.clientY), pointer);
       }
-      hud.labels(camera, { focus, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
+      hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
     },
   };
 }

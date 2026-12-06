@@ -1,4 +1,6 @@
-import { lang } from '../world/i18n-city.js';
+import { lang } from '../i18n.js';
+import { formatSummaryAmount } from '../ui/format.js';
+export { formatSummaryAmount };
 
 const fixed = (value, digits) => value.toLocaleString('en-GB', {
   minimumFractionDigits: digits, maximumFractionDigits: digits,
@@ -7,12 +9,7 @@ const fixed = (value, digits) => value.toLocaleString('en-GB', {
 export function formatAmount(value, language = lang(), { compact = false } = {}) {
   if (value == null) return '—';
   const magnitude = Math.abs(value);
-  if (compact) {
-    const short = (n, digits) => n.toLocaleString(language, { maximumFractionDigits: digits });
-    if (magnitude < 10_000) return short(value, 6);
-    if (language === 'zh') return short(value / 10_000, 2) + ' 万';
-    return magnitude < 1_000_000 ? short(value / 1000, 2) + 'K' : short(value / 1_000_000, 2) + 'M';
-  }
+  if (compact) return formatSummaryAmount(value, language);
   if (magnitude < 10_000) return fixed(value, 2);
   if (language === 'zh') return fixed(value / 10_000, 2) + '万';
   return magnitude < 1_000_000 ? fixed(value / 1000, 2) + 'K' : fixed(value / 1_000_000, 2) + 'M';
@@ -40,4 +37,9 @@ export function formatTokenAmount(raw, decimals, fractionDigits) {
   const significant = fraction.replace(/0+$/, '');
   const digits = fractionDigits != null ? fraction : whole > 0n ? significant.padEnd(2, '0') : significant;
   return (raw < 0n ? '-' : '') + fixed(whole, 0) + (digits ? '.' + digits : '');
+}
+
+
+export function formatFxRate(rate) {
+  return Number.isFinite(rate) ? '1 EURC ≈ ' + rate.toLocaleString('en-US', { maximumFractionDigits: 5 }) + ' USDC' : '—';
 }

@@ -2,7 +2,7 @@ import { createAmbient, work } from '../ambient.js';
 import * as THREE from 'three';
 import { activeKeyHint } from '../key-hints.js';
 import { bus } from '../../bus.js';
-import { formatAmountDetail } from '../amount.js';
+import { formatSummaryAmount } from '../amount.js';
 import { t } from '../../world/i18n-city.js';
 import { cameraFollow } from '../camera-follow.js';
 import { canvasTexture, createGlow, VENUE_GRADE } from '../scene-kit.js';
@@ -86,7 +86,7 @@ function buildLanterns(scene) {
       const scale = large || overflow ? Math.cbrt(2) : 1;
       root.scale.setScalar(scale);
       root.position.set(DOOR_X - 5.1 * phase + lane * spread * 1.04,
-        2 + 5.1 * Math.sin(phase * Math.PI / 2) + level * spread * .95 * (1 - .45 * phase),
+        2.7 + 1.55 * Math.sin(phase * Math.PI / 2) + level * spread * .24,
         -3.15 + 9.7 * phase - level * spread * 1.33 + lane * spread * .18);
       root.rotation.z = Math.sin(phase * Math.PI * 3 + i * 1.4) * .12;
       const fade = MathUtils.smoothstep(phase, 0, .12) * (1 - MathUtils.smoothstep(phase, .74, 1));
@@ -96,7 +96,7 @@ function buildLanterns(scene) {
       // 大灯笼纸签挂在流苏下方。
       hanger.scale.y = tassel.visible ? 2.55 : 1;
       if (slot.amount !== amount || slot.overflow !== overflow) {
-        slot.label = overflow ? '+' + overflow : formatAmountDetail(amount).replace(/\.?0+$/, '') + ' EURC';
+        slot.label = overflow ? '+' + overflow : formatSummaryAmount(amount) + ' EURC';
         tag.paint(slot.label);
         slot.amount = amount;
         slot.overflow = overflow;
@@ -141,7 +141,7 @@ export function createInterior({ engine, showReport, showDetail, net, runtime })
   const signs = COUNTERS.map(x => placard(scene, { x, y: .62, z: .663, width: 2.06, height: .34 }));
   const euro = placard(scene, { x: DOOR_X, y: 4.41, z: -3.22, width: 3.24, height: .55, ink: '#ace5ea' });
   const lamps = Array.from({ length: 8 }, (_, i) => placard(scene, {
-    x: -9.25 + i * 2.08, y: 7.7, z: -4.05 + ((i - 3.5) / 3.5) ** 2 * .77,
+    x: -5.8 + i * 1.62, y: 7.7, z: -4.05 + ((i - 3.5) / 3.5) ** 2 * .77,
     width: 1.51, height: .43, resolution: 384,
   }));
   const approvalSign = placard(scene, { x: DOOR_X, y: 3.53, z: -2.93, width: 3.8, height: .62, ink: '#ffe2a3', fill: '#532e19' });

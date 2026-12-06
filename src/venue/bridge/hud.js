@@ -2,7 +2,7 @@ import { t } from '../../world/i18n-city.js';
 import { cameraFollow } from '../camera-follow.js';
 import { describeFeedList } from '../hud/feed-list.js';
 import { renderNode } from '../hud/nodes.js';
-import { chainName, clock, compact, drawRoutes, money, percent, periodNumber, routeName } from './routes.js';
+import { chainName, clock, drawRoutes, money, percent, periodNumber, routeName } from './routes.js';
 
 import { SAME_CHAIN } from './traffic.js';
 import { formatAmountDetail } from '../amount.js';
@@ -16,7 +16,7 @@ export function describeBridgeAction(action) {
   const arrow = inbound ? '↙' : '↗';
   const address = (label, actor, arcSide) => ({
     label: t(label),
-    value: actor?.nonEvm ? actor.address.slice(0, 12) + '…' + actor.address.slice(-8) : actor?.address,
+    value: actor?.address, copy: actor?.address,
     address: !!actor && !actor.nonEvm && arcSide ? actor.address : false,
   });
   const fields = [
@@ -40,7 +40,7 @@ export function describeBridgeAction(action) {
       { tag: 'span', value: arrow, className: inbound ? 'bridge-in' : 'bridge-out' },
       { tag: 'span', value: chainName(action.domain) },
       { tag: 'small', value: vehicleLabel(action) },
-      { tag: 'strong', value: compact(action.amount) },
+      { tag: 'strong', value: money(action.amount) },
     ],
     fields,
   };
@@ -101,7 +101,7 @@ export function bridgeHud({ state, period }, runtime) {
     ['bridgeOutTotal', money(totals.out)],
     ['bridgeNet', (totals.net > 0 ? '+' : '') + money(totals.net)],
     ['bridgeTrips', totals.trips],
-    ['bridgeFast', percent(totals.fastShare)],
+    ['bridgeFast', totals.trips ? percent(totals.fastShare) : '— · ' + t('venueNoSamples')],
     ['bridgeBusy', totals.busiestLane ? routeName(totals.busiestLane) + ' · ' + totals.busiestLane.trips : '—'],
   ].map(([key, value]) => ({ label: t(key), value }));
   return {

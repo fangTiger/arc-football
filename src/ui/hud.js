@@ -2,7 +2,6 @@
 import { TEAM } from '../config.js';
 import { bus } from '../bus.js';
 import { t, lang, setLang, applyStatic } from '../i18n.js';
-import { serialize } from '../place/router.js';
 import { fmtUsd, fmtInt, shortA } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,10 +40,7 @@ export function initTvControls(initialTv) {
 export function createHud({ net, onSelect }) {
   applyStatic();
   // ---- 网络切换与徽章（随语言重写） ----
-  const otherKey = net.key === 'mainnet' ? 'testnet' : 'mainnet';
   function netTexts() {
-    $('netSwitch').href = serialize({ place: 'stadium' }, otherKey === 'testnet' ? '?net=testnet' : '') || './';
-    $('netSwitch').textContent = t('switchTo', { net: t(otherKey === 'testnet' ? 'netTest' : 'netMain') });
     setText($('chipText'), t(net.key === 'mainnet' ? 'chipMain' : 'chipTest'));
   }
   netTexts();
@@ -117,7 +113,7 @@ export function createHud({ net, onSelect }) {
   function setMatch(S) {
     lastMatch = S;
     setText($('score'), `${S.score[0]} : ${S.score[1]}`);
-    setText($('clock'), S.phase === 'fulltime' ? t('ft') : `${S.minute}'`);
+    setText($('clock'), S.phase === 'fulltime' ? t('ft') : `${S.minute}′`);
     setText(cells.match, t('matchN', { n: S.match }));
     setText(cells.passes, `${S.passes[0]} : ${S.passes[1]}`);
     setText(cells.steals, String(S.steals)); setText(cells.shots, String(S.shots));
@@ -128,7 +124,7 @@ export function createHud({ net, onSelect }) {
   function setFeed(st) {
     lastFeed = st;
     const live = $('live');
-    const txt = st.rpcOk ? t('live', { n: fmtInt(st.head || st.lastBlock) }) : t('lost');
+    const txt = st.rpcOk ? st.head || st.lastBlock ? t('live', { n: fmtInt(st.head || st.lastBlock) }) : t('connecting') : t('lost');
     if (live._v !== txt) { live._v = txt; live.replaceChildren(); const s = el('span', null, '● '); s.style.color = st.rpcOk ? '#7dffa8' : '#ff8a8a'; live.append(s, el('span', null, txt)); }
     $('chip').classList.toggle('bad', !st.rpcOk);
     setText($('vol'), st.window ? fmtUsd(st.window.volume) : '—');

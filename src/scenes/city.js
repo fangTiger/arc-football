@@ -1,3 +1,4 @@
+import { formatFxRate, formatSummaryAmount } from '../venue/amount.js';
 import { BufferAttribute, BufferGeometry, Color, MathUtils, PerspectiveCamera, Points, PointsMaterial, Scene, Vector3, AdditiveBlending } from 'three';
 import { bus } from '../bus.js';
 import { activeKeyHint } from '../venue/key-hints.js';
@@ -14,7 +15,7 @@ import { createCityControls } from '../world/controls.js';
 import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
 import { DISTRICT_INDEX, FACADE_U, LAMP_U, glowTex } from '../world/kit.js';
 import { createCityHud } from '../world/labels.js';
-import { blockSeconds, count } from '../world/readouts.js';
+import { blockSeconds } from '../world/readouts.js';
 import { createTowerClock } from '../world/tower-clock.js';
 import { FOG_A, fogDensity } from '../world/atmos.js';
 import { createLighthouseRules } from '../venue/lighthouse/rules.js';
@@ -55,7 +56,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     panelDirty = true;
   }
 
+  let feedAt;
   function setFeed(next) {
+    if (next?.rpcOk && next.lastBlock) feedAt = Date.now();
     feed = next;
     if (!running() || document.hidden) towerClock.update(feed, performance.now(), status?.interval, true);
     panelDirty = true;
@@ -159,19 +162,19 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function updateTower(beat) {
     const height = towerClock.height;
-    hud.head(height);
+    hud.head(height, Boolean(feed?.lastBlock));
     world.places.clock.setHead(height, t('cityHead'), blockSeconds(feed), beat);
   }
 
   function updateReadouts() {
-    hud.data({ heat, heatMap, feed, status, settle, settleAt, fog, samples, low: low() });
-    const rate = settle?.rate > 0 ? settle.rate.toFixed(5) : t('cityStats');
+    hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, low: low() });
+    const rate = formatFxRate(settle?.rate);
     const head = feed?.head;
     world.places.fx.setRate(t('cityPlace_fx'), rate, net.key === 'testnet' ? t('cityTestnet') : '');
     world.screens.paint?.({
-      strip: [t('cityVolume'), feed?.lastBlock ? count(feed.window.volume) + ' USDC' : t('cityStats')],
+      strip: [t('cityVolume'), feed?.lastBlock ? formatSummaryAmount(feed.window.volume) + ' USDC' : t('cityStats')],
       block: [t('cityHead'), head ? '#' + head.toLocaleString() : t('cityStats')],
-      fx: ['EURC / USDC', rate],
+      fx: [t('cityPlace_fx'), rate],
       mint: [t('cityRate_mint'), Number.isFinite(heat.mint?.rate) ? t('cityRate', { label: 'USDC', n: heat.mint.rate.toFixed(1) }) : t('cityStats')],
     });
     panelDirty = false;
@@ -320,7 +323,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           net, head: () => feed?.head,
           publish(id, sample) {
             samples[id] = sample;
-            hud.broadcast.sample(id, sample);
+            if (sample.count) hud.broadcast.sample(id, sample);
             panelDirty = true;
           },
         });

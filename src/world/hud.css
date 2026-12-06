@@ -4,11 +4,11 @@ body.city-active #gl{touch-action:none}
 .city-brand .city-watch{margin-right:8px}
 @media(max-width:767px){.city-brand .city-watch{display:none}}
 .city-hud .city-tour{position:absolute;right:22px;top:22px;z-index:2}
-.city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;max-width:min(510px,42vw);z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
-.city-hud .city-broadcast-message{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;background:transparent;text-align:left}
+.city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;width:min(590px,46vw);z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
+.city-hud .city-broadcast-message{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;background:transparent;text-align:left}
 .city-broadcast-message:disabled{pointer-events:none;color:var(--city-dim)}
-.city-broadcast-separator{white-space:pre;color:var(--city-dim)}
-.city-hud .city-heart{margin-left:4px;padding:4px 9px;white-space:nowrap;color:var(--city-cyan);font:600 11px ui-monospace,monospace}
+.city-broadcast-label,.city-broadcast-age{white-space:nowrap;color:var(--city-dim);font-size:11px}.city-broadcast-label{flex:0 0 64px}.city-broadcast-age{margin-right:5px}
+.city-hud .city-heart{margin-left:4px;padding:4px 9px;white-space:nowrap;color:var(--city-dim);font:600 10px ui-monospace,monospace}
 .city-notice{position:absolute;top:76px;left:50%;transform:translateX(-50%);padding:8px 14px}
 .city-labels{position:absolute;inset:0;transition:opacity .2s}
 .city-hud .city-pin,.city-district{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;text-align:center}
@@ -20,6 +20,7 @@ body.city-active #gl{touch-action:none}
 .city-hud :is(.city-pin,.city-district){min-height:28px}
 .city-hud .city-pin[data-place=stadium]{border-color:#8fe3ff80;color:#8fe3ff}
 .city-hover{position:absolute;display:grid;gap:4px;width:250px;padding:12px 14px;font-size:12px;z-index:4}
+.city-hud .city-district:hover,.city-hud .city-district:focus-visible{color:var(--district);border-color:var(--district)}
 .city-hover strong{font-size:15px}
 .city-hover small,.city-kicker{color:var(--city-dim)}
 .city-hover span,.city-metric{color:var(--city-cyan)}
@@ -38,7 +39,7 @@ body.city-active #gl{touch-action:none}
 body.tv .city-hud :is(.city-tour,.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse){display:none}
 @media(max-width:650px){
   .city-hud .city-tour{right:12px;top:12px}
-  .city-hud .city-broadcast{top:58px;left:12px;transform:none;font-size:11px;max-width:calc(100% - 24px)}
+  .city-hud .city-broadcast{top:58px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
   .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:98px}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
   .city-onboard{left:10px;bottom:125px}

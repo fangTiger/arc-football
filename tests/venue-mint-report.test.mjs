@@ -76,6 +76,6 @@ test('空班次也能通过 VenueKit 画出报告', async () => {
   const { canvas, text } = canvasCalls();
   drawVenueReport(canvas, buildShiftReport(snapshot, { lang: 'zh' }), { language: 'zh' });
   assert.deepEqual([canvas.width, canvas.height], [1200, 675]);
-  assert.ok(text.includes('本周期没有记录'));
+  assert.ok(text.includes('本时段没有记录'));
   assert.ok(text.includes('0'));
 });

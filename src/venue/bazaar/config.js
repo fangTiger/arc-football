@@ -18,6 +18,7 @@ export function configureBazaar(net, { pairs = getBazaarPairs(net), url = global
     liveQuery: {
       filters: net.key === 'mainnet' ? BAZAAR_FILTERS : [],
       intervalMs: 12_000,
+      blockTimestamps: true,
       deferredLimit: 8,
       parse(log, context) {
         const event = parseSwap(log, context);

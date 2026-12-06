@@ -68,6 +68,7 @@ export function createFxRules({ blockSeconds = FX_BLOCK_SECONDS } = {}) {
       }
 
       const transfers = groupTransfers(events), used = new Set();
+      const exchangeTransactions = new Set(events.filter(event => stepKinds[event.kind] || event.kind === 'fx.settle').map(event => event.hash));
       const touched = new Set();
       for (const event of events.slice().sort(order)) {
         const { kind, payload, block, idx, hash } = event;
@@ -82,9 +83,11 @@ export function createFxRules({ blockSeconds = FX_BLOCK_SECONDS } = {}) {
 
         if (kind === 'eurc.transfer') {
           if (!fresh) continue;
-          const transfer = { ...action, kind: 'lantern', amount: payload.amount, large: payload.amountRaw >= 10_000_000_000n };
+          const exchange = exchangeTransactions.has(hash);
+          const transfer = { ...action, kind: 'lantern', amount: payload.amount, amountRaw: payload.amountRaw,
+            large: payload.amountRaw >= 10_000_000_000n, exchange };
           state.transfers.push(transfer);
-          if (!event.backfilled) {
+          if (!event.backfilled && !exchange) {
             state.lanterns.push({ ...transfer, until: now + LANTERN_MS });
             actions.push(transfer);
           }
@@ -189,7 +192,14 @@ export function createFxRules({ blockSeconds = FX_BLOCK_SECONDS } = {}) {
 }
 
 export function visibleLanterns(lanterns) {
-  return lanterns.length <= 15 ? lanterns : [...lanterns.slice(0, 14), { ...lanterns[14], overflow: lanterns.length - 14 }];
+  // 同一交易的多条 EURC 日志保留在流水中，画面只展示一盏。
+  const unique = new Map();
+  for (const row of lanterns) {
+    const tx = row.ref.tx;
+    if (!unique.has(tx) || unique.get(tx).amount < row.amount) unique.set(tx, row);
+  }
+  const rows = [...unique.values()];
+  return rows.length <= 15 ? rows : [...rows.slice(0, 14), { ...rows[14], overflow: rows.length - 14 }];
 }
 
 export function summarize(state, { start, end }) {

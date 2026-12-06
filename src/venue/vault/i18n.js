@@ -1,16 +1,16 @@
 import { registerTranslations } from '../../i18n.js';
 
 const entries = {
-  vaultDay: ['The Vault · Business Day {n}', '金库 · 第 {n} 营业日'],
+  vaultDay: ['The Vault · Period {n}', '金库 · 第 {n} 时段'],
   vaultDeposit: ['Deposit', '存入'], vaultWithdraw: ['Transfer out', '转出'],
   vaultCredit: ['Mint in', '铸入'], vaultBatch: ['Batch processed', '批处理'],
   vaultIn: ['Deposited', '存入额'], vaultOut: ['Transferred out', '转出额'],
   vaultNet: ['Net inflow', '净流入'], vaultHot: ['Top destination', '最热目的域'],
-  vaultBatches: ['Batches', '批次数'], vaultLeft: ['Time remaining', '剩余时间'],
+  vaultBatches: ['Batches', '批次数'], vaultLeft: ['Time left', '时段剩余'],
   vaultFeed: ['Ledger', '流水'], vaultFlow: ['Domain flows', '域流向'],
   vaultPairs: ['Mint pairs', '造币厂配对'], vaultUnpaired: ['Unpaired', '未配对'],
   vaultPaired: ['Paired', '已配对'], vaultMint: ['Mint', '铸造'], vaultBurn: ['Burn', '销毁'],
-  vaultSteps: ['Steps', '步骤'], vaultType: ['Event', '事件'], vaultAmounts: ['Amounts', '金额'], vaultResult: ['Result', '结果'],
+  vaultSteps: ['Vault transaction', '金库业务明细'], vaultType: ['Event', '事件'], vaultAmounts: ['Amounts', '金额'], vaultResult: ['Result', '结果'],
   vaultDepositor: ['Depositor', '存款人'], vaultSender: ['Sender', '付款方'],
   vaultRecipient: ['Recipient', '接收方'], vaultToken: ['Token', '代币'], vaultFee: ['Fee', '手续费'],
   vaultDomain: ['Domain {n}', '域 {n}'], vaultSource: ['Source domain', '来源域'],
@@ -23,7 +23,7 @@ const entries = {
     'Gateway 统一余额（公开合约）。存入的 USDC 可用于在支持的链上铸入。此处由独立项目展示 Arc 公开日志。',
   ],
   vaultDocs: ['Gateway documentation ↗', 'Gateway 官方文档 ↗'],
-  vaultReport: ['Vault Daily Report', '金库日报'], vaultRollover: ['New day · Open Vault Daily Report', '营业日已切换 · 打开金库日报'],
+  vaultReport: ['Vault Daily Report', '金库日报'], vaultRollover: ['Period ended · View Vault Daily Report', '时段结束 · 查看金库日报'],
   vaultMaxIn: ['Largest deposit', '最大存入'], vaultMaxOut: ['Largest transfer', '最大转出'],
   vaultNonUsdc: ['Non-USDC entries', '非 USDC 笔数'], vaultFollow: ['Follow the action', '镜头跟随'],
   vaultLoading: ['Reading recent public logs…', '正在读取近期公开日志…'],

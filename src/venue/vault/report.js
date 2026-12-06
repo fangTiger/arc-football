@@ -1,7 +1,7 @@
 import { CCTP_DOMAINS } from '../../city/registry.js';
 import { USDC } from '../../config.js';
 import { t } from '../../world/i18n-city.js';
-import { formatAmount } from '../amount.js';
+import { formatSummaryAmount as formatAmount } from '../amount.js';
 import { rankFlows, summarizeVault } from './rules.js';
 
 export const money = raw => formatAmount(Number(raw) / 1e6) + ' USDC';

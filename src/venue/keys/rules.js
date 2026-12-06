@@ -37,7 +37,9 @@ export function createKeysRules({ net } = {}) {
     for (const event of events) {
       const { spender, token, amount, permit2, at, block, expiration } = event;
       const max = permit2 ? MAX_PERMIT2 : MAX_ERC20;
-      const type = amount === 0n ? 'recycle' : amount === max ? 'master' : 'grind';
+      const decimals = TOKENS[token]?.decimals;
+      const unlimited = amount === max || (decimals != null && amount > 10n ** BigInt(12 + decimals));
+      const type = amount === 0n ? 'recycle' : unlimited ? 'master' : 'grind';
       const teeth = keyTeeth(amount);
       const v3 = knownPools.has(spender);
       const role = roleOf(spender, v3);

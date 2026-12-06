@@ -315,7 +315,7 @@ export function createInterior({ runtime }) {
     if (paper.visible) {
       const progress = (now - notice.at) / 4000;
       windowPosition(notice.slot, paper.position);
-      const near = runtime.follow && follow?.slot === notice.slot && follow.until > now;
+      const near = (runtime.follow ?? true) && follow?.slot === notice.slot && follow.until > now;
       const width = near ? THREE.MathUtils.clamp(camera.position.distanceTo(paper.position) * .16, 5.1, 10.6) : 10.6;
       const side = paper.position.x > 8 ? -1 : 1;
       const rise = paper.position.y > 72 ? -1 : 1;
@@ -378,7 +378,7 @@ export function createInterior({ runtime }) {
       goal.x += Math.sin(time * .00035) * .85;
       goal.y += Math.cos(time * .00043) * .3;
       aim.copy(look);
-      const following = runtime.follow && follow && follow.until > now;
+      const following = (runtime.follow ?? true) && follow && follow.until > now;
       if (following) {
         windowPosition(follow.slot, p);
         goal.set(p.x + .65, p.y - .45, 12.4);
@@ -398,7 +398,7 @@ export function createInterior({ runtime }) {
       windows.instanceColor.needsUpdate = true;
     },
     stats: () => ({ windows: WINDOWS, occupied: residents.size, flashing: [...flashes].map(([slot, { red }]) => ({ slot, red })),
-      last, following: runtime.follow && follow?.until > now ? follow.slot : null,
+      last, following: (runtime.follow ?? true) && follow?.until > now ? follow.slot : null,
       warmWindows: [...residents.keys()].filter(slot => warmth(slot, Date.now()) > 0).length, sponsored: paper.visible, moving: move && { arrived: move.arrived, slot: move.action.slot, x: van.position.x } }),
     dispose() { disposeMarket(scene); },
   };

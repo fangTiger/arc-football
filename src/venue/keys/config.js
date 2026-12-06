@@ -15,7 +15,7 @@ export function configureKeys(net, { pairs = getBazaarPairs(net), url = globalTh
   return {
     rules: { ...createKeysRules({ net }), context: () => ({ knownPools: pairs.knownV3Pools() }), publish: publishKeyHints },
     period: { lengthMs: SHIFT_MS, refreshMs: 1000, snapshot: (bounds, state) => summarizeKeys(state, bounds, { net, url }) },
-    liveQuery: { filters: net.key === 'mainnet' ? KEYS_FILTERS : [], intervalMs: 12_000, parse: parseApproval },
+    liveQuery: { filters: net.key === 'mainnet' ? KEYS_FILTERS : [], intervalMs: 12_000, blockTimestamps: true, parse: parseApproval },
     mapSample: net.key === 'mainnet' ? keysMapSample : undefined,
   };
 }

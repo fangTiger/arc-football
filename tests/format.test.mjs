@@ -10,7 +10,7 @@ test('完整 6 位小数金额', () => {
   assert.equal(fmtRaw6(1_000_000n), '1.000000');
 });
 test('简写金额与地址', () => {
-  assert.equal(fmtUsd(123456.7), '123,457'); assert.equal(fmtUsd(12.345), '12.35'); assert.equal(fmtUsd(0.0045), '0.0045'); assert.equal(fmtUsd(0), '0'); assert.equal(fmtUsd(0.5), '0.5'); assert.equal(fmtUsd(0.1), '0.1');
+  assert.equal(fmtUsd(123456.7), '123.46K'); assert.equal(fmtUsd(12.345), '12.35'); assert.equal(fmtUsd(0.0045), '0.0045'); assert.equal(fmtUsd(0), '0'); assert.equal(fmtUsd(0.5), '0.5'); assert.equal(fmtUsd(0.1), '0.1');
   assert.equal(shortA('0x' + 'a'.repeat(36) + 'b1c2'), '0xaaaa…b1c2');
   assert.equal(ago(5400), '5s'); assert.equal(ago(65000), '1m 5s');
   setLang('zh'); assert.equal(ago(5400), '5 秒前'); assert.equal(ago(65000), '1 分 5 秒前'); setLang('en');

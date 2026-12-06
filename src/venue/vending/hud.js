@@ -1,6 +1,6 @@
 import './i18n.js';
 import { lang, t } from '../../world/i18n-city.js';
-import { formatAmountDetail } from '../amount.js';
+import { formatAmountDetail, formatSummaryAmount } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
 import { describeFeedList } from '../hud/feed-list.js';
 import { node, renderNode } from '../hud/nodes.js';
@@ -8,17 +8,18 @@ import { machineName, priceDistribution, summarizeSales } from './report.js';
 import { machineFor } from './rules.js';
 
 const clock = at => new Date(at).toLocaleTimeString(lang() === 'zh' ? 'zh-CN' : 'en-GB', { hourCycle: 'h23' });
+const compact = amount => formatSummaryAmount(amount) + ' USDC';
 const money = (amount, raw) => formatAmountDetail(amount, raw) + ' USDC';
 const field = (key, value, address) => ({ label: t(key), value, address });
 
 export function describeSale(action, runner, machine = action.machine) {
-  const amount = money(action.amount);
+  const amount = money(action.amount, action.amountRaw);
   const title = action.regular ? t('vdRegular', { n: action.visits }) : t('vdDetail');
   return {
     ...action, detailTitle: title, note: t('vdNote'), reason: t('vdReason'),
-    label: [clock(action.at), machineName(machine), amount].join(' · '),
+    label: [clock(action.at), machineName(machine), compact(action.amount)].join(' · '),
     columns: [{ tag: 'time', value: clock(action.at) }, { tag: 'span', value: machineName(machine) },
-      { tag: 'strong', value: formatAmountDetail(action.amount) }],
+      { tag: 'strong', value: compact(action.amount) }],
     fields: [field('vdPayer', action.payer), field('vdPayee', action.payee), field('vdAmount', amount),
       field('vdNonce', action.nonce, false), field('vdRunner', runner ?? t('vdGeneric')),
       field('vdTx', action.ref.tx, false), ...(action.priceTag ? [field('vdPrice', amount)] : [])],
@@ -43,7 +44,7 @@ function drawMachines(document, state, runtime, describe, select) {
     const prices = priceDistribution(recent);
     const max = Math.max(1, ...prices.map(({ count }) => count));
     const chart = node('ul', null, prices.map(({ amount, count }) => node('li', null, [
-      node('span', formatAmountDetail(amount)), node('span', String(count)),
+      node('span', compact(amount)), node('span', String(count)),
       node('meter'),
     ])));
     const histogram = renderNode(document, { ...chart, className: 'vd-prices' });
@@ -89,7 +90,7 @@ export function vendingHud({ state, period, backfill }, runtime, runners) {
     actions, describeAction,
     feedTitle: t('vdFeed'), feedNotice: status,
     metrics: [
-      field('vdSales', count), field('vdRevenue', money(summary.revenue, summary.revenueRaw)),
+      field('vdSales', count), field('vdRevenue', compact(summary.revenue)),
       field('vdCustomers', visits.size), field('vdHot', count ? machineName(summary.machines[0].machine) : '—'),
       field('vdInterval', count > 1 ? t('vdSeconds', { n: ((sales.at(-1).at - sales[0].at) / (count - 1) / 1000).toFixed(1) }) : '—'),
     ],

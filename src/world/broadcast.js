@@ -1,30 +1,37 @@
 import { lang, t } from './i18n-city.js';
 import { count } from './readouts.js';
 import { createBroadcastQueue } from './broadcast-queue.js';
-import { broadcastEvent, broadcastText } from './broadcast-text.js';
+import { broadcastEvent, broadcastText, broadcastTime } from './broadcast-text.js';
 
 export function createBroadcast({ element, button, select, reduced }) {
   const root = element('section', 'city-broadcast city-glass');
   const message = button('', () => { if (shown) select(shown.place); }, 'city-broadcast-message');
-  const separator = element('span', 'city-broadcast-separator', ' · ');
-  separator.setAttribute('aria-hidden', 'true');
+  const label = element('span', 'city-broadcast-label');
+  const age = element('span', 'city-broadcast-age');
   const heartbeat = button('', () => select('clock'), 'city-heart');
-  root.append(message, separator, heartbeat);
+  root.append(label, message, age, heartbeat);
   const queue = createBroadcastQueue();
-  let shown, height;
+  let shown, height, elapsed, connected;
 
   function paint() {
-    const text = broadcastText(shown, lang());
-    if (message.textContent !== text) message.textContent = text;
+    label.textContent = lang() === 'zh' ? '城市广播' : 'City feed';
+    const text = broadcastText(shown, lang(), connected);
+    age.textContent = elapsed == null ? '' : broadcastTime(elapsed, lang());
+    if (message.textContent !== text) message.title = message.textContent = text;
     message.disabled = !shown;
-    heartbeat.textContent = height ? '#' + count(height) : t('cityStats');
+    heartbeat.textContent = height ? '#' + count(height) : '—';
     heartbeat.setAttribute('aria-label', t('cityAbout') + ' · ' + heartbeat.textContent);
   }
 
   return {
     root,
     localize: paint,
-    head(value) { if (height !== value) { height = value; paint(); } },
+    head(value, ready) {
+      if (height === value && connected === ready) return;
+      height = value;
+      connected = ready;
+      paint();
+    },
     beat() {
       if (reduced) return;
       heartbeat.getAnimations().forEach(animation => animation.cancel());
@@ -38,19 +45,18 @@ export function createBroadcast({ element, button, select, reduced }) {
     },
     sample(place, sample) { queue.push({ place, sample }, performance.now()); },
     update(now) {
-      const next = queue.read(now);
-      if (next === shown) return;
-      const changedPlace = next?.place !== shown?.place;
+      const live = queue.read(now);
+      const latest = live ? null : queue.latest(now);
+      const next = live ?? latest?.entry;
+      const nextAge = latest ? Math.floor((now - latest.at) / 60_000) * 60_000 : null;
+      if (next === shown && elapsed === nextAge) return;
+      const changed = next !== shown;
       shown = next;
+      elapsed = nextAge;
       paint();
-      if (changedPlace && !reduced) {
+      if (changed && live && !reduced) {
         message.getAnimations().forEach(animation => animation.cancel());
-        if (next) message.animate([
-          { opacity: 0, transform: 'translateY(75%)' },
-          { opacity: 1, transform: 'translateY(0)', offset: .05 },
-          { opacity: 1, transform: 'translateY(0)', offset: .95 },
-          { opacity: 0, transform: 'translateY(-75%)' },
-        ], { duration: 6000 });
+        message.animate([{ opacity: 0, transform: 'translateY(60%)' }, { opacity: 1 }], { duration: 260 });
       }
     },
   };

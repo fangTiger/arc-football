@@ -19,14 +19,16 @@
 </section>
 
 <div id="board" class="ui g" role="status" aria-live="polite">
-  <div class="team"><i style="background:var(--t0)"></i><span data-i18n="team0"></span></div>
-  <div class="score num" id="score">0 : 0</div>
-  <div class="team"><span data-i18n="team1"></span><i style="background:var(--t1)"></i></div>
-  <div class="clock num" id="clock">0'</div>
+  <div class="board-score">
+    <div class="team"><i style="background:var(--t0)"></i><span data-i18n="team0"></span></div>
+    <div class="score num" id="score">0 : 0</div>
+    <div class="team"><span data-i18n="team1"></span><i style="background:var(--t1)"></i></div>
+    <div class="clock num" id="clock"></div>
+  </div>
+  <span id="live"></span>
 </div>
 
 <div id="tools" class="ui">
-  <span id="live"></span>
   <button id="feedBtn" class="opt" type="button" aria-controls="feed" data-i18n="feedBtn"></button>
   <button id="helpBtn" class="opt" type="button" aria-controls="help" data-i18n="helpBtn"></button>
   <button id="lookupBtn" class="ico" type="button" aria-controls="lookup" data-i18n-title="lookupBtn" data-i18n-aria="lookupBtn"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
@@ -57,7 +59,6 @@
     <div class="cell"><b class="num" id="lights">0</b><span data-i18n="cellLights"></span></div>
   </div>
   <button id="nowPlaying" type="button" data-i18n-title="nextTrack"></button>
-  <div id="disclaimer"><span data-i18n-html="disc"></span> · <a id="netSwitch" href="?net=testnet"></a><span id="discPartner" hidden><br><span data-i18n="discPartner"></span></span></div>
 </div>
 
 <section id="lookup" class="ui g" hidden role="dialog"></section>

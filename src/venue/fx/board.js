@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
 import { BOARD_X } from './hall.js';
-import { ohlc, rateText } from './report.js';
+import { formatFxRate } from '../amount.js';
+import { ohlc } from './report.js';
 import { CANDLE_MS } from './rules.js';
 
 const WIDTH = 10.6, HEIGHT = 3.05, Y = 5.21, Z = -3.58;
-const CELLS = 8, W = .62, H = .87;
-const CHARACTERS = '0123456789.—';
-const CENTER = -1.53;
+const CELLS = 8, W = .53, H = .87;
+const CHARACTERS = '0123456789.— ';
+const CENTER = -1.84;
 const blank = '—'.repeat(CELLS);
 const actor = new THREE.Object3D();
 
@@ -60,7 +61,7 @@ export function buildBoard(scene) {
     actor.rotation.set(angle, 0, 0);
     actor.scale.set(1, 1, 1);
     const dy = (upper ? 1 : -1) * H / 4;
-    actor.position.set(BOARD_X + CENTER + digit * .67,
+    actor.position.set(BOARD_X + CENTER + digit * .57,
       Y + .19 + dy * Math.cos(angle), Z + (movable ? .040 : .019) + dy * Math.sin(angle));
     actor.updateMatrix();
     flaps.setMatrixAt(index, actor.matrix);
@@ -85,7 +86,7 @@ export function buildBoard(scene) {
   }
 
   function setPrice(rate, ms, animate) {
-    const value = Number.isFinite(rate) ? rateText(rate) : blank;
+    const value = Number.isFinite(rate) ? rate.toFixed(5).padEnd(blank.length, ' ') : blank;
     if (target === value && !animate) return;
     samePrice = animate && target === value;
     current = animate ? target : value;
@@ -99,7 +100,7 @@ export function buildBoard(scene) {
 
   function paint(summary, replay, idleMinutes, force = false) {
     const title = t('cityPlace_fx'), idle = idleMinutes == null ? t('fxNoLast') : t('fxIdle', { n: idleMinutes });
-    const values = ohlc.map(([key, field]) => [t(key), rateText(summary?.[field])]);
+    const values = ohlc.map(([key, field]) => [t(key), formatFxRate(summary?.[field])]);
     const candles = summary?.candles ?? [];
     const key = JSON.stringify([title, replay, idle, values, candles]);
     if (key === painted && !force) return;
@@ -134,7 +135,8 @@ export function buildBoard(scene) {
           ctx.fillRect(x - 7, center - bodySize / 2, 14, bodySize);
         }
       }
-      ctx.textAlign = 'left'; ctx.font = 'bold 55px monospace'; ctx.fillText('USDC/EURC', 102, 258);
+      ctx.textAlign = 'left'; ctx.font = 'bold 55px monospace'; ctx.fillText('1 EURC ≈', 102, 258);
+      ctx.fillText('USDC', 1550, 258, 130);
       if (replay) {
         ctx.fillStyle = '#e1ae59'; ctx.fillRect(w - 329, 217, 220, 78);
         ctx.fillStyle = '#11232b'; ctx.textAlign = 'center';

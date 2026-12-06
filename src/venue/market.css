@@ -10,13 +10,11 @@
 
 .venue-shell:is([data-venue=bazaar],[data-venue=keys]) .venue-detail dl { grid-template-columns: 88px minmax(0,1fr) }
 
-.venue-shell:is([data-venue=bazaar],[data-venue=keys]) :is(.venue-follow,.venue-shift-report) {
+.venue-shell:is([data-venue=bazaar],[data-venue=keys]) .venue-shift-report {
   position: absolute; top: 22px; color: var(--paper); padding: 8px 12px; pointer-events: auto; cursor: pointer;
 }
 .venue-shell:is([data-venue=bazaar],[data-venue=keys]) .venue-follow { right: 270px }
 .venue-shell:is([data-venue=bazaar],[data-venue=keys]) .venue-shift-report { right: 113px }
-.market-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px }
-.market-copy button { padding: 2px 6px; font-size: 12px }
 .market-list { display: grid; gap: 6px; max-height: 360px; overflow-y: auto; padding: 0; list-style: none }
 .market-list button { width: 100%; text-align: left }
 .market-chart { display: block; width: 100%; height: auto; background: #281d1a; margin: 12px 0 }
@@ -35,15 +33,15 @@
 
 .venue-shell:is([data-venue=bazaar],[data-venue=keys]) .venue-feed ol { list-style: none; padding: 0 }
 .venue-shell:is([data-venue=bazaar],[data-venue=keys]) .venue-feed-row {
-  display: grid; width: 100%; grid-template-columns: 44px minmax(0,1fr) max-content;
+  display: grid; width: 100%; grid-template-columns: 61px minmax(0,1fr) max-content;
   text-align: left; align-items: baseline; gap: 8px; font-size: 12px;
 }
-.market-row-time { color: #d9b99a; font-variant-numeric: tabular-nums }
+.market-row-time { color: #d9b99a; font-variant-numeric: tabular-nums; white-space: nowrap }
 .market-row-buy,.market-row-grind { color: #ffce89 }
 .market-row-sell,.market-row-recycle { color: #a9e4e6 }
 .market-row-master { color: #ff9a76 }
 .venue-shell[data-venue=keys] .venue-feed-row {
-  grid-template-columns: 38px minmax(36px,auto) minmax(0,1fr) minmax(86px,auto);
+  grid-template-columns: 61px minmax(36px,auto) minmax(0,1fr) minmax(86px,auto);
   gap: 6px;
 }
 .market-row-amount { font-variant-numeric: tabular-nums; text-align: right }

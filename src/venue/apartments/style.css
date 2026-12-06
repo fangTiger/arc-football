@@ -4,9 +4,9 @@
 .venue-shell[data-venue=apartments] .apt-failed { color:#ffac99 }
 
 .venue-shell[data-venue=apartments] .venue-detail section + section { border-top:1px solid var(--venue-rule); padding-top:12px }
-.venue-shell[data-venue=apartments] :is(.venue-follow,.venue-shift-report) {
+.venue-shell[data-venue=apartments] .venue-shift-report {
   position:absolute; top:24px; padding:8px 12px; border:1px solid var(--venue-rule);
   color:var(--venue-accent); pointer-events:auto; cursor:pointer
 }
 .venue-shell[data-venue=apartments] .venue-shift-report { right:114px }
-.venue-shell[data-venue=apartments] .venue-follow { right:255px; font-size:13px; display:flex; gap:6px; align-items:center }
+.venue-shell[data-venue=apartments] .venue-follow { right:255px }

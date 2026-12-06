@@ -1,8 +1,8 @@
 // 地图 HUD 的节点和定位都局限在自己的根节点内。
 import { Vector3 } from 'three';
-import { t } from './i18n-city.js';
+import { lang, t } from './i18n-city.js';
 import { DISTRICTS } from './catalog.js';
-import { name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
+import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
@@ -75,9 +75,16 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     const priority = p.id === 'stadium' ? 4 : p.status === 'planned' ? 1 : 3;
     labels.push({ id: p.id, point: p.at, el, pill, planned, metric, priority });
   }
-  for (const label of labels) tags.append(label.el);
+  for (const label of labels) {
+    if (label.district) {
+      label.el.style.setProperty('--district', DISTRICTS[label.id].color);
+      label.el.onpointerenter = event => { if (event.pointerType === 'mouse') actions.hoverDistrict(label.id); };
+      label.el.onpointerleave = () => actions.hoverDistrict(null);
+    }
+    tags.append(label.el);
+  }
 
-  let actions, data = {}, focused, hovering, panelMetric, about, aboutStatus, touring, noticeKey;
+  let actions, data = {}, focused, hovering, panelMetric, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let step = 0, hoverPointer;
   try { if (localStorage.getItem('arc-city-hints') === 'seen') step = 3; } catch { /* 界面提示仍可关闭 */ }
   const isTv = () => document.body.classList.contains('tv');
@@ -97,39 +104,49 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
   }
 
   function paintPanel(p, preserve = false) {
-    if (!preserve) about = p?.id === 'clock';
+    const expanded = preserve && panel.querySelector('details')?.open;
     focused = p;
     panel.hidden = !p;
-    panelMetric = aboutStatus = null;
+    panelMetric = aboutStatus = clockStatus = clockUpdated = null;
     if (!p) return;
     const status = element('small', 'city-kicker', name(p.district) + ' · ' + t('cityStatus_' + p.status));
     const heading = element('h2', '', name(p.id));
     const description = element('p', '', t('cityDesc_' + p.id));
-    const content = [status, heading, description];
+    const content = p.id === 'clock' ? [heading] : [status, heading, description];
     if (p.status !== 'planned') {
       panelMetric = element('p', 'city-metric', placeSummary(p, data));
       content.push(panelMetric);
       if (p.id === 'fx' && net.key === 'testnet') content.push(element('small', '', t('cityTestnet')));
-      if (p.id === 'clock' && about) {
-        const details = element('section', 'city-about');
+      if (p.id === 'clock') {
+        clockStatus = element('p');
+        clockUpdated = element('p');
+        const details = element('details', 'city-about');
+        details.open = Boolean(expanded);
         const list = element('ul');
-        for (const [address, { role }] of Object.entries(contracts)) list.append(element('li', '', role.toUpperCase() + ' · ' + address));
+        for (const [address, { role }] of Object.entries(contracts)) {
+          const row = element('li', '', role.toUpperCase() + ' · ' + address + ' ');
+          row.append(button(t('copy'), async event => {
+            const control = event.currentTarget;
+            try { await navigator.clipboard.writeText(address); control.textContent = t('copied'); }
+            catch { control.textContent = t('copyFail'); }
+          }));
+          list.append(row);
+        }
         aboutStatus = element('p');
-        details.append(element('h3', '', t('cityAbout')), element('p', '', t('citySources')), list,
-          element('p', '', t('cityBudget')), element('p', '', t('cityERC20')), aboutStatus, element('p', '', t('cityDisclaimer')));
-        content.push(details);
+        details.append(element('summary', '', t('cityTechnical')), element('p', '', t('citySources')), aboutStatus,
+          element('p', '', t('cityBudget')), element('p', '', t('cityERC20')), list);
+        content.push(clockStatus, clockUpdated, details);
       }
       const hops = element('div', 'city-hop');
       hops.append(element('small', '', t('cityHop')));
       for (const id of tourIds.filter(id => id !== p.id)) hops.append(button(name(id), () => actions.select(id)));
-      content.push(hops);
+      if (p.id !== 'clock') content.push(hops);
     }
     const buttons = element('div', 'city-actions');
     if (p.status !== 'planned' && p.id !== 'clock') buttons.append(button(
       t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), () => actions.enter(p.id), 'city-primary',
     ));
-    buttons.append(button(t('cityHome'), () => actions.select(null)));
-    content.push(buttons);
+    if (buttons.childElementCount) content.push(buttons);
     panel.replaceChildren(...content);
     updateDetails();
   }
@@ -138,12 +155,20 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     if (panelMetric) panelMetric.textContent = placeSummary(focused, data);
     if (aboutStatus) aboutStatus.textContent = t('cityBackoff', { n: data.status?.level ?? 0 }) +
       (data.fog == null ? '' : ' · ' + t('cityFog' + data.fog));
+    if (clockStatus) {
+      clockStatus.textContent = t(data.feed?.rpcOk === false ? 'cityRetrying' : data.feed?.lastBlock ? 'citySynced' : 'cityConnecting');
+      clockUpdated.textContent = t('cityUpdated', { time: data.feedAt ? new Date(data.feedAt).toLocaleTimeString(lang(), {
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+      }) : '—' });
+    }
     if (hovering) hoverData.textContent = placeSummary(hovering, data);
   }
 
   function updateData(value) {
     data = value;
-    pulseValues(value).forEach((text, i) => { pulseCells[i].val.textContent = text; });
+    const values = pulseValues(value);
+    values.forEach((text, i) => { pulseCells[i].val.textContent = text; });
+    pulseCells[2].text.hidden = values[2] === t('cityQuiet');
     updateClock();
     updateDetails();
   }
@@ -162,7 +187,8 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     for (const label of labels) {
-      const { id, el, pill, planned } = label;
+      const { id, el, pill, planned, metric } = label;
+      if (metric) metric.title = t('cityHeatHint');
       (pill ?? el).textContent = name(id);
       if (planned) planned.textContent = places[id].status === 'planned' ? t('cityStatus_planned') : '';
       label.width = 0;
@@ -185,9 +211,11 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     hovering = place;
     if (!place || (pointer === hoverPointer && !force)) return;
     hoverPointer = pointer;
-    card.style.left = Math.min(innerWidth - 265, pointer.clientX + 15) + 'px';
-    const top = Math.max(brand.offsetTop + brand.offsetHeight + 8, pointer.clientY + 18);
-    card.style.top = Math.min(innerHeight - 105, top) + 'px';
+    const anchor = pointer.target?.closest('.city-pin')?.getBoundingClientRect();
+    const left = anchor ? anchor.x + (anchor.width - card.offsetWidth) / 2 : pointer.clientX + 22;
+    const top = (anchor?.top ?? pointer.clientY) - card.offsetHeight - 12;
+    card.style.left = Math.max(12, Math.min(innerWidth - card.offsetWidth - 12, left)) + 'px';
+    card.style.top = Math.max(68, top) + 'px';
   }
 
   localize();
@@ -208,7 +236,7 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
     flying(value) { root.classList.toggle('city-flying', value); },
     touring(value) { touring = value; tour.textContent = t(value ? 'cityTourStop' : 'cityTour'); },
     hover: paintHover,
-    labels(camera, { focus, near, flight }) {
+    labels(camera, { focus, district: selectedDistrict, near, flight }) {
       if (flight || isTv()) return;
       const hot = Object.entries(data.heatMap?.places ?? {}).filter(([, ratio]) => ratio > 1)
         .sort((a, b) => b[1] - a[1]).slice(0, low || data.low ? 2 : 3);
@@ -217,8 +245,13 @@ export function createCityHud({ places, net, contracts, low, reduced, openedAt }
         const { id, district, point, el, metric } = label;
         const ratio = hot.find(([place]) => place === id)?.[1];
         const base = district || id === 'stadium' || id === 'bridge';
-        const visible = (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned') || focus?.id === id;
+        const visible = selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
+          : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned') || focus?.id === id;
         projected.copy(point).project(camera);
+        if (selectedDistrict && visible) {
+          projected.x = Math.max(-.86, Math.min(.86, projected.x));
+          projected.y = Math.max(-.69, Math.min(.73, projected.y));
+        }
         if (low && district && !near && !focus) {
           projected.x = Math.max(-.82, Math.min(.82, projected.x));
           projected.y = Math.max(-.62, Math.min(.72, projected.y));

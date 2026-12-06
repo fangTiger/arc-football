@@ -233,9 +233,9 @@ function buildPipework(scene, m) {
 }
 
 function buildFixtures(scene, m) {
-  const sign = placard(scene, 3.15, .55, [5.90, 4.88, -4.23]);
-  const pneumatic = placard(scene, 4.64, .48, [-8, 7.75, -5.42]);
-  const dispatch = placard(scene, 4.22, .45, [-8.35, 4.32, -5.95]);
+  const sign = placard(scene, 3.15, .55, [4.15, 4.88, -4.23]);
+  const pneumatic = placard(scene, 4.64, .48, [-6.15, 7.05, -5.42]);
+  const dispatch = placard(scene, 4.22, .45, [-6.15, 4.32, -5.95]);
   const windows = [5.38, 7.90];
   box(scene, m.panel, 6.64, .54, -3.69, 5.10, 1.08, 1.04).receiveShadow = true;
   box(scene, m.steel, 6.64, 1.11, -3.63, 5.26, .13, 1.32);

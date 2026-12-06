@@ -1,5 +1,5 @@
 import { USDC } from '../../config.js';
-import { address, logFields, shortAddress, topicAddress, words } from '../log-fields.js';
+import { address, logFields, topicAddress, words } from '../log-fields.js';
 import { isTxHash } from '../rules.js';
 import { matchesSwap, SWAP_V4 } from './filters.js';
 import { TOKENS } from '../venue-tokens.js';
@@ -42,15 +42,15 @@ export function describeSwap(event) {
   const direction = incoming > 0n ? 'buy' : incoming < 0n ? 'sell' : 'flat';
   const color = { buy: 'warm', sell: 'cool', flat: 'neutral' }[direction];
   const reason = `${version} amount${baseIndex} ${amount > 0n ? '为正' : amount < 0n ? '为负' : '为零'}，${{ buy: '买入', sell: '卖出', flat: '方向未定' }[direction]}`;
-  if (!pair) return { label: '池 #' + pool.slice(2, 8) + (event.pairPending ? ' · 识别中' : ''),
-    price: null, unit: null, direction, color, reason, volumeUsdc: 0, amount };
-  const known = tokens.every(Boolean);
+  if (!tokens?.every(Boolean)) return { label: '池 #' + (pool.slice(2, 6) === '0000' ? pool.slice(-4) : pool.slice(2, 6)),
+    price: null, unit: null, direction, color, reason,
+    volumeUsdc: pair ? swapVolumeUsdc(amount0, amount1, pair) : 0, amount };
   // 收据识别出的原生 USDC 以十八位计量，ERC-20 USDC 仍以六位计量。
   const usdcDecimals = pair.nativeUsdc ? 18 : TOKENS[USDC].decimals;
   const decimals = [pair.token0, pair.token1].map((token, index) => token === USDC ? usdcDecimals : tokens[index]?.decimals);
-  const scale = known ? 10 ** (decimals[baseIndex] - decimals[1 - baseIndex]) : 1;
+  const scale = 10 ** (decimals[baseIndex] - decimals[1 - baseIndex]);
   const price = (Number(sqrtPriceX96) / 2 ** 96) ** (baseIndex ? -2 : 2) * scale;
-  const labels = [pair.token0, pair.token1].map((token, index) => tokens[index]?.symbol ?? shortAddress(token));
-  return { label: labels[baseIndex] + ' / ' + labels[1 - baseIndex], baseLabel: labels[baseIndex], price, unit: known ? labels[1 - baseIndex] : null,
+  const labels = tokens.map(token => token.symbol);
+  return { label: labels[baseIndex] + ' / ' + labels[1 - baseIndex], baseLabel: labels[baseIndex], price, unit: labels[1 - baseIndex],
     direction, color, reason, volumeUsdc: swapVolumeUsdc(amount0, amount1, pair), amount };
 }

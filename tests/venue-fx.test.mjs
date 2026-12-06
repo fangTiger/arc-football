@@ -178,7 +178,7 @@ test('欧元柜台将第十五盏起合并显示，保留大额灯笼与全部�
   const { reduce } = createFxRules();
   const transfer = raw.find(event => event.kind === 'eurc.transfer');
   const batch = Array.from({ length: 19 }, (_, idx) => ({
-    ...transfer, idx, blockTime: now, payload: { ...transfer.payload, amount: idx === 0 ? 10_000 : .1,
+    ...transfer, idx, hash: '0x' + idx.toString(16).padStart(64, '0'), blockTime: now, payload: { ...transfer.payload, amount: idx === 0 ? 10_000 : .1,
       amountRaw: idx === 0 ? 10_000_000_000n : 100_000n },
   }));
   const { state, actions } = reduce(undefined, { events: batch, now });
@@ -189,4 +189,36 @@ test('欧元柜台将第十五盏起合并显示，保留大额灯笼与全部�
   assert.equal(lanterns.at(-1).overflow, 5);
   assert.equal(summarize(state, { start: now, end: now + 1 }).eurc.count, 19);
   assert.equal(reduce(state, { events: [], now: now + LANTERN_MS }).state.lanterns.length, 0);
+});
+
+test('同一笔交易重复发出等额转账日志时只挂一盏灯笼，流水保留原始日志', async () => {
+  const { createFxRules, visibleLanterns } = await import('../src/venue/fx/rules.js');
+  const { reduce } = createFxRules();
+  const transfer = raw.find(event => event.kind === 'eurc.transfer');
+  const duplicate = { ...transfer, idx: transfer.idx + 1 };
+  const { state } = reduce(undefined, { events: [transfer, duplicate, duplicate], now });
+  assert.equal(state.transfers.length, 2);
+  assert.equal(visibleLanterns(state.lanterns).length, 1);
+});
+
+test('只有一笔交易的收盘简报绘制五个不同纵轴刻度', async () => {
+  const { fxReport } = await import('../src/venue/fx/report.js');
+  const trade = { open: 1.08032, close: 1.08032, low: 1.08032, high: 1.08032, at: now };
+  const labels = [];
+  fxReport({ start: now, end: now + 3_600_000, data: {
+    count: 1, candles: [trade], seats: [], duration: [], eurc: { count: 0, volume: 0 }, ...trade,
+  } }).paper({ fillRect() {}, fillText(text) { if (/^1\.\d{6}$/.test(text)) labels.push(text); } });
+  assert.equal(labels.length, 5);
+  assert.equal(new Set(labels).size, 5);
+});
+
+test('已识别为汇兑结算的 EURC 支付流水不挂独立转账灯笼', async () => {
+  const { createFxRules } = await import('../src/venue/fx/rules.js');
+  const { reduce } = createFxRules();
+  const transfer = raw.find(event => event.kind === 'eurc.transfer');
+  const recorded = raw.find(event => event.kind === 'fx.step1');
+  const { state } = reduce(undefined, { events: [transfer, { ...recorded, hash: transfer.hash }], now });
+  assert.equal(state.transfers.length, 1);
+  assert.equal(state.transfers[0].exchange, true);
+  assert.equal(state.lanterns.length, 0);
 });

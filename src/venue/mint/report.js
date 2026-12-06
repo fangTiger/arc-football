@@ -1,3 +1,4 @@
+import { formatSummaryAmount } from '../amount.js';
 import { fitText } from '../../ui/report-card.js';
 import { createPeriod } from '../period.js';
 import { MINT_SHIFT_MS, MINT_SYMBOLS } from './config.js';
@@ -99,12 +100,12 @@ function drawShiftHero(ctx, box, data, period, zh, signed, compact) {
     data.topMinters[symbol].forEach((row, rank) => {
       const label = !zh && row.label?.startsWith('未知铸造方 #')
         ? row.label.replace('未知铸造方', 'Unknown minter') : row.label ?? row.minter;
-      text(`${rank + 1}. ${label} · ${compact.format(row.amount)}`, at, y + 75 + rank * 20, rankWidth - 8, 14);
+      text(`${rank + 1}. ${label} · ${compact(row.amount)}`, at, y + 75 + rank * 20, rankWidth - 8, 14);
     });
   });
 
   rect(grid, left, y + 178, width - 48, 1);
-  text(zh ? '班次时间轴' : 'Shift timeline', left, y + 205, 320, 20);
+  text(zh ? '时段时间轴' : 'Period timeline', left, y + 205, 320, 20);
   const laneStart = left + 86, laneWidth = width - 134;
   for (const [i, label, color] of [
     [0, zh ? '冲压' : 'Press', press], [1, zh ? '熔炉' : 'Furnace', furnace],
@@ -131,24 +132,22 @@ function drawShiftHero(ctx, box, data, period, zh, signed, compact) {
 /** 生成 VenueKit 报告数据，绘制和分享沿用共用 Canvas 报告卡。 */
 export function buildShiftReport(snapshot, { lang = 'zh', net, url } = {}) {
   const zh = lang === 'zh';
-  const locale = zh ? 'zh-CN' : 'en-GB';
-  const amount = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
-  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 });
-  const signed = n => (n > 0 ? '+' : '') + amount.format(n);
+  const compact = value => formatSummaryAmount(value, lang);
+  const signed = n => (n > 0 ? '+' : '') + compact(n);
   const { start, end, empty, data = summarizeMintShift() } = snapshot;
   const period = { start, end, empty };
   const metrics = MINT_SYMBOLS.flatMap(symbol => {
     const stats = data.totals[symbol];
     return [
-      { label: symbol + (zh ? ' 铸造（笔 · 金额）' : ' minted (count · amount)'), value: `${stats.mintCount} · ${amount.format(stats.minted)}` },
-      { label: symbol + (zh ? ' 销毁（笔 · 金额）' : ' burned (count · amount)'), value: `${stats.burnCount} · ${amount.format(stats.burned)}` },
+      { label: symbol + (zh ? ' 铸造（笔 · 金额）' : ' minted (count · amount)'), value: `${stats.mintCount} · ${compact(stats.minted)}` },
+      { label: symbol + (zh ? ' 销毁（笔 · 金额）' : ' burned (count · amount)'), value: `${stats.burnCount} · ${compact(stats.burned)}` },
       { label: symbol + (zh ? ' 净发行' : ' net issuance'), value: signed(stats.net) },
-      { label: symbol + (zh ? ' 最大一炉' : ' largest batch'), value: amount.format(data.maxBatch[symbol]?.amount ?? 0) },
+      { label: symbol + (zh ? ' 最大一炉' : ' largest batch'), value: compact(data.maxBatch[symbol]?.amount ?? 0) },
     ];
   });
   const blocks = data.timeline.map(action => action.block).filter(Number.isSafeInteger);
   return {
-    title: zh ? '造币厂班次报表' : 'Mint shift report',
+    title: zh ? '造币厂时段报表' : 'Mint period report',
     period, net, metrics, eventCount: data.timeline.length,
     firstBlock: blocks.reduce((min, block) => Math.min(min ?? block, block), undefined),
     lastBlock: blocks.reduce((max, block) => Math.max(max ?? block, block), undefined),

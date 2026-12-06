@@ -1,7 +1,7 @@
 import { t } from '../../world/i18n-city.js';
 import { USDC } from '../../config.js';
 import { cameraFollow } from '../camera-follow.js';
-import { formatAmount } from '../amount.js';
+import { formatSummaryAmount } from '../amount.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { shortAddress } from '../log-fields.js';
 import { actionRows, amount, bulletin, copyField, field, getRows, percent, priceText, section, time, transaction } from '../market-hud.js';
@@ -9,7 +9,7 @@ import { TOKENS } from '../venue-tokens.js';
 import { summarizeBazaar } from './report.js';
 
 export const pairName = row => row.label?.startsWith('池 #')
-  ? t(row.label.endsWith(' · 识别中') ? 'bazaarPoolPending' : 'bazaarPoolUnknown', { id: row.pool.slice(2, 8) }) : row.label;
+  ? t('bazaarPoolUnknown', { id: row.label.slice(3) }) : row.label;
 const direction = { buy: 'bazaarBuy', sell: 'bazaarSell', flat: 'bazaarFlat' };
 
 function quantity(row, token, raw, index) {
@@ -24,7 +24,7 @@ export function describeTrade(row) {
   const action = row.baseLabel ? t(direction[row.direction], { asset: row.baseLabel }) : t('bazaarFlat');
   const summary = row.baseLabel ? action : name;
   const usdcIndex = row.pair?.token0 === USDC ? 0 : row.pair?.token1 === USDC ? 1 : null;
-  const total = usdcIndex == null ? '—' : quantity(row, USDC, usdcIndex === 0 ? row.amount0 : row.amount1, usdcIndex).value;
+  const total = usdcIndex == null ? '—' : formatSummaryAmount(row.volumeUsdc) + ' USDC';
   return {
     ref: row.ref, trade: row, label: [time(row.at), summary, total].join(' · '),
     columns: [
@@ -115,7 +115,7 @@ export function bazaarHud({ state, period }, runtime) {
   return {
     metrics: [field('bazaarTrades', score.count), field('bazaarStalls', state.pools.size), field('bazaarVisitors', score.addresses),
       field('bazaarHottest', score.trades[0] ? pairName(score.trades[0]) : '—'), field('bazaarBusy', busiest(score)),
-      field('bazaarVolume', formatAmount(score.volumeUsdc)), field('bazaarRise', rise?.change > 0 ? pairName(rise) + ' ' + percent(rise.change, true) : '—')],
+      field('bazaarVolume', formatSummaryAmount(score.volumeUsdc) + ' USDC'), field('bazaarRise', rise?.change > 0 ? pairName(rise) + ' ' + percent(rise.change, true) : '—')],
     actions: rows,
     ticker: rows.slice(0, 8).map(row => row.label),
     follow: { ...cameraFollow, label: t('bazaarFollow') },
@@ -136,7 +136,7 @@ export function bazaarReport(snapshot, net) {
     { heading: t('bazaarNewRank'), rows: (data?.newStalls ?? []).map(row => time(row.openedAt) + '   ·   ' + pairName(row)) },
   ];
   return bulletin(snapshot, net, t('bazaarReport'), [
-    field('bazaarTrades', data?.count ?? 0), field('bazaarVolume', formatAmount(data?.volumeUsdc ?? 0)),
+    field('bazaarTrades', data?.count ?? 0), field('bazaarVolume', formatSummaryAmount(data?.volumeUsdc ?? 0) + ' USDC'),
     field('bazaarBusy', data ? busiest(data) : '—'), field('bazaarVisitors', data?.addresses ?? 0),
   ], columns, data?.count, t('rpDisclaimer') + ' · ' + t('bazaarNotice'));
 }

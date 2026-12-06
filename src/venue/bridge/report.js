@@ -1,3 +1,4 @@
+import { formatSummaryAmount } from '../amount.js';
 import { createPeriod } from '../period.js';
 import { BRIDGE_PERIOD_MS } from './config.js';
 import { SAME_CHAIN } from './traffic.js';
@@ -44,7 +45,6 @@ export function buildBridgeReport(snapshot, { lang = 'zh', net, url } = {}) {
   const zh = lang === 'zh';
   const { start, end, empty, data: period } = snapshot;
   const data = summarizeBridgePeriod(period);
-  const format = new Intl.NumberFormat(zh ? 'zh-CN' : 'en-GB', { maximumFractionDigits: 6 });
   const blocks = (period?.actions ?? []).map(action => action.block).filter(Number.isSafeInteger);
   return {
     title: zh ? '通行时段报表' : 'Bridge traffic report',
@@ -52,8 +52,8 @@ export function buildBridgeReport(snapshot, { lang = 'zh', net, url } = {}) {
     firstBlock: blocks.reduce((min, block) => Math.min(min ?? block, block), undefined),
     lastBlock: blocks.reduce((max, block) => Math.max(max ?? block, block), undefined),
     metrics: [[zh ? '进城额' : 'Inbound', data.totals.in], [zh ? '出城额' : 'Outbound', data.totals.out],
-      [zh ? '净流入' : 'Net inflow', data.totals.net], [zh ? '车次' : 'Trips', data.totals.trips]]
-      .map(([label, value]) => ({ label, value: format.format(value) })),
+      [zh ? '净流入' : 'Net inflow', data.totals.net]].map(([label, value]) => ({ label, value: formatSummaryAmount(value, lang) + ' USDC' }))
+      .concat({ label: zh ? '车次' : 'Trips', value: data.totals.trips.toLocaleString(lang) }),
     footer: { url: url ?? globalThis.location?.href, disclaimer: zh ? '非官方实验项目' : 'Unofficial experimental project' },
   };
 }

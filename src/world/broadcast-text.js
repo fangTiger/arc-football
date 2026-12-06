@@ -1,5 +1,5 @@
 import { CCTP_DOMAINS, REGISTRY } from '../city/registry.js';
-import { formatAmount } from '../venue/amount.js';
+import { formatSummaryAmount, formatFxRate } from '../venue/amount.js';
 
 const places = {
   whale: 'lighthouse', mint: 'mint', burn: 'mint', bridge: 'bridge',
@@ -17,21 +17,24 @@ export function broadcastEvent({ kind, payload }) {
   return Object.hasOwn(places, kind) && payload ? { place: places[kind], kind, payload } : null;
 }
 
-export function broadcastText(entry, language, height) {
+export function broadcastTime(age, language) {
+  const minutes = Math.floor(age / 60_000);
+  return minutes ? new Intl.RelativeTimeFormat(language).format(-minutes, 'minute')
+    .replace(/^(\d+)(?=分钟)/, '$1 ') : language === 'zh' ? '刚刚' : 'Just now';
+}
+
+export function broadcastText(entry, language, connected) {
   const zh = language === 'zh';
   const pick = (chinese, english) => zh ? chinese : english;
   const number = value => value.toLocaleString(language, { maximumFractionDigits: 0 });
-  if (!entry) {
-    const quiet = pick('城市安静中', 'City is quiet');
-    return height ? quiet + ' · #' + number(height) : quiet;
-  }
+  if (!entry) return connected ? pick('暂无新播报', 'No new broadcasts') : pick('正在连接', 'Connecting');
   const { place, kind, payload: p, sample } = entry;
   const prefix = names[place][zh ? 0 : 1] + ' · ';
   if (sample) {
     const n = number(sample.count), blocks = number(sample.blocks);
     return prefix + pick(`近 ${blocks} 块 ${n} 笔成交（抽样）`, `${n} events in the last ${blocks} blocks (sample)`);
   }
-  const amount = value => formatAmount(value, language, { compact: true });
+  const amount = value => formatSummaryAmount(value, language);
   const value = () => amount(p.amount) + ' ' + (p.symbol ?? 'USDC');
   switch (kind) {
     case 'whale': {
@@ -49,9 +52,9 @@ export function broadcastText(entry, language, height) {
     }
     case 'fx.settle': {
       const id = p.tradeIds?.at(-1);
-      return prefix + pick('成交', 'Trade') + (id == null ? '' : ' #' + id) + ' @ ' + p.rate.toFixed(4);
+      return prefix + pick('成交', 'Trade') + (id == null ? '' : ' #' + number(id)) + ' · ' + formatFxRate(p.rate);
     }
-    case 'x402': return prefix + pick('疑似 x402 ', 'Possible x402 ') + value();
+    case 'x402': return prefix + pick('一笔 ' + value() + ' 小额自动付款', 'a ' + value() + ' micropayment');
     case 'vault': {
       if (p.type === 'batch') return prefix + pick('批次已处理', 'Batch processed');
       const verb = p.type === 'withdraw' ? pick('提取 ', 'Withdrew ')

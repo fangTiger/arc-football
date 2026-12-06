@@ -15,8 +15,8 @@ test('广播按复合事件的真实字段生成中英文文案', () => {
     ['burn', { amount: 500_000, symbol: 'EURC' }, 'mint', '造币厂 · 销毁 50 万 EURC', 'The Mint · Burned 500K EURC'],
     ['bridge', { amount: 24_000, direction: 'in', domain: 6 }, 'bridge', '跨链桥 · Base → Arc 2.4 万 USDC', 'Cross-chain Bridge · Base → Arc 24K USDC'],
     ['bridge', { amount: 24_000, direction: 'out', domain: 0 }, 'bridge', '跨链桥 · Arc → Ethereum 2.4 万 USDC', 'Cross-chain Bridge · Arc → Ethereum 24K USDC'],
-    ['fx.settle', { tradeIds: [7603n], rate: 1.0803 }, 'fx', '汇兑所 · 成交 #7603 @ 1.0803', 'Night Exchange · Trade #7603 @ 1.0803'],
-    ['x402', { amount: .0085 }, 'vending', '售货机巷 · 疑似 x402 0.0085 USDC', 'Vending Alley · Possible x402 0.0085 USDC'],
+    ['fx.settle', { tradeIds: [7603n], rate: 1.0803 }, 'fx', '汇兑所 · 成交 #7,603 · 1 EURC ≈ 1.0803 USDC', 'Night Exchange · Trade #7,603 · 1 EURC ≈ 1.0803 USDC'],
+    ['x402', { amount: .0085 }, 'vending', '售货机巷 · 一笔 0.0085 USDC 小额自动付款', 'Vending Alley · a 0.0085 USDC micropayment'],
     ['vault', { type: 'deposit', value: 50_000_000_000n, usdc: true }, 'vault', '金库 · 存入 5 万 USDC', 'The Vault · Deposited 50K USDC'],
   ]) {
     const entry = messages.broadcastEvent({ kind, payload });
@@ -47,10 +47,8 @@ test('广播持续约六秒，同场所二十秒内合并为最新数据', () =>
   for (let i = 2; i <= 5; i++) feed.push(sale(i), i * 1000);
   assert.deepEqual(feed.read(5999), sale(5));
   assert.equal(feed.read(6000), null);
-  feed.push(sale(6), 19_999);
-  assert.equal(feed.read(19_999), null);
-  feed.push(sale(7), 20_000);
-  assert.deepEqual(feed.read(20_000), sale(7));
+  feed.push(sale(6), 6500);
+  assert.deepEqual(feed.read(6500), sale(6));
 });
 
 test('等待队列上限为 20 条，满时丢弃最旧的等待消息', () => {
@@ -63,7 +61,30 @@ test('等待队列上限为 20 条，满时丢弃最旧的等待消息', () => {
   assert.equal(feed.read(126_000), null);
 });
 
-test('空队列显示安静提示和区块号', () => {
-  assert.equal(messages.broadcastText(null, 'zh', 256), '城市安静中 · #256');
-  assert.equal(messages.broadcastText(null, 'en', 256), 'City is quiet · #256');
+test('空队列保留最近一条直至十分钟，并显示相对时间', () => {
+  const feed = createBroadcastQueue();
+  const deposit = { place: 'vault', kind: 'vault', payload: { type: 'deposit', value: 3_000_000n, usdc: true } };
+  feed.push(deposit, 0);
+  feed.read(0);
+  assert.equal(feed.read(120_000), null);
+  assert.deepEqual(feed.latest(120_000), { entry: deposit, at: 0 });
+  assert.equal(feed.latest(600_000), null);
+  assert.equal(messages.broadcastTime(120_000, 'zh'), '2 分钟前');
+  assert.equal(messages.broadcastTime(120_000, 'en'), '2 minutes ago');
+});
+
+test('广播区分首轮连接和同步后空闲', () => {
+  assert.equal(messages.broadcastText(null, 'zh', false), '正在连接');
+  assert.equal(messages.broadcastText(null, 'en', true), 'No new broadcasts');
+});
+
+test('广播金额按量级缩写并保留小额的有效数字', () => {
+  for (const [amount, zh, en] of [
+    [1200000, '120 万', '1.2M'], [5946.046488, '5,946.05', '5.95K'],
+    [.006, '0.006', '0.006'], [.00012345, '0.00012', '0.00012'],
+  ]) {
+    const entry = messages.broadcastEvent({ kind: 'x402', payload: { amount } });
+    assert.match(messages.broadcastText(entry, 'zh'), new RegExp(zh + ' USDC'));
+    assert.match(messages.broadcastText(entry, 'en'), new RegExp(en + ' USDC'));
+  }
 });

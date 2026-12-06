@@ -1,9 +1,18 @@
 // 格式化工具（纯函数）
-import { t } from '../i18n.js';
-export function fmtUsd(v) {
-  if (!v) return '0';
-  return v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toPrecision(2).replace(/\.?0+$/, '');
+import { lang, t } from '../i18n.js';
+
+export function formatSummaryAmount(value, language = lang()) {
+  if (value === 0) return '0';
+  if (!Number.isFinite(value)) return '—';
+  const magnitude = Math.abs(value);
+  if (magnitude < .01) return value.toLocaleString(language, { maximumSignificantDigits: 2 });
+  const short = n => n.toLocaleString(language, { maximumFractionDigits: 2 });
+  if (language === 'zh') return magnitude < 10_000 ? short(value) : short(value / 10_000) + ' 万';
+  if (magnitude < 1000) return short(value);
+  return magnitude < 1_000_000 ? short(value / 1000) + 'K' : short(value / 1_000_000) + 'M';
 }
+
+export const fmtUsd = formatSummaryAmount;
 /** 完整 6 位小数金额，例如 1234567890n → "1,234.567890" */
 export function fmtRaw6(raw) {
   const s = raw.toString().padStart(7, '0'), int = s.slice(0, -6), dec = s.slice(-6);

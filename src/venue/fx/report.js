@@ -1,17 +1,17 @@
 import { t } from '../../world/i18n-city.js';
-import { formatAmount } from '../amount.js';
+import { formatSummaryAmount as formatAmount, formatFxRate } from '../amount.js';
 import { CANDLE_MS, summarize, initialFxState } from './rules.js';
 
 export const rateText = value => Number.isFinite(value) ? value.toFixed(6) : '—';
 export const timeText = value => Number.isFinite(value) ? t('fxSeconds', { n: value.toFixed(1) }) : '—';
 export const seatText = seat => seat ? t('fxSeat', { n: seat }) : t('fxUnassigned');
 export const ohlc = [['fxOpen', 'open'], ['fxHigh', 'high'], ['fxLow', 'low'], ['fxClose', 'close']];
-export const clockText = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const clockText = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 
 function graph(ctx, rows, { x, y, width, height, start, end, candles }) {
   const low = Math.min(...rows.map(row => candles ? row.low : row.rate));
   const high = Math.max(...rows.map(row => candles ? row.high : row.rate));
-  const span = Math.max(.000002, high - low) * 1.22;
+  const span = Math.max(.000006, high - low) * 1.22;
   const px = at => x + (at - start) / Math.max(1, end - start) * width;
   const py = rate => y + height * (.5 - (rate - (high + low) / 2) / span);
   for (let i = 0; i < 5; i++) {
@@ -81,8 +81,8 @@ export function fxReport({ start, end, data }, net) {
       }
       ctx.fillStyle = '#101d21';
       ctx.fillRect(40, 125, 1120, 470);
-      text(t('fxCandles') + ' · USDC/EURC', 62, 155, 430, 24);
-      ohlc.forEach(([key, field], i) => text(t(key) + '  ' + rateText(summary[field]), 62 + i * 165, 196, 157, 16));
+      text(t('fxCandles') + ' · ' + formatFxRate(summary.close), 62, 155, 430, 24);
+      ohlc.forEach(([key, field], i) => text(t(key) + '  ' + formatFxRate(summary[field]), 62 + i * 165, 196, 157, 16));
       graph(ctx, summary.candles, { x: 64, y: 235, width: 663, height: 222, start, end, candles: true });
       text(clockText(start), 64, 476, 102, 15);
       text(clockText(end), 676, 476, 72, 15);
@@ -105,7 +105,7 @@ export function fxReport({ start, end, data }, net) {
       text(t('fxLargest') + '   ' + (summary.largest ? '#' + summary.largest.tradeId + ' · ' + formatAmount(summary.largest.usdc) + ' USDC' : '—'), 779, 473, 350, 18);
       const metrics = [
         [t('fxCount'), String(summary.count)], [t('fxVolume'), formatAmount(summary.usdc) + ' USDC'],
-        ['VWAP', rateText(summary.vwap)], [t('fxEURCTransfers'), String(summary.eurc.count)],
+        ['VWAP', formatFxRate(summary.vwap)], [t('fxEURCTransfers'), String(summary.eurc.count)],
         [t('fxEURCVolume'), formatAmount(summary.eurc.volume) + ' EURC'],
       ];
       metrics.forEach(([label, value], i) => {

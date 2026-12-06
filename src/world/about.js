@@ -1,5 +1,6 @@
 import { lang, t } from '../i18n.js';
 import { bus } from '../bus.js';
+import { serialize } from '../place/router.js';
 import './about.css';
 
 const AUTHOR = 'Captain@mycndota';
@@ -16,7 +17,7 @@ const copy = {
   ],
 };
 
-let dialog, heading, intro, source, disclaimer, authorLabel, closeButton;
+let dialog, heading, intro, source, disclaimer, authorLabel, closeButton, netSwitch, logoNote;
 
 function paint() {
   const language = lang();
@@ -24,6 +25,15 @@ function paint() {
   [intro.textContent, source.textContent, disclaimer.textContent] = copy[language];
   authorLabel.textContent = language === 'zh' ? '作者' : 'Author';
   closeButton.textContent = t('close');
+  const params = new URLSearchParams(location.search);
+  const otherNet = params.get('net') === 'testnet' ? 'mainnet' : 'testnet';
+  params.delete('net');
+  if (otherNet === 'testnet') params.set('net', otherNet);
+  netSwitch.href = serialize({ place: 'stadium' }, params) || './';
+  netSwitch.textContent = t('switchTo', { net: t(otherNet === 'testnet' ? 'netTest' : 'netMain') });
+  netSwitch.hidden = document.body.classList.contains('city-active');
+  logoNote.hidden = document.querySelector('#partnerImg').hidden;
+  logoNote.textContent = t('discPartner');
 }
 
 export function openAbout() {
@@ -43,7 +53,11 @@ export function openAbout() {
     const author = document.createElement('strong');
     author.textContent = AUTHOR;
     credit.append(authorLabel, author);
-    dialog.append(heading, intro, source, disclaimer, credit, closeButton);
+    netSwitch = document.createElement('a');
+    netSwitch.id = 'netSwitch';
+    logoNote = document.createElement('p');
+    logoNote.id = 'discPartner';
+    dialog.append(heading, intro, source, disclaimer, logoNote, netSwitch, credit, closeButton);
     document.body.append(dialog);
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;

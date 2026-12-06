@@ -1,7 +1,7 @@
 import { CITY_WHALE_THRESHOLDS } from '../../config.js';
 import { REGISTRY, ROLES } from '../../city/registry.js';
 import { lang, t } from '../../world/i18n-city.js';
-import { formatAmount, formatAmountDetail } from '../amount.js';
+import { formatSummaryAmount as formatAmount, formatAmountDetail } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
 import { summarizeWatch } from './report.js';
 
@@ -111,7 +111,7 @@ export function lighthouseHud({ state, period }, { net, report }) {
       ],
       fields: [
         { label: t('lhTier'), value: tierName + ' · ≥ ' + dollars(CITY_WHALE_THRESHOLDS[tier]) },
-        { label: t('lhAmount'), value: formatAmountDetail(amount) + ' ' + symbol },
+        { label: t('lhAmount'), value: formatAmountDetail(amount, action.amountRaw) + ' ' + symbol },
         ...(symbol === 'EURC' ? [{ label: t('lhEquivalent'), value: dollars(amountUsd) + ' · ' + t(estimated ? 'lhEstimated' : 'lhQuoted') }] : []),
         ...actors,
         { label: t('lhDestination'), value: where },

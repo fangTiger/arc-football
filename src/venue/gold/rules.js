@@ -18,7 +18,7 @@ export function parseGold(log, { now = Date.now(), pair = () => GOLD_PAIR } = {}
     if (!swap) return null;
     const priced = describeSwap({ ...swap, pair: pair(swap.pool) });
     return { ...swap, kind: 'price', amount: priced.amount < 0n ? -priced.amount : priced.amount,
-      price: priced.price, from: swap.sender, to: swap.recipient, reason: '用池子成交的 sqrtPriceX96 换算 cirBTC / USDC 金价' };
+      price: priced.price, from: swap.sender, to: swap.recipient, reason: '用池子成交的 sqrtPriceX96 换算以 USDC 计价的 cirBTC 成交价' };
   }
   const base = logFields(log, now), [signature, first, second] = log.topics;
   const raw = words(log.data, 1);

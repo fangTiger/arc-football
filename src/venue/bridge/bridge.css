@@ -14,9 +14,7 @@
 [data-venue=bridge] .venue-detail-note{border-left:2px solid #649ca7;padding-left:10px;color:#c2d3df;line-height:1.5}
 .bridge-routes canvas{display:block;width:100%;height:auto;margin-bottom:10px;cursor:pointer}
 
-[data-venue=bridge] :is(.venue-follow,.venue-shift-report){position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
-[data-venue=bridge] .venue-follow{top:22px;right:112px;display:flex;align-items:center;gap:7px}
-[data-venue=bridge] .venue-follow input{accent-color:#74e8d4;margin:0}
+[data-venue=bridge] .venue-shift-report{position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
 [data-venue=bridge] .venue-shift-report{bottom:24px;right:22px}
 @media (min-width:800px){
   [data-venue=bridge] .venue-drawer{max-height:43%}

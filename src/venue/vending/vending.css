@@ -15,9 +15,7 @@
 [data-venue=vending] .venue-detail p,.vd-address{overflow-wrap:anywhere}
 [data-venue=vending] .venue-detail-note{border-left:2px solid #db88b2;padding-left:10px;color:#eed4df;line-height:1.62}
 
-[data-venue=vending] :is(.venue-follow,.venue-shift-report){position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
-[data-venue=vending] .venue-follow{top:22px;right:112px;display:flex;align-items:center;gap:7px}
-[data-venue=vending] .venue-follow input{accent-color:#eb8bb6;margin:0}
+[data-venue=vending] .venue-shift-report{position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
 [data-venue=vending] .venue-shift-report{bottom:24px;right:22px;color:#ffdfa9}
 .vd-machine-details h4{margin:13px 0 5px;color:#efcdb1}
 .vd-address{color:#aee9ea}

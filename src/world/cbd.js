@@ -158,7 +158,7 @@ function tower(C, r, { x, z, s, H, y, rot, L, spires, trees }) {
 export function addTrees(scene, trees) {
   if (!trees.length) return 0;
   const g = new THREE.IcosahedronGeometry(1, 0).scale(1, 1.15, 1).translate(0, 1.6, 0);
-  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: '#0d1712', roughness: 1, metalness: 0, emissive: '#2b2a16', emissiveIntensity: .5, flatShading: true }), trees.length);
+  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: '#183c2a', roughness: 1, metalness: 0, emissive: '#274632', emissiveIntensity: .85, flatShading: true }), trees.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = rng(8);
   const tc = new THREE.Color(); // v8：第 5 个数 = 树冠提亮倍数（体育场广场的树被地灯 / 立面照亮，不是黑块）
   trees.forEach(([x, y, z, s, k = 1], i) => { q.setFromEuler(e.set(0, r() * 6.28, 0)); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)); m.setMatrixAt(i, m4); m.setColorAt(i, tc.setScalar(k)); });

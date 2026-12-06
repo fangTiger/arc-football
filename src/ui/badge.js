@@ -16,7 +16,7 @@ export function createBadge(site) {
   loadImage(site.partnerLogo).then((im) => {
     if (!im) return;
     const img = $('partnerImg'); img.src = im.src; img.alt = 'Partner'; img.hidden = false;
-    $('pX').hidden = false; $('pFallback').hidden = true; $('discPartner').hidden = false; st.partner = site.partnerLogo;
+    $('pX').hidden = false; $('pFallback').hidden = true; st.partner = site.partnerLogo;
   });
   return { state: () => ({ ...st }) };
 }

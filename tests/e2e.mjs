@@ -199,7 +199,7 @@ try {
     await page.waitForTimeout(4000);
     const s0 = await state(page);
     check(s0.lang === 'en' && (await page.getAttribute('html', 'lang')) === 'en' && /Teal/.test(await page.textContent('#board')), '默认英文');
-    check(s0.badge.partner === 'brand/partner.svg' && await page.isVisible('#partnerImg') && await page.isVisible('#discPartner'), '合作方标识显示并追加无关联声明');
+    check(s0.badge.partner === 'brand/partner.svg' && await page.isVisible('#partnerImg') && !await page.isVisible('#discPartner'), '合作方标识显示，声明收进简介');
     check(s0.tifo.partner, '合作方标识进入远端看台拼图');
     // 默认开声：浏览器允许就直接出声，否则音频上下文挂起等首次交互，并显示提示
     const hintShown = await page.isVisible('#soundHint');

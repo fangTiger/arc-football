@@ -1,7 +1,7 @@
 import { lang, t } from '../../world/i18n-city.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { TOKENS } from '../venue-tokens.js';
-import { formatTokenAmount } from '../amount.js';
+import { formatSummaryAmount } from '../amount.js';
 import { shortAddress } from '../log-fields.js';
 import { actionRows, amount, bulletin, copyField, field, getRows, link, percent, section, time, transaction } from '../market-hud.js';
 import { summarizeKeys } from './report.js';
@@ -18,8 +18,8 @@ export function describeApproval(row) {
   }) : null;
   const expires = date ? date + (+expiry <= Date.now() ? ' · ' + t('keysExpired') : '') : t('keysNoTime');
   const allowance = row.type === 'master' ? t('keysInfinite') : row.type === 'recycle' ? t('keysRevoked')
-    : formatTokenAmount(row.amount, token?.decimals);
-  const detailAllowance = row.type === 'grind' ? amount(row.amount, token?.decimals, row.tokenLabel) : allowance;
+    : token ? formatSummaryAmount(Number(row.amount) / 10 ** token.decimals) : t('keysUnknownDecimals');
+  const detailAllowance = row.type === 'grind' && token ? amount(row.amount, token.decimals, row.tokenLabel) : allowance;
   const spender = spenderName({ role: row.role, address: row.spender });
   const label = [time(row.at), row.tokenLabel, allowance, spender].join(' · ');
   return {

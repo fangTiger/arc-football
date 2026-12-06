@@ -5,7 +5,7 @@ import { CITY_GRADE } from '../../place/transition.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
 import { cameraFollow } from '../camera-follow.js';
-import { formatAmount } from '../amount.js';
+import { formatSummaryAmount as formatAmount } from '../amount.js';
 import { beamColors, lampHeight } from './beam.js';
 import { createLensTransmission } from './transmission.js';
 import { buildWatchReportView } from './watch-view.js';
