@@ -1,3 +1,4 @@
+import { createHudCollapse } from '../hud/collapse.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
@@ -36,6 +37,12 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
   const safety = document.createElement('aside');
   safety.className = 'market-warning';
   safety.hidden = true;
+  const safetyToggle = createHudCollapse('scoreboard', document, 'keys-safety');
+  safetyToggle.attach(safety);
+  const safetyTitle = document.createElement('strong');
+  safetyTitle.className = 'venue-hud-heading';
+  const safetyCopy = document.createElement('div');
+  safety.append(safetyTitle, safetyCopy);
   const queue = [];
   let state, showing, startedAt = -Infinity, played = 0, stopPicking, attached = false, wallSecond = -1;
   let angle = 0, sparksAt = -1, duration = 1650;
@@ -68,8 +75,9 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
     shop.recycle.paint(t('keysBin'));
     shop.header.paint(t('keysWall'));
     paintPlates();
-    const heading = node('strong', t('keysMaster'));
-    safety.replaceChildren(...[heading, node('p', t('keysSafety')), link(t('keysExplorer'), new URL('/', net.tx).href)]
+    safetyToggle.refresh();
+    safetyTitle.textContent = t('keysMaster');
+    safetyCopy.replaceChildren(...[node('p', t('keysSafety')), link(t('keysExplorer'), new URL('/', net.tx).href)]
       .map(item => renderNode(document, item)));
   }
 

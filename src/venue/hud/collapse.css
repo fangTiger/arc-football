@@ -1,0 +1,22 @@
+.venue-hud-toggle,.venue-hud-collapsed-title{display:none}
+@media(min-width:821px){
+  [data-hud-panel] > .venue-hud-toggle {
+    display:inline-grid;place-items:center;min-width:25px;height:24px;padding:0 5px;
+    border:1px solid var(--line-2,#ffffff24);border-radius:8px;
+    background:var(--glass-2,#121c2b);color:inherit;font:inherit;line-height:1;
+    white-space:nowrap;cursor:pointer;pointer-events:auto;
+  }
+  [data-hud-panel] > .venue-hud-toggle:hover{background:#ffffff16}
+  [data-hud-panel] > .venue-hud-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  /* 收起时覆盖各场所面板内容自身的网格和弹性布局。 */
+  [data-hud-panel][data-collapsed=true] > :not(.venue-hud-toggle,.venue-hud-heading){display:none!important}
+  [data-hud-panel][data-collapsed=true] > .venue-hud-collapsed-title{display:block}
+  [data-hud-panel=scoreboard] > .venue-hud-toggle{position:absolute;right:9px;top:8px}
+  [data-hud-panel=scoreboard] > .venue-hud-heading{padding-inline-end:28px}
+  [data-hud-panel=drawer][data-collapsed=true] > .venue-hud-toggle{
+    position:static;float:none;margin:0;padding:8px 6px;height:auto;min-height:68px;
+    border:0;border-radius:8px 0 0 8px;writing-mode:vertical-rl;font-size:12px;
+  }
+  [data-hud-panel=drawer][data-collapsed=true] > .venue-hud-toggle:focus-visible{outline-offset:-3px}
+  [data-hud-panel=ticker] > .venue-hud-toggle{order:1;flex:none}
+}

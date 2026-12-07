@@ -1,3 +1,4 @@
+import { createHudCollapse } from '../venue/hud/collapse.js';
 // HUD：比分牌、本场统计、动作列表、统计条、横幅、跟随标签、TV 模式、语言切换；DOM 只在数值变化时更新
 import { TEAM } from '../config.js';
 import { bus } from '../bus.js';
@@ -39,6 +40,23 @@ export function initTvControls(initialTv) {
 
 export function createHud({ net, onSelect }) {
   applyStatic();
+  $('brand').querySelector('h1').classList.add('venue-hud-heading');
+  const boardTitle = el('span', 'venue-hud-heading venue-hud-collapsed-title');
+  $('board').append(boardTitle);
+  const brandToggle = createHudCollapse('scoreboard', document, 'stadium-brand');
+  const boardToggle = createHudCollapse('scoreboard', document);
+  const feedToggle = createHudCollapse('drawer', document);
+  const statsToggle = createHudCollapse('ticker', document);
+  brandToggle.attach($('brand'));
+  boardToggle.attach($('board'));
+  feedToggle.attach($('feed'));
+  statsToggle.attach($('bar').querySelector('.cells'));
+  const panels = [brandToggle, boardToggle, feedToggle, statsToggle];
+  function refreshPanels() {
+    boardTitle.textContent = t('hudScoreboard');
+    for (const panel of panels) panel.refresh();
+  }
+  refreshPanels();
   // ---- 网络切换与徽章（随语言重写） ----
   function netTexts() {
     setText($('chipText'), t(net.key === 'mainnet' ? 'chipMain' : 'chipTest'));
@@ -102,6 +120,7 @@ export function createHud({ net, onSelect }) {
   // ---- 语言切换：重写所有动态文字（比赛状态不变） ----
   let lastMatch = null, lastFeed = null;
   bus.on('lang', () => {
+    refreshPanels();
     netTexts();
     for (const d of dts) d.textContent = t(d._key);
     for (const b of rows.children) refreshRow(b);
@@ -135,5 +154,5 @@ export function createHud({ net, onSelect }) {
   // 首次轮询返回前显示"连接中"
   $('live').textContent = '● ' + t('connecting');
 
-  return { addAction, refreshAction, banner, setLabels, placeLabels, setMatch, setFeed, setLights };
+  return { addAction, refreshAction, banner, setLabels, placeLabels, setMatch, setFeed, setLights, refreshPanels, expandFeed: feedToggle.expand };
 }

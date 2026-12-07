@@ -56,3 +56,8 @@
 .venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-feed-row span:last-child { color:#b7b5a9 }
 .venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-scoreboard dd { text-align:right; font-variant-numeric:tabular-nums }
 .venue-shell:is([data-venue=gold],[data-venue=apartments]) .venue-detail :is(dd,a,code) { font-size:13px }
+
+@media(min-width:821px){
+  .market-warning > .venue-hud-heading{display:block}
+  .market-warning[data-collapsed=true]{width:max-content;padding-block:8px}
+}

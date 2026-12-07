@@ -52,3 +52,13 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
 }
 
 .venue-score-scope { margin: .35rem 0; font-size: 12px; color: #e6d0a8 }
+
+@media(min-width:821px){
+  .venue-hud .venue-scoreboard[data-collapsed=true]{width:max-content;padding-block:8px}
+  .venue-hud .venue-scoreboard[data-collapsed=true] h2{margin:0}
+  .venue-drawer > .venue-hud-toggle{position:sticky;top:0;float:right;margin-left:8px;z-index:1}
+  .venue-shell .venue-hud .venue-drawer[data-hud-panel=drawer][data-collapsed=true]{
+    right:0;width:max-content;padding:0;border-radius:9px 0 0 9px;overflow:visible;
+  }
+  .venue-hud .venue-ticker[data-collapsed=true]{padding:3px}
+}

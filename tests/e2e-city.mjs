@@ -301,6 +301,9 @@ try {
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
+  const hudPostRpc = postMock();
+  await test('卡片收起', checkHudHide, { respond: hudPostRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
+
   await test('场所介绍：再点造币厂、飞行中再点金库、退出回总览', async page => {
     const pin = id => page.locator('.city-pin[data-place=' + id + ']');
     const panel = page.locator('.city-panel');
@@ -3793,6 +3796,70 @@ async function verifyPost(page, rpc) {
     liveMaxBytes: settledPost.liveQuery.maxRequestBytes, boardBytes: entry.boardQuery.bytes,
     render: entry.render,
   });
+}
+
+async function checkHudHide(page) {
+  const directory = root + 'output/hud-hide/';
+  mkdirSync(directory, { recursive: true });
+  const lang = page.locator('#langBtn');
+  const shot = name => page.screenshot({ path: directory + name + '.png', animations: 'disabled' });
+  const panel = (id, kind) => page.locator(`[data-venue=${id}] .venue-${kind}`);
+  const toggle = (id, kind, label) => panel(id, kind).getByRole('button', { name: label, exact: true });
+
+  async function capture(id, state, collapsed) {
+    await shot(`${id}-${state}-zh`);
+    await lang.click();
+    await toggle(id, 'drawer', collapsed ? 'Show' : 'Hide').waitFor();
+    if (collapsed) {
+      assert.equal(await toggle(id, 'drawer', 'Show').innerText(), 'List ◂');
+    }
+    await shot(`${id}-${state}-en`);
+    await lang.click();
+    await toggle(id, 'drawer', collapsed ? '展开' : '收起').waitFor();
+  }
+
+  await page.clock.install({ time: new Date('2026-12-07T10:15:00Z') });
+  await open(page, '?place=post&lang=zh');
+  await settled(page, 'post');
+  await page.waitForFunction(() => window.__debug.venue('post').backfill.status === 'ready');
+  await toggle('post', 'ticker', '收起').waitFor();
+  await capture('post', 'expanded', false);
+
+  await toggle('post', 'ticker', '收起').press('Enter');
+  await panel('post', 'ticker').locator('.venue-ticker-window').waitFor({ state: 'hidden' });
+  await toggle('post', 'ticker', '展开').press('Space');
+  await panel('post', 'ticker').locator('.venue-ticker-window').waitFor();
+  await toggle('post', 'ticker', '收起').click();
+  await toggle('post', 'scoreboard', '收起').click();
+  await toggle('post', 'drawer', '收起').click();
+  await panel('post', 'scoreboard').getByRole('heading').waitFor();
+  await panel('post', 'scoreboard').locator('dl').waitFor({ state: 'hidden' });
+  await panel('post', 'drawer').locator('.venue-feed').waitFor({ state: 'hidden' });
+  assert.equal(await toggle('post', 'drawer', '展开').innerText(), '列表 ◂');
+  const rail = await panel('post', 'drawer').boundingBox();
+  assert.ok(rail.width < 45 && rail.height > rail.width);
+  assert.equal(Math.round(rail.x + rail.width), desktop.width);
+  await capture('post', 'collapsed', true);
+
+  await escape(page);
+  await settled(page, 'map');
+  await page.locator('.city-pin[data-place=arcade]').click();
+  await mintEntry(page);
+  await settled(page, 'arcade');
+  await toggle('arcade', 'scoreboard', '展开').waitFor();
+  await toggle('arcade', 'drawer', '展开').waitFor();
+  await panel('arcade', 'scoreboard').locator('dl').waitFor({ state: 'hidden' });
+  await panel('arcade', 'drawer').locator('.venue-feed').first().waitFor({ state: 'hidden' });
+  await capture('arcade', 'collapsed', true);
+  await toggle('arcade', 'drawer', '展开').click();
+  await panel('arcade', 'drawer').getByRole('heading', { name: '小游戏', exact: true }).waitFor();
+  await toggle('arcade', 'scoreboard', '展开').click();
+  await capture('arcade', 'expanded', false);
+
+  await toggle('arcade', 'drawer', '收起').click();
+  await page.mouse.click(...await arcadePoint(page, 'mars-roadster', 'body'));
+  await panel('arcade', 'drawer').getByRole('heading', { name: 'Mars Roadster', exact: true }).waitFor();
+  assert.equal(await toggle('arcade', 'drawer', '收起').getAttribute('aria-expanded'), 'true');
 }
 
 function arcadePoint(page, id, part) {

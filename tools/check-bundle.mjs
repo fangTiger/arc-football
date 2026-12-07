@@ -55,8 +55,12 @@ if (existsSync(games)) {
 const initialJavaScript = initial.filter(file => file.endsWith('.js'));
 // 以城市体验打磨前的构建为基线，早期各场所的基线继续用于对比。
 const beforeGoldApartmentsGzip = 206_703;
-export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500);
-budget('首包 JavaScript 与样式', initial, 214_244 + 1_500);
+// 体育场从首屏即可折叠，给共用状态、按钮和样式单独预留体积。
+const hudHideJsBudget = 750;
+const hudHideTotalBudget = 1_200;
+const hudHideVenueBudget = 300;
+export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget);
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget);
 const about = manifest['src/world/about.js'];
 assert.ok(about?.isDynamicEntry && !initial.includes(about.file), '简介文案应按需加载');
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
@@ -93,7 +97,7 @@ assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
 const vendingFiles = related(vending, initial, { followDynamic: key => key === vending });
 budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
-budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000);
+budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000 + hudHideVenueBudget);
 // 阶段 B 的首包基线，见阶段 C 的验收记录。
 log('售货机巷阶段 C 首包对比增加 ' + (initialGzip - 207_170) + ' B gzip');
 const fx = 'src/venue/fx/index.js';
@@ -196,8 +200,8 @@ assert.ok(interiors.includes(arcade) && !initial.includes(manifest[arcade].file)
 log('游戏厅首包增量 ' + (initialGzip - beforeArcadeGzip) + ' B gzip');
 // 第 2 轮 A 批增加共享的覆盖状态和抽样入口，单独约束本轮增量。
 const beforeReviewRound2Gzip = 208_461;
-assert.ok(initialGzip - beforeReviewRound2Gzip <= 500, '第 2 轮 A 批首包增量超出 0.5 KB gzip');
-log('第 2 轮 A 批首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' B gzip');
+assert.ok(initialGzip - beforeReviewRound2Gzip <= 500 + hudHideJsBudget, '第 2 轮 A 批至 HUD 折叠的首包增量超出 1.25 KB gzip');
+log('第 2 轮 A 批至 HUD 折叠的首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' B gzip');
 budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
 budget('游戏厅进入时新增分块', venueFiles(arcade).filter(file => !registryFiles.includes(file)), 60_000);
 budget('游戏厅及所需分块', venueFiles(arcade), 80_000);

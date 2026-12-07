@@ -334,3 +334,20 @@ body.city-webgl-required > :not(#webgl-notice){display:none!important}
 
 body.tv :is(#langBtn,#aboutBtn){display:none}
 @media(max-width:767px){#aboutBtn,body[data-audio-place] #langBtn{display:none}}
+
+@media(min-width:821px){
+  #brand[data-collapsed=true]{width:max-content;padding-block:8px}
+  #brand[data-collapsed=true] h1{margin:0}
+  #board[data-hud-panel] .board-score{margin-right:38px}
+  #board[data-collapsed=true] .venue-hud-heading{padding:8px 42px 8px 14px}
+  #board > .venue-hud-toggle:focus-visible{outline-offset:0}
+  #feed[data-hud-panel]:not([data-collapsed=true]) > .venue-hud-toggle{
+    position:absolute;top:8px;right:8px;
+  }
+  #feed[data-hud-panel] header{padding-right:34px}
+  #feed[data-collapsed=true]{right:0;width:max-content;padding:0;border-radius:9px 0 0 9px}
+  #bar .cells[data-collapsed=true]{padding:3px}
+  #card[data-hud-panel] > .venue-hud-toggle{position:absolute;right:51px;top:16px}
+  #card[data-collapsed=true]{width:auto;padding:3px}
+  #card[data-collapsed=true] > .venue-hud-toggle{position:static}
+}

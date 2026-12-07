@@ -1,3 +1,4 @@
+import { createHudCollapse } from './collapse.js';
 import { createFollowToggle } from './follow.js';
 import { describeDetailCard } from './detail-card.js';
 import { describeFeedList } from './feed-list.js';
@@ -6,13 +7,14 @@ import { describeScoreboard } from './scoreboard.js';
 import { describeTicker } from './ticker.js';
 import { t } from '../../world/i18n-city.js';
 import './hud.css';
+import './collapse.css';
 
 const actionKey = ({ ref, key }) => ref ? ref.tx + ':' + ref.logIndex : key;
 const controlsSelector = 'button, a[href], summary, input, select, textarea';
 
 function focusKey(element, drawer) {
   const row = element.closest('[data-action]');
-  const section = row ?? element.closest('.venue-tabs, .venue-detail, .venue-drawer > section') ?? drawer;
+  const section = row ?? element.closest('.venue-tabs, .venue-detail, .venue-drawer-content > section') ?? drawer;
   return [row?.dataset.action, section.className, [...section.querySelectorAll(controlsSelector)].indexOf(element)].join(':');
 }
 
@@ -21,6 +23,13 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   root.className = 'venue-hud';
   const drawer = document.createElement('aside');
   drawer.className = 'venue-drawer';
+  const drawerContent = document.createElement('div');
+  drawerContent.className = 'venue-drawer-content';
+  drawer.append(drawerContent);
+  const drawerToggle = createHudCollapse('drawer', document);
+  drawerToggle.attach(drawer);
+  const scoreToggle = createHudCollapse('scoreboard', document);
+  const tickerToggle = createHudCollapse('ticker', document);
   let cleanupChart;
   let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status;
   const render = description => renderNode(document, description);
@@ -38,6 +47,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
 
   function select(action) {
     selected = action;
+    drawerToggle.expand();
     paintDrawer();
     drawer.scrollTop = 0;
     state.onSelect?.(action);
@@ -50,13 +60,13 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     const selectedKey = selected && actionKey(selected);
     const resolved = selected && ((!selected.member && selectedKey && state.actions?.find(action => actionKey(action) === selectedKey)) ||
       state.describeAction?.(selected) || selected);
-    const focus = drawer.contains(document.activeElement) ? focusKey(document.activeElement, drawer) : null;
+    const focus = drawerContent.contains(document.activeElement) ? focusKey(document.activeElement, drawerContent) : null;
     let content;
     if (resolved) {
       content = render(describeDetailCard(resolved, { net, close, select }));
       const key = actionKey(resolved);
-      if (key && drawer.firstElementChild?.dataset.action === key) {
-        const previous = drawer.querySelectorAll('details');
+      if (key && drawerContent.firstElementChild?.dataset.action === key) {
+        const previous = drawerContent.querySelectorAll('details');
         content.querySelectorAll('details').forEach((detail, index) => { detail.open = previous[index]?.open ?? false; });
       }
       if (key) content.dataset.action = key;
@@ -78,7 +88,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
 
     }
     const scroll = resolved ? drawer.scrollTop : 0;
-    if ((!charts.length && !state.feedTab) || resolved) drawer.replaceChildren(content);
+    if ((!charts.length && !state.feedTab) || resolved) drawerContent.replaceChildren(content);
     else {
       const tabs = document.createElement('nav');
       tabs.className = 'venue-tabs';
@@ -88,11 +98,11 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
         button.setAttribute('aria-pressed', String(chart === index));
         tabs.append(button);
       });
-      drawer.replaceChildren(tabs, content);
+      drawerContent.replaceChildren(tabs, content);
     }
     drawer.scrollTop = scroll;
     if (focus) {
-      const replacement = [...drawer.querySelectorAll(controlsSelector)].find(control => focusKey(control, drawer) === focus);
+      const replacement = [...drawerContent.querySelectorAll(controlsSelector)].find(control => focusKey(control, drawerContent) === focus);
       replacement?.focus({ preventScroll: true });
     }
   }
@@ -111,19 +121,25 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     const score = render(describeScoreboard(title, countdown ? [...values, { label: countdown.label, value: '' }] : values, {
       coverage, loading: loading && t('venueLoadingRecent'),
     }));
-    if (previousScore) previousScore.replaceWith(score);
-    else root.prepend(score);
+    root.prepend(score);
+    scoreToggle.attach(score);
+    previousScore?.remove();
+    drawerToggle.refresh();
     timer = countdown ? score.querySelector('dd:last-child') : null;
     lastTimer = undefined;
     tick();
 
     const message = entries === false ? null : t('venueRecent') + entries.join('\n');
     if (message !== lastTicker) {
-      ticker?.remove();
+      const previousTicker = ticker;
       ticker = message === null ? null : render(describeTicker(entries, tickerSeparator));
-      if (ticker) root.append(ticker);
+      if (ticker) {
+        root.append(ticker);
+        if (entries.length) tickerToggle.attach(ticker);
+      }
+      previousTicker?.remove();
       lastTicker = message;
-    }
+    } else if (entries.length) tickerToggle.refresh();
 
     if (follow) {
       if (!controls) {

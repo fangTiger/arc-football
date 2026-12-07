@@ -32,3 +32,22 @@ test('查地址来源显示类型方向与约估时间，忽略比赛射门，�
     assert.match(dom.get('card').textContent, /Self/); assert.doesNotMatch(dom.get('card').textContent, /Shot|NaN/);
   } finally { card.hide(); setLang('en'); }
 });
+
+test('体育场详情收起后，切语言保留状态，选中下一笔交易时展开', () => {
+  const dom = installDom(); setLang('en');
+  const panel = dom.get('card');
+  const card = createCard({ net: NETS.testnet, getFee: async () => ({ fee: 0 }), getHead: () => 2 });
+  const action = { from: ZERO, to: '0x' + '1'.repeat(40), hash: '0x' + 'a'.repeat(64), amountRaw: 1000000n, block: 1, seenAt: Date.now() };
+  try {
+    card.open(action);
+    const toggle = find(panel, node => node.className === 'venue-hud-toggle');
+    assert.equal(toggle?.getAttribute('aria-label'), 'Hide');
+    toggle.fire('click');
+    setLang('zh');
+    assert.equal(toggle.getAttribute('aria-label'), '展开');
+    assert.equal(panel.dataset.collapsed, 'true');
+    card.open({ ...action, hash: '0x' + 'b'.repeat(64) });
+    assert.equal(panel.dataset.collapsed, 'false');
+    assert.equal(toggle.getAttribute('aria-label'), '收起');
+  } finally { card.hide(); setLang('en'); }
+});

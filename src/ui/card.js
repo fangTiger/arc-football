@@ -1,3 +1,4 @@
+import { createHudCollapse } from '../venue/hud/collapse.js';
 // 转账详情卡：金额（完整 6 位小数）、动作、区块、距今、From/To（可复制）、映射原因、手续费（按需读取）、浏览器链接
 import { TEAM, ZERO } from '../config.js';
 import { bus } from '../bus.js';
@@ -13,6 +14,8 @@ const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
 
 export function createCard({ net, getFee, getHead, onClose, onLookup }) {
   const card = $('card');
+  const collapse = createHudCollapse('ticker', document, 'stadium-detail');
+  collapse.attach(card);
   let current = null, currentOptions = {}, tick = 0;
 
   function addrRow(label, addr) {
@@ -32,9 +35,14 @@ export function createCard({ net, getFee, getHead, onClose, onLookup }) {
   }
 
   function open(ev, options = {}) {
+    current = ev;
     currentOptions = options;
+    collapse.expand();
+    paint(ev, options).focus({ preventScroll: true });
+  }
+
+  function paint(ev, options) {
     const lookup = options.source === 'lookup', action = lookup ? rowKind(ev) : ev.kind;
-    current = ev; card.replaceChildren();
     const close = el('button', 'close', '×'); close.type = 'button'; close.setAttribute('aria-label', t('close')); close.addEventListener('click', hide);
     const k = lookup ? { text: t('k_' + action), cls: 'k-' + action } : kindLabel(ev);
     const eyebrow = el('div', 'eyebrow', t(lookup ? 'cardLookup' : ev.onPitch || ev.kind ? 'cardPitch' : 'cardCrowd'));
@@ -52,7 +60,7 @@ export function createCard({ net, getFee, getHead, onClose, onLookup }) {
     const txDd = el('dd'); txDd.append(link); dl.append(el('dt', null, t('cardTx')), txDd);
     const reason = reasonText(ev, action || 'crowd', lookup ? {} : ev.reasonArgs);
     dl.append(el('dd', 'reason', t('why') + reason));
-    card.append(close, eyebrow, big, when, dl);
+    card.replaceChildren(collapse.button, close, eyebrow, big, when, dl);
     card.hidden = false;
     // 距今：每秒刷新
     const upd = () => { const head = getHead(), lag = head && head >= ev.block ? head - ev.block : null; when.textContent = lookup ? (Number.isFinite(ev.blockTime) ? t('lookupAgo', { ago: ago(Date.now() - ev.blockTime) }) : t('na')) : t('readAgo', { ago: ago(Date.now() - ev.seenAt) }) + (lag != null ? t('behind', { n: fmtInt(lag) }) : ''); };
@@ -60,10 +68,17 @@ export function createCard({ net, getFee, getHead, onClose, onLookup }) {
     // 手续费：按需读取一次（有缓存）
     getFee(net, ev.hash).then((r) => { if (current === ev) fee.textContent = t('feeVal', { fee: r.fee.toFixed(6) }); })
       .catch(() => { if (current === ev) fee.textContent = t('na'); });
-    close.focus({ preventScroll: true });
+    return close;
   }
 
   function hide() { if (card.hidden) return; card.hidden = true; current = null; clearInterval(tick); onClose?.(); }
-  bus.on('lang', () => { if (current) open(current, currentOptions); }); // 切换语言：用同一笔转账重绘卡片
+  bus.on('lang', () => {
+    collapse.refresh();
+    if (!current) return;
+    const toggleFocused = document.activeElement === collapse.button;
+    const close = paint(current, currentOptions);
+    if (toggleFocused) collapse.button.focus({ preventScroll: true });
+    else if (card.dataset.collapsed !== 'true') close.focus({ preventScroll: true });
+  });
   return { open, hide, get current() { return current; } };
 }

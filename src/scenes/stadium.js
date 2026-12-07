@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { STADIUM_GRADE } from '../render/engine.js';
 import '../ui/hud.css';
+import '../venue/hud/collapse.css';
 import { CITY_ENABLED, pickNet, TEAM } from '../config.js';
 import { bus } from '../bus.js';
 import { createHistory } from '../chain/history.js';
@@ -139,6 +140,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
 
   /** 打开某笔转账的详情；上场转账会让镜头聚焦到接球（或出脚）球员 */
   function select(ev, options = {}) {
+    hud.expandFeed();
     if (options.source === 'lookup') { card.open(ev, options); return; }
     const full = registry.get(ev.id) ?? ev;
     card.open(full);
@@ -276,6 +278,6 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
       renderer.domElement.style.cursor = '';
       gfx.grade.uniforms.flash.value = 0;
     },
-    resume() { gfx.setGrade(STADIUM_GRADE); },
+    resume() { gfx.setGrade(STADIUM_GRADE); hud.refreshPanels(); },
   };
 }

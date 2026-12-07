@@ -3,6 +3,7 @@ import { bus } from './bus.js';
 
 export const DICT = {
   en: {
+    hudHide: 'Hide', hudShow: 'Show', hudList: 'List ◂', hudScoreboard: 'Scoreboard',
     "cityNoWebgl": "The 3D view requires WebGL2",
     "cityRequiresWebgl": "A browser with WebGL2 is required",
     "cityEntry": "← City Map", aboutBtn: "About",
@@ -83,6 +84,7 @@ export const DICT = {
     none: 'nobody', mint: 'mint',
   },
   zh: {
+    hudHide: '收起', hudShow: '展开', hudList: '列表 ◂', hudScoreboard: '记分牌',
     "cityNoWebgl": "3D 画面需要 WebGL2",
     "cityRequiresWebgl": "需要支持 WebGL2 的浏览器",
     "cityEntry": "← 城市地图", aboutBtn: "关于",

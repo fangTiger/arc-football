@@ -5,6 +5,7 @@ export class Element {
   set textContent(v) { this._text = String(v); this.children = []; }
   get textContent() { return this._text + this.children.map(c => c.textContent).join(''); }
   append(...xs) { for (const x of xs) { x.parentNode = this; this.children.push(x); } }
+  prepend(x) { x.parentNode = this; this.children.unshift(x); }
   replaceChildren(...xs) { this._text = ''; this.children = []; this.append(...xs); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k]; }
