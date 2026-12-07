@@ -5,7 +5,7 @@ import { canvasTexture } from '../scene-kit.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { postIntentCards } from './hud.js';
 
-import { BAG_Z, brass, metal, racks, sortingDesk, woodGrain } from './station.js';
+import { BAG_Z, brass, metal, racks, sortingDesk, stampPress, woodGrain } from './station.js';
 
 export const DOOR = [-6.55, 0, -7.1];
 export const SLOTS = [-4.6, 2.095, -4.29];
@@ -224,22 +224,6 @@ function postSlots(scene, wood, frame, gold, green) {
   };
 }
 
-function stampPress(scene, iron, gold, warm) {
-  const [x, y, z] = PRESS;
-  const rounded = new THREE.CylinderGeometry(.5, .5, 1, 28);
-  box(scene, iron, x + .63, y + .047, z - .16, 1.03, .10, .81);
-  box(scene, iron, x + .87, y + .51, z - .34, .27, 1.02, .28);
-  box(scene, iron, x + .475, y + 1.04, z - .34, 1.06, .25, .31);
-  box(scene, iron, x + .035, y + 1.04, z - .16, .29, .25, .59);
-  const ram = new THREE.Group();
-  ram.position.set(x, y, z);
-  scene.add(ram);
-  mesh(ram, rounded, gold, 0, .68, .015, .13, .68, .13);
-  mesh(ram, rounded, warm, 0, .37, .015, .40, .10, .40);
-  mesh(ram, rounded, iron, 0, .31, .015, .365, .065, .365);
-  return ram;
-}
-
 export function buildHall(scene) {
   const green = surface('#426259'), plaster = surface('#a49678'), dark = surface('#26382f');
   const iron = metal(), gold = brass(), wood = woodGrain(), lamp = lit('#ffdda5');
@@ -352,7 +336,7 @@ export function buildHall(scene) {
   const board = bulletin(scene, wood, green);
   const slots = postSlots(scene, wood, dark, gold, green);
   const bags = racks(scene, iron, gold, wood, { otherLabel: () => t('postOther') });
-  const ram = stampPress(scene, iron, gold, green);
+  const ram = stampPress(scene, iron, gold, green, PRESS);
   const shadeMap = canvasTexture(128, 128, (ctx, w, h) => {
     const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     gradient.addColorStop(0, '#121615bb'); gradient.addColorStop(.62, '#12161574'); gradient.addColorStop(1, '#12161500');

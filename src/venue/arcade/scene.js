@@ -46,7 +46,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
 
   const games = entries.filter(entry => entry.group === 'game');
   const fortuneEntries = entries.filter(entry => entry.group === 'fortune');
-  const total = Math.max(7, games.length + 1);
+  const total = Math.max(6, games.length + 1);
   const width = total * 2.13 + 8.2;
   const cabinets = Array.from({ length: total }, (_, i) => createScreen(games[i], colors[i % colors.length]));
   const fortuneScreens = fortuneEntries.map(entry => createScreen(entry, '#efb269'));

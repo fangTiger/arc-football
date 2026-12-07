@@ -28,7 +28,7 @@ function lineup(interior) {
   }));
   return {
     title: t('cityPlace_arcade') + ' · ' + t('cityNow_arcade', arcadeCounts(entries)),
-    ticker: false, status: interior?.previewing() ? words.soon : undefined, feedTab: words.list, feedTitle: null,
+    ticker: false, status: interior?.notice() ?? (interior?.previewing() ? words.soon : undefined), feedTab: words.list, feedTitle: null,
     feedGroups: ['game', 'fortune'].map(group => ({
       title: words[group], actions: actions.filter(({ entry }) => entry.group === group),
     })),
@@ -57,14 +57,32 @@ export async function loadArcade() {
   const venue = await defineVenue({
     id,
     load: async () => ({ createInterior(context) {
-      let exit;
+      let exit, notice, noticeTimer;
+      function clearNotice() {
+        clearTimeout(noticeTimer);
+        notice = undefined;
+      }
+      function showNotice(message) {
+        clearNotice();
+        notice = message;
+        context.refreshHud();
+        noticeTimer = setTimeout(() => {
+          clearNotice();
+          context.refreshHud();
+        }, 4000);
+      }
       function play(entry) {
         if (exit) return;
+        if (notice) {
+          clearNotice();
+          context.refreshHud();
+        }
         exit = openMiniGame(entry, {
           lang: lang(), net: context.net, bus, place: context.place,
-          onExit() {
+          onExit(message) {
             exit = undefined;
             if (entry.embed) context.closeDetail();
+            if (message) showNotice(message);
           },
         });
       }
@@ -75,12 +93,15 @@ export async function loadArcade() {
       const arcade = {
         ...mounted, resetHudOnSuspend: true,
         play,
+        notice: () => notice,
         suspend() {
           exit?.();
+          clearNotice();
           mounted.suspend();
         },
         dispose() {
           exit?.();
+          clearNotice();
           mounted.dispose();
           interior = null;
         },

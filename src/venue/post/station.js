@@ -35,7 +35,7 @@ export function woodGrain() {
   return surface('#ceaa88', { map, roughness: .46 });
 }
 
-export function racks(scene, frame, gold, wood, { detail = 128, otherLabel }) {
+export function racks(scene, frame, gold, wood, { detail = 128, otherLabel, highlight = false, shadows = false }) {
   const sacks = new THREE.Group();
   scene.add(sacks);
   const cylinder = new THREE.CylinderGeometry(.5, .5, 1, 20);
@@ -85,17 +85,22 @@ export function racks(scene, frame, gold, wood, { detail = 128, otherLabel }) {
     sacks.add(root);
     const fabric = surface(['#bd8b62', '#799b8d', '#a78d6f', '#9d775a', '#9a8ca0'][i], { map: cloth, bumpMap: cloth, bumpScale: .032, side: THREE.DoubleSide });
     const sack = mesh(root, sackGeo, fabric, 0, 0, 0, 1.08, 1, 1.13);
-    mesh(root, rimGeo, fabric, 0, 1.38, 0, 1.14, 1, 1.18);
+    const rim = mesh(root, rimGeo, fabric, 0, 1.38, 0, 1.14, 1, 1.18);
+    sack.castShadow = rim.castShadow = sack.receiveShadow = shadows;
     mesh(root, cylinder, surface('#25201a'), 0, 1.305, 0, .91, .035, .74);
     for (const side of [-1, 1]) box(root, wood, side * .43, 1.30, -.19, .13, .41, .075);
     box(root, wood, 0, 1.48, .545, 1.15, .34, .10);
     const label = sign(root, 1.09, .29, 0, 1.48, .602, { fill: '#253b33', ink: '#fff0cb', size: 162 });
     const light = new THREE.Color('#ffe09a');
+    const clothLight = new THREE.Color('#f2a94d');
     return {
       swell(size, pulse) {
         sack.scale.set(1.08 * size, 1 + pulse * .23, 1.13 * size);
       },
-      light(pulse) { label.face.material.color.setScalar(1).lerp(light, pulse * .26).multiplyScalar(1 + pulse * .8); },
+      light(pulse) {
+        label.face.material.color.setScalar(1).lerp(light, pulse * .26).multiplyScalar(1 + pulse * .8);
+        if (highlight) fabric.emissive.copy(clothLight).multiplyScalar(pulse * .18);
+      },
       localize: () => label.paint(currency === 'other' ? otherLabel() : currency),
     };
   });
@@ -111,16 +116,37 @@ export function sortingDesk(scene, wood, green, dark, gold, deskX, deskZ) {
   return sign(scene, 1.20, .31, deskX, .63, deskZ + .933, { fill: '#243830', size: 122 });
 }
 
-export function buildSortingStation(scene, { detail, otherLabel, deskLabel }) {
+export function stampPress(scene, iron, gold, warm, [x, y, z]) {
+  const rounded = new THREE.CylinderGeometry(.5, .5, 1, 28);
+  box(scene, iron, x + .63, y + .047, z - .16, 1.03, .10, .81);
+  box(scene, iron, x + .87, y + .51, z - .34, .27, 1.02, .28);
+  box(scene, iron, x + .475, y + 1.04, z - .34, 1.06, .25, .31);
+  box(scene, iron, x + .035, y + 1.04, z - .16, .29, .25, .59);
+  const ram = new THREE.Group();
+  ram.position.set(x, y, z);
+  scene.add(ram);
+  mesh(ram, rounded, gold, 0, .68, .015, .13, .68, .13);
+  mesh(ram, rounded, warm, 0, .37, .015, .40, .10, .40);
+  mesh(ram, rounded, iron, 0, .31, .015, .365, .065, .365);
+  return ram;
+}
+
+export function buildSortingStation(scene, { detail, otherLabel, deskLabel, shadows }) {
   const wood = woodGrain(), gold = brass(), frame = metal();
   const green = surface('#385349'), dark = surface('#26382f');
   const desk = new THREE.Group();
   desk.position.x = -.27;
-  desk.scale.x = 2.03;
+  desk.position.z = -.12;
+  desk.scale.set(2.46, 1, 1.55);
   scene.add(desk);
-  sortingDesk(desk, wood, green, dark, gold, 0, .72).paint(deskLabel);
-  const bags = racks(scene, frame, gold, wood, { detail, otherLabel });
+  const label = sortingDesk(desk, wood, green, dark, gold, 0, .72);
+  label.face.scale.x *= .84;
+  label.face.rotation.x = -.17;
+  label.face.position.z += .015;
+  label.face.material.map.anisotropy = 8;
+  label.paint(deskLabel);
+  const bags = racks(scene, frame, gold, wood, { detail, otherLabel, highlight: true, shadows });
   bags.forEach(bag => bag.localize());
-  return { bags, gold, frame };
+  return { bags, gold, frame, wood, green, dark };
 }
 

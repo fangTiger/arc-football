@@ -36,13 +36,17 @@ export async function mount(container, ctx) {
   const stage = element('div', 'sorter-stage');
   const belt = element('div', 'sorter-belt');
   const bagBar = element('div', 'sorter-bags');
-  const bagButtons = MAILBAGS.map(bag => button(copy.bags[bag]));
+  const bagButtons = MAILBAGS.map(bag => {
+    const target = button();
+    target.setAttribute('aria-label', copy.bags[bag]);
+    return target;
+  });
   bagBar.append(...bagButtons);
   stage.append(belt, bagBar);
   const hud = element('header', 'sorter-hud');
   const stats = element('dl', 'sorter-stats');
   const statValues = {};
-  for (const key of ['time', 'score', 'lives', 'combo', 'best']) {
+  for (const key of ['time', 'lives', 'combo', 'best']) {
     const item = element('div');
     statValues[key] = element('dd');
     item.append(element('dt', '', copy[key]), statValues[key]);
@@ -85,7 +89,10 @@ export async function mount(container, ctx) {
   try {
     audio = createSorterAudio(ctx, signal);
     scene = createSorterScene(stage, copy);
-    root.classList.toggle('sorter-flat', !scene);
+    if (!scene) {
+      root.classList.add('sorter-flat');
+      bagButtons.forEach((node, i) => { node.textContent = copy.bags[MAILBAGS[i]]; });
+    }
   } catch (error) {
     dispose();
     throw error;
@@ -93,6 +100,8 @@ export async function mount(container, ctx) {
 
   function showPanel(title, body = [], focus = true) {
     panel.replaceChildren(element('h2', '', title), ...body);
+    feedback.hidden = true;
+    bagBar.inert = true;
     scrim.hidden = false;
     if (focus) panel.focus({ preventScroll: true });
   }
@@ -104,7 +113,6 @@ export async function mount(container, ctx) {
   function paintHud() {
     const seconds = Math.max(0, Math.ceil((ROUND_MS - state.at) / 1000));
     set(statValues.time, Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
-    set(statValues.score, copy.number(state.score));
     if (shownScore !== state.score) {
       shownScore = state.score;
       ctx.setScore(state.score);
@@ -119,7 +127,7 @@ export async function mount(container, ctx) {
     const letter = state.letters[0]?.letter;
     if (letter !== shownLetter || phase !== shownPhase) {
       shownLetter = letter; shownPhase = phase;
-      const waiting = phase === 'loading' ? copy.loading : ctx.net?.key === 'mainnet' ? copy.waiting : copy.empty;
+      const waiting = phase === 'loading' ? copy.loading : state.status === 'no-mail' ? copy.empty : copy.waiting;
       current.textContent = letter
         ? [copy.current, copy.bags[letter.bag], copy.category[letter.category], copy.kind[letter.kind],
           copy.tier[letter.tier], ...(letter.live ? [copy.live] : [])].join(' · ')
@@ -244,7 +252,7 @@ export async function mount(container, ctx) {
     paintHud();
     if (scene) {
       scene.draw(state, at, { motion, landed: () => audio.play('land') });
-    } else paintBelt(at);
+    } else paintBelt(state.at);
     if (phase === 'finishing' && now - finishAt >= 530) showResult();
     if (phase === 'playing' || phase === 'finishing') raf = requestAnimationFrame(frame);
   }
@@ -252,9 +260,8 @@ export async function mount(container, ctx) {
   function placeButtons() {
     if (!scene) return;
     bagButtons.forEach((node, i) => {
-      const point = scene.bagPoint(i);
-      node.style.left = point.x + '%';
-      node.style.top = point.y + '%';
+      const { left, top, width, height } = scene.bagBounds(i);
+      Object.assign(node.style, { left: left + '%', top: top + '%', width: width + '%', height: height + '%' });
     });
   }
 
@@ -272,6 +279,7 @@ export async function mount(container, ctx) {
     origin += performance.now() - pauseAt;
     phase = 'playing';
     scrim.hidden = true;
+    bagBar.inert = false;
     root.focus({ preventScroll: true });
     raf = requestAnimationFrame(frame);
   }
@@ -295,6 +303,8 @@ export async function mount(container, ctx) {
     const actions = element('div', 'sorter-actions');
     actions.append(resumeButton, leave);
     paintHud();
+    if (scene) scene.draw(state, state.at, { motion: false, landed: () => audio.play('land') });
+    else paintBelt(state.at);
     showPanel(copy.paused, [label, actions]);
   }
 
@@ -336,6 +346,7 @@ export async function mount(container, ctx) {
     phase = 'playing';
     origin = performance.now();
     scrim.hidden = true;
+    bagBar.inert = false;
     root.focus({ preventScroll: true });
     resize();
     raf = requestAnimationFrame(frame);
@@ -348,10 +359,6 @@ export async function mount(container, ctx) {
   signal.addEventListener('abort', () => resizeObserver.disconnect(), { once: true });
   listen(root, 'pointerdown', () => audio.wake());
   bagButtons.forEach((node, i) => listen(node, 'click', () => toss(MAILBAGS[i])));
-  if (scene) listen(scene.canvas, 'click', event => {
-    const index = scene.pickBag(event);
-    if (index >= 0) toss(MAILBAGS[index]);
-  });
   listen(window, 'keydown', event => {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {

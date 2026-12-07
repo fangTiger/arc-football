@@ -16,7 +16,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
   const zh = lang === 'zh';
   const controller = new AbortController();
   const { signal } = controller;
-  let mounted, frame;
+  let mounted, frame, loadFailure;
   const name = entry.name[lang];
   const dialog = document.createElement('dialog');
   dialog.className = 'minigame';
@@ -102,7 +102,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
       dialog.remove();
       active = undefined;
       resume();
-      onExit?.();
+      onExit?.(loadFailure);
     }
   }
 
@@ -130,8 +130,8 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
   }).catch(error => {
     if (signal.aborted) return;
     console.error('小游戏加载失败：', error);
+    loadFailure = zh ? '小游戏加载失败，请重试。' : 'The game could not load. Please try again.';
     exit();
-    window.alert(zh ? '小游戏加载失败，请重试。' : 'The game could not load. Please try again.');
   });
   return exit;
 }

@@ -7,6 +7,10 @@
 - **WHEN** 用户在游戏厅点一台 inline 街机的“开始玩 →”，玩 10 秒后按 Esc
 - **THEN** 弹层关闭，游戏厅恢复渲染，`__debug.minigame().open` 为 `false`，没有残留的计时器和请求
 
+#### Scenario: 小游戏加载失败
+- **WHEN** 用户启动页面内小游戏，动态导入或挂载失败
+- **THEN** 弹层关闭，游戏厅恢复渲染，HUD 显示当前语言的非阻塞提示并自动清除
+
 ## MODIFIED Requirements
 
 ### Requirement: 街机列表
@@ -14,7 +18,7 @@
 
 #### Scenario: 第一批
 - **WHEN** 用户进入游戏厅
-- **THEN** 街机排里依次有 Mars Roadster、“合成大牛马”、“分拣邮差”和四台“即将上架”的街机，Yarrow 在占卜亭里，列表分“小游戏”和“占卜”两组
+- **THEN** 街机排里依次有 Mars Roadster、“合成大牛马”、“分拣邮差”和三台“即将上架”的街机，Yarrow 在占卜亭里，列表分“小游戏”和“占卜”两组
 
 #### Scenario: 游戏和占卜计数
 - **WHEN** 用户查看游戏厅地图提示或室内记分牌

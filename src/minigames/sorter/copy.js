@@ -45,7 +45,8 @@ export function sorterCopy(lang) {
   const chinese = lang === 'zh';
   const locale = chinese ? 'zh-CN' : 'en-GB';
   const number = new Intl.NumberFormat(locale, { useGrouping: 'always' });
-  const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric',
+  const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+  const time = new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
   const copy = chinese ? zh : en;
   return {
@@ -53,8 +54,11 @@ export function sorterCopy(lang) {
     data({ real, sinceMs, untilMs, looped, replayCount = real }, startedAt) {
       if (!real) return [copy.empty];
       const minutes = Math.max(1, Math.ceil((Math.max(startedAt, untilMs) - sinceMs) / 60_000));
+      const since = new Date(sinceMs), until = new Date(untilMs);
+      const start = date.format(since) + ' ' + time.format(since);
+      const end = (since.toDateString() === until.toDateString() ? '' : date.format(until) + ' ') + time.format(until);
       return [copy.source(number.format(minutes), number.format(real)),
-        copy.range(date.format(sinceMs), date.format(untilMs)), ...(looped ? [replayCount < 30 ? copy.looped : copy.repeated] : [])];
+        copy.range(start, end), ...(looped ? [replayCount < 30 ? copy.looped : copy.repeated] : [])];
     },
   };
 }
