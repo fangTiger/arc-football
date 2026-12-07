@@ -172,6 +172,41 @@ function niuma(ctx, t, language, title) {
   type(ctx, merged ? (zh ? '试用期' : 'New Hire') : (zh ? '实习生' : 'Intern'), 240, 245, 23, '#23313e');
 }
 
+function sorter(ctx, t, language, title) {
+  const phase = t % 2.6;
+  rect(ctx, '#27263d', 0, 0, 480, 320);
+  rect(ctx, '#374759', 0, 47, 480, 199);
+  for (let x = 0; x < 480; x += 48) {
+    rect(ctx, '#405467', x, 54, 46, 82);
+    rect(ctx, '#294052', x, 138, 46, 52);
+  }
+  rect(ctx, '#1d2b39', 0, 185, 480, 53);
+  rect(ctx, '#7aa9a8', 0, 187, 480, 4);
+  rect(ctx, '#7aa9a8', 0, 233, 480, 4);
+  for (let x = -36; x < 480; x += 36) {
+    rect(ctx, '#547879', x + Math.floor(t * 108) % 36, 217, 16, 4);
+  }
+  for (let i = 0; i < 2; i++) {
+    const time = (t + i * 1.3) % 2.6;
+    const x = Math.round(time * 215 - 44);
+    const stamp = time >= 1.31;
+    ctx.save();
+    ctx.translate(x, 185);
+    rect(ctx, '#111a2a', -37, 0, 84, 38);
+    rect(ctx, '#f3d4a3', -42, -6, 84, 36);
+    polygon(ctx, '#dfb888', [[-42, -6], [42, -6], [0, 17]]);
+    if (stamp) type(ctx, ['EUR', 'GBP', 'USD', 'SGD'][(Math.floor((t + i * 1.3) / 2.6) + i) % 4], 0, 22, 20, '#a34339');
+    ctx.restore();
+  }
+  const press = 42 * Math.max(0, 1 - Math.abs(phase - 1.31) / .32,
+    1 - Math.abs(phase - .01) / .32, 1 - Math.abs(phase - 2.61) / .32);
+  rect(ctx, '#a77558', 216, 81, 45, 38);
+  rect(ctx, '#ceaa6f', 230, 106, 18, 24 + press);
+  rect(ctx, '#e3896a', 208, 126 + press, 62, 12);
+  type(ctx, title, 240, 36, 36, '#fff1cf');
+  type(ctx, language === 'zh' ? '邮局分拣台' : 'POST OFFICE', 240, 255, 15, '#d5e9da');
+}
+
 function comingSoon(ctx, language) {
   rect(ctx, '#222939', 0, 0, 480, 320);
   ctx.strokeStyle = '#72818d';
@@ -193,6 +228,7 @@ export function createScreen(entry, color) {
     screen.redraw(ctx => {
       if (entry?.screen === 'roadster') roadster(ctx, t);
       else if (entry?.screen === 'niuma') niuma(ctx, t, language, entry.name[language]);
+      else if (entry?.screen === 'sorter') sorter(ctx, t, language, entry.name[language]);
       else if (entry?.screen === 'yarrow') yarrow(ctx, t, language);
       else if (entry) {
         rect(ctx, '#211b30', 0, 0, 480, 320);

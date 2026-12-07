@@ -1,3 +1,4 @@
+import { bus } from '../../bus.js';
 import { defineVenue } from '../define.js';
 import { node } from '../hud/nodes.js';
 import { lang, t } from '../../world/i18n-city.js';
@@ -14,6 +15,8 @@ const copy = {
   en: { list: 'Cabinet list', game: 'Games', fortune: 'Fortune', details: 'See details →', soon: 'Coming soon. Stay tuned!', play: 'Play →', reading: 'Get a reading →', kind: 'Type', pitch: 'Description', wallet: 'Wallet & payment', author: 'Author',
     external: 'External website, opens in a new tab', embed: 'Start playing →' },
 };
+
+const inApp = entry => entry.embed || typeof entry.inline === 'function';
 
 function lineup(interior) {
   const language = lang();
@@ -39,7 +42,7 @@ function lineup(interior) {
         { label: words.wallet, value: entry.wallet[language] },
         { label: words.author, value: entry.author },
       ],
-      footer: entry.embed ? [
+      footer: inApp(entry) ? [
         { ...node('button', words.embed), className: 'arcade-play', onClick: () => interior.play(entry) },
       ] : [
         { ...node('p', words.external), className: 'arcade-external' },
@@ -58,12 +61,15 @@ export async function loadArcade() {
       function play(entry) {
         if (exit) return;
         exit = openMiniGame(entry, {
-          lang: lang(), place: context.place,
-          onExit() { exit = undefined; context.closeDetail(); },
+          lang: lang(), net: context.net, bus, place: context.place,
+          onExit() {
+            exit = undefined;
+            if (entry.embed) context.closeDetail();
+          },
         });
       }
       const mounted = createInterior(context, entries, entry => {
-        if (entry.embed) play(entry);
+        if (inApp(entry)) arcade.play(entry);
         else openCabinet(entry);
       });
       const arcade = {
@@ -74,6 +80,7 @@ export async function loadArcade() {
           mounted.suspend();
         },
         dispose() {
+          exit?.();
           mounted.dispose();
           interior = null;
         },

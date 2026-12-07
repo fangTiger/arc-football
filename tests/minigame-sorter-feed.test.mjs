@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLetterQueue, createSorterFeed, scheduleReplay } from '../src/minigames/sorter/feed.js';
+import { sorterCopy } from '../src/minigames/sorter/copy.js';
 import { getVenueSession, readVenueRecent } from '../src/venue/session.js';
 import { POST_CONTRACTS, POST_TOPICS, POST_FILTER } from '../src/venue/post/filters.js';
 
@@ -51,27 +52,27 @@ function harness(options = {}) {
 test('顺序循环真实信件，保留比例和类型，空样本没有回放', () => {
   const letters = ['EUR', 'USD', 'EUR', 'GBP'].map((bag, i) => ({ bag, category: 'pos', kind: 'out', at: at + i }));
   const { entries, summary } = scheduleReplay(letters);
-  assert.equal(entries.length, 32);
+  assert.equal(entries.length, 4);
   assert.deepEqual(entries.slice(0, 4).map(x => x.letter), letters);
   assert.deepEqual(entries.map(x => x.atMs).slice(0, 3), [0, 1400, 2800]);
   for (const bag of ['EUR', 'USD', 'GBP']) {
-    assert.equal(entries.filter(x => x.letter.bag === bag).length, 8 * letters.filter(x => x.bag === bag).length);
+    assert.equal(entries.filter(x => x.letter.bag === bag).length, letters.filter(x => x.bag === bag).length);
   }
-  assert.deepEqual(summary, { real: 4, sinceMs: at, untilMs: at + 3, looped: true });
+  assert.deepEqual(summary, { real: 4, sinceMs: at, untilMs: at + 3, looped: false });
   const empty = scheduleReplay([]);
   assert.deepEqual(empty, { entries: [], summary: { real: 0, sinceMs: null, untilMs: null, looped: false } });
   assert.equal(scheduleReplay(Array.from({ length: 30 }, (_, i) => ({ ...letters[0], at: at + i }))).summary.looped, false);
 });
 
 test('十分钟覆盖充分时使用缓存，裁剪精确金额和标识字段', async () => {
-  const letters = [{ bag: 'GBP', category: 'atm', kind: 'in', at: at - 100, amount: 1n,
+  const letters = [{ bag: 'GBP', category: 'atm', kind: 'in', at: at - 181_000, amount: 1n,
     ref: { tx: '0x' + 'cd'.repeat(32), logIndex: 1 }, wallet: '0x' + 'ef'.repeat(20) }];
   const { feed, acquire, controller } = harness({
-    readCache: () => ({ sinceMs: at - 600_000, untilMs: at, cursor: 1000, letters }),
+    readCache: () => ({ sinceMs: at - 600_000, untilMs: at - 180_000, cursor: 910, letters }),
     rpc: () => assert.fail('缓存充分时不应发 RPC'),
   });
   const replay = await feed.load();
-  assert.deepEqual(replay.entries[0].letter, { bag: 'GBP', category: 'atm', kind: 'in', at: at - 100, tier: 'small', live: false });
+  assert.deepEqual(replay.entries[0].letter, { bag: 'GBP', category: 'atm', kind: 'in', at: at - 181_000, tier: 'small', live: false });
   assert.equal(replay.summary.real, 1);
   assert.deepEqual(acquire, []);
   controller.abort();
@@ -139,7 +140,7 @@ test('实时轮询至少间隔 12 秒，新信通过优先队列变成金色', a
   assert.deepEqual(received, [{ bag: 'SGD', category: 'pos', kind: 'out', tier: 'medium', at: at + 1000, live: true }]);
   assert.equal(queue.take().bag, 'SGD');
   assert.equal(queue.take().bag, 'EUR');
-  assert.equal(feed.summary().real, 1);
+  assert.equal(queue.summary().real, 2);
   head++;
   await advance(11_999);
   assert.equal(limits.length, 1);
@@ -184,10 +185,10 @@ test('测试网跳过缓存及网络，返回零封', async () => {
   controller.abort();
 });
 
-test('刚读过的缓存覆盖窗口时，实时查询接续缓存区块游标', async () => {
-  const { feed, advance, controller } = harness({
+test('缓存覆盖窗口时，开局立即接续缓存区块游标', async () => {
+  const { feed, controller } = harness({
     queryState: () => ({ head: 1002 }),
-    readCache: () => ({ sinceMs: at - 605_000, untilMs: at - 5000, cursor: 1000, letters: [] }),
+    readCache: () => ({ sinceMs: at - 605_000, untilMs: at - 90_000, cursor: 1000, letters: [] }),
     rpc: async (_, method, params, _timeout, bytes) => {
       assert.equal(method, 'eth_getLogs');
       assert.equal(Number(params[0].fromBlock), 1001);
@@ -197,8 +198,7 @@ test('刚读过的缓存覆盖窗口时，实时查询接续缓存区块游标',
   });
   await feed.load();
   const received = [];
-  feed.start(batch => received.push(...batch));
-  await advance(12_000);
+  await feed.start(batch => received.push(...batch));
   assert.deepEqual(received.map(letter => letter.bag), ['GBP']);
   controller.abort();
 });
@@ -218,4 +218,67 @@ test('回填查链头也占用四次请求预算', async () => {
   assert.deepEqual(acquire, Array(4).fill('backfill'));
   assert.equal(feed.stats().requests, 4);
   controller.abort();
+});
+
+test('足量或稀疏回放都循环完整轮次，仅在实际重复后显示说明', () => {
+  for (const count of [4, 45]) {
+    const sample = Array.from({ length: count }, (_, i) => ({ bag: i % 2 ? 'EUR' : 'GBP', at: at + i }));
+    const { entries, summary } = scheduleReplay(sample);
+    const queue = createLetterQueue(entries);
+    assert.deepEqual(Array.from({ length: count }, () => queue.take()), sample);
+    assert.equal(queue.summary().looped, false);
+    assert.equal(sorterCopy('zh').data({ ...summary, looped: queue.summary().looped }, at).length, 2);
+    assert.equal(queue.peek(), sample[0]);
+    assert.equal(queue.take(), sample[0]);
+    assert.equal(queue.summary().looped, true);
+    assert.match(sorterCopy('zh').data({ ...summary, looped: queue.summary().looped }, at).at(-1),
+      count < 30 ? /不足 30 封/ : /已全部用完/);
+    assert.match(sorterCopy('en').data({ ...summary, looped: queue.summary().looped }, at).at(-1),
+      count < 30 ? /fewer than 30/ : /All real letters/);
+  }
+});
+
+test('连续覆盖充足但超过三分钟的缓存需要回填', async () => {
+  let backfills = 0;
+  const { feed, controller } = harness({
+    readCache: () => ({ sinceMs: at - 600_000, untilMs: at - 180_001, cursor: 1000, letters: [] }),
+    backfill: async () => { backfills++; return { logs: [] }; },
+  });
+  await feed.load();
+  assert.equal(backfills, 1);
+  controller.abort();
+});
+
+test('长空档每轮只追一页，超量时从同一游标缩小窗口重试', async () => {
+  const ranges = [];
+  const { feed, advance, controller } = harness({
+    readCache: () => ({ sinceMs: at - 600_000, untilMs: at - 90_000, cursor: 900, letters: [] }),
+    async rpc(_, method, [query], _timeout, count, limit) {
+      assert.equal(method, 'eth_getLogs');
+      assert.equal(limit, 36_000);
+      ranges.push([Number(query.fromBlock), Number(query.toBlock)]);
+      if (ranges.length === 1) throw Object.assign(new Error('字节超限'), { code: 'RPC_RESPONSE_LIMIT' });
+      count(24);
+      return [];
+    },
+  });
+  await feed.load();
+  await feed.start(() => {});
+  assert.deepEqual(ranges, [[901, 930]]);
+  await advance(11_999);
+  assert.equal(ranges.length, 1);
+  await advance(1);
+  await advance(12_000);
+  assert.deepEqual(ranges, [[901, 930], [901, 915], [916, 930]]);
+  controller.abort();
+});
+
+
+test('结算只统计已上带的独立真实信件和它们的时间范围', () => {
+  const sample = [{ bag: 'EUR', at }, { bag: 'USD', at: at + 10 }];
+  const queue = createLetterQueue(scheduleReplay(sample).entries);
+  queue.addLive([{ bag: 'SGD', at: at + 20, live: true }]);
+  queue.take();
+  queue.take();
+  assert.deepEqual(queue.summary(), { real: 2, sinceMs: at, untilMs: at + 20, looped: false, replayCount: 2 });
 });

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getRenderQuality } from '../../render/engine.js';
 import { batch, cube, disposeMarket, instance, lit, mesh, surface } from '../../venue/market-scene.js';
 import { canvasTexture } from '../../venue/scene-kit.js';
-import { BAG_LIP, BAG_Z, CURRENCIES, bagX, buildSortingStation } from '../../venue/post/hall.js';
+import { BAG_LIP, BAG_Z, CURRENCIES, bagX, buildSortingStation } from '../../venue/post/station.js';
 import { makeLetter } from '../../venue/post/letter.js';
 import { BELT_MS } from './rules.js';
 
@@ -120,7 +120,7 @@ export function createSorterScene(container, labels) {
 
   const amount = quality === 'high' ? 16 : 8;
   const particles = batch(scene, new THREE.OctahedronGeometry(1), lit('#ffce70'), amount * 4);
-  const slots = Array.from({ length: 12 }, () => makeLetter(scene, { textureScale: quality === 'low' ? .5 : 1 }));
+  const slots = Array.from({ length: 12 }, () => makeLetter(scene, { paper: true, textureScale: quality === 'low' ? .5 : 1 }));
   const models = new Map(), flights = [], bursts = [];
   let shakeAt = -Infinity, width = 0, height = 0;
 

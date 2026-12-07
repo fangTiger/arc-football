@@ -121,6 +121,11 @@ export function createLiveQuery({
         } catch (cause) {
           if (cause.code !== RPC_RESPONSE_LIMIT || active.signal.aborted) throw cause;
           for (const key of deferred.keys()) if (!previousKeys.has(key)) deferred.delete(key);
+          if (!filling && query.retryOversized && pageEnd > from) {
+            windowBlocks = Math.floor((pageEnd - from + 1) / 2);
+            cleanRounds = 0;
+            return;
+          }
           const skipped = pageEnd - first + 1;
           metrics.skippedBlocks += skipped;
           metrics.busyRounds++;

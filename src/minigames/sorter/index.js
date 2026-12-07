@@ -69,7 +69,7 @@ export async function mount(container, ctx) {
   let raf = 0, origin = 0, startedAt = 0, pauseAt = 0, finishAt = 0;
   let lastArrival = -Infinity, messageAt = -Infinity;
   let totals = { requests: 0, bytes: 0 };
-  let selected, shownLetter, shownPhase;
+  let selected, shownLetter, shownPhase, shownScore;
   const listen = (node, type, fn, options) => node.addEventListener(type, fn, { ...options, signal });
   const dispose = () => controller.abort();
 
@@ -105,6 +105,10 @@ export async function mount(container, ctx) {
     const seconds = Math.max(0, Math.ceil((ROUND_MS - state.at) / 1000));
     set(statValues.time, Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
     set(statValues.score, copy.number(state.score));
+    if (shownScore !== state.score) {
+      shownScore = state.score;
+      ctx.setScore(state.score);
+    }
     set(statValues.lives, copy.number(state.lives));
     set(statValues.combo, copy.number(state.combo) + ' · ×' + state.multiplier);
     set(statValues.best, copy.number(ctx.score.best() ?? 0));
@@ -218,7 +222,7 @@ export async function mount(container, ctx) {
       list.append(item);
     }
     const note = element('div', 'sorter-source');
-    note.append(...copy.data(feed.summary(), startedAt).map(line => element('p', '', line)));
+    note.append(...copy.data(letters?.summary() ?? { real: 0 }, startedAt).map(line => element('p', '', line)));
     const actions = element('div', 'sorter-actions');
     const retry = button(copy.restart), leave = button(copy.exit);
     retry.onclick = () => { audio.wake(); void start(); };
@@ -302,8 +306,9 @@ export async function mount(container, ctx) {
     }
     roundSignal?.abort();
     const round = roundSignal = new AbortController();
-    feed = createSorterFeed({ ...ctx, signal: round.signal });
+    feed = createSorterFeed({ ...ctx, signal: round.signal }, { readCache: () => ctx.readVenueRecent('post') });
     state = createRound();
+    letters = undefined;
     phase = 'loading';
     lastArrival = messageAt = -Infinity;
     feedback.hidden = true;
@@ -326,7 +331,7 @@ export async function mount(container, ctx) {
       resize();
       return;
     }
-    letters = createLetterQueue(replay.entries, replay.summary.looped);
+    letters = createLetterQueue(replay.entries);
     feed.start(letters.addLive);
     phase = 'playing';
     origin = performance.now();
@@ -382,7 +387,8 @@ export async function mount(container, ctx) {
       const { requests, bytes } = feed.stats();
       return {
         id: 'sorter',
-        state: { phase, status, elapsedMs: Math.round(at), score, combo, lives, selected, onBelt: state.letters.length },
+        state: { phase, status, elapsedMs: Math.round(at), score, combo, lives, selected, onBelt: state.letters.length,
+          current: state.letters[0]?.letter ?? null },
         render: scene?.stats() ?? { calls: 0, triangles: 0 },
         requests: totals.requests + requests, bytes: totals.bytes + bytes,
       };

@@ -14,6 +14,7 @@ const zh = {
   source: (n, m) => '本局信件来自 Arc 主网最近 ' + n + ' 分钟的真实刷卡记录（' + m + ' 封）。',
   range: (a, b) => '信件时间范围 ' + a + ' 至 ' + b,
   looped: '真实信件不足 30 封，按原币种比例循环回放。',
+  repeated: '真实信件已全部用完，按原币种比例循环回放。',
   category: { pos: '刷卡', epos: '线上刷卡', atm: 'ATM', bank: '银行转账', push: '推送转账', ramp: '入金', other: '其他类型' },
   tier: { small: '小额', medium: '中额', large: '大额' },
   kind: { in: '入账', out: '出账' },
@@ -33,6 +34,7 @@ const en = {
   source: (n, m) => 'Letters in this round come from real card payment records on Arc Mainnet from the past ' + n + ' min (' + m + ' letters).',
   range: (a, b) => 'Letter timestamps ' + a + ' to ' + b,
   looped: 'With fewer than 30 real letters, replay repeats them in their original currency proportions.',
+  repeated: 'All real letters were used, so replay repeats them in their original currency proportions.',
   category: { pos: 'Card payment', epos: 'Online card payment', atm: 'ATM', bank: 'Bank transfer', push: 'Push transfer', ramp: 'On-ramp', other: 'Other type' },
   tier: { small: 'Small', medium: 'Medium', large: 'Large' },
   kind: { in: 'Incoming', out: 'Outgoing' },
@@ -48,11 +50,11 @@ export function sorterCopy(lang) {
   const copy = chinese ? zh : en;
   return {
     ...copy, number: value => number.format(value),
-    data({ real, sinceMs, untilMs, looped }, startedAt) {
+    data({ real, sinceMs, untilMs, looped, replayCount = real }, startedAt) {
       if (!real) return [copy.empty];
       const minutes = Math.max(1, Math.ceil((Math.max(startedAt, untilMs) - sinceMs) / 60_000));
       return [copy.source(number.format(minutes), number.format(real)),
-        copy.range(date.format(sinceMs), date.format(untilMs)), ...(looped ? [copy.looped] : [])];
+        copy.range(date.format(sinceMs), date.format(untilMs)), ...(looped ? [replayCount < 30 ? copy.looped : copy.repeated] : [])];
     },
   };
 }

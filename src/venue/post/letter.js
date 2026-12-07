@@ -55,18 +55,18 @@ function postage(ctx, category) {
   ctx.restore();
 }
 
-export function makeLetter(scene, { textureScale = 1 } = {}) {
+export function makeLetter(scene, { textureScale = 1, paper = false } = {}) {
   const root = new THREE.Group();
   scene.add(root);
-  const paper = canvasTexture(640 * textureScale, 400 * textureScale);
-  paper.texture.anisotropy = 8;
+  const texture = canvasTexture(640 * textureScale, 400 * textureScale);
+  texture.texture.anisotropy = 8;
   const face = mesh(root, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({
-    map: paper.texture, toneMapped: false, side: THREE.DoubleSide,
+    map: texture.texture, toneMapped: false, side: THREE.DoubleSide,
   }), 0, 0, .013, 1.35, .844);
   mesh(root, cube, surface('#9f7c59'), 0, 0, 0, 1.36, .852, .024);
   root.visible = false;
   return { root, face, paint(action, marked) {
-    paper.redraw((ctx, w, h) => {
+    texture.redraw((ctx, w, h) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
       ctx.scale(textureScale, textureScale);
@@ -81,9 +81,11 @@ export function makeLetter(scene, { textureScale = 1 } = {}) {
         shine.addColorStop(1, '#d9912e66');
         ctx.fillStyle = shine; ctx.fillRect(23, 23, w - 46, h - 46);
       }
-      ctx.fillStyle = '#986d4a18';
-      for (let i = 0; i < 360; i++) {
-        ctx.fillRect(24 + i * 137 % 589, 24 + i * (73 + i % 13) % 348, 1 + i % 3, 1);
+      if (paper) {
+        ctx.fillStyle = '#986d4a18';
+        for (let i = 0; i < 360; i++) {
+          ctx.fillRect(24 + i * 137 % 589, 24 + i * (73 + i % 13) % 348, 1 + i % 3, 1);
+        }
       }
       ctx.strokeStyle = '#b6927244'; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(24, 382); ctx.lineTo(276, 222); ctx.lineTo(617, 382); ctx.stroke();

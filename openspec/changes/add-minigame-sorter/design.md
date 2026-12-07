@@ -11,18 +11,22 @@
 > 12-07 更新：add-arcade-niuma 已先实现宿主的最小版（`src/minigames/host.js`：全屏弹层、暂停和恢复渲染、顶栏返回、`embed` 同源 iframe）。本变更在它的基础上**扩展** `inline` 模块挂载（mount/dispose、ctx、Esc 层级、令牌桶、会话最高分），不要另起一套。
 ```js
 // src/minigames/host.js
-export async function openMiniGame(entry, { lang, net, bus, place }) // entry.inline() 返回游戏模块
+export function openMiniGame(entry, { lang, net, bus, place, onExit }) // 返回退出函数；inline 按需加载
 // 游戏模块需导出：
 export function meta() { return { id, name: { zh, en } } }
-export async function mount(container, ctx) { return { dispose() } }
-// ctx：{ lang, t, muted(), onMute(fn), net, bus, signal, budget, exit(), score: { best(), submit(n) } }
+export async function mount(container, ctx) { return { dispose(), debug() } }
+// ctx：{ lang, t, muted(), onMute(fn), net, bus, signal, budget, exit(),
+//   setScore(n), readVenueRecent(id), score: { best(), submit(n) } }
 ```
 - 弹层是全屏 `<dialog class="minigame">`，内含游戏 canvas 和顶栏（游戏名、分数、← 回到游戏厅、静音）。
-- 打开时暂停当前场所的渲染循环，关闭时恢复。现有机制在 `src/place/host.js`（场景的 `suspend` 和 `resume`）：可以在 host 上加一个“暂停渲染”开关，也可以把小游戏当成一个临时场景，由实现方决定，但离开时不能触发场所的离场逻辑（统计和回填不能被重置）。
+- 打开时调用 `place.pauseRendering()`，退出时先中止信号、再释放模块与移除弹层，随后恢复渲染并通知 `onExit`。不触发场所离场逻辑，保留统计和回填。动态导入或挂载失败时同样退出并显示当前语言的错误提示。
 - `ctx.signal` 在退出时 abort，游戏里的计时器、请求、音频节点都要挂在它上面。
 - `ctx.budget` 是网络令牌桶（复用 `src/city/budget.js` 的 getNetworkBucket），游戏的所有 RPC 都经过它。
-- 最高分存在内存的 Map 里，以页面会话为期，不写 localStorage。
-- Esc 的层级：先关游戏内暂停菜单，再退出游戏，最后才轮到场所。
+- `muted()` 读取全局 BGM 和音效开关，`onMute(fn)` 订阅同一开关并返回取消订阅函数。页内游戏退出时自动取消订阅。
+- `setScore(n)` 更新宿主顶栏分数。`score.best()` 读取当前游戏的页面会话最高分，`score.submit(n)` 只接受更高的有效成绩并返回最高分。最高分存于内存 Map。
+- `readVenueRecent(id)` 读取当前网络指定场所的会话快照。游戏在进入界面前裁剪数据至币种、类型、金额档位及玩法所需字段。
+- `__debug.minigame()` 关闭时为 `{ open: false, id: null }`，挂载完成时为 `{ open: true, id, ...mounted.debug() }`。分拣邮差返回 `render: { calls, triangles }`、`requests`、`bytes` 和 `state`。
+- 游戏在 window 捕获阶段消费用于关闭暂停菜单的 Esc。其余 Esc 由 dialog 消费，原生 cancel 也走同一退出流程。下一次弹层外的 Esc 才交由场所处理。
 
 ### D2 玩法
 - **画面**：
@@ -48,10 +52,10 @@ export async function mount(container, ctx) { return { dispose() } }
 
 ### D3 数据（隐私规则与邮局一致）
 - **开局**：
-  - 优先从会话缓存取邮局最近 10 分钟的信件；没有缓存时按邮局的回填预算读取（≤4 次请求、≤120 KB）；
-  - 不足 30 封时，在结算说明里如实标出，并按真实的币种比例循环回放，不伪造新的交易；
+  - 连续读取的会话缓存覆盖起点至少早于开局 10 分钟，且末次读取距开局不超过 3 分钟时复用邮局信件。缓存过期或覆盖不足时按邮局的回填预算读取（≤4 次请求、≤120 KB）；
+  - 回放总是按完整轮次循环。结算只在实际上发出重复信件时说明循环，并区分不足 30 封与用完 30 封以上真实信件两种情况；
   - 回放按游戏节奏重新排时间，每封信保留真实的币种和类型。
-- **局中**：每 12 秒 1 次 liveQuery（过滤条件同邮局），新信插队成为金色信件。
+- **局中**：缓存命中且城市链头已推进时，开局立即从缓存游标后启动第一轮实时查询，后续分轮追上链头。每 12 秒最多 1 次 liveQuery，每次最多 36 KB。新信插队成为金色信件。
 - **隐私**：只用币种、类型和金额档位；界面不显示地址、哈希和精确金额。
 
 ### D4 画质与性能
