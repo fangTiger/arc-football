@@ -124,7 +124,7 @@ test('429 使下一轮延至十二秒，连续五轮成功后恢复六秒', asyn
   await clock.tick(12000);
   assert.equal(polls, 6);
   assert.equal(city.cityStatus().level, 0);
-  assert.equal(city.cityStatus().interval, 6000);
+  assert.equal(city.cityStatus().interval, 3000);
   city.stop();
 });
 
@@ -142,7 +142,7 @@ test('后台等待三十秒，恢复前台立即补轮，停止后解绑监听',
   assert.equal(calls.length, 5);
   document.hidden = false;
   document.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(city.cityStatus().interval, 6000);
+  assert.equal(city.cityStatus().interval, 3000);
   assert.equal(city.state.inFlight, true);
   await flushAsync();
   assert.equal(calls.length, 7);
@@ -195,10 +195,12 @@ test('只在成功覆盖最近三十块后记录漏块，区块高度不变时�
   assert.equal(city.cityStatus().skippedBlocks, 50);
   await city.poll();
   assert.equal(filters.filter(filter => filter.topics).length, 3);
-  assert.equal(filters.length, 4);
+  // 跨链约每 12 秒（4 轮）一次；第二轮主查询失败时跨链也跳过，这四轮里没有跨链查询。
+  assert.equal(filters.length, 3);
   assert.equal(city.state.lastPollCount, 1);
   assert.equal(city.cityStatus().lastPoll.logs, 0);
-  assert.deepEqual(events.at(-3), ['city:events', { raw: [], compound: [], ranges: { bridge: { from: 277, to: 336 } } }]);
+  // 这四轮不含跨链查询，事件里没有跨链区间（跨链区间在下面的跨链用例中覆盖）。
+  assert.deepEqual(events.at(-3), ['city:events', { raw: [], compound: [], ranges: {} }]);
 });
 
 test('收据与同网络主轮询共用预算，失败重试并缓存进行中的请求', async t => {
@@ -343,8 +345,11 @@ test('跨链查询失败不重读已成功的首批日志，退避后用独立�
   head++;
   await city.poll();
   assert.deepEqual(compounds(), []);
-  head++;
-  await city.poll();
+  // 跨链从第二轮起每 4 轮一次，补发落在第六轮。
+  for (let i = 0; i < 3; i++) {
+    head++;
+    await city.poll();
+  }
   const upgrades = compounds().filter(e => e.kind === 'supply.reason');
   assert.deepEqual(upgrades.map(e => e.reason), ['cctp-in', 'other']);
   assert.deepEqual(upgrades[0].ref, { tx: mint.transactionHash, logIndex: Number(tokenMint.logIndex) });
@@ -352,8 +357,8 @@ test('跨链查询失败不重读已成功的首批日志，退避后用独立�
   assert.equal(bridgeRanges[0].fromBlock, bridgeRanges[1].fromBlock);
   assert.deepEqual(city.cityStatus().bridge, { polls: 2, bytes: 256, logs: 1 });
   head += 200;
-  await city.poll();
-  await city.poll();
+  // 下一次跨链落在第十轮（第二轮起每 4 轮一次）。
+  for (let i = 0; i < 4; i++) await city.poll();
   const last = bridgeRanges.at(-1);
   assert.equal(Number(last.toBlock) - Number(last.fromBlock) + 1, 60);
   assert.equal(city.cityStatus().skippedBridgeBlocks, 140);
@@ -386,16 +391,15 @@ test('无效链头不会污染独立游标，后续正常轮次仍会查跨链',
   let index = 0;
   const { city } = setup({
     async rpc(_url, method, params) {
-      if (method === 'eth_blockNumber') return ['0x', '0x100', '0x101', '0x102'][index++];
+      if (method === 'eth_blockNumber') return ['0x', '0x100', '0x101', '0x102', '0x103', '0x104'][index++];
       if (!params[0].topics) bridge.push(params[0]);
       return [];
     },
   });
   await city.poll();
   assert.equal(city.status().rpcOk, false);
-  await city.poll();
-  await city.poll();
-  await city.poll();
+  // 跨链从第二轮起每 4 轮一次，第二次落在第六轮。
+  for (let i = 0; i < 5; i++) await city.poll();
   assert.equal(bridge.length, 2);
   assert.equal(bridge[0].fromBlock, '0xf6');
   assert.equal(bridge[1].fromBlock, '0x101');

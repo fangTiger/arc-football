@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCityCore } from '../src/city/bus.js';
-import { NETS, TRANSFER_TOPIC, USDC } from '../src/config.js';
+import { NETS, PICK, TRANSFER_TOPIC, USDC } from '../src/config.js';
 import { legacyFeedReducer } from './helpers/legacy-feed.mjs';
 
 const { logs } = JSON.parse(readFileSync(new URL('./fixtures/city/merged-30.json', import.meta.url), 'utf8'));
@@ -22,8 +22,8 @@ test('合并查询样本的球场转账、上场标记与挑选结果逐项对�
   const core = createCityCore(NETS.mainnet);
   const { next } = compare(core, null, logs, 10_000);
   assert.deepEqual(nonzeroCounts(core.state.counts), expectedCounts);
-  assert.equal(next.picked.length, 6);
-  assert.equal(next.transfers.filter(event => event.onPitch).length, 6);
+  assert.equal(next.picked.length, PICK);
+  assert.equal(next.transfers.filter(event => event.onPitch).length, PICK);
   assert.equal(next.cityEvents.raw.length, 21);
   assert.deepEqual(next.cityEvents.compound.map(e => e.kind), ['x402']);
   // 首轮观测不足 15 秒，按 15 秒折算成每分钟：17 × 4 = 68

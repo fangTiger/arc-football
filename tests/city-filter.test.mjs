@@ -50,9 +50,9 @@ test('旧轮询保留输入顺序与批内重复，按金额挑选后恢复链�
   const seen = new Set([base.transactionHash + ':9']);
   const logs = [log(4, 8), log(3, 2), log(2, 10), log(1, 7), log(0, 0), log(9, 99), log(3, 2), log(5, 11), log(6, 12), log(7, 13)];
   const { transfers, picked, state } = legacyFeedReducer({ seen, totalRead: 4, totalShown: 1 }, logs, 12000);
-  assert.deepEqual(transfers.map(e => [e.idx, e.onPitch, e.seenAt]), [[4, true, 12000], [3, false, 12000], [2, true, 12000], [1, true, 12000], [3, false, 12000], [5, true, 12000], [6, true, 12000], [7, true, 12000]]);
-  assert.deepEqual(picked.map(e => [e.idx, e.onPitch]), [[1, undefined], [2, undefined], [4, undefined], [5, undefined], [6, undefined], [7, undefined]]);
-  assert.deepEqual([state.lastPollCount, state.totalRead, state.totalShown], [8, 12, 7]);
+  assert.deepEqual(transfers.map(e => [e.idx, e.onPitch, e.seenAt]), [[4, false, 12000], [3, false, 12000], [2, false, 12000], [1, false, 12000], [3, false, 12000], [5, true, 12000], [6, true, 12000], [7, true, 12000]]);
+  assert.deepEqual(picked.map(e => [e.idx, e.onPitch]), [[5, undefined], [6, undefined], [7, undefined]]);
+  assert.deepEqual([state.lastPollCount, state.totalRead, state.totalShown], [8, 12, 4]);
   assert.equal(seen.size, 1);
 });
 

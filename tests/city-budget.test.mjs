@@ -2,18 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTokenBucket, createBackoff } from '../src/city/budget.js';
 
-test('令牌桶允许三次突发，并按每秒零点五个令牌补充', async () => {
+test('令牌桶允许三次突发，并按每秒零点八个令牌补充', async () => {
   let now = 0;
   const waits = [];
   const bucket = createTokenBucket({ now: () => now, wait: async ms => { waits.push(ms); now += ms; } });
   await Promise.all([bucket.acquire('receipt'), bucket.acquire('L0'), bucket.acquire('receipt')]);
   assert.deepEqual(waits, []);
   await bucket.acquire('L0');
-  assert.deepEqual(waits, [2000]);
+  assert.deepEqual(waits, [1250]);
   now += 4000;
   await bucket.acquire('receipt');
   await bucket.acquire('receipt');
-  assert.deepEqual(waits, [2000]);
+  assert.deepEqual(waits, [1250]);
 });
 
 test('等待同一个令牌时主轮询优先，收据按排队顺序继续', async () => {
@@ -41,7 +41,7 @@ test('等待同一个令牌时主轮询优先，收据按排队顺序继续', as
 test('两种限流信号逐档降级并封顶，连续成功五次恢复一档', () => {
   const backoff = createBackoff({ now: () => 0, random: () => 0.5 });
   const rateLimit = { code: -32005 };
-  assert.equal(backoff.interval(), 6000);
+  assert.equal(backoff.interval(), 3000);
   backoff.record({ status: 429 });
   assert.deepEqual([backoff.level, backoff.interval()], [1, 12000]);
   backoff.record(rateLimit);
@@ -75,9 +75,9 @@ test('六十秒内两次超时才进入一级，后续升级由限流触发', ()
 test('前台抖动可注入，后台固定三十秒', () => {
   let draw = 0;
   const backoff = createBackoff({ now: () => 0, random: () => draw });
-  assert.equal(backoff.interval(), 5700);
+  assert.equal(backoff.interval(), 2700);
   draw = 1;
-  assert.equal(backoff.interval(), 6300);
+  assert.equal(backoff.interval(), 3300);
   assert.equal(backoff.interval(true), 30000);
 });
 

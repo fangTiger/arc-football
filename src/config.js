@@ -14,9 +14,9 @@ export const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11
 export const ZERO = '0x0000000000000000000000000000000000000000';
 
 // 数据量（用户要求：要小）
-export const POLL_MS = 6000;       // 每 6 秒轮询一次
+export const POLL_MS = 3000;       // 每 3 秒轮询一次（浏览器直连 Arc 公共节点，免费，仅受限流约束）
 export const MAX_BLOCKS = 30;      // 最多看最近 30 个区块
-export const PICK = 6;             // 每次只挑最大的 6 笔上场
+export const PICK = 3;             // 每轮只挑最大的 3 笔上场（平均仍为每 6 秒 6 笔）
 export const QUEUE_MAX = 12;       // 等待上场的队列上限
 export const RPC_TIMEOUT_MS = 8000;
 export const STATS_WINDOW_MS = 10 * 60 * 1000; // 底部统计：最近 10 分钟
@@ -83,7 +83,7 @@ export const EURC_FALLBACK_RATE = 1.08;
 export const CITY_WHALE_THRESHOLDS = Object.freeze({ blue: 100_000, white: 1_000_000, gold: 10_000_000 });
 
 // 主轮询与收据共享的令牌速率、容量和轮询间隔。
-export const CITY_TOKEN_RATE = 0.5;
+export const CITY_TOKEN_RATE = 0.8; // 3 秒主轮询与隔轮跨链查询约占 0.5，其余留给场所查询与收据
 export const CITY_TOKEN_BURST = 3;
 export const CITY_BACKOFF_MS = Object.freeze([POLL_MS, 12000, 30000, 60000]);
 export const CITY_POLL_JITTER_MS = 300;

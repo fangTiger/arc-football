@@ -3,7 +3,9 @@ export { latestCityQueryState } from './query-state.js';
 import { bus } from '../bus.js';
 import { BlockClock, parseLog, pickTop, RollingStats } from '../chain/parse.js';
 import { rpc as readRpc } from '../chain/rpc.js';
-import { CITY_BASELINE, MAX_BLOCKS, PICK, RPC_TIMEOUT_MS, STATS_WINDOW_MS, TRANSFER_TOPIC, USDC } from '../config.js';
+import { CITY_BASELINE, MAX_BLOCKS, PICK, POLL_MS, RPC_TIMEOUT_MS, STATS_WINDOW_MS, TRANSFER_TOPIC, USDC } from '../config.js';
+// 跨链查询从第二轮起，固定约每 12 秒一次，不随主轮询提速而加密。
+const BRIDGE_EVERY = Math.max(1, Math.round(12000 / POLL_MS));
 import { assemble } from './assemble.js';
 import { createBackoff, getNetworkBucket } from './budget.js';
 import { classify } from './classify.js';
@@ -181,7 +183,7 @@ export function createCityBus(net, {
         }
       }
       let bridgeLogs = [], bridgeError, bridgeAdvanced = false;
-      if (bridgeFilter && rounds % 2 === 1 && head > bridgeCursor) {
+      if (bridgeFilter && rounds % BRIDGE_EVERY === 1 % BRIDGE_EVERY && head > bridgeCursor) {
         const bridgeFrom = Math.max(bridgeCursor + 1, head - BRIDGE_MAX_BLOCKS + 1);
         try {
           await bucket.acquire('L0');

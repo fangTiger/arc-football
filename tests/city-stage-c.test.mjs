@@ -17,14 +17,15 @@ test('脉搏副标题用当前分钟数，十分钟后回到固定窗口', () =>
 test('钟楼按实测出块时间逐格补走，并忽略重复的链头', () => {
   const clock = createTowerClock();
   assert.equal(clock.update({ head: 100 }, 0), false);
-  const feed = { head: 112, blockTime: .5 };
-  for (let i = 0; i < 12; i++) {
-    const now = 6000 + i * 500;
+  // 3 秒一轮、出块约 0.5 秒，每轮约积压 6 块。
+  const feed = { head: 106, blockTime: .5 };
+  for (let i = 0; i < 6; i++) {
+    const now = 3000 + i * 500;
     assert.equal(clock.update(feed, now), true);
     assert.equal(clock.height, 101 + i);
     assert.equal(clock.update(feed, now + 499), false);
   }
-  assert.equal(clock.update(feed, 12_000), false);
+  assert.equal(clock.update(feed, 6_000), false);
 });
 
 test('积压块在下一轮前匀速补完，每帧至多一格', () => {
