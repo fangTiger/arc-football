@@ -368,7 +368,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 13);
+      assert.equal(ids.length, 14);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -401,12 +401,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 13);
+    assert.equal(await page.locator('.city-pin').count(), 14);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 13);
+    assert.equal(await page.locator('.city-pin:visible').count(), 14);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -776,6 +776,8 @@ try {
     await fixShot(page, '11-clock-technical');
     assert.match(await page.locator('.city-about').innerText(), /data|USDC/i);
   });
+
+  await test('游戏厅地图、街机动画和离线外链', checkArcade);
 
   await test('未知场所提示', async page => {
     await open(page, '?place=nowhere&lang=zh');
@@ -3691,4 +3693,105 @@ async function verifyPost(page, rpc) {
     liveMaxBytes: settledPost.liveQuery.maxRequestBytes, boardBytes: entry.boardQuery.bytes,
     render: entry.render,
   });
+}
+
+async function checkArcade(page, chunks) {
+  const shots = root + 'output/venue-arcade/';
+  mkdirSync(shots, { recursive: true });
+  const shot = name => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
+  const context = page.context();
+  const gameSites = /^https:\/\/(?:mars-roadster|yarrow-six)\.vercel\.app(?:\/|$)/;
+  const yarrowUrl = 'https://yarrow-six.vercel.app/';
+  const intercepted = [];
+  await context.route(gameSites, route => {
+    intercepted.push(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: '<title>Arcade E2E</title>' });
+  });
+
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  const pin = page.locator('.city-pin[data-place=arcade]');
+  await pin.waitFor();
+  await pin.hover();
+  await page.locator('.city-hover').getByText('2 台街机在营业').waitFor();
+  await shot('01-map-overview-zh');
+  await pin.click();
+  const panel = page.locator('.city-panel');
+  await panel.getByText('2 台街机在营业').waitFor();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  await shot('02-map-intro-zh');
+  await page.locator('#langBtn').click();
+  await panel.getByText('2 cabinets open').waitFor();
+  await shot('03-map-intro-en');
+  await page.locator('#langBtn').click();
+  assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
+
+  await panel.locator('.city-primary').click();
+  await settled(page, 'arcade');
+  const debug = () => page.evaluate(() => window.__debug.venue('arcade'));
+  await page.waitForFunction(() => window.__debug.venue('arcade')?.ambient.moving >= 3);
+  const snapshot = await debug();
+  budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
+  assert.ok(snapshot.render.triangles >= 80_000);
+  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 2, comingSoon: 4 });
+  const shell = page.locator('[data-venue=arcade]');
+  assert.equal(await shell.locator('.venue-feed-row').count(), 2);
+  assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
+  await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
+  await shot('04-interior-zh');
+  await page.locator('#langBtn').click();
+  await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();
+  await shot('05-interior-en');
+  await page.locator('#langBtn').click();
+
+  const detail = shell.locator('.venue-detail');
+  await shell.getByRole('button', { name: /Mars Roadster/ }).click();
+  await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'mars-roadster');
+  await shot('06-roadster-zh');
+  await page.waitForFunction(() => {
+    const frame = window.__debug.venue('arcade').screenFrame % 150;
+    return frame >= 99 && frame < 119;
+  }, null, { timeout: 18_000 });
+  await shot('09-roadster-orbit-zh');
+  await escape(page);
+  await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
+  const [x, y] = await page.evaluate(() => window.__debug.arcadePoint('yarrow'));
+  await page.mouse.click(x, y);
+  await detail.getByText('每次 0.05 USDC（Arc 主网）').waitFor();
+  await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'yarrow');
+  await shot('07-yarrow-zh');
+  await page.locator('#langBtn').click();
+  await detail.getByText('0.05 USDC per reading (Arc mainnet)').waitFor();
+  await shot('08-yarrow-en');
+  await page.waitForFunction(() => {
+    const frame = window.__debug.venue('arcade').screenFrame % 135;
+    return frame >= 84 && frame < 124;
+  }, null, { timeout: 18_000 });
+  await shot('10-yarrow-hexagram-en');
+  await page.locator('#langBtn').click();
+
+  // 保持真实帧循环，确认停留期间从未请求游戏域名。
+  const frame = (await debug()).screenFrame;
+  await page.waitForTimeout(30_000);
+  assert.deepEqual(intercepted, []);
+  assert.ok((await debug()).screenFrame > frame);
+  assert.ok((await debug()).ambient.moving >= 3);
+
+  const original = page.url();
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    detail.getByRole('button', { name: '去玩 →', exact: true }).click(),
+  ]);
+  await popup.waitForURL(yarrowUrl);
+  assert.equal(await popup.evaluate(() => window.opener), null);
+  assert.equal(page.url(), original);
+  assert.deepEqual(intercepted, [yarrowUrl]);
+  await popup.close();
+
+  await escape(page);
+  await shell.locator(':scope > button').click();
+  await settled(page, 'map');
+  const paused = (await debug()).screenFrame;
+  await page.waitForTimeout(400);
+  assert.equal((await debug()).screenFrame, paused);
 }

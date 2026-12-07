@@ -14,6 +14,7 @@ const TOUR = [
   ['finance', { pos: [-380, 300, 60], target: [-860, 110, -440], fov: 36 }],
   ['bridge', { pos: [260, 300, -640], target: [-260, 60, -1320], fov: 38 }],
   ['market', { pos: [1420, 430, 720], target: [900, 0, 120], fov: 38 }],
+  ['arcade'],
 ];
 const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
@@ -141,6 +142,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function pose(id) {
     if (!places[id] || hud.tv()) return overview;
     if (id === 'bridge') return TOUR[2][1];
+    if (id === 'arcade') {
+      const base = places.arcade.base;
+      return { pos: base.clone().add(vector([14, 23, 65])).toArray(),
+        target: base.clone().add(vector([1, 8, 3])).toArray(), fov: 42 };
+    }
     if (id === 'lighthouse') {
       // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
       return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
@@ -263,7 +269,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       return;
     }
     tour.until = Infinity;
-    flyTo(stop[1], stop[0]);
+    flyTo(stop[1] ?? pose(stop[0]), stop[0]);
   }
 
   hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: id => { if (!locked) go(id); }, tour() {

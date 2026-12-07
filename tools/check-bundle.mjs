@@ -179,3 +179,13 @@ budget('邮局进入时新增分块', postWithDependencies.filter(file => !regis
 const postWithDependenciesGzip = postWithDependencies.reduce((total, file) => total + size(file), 0);
 log('邮局含场所注册与共享组件 ' + (postWithDependenciesGzip / 1000).toFixed(3) + ' kB gzip');
 export const postGzip = { entryBytes: postEntryGzip, withDependenciesBytes: postWithDependenciesGzip };
+
+// 游戏厅变更前，同一工作区和工具链构建实测 208,233 B gzip。
+const beforeArcadeGzip = 208_233;
+const arcade = 'src/venue/arcade/index.js';
+assert.ok(interiors.includes(arcade) && !initial.includes(manifest[arcade].file), '游戏厅分块应按需加载');
+assert.ok(initialGzip - beforeArcadeGzip <= 500, '游戏厅改动的首包增量超出 0.5 KB gzip');
+log('游戏厅首包增量 ' + (initialGzip - beforeArcadeGzip) + ' B gzip');
+budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
+budget('游戏厅进入时新增分块', venueFiles(arcade).filter(file => !registryFiles.includes(file)), 60_000);
+budget('游戏厅及所需分块', venueFiles(arcade), 80_000);

@@ -551,4 +551,25 @@ function post() {
   return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13) };
 }
 
-export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, gold, apartments, post };
+function arcade() {
+  const group = new THREE.Group();
+  const pink = neon('#ff5895', 1.7), ice = neon('#6ce8e5', 1.3), warm = neon('#ffb765', .92);
+  group.add(box(39, .7, 28, stone), box(35, 13, 23, dark, 0, .7, -1),
+    box(37, .6, 25, metal, 0, 13.7, -1), box(37.2, .25, .35, pink, 0, 14.35, 11.4),
+    box(35, 1.2, 4.4, metal, 0, 7.5, 10.8), box(35, .15, .35, ice, 0, 7.5, 13.1));
+  group.add(box(9, 6.5, .3, ice, 0, .8, 10.6), box(8.4, 6.15, .32, metal, 0, .8, 10.8));
+  for (const side of [-1, 1]) {
+    group.add(box(10.5, 4.7, .32, warm, 11 * side, 1.8, 10.7),
+      box(.16, 4.7, .34, metal, 11 * side, 1.8, 10.9),
+      box(.25, 5.4, .25, pink, 16.1 * side, 1.6, 11));
+  }
+  const sign = panel(signTex([
+    { text: '游戏厅', color: '#ffe4ef', font: '800 87px system-ui,sans-serif', y: 78 },
+    { text: 'A R C A D E', color: '#91fff2', font: '800 43px monospace', y: 154 },
+  ], { w: 780, h: 226, bg: '#201127', border: '#f87bb2', glow: 9 }), 25, 6.5, 1.25);
+  sign.position.set(0, 11.2, 12.1);
+  group.add(sign, lightPool('#e75baf', 28, .4).translateZ(10));
+  return { group, anchor: V(0, 22, 0), hub: V(0, 6, 13) };
+}
+
+export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, gold, apartments, post, arcade };

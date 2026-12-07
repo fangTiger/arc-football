@@ -139,7 +139,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (hud) {
           display = createVenueHud({ net });
           overlay.append(display.root);
-          if (interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
+          if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
         }
         document.body.append(overlay);
         let retained;

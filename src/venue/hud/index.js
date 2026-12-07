@@ -20,7 +20,10 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
 
   function close() {
     if (!selected && !chart) return false;
-    if (selected) selected = null;
+    if (selected) {
+      selected = null;
+      state.onClose?.();
+    }
     else chart = 0;
     paintDrawer();
     return true;
@@ -57,7 +60,8 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     cleanupChart?.();
     cleanupChart = null;
     const charts = state.tabs ?? (state.drawChart ? [{ label: state.chartTitle, draw: state.drawChart }] : []);
-    const resolved = selected && ((!selected.member && state.actions?.find(action => actionKey(action) === actionKey(selected))) ||
+    const selectedKey = selected && actionKey(selected);
+    const resolved = selected && ((!selected.member && selectedKey && state.actions?.find(action => actionKey(action) === selectedKey)) ||
       state.describeAction?.(selected) || selected);
     const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
     let content;
@@ -83,12 +87,12 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       retainFeedRows(content);
     }
     const scroll = resolved ? drawer.scrollTop : 0;
-    if (!charts.length || resolved) drawer.replaceChildren(content);
+    if ((!charts.length && !state.feedTab) || resolved) drawer.replaceChildren(content);
     else {
       const tabs = document.createElement('nav');
       tabs.className = 'venue-tabs';
       tabs.setAttribute('aria-label', t('venueFields'));
-      [state.feedTitle ?? t('venueFeed'), ...charts.map(item => item.label)].forEach((label, index) => {
+      [state.feedTab ?? state.feedTitle ?? t('venueFeed'), ...charts.map(item => item.label)].forEach((label, index) => {
         const button = render({ ...node('button', label), onClick: () => { chart = index; paintDrawer(); } });
         button.setAttribute('aria-pressed', String(chart === index));
         tabs.append(button);
@@ -116,11 +120,11 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     lastTimer = undefined;
     tick();
 
-    const message = t('venueRecent') + entries.join('\n');
+    const message = entries === false ? null : t('venueRecent') + entries.join('\n');
     if (message !== lastTicker) {
       ticker?.remove();
-      ticker = render(describeTicker(entries));
-      root.append(ticker);
+      ticker = message === null ? null : render(describeTicker(entries));
+      if (ticker) root.append(ticker);
       lastTicker = message;
     }
 

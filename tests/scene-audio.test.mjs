@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAudio } from '../src/audio/sound.js';
+import { bus } from '../src/bus.js';
 
 function fixture(t) {
   const ramps = [];
@@ -12,10 +13,11 @@ function fixture(t) {
     setTargetAtTime() {},
     setValueAtTime(value) { this.value = value; },
     linearRampToValueAtTime(value, time) { ramps.push([this.value, value, time]); },
+    exponentialRampToValueAtTime() {},
   });
   const node = () => ({
     gain: params(), frequency: params(), Q: {}, threshold: {}, ratio: {}, attack: {}, release: {},
-    connect() {}, start() {}, getFloatTimeDomainData() {},
+    connect() {}, start() {}, stop() {}, getFloatTimeDomainData() {},
   });
   const ctx = {
     state: 'running', currentTime: 10, sampleRate: 8000,
@@ -133,4 +135,27 @@ test('夜市与钥匙铺之间的混音在 600 ms 内交叉淡化', t => {
     [[0, 0, 11.2], [0, 0, 11.2], [1, 0, 11.2], [0, 1, 11.2]]);
   audio.enable(false);
   assert.equal(audio.state().running, false);
+});
+
+test('游戏厅底噪保持低音量，投币遵守全局静音', t => {
+  const { ctx, fetch } = fixture(t);
+  const audio = createAudio({ place: 'map' });
+  let bed;
+  t.mock.method(ctx, 'createBuffer', (_channels, length, rate) => {
+    const data = new Float32Array(length);
+    if (length === 8000 && rate === 8000) bed = data;
+    return { getChannelData: () => data };
+  });
+  const oscillator = t.mock.method(ctx, 'createOscillator');
+  audio.enable(true);
+  audio.setPlace('arcade');
+  assert.ok(bed.some(sample => Math.abs(sample) > .01));
+  assert.ok(bed.every(sample => Math.abs(sample) <= .025));
+  const beforeCoin = oscillator.mock.callCount();
+  bus.emit('arcade:coin');
+  assert.equal(oscillator.mock.callCount(), beforeCoin + 1);
+  audio.enable(false);
+  bus.emit('arcade:coin');
+  assert.equal(oscillator.mock.callCount(), beforeCoin + 1);
+  assert.equal(fetch.mock.callCount(), 0);
 });

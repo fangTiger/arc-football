@@ -4,7 +4,7 @@ import { node } from './nodes.js';
 export function describeFeedList(actions, select, title = t('venueFeed')) {
   return {
     ...node('section', null, [
-      node('h3', title),
+      ...(title === null ? [] : [node('h3', title)]),
       actions.length ? node('ol', null, actions.map(action => ({ ...node('li', null, [
         {
           ...node('button', action.columns ? null : action.label ?? action.type,

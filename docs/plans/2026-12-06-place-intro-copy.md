@@ -114,3 +114,11 @@
 - **What it is**: A post office for card payments and transfers — card spending from around the world is logged here.
 - **Inside**: Every payment is a letter stamped with its currency and dropped into the matching mailbag.
 - **Now**: {n} letters in {blocks} blocks (sampled)
+
+### 游戏厅 `arcade`
+- **这是什么**：城里的游戏厅：作者做的小游戏和小应用都摆在这里。
+- **进去能看到**：一排街机，点一台看介绍，再点‘去玩’在新标签页打开。
+- **此刻**：{n} 台街机在营业
+- **What it is**: The city arcade — small games and apps made by the author.
+- **Inside**: A row of arcade cabinets — click one for details, then ‘Play’ opens it in a new tab.
+- **Now**: {n} cabinets open

@@ -7,12 +7,12 @@ const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v =
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post'];
+const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade'];
 const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -60,6 +60,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     goldMix = ctx.createGain(); goldMix.gain.value = Number(place === 'gold'); goldMix.connect(master);
     apartmentsMix = ctx.createGain(); apartmentsMix.gain.value = Number(place === 'apartments'); apartmentsMix.connect(master);
     postMix = ctx.createGain(); postMix.gain.value = Number(place === 'post'); postMix.connect(master);
+    arcadeMix = ctx.createGain(); arcadeMix.gain.value = Number(place === 'arcade'); arcadeMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
@@ -74,6 +75,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     if (place === 'bazaar') buildMarketCrowd();
     if (place === 'apartments') buildApartmentStreet();
     if (place === 'post') buildPostBed();
+    if (place === 'arcade') buildArcadeBed();
   }
 
   // 夜风和远处车流共用噪声缓冲区，以不同频段和速度缓慢起伏。
@@ -288,6 +290,22 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     }
   });
 
+  function buildArcadeBed() {
+    // 方波短音和门控噪声组成低音量循环。
+    arcadeBed = ctx.createBufferSource();
+    arcadeBed.buffer = ctx.createBuffer(1, 8000, 8000);
+    const data = arcadeBed.buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = .016 * (i % 2000 < 540 && (i >> 5 & 1))
+      + .013 * (Math.random() - .5);
+    arcadeBed.loop = true;
+    arcadeBed.connect(arcadeMix);
+    arcadeBed.start();
+  }
+
+  events.on('arcade:coin', () => {
+    if (place === 'arcade' && running) tone(ctx.currentTime, { f: 988, f2: 1568, type: 'square', peak: .045, d: .16, out: arcadeMix });
+  });
+
   function setPlace(id) {
     const next = places.includes(id) ? id : 'interior';
     if (place === next) return;
@@ -303,11 +321,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       if (place === 'bazaar' && !marketCrowd) buildMarketCrowd();
       if (place === 'apartments' && !apartmentStreet) buildApartmentStreet();
       if (place === 'post' && !postBed) buildPostBed();
+      if (place === 'arcade' && !arcadeBed) buildArcadeBed();
       const now = ctx.currentTime;
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, postMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, postMix, arcadeMix].forEach(({ gain }, i) => {
         if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);
