@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BASE, KEYMAP, WINDOWS, calibrate, createJudge, getCalibration, laneForKey, setCalibration,
+} from '../src/minigames/beat/judge.js';
+
+const note = (id, t, { lane = 0, hold = 0, whale = false } = {}) => ({ id, t, lane, hold, whale });
+const judgeFor = (notes, difficulty = 'normal') => createJudge({ notes, difficulty });
+
+test('提前 30 毫秒判为 Perfect、连击加一并交付结算快照', () => {
+  assert.deepEqual(WINDOWS, { perfect: 0.045, great: 0.09, good: 0.135 });
+  assert.deepEqual(BASE, { perfect: 300, great: 200, good: 100 });
+  const judge = judgeFor([note(0, 2)]);
+  const { delta, ...hit } = judge.press(0, 1.97);
+  assert.ok(Math.abs(delta + 0.03) < 1e-12);
+  assert.deepEqual(hit, { grade: 'perfect', noteId: 0, score: 300, combo: 1, whale: false });
+  assert.equal(judge.over, true);
+  assert.deepEqual(judge.result(), {
+    score: 300, maxCombo: 1, counts: { perfect: 1, great: 0, good: 0, miss: 0 },
+    accuracy: 1, grade: 'S', failed: false, total: 1,
+  });
+});
+
+test('窗口两侧均包含 45、90、135 毫秒边界，超过 Good 的按下忽略', () => {
+  for (const sign of [-1, 1]) {
+    for (const [offset, grade] of [[0.045, 'perfect'], [0.09, 'great'], [0.135, 'good'], [0.136, undefined]]) {
+      assert.equal(judgeFor([note(0, 90)]).press(0, 90 + sign * offset)?.grade, grade);
+    }
+  }
+});
+
+test('命中窗口内最早的未判音符，空按忽略，越过边界才判 Miss', () => {
+  const judge = judgeFor([note(0, 2), note(1, 2.25), note(2, 3)]);
+  assert.equal(judge.press(2, 2), undefined);
+  assert.equal(judge.press(0, 2.13).noteId, 0);
+  assert.deepEqual(judge.tick(2.25 + WINDOWS.good), []);
+  assert.deepEqual(judge.tick(2.386).map(r => [r.grade, r.noteId, r.combo]), [['miss', 1, 0]]);
+  assert.deepEqual(judge.tick(2.5), []);
+  assert.equal(judge.hp, 92);
+  judge.press(0, 3);
+  assert.equal(judge.hp, 94);
+  assert.equal(judge.result().accuracy, 400 / 900);
+});
+
+test('计分使用命中前连击，第 21 次起乘二，第 61 次起乘四，鲸鱼再翻倍', () => {
+  const judge = judgeFor(Array.from({ length: 81 }, (_, id) => note(id, id, { whale: id === 20 })));
+  let score = 0;
+  for (let id = 0; id < 81; id++) {
+    const hit = judge.press(0, id);
+    const multiplier = id < 20 ? 1 : id < 40 ? 2 : id < 60 ? 3 : 4;
+    score += 300 * multiplier * (id === 20 ? 2 : 1);
+    assert.equal(hit.score, score);
+  }
+  assert.equal(judge.result().maxCombo, 81);
+});
+
+test('长按在容差边界松手或由 tick 到点均成功，鲸鱼头尾都翻倍', () => {
+  for (const useTick of [false, true]) {
+    const judge = judgeFor([note(0, 2, { hold: 1, whale: true })]);
+    assert.equal(judge.release(0, 2), undefined);
+    assert.equal(judge.press(0, 2).score, 600);
+    assert.equal(judge.over, false);
+    assert.deepEqual(judge.tick(2.999), []);
+    const tail = useTick ? judge.tick(3)[0] : judge.release(0, 3 - WINDOWS.good);
+    assert.deepEqual([tail.grade, tail.noteId, tail.score, tail.combo], ['perfect', 0, 1200, 2]);
+    assert.equal(judge.result().total, 2);
+    assert.equal(judge.over, true);
+    assert.equal(judge.release(0, 3), undefined);
+  }
+});
+
+test('提前松手判尾部 Miss，漏按长按头时头尾均判 Miss', () => {
+  const chart = [note(0, 2, { hold: 1 })];
+  const early = judgeFor(chart);
+  early.press(0, 2);
+  assert.equal(early.release(0, 2.864).grade, 'miss');
+  assert.equal(early.result().accuracy, 0.5);
+  assert.equal(early.combo, 0);
+  assert.equal(early.over, true);
+  const missed = judgeFor(chart);
+  assert.deepEqual(missed.tick(2.136).map(r => r.grade), ['miss', 'miss']);
+  assert.equal(missed.over, true);
+});
+
+test('血量归零冻结普通模式，简单模式继续判定并可回血', () => {
+  const notes = Array.from({ length: 15 }, (_, id) => note(id, id));
+  const normal = judgeFor(notes);
+  assert.equal(normal.tick(13).length, 13);
+  assert.deepEqual([normal.hp, normal.failed, normal.over], [0, true, true]);
+  assert.equal(normal.press(0, 14), undefined);
+  assert.equal(normal.result().total, 15);
+  assert.deepEqual(normal.tick(99), []);
+  const easy = createJudge({ notes, difficulty: 'normal' }, { difficulty: 'easy' });
+  assert.equal(easy.tick(13).length, 13);
+  assert.deepEqual([easy.hp, easy.failed, easy.over], [0, false, false]);
+  easy.press(0, 13.08);
+  assert.equal(easy.hp, 0);
+  easy.press(0, 14);
+  assert.deepEqual([easy.hp, easy.failed, easy.over], [2, false, true]);
+});
+
+test('结算等级使用基础分和全部判定对象，精确覆盖 S、A、B 的门槛', () => {
+  for (const [hits, grade] of [[19, 'S'], [18, 'A'], [17, 'A'], [16, 'B'], [14, 'B'], [13, 'C']]) {
+    const judge = judgeFor(Array.from({ length: 20 }, (_, id) => note(id, id)));
+    for (let id = 0; id < hits; id++) judge.press(0, id);
+    assert.equal(judge.result().accuracy, hits / 20);
+    assert.equal(judge.result().grade, grade);
+  }
+  const empty = judgeFor([]);
+  assert.deepEqual([empty.over, empty.result().accuracy, empty.result().grade], [true, 0, 'C']);
+});
+
+test('字母大小写、物理键和方向键映射到同一组轨道', () => {
+  const arrows = ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'];
+  for (const [lane, key] of [...'DFJK'].entries()) {
+    assert.equal(KEYMAP['Key' + key], lane);
+    assert.equal(laneForKey({ code: 'Key' + key }), lane);
+    assert.equal(laneForKey({ key }), lane);
+    assert.equal(laneForKey({ key: key.toLowerCase() }), lane);
+    assert.equal(laneForKey({ code: arrows[lane] }), lane);
+    assert.equal(laneForKey({ key: arrows[lane] }), lane);
+  }
+  assert.equal(laneForKey({ code: 'Escape', key: 'Escape' }), undefined);
+});
+
+test('校准用最近节拍的有效差值中位数，内存设置限制在四分之一秒内', () => {
+  const beats = [0, 1, 2, 3, 4, 5];
+  assert.equal(calibrate([0.25, 0.75, 2.125, 2.875, 4.4], beats), 0);
+  assert.equal(calibrate([0, 1, 2.25, 3.5], beats), null);
+  assert.equal(calibrate([0, 1.125, 2.25, 3.125, 3.875], beats), 0.125);
+  assert.equal(getCalibration(), 0);
+  setCalibration(-0.3);
+  assert.equal(getCalibration(), -0.25);
+  setCalibration(0);
+});
+
+test('前一长按等待自动尾判时，同轨后继仍可在窗口内提前命中', () => {
+  const judge = judgeFor([note(0, 2, { hold: 0.5 }), note(1, 2.5)]);
+  judge.press(0, 2);
+  assert.equal(judge.press(0, 2.47)?.noteId, 1);
+  assert.equal(judge.tick(2.5)[0].grade, 'perfect');
+  assert.equal(judge.over, true);
+});
