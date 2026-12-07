@@ -131,3 +131,13 @@
 }
 .beat-vignette-active { animation: beat-kick .08s ease-out; }
 @keyframes beat-kick { 0%, 100% { opacity: 0; } 21% { opacity: .28; } }
+
+.beat-hold-tick {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  color: var(--gold);
+  font: 700 clamp(.72rem, 1.7vw, 1.2rem)/1 ui-monospace, monospace;
+  text-shadow: 0 2px 6px #161026;
+  opacity: 0;
+}

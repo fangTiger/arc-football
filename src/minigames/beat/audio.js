@@ -1,5 +1,6 @@
-import { BEAT, CENTER_LANE, GRID, GRID_START } from './chart.js';
-import { BAR, chordAt, lanePitch, layersAt, midiToHz } from './music.js';
+import { CENTER_LANE } from './chart.js';
+import { BAR, BEAT, GRID, LEAD_IN } from './song.js';
+import { chordAt, layersAt, midiToHz } from './music.js';
 
 const LOOK_AHEAD = .12;
 
@@ -7,15 +8,18 @@ export function createBeatAudio(ctx) {
   const clock = new AudioContext({ latencyHint: 'interactive' });
   const master = clock.createGain();
   const accompaniment = clock.createGain();
-  const live = new Set([master, accompaniment]);
+  const pad = clock.createGain();
+  const live = new Set([master, accompaniment, pad]);
   const voices = new Map();
+  const held = new Map();
+  pad.connect(accompaniment);
   accompaniment.connect(master);
   master.connect(clock.destination);
   const applyMute = muted => { master.gain.value = muted ? 0 : .72; };
   applyMute(ctx.muted());
   const unsubscribe = ctx.onMute(() => applyMute(ctx.muted()));
 
-  const noise = clock.createBuffer(1, clock.sampleRate, clock.sampleRate);
+  const noise = clock.createBuffer(1, 2 * clock.sampleRate, clock.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   let timer, closeTask, musicAt, stopAt;
@@ -42,9 +46,13 @@ export function createBeatAudio(ctx) {
     source.onended = () => disconnect(source);
     gain.gain.setValueAtTime(.0001, at);
     gain.gain.exponentialRampToValueAtTime(peak, at + attack);
-    gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
     source.start(at);
-    source.stop(at + duration);
+    if (Number.isFinite(duration)) {
+      gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
+      source.stop(at + duration);
+    }
+    return { source, gain: gain.gain };
+
   }
 
   function filter(type, hz, q = .7) {
@@ -55,38 +63,67 @@ export function createBeatAudio(ctx) {
     return node;
   }
 
-  function tone(at, { hz, end, duration, peak, type = 'sine', cutoff, attack }, output) {
+  function tone(at, { hz, end, duration, peak, type = 'sine', cutoff, cutoffEnd, attack }, output) {
     const osc = clock.createOscillator();
     osc.type = type;
     osc.frequency.setValueAtTime(hz, at);
     if (end) osc.frequency.exponentialRampToValueAtTime(end, at + duration * .7);
-    voice(osc, cutoff && filter('lowpass', cutoff), at, duration, peak, attack, output);
+    const shape = cutoff && filter('lowpass', cutoff);
+    if (cutoffEnd) {
+      shape.frequency.setValueAtTime(cutoff, at);
+      shape.frequency.exponentialRampToValueAtTime(cutoffEnd, at + duration);
+    }
+    return voice(osc, shape, at, duration, peak, attack, output);
   }
 
-  function percussion(at, step, layers) {
-    if (layers.has('kick') && step % 4 === 0) tone(at, { hz: 124, end: 43, duration: .23, peak: .42 }, accompaniment);
-    const snare = layers.has('snare') && step % 4 === 2;
-    if (snare || layers.has('hihat')) {
-      const source = clock.createBufferSource();
-      source.buffer = noise;
-      voice(source, snare ? filter('bandpass', 1800, .8) : filter('highpass', 6200),
-        at, snare ? .14 : .063, snare ? .21 : step % 2 ? .066 : .10, undefined, accompaniment);
+  function noiseHit(at, type, hz, duration, peak, attack, end) {
+    const source = clock.createBufferSource();
+    source.buffer = noise;
+    const shape = filter(type, hz);
+    if (end) {
+      shape.frequency.setValueAtTime(hz, at);
+      shape.frequency.exponentialRampToValueAtTime(end, at + duration);
     }
+    voice(source, shape, at, duration, peak, attack, accompaniment);
   }
 
-  function beat(at, step, length) {
-    const time = step * GRID;
-    const layers = layersAt(GRID_START + time, length);
-    const { pitches } = chordAt(time);
-    percussion(at, step, layers);
-    if (layers.has('bass') && step % 2 === 0) {
-      const index = step % 8 === 6 ? 2 : 0;
-      tone(at, { hz: midiToHz(pitches[index] - 24), duration: .31, peak: .16, type: 'sawtooth', cutoff: 410 }, accompaniment);
+  // 三十二分调度网格也服务铺垫滚奏，其余声部仍按各自的拍值落点。
+  function beat(at, step, sections) {
+    const { pitches } = chordAt(step * GRID / 2);
+    const layers = layersAt(LEAD_IN + step * GRID / 2, sections);
+    const quarter = step % 8 === 0;
+    if (quarter && layers.kick > 0) {
+      tone(at, { hz: 124, end: 43, duration: .23, peak: .36 * layers.kick }, accompaniment);
     }
-    if (layers.has('chords') && step % 8 === 0) {
+    if ((layers.snare && step % 16 === 8) || (layers.roll && step % layers.roll === 0)) {
+      noiseHit(at, 'bandpass', 1800, layers.roll ? .055 : .14, layers.roll ? .11 : .18);
+    }
+    if (step % 4 === 0 && layers.hihat > 0) {
+      const soft = layers.section === 'intro';
+      noiseHit(at, soft ? 'lowpass' : 'highpass', soft ? layers.cutoff : 6200,
+        .063, (quarter ? .083 : .047) * layers.hihat);
+    }
+    if (step % 4 === 0 && layers.bass > 0) {
+      const pitch = pitches[step % 32 === 28 ? 2 : 0] - 24;
+      tone(at, { hz: midiToHz(pitch), duration: .19, peak: .145 * layers.bass, type: 'sawtooth', cutoff: 460 }, accompaniment);
+    }
+    if (step % 32 === 0) {
+      if (layers.noise) noiseHit(at, 'bandpass', layers.cutoff, BAR, layers.noise, BAR * .82, layers.cutoff * 1.65);
       for (const pitch of pitches) {
-        tone(at, { hz: midiToHz(pitch), duration: 1.65, peak: .046, type: 'triangle', attack: .17 }, accompaniment);
+        tone(at, {
+          hz: midiToHz(pitch), duration: BAR, peak: .054 * layers.chords,
+          type: 'sawtooth', cutoff: layers.cutoff,
+          cutoffEnd: layers.roll ? layers.cutoff * 7 ** .25 : undefined, attack: .13,
+        }, pad);
       }
+    }
+    if (quarter) {
+      pad.gain.setValueAtTime(layers.duck ? .28 : 1, at);
+      if (layers.duck) pad.gain.linearRampToValueAtTime(1, at + BEAT * .73);
+    }
+    if (layers.arp && step % 2 === 0) {
+      const pitch = pitches[(step / 2) % 4] + 12;
+      tone(at, { hz: midiToHz(pitch), duration: .095, peak: .035, type: 'triangle' }, accompaniment);
     }
   }
 
@@ -97,14 +134,18 @@ export function createBeatAudio(ctx) {
       source.stop();
       disconnect(source);
     }
-    accompaniment.gain.cancelScheduledValues(clock.currentTime);
-    accompaniment.gain.setValueAtTime(1, clock.currentTime);
+    held.clear();
+    for (const bus of [accompaniment, pad]) {
+      bus.gain.cancelScheduledValues(clock.currentTime);
+      bus.gain.setValueAtTime(1, clock.currentTime);
+    }
   }
 
   function dispose() {
     if (closeTask) return closeTask;
     silence();
     unsubscribe?.();
+    pad.disconnect();
     accompaniment.disconnect();
     master.disconnect();
     live.clear();
@@ -130,20 +171,20 @@ export function createBeatAudio(ctx) {
       beats.forEach((at, i) => tone(at, { hz: i % 4 ? 831 : 1109, duration: .09, peak: .22 }));
       return beats;
     },
-    start(startAt, length) {
+    start(startAt, chart) {
       silence();
-      musicAt = startAt + GRID_START;
-      stopAt = Infinity;
-      let step = -Math.round(GRID_START / GRID);
+      musicAt = startAt + LEAD_IN;
+      stopAt = startAt + chart.length;
+      let step = -8 * Math.floor(LEAD_IN / BEAT);
       function schedule() {
         if (clock.state !== 'running') return;
         const now = clock.currentTime;
         while (true) {
-          const at = musicAt + step * GRID;
-          if (at >= stopAt || at > now + LOOK_AHEAD) break;
+          const at = musicAt + step * GRID / 2;
+          if (at >= stopAt - 1e-9 || at > now + LOOK_AHEAD) break;
           if (at >= now - .035) {
-            if (step >= 0) beat(Math.max(at, now), step, length);
-            else if (step % 2 === 0) tone(Math.max(at, now), { hz: 659, duration: .11, peak: .17 });
+            if (step >= 0) beat(Math.max(at, now), step, chart.sections);
+            else if (step % 8 === 0) tone(Math.max(at, now), { hz: 659, duration: .11, peak: .17 });
           }
           step++;
         }
@@ -154,22 +195,32 @@ export function createBeatAudio(ctx) {
     fadeOutBar() {
       // 和弦与鼓组用实际播放时钟对齐小节，校准只影响画面和判定。
       const now = clock.currentTime;
-      stopAt = musicAt + Math.ceil((now - musicAt) / BAR) * BAR;
+      stopAt = Math.max(now, Math.min(stopAt, musicAt + Math.ceil((now - musicAt) / BAR) * BAR));
       accompaniment.gain.setValueAtTime(1, now);
       accompaniment.gain.linearRampToValueAtTime(0, stopAt);
       return stopAt;
     },
-    hit(lane, time, whale, head) {
+    hit(note) {
+      const { id, lane, t, pitch, hold, whale } = note;
       const at = clock.currentTime;
-      const step = Math.round((time - GRID_START) / GRID);
-      const hz = midiToHz(lanePitch(lane, step * GRID));
-      if (lane === CENTER_LANE) {
-        if (head) tone(at, { hz: 118, end: 31, duration: .27, peak: .62, attack: .003 });
-        tone(at, { hz, duration: .23, peak: head ? .24 : .15, type: 'triangle' });
-      } else {
-        tone(at, { hz, duration: .19, peak: .22, type: 'triangle' });
-      }
+      const center = lane === CENTER_LANE;
+      const hz = midiToHz(center ? chordAt(t - LEAD_IN).pitches[0] - 24 : pitch);
+      if (center) tone(at, { hz: 118, end: 31, duration: .27, peak: .62, attack: .003 });
+      const sound = tone(at, center
+        ? { hz, duration: hold ? Infinity : .23, peak: .24, type: 'triangle' }
+        : { hz, duration: hold ? Infinity : .22, peak: .21, type: 'sawtooth', cutoff: 2100, attack: .012 });
+      if (hold) held.set(id, sound);
       if (whale) tone(at, { hz: 92, end: 29, duration: .48, peak: .28 });
+    },
+    release(id) {
+      const sound = held.get(id);
+      if (!sound) return;
+      held.delete(id);
+      const at = clock.currentTime;
+      if (sound.gain.cancelAndHoldAtTime) sound.gain.cancelAndHoldAtTime(at);
+      else sound.gain.cancelScheduledValues(at);
+      sound.gain.setTargetAtTime(.0001, at, .006);
+      sound.source.stop(at + .03);
     },
     silence, dispose,
     stats: () => ({ liveNodes: live.size, state: clock.state }),

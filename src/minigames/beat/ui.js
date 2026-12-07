@@ -1,3 +1,4 @@
+import { LANES } from './chart.js';
 import { beatCabinet } from '../../venue/arcade/catalog.js';
 import { copy } from './copy.js';
 import './style.css';
@@ -43,7 +44,9 @@ export function createBeatUi(container, language) {
   const progress = meter(words.progress, 'beat-progress');
   const combo = element('output', 'beat-combo');
   hud.append(hp.wrapper, combo, progress.wrapper);
-  layer.append(flash, vignette, hud, rating, count);
+  const holdTicks = Array.from({ length: LANES }, () => element('span', 'beat-hold-tick'));
+  for (const tick of holdTicks) tick.setAttribute('aria-hidden', 'true');
+  layer.append(flash, vignette, hud, rating, count, ...holdTicks);
   root.append(layer);
   root.tabIndex = -1;
   container.append(root);
@@ -189,6 +192,21 @@ export function createBeatUi(container, language) {
       }
       flash.classList.toggle('beat-flash-soft', reduced);
     },
+    holdTick(lane, value, { x, y }, reduced) {
+      const tick = holdTicks[lane];
+      write(tick, '×' + value.toLocaleString(language));
+      tick.style.left = x + '%';
+      tick.style.top = y + '%';
+      tick.getAnimations().forEach(animation => animation.cancel());
+      if (reduced) {
+        tick.animate([{ opacity: .72 }, { opacity: 0 }], { duration: 245 });
+      } else {
+        tick.animate([
+          { opacity: 1, transform: 'translate(-50%, -100%) scale(1.2)' },
+          { opacity: 0, transform: 'translate(-50%, -165%)' },
+        ], { duration: 245, easing: 'ease-out' });
+      }
+    },
     whale() {
       flash.classList.remove('beat-flash-active');
       // 重新触发同一个柔光层，避免叠加多张全屏卡片。
@@ -201,6 +219,7 @@ export function createBeatUi(container, language) {
       vignette.classList.add('beat-vignette-active');
     },
     resetFeedback() {
+      for (const tick of holdTicks) tick.getAnimations().forEach(animation => animation.cancel());
       rating.hidden = true;
       flash.classList.remove('beat-flash-active');
       vignette.classList.remove('beat-vignette-active');

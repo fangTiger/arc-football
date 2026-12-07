@@ -4,6 +4,7 @@ import { backfill } from '../../venue/backfill.js';
 import { BEAT, buildChart, CENTER_LANE, LANES, LEAD_IN } from './chart.js';
 import { calibrate, createJudge, getCalibration, laneForKey, setCalibration } from './judge.js';
 import { createBeatAudio } from './audio.js';
+import { BAR, sectionAt } from './music.js';
 import { createBeatScene } from './scene.js';
 import { beatCache, beatCoveredFromBlock } from './session-cache.js';
 import { ensureTransfers } from './transfers.js';
@@ -37,6 +38,7 @@ export function mount(container, ctx) {
   let beats, taps, showBeats, endingAt, calibrationToGame = false;
 
   const songTime = () => (audio?.time ?? 0) - startAt - getCalibration();
+  const currentSection = time => chart && sectionAt(time, chart.sections);
   const running = () => phase === 'playing' || phase === 'countdown';
   const setPhase = value => { phase = value; ui.phase(value); };
   const listener = { signal };
@@ -129,30 +131,36 @@ export function mount(container, ctx) {
     ui.resetFeedback();
     ctx.setScore?.(0);
     startAt = audio.time + .10;
-    audio.start(startAt, chart.length);
+    audio.start(startAt, chart);
     setPhase('countdown');
     if (document.hidden || !document.hasFocus()) pause();
   }
 
   function mark(result, time) {
     if (!result) return;
+    for (const tick of result.pending ?? NO_NOTES) mark(tick, time);
     const { noteId, grade, whale } = result;
     const note = chart.notes[noteId];
+    ctx.setScore?.(result.score);
+    if (grade === 'tick') {
+      ui.holdTick(note.lane, result.combo, scene.padPosition(note.lane), reduced);
+      return;
+    }
     const head = states[noteId] === 0;
     states[noteId] = head && grade !== 'miss' && note.hold > 0 ? 1 : 2;
     while (next < states.length && states[next]) next++;
     judged++;
-    if (grade !== 'miss') {
-      audio.hit(note.lane, note.t, whale && head, head);
-      if (note.lane === CENTER_LANE && head) {
+    if (!head) audio.release(noteId);
+    if (head && grade !== 'miss') {
+      audio.hit(note);
+      if (note.lane === CENTER_LANE) {
         scene.kick(time);
         if (!reduced) ui.kick();
       }
-      if (whale && head) ui.whale();
+      if (whale) ui.whale();
     }
     lastAt = time;
     last = result;
-    ctx.setScore?.(result.score);
     if (judge.over && !judge.failed) endingAt ??= audio.fadeOutBar();
   }
 
@@ -249,7 +257,13 @@ export function mount(container, ctx) {
       ui.update({ time, length: chart.length, lead: LEAD_IN, judge, last, age: time - lastAt, reduced });
       if (judge.failed || audio.time >= (endingAt ?? Infinity)) finish();
     }
-    scene.draw(time, running() || phase === 'paused' ? chart.notes : NO_NOTES, states, pressed, reduced, difficulty);
+    const active = running() || phase === 'paused';
+    const segment = active ? currentSection(time) : null;
+    const section = segment?.section;
+    const intensity = section === 'drop' ? .54 : section === 'build'
+      ? .54 * Math.max(0, 1 - (segment.end - time) / BAR)
+      : section === 'intro' || (active && time < LEAD_IN) ? -.29 : 0;
+    scene.draw(time, active ? chart.notes : NO_NOTES, states, pressed, reduced, difficulty, intensity);
   }
 
   input.addEventListener('keydown', keydown, { capture: true, signal });
@@ -262,11 +276,14 @@ export function mount(container, ctx) {
   const readResources = () => ({ audio: audio?.stats() ?? { liveNodes: 0, state: 'closed' }, render: scene.stats() });
   debug.minigame = () => {
     const note = chart?.notes[next];
+    const time = running() ? songTime() : phase === 'paused' ? pausedAt : 0;
+    const result = judge?.result();
     return {
       open: true, id: ID, phase, score: judge?.score ?? 0, combo: judge?.combo ?? 0, hp: judge?.hp ?? 100,
-      judged, counts: judge?.result().counts ?? { perfect: 0, great: 0, good: 0, miss: 0 },
+      judged, ticks: result?.ticks ?? 0, counts: result?.counts ?? { perfect: 0, great: 0, good: 0, miss: 0 },
+      bars: chart?.bars ?? 0, section: currentSection(time)?.section ?? null,
       nextNote: note ? { t: note.t, lane: note.lane, hold: note.hold } : null,
-      audioTime: running() ? songTime() : phase === 'paused' ? pausedAt : 0,
+      audioTime: time,
       ...readResources(), requests, bytes, source, chartCount: chart?.count ?? 0, length: chart?.length ?? 0, lanes: LANES,
     };
   };

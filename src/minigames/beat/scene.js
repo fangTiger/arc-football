@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { getEngine } from '../../render/engine.js';
 import { canvasTexture, createGlow } from '../../venue/scene-kit.js';
-import { BEAT, CENTER_LANE, GRID_START, LANES } from './chart.js';
+import { BEAT, CENTER_LANE, LEAD_IN, LANES } from './chart.js';
 import { buildCityscape, createBatch, glowTexture, unitMesh, whaleSilhouette } from './cityscape.js';
 
 export const APPROACH = Object.freeze({ easy: 2.4, normal: 1.8, hard: 1.4 });
@@ -116,7 +116,8 @@ export function createBeatScene(container, spaceLabel) {
   const dummy = new THREE.Object3D();
   const impacts = new Float64Array(LANES).fill(-Infinity);
   const activeHolds = new Uint8Array(LANES);
-  const keys = [], labels = [], rings = [], beams = [];
+  const keys = [], labels = [], rings = [], beams = [], railGlows = [];
+  const padPoint = new THREE.Vector3();
   const trackCenter = 8 - TRACK_LENGTH / 2;
   for (const [lane, tint] of LANE_COLORS.entries()) {
     const x = laneX(lane);
@@ -129,8 +130,8 @@ export function createBeatScene(container, spaceLabel) {
     // 每条轨道保留各自颜色的边缘，双线之间的缝在远处自然收拢。
     for (const side of [-1, 1]) {
       unitMesh(scene, ground, tint, x + side * (width / 2 - .014), .002, trackCenter, .032, 1, TRACK_LENGTH);
-      if (!low) unitMesh(scene, ground, glow, x + side * (width / 2 - .028), .007, trackCenter, .30, 1, TRACK_LENGTH,
-        { ...additive, map: railMap, opacity: .33 });
+      if (!low) railGlows.push(unitMesh(scene, ground, glow, x + side * (width / 2 - .028), .007, trackCenter, .30, 1, TRACK_LENGTH,
+        { ...additive, map: railMap, opacity: .33 }));
     }
     if (lane === CENTER_LANE) unitMesh(scene, ground, tint, x, .003, trackCenter, .047, 1, TRACK_LENGTH);
     keys.push(unitMesh(scene, rounded, tint, x, .065, HIT_Z, width * .9, .15, 1.34));
@@ -273,7 +274,13 @@ export function createBeatScene(container, spaceLabel) {
           const width = gold ? 1.18 : .78;
           instance(bands, x, y, center, width, 1, length, tint, held ? 1.55 : .81, 0, fade);
           instance(bandCores, x, y + .01, center, width * .21, 1, length, tint, held ? 1.61 : 1.03, 0, fade);
-          if (held) activeHolds[lane] = gold ? 2 : 1;
+          if (held) {
+            activeHolds[lane] = gold ? 2 : 1;
+            const flow = ((time - t) / BEAT % 1 + 1) % 1;
+            const stripe = Math.min(length, 2.4);
+            instance(bandCores, x, y + .014, tail + stripe / 2 + (length - stripe) * flow,
+              width * .63, 1, stripe, tint, 2.1, 0, fade * Math.sin(Math.PI * flow) * (reduced ? .42 : .84));
+          }
         }
       }
       if (held || z > HIT_Z + 4) continue;
@@ -358,16 +365,24 @@ export function createBeatScene(container, spaceLabel) {
     reset() { noteCursor = 0; kickAt = -Infinity; impacts.fill(-Infinity); },
     impact(lane, time) { impacts[lane] = time; },
     kick(time) { kickAt = time; },
-    draw(time, notes, states, pressed, reduced, difficulty) {
+    padPosition(lane) {
+      camera.updateMatrixWorld();
+      padPoint.set(laneX(lane), .75, HIT_Z).project(camera);
+      return { x: (1 + padPoint.x) * 50, y: (1 - padPoint.y) * 50 };
+    },
+    draw(time, notes, states, pressed, reduced, difficulty, intensity) {
       resize();
       const approach = APPROACH[difficulty];
       const speed = TRACK_VISIBLE_LENGTH / approach;
-      const quarter = (time - GRID_START) / BEAT;
+      const quarter = (time - LEAD_IN) / BEAT;
       const fraction = quarter - Math.floor(quarter);
       const pulse = (1 - fraction) ** 2 * (Math.floor(quarter) % 4 === 0 ? 1 : .48);
+      const light = intensity * (reduced ? .5 : 1);
+      beats.material.opacity = .58 + light * .48;
+      for (const glow of railGlows) glow.material.opacity = .33 + light * .52;
       renderBeats(quarter, speed);
       const approaching = renderNotes(time, notes, states, reduced, approach, speed);
-      city.update(time, pulse, approaching, reduced);
+      city.update(time, pulse, approaching, reduced, intensity);
       effects(time, pressed, reduced);
       const kick = (time - kickAt) / KICK_TIME;
       const dip = kick >= 0 && kick < 1 ? Math.sin(Math.PI * kick) * (1 - kick) * (reduced ? .065 : .13) : 0;

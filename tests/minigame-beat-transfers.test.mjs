@@ -230,3 +230,14 @@ test('回填优先采用真实区块时间，缺失时再估算', async () => {
   });
   assert.deepEqual(result.transfers, [{ at: 7000, amount: 1.234567 }, { at: 9000, amount: 1.234567 }]);
 });
+
+test('同一时间的总线和回填转账按键排序，同时保持输入快照的隐私', async () => {
+  const cache = createTransferCache({ max: 2 });
+  cache.add([
+    { at: 8000, key: 'c', amount: 3 },
+    { at: 8000, key: 'a', amount: 1 },
+    { at: 8000, key: 'b', amount: 2 },
+  ]);
+  const { transfers } = await ensureTransfers({ cache, ...options, min: 2 });
+  assert.deepEqual(transfers, [{ at: 8000, amount: 2 }, { at: 8000, amount: 3 }]);
+});

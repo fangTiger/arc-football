@@ -196,9 +196,9 @@ export function buildCityscape(scene, box, plane, quality) {
   addSkyLights(scene, high, low);
 
   return {
-    update(time, pulse, whale, reduced) {
+    update(time, pulse, whale, reduced, intensity = 0) {
       for (const [i, shell] of shells.entries()) {
-        shell.material.emissiveIntensity = .52 + i * .05 + (reduced ? .06 : pulse * .29 + (whale ? .23 : 0));
+        shell.material.emissiveIntensity = .52 + i * .05 + intensity * (reduced ? .5 : 1) + (reduced ? .06 : pulse * .29 + (whale ? .23 : 0));
       }
       sweep.visible = whale;
       sweep.material.opacity = reduced ? .30 : .61 + .13 * pulse;

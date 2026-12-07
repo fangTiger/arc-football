@@ -15,7 +15,8 @@ export function createTransferCache({ max = 600 } = {}) {
           entries.set(key, { key, at, amount });
         }
       }
-      const ordered = [...entries.values()].sort((a, b) => a.at - b.at);
+      const ordered = [...entries.values()].sort((a, b) => a.at - b.at
+        || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
       entries.clear();
       for (const entry of ordered.slice(Math.max(0, ordered.length - max))) entries.set(entry.key, entry);
     },
@@ -52,7 +53,7 @@ function parseBackfillTransfer(log, now, head, blockSeconds) {
 
 export async function ensureTransfers({ cache, backfill, net, signal, now, head, blockSeconds, beforeBlock, min = 120 }) {
   const snapshot = (source = 'bus', requests = 0, bytes = 0) => {
-    // 去重标识留在会话缓存，谱面输入只需要时间和金额。
+    // 缓存已用标识稳定排序，去重标识留在会话缓存。
     const transfers = cache.snapshot().map(({ at, amount }) => ({ at, amount }));
     return { transfers, requests, bytes, source, short: transfers.length < min };
   };

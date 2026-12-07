@@ -18,7 +18,7 @@ test('提前 30 毫秒判为 Perfect、连击加一并交付结算快照', () =>
   assert.equal(judge.over, true);
   assert.deepEqual(judge.result(), {
     score: 300, maxCombo: 1, counts: { perfect: 1, great: 0, good: 0, miss: 0 },
-    accuracy: 1, grade: 'S', failed: false, total: 1,
+    accuracy: 1, grade: 'S', failed: false, total: 1, ticks: 0,
   });
 });
 
@@ -62,9 +62,10 @@ test('长按在容差边界松手或由 tick 到点均成功，鲸鱼头尾都�
     assert.equal(judge.release(0, 2), undefined);
     assert.equal(judge.press(0, 2).score, 600);
     assert.equal(judge.over, false);
-    assert.deepEqual(judge.tick(2.999), []);
+    assert.deepEqual(judge.tick(useTick ? 2.999 : 3 - WINDOWS.good).map(r => r.grade),
+      Array(4).fill('tick'));
     const tail = useTick ? judge.tick(3)[0] : judge.release(0, 3 - WINDOWS.good);
-    assert.deepEqual([tail.grade, tail.noteId, tail.score, tail.combo], ['perfect', 0, 1200, 2]);
+    assert.deepEqual([tail.grade, tail.noteId, tail.score, tail.combo], ['perfect', 0, 1600, 6]);
     assert.equal(judge.result().total, 2);
     assert.equal(judge.over, true);
     assert.equal(judge.release(0, 3), undefined);
@@ -145,7 +146,7 @@ test('前一长按等待自动尾判时，同轨后继仍可在窗口内提前�
   const judge = judgeFor([note(0, 2, { hold: BEAT }), note(1, end)]);
   judge.press(0, 2);
   assert.equal(judge.press(0, end - .03)?.noteId, 1);
-  assert.equal(judge.tick(end)[0].grade, 'perfect');
+  assert.equal(judge.tick(end).at(-1).grade, 'perfect');
   assert.equal(judge.over, true);
 });
 
@@ -157,6 +158,25 @@ test('25,000 USDC 音符按住空格至结束，头尾均判 Perfect', () => {
   assert.equal(note.lane, 2);
   assert.ok(note.hold > 0);
   assert.equal(judge.press(lane, note.t - .03)?.grade, 'perfect');
-  assert.equal(judge.tick(note.t + note.hold)[0]?.grade, 'perfect');
+  assert.equal(judge.tick(note.t + note.hold).at(-1)?.grade, 'perfect');
   assert.equal(judge.result().counts.perfect, 2);
+});
+
+test('两拍长按每半拍计一次，尾判之前补齐且准确率只计头尾', () => {
+  const judge = judgeFor([note(0, 2, { hold: 2 * BEAT, whale: true })]);
+  judge.press(0, 2);
+  assert.deepEqual(judge.tick(2 + BEAT / 2).map(r => [r.grade, r.combo]), [['tick', 2]]);
+  assert.deepEqual(judge.tick(2 + 2 * BEAT).map(r => [r.grade, r.combo]),
+    [['tick', 3], ['tick', 4], ['tick', 5], ['perfect', 6]]);
+  assert.deepEqual([judge.result().ticks, judge.score, judge.hp, judge.result().accuracy], [4, 1600, 100, 1]);
+  assert.deepEqual(judge.result().counts, { perfect: 2, great: 0, good: 0, miss: 0 });
+});
+
+test('松开时结清已经按住的半拍，提前松开后不再计数', () => {
+  const judge = judgeFor([note(0, 2, { hold: 2 * BEAT })]);
+  judge.press(0, 2);
+  const tail = judge.release(0, 2 + BEAT * .6);
+  assert.equal(tail.grade, 'miss');
+  assert.equal(judge.result().ticks, 1);
+  assert.deepEqual(judge.tick(4), []);
 });

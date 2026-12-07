@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { GRID, LEAD_IN } from '../src/minigames/beat/chart.js';
+import { BAR } from '../src/minigames/beat/song.js';
 import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../src/config.js';
 
 const CITY_FIRST_BLOCK = 246;
@@ -12,8 +13,10 @@ function transfers(count, screenshot) {
   const hex = n => '0x' + n.toString(16);
   const word = n => '0x' + n.toString(16).padStart(64, '0');
   const now = Math.floor(Date.now() / 1000);
-  // 截图用一段密集的开头与一个远端锚点，便于实打分后快进。
-  const time = i => screenshot && i < count - 1 ? now - 265 + Math.floor(i / 4) : now - count + i;
+  // 区块内多笔扎堆，真实到达时间中间保留一段 9 秒空档。
+  const arrivals = [0, 1, 1, 3, 4, 13, 14, 16, 16, 17, 19];
+  const block = i => Math.floor(i * arrivals.length / count);
+  const time = i => now - arrivals.at(-1) + arrivals[block(i)];
   const amounts = [78, .5, 158, 81];
   function amount(i) {
     if (i === 0) return 250_000;
@@ -23,7 +26,7 @@ function transfers(count, screenshot) {
   }
   return Array.from({ length: count }, (_, i) => ({
     address: USDC, topics: [TRANSFER_TOPIC, word(1), word(2)],
-    transactionHash: word(i + 100), logIndex: hex(i), blockNumber: hex(CITY_FIRST_BLOCK + Math.floor(i * (CITY_HEAD - CITY_FIRST_BLOCK + 1) / count)),
+    transactionHash: word(i + 100), logIndex: hex(i), blockNumber: hex(CITY_FIRST_BLOCK + block(i)),
     blockTimestamp: hex(time(i)),
     data: word(amount(i) * 1_000_000),
   }));
@@ -100,9 +103,12 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(state.source, 'bus');
     assert.equal(state.requests, 0);
     assert.equal(state.bytes, 0);
-    assert.equal(state.chartCount, 132);
+    assert.ok(state.chartCount > 0 && state.chartCount <= 132);
     assert.equal(state.lanes, 5);
-    assert.ok(Math.abs(state.length - (LEAD_IN + 55)) < .001);
+    assert.ok(state.bars >= 8 && state.bars <= 52 && state.bars % 4 === 0);
+    assert.equal(state.length, LEAD_IN + state.bars * BAR);
+    await waitPhase(page, 'playing');
+    assert.equal((await debug(page)).section, 'intro');
     // 城市首轮从 246 起读，覆盖范围之前的日志查询来自回填。
     assert.ok(!warm.calls.slice(before).some(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) >= 0 && Number(params[0].fromBlock) < CITY_FIRST_BLOCK));
@@ -125,6 +131,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     const quality = await page.evaluate(() => window.__debug.place().render.quality);
     budget({ ...state.render, quality }, 'high', 160, 140_000, '节拍高档渲染预算');
     assert.ok(state.render.triangles >= 60_000);
+    await page.waitForFunction(() => window.__debug.minigame().ticks > 0);
     await page.waitForFunction(perfect => window.__debug.minigame().counts.perfect === perfect + 1, state.counts.perfect);
     await page.keyboard.up(key);
   }, fixtureOptions(132));
@@ -163,7 +170,8 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.ok(state.requests > 0 && state.requests <= 2);
     assert.ok(state.bytes > 0 && state.bytes <= 60_000);
     assert.equal(state.chartCount, 4);
-    assert.equal(state.length, LEAD_IN + 40);
+    assert.equal(state.bars, 8);
+    assert.equal(state.length, LEAD_IN + 8 * BAR);
     const historicalReads = sparse.calls.filter(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) < CITY_FIRST_BLOCK);
     assert.equal(historicalReads.length, state.requests);
@@ -176,10 +184,8 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       assert.ok(!JSON.stringify(params).toLowerCase().includes(USDC_NATIVE_LOG.toLowerCase()));
     }
     assert.doesNotMatch(await dialog(page).innerText(), /0x[0-9a-f]{6,}/i);
-    // 鲸鱼漏按会判头尾两次，另一轨的短音判一次。
-    await page.waitForFunction(() => window.__debug.minigame().judged === 3);
-    assert.equal((await debug(page)).phase, 'playing');
     await waitPhase(page, 'result');
+    assert.ok((await debug(page)).counts.miss >= 4);
     const copy = await dialog(page).innerText();
     assert.match(copy, /4 笔真实转账/);
     assert.match(copy, /少于 120 笔/);
@@ -199,7 +205,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       assert.equal(await easy.isChecked(), true);
       await start(page);
       const { length } = await debug(page);
-      const openingEnd = length / 2;
+      const openingEnd = Math.min(length, LEAD_IN + 21 * BAR);
       await playOpening(page, openingEnd);
       await shot(page, language + '-countdown');
       // 首音符由模拟数据里的鲸鱼转账生成，进入谱面时保留其剪影和金色边框。
@@ -208,7 +214,11 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       await page.waitForFunction(() => window.__beatShotHits >= 8
         && window.__debug.minigame().combo > 0 && !document.querySelector('.beat-rating').hidden);
       await shot(page, language + '-playing');
-      await page.waitForFunction(end => window.__debug.minigame().nextNote?.t > end, openingEnd);
+      await page.waitForFunction(() => {
+        const { phase, section, combo } = window.__debug.minigame();
+        return phase === 'playing' && section === 'drop' && combo > 0;
+      }, undefined, { timeout: 55_000 });
+      await shot(page, language + '-drop');
       const played = await debug(page);
       assert.ok(played.counts.perfect + played.counts.great + played.counts.good >= 16
         && played.score > 0, JSON.stringify(played));

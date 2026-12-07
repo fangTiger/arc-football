@@ -50,3 +50,18 @@ test('夜城高档三角面符合预算，楼宇几何密度随画质递减', t 
   assert.ok(totals[0] >= 60_000 && totals[0] <= 110_000, JSON.stringify(totals));
   assert.ok(totals[1] < totals[0] * .7 && totals[2] < totals[1] * .6, JSON.stringify(totals));
 });
+
+test('高潮段的窗灯更亮，低闪烁将段落亮度变化减半', t => {
+  installCanvas(t);
+  const scene = new THREE.Scene();
+  const city = buildCityscape(scene, new THREE.BoxGeometry(), new THREE.PlaneGeometry(), 'high');
+  const windows = scene.children.find(mesh => mesh.material.emissiveMap);
+  const delta = reduced => {
+    city.update(0, 0, false, reduced, 0);
+    const base = windows.material.emissiveIntensity;
+    city.update(0, 0, false, reduced, .5);
+    return windows.material.emissiveIntensity - base;
+  };
+  assert.ok(delta(false) > 0);
+  assert.ok(Math.abs(delta(true) * 2 - delta(false)) < 1e-9);
+});

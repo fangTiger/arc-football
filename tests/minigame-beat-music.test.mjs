@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as chart from '../src/minigames/beat/chart.js';
-import { BAR, chordAt, lanePitch, layersAt, midiToHz } from '../src/minigames/beat/music.js';
+import { BAR, chordAt, layersAt, midiToHz } from '../src/minigames/beat/music.js';
 
 test('Am–F–C–G 每小节换和弦，四小节后完整循环', () => {
   assert.deepEqual([0, BAR - .001, BAR, 2 * BAR, 3 * BAR, 4 * BAR - .001, 4 * BAR, 5 * BAR].map(time => chordAt(time).name),
@@ -10,35 +10,26 @@ test('Am–F–C–G 每小节换和弦，四小节后完整循环', () => {
   assert.equal(chordAt(39 * BAR).name, 'G');
 });
 
-test('中央轨取贝斯根音，其余四轨从低到高取和弦音，MIDI 音高可换算到赫兹', () => {
-  for (const t of [0, BAR, 2 * BAR, 3 * BAR]) {
-    const pitches = [0, 1, 3, 4].map(lane => lanePitch(lane, t));
-    assert.ok(pitches.every((pitch, i) => Number.isInteger(pitch) && (!i || pitch > pitches[i - 1])));
-    assert.equal(pitches[3] - pitches[0], 12);
-    assert.equal(lanePitch(2, t), pitches[0] - 24);
-  }
-  assert.deepEqual([0, 1, 3, 4].map(lane => lanePitch(lane, 0)), [57, 60, 64, 69]);
+test('段落声部在小节边界变化，铺垫从四分到三十二分，尾奏逐层淡出', () => {
+  const chartData = chart.buildChart(Array.from({ length: 600 }, (_, at) => ({ at, amount: 5 })));
+  const [intro, verse, build, drop, outro] = [
+    ...chartData.sections.slice(0, 4), chartData.sections.at(-1),
+  ];
+  assert.equal(layersAt(verse.start - .001, chartData.sections).section, 'intro');
+  assert.equal(layersAt(intro.start, chartData.sections).cutoff, 800);
+  assert.equal(layersAt(verse.start, chartData.sections).bass, 1);
+  assert.deepEqual([0, 1, 2, 2.75, 3].map(bar =>
+    layersAt(build.start + bar * BAR + .001, chartData.sections).roll), [8, 8, 4, 2, 1]);
+  assert.ok(layersAt(drop.start, chartData.sections).arp);
+  assert.ok(layersAt(outro.start, chartData.sections).bass > layersAt(outro.end - .01, chartData.sections).bass);
   assert.equal(midiToHz(69), 440);
-  assert.equal(midiToHz(81), 880);
-});
-
-test('前奏仅踩镲和贝斯，主段全开，最后四小节保留鼓组和和弦', () => {
-  const length = 57;
-  const first = chart.GRID_START;
-  const phrase = 4 * BAR;
-  const outro = length - phrase;
-  assert.deepEqual(layersAt(first, length), new Set(['hihat', 'bass']));
-  assert.deepEqual(layersAt(first + phrase - .001, length), new Set(['hihat', 'bass']));
-  assert.deepEqual(layersAt(first + phrase, length), new Set(['kick', 'snare', 'hihat', 'bass', 'chords']));
-  assert.deepEqual(layersAt(outro - .001, length), layersAt(first + phrase, length));
-  assert.deepEqual(layersAt(outro, length), new Set(['kick', 'snare', 'hihat', 'chords']));
 });
 
 test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后可重开', async t => {
   const { createBeatAudio } = await import('../src/minigames/beat/audio.js');
   const previous = globalThis.AudioContext;
   const gains = [];
-  const notes = [];
+  const notes = [], stops = [];
   const clock = {
     currentTime: 8.75,
     state: 'suspended',
@@ -48,13 +39,14 @@ test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后�
     createBuffer: () => ({ getChannelData: () => new Float32Array(1) }),
     createOscillator() {
       return {
-        connect() {}, disconnect() {}, start() {}, stop() {},
+        connect() {}, disconnect() {}, start() {}, stop: at => stops.push(at),
         frequency: {
           setValueAtTime: value => notes.push(value),
           exponentialRampToValueAtTime() {},
         },
       };
     },
+    createBiquadFilter: () => ({ connect() {}, disconnect() {}, frequency: {}, Q: {} }),
     createGain() {
       const events = [];
       gains.push(events);
@@ -65,6 +57,7 @@ test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后�
           setValueAtTime: (value, at) => events.push(['set', value, at]),
           linearRampToValueAtTime: (value, at) => events.push(['ramp', value, at]),
           exponentialRampToValueAtTime() {},
+          setTargetAtTime: (value, at, tau) => events.push(['target', value, at, tau]),
         },
       };
     },
@@ -76,15 +69,25 @@ test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后�
   t.after(() => audio.dispose());
 
   const startAt = 2.5;
-  const end = startAt + chart.GRID_START + 3 * BAR;
-  audio.start(startAt, 57);
+  const end = startAt + chart.LEAD_IN + 3 * BAR;
+  audio.start(startAt, { length: 57, sections: [] });
   const [master, accompaniment] = gains;
-  audio.hit(2, 18 * chart.GRID, false, true);
+  audio.hit({ id: 0, lane: 2, t: chart.LEAD_IN + BAR, hold: 0, pitch: null });
   assert.deepEqual(notes, [118, midiToHz(53 - 24)]);
   assert.equal(audio.fadeOutBar(), end);
   assert.deepEqual(master, []);
   assert.deepEqual(accompaniment.slice(-2), [['set', 1, 8.75], ['ramp', 0, end]]);
   clock.currentTime = end;
-  audio.start(clock.currentTime, 57);
+  audio.start(clock.currentTime, { length: 57, sections: [] });
   assert.deepEqual(accompaniment.slice(-2), [['cancel', end], ['set', 1, end]]);
+
+  const beforeHold = stops.length;
+  audio.hit({ id: 1, lane: 0, t: chart.LEAD_IN, hold: BAR, pitch: 76 });
+  assert.equal(notes.at(-1), midiToHz(76));
+  assert.equal(stops.length, beforeHold);
+  audio.release(1);
+  assert.deepEqual(stops.slice(beforeHold), [end + .03]);
+  assert.deepEqual(gains.at(-1).at(-1), ['target', .0001, end, .006]);
+  await audio.dispose();
+  assert.equal(audio.stats().liveNodes, 0);
 });
