@@ -1,8 +1,10 @@
+import { CENTER_LANE } from './chart.js';
+
 export const WINDOWS = Object.freeze({ perfect: 0.045, great: 0.09, good: 0.135 });
 export const BASE = Object.freeze({ perfect: 300, great: 200, good: 100 });
 export const KEYMAP = Object.freeze({
-  KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3,
-  ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3,
+  KeyD: 0, KeyF: 1, Space: CENTER_LANE, KeyJ: 3, KeyK: 4,
+  ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4,
 });
 
 const MAX_HP = 100;
@@ -12,6 +14,7 @@ let calibration = 0;
 
 export function laneForKey({ code, key }) {
   if (Object.hasOwn(KEYMAP, code)) return KEYMAP[code];
+  if (key === ' ') return KEYMAP.Space;
   const fallback = key?.length === 1 ? 'Key' + key.toUpperCase() : key;
   return Object.hasOwn(KEYMAP, fallback) ? KEYMAP[fallback] : undefined;
 }

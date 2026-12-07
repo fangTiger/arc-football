@@ -1,15 +1,14 @@
 import { beatCabinet } from '../../venue/arcade/catalog.js';
 import { latestCityQueryState } from '../../city/query-state.js';
 import { backfill } from '../../venue/backfill.js';
-import { buildChart, LEAD_IN } from './chart.js';
-import { calibrate, createJudge, getCalibration, laneForKey, setCalibration, WINDOWS } from './judge.js';
+import { BEAT, buildChart, CENTER_LANE, LANES, LEAD_IN } from './chart.js';
+import { calibrate, createJudge, getCalibration, laneForKey, setCalibration } from './judge.js';
 import { createBeatAudio } from './audio.js';
 import { createBeatScene } from './scene.js';
 import { beatCache, beatCoveredFromBlock } from './session-cache.js';
 import { ensureTransfers } from './transfers.js';
 import { createBeatUi } from './ui.js';
 
-const SONG_SECONDS = 90;
 const NO_NOTES = [];
 const ID = beatCabinet.id;
 let calibrated = false, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -28,12 +27,12 @@ export function mount(container, ctx) {
   const { signal } = ctx;
   const input = container.closest('dialog') ?? container;
   const ui = createBeatUi(container, ctx.lang);
-  const scene = createBeatScene(ui.root);
+  const scene = createBeatScene(ui.root, ui.words.space);
   const down = new Map();
-  const pressed = new Uint8Array(4);
+  const pressed = new Uint8Array(LANES);
   const missedReleases = new Set();
   let audio, chart, judge, states, last, beforePause, phase, frame, disposed = false;
-  let startAt = 0, length = LEAD_IN + SONG_SECONDS, lastAt = 0, pausedAt = 0, next = 0, judged = 0;
+  let startAt = 0, lastAt = 0, pausedAt = 0, next = 0, judged = 0;
   let requests = 0, bytes = 0, source = 'bus', difficulty = 'normal';
   let beats, taps, showBeats, endingAt, calibrationToGame = false;
 
@@ -129,10 +128,8 @@ export function mount(container, ctx) {
     last = undefined;
     ui.resetFeedback();
     ctx.setScore?.(0);
-    const tail = Math.max(...chart.notes.map(note => note.t + note.hold + WINDOWS.good));
-    length = Math.max(LEAD_IN + SONG_SECONDS, tail);
     startAt = audio.time + .10;
-    audio.start(startAt, length - LEAD_IN);
+    audio.start(startAt, chart.length);
     setPhase('countdown');
     if (document.hidden || !document.hasFocus()) pause();
   }
@@ -146,7 +143,11 @@ export function mount(container, ctx) {
     while (next < states.length && states[next]) next++;
     judged++;
     if (grade !== 'miss') {
-      audio.hit(note.lane, time, whale && head);
+      audio.hit(note.lane, note.t, whale && head, head);
+      if (note.lane === CENTER_LANE && head) {
+        scene.kick(time);
+        if (!reduced) ui.kick();
+      }
       if (whale && head) ui.whale();
     }
     lastAt = time;
@@ -193,7 +194,9 @@ export function mount(container, ctx) {
       return;
     }
     const lane = laneForKey(event);
-    if (lane === undefined || (!running() && phase !== 'calibration') || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (lane === undefined || (!running() && phase !== 'calibration')) return;
+    if (lane === CENTER_LANE) event.preventDefault();
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
     if (event.repeat) return;
     const at = audio.eventTime(event);
@@ -208,11 +211,12 @@ export function mount(container, ctx) {
   }
 
   function keyup(event) {
+    if ((running() || phase === 'calibration') && laneForKey(event) === CENTER_LANE) event.preventDefault();
     const key = event.code || event.key;
     const lane = down.get(key);
     if (lane === undefined) return;
     down.delete(key);
-    event.preventDefault();
+    if (running()) event.preventDefault();
     if (--pressed[lane]) return;
     if (phase === 'paused') missedReleases.add(lane);
     else if (running()) {
@@ -234,18 +238,18 @@ export function mount(container, ctx) {
     if (signal.aborted || disposed) return;
     frame = requestAnimationFrame(draw);
     if (phase === 'calibration') {
-      const i = Math.max(0, Math.min(8, Math.floor((audio.time - beats[0]) * 2) + 1));
+      const i = Math.max(0, Math.min(8, Math.floor((audio.time - beats[0]) / BEAT) + 1));
       showBeats(i);
-      if (audio.time > beats[7] + .45) finishCalibration(false);
+      if (audio.time > beats.at(-1) + BEAT) finishCalibration(false);
     }
     const time = running() ? songTime() : phase === 'paused' ? pausedAt : 0;
     if (running()) {
       if (phase === 'countdown' && time >= LEAD_IN) setPhase('playing');
       for (const result of judge.tick(time)) mark(result, time);
-      ui.update({ time, length, lead: LEAD_IN, judge, last, age: time - lastAt, reduced });
+      ui.update({ time, length: chart.length, lead: LEAD_IN, judge, last, age: time - lastAt, reduced });
       if (judge.failed || audio.time >= (endingAt ?? Infinity)) finish();
     }
-    scene.draw(time, running() || phase === 'paused' ? chart.notes : NO_NOTES, states, pressed, reduced);
+    scene.draw(time, running() || phase === 'paused' ? chart.notes : NO_NOTES, states, pressed, reduced, difficulty);
   }
 
   input.addEventListener('keydown', keydown, { capture: true, signal });
@@ -263,7 +267,7 @@ export function mount(container, ctx) {
       judged, counts: judge?.result().counts ?? { perfect: 0, great: 0, good: 0, miss: 0 },
       nextNote: note ? { t: note.t, lane: note.lane, hold: note.hold } : null,
       audioTime: running() ? songTime() : phase === 'paused' ? pausedAt : 0,
-      ...readResources(), requests, bytes, source, chartCount: chart?.count ?? 0,
+      ...readResources(), requests, bytes, source, chartCount: chart?.count ?? 0, length: chart?.length ?? 0, lanes: LANES,
     };
   };
 

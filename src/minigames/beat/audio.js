@@ -1,7 +1,6 @@
-import { BPM, GRID, LEAD_IN } from './chart.js';
+import { BEAT, CENTER_LANE, GRID, GRID_START } from './chart.js';
 import { BAR, chordAt, lanePitch, layersAt, midiToHz } from './music.js';
 
-const BEAT = 60 / BPM;
 const LOOK_AHEAD = .12;
 
 export function createBeatAudio(ctx) {
@@ -77,7 +76,7 @@ export function createBeatAudio(ctx) {
 
   function beat(at, step, length) {
     const time = step * GRID;
-    const layers = layersAt(time, length);
+    const layers = layersAt(GRID_START + time, length);
     const { pitches } = chordAt(time);
     percussion(at, step, layers);
     if (layers.has('bass') && step % 2 === 0) {
@@ -133,9 +132,9 @@ export function createBeatAudio(ctx) {
     },
     start(startAt, length) {
       silence();
-      musicAt = startAt + LEAD_IN;
+      musicAt = startAt + GRID_START;
       stopAt = Infinity;
-      let step = -LEAD_IN / GRID;
+      let step = -Math.round(GRID_START / GRID);
       function schedule() {
         if (clock.state !== 'running') return;
         const now = clock.currentTime;
@@ -160,10 +159,16 @@ export function createBeatAudio(ctx) {
       accompaniment.gain.linearRampToValueAtTime(0, stopAt);
       return stopAt;
     },
-    hit(lane, time, whale) {
+    hit(lane, time, whale, head) {
       const at = clock.currentTime;
-      const hz = midiToHz(lanePitch(lane, time - LEAD_IN));
-      tone(at, { hz, duration: .19, peak: .22, type: 'triangle' });
+      const step = Math.round((time - GRID_START) / GRID);
+      const hz = midiToHz(lanePitch(lane, step * GRID));
+      if (lane === CENTER_LANE) {
+        if (head) tone(at, { hz: 118, end: 31, duration: .27, peak: .62, attack: .003 });
+        tone(at, { hz, duration: .23, peak: head ? .24 : .15, type: 'triangle' });
+      } else {
+        tone(at, { hz, duration: .19, peak: .22, type: 'triangle' });
+      }
       if (whale) tone(at, { hz: 92, end: 29, duration: .48, peak: .28 });
     },
     silence, dispose,

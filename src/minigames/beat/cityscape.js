@@ -2,11 +2,6 @@ import * as THREE from 'three';
 import { canvasTexture, createGlow } from '../../venue/scene-kit.js';
 import { rng } from '../../render/textures.js';
 
-export const LANE_COLORS = ['#76dcfa', '#b19bff', '#ff91bc', '#ffce80'];
-export const laneX = lane => (lane - 1.5) * 2.45;
-export const HIT_Z = 1;
-export const SPEED = 26;
-
 export function unitMesh(scene, geometry, color, x, y, z, w, h, d, options) {
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, ...options }));
   mesh.position.set(x, y, z);

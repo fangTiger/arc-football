@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { GRID, LEAD_IN } from '../src/minigames/beat/chart.js';
 import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../src/config.js';
 
 const CITY_FIRST_BLOCK = 246;
@@ -16,6 +17,7 @@ function transfers(count, screenshot) {
   const amounts = [78, .5, 158, 81];
   function amount(i) {
     if (i === 0) return 250_000;
+    if (i === 28 || i === 72 || i === 108) return 25_000;
     if (!screenshot) return 1 + i % 80;
     return i === count - 1 ? 9_999 : amounts[i % amounts.length];
   }
@@ -58,9 +60,15 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     return page.getByRole('button', { name: /开始游戏 →|Play now →/ });
   }
 
-  async function start(page) {
+  async function start(page, checkSpace = false) {
     await dialog(page).getByRole('button', { name: /^(开始|Start)$/ }).click();
-    await dialog(page).getByRole('button', { name: /^(跳过|Skip)$/ }).click();
+    const skip = dialog(page).getByRole('button', { name: /^(跳过|Skip)$/ });
+    if (checkSpace) {
+      await skip.focus();
+      await page.keyboard.press('Space');
+      assert.equal((await debug(page)).phase, 'calibration');
+    }
+    await skip.click();
     await waitPhase(page, 'countdown');
   }
 
@@ -75,12 +83,26 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       return feed.totalRead === 132 && !feed.inFlight;
     });
     const before = warm.calls.length;
-    await start(page);
+    await start(page, true);
     const state = await debug(page);
+    const stage = dialog(page).locator('.beat-stage');
+    assert.equal(await stage.evaluate(element => element === document.activeElement), true);
+    // 主动把焦点移到顶栏退出按钮，覆盖玩家 Tab 导航后的情况。
+    const back = dialog(page).locator('.minigame-bar button').first();
+    await back.evaluate(button => {
+      window.__beatButtonClicks = 0;
+      button.addEventListener('click', () => window.__beatButtonClicks++, { once: true });
+      button.focus();
+    });
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => window.__beatButtonClicks), 0);
+    assert.ok(['countdown', 'playing'].includes((await debug(page)).phase));
     assert.equal(state.source, 'bus');
     assert.equal(state.requests, 0);
     assert.equal(state.bytes, 0);
     assert.equal(state.chartCount, 132);
+    assert.equal(state.lanes, 5);
+    assert.ok(Math.abs(state.length - (LEAD_IN + 55)) < .001);
     // 城市首轮从 246 起读，覆盖范围之前的日志查询来自回填。
     assert.ok(!warm.calls.slice(before).some(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) >= 0 && Number(params[0].fromBlock) < CITY_FIRST_BLOCK));
@@ -90,9 +112,12 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     await (await cabinet(page)).click();
     await start(page);
     const { nextNote } = await debug(page);
+    assert.equal(nextNote.lane, 2);
+    assert.ok(nextNote.hold > 0);
     await page.waitForFunction(t => window.__debug.minigame().audioTime >= t - .055, nextNote.t,
       { polling: 10 });
-    const key = ['d', 'f', 'j', 'k'][nextNote.lane];
+    const laneKey = ['d', 'f', ' ', 'j', 'k'][nextNote.lane];
+    const key = laneKey === ' ' ? 'Space' : laneKey;
     await page.keyboard.down(key);
     const state = await debug(page);
     assert.ok(state.counts.perfect + state.counts.great + state.counts.good >= 1, JSON.stringify(state));
@@ -100,6 +125,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     const quality = await page.evaluate(() => window.__debug.place().render.quality);
     budget({ ...state.render, quality }, 'high', 160, 140_000, '节拍高档渲染预算');
     assert.ok(state.render.triangles >= 60_000);
+    await page.waitForFunction(perfect => window.__debug.minigame().counts.perfect === perfect + 1, state.counts.perfect);
     await page.keyboard.up(key);
   }, fixtureOptions(132));
 
@@ -113,7 +139,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     await waitPhase(page, 'paused');
     await page.waitForFunction(() => window.__debug.minigame().audio.state === 'suspended');
     assert.equal(await page.evaluate(() => window.__debug.venue('arcade').screenFrame), frame);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Space');
     await waitPhase(page, 'playing');
     await page.keyboard.press('Escape');
     await dialog(page).getByRole('button', { name: '回到游戏厅', exact: true }).click();
@@ -137,6 +163,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.ok(state.requests > 0 && state.requests <= 2);
     assert.ok(state.bytes > 0 && state.bytes <= 60_000);
     assert.equal(state.chartCount, 4);
+    assert.equal(state.length, LEAD_IN + 40);
     const historicalReads = sparse.calls.filter(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) < CITY_FIRST_BLOCK);
     assert.equal(historicalReads.length, state.requests);
@@ -171,7 +198,9 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       await easy.check();
       assert.equal(await easy.isChecked(), true);
       await start(page);
-      await playOpening(page);
+      const { length } = await debug(page);
+      const openingEnd = length / 2;
+      await playOpening(page, openingEnd);
       await shot(page, language + '-countdown');
       // 首音符由模拟数据里的鲸鱼转账生成，进入谱面时保留其剪影和金色边框。
       await page.waitForFunction(() => window.__debug.minigame().audioTime >= 1.5);
@@ -179,7 +208,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       await page.waitForFunction(() => window.__beatShotHits >= 8
         && window.__debug.minigame().combo > 0 && !document.querySelector('.beat-rating').hidden);
       await shot(page, language + '-playing');
-      await page.waitForFunction(() => window.__debug.minigame().nextNote?.t > 80);
+      await page.waitForFunction(end => window.__debug.minigame().nextNote?.t > end, openingEnd);
       const played = await debug(page);
       assert.ok(played.counts.perfect + played.counts.great + played.counts.good >= 16
         && played.score > 0, JSON.stringify(played));
@@ -203,10 +232,10 @@ async function finish(page) {
 }
 
 // 在页面内按音频时钟派发 DOM 按键，使用与玩家一致的长按与计分路径。
-function playOpening(page) {
-  return page.evaluate(() => {
+function playOpening(page, openingEnd) {
+  return page.evaluate(({ grid, end }) => {
     const input = document.querySelector('.beat-stage');
-    const keys = ['d', 'f', 'j', 'k'];
+    const keys = ['d', 'f', ' ', 'j', 'k'];
     const held = new Map();
     window.__beatShotHits = 0;
     function key(type, lane) {
@@ -221,8 +250,8 @@ function playOpening(page) {
         held.delete(lane);
       }
       let note = nextNote;
-      while (note && note.t < 80 && !held.has(note.lane)) {
-        const step = Math.round(note.t * 4);
+      while (note && note.t < end && !held.has(note.lane)) {
+        const step = Math.round(note.t / grid);
         const offset = step % 11 === 0 ? .107 : step % 5 === 0 ? .068 : .025;
         if (audioTime < note.t - offset) break;
         key('keydown', note.lane);
@@ -236,8 +265,8 @@ function playOpening(page) {
         window.__beatShotHits++;
         note = following;
       }
-      if (note?.t < 80 || held.size) setTimeout(frame, 8);
+      if (note?.t < end || held.size) setTimeout(frame, 8);
     }
     requestAnimationFrame(frame);
-  });
+  }, { grid: GRID, end: openingEnd });
 }

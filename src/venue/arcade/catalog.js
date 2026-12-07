@@ -6,7 +6,7 @@ export const beatCabinet = {
     en: 'Every note is a real USDC transfer on Arc — big ones are long notes, and whales light up the whole city.' },
   wallet: { zh: '不需要钱包', en: 'No wallet needed' },
   subtitle: { zh: '每个音符都是一笔真实转账。', en: 'Every note is a real transfer.' },
-  controls: { zh: 'D F J K 或方向键', en: 'D F J K or arrow keys' },
+  controls: { zh: 'D F 空格 J K，或方向键加空格', en: 'D F Space J K, or arrow keys + Space' },
   screen: 'beat',
 };
 

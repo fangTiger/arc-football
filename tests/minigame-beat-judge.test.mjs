@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BEAT, buildChart, GRID } from '../src/minigames/beat/chart.js';
 import {
   BASE, KEYMAP, WINDOWS, calibrate, createJudge, getCalibration, laneForKey, setCalibration,
 } from '../src/minigames/beat/judge.js';
@@ -30,11 +31,12 @@ test('窗口两侧均包含 45、90、135 毫秒边界，超过 Good 的按下�
 });
 
 test('命中窗口内最早的未判音符，空按忽略，越过边界才判 Miss', () => {
-  const judge = judgeFor([note(0, 2), note(1, 2.25), note(2, 3)]);
+  const second = 2 + GRID;
+  const judge = judgeFor([note(0, 2), note(1, second), note(2, 3)]);
   assert.equal(judge.press(2, 2), undefined);
   assert.equal(judge.press(0, 2.13).noteId, 0);
-  assert.deepEqual(judge.tick(2.25 + WINDOWS.good), []);
-  assert.deepEqual(judge.tick(2.386).map(r => [r.grade, r.noteId, r.combo]), [['miss', 1, 0]]);
+  assert.deepEqual(judge.tick(second + WINDOWS.good), []);
+  assert.deepEqual(judge.tick(second + WINDOWS.good + .001).map(r => [r.grade, r.noteId, r.combo]), [['miss', 1, 0]]);
   assert.deepEqual(judge.tick(2.5), []);
   assert.equal(judge.hp, 92);
   judge.press(0, 3);
@@ -112,14 +114,18 @@ test('结算等级使用基础分和全部判定对象，精确覆盖 S、A、B 
 
 test('字母大小写、物理键和方向键映射到同一组轨道', () => {
   const arrows = ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'];
-  for (const [lane, key] of [...'DFJK'].entries()) {
+  for (const [index, key] of [...'DFJK'].entries()) {
+    const lane = [0, 1, 3, 4][index];
     assert.equal(KEYMAP['Key' + key], lane);
     assert.equal(laneForKey({ code: 'Key' + key }), lane);
     assert.equal(laneForKey({ key }), lane);
     assert.equal(laneForKey({ key: key.toLowerCase() }), lane);
-    assert.equal(laneForKey({ code: arrows[lane] }), lane);
-    assert.equal(laneForKey({ key: arrows[lane] }), lane);
+    assert.equal(laneForKey({ code: arrows[index] }), lane);
+    assert.equal(laneForKey({ key: arrows[index] }), lane);
   }
+  assert.equal(KEYMAP.Space, 2);
+  assert.equal(laneForKey({ code: 'Space' }), 2);
+  assert.equal(laneForKey({ key: ' ' }), 2);
   assert.equal(laneForKey({ code: 'Escape', key: 'Escape' }), undefined);
 });
 
@@ -135,9 +141,22 @@ test('校准用最近节拍的有效差值中位数，内存设置限制在四�
 });
 
 test('前一长按等待自动尾判时，同轨后继仍可在窗口内提前命中', () => {
-  const judge = judgeFor([note(0, 2, { hold: 0.5 }), note(1, 2.5)]);
+  const end = 2 + BEAT;
+  const judge = judgeFor([note(0, 2, { hold: BEAT }), note(1, end)]);
   judge.press(0, 2);
-  assert.equal(judge.press(0, 2.47)?.noteId, 1);
-  assert.equal(judge.tick(2.5)[0].grade, 'perfect');
+  assert.equal(judge.press(0, end - .03)?.noteId, 1);
+  assert.equal(judge.tick(end)[0].grade, 'perfect');
   assert.equal(judge.over, true);
+});
+
+test('25,000 USDC 音符按住空格至结束，头尾均判 Perfect', () => {
+  const chart = buildChart([{ at: 0, amount: 25_000 }]);
+  const [note] = chart.notes;
+  const judge = createJudge(chart);
+  const lane = laneForKey({ key: ' ' });
+  assert.equal(note.lane, 2);
+  assert.ok(note.hold > 0);
+  assert.equal(judge.press(lane, note.t - .03)?.grade, 'perfect');
+  assert.equal(judge.tick(note.t + note.hold)[0]?.grade, 'perfect');
+  assert.equal(judge.result().counts.perfect, 2);
 });

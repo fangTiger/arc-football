@@ -23,6 +23,7 @@ export function createBeatUi(container, language) {
   const root = element('section', 'beat-stage');
   const layer = element('div', 'beat-layer');
   const flash = element('div', 'beat-flash');
+  const vignette = element('div', 'beat-vignette');
   const count = element('div', 'beat-count');
   const countNumber = element('strong');
   count.append(countNumber, element('small', '', words.ready));
@@ -42,7 +43,7 @@ export function createBeatUi(container, language) {
   const progress = meter(words.progress, 'beat-progress');
   const combo = element('output', 'beat-combo');
   hud.append(hp.wrapper, combo, progress.wrapper);
-  layer.append(flash, hud, rating, count);
+  layer.append(flash, vignette, hud, rating, count);
   root.append(layer);
   root.tabIndex = -1;
   container.append(root);
@@ -59,7 +60,7 @@ export function createBeatUi(container, language) {
     count.hidden = value !== 'countdown';
     rating.hidden = true;
     if (value === 'countdown') combo.classList.add('beat-combo-empty');
-    if (['playing', 'countdown', 'loading'].includes(value)) root.focus({ preventScroll: true });
+    if (['playing', 'countdown', 'loading', 'calibration'].includes(value)) root.focus({ preventScroll: true });
   }
 
   function panel(title, className = '') {
@@ -120,7 +121,6 @@ export function createBeatUi(container, language) {
     beats.setAttribute('aria-hidden', 'true');
     card.append(beats);
     actions(button(words.skip, onSkip, true));
-    card.querySelector('button').focus({ preventScroll: true });
     return n => lamps.forEach((lamp, i) => {
       lamp.classList.toggle('passed', i < n);
       lamp.classList.toggle('current', i === n - 1);
@@ -195,6 +195,15 @@ export function createBeatUi(container, language) {
       void flash.offsetWidth;
       flash.classList.add('beat-flash-active');
     },
-    resetFeedback() { rating.hidden = true; flash.classList.remove('beat-flash-active'); },
+    kick() {
+      vignette.classList.remove('beat-vignette-active');
+      void vignette.offsetWidth;
+      vignette.classList.add('beat-vignette-active');
+    },
+    resetFeedback() {
+      rating.hidden = true;
+      flash.classList.remove('beat-flash-active');
+      vignette.classList.remove('beat-vignette-active');
+    },
   };
 }

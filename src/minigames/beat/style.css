@@ -17,7 +17,7 @@
   outline: none;
 }
 .beat-stage:focus-visible { outline: none; }
-.beat-canvas, .beat-layer, .beat-flash { position: absolute; inset: 0; width: 100%; height: 100%; }
+.beat-canvas, .beat-layer, .beat-flash, .beat-vignette { position: absolute; inset: 0; width: 100%; height: 100%; }
 .beat-layer { display: grid; place-items: center; }
 .beat-stage [hidden] { display: none; }
 .beat-panel {
@@ -123,3 +123,11 @@
 .beat-flash-soft.beat-flash-active { animation: beat-whale-soft 1.15s ease-in-out; }
 @keyframes beat-whale { 0%, 100% { opacity: 0; } 14% { opacity: .78; } }
 @keyframes beat-whale-soft { 0%, 100% { opacity: 0; } 45% { opacity: .16; } }
+
+.beat-vignette {
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 49%, #070511b8 100%);
+}
+.beat-vignette-active { animation: beat-kick .08s ease-out; }
+@keyframes beat-kick { 0%, 100% { opacity: 0; } 21% { opacity: .28; } }
