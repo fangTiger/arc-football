@@ -58,7 +58,8 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
     ...node('article', null, [
       ...(close ? [{ ...node('button', t('close')), className: 'venue-detail-close', onClick: close }] : []),
       details(action.detailTitle ?? t('venueFields'), list(action.fields)),
-      ...(action.sections ?? []).map(({ title, fields }) => details(title, list(fields))),
+      ...(action.sections ?? []).map(({ title, fields, collapsed }) => collapsed
+        ? node('details', null, [node('summary', title), list(fields)]) : details(title, list(fields))),
       ...(action.reason != null ? [details(t('venueReason'), reason)] : []),
       ...(action.evidence ? [details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—'))] : []),
       ...(action.note ? [{ ...node('p', action.note), className: 'venue-detail-note' }] : []),

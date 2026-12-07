@@ -83,6 +83,9 @@ export async function loadVenue(id, city, feedStatus) {
   } else if (id === 'gold') {
     const { loadGold } = await import('./gold/index.js');
     venue = await loadGold(pickNet(location.search));
+  } else if (id === 'post') {
+    const { loadPost } = await import('./post/index.js');
+    venue = await loadPost(pickNet(location.search));
   } else if (id === 'apartments') {
     const { loadApartments } = await import('./apartments/index.js');
     venue = await loadApartments(pickNet(location.search));

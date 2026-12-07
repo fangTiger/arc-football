@@ -167,7 +167,7 @@ export function createCityBus(net, {
       if (!Number.isSafeInteger(head)) throw new TypeError('主轮询区块高度无效');
       clock.observe(head, now());
       st.head = head;
-      latest.set(net.key, { head, level: backoff.level });
+      latest.set(net.key, { head, level: backoff.level, blockSeconds: clock.seconds() });
       const nextBlock = st.lastBlock ? st.lastBlock + 1 : Math.max(0, head - 10);
       if (bridgeFilter && bridgeCursor === null) bridgeCursor = nextBlock - 1;
       const from = Math.max(nextBlock, head - MAX_BLOCKS + 1);
@@ -233,7 +233,7 @@ export function createCityBus(net, {
       totalLogs += logs.length;
       rounds++;
       interval = backoff.interval(document?.hidden);
-      if (st.head) latest.set(net.key, { head: st.head, level: backoff.level });
+      if (st.head) latest.set(net.key, { head: st.head, level: backoff.level, blockSeconds: clock.seconds() });
       st.inFlight = false;
       while (eventWindow.length && finishedAt - eventWindow[0].at >= STATS_WINDOW_MS) eventWindow.shift();
       const count = cityEvents.raw.length;

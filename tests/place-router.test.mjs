@@ -78,3 +78,12 @@ test('回滚时恢复球场与地图的旧地址写法', () => {
   assert.equal(serialize({ place: 'stadium' }, '?place=map', options), '');
   assert.equal(serialize({ place: 'map' }, '', options), '?place=map');
 });
+
+test('已撤下的跑腿码头旧链接回地图并提示未知场所', () => {
+  for (const search of ['?place=map&focus=courier', '?place=courier']) {
+    const route = parse(search);
+    assert.equal(route.place, 'map');
+    assert.equal(route.focus, null);
+    assert.equal(route.notice, 'unknown-place');
+  }
+});

@@ -165,3 +165,17 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼']]) {
     [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], 80_000);
   goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
+
+// 阶段 A 开始前，同一工具链构建 HEAD 实测 207,964 B gzip。
+const beforePostGzip = 207_964;
+const post = 'src/venue/post/index.js';
+assert.ok(interiors.includes(post) && !initial.includes(manifest[post].file), '邮局分块应按需加载');
+assert.ok(initialGzip - beforePostGzip <= 500, '邮局改动的首包增量超出 0.5 KB gzip');
+log('邮局首包增量 ' + (initialGzip - beforePostGzip) + ' B gzip');
+const postEntryGzip = budget('邮局入口与样式', [manifest[post].file, ...(manifest[post].css ?? [])], 60_000);
+// 场所注册入口及其静态依赖在调用 loadVenue 前已加载，上方单独校验。
+const postWithDependencies = [...new Set([...venueFiles(post), ...related(liveQuery, initial)])];
+budget('邮局进入时新增分块', postWithDependencies.filter(file => !registryFiles.includes(file)), 60_000);
+const postWithDependenciesGzip = postWithDependencies.reduce((total, file) => total + size(file), 0);
+log('邮局含场所注册与共享组件 ' + (postWithDependenciesGzip / 1000).toFixed(3) + ' kB gzip');
+export const postGzip = { entryBytes: postEntryGzip, withDependenciesBytes: postWithDependenciesGzip };

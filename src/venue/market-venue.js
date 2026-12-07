@@ -2,7 +2,7 @@ import { defineVenue } from './define.js';
 import { t } from '../world/i18n-city.js';
 import './market.css';
 
-export async function loadMarketVenue(id, config, build, hud, summarize, report, { autoReport = false } = {}) {
+export async function loadMarketVenue(id, config, build, hud, summarize, report, { autoReport = false, periodTitle = 'venuePeriodTitle' } = {}) {
   const runtime = {};
   let lastRender;
   const venue = await defineVenue({
@@ -24,7 +24,7 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
     hud: data => ({
       ...hud(data, runtime),
       ...(data.periodSkippedBlocks && { feedNotice: t('marketSkippedBlocks', { n: data.periodSkippedBlocks }) }),
-      title: t('venuePeriodTitle', {
+      title: t(periodTitle, {
         place: t('cityPlace_' + id),
         n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),
       }),
@@ -42,10 +42,10 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
   const previous = debug.venue;
   debug.venue = name => {
     if (name !== id) return previous?.(name);
-    const { state, period, history, liveQuery } = venue.stats();
+    const { state, period, history, liveQuery, backfill } = venue.stats();
     const place = debug.place?.();
     if (place?.current === id && !place.transition) lastRender = place.render;
-    return { period, history, score: summarize(state, period), liveQuery, render: lastRender, ...runtime.stats?.() };
+    return { period, history, score: summarize(state, period), liveQuery, ...(config.backfill && { backfill }), render: lastRender, ...runtime.stats?.() };
   };
   return venue;
 }

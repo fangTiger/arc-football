@@ -107,12 +107,10 @@
 - **Inside**: (not enterable) open it for sync status and technical details.
 - **Now**: Block height {height}
 
-### 邮局 `post`、跑腿码头 `courier`（规划中）
-- **这是什么**：
-  - 邮局：未来用来展示支付应用的收款和付款；
-  - 跑腿码头：未来用来展示“帮你跨链办事”的跑腿订单。
-- **此刻**：规划中，数据核实后开放
-- **What it is**:
-  - Post Office: will show payments sent and received by payment apps;
-  - Courier Pier: will show "get it done on another chain" errands.
-- **Now**: Planned — opens once the data is verified
+### 邮局 `post`
+- **这是什么**：一座处理刷卡与汇款的邮局：世界各地的银行卡消费在这里记账。
+- **进去能看到**：每一笔消费是一封盖着币种邮戳的信，投进对应的邮袋。
+- **此刻**：近 {blocks} 块 {n} 封信（抽样）
+- **What it is**: A post office for card payments and transfers — card spending from around the world is logged here.
+- **Inside**: Every payment is a letter stamped with its currency and dropped into the matching mailbag.
+- **Now**: {n} letters in {blocks} blocks (sampled)

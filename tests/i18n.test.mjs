@@ -79,6 +79,6 @@ test('地图悬停数据显示活动量或核实状态', async () => {
   const data = { feed: { lastBlock: 100 }, status: { counts: { vault: 2 } } };
   assert.match(placeSummary({ id: 'vending' }, data), /0\.0 micropayments\/min/);
   assert.match(placeSummary({ id: 'vault' }, data), /2/);
-  assert.match(placeSummary({ id: 'post', status: 'planned' }, data), /Planned/);
-  assert.match(placeSummary({ id: 'courier', status: 'planned' }, data), /Planned/);
+  assert.match(placeSummary({ id: 'post', status: 'live' }, data), /Gathering data/);
+  assert.match(placeSummary({ id: 'future', status: 'planned' }, data), /Planned/);
 });

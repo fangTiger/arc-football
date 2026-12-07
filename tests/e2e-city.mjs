@@ -12,6 +12,7 @@ import { APPROVAL, PERMIT2, PERMIT2_APPROVAL } from '../src/venue/keys/filters.j
 import { CIRBTC, GOLD_FILTERS, GOLD_POOLS } from '../src/venue/gold/filters.js';
 import { ACCOUNT_DEPLOYED, APARTMENT_FILTERS, ENTRY_POINT, USER_OPERATION } from '../src/venue/apartments/filters.js';
 import { windowHash } from '../src/venue/apartments/rules.js';
+import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/venue/post/filters.js';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -29,6 +30,7 @@ const vendingShots = root + 'output/venue-vending-c/';
 const fxShots = root + 'output/venue-fx-c/';
 const vaultShots = root + 'output/venue-vault-c/';
 const marketShots = root + 'output/venue-bazaar-keys-c/';
+const postShots = root + 'output/venue-post-b/';
 const goldApartmentsShots = root + 'output/venue-gold-apartments-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
@@ -199,21 +201,26 @@ try {
   const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
   if (process.platform === 'darwin') args.push('--use-angle=metal');
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
-  browser = await chromium.launch({ executablePath, headless: true,
-    args: [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+  const frameArgs = [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'];
+  browser = await chromium.launch({ executablePath, headless: true, args: frameArgs });
   for (const [id, people, cars, calls, triangles] of [
     ['mint', 5, 0, 280, 300_000], ['bridge', 1, 6, 280, 300_000], ['fx', 9, 0, 280, 300_000],
     ['vending', 4, 0, 220, 150_000], ['lighthouse', 1, 0, 300, 350_000], ['vault', 4, 0, 250, 250_000],
     ['bazaar', 16, 0, 280, 300_000], ['keys', 2, 0, 220, 200_000], ['gold', 3, 0, 220, 200_000],
     ['apartments', 5, 3, 200, 200_000],
   ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, cars, calls, triangles));
+  const postSceneRpc = postMock({ empty: true });
+  await test('邮局大厅阶段 B', page => verifyPostScene(page, postSceneRpc),
+    { respond: postSceneRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
+  const postRpc = postMock();
+  await test('进入邮局', page => verifyPost(page, postRpc), { respond: postRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
   const goldApartmentsRpc = marketMock();
   await test('金店与公寓楼阶段 C 离线验收', page => traceMarket(page, goldApartmentsRpc, verifyGoldApartments),
     { respond: goldApartmentsRpc.respond, timezoneId: 'UTC' });
   const marketRpc = marketMock();
   await test('夜市和钥匙铺离线验收', page => traceMarket(page, marketRpc, verifyMarket), { respond: marketRpc.respond, timezoneId: 'UTC' });
   const samplingRpc = marketMock();
-  await test('四个场所地图抽样与降级节流', page => traceMarket(page, samplingRpc, verifyMarketCadence),
+  await test('五个场所地图抽样与降级节流', page => traceMarket(page, samplingRpc, verifyMarketCadence),
     { respond: samplingRpc.respond, reducedMotion: 'reduce' });
   const vaultRpc = vaultMock();
   await test('金库离线验收', page => verifyVault(page, vaultRpc),
@@ -236,6 +243,9 @@ try {
     const rpc = vendingMock({ limit });
     await test('售货机巷回填上限 ' + limit, page => verifyVendingLimit(page, rpc, limit), { respond: rpc.respond });
   }
+  // 冷进场的帧预算独立于此前连续运行场所用例的浏览器进程。
+  await browser.close();
+  browser = await chromium.launch({ executablePath, headless: true, args: frameArgs });
   await test('地图空闲预热及体育场首次进场帧预算', async page => {
     await page.addInitScript(() => {
       const frames = window.__stadiumFrames = [];
@@ -335,13 +345,15 @@ try {
 
     await pin('post').click();
     await panel.getByRole('heading', { name: '邮局', exact: true }).waitFor();
-    await page.waitForFunction(() => !document.querySelector('.city-flying'));
-    const post = await page.evaluate(() => window.__debug.placeScreen('post'));
-    await page.mouse.click(post.x, post.y);
-    await page.waitForTimeout(600);
-    assert.equal(await panel.locator('button').count(), 0);
-    assert.doesNotMatch(await panel.innerText(), /\d/);
-    assert.equal((await place(page)).current, 'map');
+    await panel.locator('.city-primary').waitFor();
+    await page.mouse.move(720, 450);
+    await page.waitForFunction(() => window.__debug.place().hover === 'post');
+    await page.mouse.click(720, 450);
+    await settled(page, 'post');
+    assert.ok(await marketDebug(page, 'post'));
+    await escape(page);
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).searchParams.has('focus'), false);
   });
 
   await test('场所介绍：双语卡片、悬停卡与截图', async page => {
@@ -356,7 +368,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 14);
+      assert.equal(ids.length, 13);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -389,12 +401,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 14);
+    assert.equal(await page.locator('.city-pin').count(), 13);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 14);
+    assert.equal(await page.locator('.city-pin:visible').count(), 13);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -425,7 +437,7 @@ try {
     const before = (await place(page)).camera;
     await page.getByRole('button', { name: '港口区', exact: true }).click();
     await page.waitForFunction(before => Math.hypot(...window.__debug.place().camera.map((v, i) => v - before[i])) > 100, before);
-    for (const id of ['bridge', 'lighthouse', 'courier']) await visible(page, '.city-pin[data-place=' + id + ']');
+    for (const id of ['bridge', 'lighthouse']) await visible(page, '.city-pin[data-place=' + id + ']');
     await fixShot(page, '05-district-focus');
     await escape(page);
     await page.getByRole('button', { name: '灯塔', exact: true }).click();
@@ -2677,7 +2689,7 @@ function marketMock() {
       const topic0 = [arg?.topics?.[0]].flat();
       const market = method === 'eth_getLogs' && (
         topic0.length === 2 && (topic0.includes(SWAP_V4) && topic0.includes(SWAP_V3) || topic0.includes(APPROVAL) && topic0.includes(PERMIT2_APPROVAL)) ||
-        [arg?.address].flat().includes(CIRBTC) || arg?.address === ENTRY_POINT
+        [arg?.address].flat().includes(CIRBTC) || arg?.address === ENTRY_POINT || arg?.address === postMapSample.filters[0].address
       );
       if (market || method === 'eth_call' || method === 'eth_getTransactionReceipt') {
         requests.push({ method, arg, market, at: performance.now() });
@@ -3002,21 +3014,21 @@ async function verifyMarketCadence(page, rpc) {
   await page.clock.fastForward(1000);
   await sampled('keys');
   assert.equal(samples().length, 2, '地图先抽样夜市与钥匙铺');
-  for (const [id, [filter]] of [['gold', GOLD_FILTERS], ['apartments', APARTMENT_FILTERS]]) {
+  for (const [id, [filter]] of [['gold', GOLD_FILTERS], ['apartments', APARTMENT_FILTERS], ['post', postMapSample.filters]]) {
     await page.clock.fastForward(121_000);
     await sampled(id);
     const { address, topics } = samples().at(-1).arg;
-    assert.deepEqual({ address, topics }, { address: filter.address, topics: undefined });
+    assert.deepEqual({ address, topics }, { address: filter.address, topics: filter.topics });
   }
-  assert.equal(samples().length, 4, '地图每轮只查询一个场所');
+  assert.equal(samples().length, 5, '地图每轮只查询一个场所');
   const firstSample = await page.evaluate(() => window.__debug.marketMap().samples.bazaar.at);
   await visibility(true);
   await page.clock.fastForward(240_000);
-  assert.equal(samples().length, 4, '地图在后台四分钟期间没有专属抽样');
+  assert.equal(samples().length, 5, '地图在后台四分钟期间没有专属抽样');
   await visibility(false);
   await page.clock.fastForward(121_000);
   await page.waitForFunction(at => window.__debug.marketMap().samples.bazaar.at > at, firstSample);
-  assert.equal(samples().length, 5, '回到前台后恢复抽样');
+  assert.equal(samples().length, 6, '回到前台后恢复抽样');
 
   await enterMarket(page, 'bazaar');
   await cursor('bazaar', rpc.head);
@@ -3281,21 +3293,6 @@ async function verifyGoldApartments(page, rpc) {
   await exit('apartments');
   const apartmentsStopped = halt('apartments', ENTRY_POINT);
 
-  // 只经过地图的规划场所，验证射线命中的真实悬停卡和进入按钮。
-  const hover = page.locator('.city-hover');
-  for (const [id, name] of [['post', '邮局'], ['courier', '跑腿码头']]) {
-    await focusVenue(page, id);
-    const panel = page.locator('.city-panel');
-    await panel.getByRole('heading', { name, exact: true }).waitFor();
-    assert.match(await panel.innerText(), /规划中/);
-    assert.equal(await panel.locator('.city-primary').count(), 0);
-    // 取景以建筑为中心。塔吊上方的标签锚点与全息模型的地面高度不同。
-    const y = id === 'post' ? 453 : 494;
-    await page.mouse.move(desktop.width / 2, y);
-    await hover.filter({ has: page.getByText(name, { exact: true }) }).waitFor();
-    assert.match(await hover.innerText(), /规划中/);
-    if (id === 'post') await shot('15-map-post-hover');
-  }
   // 离场后推进链头，给可能残留的计时器一整轮时间。
   rpc.advance();
   await page.waitForTimeout(12_500);
@@ -3394,24 +3391,7 @@ async function verifyAmbient(page, id, people, cars, calls, triangles) {
     assert.ok(activity.animation.dispensing.every(value => !value));
   }
 
-  const diff = await page.evaluate(async images => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1440;
-    canvas.height = 900;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    const [a, b] = await Promise.all(images.map(async png => {
-      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
-      context.drawImage(bitmap, 0, 0);
-      bitmap.close();
-      return context.getImageData(0, 0, canvas.width, canvas.height).data;
-    }));
-    let changed = 0;
-    for (let i = 0; i < a.length; i += 4) {
-      if (Math.abs(a[i] - b[i]) > 4 || Math.abs(a[i + 1] - b[i + 1]) > 4 ||
-          Math.abs(a[i + 2] - b[i + 2]) > 4) changed++;
-    }
-    return changed / (canvas.width * canvas.height);
-  }, [first, second].map(image => image.toString('base64')));
+  const diff = await screenshotDifference(page, first, second);
   log('环境活动量 ' + id, { ...activity.ambient, diff });
   assert.ok(diff > .005, '相隔三秒的截图变化须超过 0.5%');
   // 真实播放十秒以上，再用模拟时钟推进无事件时长。
@@ -3429,4 +3409,286 @@ async function verifyAmbient(page, id, people, cars, calls, triangles) {
     await settled(page, 'vault');
     assert.equal(await activityHint.count(), 0, '重新进入不应再次提示');
   }
+}
+
+function screenshotDifference(page, first, second) {
+  return page.evaluate(async images => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1440;
+    canvas.height = 900;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const [a, b] = await Promise.all(images.map(async png => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
+    }));
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) > 4 || Math.abs(a[i + 1] - b[i + 1]) > 4 ||
+          Math.abs(a[i + 2] - b[i + 2]) > 4) changed++;
+    }
+    return changed / (canvas.width * canvas.height);
+  }, [first, second].map(image => image.toString('base64')));
+}
+
+async function verifyPostScene(page, rpc) {
+  mkdirSync(postShots, { recursive: true });
+  const shot = name => page.screenshot({ path: postShots + name + '.png', animations: 'disabled' });
+  await page.clock.install({ time: new Date('2026-12-07T10:15:00Z') });
+  await open(page, '?place=post&lang=zh');
+  await settled(page, 'post');
+  const read = () => page.evaluate(() => {
+    const { ambient, render, score } = window.__debug.venue('post');
+    return { ambient, render, events: score.count };
+  });
+  const shell = page.locator('[data-venue=post]');
+  await page.waitForFunction(() => window.__debug.venue('post').backfill.status === 'ready');
+  const idle = await read();
+  assert.equal(idle.events, 0);
+  assert.ok(idle.ambient.actors >= 6 && idle.ambient.moving >= 4, '零事件背景活动不足');
+  budget(idle.render, 'high', 220, 220_000, '邮局零事件渲染预算');
+  assert.ok(idle.render.triangles >= 100_000, '邮局高档三角面不足');
+  await page.waitForTimeout(6500);
+  const first = await shot('07-idle-zh');
+  await page.waitForTimeout(3000);
+  const second = await shot('08-idle-zh-3s');
+  const diff = await screenshotDifference(page, first, second);
+  assert.ok(diff > .005, '邮局相隔三秒的截图变化须超过 0.5%');
+  const idleLater = await read();
+  assert.equal(idleLater.events, 0);
+  assert.ok(idleLater.ambient.moving >= 4, '十秒后仍须有背景活动');
+  const target = await page.waitForFunction(() => window.__debug.ambientPoint('post'));
+  await page.mouse.click(...await target.jsonValue());
+  await target.dispose();
+  assert.equal(await shell.locator('.venue-detail:visible').count(), 0);
+  await shot('09-bags-and-mail-slots');
+  const sound = page.locator('#soundBtn');
+  if (await sound.getAttribute('aria-pressed') !== 'true') await sound.click();
+  await page.waitForFunction(() => window.__debug.audio().ctx === 'running' && window.__debug.audio().rms > .001);
+  await sound.click();
+  await page.waitForFunction(() => !window.__debug.audio().enabled && window.__debug.audio().ctx === 'suspended');
+  await sound.click();
+  await page.locator('#langBtn').click();
+  await shell.getByRole('heading', { name: 'Mail log', exact: true }).waitFor();
+  await shot('10-idle-en');
+
+  await shell.getByRole('checkbox').check();
+  rpc.deliver('outgoing');
+  const marker = shell.locator('.venue-transaction-marker:visible');
+  await page.waitForFunction(head => window.__debug.feed()?.head === head, rpc.head, { timeout: 10_000 });
+  await page.waitForFunction(() => window.__debug.venue('post').letter?.phase === 'stamp', null, { timeout: 18_000 });
+  budget((await read()).render, 'high', 220, 220_000, '邮局交易渲染预算');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 70));
+  await shot('11-stamping');
+  await marker.click({ force: true });
+  await page.clock.resume();
+  const detail = shell.locator('.venue-detail:visible');
+  await detail.waitFor();
+  assert.match(await detail.innerText(), /EUR 14\.00/);
+  await shot('12-scene-detail-en');
+  await escape(page);
+  await page.waitForFunction(() => window.__debug.venue('post').letter == null);
+  rpc.deliver('accounts');
+  rpc.deliver('incoming');
+  await page.waitForFunction(() => window.__debug.venue('post').letter?.phase === 'deliver', null, { timeout: 18_000 });
+  await shot('13-delivery');
+  log('邮局零事件与点击验收', { ...idle.ambient, diff });
+}
+
+function postMock({ empty = false } = {}) {
+  const fixture = JSON.parse(readFileSync(root + 'tests/fixtures/city/post.json'));
+  const hex = n => '0x' + n.toString(16);
+  const initialHead = empty ? 800 : 40_000;
+  const at = Date.parse('2026-12-07T10:15:00Z');
+  let head = initialHead, overflow = false;
+  const mockLog = (log, index, block) => ({
+    ...log, blockNumber: hex(block), logIndex: hex(index), blockTimestamp: hex(at / 1000),
+    ...(postMapSample.matches(log) && { data: log.data.slice(0, -64) + at.toString(16).padStart(64, '0') }),
+  });
+  const letters = [...fixture.outgoing.slice(0, 16), ...fixture.incoming.slice(0, 2),
+    ...fixture.outgoing.slice(16), ...fixture.incoming.slice(2)];
+  const logs = empty ? [] : letters.map((log, index) => mockLog(log, index, initialHead - (index < 18 ? index : 40 + index)));
+  if (!empty) logs.push(...fixture.accounts.map((log, index) => mockLog(log, 50 + index, initialHead - 18 - index)));
+  if (!empty) {
+    const order = fixture.intents[0];
+    for (const [index, id] of [2, 2, 2, 3, 4].entries()) {
+      const { topics } = order;
+      logs.push(mockLog({ ...order, topics: [topics[0], topics[1], intentTopic(id), topics[3]] }, 60 + index, initialHead - index));
+    }
+  }
+  const requests = [];
+  return {
+    requests,
+    get head() { return head; },
+    advance({ overload = false, blocks = 20 } = {}) { head += blocks; overflow = overload; },
+    deliver(group) { logs.push(mockLog(fixture[group][0], logs.length, ++head)); },
+    respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method !== 'eth_getLogs') return;
+      const size = Number(arg.toBlock) - Number(arg.fromBlock) + 1;
+      const configured = [POST_FILTER, INTENT_FILTER, postMapSample.filters[0]]
+        .find(filter => JSON.stringify(arg.address) === JSON.stringify(filter.address));
+      const kind = configured === POST_FILTER ? size > 30 ? 'backfill' : 'live'
+        : configured === INTENT_FILTER ? 'board' : configured ? 'map' : undefined;
+      if (kind && JSON.stringify(arg.topics) !== JSON.stringify(configured.topics)) {
+        throw new Error('邮局请求的主题过滤条件不符合预算配置');
+      }
+      const result = kind === 'live' && overflow ? [{ data: '0x' + '0'.repeat(36_000) }] : logs.filter(log =>
+        Number(log.blockNumber) >= Number(arg.fromBlock) && Number(log.blockNumber) <= Number(arg.toBlock) &&
+        (!arg.address || [arg.address].flat().includes(log.address)) &&
+        (arg.topics ?? []).every((topic, index) => topic == null || [topic].flat().includes(log.topics[index])));
+      if (kind) requests.push({ kind, size });
+      if (kind === 'live') overflow = false;
+      return result;
+    },
+  };
+}
+
+async function verifyPost(page, rpc) {
+  mkdirSync(postShots, { recursive: true });
+  page.setDefaultTimeout(20_000);
+  await page.clock.install({ time: new Date('2026-12-07T10:05:00Z') });
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { get: () => hidden });
+    window.__cityE2E.postVisibility = value => {
+      hidden = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  const shot = name => page.screenshot({ path: postShots + name + '.png', animations: 'disabled' });
+  const address = /0x[0-9a-f]{40}(?![0-9a-f])/i;
+  const assertPrivacy = async () => {
+    assert.doesNotMatch(await page.locator('body').innerText(), address);
+    assert.equal(await page.locator('[data-venue=post] a[href*="addr="]').count(), 0);
+  };
+  const requests = kind => rpc.requests.filter(request => request.kind === kind);
+  const debug = () => page.evaluate(() => {
+    const { liveQuery, boardQuery, backfill, render, period, score } = window.__debug.venue('post');
+    return { liveQuery, boardQuery, backfill, render, period, score: { out: score.out, in: score.in, accounts: score.accounts } };
+  });
+  const waitCursor = () => page.waitForFunction(head => window.__debug.venue('post').liveQuery.cursor === head, rpc.head);
+
+  await open(page, '?place=map&focus=courier&lang=zh');
+  await settled(page, 'map');
+  await visible(page, '.city-notice');
+  assert.match(await page.locator('.city-notice').innerText(), /没有这个场所/);
+  assert.equal(await page.locator('.city-pin[data-place=courier]').count(), 0);
+  await focusVenue(page, 'post');
+  const intro = page.locator('.city-panel');
+  await intro.getByRole('heading', { name: '邮局', exact: true }).waitFor();
+  await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, rpc.head);
+  for (const id of ['bazaar', 'keys', 'gold', 'apartments', 'post']) {
+    await page.clock.fastForward(121_000);
+    await page.waitForFunction(id => window.__debug.marketMap()?.samples[id]?.sampled, id);
+  }
+  assert.deepEqual(requests('map'), [{ kind: 'map', size: 20 }]);
+  await intro.getByText('近 20 块 18 封信（抽样）').waitFor();
+  await page.locator('.city-broadcast-message').filter({ hasText: '邮局 · 近 20 块 18 封信（抽样）' }).waitFor();
+  await shot('01-map-zh');
+  await page.locator('#langBtn').click();
+  await intro.getByText('18 letters in 20 blocks (sampled)').waitFor();
+  await shot('02-map-en');
+  await page.locator('#langBtn').click();
+  assert.equal(requests('live').length + requests('backfill').length + requests('board').length, 0);
+
+  await mintEntry(page);
+  await settled(page, 'post');
+  const shell = page.locator('[data-venue=post]');
+  await shell.getByRole('heading', { name: '收发流水', exact: true }).waitFor();
+  await page.waitForFunction(() => window.__debug.venue('post').backfill.status === 'ready' &&
+    window.__debug.venue('post').boardQuery.cursor != null);
+  await waitCursor();
+  const entry = await debug();
+  assert.ok(entry.score.out >= 20 && entry.score.in >= 5 && entry.score.accounts >= 2);
+  assert.ok(entry.render.calls <= 220 && entry.render.triangles <= 220_000);
+  assert.ok(entry.backfill.requests <= 4 && entry.backfill.bytes <= 120_000);
+  assert.equal(entry.backfill.requests, requests('backfill').length);
+  assert.deepEqual(requests('board'), [{ kind: 'board', size: 200 }]);
+  assert.equal(entry.boardQuery.maxRequestBytes <= 36_000, true);
+  const follow = shell.getByRole('checkbox');
+  await follow.check();
+  await follow.uncheck();
+  await assertPrivacy();
+  await shot('03-lobby-hud');
+  await shell.getByRole('button', { name: '深挖', exact: true }).click();
+  await visible(page, '[data-venue=post] .post-ring');
+  await shell.getByRole('button', { name: '后台柜台告示板', exact: true }).click();
+  const drawer = shell.locator('.venue-drawer');
+  assert.match(await drawer.innerText(), /充值 3 · 兑换 1/);
+  assert.match(await drawer.innerText(), /近 200 块（抽样）/);
+  assert.doesNotMatch(await drawer.innerText(), /返现/);
+  await shell.getByRole('button', { name: '收发流水', exact: true }).click();
+
+  await shell.locator('.venue-feed-row').first().click();
+  const detail = shell.locator('.venue-detail');
+  assert.match(await detail.innerText(), /寄出[\s\S]*EUR[\s\S]*EUR 14\.00[\s\S]*10:15:00[\s\S]*区块/);
+  assert.doesNotMatch(await detail.innerText(), /0x[0-9a-f]{64}|Wirex/i);
+  await assertPrivacy();
+  await shot('04-detail-collapsed');
+  await detail.getByText('技术细节', { exact: true }).click();
+  assert.match(await detail.innerText(), /0x[0-9a-f]{64}/i);
+  assert.match(await detail.innerText(), /数据来自 Wirex 公开的合约，本项目与其无关联/);
+  await assertPrivacy();
+  await shot('05-detail-expanded');
+  await escape(page);
+
+  for (let i = 0; i < 5; i++) {
+    rpc.advance({ overload: i === 2, blocks: i > 2 ? 8 : 20 });
+    await page.clock.fastForward(6200);
+    await page.waitForFunction(head => window.__debug.feed()?.head === head, rpc.head);
+    await page.clock.fastForward(6200);
+    await waitCursor();
+  }
+  const settledPost = await debug();
+  assert.equal(settledPost.liveQuery.busyRounds, 1);
+  assert.equal(settledPost.liveQuery.maxRequestBytes, 36_000);
+  assert.equal(requests('live').length, settledPost.liveQuery.rounds);
+  assert.ok(requests('live').length <= 6 && requests('live').every(({ size }) => size <= 30));
+  assert.match(await shell.locator('.venue-feed-notice').innerText(), /已跳过/);
+  assert.equal(requests('board').length, 1);
+
+  const noNetwork = [];
+  const capture = request => {
+    if (!['blob:', 'data:'].includes(new URL(request.url()).protocol)) noNetwork.push(request.url());
+  };
+  await page.clock.setSystemTime(settledPost.period.end + 100);
+  const report = shell.getByRole('button', { name: '邮戳统计', exact: true });
+  await report.waitFor();
+  assert.deepEqual((await debug()).score, { out: 0, in: 0, accounts: 0 });
+  // 在常规轮询之间打开报告，单独检查报告生成的请求。
+  page.on('request', capture);
+  await report.evaluate(button => button.click());
+  const image = page.locator('#report[data-venue-report]:not([hidden]) img[src^="blob:"]');
+  await image.waitFor();
+  assert.deepEqual(await image.evaluate(async element => {
+    await element.decode();
+    return [element.naturalWidth, element.naturalHeight];
+  }), [1200, 675]);
+  page.off('request', capture);
+  assert.deepEqual(noNetwork, []);
+  await assertPrivacy();
+  await shot('06-postmark-report');
+  await escape(page);
+  await page.locator('#langBtn').click();
+  await shell.getByRole('button', { name: 'Postmark report', exact: true }).click();
+  await image.waitFor();
+  await shot('14-postmark-report-en');
+
+  await page.evaluate(() => window.__cityE2E.postVisibility(true));
+  await page.clock.fastForward(121_000);
+  assert.equal(requests('live').length, settledPost.liveQuery.rounds);
+  assert.equal(requests('board').length, 1);
+  await page.evaluate(() => window.__cityE2E.postVisibility(false));
+  await escape(page);
+  await shell.locator(':scope > button').click();
+  await settled(page, 'map');
+  assert.equal((await debug()).liveQuery.running, false);
+  assert.equal((await debug()).boardQuery.running, false);
+  log('邮局离线读取及渲染预算', {
+    backfill: { requests: entry.backfill.requests, bytes: entry.backfill.bytes }, liveRounds: settledPost.liveQuery.rounds,
+    liveMaxBytes: settledPost.liveQuery.maxRequestBytes, boardBytes: entry.boardQuery.bytes,
+    render: entry.render,
+  });
 }

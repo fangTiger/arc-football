@@ -14,7 +14,7 @@ const hex = n => '0x' + n.toString(16);
 export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
   const visits = new Map();
 
-  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, includeHead = false, beforeBlock = Infinity, pageBlocks = PAGE_BLOCKS }) {
+  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, includeHead = false, beforeBlock = Infinity, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity }) {
     const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
     if (!addresses.length || minutes === 0) return result;
@@ -46,7 +46,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
       const page = [];
       for (const filter of filters) {
         const remaining = maxBytes - result.bytes;
-        if (remaining <= 0) { result.truncated = true; break; }
+        if (remaining <= 0 || result.requests >= maxRequests) { result.truncated = true; break; }
         let bytes, logs;
         try {
           logs = await request('eth_getLogs', [{

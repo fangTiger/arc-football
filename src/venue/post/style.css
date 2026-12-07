@@ -1,0 +1,16 @@
+.venue-shell[data-venue=post] { --post-accent:#f4cb88; --post-line:#c599675c }
+.venue-shell[data-venue=post] :is(.venue-scoreboard h2,.venue-drawer h3,.venue-drawer summary) { color:var(--post-accent) }
+.venue-shell[data-venue=post] .venue-shift-report {
+  position:absolute; top:23px; right:222px; padding:8px 12px; color:var(--post-accent);
+  border:1px solid var(--post-line); pointer-events:auto; cursor:pointer
+}
+.venue-shell[data-venue=post] .venue-follow { right:238px }
+.venue-shell[data-venue=post] .venue-feed ol { list-style:none; padding:0 }
+.venue-shell[data-venue=post] .venue-feed-row {
+  display:grid; width:100%; grid-template-columns:59px max-content minmax(0,1fr) auto;
+  align-items:baseline; gap:7px; text-align:left; font-size:12px; background:transparent
+}
+.venue-shell[data-venue=post] .venue-feed-row span:first-child { color:#b6c5d2; font-variant-numeric:tabular-nums }
+.venue-shell[data-venue=post] details { border-top:1px solid var(--post-line); padding-top:10px }
+.venue-shell[data-venue=post] summary { cursor:pointer; margin-bottom:8px; width:max-content }
+.post-ring { width:100px; aspect-ratio:1; border-radius:50%; mask-image:radial-gradient(transparent 49%, black 51%); margin:8px auto }

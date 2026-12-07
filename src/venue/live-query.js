@@ -38,7 +38,7 @@ export function createLiveQuery({
   net, query, apply, onSkip, now = Date.now,
   head = () => latestCityQueryState(net.key)?.head,
   level = () => latestCityQueryState(net.key)?.level,
-  rpc = readRpc, bucket = getNetworkBucket(net.key),
+  rpc = readRpc, bucket = getNetworkBucket(net.key), document = globalThis.document,
   setTimeout: setTimer = globalThis.setTimeout, clearTimeout: clearTimer = globalThis.clearTimeout,
 }) {
   const maxBytes = query.maxBytesPerRequest ?? DEFAULT_MAX_BYTES;
@@ -46,7 +46,8 @@ export function createLiveQuery({
   const read = logReader(net, bucket, rpc, maxBytes);
   const initialWindow = Math.min(MAX_BLOCKS, Math.max(1, Math.floor(query.intervalMs / 500)));
   const timestamps = new Map();
-  let controller, timer, cursor, pending, error;
+  let controller, timer, cursor, pending, error, started = false;
+  const interval = () => query.intervalMs * (level() >= 1 ? 2 : 1);
 
   async function timestamped(log, signal) {
     if (!query.blockTimestamps || log.removed || /^0x[\da-f]+$/i.test(log.blockTimestamp)
@@ -70,11 +71,16 @@ export function createLiveQuery({
   const metrics = { rounds: 0, requests: 0, bytes: 0, maxRequestBytes: 0, skippedBlocks: 0, busyRounds: 0 };
 
   async function poll(active) {
+    let wait;
     try {
       const to = head();
-      if (!validHead(to) || !query.filters.length) return;
-      const window = cursor == null ? initialWindow : windowBlocks;
-      const from = cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
+      if (!query.filters.length) return;
+      if (!validHead(to)) {
+        if (query.foregroundOnly) wait = 1000;
+        return;
+      }
+      const window = query.sampleBlocks ?? (cursor == null ? initialWindow : windowBlocks);
+      const from = query.sampleBlocks || cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
       if (from > to) return;
       const end = Math.min(to, from + window - 1);
       metrics.rounds++;
@@ -91,7 +97,7 @@ export function createLiveQuery({
         metrics.busyRounds++;
         windowBlocks = Math.max(4, Math.floor(skipped / 2));
         cleanRounds = 0;
-        onSkip?.(skipped, now());
+        onSkip?.(skipped, now(), { from, to: end });
         return;
       }
       const deferred = new Map();
@@ -111,7 +117,7 @@ export function createLiveQuery({
         if (event) events.push(event);
       }
       active.signal.throwIfAborted();
-      apply(events, now());
+      apply(events, now(), { from, to: end });
       cursor = end;
       error = undefined;
       if (windowBlocks < MAX_BLOCKS && ++cleanRounds === 3) {
@@ -135,7 +141,7 @@ export function createLiveQuery({
         cleanRounds = 0;
       }
     } finally {
-      if (controller === active) timer = setTimer(() => run(active), query.intervalMs * (level() >= 1 ? 2 : 1));
+      if (controller === active) timer = setTimer(() => run(active), wait ?? interval());
     }
   }
 
@@ -149,14 +155,35 @@ export function createLiveQuery({
     return task;
   }
 
+  function pause() {
+    controller?.abort();
+    controller = undefined;
+    clearTimer(timer);
+  }
+
+  function resume() {
+    if (controller || (query.foregroundOnly && document?.hidden)) return;
+    const active = controller = new AbortController();
+    if (query.foregroundOnly && metrics.rounds) timer = setTimer(() => run(active), interval());
+    else return run(active);
+  }
+
+  function visibilityChanged() {
+    if (document.hidden) pause();
+    else resume();
+  }
+
   return {
     start() {
-      if (!controller) return run(controller = new AbortController());
+      if (started) return;
+      started = true;
+      if (query.foregroundOnly) document?.addEventListener('visibilitychange', visibilityChanged);
+      return resume();
     },
     stop() {
-      controller?.abort();
-      controller = undefined;
-      clearTimer(timer);
+      started = false;
+      if (query.foregroundOnly) document?.removeEventListener('visibilitychange', visibilityChanged);
+      pause();
     },
     status: () => ({ running: Boolean(controller), cursor, error, ...metrics }),
   };

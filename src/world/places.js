@@ -4,7 +4,7 @@ import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { C, rng, canvas, tex, neon, glowTex, signTex, lightPool, box, cyl, boxOutline, fbox, prism, torus, disk, lineNeon } from './kit.js';
+import { C, rng, canvas, tex, neon, glowTex, signTex, lightPool, box, cyl, boxOutline, fbox, prism, torus, disk } from './kit.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
 const stone = new THREE.MeshStandardMaterial({ color: '#1d2333', roughness: .55, metalness: .2 });
@@ -517,35 +517,38 @@ function apartments() {
   return { group, anchor: V(0, 91, 0), hub: V(0, 8, 14) };
 }
 
-// 第三批（v3）：淡色全息线框剪影 + 楼层线 + "施工中"标识（不再是没有标注的黑色方碑）
-const holoFill = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fb8e8').multiplyScalar(.07), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-function soon(kind) {
-  const g = new THREE.Group();
-  const dims = { post: [34, 14, 22], courier: [30, 5, 10] }[kind];
-  const [w, h, d] = dims, m = box(w, h, d, holoFill);
-  m.userData.dynamic = true;
-  m.userData.pickable = true;
-  g.add(m);
-  const outline = new THREE.LineSegments(boxOutline(w, h, d), lineNeon('#a9d8ff', .7, .9));
-  outline.position.copy(m.position); g.add(outline);
-  // 楼层线：每 4 米一圈
-  const pts = [];
-  for (let yy = 4; yy < h; yy += 4) { const q = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]; for (let k = 0; k < 4; k++) { const [a0, b0] = q[k], [a1, b1] = q[(k + 1) % 4]; pts.push(a0, yy, b0, a1, yy, b1); } }
-  const fl = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: new THREE.Color('#a9d8ff').multiplyScalar(.35), transparent: true, opacity: .8 }));
-  fl.userData.dynamic = true; g.add(fl);
-  const sg = panel(signTex([{ text: () => t('citySignPlanned'), color: '#d8ecff', font: '600 96px -apple-system,"PingFang SC",sans-serif', blur: 0 }], { w: 900, h: 200, bg: 'rgba(10,20,34,.75)', border: 'rgba(169,216,255,.7)', glow: 0 }), Math.min(w * .9, 16), Math.min(w * .9, 16) * 200 / 900, 1);
-  sg.position.set(0, Math.min(h * .5, 10) + 2, d / 2 + .3); g.add(sg);
-  g.add(sprite('#ffb02e', 3, w / 2, h + 1, d / 2, 1.4));
-  // 工地塔吊（v4）：全息线框融进城市——像一处正在盖楼的真实工地
-  const crane = new THREE.MeshStandardMaterial({ color: '#c99a3a', roughness: .6, metalness: .4, emissive: '#3a2a0c', emissiveIntensity: .5 });
-  const mh = Math.max(h + 26, 40), mx = w / 2 + 5, mz = -d / 2 - 2;
-  g.add(box(2, mh, 2, crane, mx, 0, mz));
-  g.add(box(46, 1.4, 1.4, crane, mx - 14, mh, mz)); g.add(box(4, 3, 3, crane, mx + 8, mh - 3, mz));
-  g.add(box(.15, mh * .55, .15, crane, mx - 24, mh * .45, mz));
-  g.add(sprite('#ff3b30', 3.2, mx - 37, mh + 1.2, mz, 1.6)); g.add(sprite('#ffb02e', 2.6, mx, mh + 2, mz, 1.3));
-  g.add(lightPool('#ffcf8a', Math.max(w, d) * .9, .22));
-  return { group: g, anchor: V(0, Math.max(h, mh) + 10, 0), hub: null, soon: true };
+function post() {
+  const group = new THREE.Group();
+  const masonry = new THREE.MeshStandardMaterial({ color: '#78534c', roughness: .8, emissive: '#3b241b', emissiveIntensity: .48 });
+  const limestone = new THREE.MeshStandardMaterial({ color: '#a39480', roughness: .69, emissive: '#564335', emissiveIntensity: .65 });
+  const glass = neon('#ffcf8d', .84), doorway = neon('#948480', .65);
+  group.add(box(38, .9, 27, stone), box(33, 14.3, 21, masonry, 0, .9, -1.8));
+  group.add(box(35.5, .67, 23, limestone, 0, 15.2, -1.8));
+  group.add(box(34, 1.2, 21, metal, 0, 15.87, -1.8));
+  for (const x of [-12.5, -7, 7, 12.5]) {
+    group.add(box(4.2, 6, .38, limestone, x, 3.25, 8.77),
+      box(3.57, 5.35, .32, glass, x, 3.55, 9.02),
+      box(.17, 5.36, .32, masonry, x, 3.55, 9.2),
+      box(3.57, .16, .32, masonry, x, 6.1, 9.2));
+  }
+  group.add(box(7.2, 7.6, .38, limestone, 0, 1.3, 8.83),
+    box(6.35, 7.13, .3, doorway, 0, 1.34, 9.09),
+    box(.18, 7.14, .35, metal, 0, 1.34, 9.25));
+  group.add(box(12, .48, 7.6, limestone, 0, 8.6, 12),
+    box(11, .17, 4.65, limestone, 0, .66, 12.2));
+  for (const x of [-4.85, 4.85]) {
+    group.add(box(.98, 7.6, .98, limestone, x, 1.05, 14.6),
+      box(1.42, .45, 1.42, limestone, x, 1.03, 14.6),
+      box(1.42, .45, 1.42, limestone, x, 8.18, 14.6),
+      box(.32, .52, .24, glass, x, 6.64, 15.17));
+  }
+  const sign = panel(signTex([
+    { text: '邮局', color: '#f9dfa3', font: '760 90px system-ui,"PingFang SC",sans-serif', y: 78, blur: 0 },
+    { text: 'POST OFFICE', color: '#f9dfa3', font: '700 50px system-ui,sans-serif', y: 163, blur: 0 },
+  ], { w: 750, h: 220, bg: '#303533', border: '#ab9371', glow: 0 }), 15.5, 4.0, 1.05);
+  sign.position.set(0, 11.8, 9);
+  group.add(sign, lightPool('#ffd39b', 32, .37).translateZ(13));
+  return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13) };
 }
 
-export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock,
-  gold, apartments, post: () => soon('post'), courier: () => soon('courier') };
+export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, gold, apartments, post };

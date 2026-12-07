@@ -17,3 +17,5 @@ function followPreference(pref, initial) {
 
 export const cameraFollow = followPreference('arc-mint-camera-follow', true);
 export const lighthouseFollow = followPreference('arc-lighthouse-camera-follow', false);
+
+export const postFollow = followPreference('arc-post-camera-follow', false);

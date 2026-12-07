@@ -75,6 +75,11 @@ function propsFor(root, type, color) {
     add('box', .67, 1.06, 0, .065, .065, .65, '#606761'),
     ...wheels(.73, .29, .29, .09), ...wheels(1.34, .29, .29, .09),
   ];
+  if (type === 'satchel') return [
+    add('box', -.20, 1.17, 0, .23, .37, .37, '#907653'),
+    add('box', -.24, 1.29, 0, .25, .13, .39, '#6c583e'),
+    add('box', .16, 1.24, .135, .035, .48, .064, '#816b4c'),
+  ];
   if (type === 'box') return [add('box', .47, 1.22, 0, .37, .32, .45, '#9f8358')];
   return [];
 }
@@ -129,16 +134,19 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     const car = actor.prop === 'car';
     const worker = car ? null : createWorker({
       clothing: choice, helmet: '#a8966e', seed: actorSeed, casual: !actor.uniform, lowPoly: true,
+      ...actor.appearance,
     });
     const root = worker?.root ?? new THREE.Group();
     root.scale.setScalar(actor.scale ?? (car ? 1 : .92 + random() * .16));
     const props = propsFor(root, actor.prop, bodyColors[index % bodyColors.length]);
+    const mail = worker && actor.mail && addProp(worker.hand, 'box', .09, -.022, 0, .23, .015, .15, '#d2b68f');
+    if (mail) props.push(mail);
     const slots = [...(worker ? slotsFor(worker) : []), ...props];
     const sequence = typeof actor.loop === 'string' ? loops[actor.loop] : actor.loop;
     const steps = (sequence ?? []).map(step => ({
       ...step, route: step.path ? compile(step.path) : null, anchor: step.at ? point(step.at) : null,
     }));
-    const person = { actor, root, props, slots, worker, steps, index, car,
+    const person = { actor, root, props, slots, worker, mail, steps, index, car,
       random: rng(actorSeed), speed: actor.pace ?? (actor.speed ?? 1.54) * (.87 + random() * .26),
       offset: random() * 20, step: 0, elapsed: 0, distance: 0, rolling: 0, visible: false,
     };
@@ -191,7 +199,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     const { root, actor, worker, car } = person;
     const speed = person.speed * (car ? 1 : intensity);
     const step = person.steps[person.step];
-    let stride = false, action = step?.action ?? 'wait', paused = false;
+    let stride = false, walkSpeed, action = step?.action ?? 'wait', paused = false;
     const job = assistance.get(person);
     if (job) {
       const goal = job.returning ? job.original : job.goal;
@@ -207,6 +215,13 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
           job.returning = job.remaining <= 0;
         }
       }
+    } else if (actor.pose) {
+      const target = actor.pose(clock);
+      root.position.set(...target.at);
+      root.rotation.y = target.yaw;
+      action = target.action;
+      stride = action === 'walk';
+      walkSpeed = target.speed;
     } else if (actor.track) {
       const target = actor.track(root.position, dt, speed);
       if (target.recast) {
@@ -242,9 +257,13 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     }
     const poseTime = clock + person.offset;
     if (worker) {
-      worker.update(dt, poseTime, stride ? 2.7 + speed : 0,
+      worker.update(dt, poseTime, stride ? walkSpeed ?? 2.7 + speed : 0,
         { ballYaw: Math.sin(poseTime * .79) * (action === 'wait' ? .52 : .19) });
       worker.ambientPose(paused ? 'wait' : action, poseTime, dt);
+      // 分拣员伸到格口时放下封套，收手后再从托盘取一封。
+      if (person.mail && actor.mail === 'sort') {
+        person.mail.mesh.visible = Math.sin(poseTime * 4.8 - .30) < .66;
+      }
     }
     if (stride) person.rolling += dt * speed;
     for (const part of person.props) if (part.roll) {
@@ -275,6 +294,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         if (person.yielding) continue;
         person.root.updateMatrixWorld(true);
         for (const { mesh, shape, color } of person.slots) {
+          if (!mesh.visible) continue;
           const target = batches.get(shape), offset = target.count++;
           target.setMatrixAt(offset, mesh.matrixWorld);
           target.setColorAt(offset, color);

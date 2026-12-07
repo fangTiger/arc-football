@@ -1,5 +1,6 @@
 import { lang, t } from '../i18n.js';
 import { bus } from '../bus.js';
+import { postSource } from '../venue/post/copy.js';
 import { serialize } from '../place/router.js';
 import './about.css';
 
@@ -23,6 +24,7 @@ function paint() {
   const language = lang();
   heading.textContent = t('aboutBtn');
   [intro.textContent, source.textContent, disclaimer.textContent] = copy[language];
+  source.textContent += ' ' + postSource[language];
   authorLabel.textContent = language === 'zh' ? '作者' : 'Author';
   closeButton.textContent = t('close');
   const params = new URLSearchParams(location.search);

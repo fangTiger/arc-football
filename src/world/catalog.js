@@ -6,12 +6,11 @@ export const LAYOUT = [
   { id: 'vault', district: 'finance', pos: [-690, -250], status: 'live', clear: 50 },
   { id: 'gold', district: 'finance', pos: [-1150, -470], status: 'live', clear: 40 },
   { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'live', clear: 0 },
-  { id: 'courier', district: 'harbor', pos: [-610, -728], status: 'planned', clear: 30 },
   { id: 'bazaar', district: 'market', pos: [900, 60], status: 'live', clear: 72 },
   { id: 'vending', district: 'market', pos: [1040, 210], status: 'live', clear: 50 },
   { id: 'keys', district: 'market', pos: [790, 230], status: 'live', clear: 40 },
   { id: 'clock', district: 'civic', pos: [-150, 700], status: 'live', clear: 80 },
-  { id: 'post', district: 'civic', pos: [-440, 830], status: 'planned', clear: 45 },
+  { id: 'post', district: 'civic', pos: [-440, 830], status: 'live', clear: 45 },
   { id: 'apartments', district: 'civic', pos: [260, 880], status: 'live', clear: 40 },
 ];
 export const DISTRICTS = {

@@ -61,7 +61,15 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       state.describeAction?.(selected) || selected);
     const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
     let content;
-    if (resolved) content = render(describeDetailCard(resolved, { net, close, select }));
+    if (resolved) {
+      content = render(describeDetailCard(resolved, { net, close, select }));
+      const key = actionKey(resolved);
+      if (key && drawer.firstElementChild?.dataset.action === key) {
+        const previous = drawer.querySelectorAll('details');
+        content.querySelectorAll('details').forEach((detail, index) => { detail.open = previous[index]?.open ?? false; });
+      }
+      if (key) content.dataset.action = key;
+    }
     else if (chart && charts[chart - 1]) {
       const result = charts[chart - 1].draw(document, select);
       content = result.root ?? result;

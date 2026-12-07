@@ -1,4 +1,5 @@
 import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../config.js';
+import { POST_CONTRACTS } from '../venue/post/filters.js';
 
 const events = Object.freeze({
   [TRANSFER_TOPIC]: 'Transfer',
@@ -69,6 +70,7 @@ export const REGISTRY = Object.freeze({
     }),
     events,
     bridge: BRIDGE,
+    post: POST_CONTRACTS,
   }),
   testnet: Object.freeze({
     contracts: Object.freeze({

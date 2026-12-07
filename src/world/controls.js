@@ -7,8 +7,8 @@ export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, li
   blur: .27, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
 const FRAME = { stadium: [30, 500], gold: [40, 480],
-  courier: [20, 420], bazaar: [20, 620], vending: [15, 330], keys: [15, 420],
-  clock: [40, 560], post: [20, 420], apartments: [30, 450] };
+  bazaar: [20, 620], vending: [15, 330], keys: [15, 420],
+  clock: [40, 560], apartments: [30, 450] };
 const TOUR = [
   ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
   ['finance', { pos: [-380, 300, 60], target: [-860, 110, -440], fov: 36 }],
@@ -155,6 +155,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       const market = id === 'bazaar';
       return { pos: base.clone().add(vector(market ? [39, 61, 122] : [15, 23, 53])).toArray(),
         target: base.clone().add(vector(market ? [0, 11, 7] : [0, 8, 3])).toArray(), fov: 43 };
+    }
+    if (id === 'post') {
+      const base = places.post.base;
+      return { pos: base.clone().add(vector([18, 21, 63])).toArray(),
+        target: base.clone().add(vector([1, 8, 4])).toArray(), fov: 42 };
     }
     if (id === 'gold' || id === 'apartments') {
       const base = places[id].base;

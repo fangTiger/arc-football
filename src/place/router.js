@@ -1,6 +1,6 @@
 import { CITY_ENABLED, HOME_PLACE } from '../config.js';
 
-const PLACES = new Set('stadium fx mint vault gold lighthouse courier bazaar vending keys clock post apartments bridge'.split(' '));
+const PLACES = new Set('stadium fx mint vault gold lighthouse bazaar vending keys clock post apartments bridge'.split(' '));
 
 const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv', 'capture'];
 const HOME_KEY = 'arc.home';
@@ -33,7 +33,7 @@ export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, p
   const focus = params.get('focus');
   return {
     place, legacy, params, focus: place === 'map' && PLACES.has(focus) ? focus : null,
-    ...(unknown && { notice: 'unknown-place' }),
+    ...((unknown || (place === 'map' && focus && !PLACES.has(focus))) && { notice: 'unknown-place' }),
   };
 }
 

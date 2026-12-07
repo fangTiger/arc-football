@@ -63,12 +63,13 @@ const workerPrimitives = {
   box: () => new THREE.BoxGeometry(),
 };
 
-export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairStyle = 0, tie, lowPoly = false }) {
+export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairStyle = 0, tie, lowPoly = false, capBrim = false, faceDetails = false }) {
   const actor = createHumanRig(rng(seed));
   const cloth = new THREE.MeshStandardMaterial({ color: clothing, roughness: .86 });
   const trousers = new THREE.MeshStandardMaterial({ color: '#343c40', roughness: .86 });
   const skin = new THREE.MeshStandardMaterial({ color: skinColor ?? actor.skin, roughness: .75 });
   const boots = new THREE.MeshStandardMaterial({ color: '#242426', roughness: .8 });
+  const eyes = faceDetails && new THREE.MeshStandardMaterial({ color: '#292623' });
   const cap = new THREE.MeshStandardMaterial({ color: helmet, roughness: .46 });
   const vest = new THREE.MeshStandardMaterial({ color: '#d1c395', roughness: .7 });
   const geometry = new Map();
@@ -98,9 +99,31 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
     if (!parts[name]) continue;
     if (lowPoly) {
       if (workerShapes[name]) addShape(slot, name, workerShapes[name], parts[name]);
-      if (name === 'head') addShape(slot, casual ? 'hair' : 'helmet',
-        ['round', .278, casual ? .09 : .123, .276, .104],
-        casual ? new THREE.MeshStandardMaterial({ color: actor.hair }) : cap);
+      if (name === 'head') {
+        const hair = casual ? new THREE.MeshStandardMaterial({ color: actor.hair }) : cap;
+        const hairShapes = [
+          ['round', .278, .09, .276, .104],
+          ['ball', .28, .17, .29, .09],
+          ['round', .20, .11, .27, .135, -.026],
+          ['ball', .31, .23, .31, .075, -.025],
+          ['ball', .29, .13, .34, .114, -.045],
+        ];
+        addShape(slot, casual ? 'hair' : 'helmet',
+          casual ? (hairShapes[hairStyle] ?? hairShapes[0]) : ['round', .278, .123, .276, .104], hair);
+        if (!casual && capBrim) {
+          const shape = hairShapes[hairStyle] ?? hairShapes[0];
+          addShape(slot, 'hair', [shape[0], .229, shape[2] * .7, .244, .042, -.042],
+            new THREE.MeshStandardMaterial({ color: actor.hair }));
+          addShape(slot, 'helmet', ['round', .34, .029, .294, .062, .053], cap);
+        }
+        if (faceDetails) {
+          addShape(slot, 'nose', ['ball', .045, .056, .043, -.028, .119], skin);
+          for (const side of [-1, 1]) {
+            addShape(slot, 'eye', ['ball', .024, .021, .027, .006, .114], eyes);
+            slot.children.at(-1).position.z = side * .046;
+          }
+        }
+      }
       continue;
     }
     // 副本归室内释放，保留球场共享部件和实例属性。
@@ -145,7 +168,7 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
   if (casual || lowPoly) vest.dispose();
   actor.idleSeed = seed % 6;
   return {
-    root: actor.root,
+    root: actor.root, hand: actor.handR,
     update: (dt, time, speed, context) => poseHuman(actor, dt, time, speed, context),
     ambientPose(action, time, dt) {
       const mix = Math.min(1, dt * 12);
@@ -155,6 +178,14 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
         actor.body.position.y = -.39;
         actor.hpL.rotation.z = actor.hpR.rotation.z = 1.48;
         actor.knL.rotation.z = actor.knR.rotation.z = -1.48;
+      }
+      if (action === 'sort') {
+        actor.shR.rotation.z = .94 + .65 * wave;
+        actor.elR.rotation.z = .78 - .34 * wave;
+        actor.shR.rotation.x = .33 * Math.cos(time * 4.8);
+        actor.shL.rotation.z = .54 + .21 * wave;
+        actor.elL.rotation.z = .8;
+        return;
       }
       const press = action === 'operate';
       const carry = action === 'carry';
