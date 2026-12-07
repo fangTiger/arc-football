@@ -13,6 +13,7 @@ import { CIRBTC, GOLD_FILTERS, GOLD_POOLS } from '../src/venue/gold/filters.js';
 import { ACCOUNT_DEPLOYED, APARTMENT_FILTERS, ENTRY_POINT, USER_OPERATION } from '../src/venue/apartments/filters.js';
 import { windowHash } from '../src/venue/apartments/rules.js';
 import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/venue/post/filters.js';
+import { testBeat } from './e2e-city-beat.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -791,6 +792,9 @@ try {
   });
 
   await test('游戏厅地图、街机动画和离线外链', checkArcade);
+  await testBeat({ test, open, settled, budget, log,
+    shot: (page, name) => page.screenshot({ path: root + 'log/screens/beat-' + name + '.png' }),
+  });
   await test('地图标注避让与体育场导览', verifyRound2Map);
 
   await test('未知场所提示', async page => {
@@ -3794,15 +3798,15 @@ async function checkArcade(page, chunks) {
   const pin = page.locator('.city-pin[data-place=arcade]');
   await pin.waitFor();
   await pin.hover();
-  await page.locator('.city-hover').getByText('1 台街机 · 1 个占卜亭在营业').waitFor();
+  await page.locator('.city-hover').getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
   await shot('01-map-overview-zh');
   await pin.click();
   const panel = page.locator('.city-panel');
-  await panel.getByText('1 台街机 · 1 个占卜亭在营业').waitFor();
+  await panel.getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await shot('02-map-intro-zh');
   await page.locator('#langBtn').click();
-  await panel.getByText('Games 1 · Fortune booth 1').waitFor();
+  await panel.getByText('Games 2 · Fortune booth 1').waitFor();
   await shot('03-map-intro-en');
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
@@ -3814,10 +3818,10 @@ async function checkArcade(page, chunks) {
   const snapshot = await debug();
   budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
   assert.ok(snapshot.render.triangles >= 80_000);
-  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 1, comingSoon: 5 });
+  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 2, comingSoon: 4 });
   assert.deepEqual(snapshot.fortune, ['yarrow']);
   const shell = page.locator('[data-venue=arcade]');
-  assert.equal(await shell.locator('.venue-feed-row').count(), 2);
+  assert.equal(await shell.locator('.venue-feed-row').count(), 3);
   assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
   await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
   await shell.getByRole('heading', { name: '小游戏', exact: true }).waitFor();
@@ -3825,7 +3829,7 @@ async function checkArcade(page, chunks) {
   await fortune.getByRole('button', { name: /Yarrow/ }).first().waitFor();
   await shot('04-interior-zh');
   await round2BShot(page, 'arcade-overview-zh');
-  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 2);
+  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 3);
   await round2Shot(page, 'arcade-list-zh');
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();

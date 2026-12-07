@@ -212,3 +212,20 @@ test('地址面板改成无参数地址后，从地图后退仍回到原先的�
   pop('', entry);
   assert.equal(host.stats().current, 'stadium');
 });
+
+test('嵌套暂停仅停止更新和绘制，恢复后继续原场景', () => {
+  const { host, log, frames, frame } = fixture();
+  frame(0);
+  const first = host.pauseRendering();
+  const second = host.pauseRendering();
+  frame(16);
+  first();
+  first();
+  frame(32);
+  assert.equal(frames.length, 1);
+  assert.equal(log.filter(([type]) => type === 'render').length, 1);
+  second();
+  frame(48);
+  assert.deepEqual(log.slice(4), [['update', 'stadium', .016, 48], ['render', .048]]);
+  assert.equal(host.stats().scenes.stadium, 'active');
+});

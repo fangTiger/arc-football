@@ -166,3 +166,14 @@ test('无外部取消信号时，下一次开局仍读取新的区块窗口', as
   assert.equal(pages, 2);
   assert.deepEqual(second.transfers, [{ at: 10_000, amount: 1.234567 }, { at: 11_000, amount: 1.234567 }]);
 });
+
+test('回填优先采用真实区块时间，缺失时再估算', async () => {
+  const result = await ensureTransfers({
+    cache: createTransferCache(), ...options, head: 1000,
+    backfill: async () => ({
+      requests: 1, bytes: 800,
+      logs: [log({ blockTimestamp: '0x7' }), log({ logIndex: '0xb' })],
+    }),
+  });
+  assert.deepEqual(result.transfers, [{ at: 7000, amount: 1.234567 }, { at: 9000, amount: 1.234567 }]);
+});

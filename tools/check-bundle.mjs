@@ -193,3 +193,13 @@ log('第 2 轮 A 批首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' 
 budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
 budget('游戏厅进入时新增分块', venueFiles(arcade).filter(file => !registryFiles.includes(file)), 60_000);
 budget('游戏厅及所需分块', venueFiles(arcade), 80_000);
+
+const beat = 'src/minigames/beat/index.js';
+const beatEntry = manifest[beat];
+const arcadeFiles = related(arcade);
+assert.ok(beatEntry?.isDynamicEntry && Object.values(manifest).some(asset =>
+  arcadeFiles.includes(asset.file) && asset.dynamicImports?.includes(beat)), '链上节拍应随街机按需加载');
+for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', arcade]) {
+  assert.ok(!related(entry).includes(beatEntry.file), '链上节拍游戏逻辑进入了 ' + entry + ' 的静态依赖');
+}
+budget('链上节拍按需分块', related(beat, initial), 40_000);

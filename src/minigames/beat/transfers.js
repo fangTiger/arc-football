@@ -41,13 +41,13 @@ function parseBackfillTransfer(log, now, head, blockSeconds) {
     || topics[0].toLowerCase() !== TRANSFER_TOPIC || typeof transactionHash !== 'string'
     || !isQuantity(data) || !isQuantity(blockNumber) || !isQuantity(logIndex)) return null;
 
-  const parsed = parseLog({ topics, transactionHash, data, blockNumber, logIndex }, now);
+  const parsed = parseLog(log, now);
   if (!parsed || !Number.isSafeInteger(parsed.idx) || !Number.isSafeInteger(parsed.block) || parsed.block > head) return null;
 
-  const { id, block, amountRaw } = parsed;
+  const { id, block, blockTime, amountRaw } = parsed;
   const whole = amountRaw / 1_000_000n;
   const fraction = String(amountRaw % 1_000_000n).padStart(6, '0');
-  return { key: id, at: now - (head - block) * blockSeconds * 1000, amount: Number(`${whole}.${fraction}`) };
+  return { key: id, at: blockTime ?? now - (head - block) * blockSeconds * 1000, amount: Number(`${whole}.${fraction}`) };
 }
 
 export async function ensureTransfers({ cache, backfill, net, signal, now, head, blockSeconds, min = 120 }) {

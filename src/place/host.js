@@ -13,6 +13,19 @@ export function createHost({
   const timeout = mobile || deviceMemory <= 4 ? 60_000 : 300_000;
   let active, route, firstFrame, lastFrame, runningTransition, navigation = 0;
 
+  let renderingPauses = 0;
+  const place = { pauseRendering };
+
+  function pauseRendering() {
+    renderingPauses++;
+    let paused = true;
+    return () => {
+      if (!paused) return;
+      paused = false;
+      renderingPauses--;
+    };
+  }
+
   function expire(entry, time) {
     if (entry.state === 'suspended' && !entry.scene.retained && time - entry.leftAt >= timeout) {
       entry.scene.dispose();
@@ -39,7 +52,7 @@ export function createHost({
       from.leftAt = from.lastTick = time;
       from.nextTick = time + 250;
     }
-    const ctx = { engine, route, from: from?.scene.id, go };
+    const ctx = { engine, route, from: from?.scene.id, go, place };
     if (next.state === 'disposed') next.scene.mount(ctx);
     else next.scene.resume(ctx);
     active = next;
@@ -62,9 +75,11 @@ export function createHost({
         entry.nextTick += (1 + Math.floor((time - entry.nextTick) / 250)) * 250;
       }
     }
-    active.scene.update(dt, time);
-    runningTransition?.update?.(time);
-    engine.render((time - firstFrame) / 1000);
+    if (!renderingPauses) {
+      active.scene.update(dt, time);
+      runningTransition?.update?.(time);
+      engine.render((time - firstFrame) / 1000);
+    }
     if (!runningTransition?.progress?.()) for (const entry of entries.values()) expire(entry, time);
     raf(frame);
   }
@@ -118,7 +133,7 @@ export function createHost({
   }
 
   return {
-    go,
+    go, pauseRendering,
     stats() {
       const render = engine.stats();
       if (active.scene.quality) render.quality = active.scene.quality;

@@ -1,0 +1,281 @@
+import { beatCabinet } from '../../venue/arcade/catalog.js';
+import { latestCityQueryState } from '../../city/query-state.js';
+import { backfill } from '../../venue/backfill.js';
+import { buildChart, LEAD_IN } from './chart.js';
+import { calibrate, createJudge, getCalibration, laneForKey, setCalibration, WINDOWS } from './judge.js';
+import { createBeatAudio } from './audio.js';
+import { createBeatScene } from './scene.js';
+import { beatCache } from './session-cache.js';
+import { ensureTransfers } from './transfers.js';
+import { createBeatUi } from './ui.js';
+
+const SONG_SECONDS = 90;
+const NO_NOTES = [];
+const ID = beatCabinet.id;
+let calibrated = false, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function meta() {
+  return { id: ID, name: beatCabinet.name };
+}
+
+function reportClosed(debug, resources, closeTask, audioStats) {
+  const snapshot = { open: false, id: ID, ...resources };
+  debug.minigame = () => snapshot;
+  void closeTask?.then(() => { snapshot.audio = audioStats(); });
+}
+
+export function mount(container, ctx) {
+  const { signal } = ctx;
+  const input = container.closest('dialog') ?? container;
+  const ui = createBeatUi(container, ctx.lang);
+  const scene = createBeatScene(ui.root);
+  const down = new Map();
+  const pressed = new Uint8Array(4);
+  const missedReleases = new Set();
+  let audio, chart, judge, states, last, beforePause, phase, frame, disposed = false;
+  let startAt = 0, length = LEAD_IN + SONG_SECONDS, lastAt = 0, pausedAt = 0, next = 0, judged = 0;
+  let requests = 0, bytes = 0, source = 'bus', difficulty = 'normal';
+  let beats, taps, showBeats, calibrationToGame = false;
+
+  const songTime = () => (audio?.time ?? 0) - startAt - getCalibration();
+  const running = () => phase === 'playing' || phase === 'countdown';
+  const setPhase = value => { phase = value; ui.phase(value); };
+  const listener = { signal };
+
+  function intro() {
+    phase = 'intro';
+    ui.intro({
+      difficulty, reduced,
+      onDifficulty: value => { difficulty = value; },
+      onReduced: value => { reduced = value; },
+      onStart: () => void begin(calibrated ? 'game' : 'calibrate-and-play'),
+      onCalibrate: () => void begin('calibrate'),
+    });
+  }
+
+  function error(message, retry) {
+    phase = 'empty';
+    ui.empty(message, retry, ctx.exit);
+  }
+
+  async function begin(mode = 'game') {
+    if (phase === 'loading' || signal.aborted) return;
+    if (ctx.net.key !== 'mainnet' && mode === 'game') {
+      error(ui.words.mainnetOnly, () => intro());
+      return;
+    }
+    if (phase === 'paused') audio.silence();
+    phase = 'loading';
+    ui.loading();
+    try {
+      audio ??= createBeatAudio(ctx);
+      await audio.resume();
+      if (signal.aborted) return;
+      if (mode !== 'game') {
+        calibrationToGame = mode === 'calibrate-and-play';
+        phase = 'calibration';
+        showBeats = ui.calibration(() => finishCalibration(true));
+        beats = audio.metronome();
+        taps = [];
+        return;
+      }
+    } catch {
+      if (!signal.aborted) error(ui.words.audioError, () => intro());
+      return;
+    }
+    await load();
+  }
+
+  function finishCalibration(skip) {
+    if (phase !== 'calibration') return;
+    if (!skip) setCalibration(calibrate(taps, beats));
+    calibrated = true;
+    audio.silence();
+    if (calibrationToGame) {
+      phase = 'loading';
+      ui.loading();
+      void load();
+    } else intro();
+  }
+
+  async function load() {
+    if (ctx.net.key !== 'mainnet') {
+      error(ui.words.mainnetOnly, () => intro());
+      return;
+    }
+    if (signal.aborted) return;
+    const { head, blockSeconds } = latestCityQueryState(ctx.net.key) ?? {};
+    const data = await ensureTransfers({
+      cache: beatCache, backfill, net: ctx.net, signal, now: Date.now(), head, blockSeconds,
+    });
+    if (signal.aborted) return;
+    requests = data.requests;
+    bytes = data.bytes;
+    source = data.source;
+    chart = buildChart(data.transfers, { difficulty });
+    if (!chart.notes.length) {
+      error(ui.words.empty, () => void begin());
+      return;
+    }
+    judge = createJudge(chart);
+    states = new Uint8Array(chart.notes.length);
+    next = judged = 0;
+    scene.reset();
+    down.clear();
+    pressed.fill(0);
+    missedReleases.clear();
+    last = undefined;
+    ui.resetFeedback();
+    ctx.setScore?.(0);
+    const tail = Math.max(...chart.notes.map(note => note.t + note.hold + WINDOWS.good));
+    length = Math.max(LEAD_IN + SONG_SECONDS, tail);
+    startAt = audio.time + .10;
+    audio.start(startAt, length - LEAD_IN);
+    setPhase('countdown');
+    if (document.hidden || !document.hasFocus()) pause();
+  }
+
+  function mark(result, time) {
+    if (!result) return;
+    const { noteId, grade, whale } = result;
+    const note = chart.notes[noteId];
+    const head = states[noteId] === 0;
+    states[noteId] = head && grade !== 'miss' && note.hold > 0 ? 1 : 2;
+    while (next < states.length && states[next]) next++;
+    judged++;
+    if (grade !== 'miss') {
+      audio.hit(note.lane, time, whale && head);
+      if (whale && head) ui.whale();
+    }
+    lastAt = time;
+    last = result;
+    ctx.setScore?.(result.score);
+  }
+
+  function finish() {
+    if (!running()) return;
+    const result = judge.result();
+    ctx.score.submit(result.score);
+    audio.silence();
+    phase = 'result';
+    ui.resetFeedback();
+    ui.result(chart, result, ctx.score.best(), () => void begin(), ctx.exit);
+  }
+
+  function pause() {
+    if (!running()) return;
+    beforePause = phase;
+    pausedAt = songTime();
+    phase = 'paused';
+    void audio.pause().catch(() => {});
+    ui.pause(resume, () => void begin(), ctx.exit);
+  }
+
+  function resume() {
+    if (phase !== 'paused') return;
+    void audio.resume().catch(() => {});
+    setPhase(beforePause);
+    const time = songTime();
+    for (const lane of missedReleases) mark(judge.release(lane, time), time);
+    missedReleases.clear();
+  }
+
+  function keydown(event) {
+    if (event.key === 'Escape' && (running() || phase === 'paused')) {
+      event.preventDefault();
+      if (!event.repeat) {
+        if (phase === 'paused') resume();
+        else pause();
+      }
+      return;
+    }
+    const lane = laneForKey(event);
+    if (lane === undefined || (!running() && phase !== 'calibration') || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const at = audio.eventTime(event);
+    if (phase === 'calibration') { taps.push(at); return; }
+    const key = event.code || event.key;
+    if (down.has(key)) return;
+    down.set(key, lane);
+    if (pressed[lane]++) return;
+    const time = at - startAt - getCalibration();
+    scene.impact(lane, time);
+    mark(judge.press(lane, time), time);
+  }
+
+  function keyup(event) {
+    const key = event.code || event.key;
+    const lane = down.get(key);
+    if (lane === undefined) return;
+    down.delete(key);
+    event.preventDefault();
+    if (--pressed[lane]) return;
+    if (phase === 'paused') missedReleases.add(lane);
+    else if (running()) {
+      const time = audio.eventTime(event) - startAt - getCalibration();
+      mark(judge.release(lane, time), time);
+    }
+  }
+
+  function blur() {
+    if (running()) pause();
+    if (phase === 'paused') {
+      for (const lane of down.values()) missedReleases.add(lane);
+      down.clear();
+      pressed.fill(0);
+    }
+  }
+
+  function draw() {
+    if (signal.aborted || disposed) return;
+    frame = requestAnimationFrame(draw);
+    if (phase === 'calibration') {
+      const i = Math.max(0, Math.min(8, Math.floor((audio.time - beats[0]) * 2) + 1));
+      showBeats(i);
+      if (audio.time > beats[7] + .45) finishCalibration(false);
+    }
+    const time = running() ? songTime() : phase === 'paused' ? pausedAt : 0;
+    if (running()) {
+      if (phase === 'countdown' && time >= LEAD_IN) setPhase('playing');
+      for (const result of judge.tick(time)) mark(result, time);
+      ui.update({ time, length, lead: LEAD_IN, judge, last, age: time - lastAt, reduced });
+      if (judge.over || time >= length) finish();
+    }
+    scene.draw(time, running() || phase === 'paused' ? chart.notes : NO_NOTES, states, pressed, reduced);
+  }
+
+  input.addEventListener('keydown', keydown, { capture: true, signal });
+  input.addEventListener('keyup', keyup, listener);
+  window.addEventListener('blur', blur, listener);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) blur(); }, listener);
+  // 离线 e2e 初始化标记只由测试注入，普通页面没有快进入口。
+  if (window.__cityE2E) window.addEventListener('beat:e2e-finish', finish, listener);
+  const debug = window.__debug ??= {};
+  const readResources = () => ({ audio: audio?.stats() ?? { liveNodes: 0, state: 'closed' }, render: scene.stats() });
+  debug.minigame = () => {
+    const note = chart?.notes[next];
+    return {
+      open: true, id: ID, phase, score: judge?.score ?? 0, combo: judge?.combo ?? 0, hp: judge?.hp ?? 100,
+      judged, counts: judge?.result().counts ?? { perfect: 0, great: 0, good: 0, miss: 0 },
+      nextNote: note ? { t: note.t, lane: note.lane } : null,
+      audioTime: running() ? songTime() : phase === 'paused' ? pausedAt : 0,
+      ...readResources(), requests, bytes, source, chartCount: chart?.count ?? 0,
+    };
+  };
+
+  signal.addEventListener('abort', () => cancelAnimationFrame(frame), { once: true });
+  intro();
+  draw();
+  return {
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(frame);
+      const closeTask = audio?.dispose();
+      scene.dispose();
+      reportClosed(debug, readResources(), closeTask, audio?.stats);
+      ui.root.remove();
+    },
+  };
+}

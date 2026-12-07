@@ -1,0 +1,195 @@
+import { beatCabinet } from '../../venue/arcade/catalog.js';
+import { copy } from './copy.js';
+import './style.css';
+
+const grades = ['perfect', 'great', 'good', 'miss'];
+
+function element(tag, className, value) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (value !== undefined) el.textContent = value;
+  return el;
+}
+
+function button(value, onClick, primary = false) {
+  const el = element('button', primary ? 'beat-primary' : '', value);
+  el.type = 'button';
+  el.onclick = onClick;
+  return el;
+}
+
+export function createBeatUi(container, language) {
+  const words = copy[language] ?? copy.en;
+  const root = element('section', 'beat-stage');
+  const layer = element('div', 'beat-layer');
+  const flash = element('div', 'beat-flash');
+  const count = element('div', 'beat-count');
+  const countNumber = element('strong');
+  count.append(countNumber, element('small', '', words.ready));
+  const rating = element('div', 'beat-rating');
+  const grade = element('strong');
+  const streak = element('span');
+  rating.append(grade, streak);
+  const hud = element('div', 'beat-hud');
+
+  function meter(label, className) {
+    const wrapper = element('label', className, label);
+    const control = element('progress');
+    control.max = 100;
+    wrapper.append(control);
+    return { wrapper, control };
+  }
+  const hp = meter(words.hp, 'beat-hp');
+  const progress = meter(words.progress, 'beat-progress');
+  const score = element('output');
+  hud.append(hp.wrapper, score, progress.wrapper);
+  layer.append(flash, hud, rating, count);
+  root.append(layer);
+  root.tabIndex = -1;
+  container.append(root);
+  let card;
+  function write(target, value) {
+    if (target.textContent !== value) target.textContent = value;
+  }
+
+  function phase(value) {
+    root.dataset.phase = value;
+    card?.remove();
+    card = undefined;
+    hud.hidden = !['countdown', 'playing', 'paused'].includes(value);
+    count.hidden = value !== 'countdown';
+    rating.hidden = true;
+    if (['playing', 'countdown', 'loading'].includes(value)) root.focus({ preventScroll: true });
+  }
+
+  function panel(title, className = '') {
+    card = element('section', 'beat-panel ' + className);
+    card.append(element('h1', '', title));
+    layer.append(card);
+    return card;
+  }
+
+  function actions(...buttons) {
+    const bar = element('div', 'beat-actions');
+    bar.append(...buttons);
+    card.append(bar);
+  }
+
+  function status(value) {
+    const line = element('p', 'beat-status', value);
+    line.setAttribute('role', 'status');
+    card.append(line);
+    return line;
+  }
+
+  function intro({ difficulty, onDifficulty, reduced, onReduced, onStart, onCalibrate }) {
+    phase('intro');
+    panel(beatCabinet.name[language], 'beat-intro');
+    card.append(element('p', 'beat-pitch', beatCabinet.pitch[language]),
+      element('p', 'beat-controls', beatCabinet.controls[language]));
+    const options = element('fieldset', 'beat-difficulties');
+    options.append(element('legend', '', words.difficulty));
+    for (const key of ['easy', 'normal', 'hard']) {
+      const input = element('input');
+      input.type = 'radio';
+      input.name = 'beat-difficulty';
+      input.checked = key === difficulty;
+      input.onchange = () => onDifficulty(key);
+      const option = element('label');
+      option.append(input, element('span', '', words[key]));
+      options.append(option);
+    }
+    const toggle = element('label', 'beat-toggle');
+    const checkbox = element('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = reduced;
+    checkbox.onchange = () => onReduced(checkbox.checked);
+    toggle.append(checkbox, document.createTextNode(words.lowFlash));
+    card.append(options, toggle);
+    actions(button(words.start, onStart, true), button(words.recalibrate, onCalibrate));
+    card.querySelector('.beat-primary').focus({ preventScroll: true });
+  }
+
+  function calibration(onSkip) {
+    phase('calibration');
+    panel(words.calibration);
+    status(words.tap);
+    const beats = element('div', 'beat-calibration');
+    const lamps = Array.from({ length: 8 }, () => element('span'));
+    beats.append(...lamps);
+    beats.setAttribute('aria-hidden', 'true');
+    card.append(beats);
+    actions(button(words.skip, onSkip, true));
+    card.querySelector('button').focus({ preventScroll: true });
+    return n => lamps.forEach((lamp, i) => {
+      lamp.classList.toggle('passed', i < n);
+      lamp.classList.toggle('current', i === n - 1);
+    });
+  }
+
+  function result(chart, result, best, onReplay, onExit) {
+    phase('result');
+    panel(words.finish, 'beat-result');
+    const summary = element('div', 'beat-summary');
+    const scoreText = element('div');
+    scoreText.append(element('small', '', words.score), element('strong', '', result.score.toLocaleString(language)));
+    summary.append(scoreText, element('strong', 'beat-letter', result.grade));
+    const detail = element('dl', 'beat-details');
+    for (const [name, value] of [[words.maxCombo, result.maxCombo], [words.best, best], [words.largest, words.tiers[chart.maxTier]]]) {
+      detail.append(element('dt', '', name), element('dd', '', typeof value === 'number' ? value.toLocaleString(language) : value));
+    }
+    const counts = element('dl', 'beat-counts');
+    for (const key of grades) {
+      const column = element('div', 'beat-' + key);
+      column.append(element('dt', '', words[key]), element('dd', '', result.counts[key]));
+      counts.append(column);
+    }
+    const format = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const range = format.format(chart.from) + '–' + format.format(chart.to);
+    card.append(summary, counts, detail, element('p', 'beat-data', words.data(chart.count, range)));
+    if (chart.short) card.append(element('p', 'beat-data', words.short(chart.count)));
+    actions(button(words.replay, onReplay, true), button(words.back, onExit));
+    card.querySelector('button').focus({ preventScroll: true });
+  }
+
+  return {
+    root, words, intro, calibration, phase, result,
+    loading() { phase('loading'); panel(words.loading); },
+    empty(message, onRetry, onExit) {
+      phase('empty');
+      panel(message);
+      actions(button(words.retry, onRetry, true), button(words.back, onExit));
+      card.querySelector('button').focus({ preventScroll: true });
+    },
+    pause(onResume, onRestart, onExit) {
+      phase('paused');
+      panel(words.paused);
+      actions(button(words.resume, onResume, true), button(words.restart, onRestart), button(words.back, onExit));
+      card.querySelector('button').focus({ preventScroll: true });
+    },
+    update({ time, length, lead, judge, last, age, reduced }) {
+      if (judge) {
+        hp.control.value = judge.hp;
+        progress.control.value = Math.max(0, Math.min(100, time / length * 100));
+        const display = words.score + ' ' + judge.score.toLocaleString(language);
+        if (score.value !== display) score.value = display;
+      }
+      if (!count.hidden) write(countNumber, String(Math.max(1, Math.min(lead, Math.ceil(lead - time)))));
+      rating.hidden = !last || age < 0 || age > .65 || count.hidden;
+      if (!rating.hidden) {
+        grade.className = 'beat-' + last.grade;
+        write(grade, last.grade.toUpperCase());
+        write(streak, last.combo > 0 ? words.combo + ' ×' + last.combo : '');
+        rating.style.opacity = String(Math.min(1, (.66 - age) * 6));
+      }
+      flash.classList.toggle('beat-flash-soft', reduced);
+    },
+    whale() {
+      flash.classList.remove('beat-flash-active');
+      // 重新触发同一个柔光层，避免叠加多张全屏卡片。
+      void flash.offsetWidth;
+      flash.classList.add('beat-flash-active');
+    },
+    resetFeedback() { rating.hidden = true; flash.classList.remove('beat-flash-active'); },
+  };
+}

@@ -1,6 +1,7 @@
 import { setCityQueryState } from './query-state.js';
 export { latestCityQueryState } from './query-state.js';
 import { bus } from '../bus.js';
+import { startBeatCache } from '../minigames/beat/session-cache.js';
 import { BlockClock, parseLog, pickTop, RollingStats } from '../chain/parse.js';
 import { rpc as readRpc } from '../chain/rpc.js';
 import { CITY_BASELINE, MAX_BLOCKS, PICK, RPC_TIMEOUT_MS, STATS_WINDOW_MS, TRANSFER_TOPIC, USDC } from '../config.js';
@@ -264,6 +265,8 @@ export function createCityBus(net, {
   return {
     start() {
       if (running) return;
+      // 订阅必须早于首轮轮询，测试注入的私有总线无需更新页面缓存。
+      if (emit === bus.emit && net.key === 'mainnet') startBeatCache();
       running = true;
       document?.addEventListener('visibilitychange', visibilityChanged);
       return poll();

@@ -3,6 +3,8 @@ import { createAudio } from '../audio/sound.js';
 import { bus } from '../bus.js';
 import { t } from '../i18n.js';
 
+export let soundControls;
+
 export function createSoundControls(options) {
   const ICON = {
     on: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
@@ -20,7 +22,7 @@ export function createSoundControls(options) {
     const np = document.getElementById('nowPlaying'); const txt = on && st.music && st.track ? '♪ ' + st.track : '';
     if (np.textContent !== txt) np.textContent = txt;
   }
-  const audio = createAudio({ ...options, onChange: soundButtons });
+  const audio = soundControls = createAudio({ ...options, onChange: soundButtons });
   document.getElementById('soundBtn').addEventListener('click', () => audio.toggle());
   document.getElementById('musicBtn').addEventListener('click', () => audio.toggleMusic());
   document.getElementById('nowPlaying').addEventListener('click', () => audio.nextTrack());

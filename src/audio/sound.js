@@ -536,6 +536,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
 
   // ---------- 开关 ----------
   function enable(on) {
+    const changed = soundPref !== on;
     soundPref = on; writePref(PREF_SOUND, on);
     if (on) {
       if (!ctx) build();
@@ -547,6 +548,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
       setTimeout(() => { if (!running) ctx.suspend(); }, 400);
     }
+    if (changed) events.emit('sound:mute', !on);
     notify();
   }
   function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); applyMusic(); notify(); }

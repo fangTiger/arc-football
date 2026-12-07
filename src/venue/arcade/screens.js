@@ -95,6 +95,37 @@ function yarrow(ctx, t, language) {
   rect(ctx, '#b15e45', 32, 236, 416 * phase / 9, 3);
 }
 
+function beat(ctx, t, language) {
+  const sky = ctx.createLinearGradient(0, 0, 0, 164);
+  sky.addColorStop(0, '#10203b');
+  sky.addColorStop(1, '#52355d');
+  rect(ctx, sky, 0, 0, 480, 320);
+  for (let i = 0; i < 27; i++) {
+    const x = i * 18, y = 133 - (i * 37 % 44);
+    rect(ctx, '#15182e', x, y, 15, 150 - y);
+    ctx.globalAlpha = .38 + .26 * (1 - (t * 2 + i / 5) % 1);
+    rect(ctx, '#e7b0b3', x + 4, y + 6, 2, 14);
+    ctx.globalAlpha = 1;
+  }
+  const colors = ['#9ee6ee', '#baa1f1', '#f3a9bb', '#edc789'];
+  const point = (lane, depth) => 240 + (lane - 1.5) * (14 + 56 * depth);
+  for (let lane = 0; lane < 4; lane++) {
+    const near = point(lane, 1), far = point(lane, 0);
+    polygon(ctx, '#222740', [[far - 7, 129], [far + 7, 129], [near + 32, 250], [near - 32, 250]]);
+    polygon(ctx, colors[lane], [[far, 129], [far + 1, 129], [near + 2, 250], [near, 250]]);
+    for (let i = 0; i < 3; i++) {
+      const travel = ((t * .65 + i / 3 + lane / 8) % 1) ** 1.6;
+      const whale = lane === 3 && i === 0 && Math.floor(t * .65 + lane / 8) % 3 === 0;
+      const w = (whale ? 18 : 9) + 42 * travel;
+      rect(ctx, whale ? '#ffd286' : colors[lane], point(lane, travel) - w / 2, 127 + 107 * travel, w, whale ? 12 : 5);
+    }
+    ctx.globalAlpha = .35 + .65 * (1 - (t * 2 + lane / 4) % 1) ** 2;
+    rect(ctx, colors[lane], near - 29, 244, 58, 6);
+    ctx.globalAlpha = 1;
+  }
+  type(ctx, language === 'zh' ? '链上节拍' : 'CHAIN BEAT', 240, 46, 44, '#fce4ef');
+}
+
 function comingSoon(ctx, language) {
   rect(ctx, '#222939', 0, 0, 480, 320);
   ctx.strokeStyle = '#72818d';
@@ -116,6 +147,7 @@ export function createScreen(entry, color) {
     screen.redraw(ctx => {
       if (entry?.screen === 'roadster') roadster(ctx, t);
       else if (entry?.screen === 'yarrow') yarrow(ctx, t, language);
+      else if (entry?.screen === 'beat') beat(ctx, t, language);
       else if (entry) {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);
