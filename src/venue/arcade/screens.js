@@ -95,6 +95,83 @@ function yarrow(ctx, t, language) {
   rect(ctx, '#b15e45', 32, 236, 416 * phase / 9, 3);
 }
 
+function officeWorker(ctx, x, y, { facing, shirt, hair, promoted }) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(facing, 1);
+  rect(ctx, '#192a3b', -25, 46, 50, 5);
+  rect(ctx, '#16202d', -16, 25, 14, 20);
+  rect(ctx, '#16202d', 3, 25, 14, 20);
+  rect(ctx, '#111925', -20, 40, 17, 5);
+  rect(ctx, '#111925', 4, 40, 19, 5);
+  rect(ctx, '#1a2838', -25, -13, 50, 43);
+  rect(ctx, shirt, -21, -10, 42, 34);
+  rect(ctx, '#f5c599', -25, 9, 8, 10);
+  rect(ctx, '#f5c599', 17, 9, 8, 10);
+  rect(ctx, '#fbf3da', -13, -10, 26, 6);
+  rect(ctx, promoted ? '#e49b32' : '#4b6582', -2, -4, 5, 20);
+  rect(ctx, '#203f57', 7, 3, 11, 12);
+  rect(ctx, '#e7ffe7', 9, 5, 7, 6);
+  rect(ctx, '#263142', -24, -51, 48, 38);
+  rect(ctx, '#f5c599', -20, -42, 40, 29);
+  rect(ctx, '#ffdfb6', -16, -34, 32, 16);
+  rect(ctx, hair, -24, -53, 44, 13);
+  rect(ctx, hair, -24, -42, 10, 13);
+  rect(ctx, '#2d2934', 2, -29, 4, 5);
+  rect(ctx, '#2d2934', 13, -29, 4, 5);
+  rect(ctx, '#c98071', 11, -20, 8, 3);
+  if (promoted) rect(ctx, '#ffdf83', -17, -53, 24, 5);
+  ctx.restore();
+}
+
+function niuma(ctx, t, language, title) {
+  const zh = language === 'zh';
+  const phase = t % 6;
+  const merged = phase >= 2.3;
+  const approach = Math.max(0, Math.min(1, (phase - .55) / 1.75));
+  const distance = 111 * (1 - approach ** 2) + 21;
+  const step = Math.round(Math.abs(Math.sin(phase * 10)) * 6 * approach);
+  rect(ctx, '#203043', 0, 0, 480, 320);
+  rect(ctx, '#32485c', 0, 48, 480, 139);
+  for (let x = 20; x < 480; x += 116) {
+    rect(ctx, '#25394e', x, 60, 96, 69);
+    rect(ctx, '#59838b', x + 5, 65, 86, 59);
+    rect(ctx, '#466a7d', x + 5, 96, 86, 28);
+    rect(ctx, '#30495d', x + 45, 65, 5, 59);
+    rect(ctx, '#c79a63', x + 8, 134, 80, 6);
+  }
+  rect(ctx, '#294153', 0, 179, 480, 72);
+  for (let x = 0; x < 480; x += 24) rect(ctx, '#365367', x, 195, 12, 2);
+  type(ctx, title, 240, 36, 36, '#fff1cf');
+
+  if (merged) {
+    const burst = phase - 2.3;
+    officeWorker(ctx, 240, 157 - Math.round(28 * Math.max(0, 1 - burst * 2.1)), {
+      facing: 1, shirt: '#f9f0d1', hair: '#574047', promoted: true,
+    });
+    if (burst < 1.6) {
+      for (let i = 0; i < 14; i++) {
+        const angle = i * Math.PI * 2 / 14;
+        const spread = 22 + 71 * burst;
+        rect(ctx, i % 2 ? '#ffe18a' : '#8ff3d6', Math.round(240 + Math.cos(angle) * spread),
+          Math.round(141 + Math.sin(angle) * spread * .60), 5 + 2 * (i % 3), 5);
+      }
+      rect(ctx, '#23313e', 118, 54, 244, 38);
+      type(ctx, zh ? '升职！' : 'PROMOTED!', 240, 84, 32, '#ffe18a');
+    }
+    if (burst < .27) {
+      ctx.globalAlpha = .75 * (1 - burst / .27);
+      rect(ctx, '#fff3be', 0, 48, 480, 162);
+      ctx.globalAlpha = 1;
+    }
+  } else {
+    officeWorker(ctx, 240 - distance, 157 - step, { facing: 1, shirt: '#e3eaff', hair: '#422d3b' });
+    officeWorker(ctx, 240 + distance, 157 - step, { facing: -1, shirt: '#d0f2e1', hair: '#4c3740' });
+  }
+  rect(ctx, merged ? '#ffda83' : '#96e4dc', 133, 222, 214, 30);
+  type(ctx, merged ? (zh ? '试用期' : 'New Hire') : (zh ? '实习生' : 'Intern'), 240, 245, 23, '#23313e');
+}
+
 function comingSoon(ctx, language) {
   rect(ctx, '#222939', 0, 0, 480, 320);
   ctx.strokeStyle = '#72818d';
@@ -115,6 +192,7 @@ export function createScreen(entry, color) {
     lastLanguage = language;
     screen.redraw(ctx => {
       if (entry?.screen === 'roadster') roadster(ctx, t);
+      else if (entry?.screen === 'niuma') niuma(ctx, t, language, entry.name[language]);
       else if (entry?.screen === 'yarrow') yarrow(ctx, t, language);
       else if (entry) {
         rect(ctx, '#211b30', 0, 0, 480, 320);

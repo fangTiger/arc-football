@@ -7,17 +7,35 @@ test('游戏厅可作为室内深链和地图聚焦目标', () => {
   assert.equal(parse('?place=map&focus=arcade', { cityEnabled: true }).focus, 'arcade');
 });
 
-test('街机列表只接受有效的 HTTPS 地址', async () => {
+test('街机列表过滤无效外链，并按街机位顺序列出项目', async () => {
   const { ARCADE, playableCabinets } = await import('../src/venue/arcade/catalog.js');
   const unsafe = ['http://example.test', 'javascript:alert(1)', '//example.test', '/game', 'https:'].map(url => ({ url }));
-  assert.deepEqual(playableCabinets([...unsafe, ...ARCADE]).map(({ id }) => id), ['mars-roadster', 'yarrow']);
+  assert.deepEqual(playableCabinets([...unsafe, ...ARCADE]).map(({ id }) => id), ['mars-roadster', 'niuma', 'yarrow']);
+});
+
+test('内嵌街机只接受 games 下的同源文件，并计入可玩街机', async () => {
+  const { ARCADE, arcadeCounts, playableCabinets } = await import('../src/venue/arcade/catalog.js');
+  const niuma = ARCADE.find(({ id }) => id === 'niuma');
+  const embeds = [
+    'games/niuma/index.html', 'https://example.test/games/niuma/index.html',
+    '/games/niuma/index.html', 'games/niuma/../index.html', 'games/niuma/..',
+    'games/niuma/%2e%2e', 'games/niuma/index.html?lang=zh', 'games/niuma/index.html#play',
+    'games/niuma/index.html\n', 'games/niuma/INDEX.html', 'games/niuma/sub/index.html',
+    'games\\niuma\\index.html', null,
+  ].map(embed => ({ embed }));
+  assert.deepEqual(playableCabinets(embeds), [embeds[0]]);
+  assert.equal(niuma?.embed, embeds[0].embed);
+  assert.equal(niuma.url, undefined);
+  assert.deepEqual(arcadeCounts(), { n: 2, booths: 1 });
+  assert.deepEqual(arcadeCounts(embeds), { n: 1, booths: 0 });
 });
 
 test('外部游戏通过隔离 opener 的新标签页打开', async () => {
   const { ARCADE, openCabinet } = await import('../src/venue/arcade/catalog.js');
+  const yarrow = ARCADE.find(({ id }) => id === 'yarrow');
   const calls = [];
   const browser = { open: (...args) => calls.push(args) };
-  openCabinet(ARCADE[1], browser);
+  openCabinet(yarrow, browser);
   openCabinet({ url: 'http://example.test' }, browser);
-  assert.deepEqual(calls, [[ARCADE[1].url, '_blank', 'noopener,noreferrer']]);
+  assert.deepEqual(calls, [[yarrow.url, '_blank', 'noopener,noreferrer']]);
 });

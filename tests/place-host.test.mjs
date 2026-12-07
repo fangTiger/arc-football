@@ -21,7 +21,7 @@ function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium,
       get retained() { return id === 'map' && mapLease?.(); },
       keepTicking: keepTicking && id === 'stadium',
       onRoute: id === "map" ? onRoute : undefined,
-      mount: () => log.push(['mount', id]),
+      mount: ctx => { mounted = ctx; log.push(['mount', id]); },
       suspend: () => log.push(['suspend', id]),
       resume: () => log.push(['resume', id]),
       dispose: () => log.push(['dispose', id]),
@@ -29,6 +29,7 @@ function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium,
       tick: (dt, now) => log.push(['tick', id, dt, now]),
     };
   }
+  let mounted;
   const host = createHost({
     scenes: [scene('stadium'), ...(onlyStadium ? [] : [scene('map')])],
     engine: { setView: id => log.push(['view', id]), render: t => log.push(['render', t]), stats: () => ({ calls: 1 }) },
@@ -36,6 +37,7 @@ function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium,
   });
   return {
     host, log, frames,
+    get place() { return mounted.place; },
     frame(at) { time = at; frames.shift()(at); },
     pop(search, state = { shared: true }) {
       location.search = search;
@@ -46,6 +48,25 @@ function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium,
     replaceSearch(search) { location.search = search; },
   };
 }
+
+test('小游戏暂停渲染时保留场所生命周期，恢复后的首帧不补算暂停时间', () => {
+  const app = fixture();
+  app.frame(0);
+  app.host.go('map');
+  app.frame(16);
+  const release = app.place.pauseRendering();
+  const before = app.log.length;
+  app.frame(100);
+  app.frame(10_000);
+  assert.deepEqual(app.log.slice(before).filter(([type]) => type !== 'tick'), []);
+  assert.equal(app.host.stats().current, 'map');
+  release();
+  release();
+  app.frame(10_016);
+  assert.deepEqual(app.log.slice(before).filter(([type]) => type !== 'tick'), [
+    ['update', 'map', 0, 10_016], ['render', .016],
+  ]);
+});
 
 test('宿主只排一个 RAF，切换后只更新并渲染激活场景', () => {
   const { host, frame, frames, log } = fixture();

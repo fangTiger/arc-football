@@ -11,7 +11,15 @@ export function createHost({
 }) {
   const entries = new Map(scenes.map(scene => [scene.id, { scene, state: 'disposed' }]));
   const timeout = mobile || deviceMemory <= 4 ? 60_000 : 300_000;
-  let active, route, firstFrame, lastFrame, runningTransition, navigation = 0;
+  let active, route, lastFrame, runningTransition, navigation = 0, renderTime = 0;
+  const pauses = new Set();
+  const place = { pauseRendering() {
+    const pause = Symbol();
+    pauses.add(pause);
+    return () => {
+      if (pauses.delete(pause) && !pauses.size) lastFrame = undefined;
+    };
+  } };
 
   function expire(entry, time) {
     if (entry.state === 'suspended' && !entry.scene.retained && time - entry.leftAt >= timeout) {
@@ -39,7 +47,7 @@ export function createHost({
       from.leftAt = from.lastTick = time;
       from.nextTick = time + 250;
     }
-    const ctx = { engine, route, from: from?.scene.id, go };
+    const ctx = { engine, route, from: from?.scene.id, go, place };
     if (next.state === 'disposed') next.scene.mount(ctx);
     else next.scene.resume(ctx);
     active = next;
@@ -52,7 +60,6 @@ export function createHost({
   function frame() {
     const time = now();
     const dt = (time - (lastFrame ?? time)) / 1000;
-    firstFrame ??= time;
     lastFrame = time;
     for (const entry of entries.values()) {
       // 球场释放显存后仍有比赛逻辑需要推进。
@@ -62,9 +69,13 @@ export function createHost({
         entry.nextTick += (1 + Math.floor((time - entry.nextTick) / 250)) * 250;
       }
     }
-    active.scene.update(dt, time);
-    runningTransition?.update?.(time);
-    engine.render((time - firstFrame) / 1000);
+    // 暂停只作用于画面，保留场所生命周期和后台比赛逻辑。
+    if (!pauses.size) {
+      renderTime += dt;
+      active.scene.update(dt, time);
+      runningTransition?.update?.(time);
+      engine.render(renderTime);
+    }
     if (!runningTransition?.progress?.()) for (const entry of entries.values()) expire(entry, time);
     raf(frame);
   }

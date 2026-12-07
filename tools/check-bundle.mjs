@@ -1,6 +1,6 @@
 // 城市构建体积和源码自查。Vite 的 kB 单位为 1,000 字节。
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 const root = new URL('../', import.meta.url);
@@ -44,6 +44,14 @@ function related(entry, shared = [], { followDynamic = () => false } = {}) {
 const index = manifest['index.html'].file;
 assert.match(index, /^assets\/index-[^/]+\.js$/);
 const initial = related('index.html');
+// public/games 的静态文件随构建复制，只有打开内嵌游戏后才加载。
+assert.ok(initial.every(file => !file.startsWith('games/')), '内嵌游戏资源不能进入首包依赖');
+const games = new URL('games/', dist);
+if (existsSync(games)) {
+  const files = readdirSync(games, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile());
+  const plain = files.reduce((total, entry) => total + readFileSync(entry.parentPath + '/' + entry.name).length, 0);
+  log('内嵌游戏 public/games/ ' + (plain / 1000).toFixed(3) + ' kB 原始体积（' + files.length + ' 个文件，按需加载）');
+}
 const initialJavaScript = initial.filter(file => file.endsWith('.js'));
 // 以城市体验打磨前的构建为基线，早期各场所的基线继续用于对比。
 const beforeGoldApartmentsGzip = 206_703;

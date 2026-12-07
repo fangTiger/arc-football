@@ -7,6 +7,8 @@
 ## Decisions
 
 ### D1 小游戏宿主契约（链上节拍也按这个接口开发）
+
+> 12-07 更新：add-arcade-niuma 已先实现宿主的最小版（`src/minigames/host.js`：全屏弹层、暂停和恢复渲染、顶栏返回、`embed` 同源 iframe）。本变更在它的基础上**扩展** `inline` 模块挂载（mount/dispose、ctx、Esc 层级、令牌桶、会话最高分），不要另起一套。
 ```js
 // src/minigames/host.js
 export async function openMiniGame(entry, { lang, net, bus, place }) // entry.inline() 返回游戏模块

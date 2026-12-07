@@ -1,0 +1,57 @@
+.minigame {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #161426;
+  color: #fff1dd;
+}
+
+.minigame[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.minigame header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #48395c;
+}
+
+.minigame h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.minigame button {
+  justify-self: start;
+  padding: 7px 12px;
+  border: 1px solid #56617e;
+  border-radius: 6px;
+  background: #252039;
+  color: #8fe3ff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.minigame button:hover,
+.minigame button:focus-visible {
+  border-color: currentColor;
+}
+
+.minigame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}

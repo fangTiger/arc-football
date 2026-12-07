@@ -4,6 +4,7 @@ import { lang } from '../../world/i18n-city.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import { disposeMarket, pickMesh } from '../market-scene.js';
 import { VENUE_GRADE } from '../scene-kit.js';
+import { createDirectPlay } from './direct-play.js';
 import { buildHall } from './hall.js';
 import { createScreen } from './screens.js';
 
@@ -35,7 +36,7 @@ function crowd(scene, games, fortune, width, occlusion) {
   return createAmbient({ scene, actors, minimum: actors.length, seed: 910, occlusion });
 }
 
-export function createInterior({ engine, showDetail, refreshHud }, entries) {
+export function createInterior({ engine, showDetail, refreshHud }, entries, launch) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#21172f');
   scene.add(new THREE.HemisphereLight('#e0d9ff', '#95647b', 1.75));
@@ -77,6 +78,9 @@ export function createInterior({ engine, showDetail, refreshHud }, entries) {
     test: occluded,
     opacity: () => closeup ? THREE.MathUtils.lerp(1, .15, THREE.MathUtils.smoothstep(camera.position.distanceTo(home), 0, 3.1)) : 1,
   });
+  const directPlay = engine.webgl ? createDirectPlay(scene, ambient.group,
+    games.map((entry, i) => ({ entry, screen: points[i].screen })).concat(fortune),
+    entry => { if (!engine.transitioning) launch(entry); }) : null;
 
   function resize() {
     const aspect = innerWidth / innerHeight;
@@ -127,8 +131,9 @@ export function createInterior({ engine, showDetail, refreshHud }, entries) {
       if (language === lang()) return;
       language = lang();
       paint();
+      directPlay?.localize(language);
     },
-    update(dt) {
+    update(dt, now) {
       if (suspended || document.hidden) return;
       resize();
       elapsed += Math.min(.1, dt);
@@ -154,6 +159,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries) {
           if (!framed) closeup = null;
         }
       }
+      directPlay?.update(camera, engine.renderer.domElement, now, engine.transitioning);
     },
     resume() {
       suspended = false;
@@ -161,6 +167,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries) {
       look.copy(homeLook);
       camera.lookAt(look);
       framed = null;
+      directPlay?.resume(language);
       if (engine.webgl) stopPicking = pickMesh(engine.renderer.domElement, camera, () => targets, ({ object }) => {
         if (engine.transitioning) return;
         const entry = object.userData.entry ?? games[object.userData.cabinet];
@@ -170,13 +177,17 @@ export function createInterior({ engine, showDetail, refreshHud }, entries) {
     },
     suspend() {
       suspended = true;
+      directPlay?.suspend();
       stopPicking?.();
       stopPicking = undefined;
       focus(null);
       closeup = null;
     },
     previewing: () => previewUntil > 0,
-    dispose() { disposeMarket(scene); },
+    dispose() {
+      directPlay?.suspend();
+      disposeMarket(scene);
+    },
     stats: () => ({ cabinets: { total, playable: games.length, comingSoon: total - games.length },
       fortune: fortune.map(booth => booth.entry.id), occlusion: ambient.occlusion(), focused, framed, screenFrame: frame }),
     screenPoint(id) {

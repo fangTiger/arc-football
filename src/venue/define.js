@@ -216,9 +216,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           },
         });
         interior = createInterior({
-          id, sign, engine, showReport, net,
+          id, sign, engine, showReport, net, place: ctx.place,
           go: (...args) => ctx.go(...args), refreshHud: paintHud,
           showDetail: action => display?.select(action),
+          closeDetail: () => display?.close(),
           showTab: index => display?.showTab(index),
           markTransaction: (...args) => cues?.mark(...args),
         });

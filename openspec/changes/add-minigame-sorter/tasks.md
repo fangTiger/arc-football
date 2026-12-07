@@ -1,6 +1,6 @@
 ## 1. 实现
 
-- [ ] 1.1 小游戏宿主 `src/minigames/host.js`（D1）：弹层、暂停与恢复、Esc 层级、signal、令牌桶、会话内最高分、`__debug.minigame()`
+- [ ] 1.1 在已有的 `src/minigames/host.js`（add-arcade-niuma 实现的最小版）上扩展 `inline`（D1）：模块挂载与释放、ctx、Esc 层级、signal、令牌桶、会话内最高分
 - [ ] 1.2 游戏厅：catalog 支持 `inline`，介绍卡按钮“开始玩 →”，新增《分拣邮差》街机及其屏幕 Canvas 动画（信件滑过、邮戳落下）
 - [ ] 1.3 数据（D3）：会话缓存复用、回填、局中 liveQuery、回放排程、不足 30 封时的说明；单测
 - [ ] 1.4 玩法（D2）：规则纯函数（选袋、投递、连击、命、提速）及其单测；3D 场景与反馈（D4）；音效

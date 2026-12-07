@@ -1,6 +1,7 @@
 import { defineVenue } from '../define.js';
 import { node } from '../hud/nodes.js';
 import { lang, t } from '../../world/i18n-city.js';
+import { miniGameStatus, openMiniGame } from '../../minigames/host.js';
 import { arcadeCounts, openCabinet, playableCabinets } from './catalog.js';
 import { createInterior } from './scene.js';
 import './style.css';
@@ -9,9 +10,9 @@ const id = 'arcade';
 const entries = playableCabinets();
 const copy = {
   zh: { list: '街机列表', game: '小游戏', fortune: '占卜', details: '看介绍 →', soon: '即将上架，敬请期待', play: '去玩 →', reading: '去起卦 →', kind: '类型', pitch: '简介', wallet: '钱包与付费', author: '作者',
-    external: '外部网站，将在新标签页打开' },
+    external: '外部网站，将在新标签页打开', embed: '开始玩 →' },
   en: { list: 'Cabinet list', game: 'Games', fortune: 'Fortune', details: 'See details →', soon: 'Coming soon. Stay tuned!', play: 'Play →', reading: 'Get a reading →', kind: 'Type', pitch: 'Description', wallet: 'Wallet & payment', author: 'Author',
-    external: 'External website, opens in a new tab' },
+    external: 'External website, opens in a new tab', embed: 'Start playing →' },
 };
 
 function lineup(interior) {
@@ -38,7 +39,9 @@ function lineup(interior) {
         { label: words.wallet, value: entry.wallet[language] },
         { label: words.author, value: entry.author },
       ],
-      footer: [
+      footer: entry.embed ? [
+        { ...node('button', words.embed), className: 'arcade-play', onClick: () => interior.play(entry) },
+      ] : [
         { ...node('p', words.external), className: 'arcade-external' },
         { ...node('button', entry.group === 'fortune' ? words.reading : words.play), className: 'arcade-play', onClick: () => openCabinet(entry) },
       ],
@@ -51,14 +54,31 @@ export async function loadArcade() {
   const venue = await defineVenue({
     id,
     load: async () => ({ createInterior(context) {
-      const mounted = interior = createInterior(context, entries);
-      return {
+      let exit;
+      function play(entry) {
+        if (exit) return;
+        exit = openMiniGame(entry, {
+          lang: lang(), place: context.place,
+          onExit() { exit = undefined; context.closeDetail(); },
+        });
+      }
+      const mounted = createInterior(context, entries, entry => {
+        if (entry.embed) play(entry);
+        else openCabinet(entry);
+      });
+      const arcade = {
         ...mounted, resetHudOnSuspend: true,
+        play,
+        suspend() {
+          exit?.();
+          mounted.suspend();
+        },
         dispose() {
           mounted.dispose();
           interior = null;
         },
       };
+      return interior = arcade;
     } }),
     hud: () => lineup(interior),
   })();
@@ -66,5 +86,6 @@ export async function loadArcade() {
   const other = debug.venue;
   debug.venue = name => name === id ? (interior && { ...interior.stats(), render: debug.place?.().render }) : other?.(name);
   debug.arcadePoint = name => interior?.screenPoint(name) ?? null;
+  debug.minigame = miniGameStatus;
   return venue;
 }

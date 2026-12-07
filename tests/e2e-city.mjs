@@ -791,6 +791,7 @@ try {
   });
 
   await test('游戏厅地图、街机动画和离线外链', checkArcade);
+  await test('游戏厅内嵌合成大牛马（中英离线）', checkNiuma);
   await test('地图标注避让与体育场导览', verifyRound2Map);
 
   await test('未知场所提示', async page => {
@@ -3794,15 +3795,15 @@ async function checkArcade(page, chunks) {
   const pin = page.locator('.city-pin[data-place=arcade]');
   await pin.waitFor();
   await pin.hover();
-  await page.locator('.city-hover').getByText('1 台街机 · 1 个占卜亭在营业').waitFor();
+  await page.locator('.city-hover').getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
   await shot('01-map-overview-zh');
   await pin.click();
   const panel = page.locator('.city-panel');
-  await panel.getByText('1 台街机 · 1 个占卜亭在营业').waitFor();
+  await panel.getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await shot('02-map-intro-zh');
   await page.locator('#langBtn').click();
-  await panel.getByText('Games 1 · Fortune booth 1').waitFor();
+  await panel.getByText('Games 2 · Fortune booth 1').waitFor();
   await shot('03-map-intro-en');
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
@@ -3814,10 +3815,23 @@ async function checkArcade(page, chunks) {
   const snapshot = await debug();
   budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
   assert.ok(snapshot.render.triangles >= 80_000);
-  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 1, comingSoon: 5 });
+  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 2, comingSoon: 4 });
   assert.deepEqual(snapshot.fortune, ['yarrow']);
   const shell = page.locator('[data-venue=arcade]');
-  assert.equal(await shell.locator('.venue-feed-row').count(), 2);
+  const direct = shell.locator('.arcade-direct-play');
+  const roadsterButton = direct.and(shell.locator('[data-cabinet=mars-roadster]'));
+  const fortuneButton = direct.and(shell.locator('[data-cabinet=yarrow]'));
+  await roadsterButton.waitFor({ timeout: 5000 });
+  await fortuneButton.waitFor();
+  assert.equal(await fortuneButton.textContent(), '▶ 起卦 · 0.05 USDC');
+  assert.deepEqual((await direct.evaluateAll(buttons =>
+    buttons.map(button => button.dataset.cabinet))).sort(), ['mars-roadster', 'niuma', 'yarrow']);
+  for (const button of await direct.all()) {
+    await button.waitFor();
+    const { width, height } = await button.boundingBox();
+    assert.ok(width >= 96 && height >= 36, '直达按钮的点击区域至少为 96 × 36');
+  }
+  assert.equal(await shell.locator('.venue-feed-row').count(), 3);
   assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
   await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
   await shell.getByRole('heading', { name: '小游戏', exact: true }).waitFor();
@@ -3825,7 +3839,7 @@ async function checkArcade(page, chunks) {
   await fortune.getByRole('button', { name: /Yarrow/ }).first().waitFor();
   await shot('04-interior-zh');
   await round2BShot(page, 'arcade-overview-zh');
-  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 2);
+  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 3);
   await round2Shot(page, 'arcade-list-zh');
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();
@@ -3837,8 +3851,9 @@ async function checkArcade(page, chunks) {
   await page.locator('#langBtn').click();
 
   const detail = shell.locator('.venue-detail');
-  await shell.getByRole('button', { name: /Mars Roadster/ }).click();
+  await shell.locator('.venue-feed-row').filter({ hasText: 'Mars Roadster' }).click();
   await detail.getByRole('heading', { name: 'Mars Roadster', exact: true }).waitFor({ timeout: 2500 });
+  assert.equal(await shell.locator('.arcade-direct-play:visible').count(), 0);
   await detail.getByRole('button', { name: '去玩 →', exact: true }).waitFor();
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'mars-roadster');
   assert.ok((await debug()).occlusion.opacities.includes(.15));
@@ -3854,7 +3869,7 @@ async function checkArcade(page, chunks) {
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
   assert.deepEqual((await debug()).occlusion.opacities, []);
   const [x, y] = await page.evaluate(() => window.__debug.arcadePoint('yarrow'));
-  await page.mouse.click(x, y);
+  await page.mouse.click(x, y - 16);
   await detail.getByText('每次 0.05 USDC（Arc 主网）').waitFor();
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'yarrow');
   assert.equal((await debug()).framed, 'yarrow');
@@ -3888,8 +3903,21 @@ async function checkArcade(page, chunks) {
   assert.deepEqual(intercepted, [yarrowUrl]);
   await popup.close();
 
+  await escape(page);
+  await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
+  const marsUrl = 'https://mars-roadster.vercel.app/';
+  const [marsPopup] = await Promise.all([page.waitForEvent('popup'), roadsterButton.click()]);
+  await marsPopup.waitForURL(marsUrl);
+  assert.deepEqual(await marsPopup.evaluate(() => [window.opener, document.referrer]), [null, '']);
+  assert.deepEqual(intercepted, [yarrowUrl, marsUrl]);
+  assert.equal(page.url(), original);
+  assert.equal(await detail.count(), 0);
+  assert.equal((await debug()).focused, null);
+  await marsPopup.close();
+
   await shell.locator(':scope > button').click();
   await settled(page, 'map');
+  assert.equal(await direct.count(), 0);
   const paused = (await debug()).screenFrame;
   await page.waitForTimeout(400);
   assert.equal((await debug()).screenFrame, paused);
@@ -3903,6 +3931,112 @@ async function checkArcade(page, chunks) {
   await page.mouse.click(...coming);
   await shell.getByText('即将上架，敬请期待').waitFor();
   await round2Shot(page, 'arcade-coming-soon-zh');
+}
+
+async function checkNiuma(page) {
+  const shots = root + 'output/arcade-niuma/';
+  const shot = (name, style) => page.screenshot({ path: shots + name + '.png', animations: 'disabled', style });
+  const context = page.context();
+  const external = [];
+  const gameRequests = [];
+  // 只把父页的城市 RPC 引到本地夹具，iframe 里的请求全部按原样检查。
+  await context.addInitScript(origins => {
+    if (window !== window.top) return;
+    const fetch = window.fetch;
+    window.fetch = (input, init) => origins.includes(new URL(input, location.href).origin)
+      ? fetch('/__arcade-rpc', init) : fetch(input, init);
+  }, [...rpcOrigins]);
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) {
+      external.push(url.href);
+      return route.abort();
+    }
+    if (url.pathname.startsWith('/games/')) gameRequests.push(url.pathname);
+    if (url.pathname === '/__arcade-rpc') {
+      const { id, method } = route.request().postDataJSON();
+      assert.ok(Object.hasOwn(mock, method), '缺少 RPC 模拟响应 ' + method);
+      return route.fulfill({ json: { jsonrpc: '2.0', id, result: mock[method] } });
+    }
+    return route.fallback();
+  });
+
+  for (const [lang, name, play, back] of [
+    ['zh', '合成大牛马', '开始玩 →', '← 回到游戏厅'],
+    ['en', 'Workhorse Merge', 'Start playing →', '← Back to arcade'],
+  ]) {
+    const previousGameRequests = gameRequests.length;
+    await open(page, '?place=arcade&lang=' + lang);
+    await settled(page, 'arcade');
+    const shell = page.locator('[data-venue=arcade]');
+    const detail = shell.locator('.venue-detail');
+    const direct = shell.locator('.arcade-direct-play');
+    const directPlay = direct.and(shell.locator('[data-cabinet=niuma]'));
+    const counter = lang === 'zh' ? '2 台街机 · 1 个占卜亭在营业' : 'Games 2 · Fortune booth 1';
+    await shell.locator('.venue-scoreboard').getByText(counter, { exact: false }).waitFor();
+    const fortune = direct.and(shell.locator('[data-cabinet=yarrow]'));
+    await directPlay.waitFor({ timeout: 5000 });
+    assert.equal(await directPlay.textContent(), '▶ PLAY');
+    assert.equal(await fortune.textContent(), lang === 'zh' ? '▶ 起卦 · 0.05 USDC' : '▶ Reading · 0.05 USDC');
+    await page.waitForFunction(() => document.querySelectorAll('.arcade-direct-play:not([hidden])').length === 3);
+    await shot(lang === 'zh' ? '05-play-buttons-zh' : '06-play-buttons-en');
+    const [x, y] = await page.evaluate(() => window.__debug.arcadePoint('niuma'));
+    await page.mouse.click(x, y - 16);
+    await detail.getByRole('heading', { name, exact: true }).waitFor();
+    await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'niuma');
+    assert.equal(gameRequests.length, previousGameRequests, '介绍卡须保持按需加载');
+    if (lang === 'zh') {
+      await page.waitForFunction(() => window.__debug.venue('arcade').screenFrame % 90 < 18);
+      await shot('01-cabinet-zh', '[data-venue=arcade] .venue-drawer { visibility: hidden; }');
+      await page.waitForFunction(() => {
+        const phase = window.__debug.venue('arcade').screenFrame % 90;
+        return phase >= 39 && phase < 47;
+      });
+      await shot('02-detail-zh');
+    }
+    await detail.getByRole('button', { name: play, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    const frame = dialog.locator('iframe');
+    const backButton = dialog.getByRole('button', { name: back, exact: true });
+    await dialog.frameLocator('iframe').getByRole('heading', { name, exact: true }).waitFor();
+    assert.equal(await frame.getAttribute('src'), 'games/niuma/index.html?lang=' + lang);
+    assert.equal(await frame.getAttribute('allow'), 'fullscreen');
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.minigame iframe'));
+    const loadedFrame = await frame.elementHandle();
+    const paused = await page.evaluate(() => ({
+      frame: window.__debug.venue('arcade').screenFrame, ...window.__debug.minigame(),
+    }));
+    assert.equal(paused.open, true);
+    assert.equal(paused.id, 'niuma');
+    await shot(lang === 'zh' ? '03-game-zh' : '04-game-en');
+    assert.equal(await page.evaluate(() => window.__debug.venue('arcade').screenFrame), paused.frame);
+    if (lang === 'zh') await backButton.click();
+    else {
+      await backButton.focus();
+      await escape(page);
+    }
+    await page.locator('.minigame, iframe[src*="games/niuma"]').waitFor({ state: 'detached' });
+    assert.equal(await loadedFrame.getAttribute('src'), 'about:blank');
+    await loadedFrame.dispose();
+    await shell.locator('.venue-feed-row').filter({ hasText: name }).waitFor();
+    assert.equal((await place(page)).current, 'arcade');
+    assert.equal((await place(page)).scenes.arcade, 'active');
+    assert.equal(await page.evaluate(() => window.__debug.minigame().open), false);
+    await page.waitForFunction(frame => {
+      const arcade = window.__debug.venue('arcade');
+      return arcade.screenFrame > frame && arcade.framed === null;
+    }, paused.frame);
+    assert.ok(gameRequests.length > previousGameRequests);
+
+    await directPlay.click();
+    await dialog.frameLocator('iframe').getByRole('heading', { name, exact: true }).waitFor();
+    assert.equal(await detail.count(), 0);
+    assert.equal(await page.evaluate(() => window.__debug.venue('arcade').focused), null);
+    assert.equal(await shell.locator('.arcade-direct-play:visible').count(), 0);
+    await backButton.click();
+    await directPlay.waitFor();
+  }
+  assert.deepEqual(external, [], '游戏厅内嵌流程有外部请求');
 }
 
 async function verifyRound2Map(page) {
