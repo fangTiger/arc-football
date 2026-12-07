@@ -16,15 +16,16 @@ function crowd(scene, games, fortune, width, occlusion) {
   const entry = [entryX, 0, entryZ], nearDoor = [entryX - 1.9, 0, entryZ];
   const center = [3.9, 0, 3.85], browse = [.38, 0, 4.25];
   const actors = [
-    ...games.map(({ x, z }, i) => {
-      const side = i % 2 ? 1 : -1;
-      // 右侧玩家多站开一点，避免从总览机位看过去挡住自己那台街机的屏幕。
+    // 只在可玩街机排的最左、最右两台外侧站人，中间的缝太窄，站人会挡住相邻屏幕。
+    ...games.flatMap(({ x, z }, i) => {
+      if (i && i < games.length - 1) return [];
+      const side = i ? 1 : -1;
       const reach = side > 0 ? 1.46 : 1.24;
-      return {
+      return [{
         appearance: { clothing: i ? '#795479' : '#987851', hairStyle: i % 3 },
         scale: .96,
         loop: [work('operate', [x + side * reach, 0, z + 1.18], Math.atan2(1.18, -side * reach))],
-      };
+      }];
     }),
     ...fortune.map(({ x, z }) => ({
       appearance: { clothing: '#795479', hairStyle: 2 },
@@ -54,7 +55,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
 
   const games = entries.filter(entry => entry.group === 'game');
   const fortuneEntries = entries.filter(entry => entry.group === 'fortune');
-  const total = Math.max(6, games.length);
+  const total = Math.max(6, games.length + 1);
   const width = total * 2.13 + 8.2;
   const cabinets = Array.from({ length: total }, (_, i) => createScreen(games[i], colors[i % colors.length]));
   const fortuneScreens = fortuneEntries.map(entry => createScreen(entry, '#efb269'));

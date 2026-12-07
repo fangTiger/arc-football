@@ -201,3 +201,16 @@ log('第 2 轮 A 批首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' 
 budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
 budget('游戏厅进入时新增分块', venueFiles(arcade).filter(file => !registryFiles.includes(file)), 60_000);
 budget('游戏厅及所需分块', venueFiles(arcade), 80_000);
+
+
+const sorter = 'src/minigames/sorter/index.js';
+const sorterEntry = manifest[sorter];
+const cabinetList = Object.values(manifest).find(asset => asset.dynamicImports?.includes(sorter));
+assert.ok(sorterEntry?.isDynamicEntry && /^assets\/sorter-[^/]+\.js$/.test(sorterEntry.file)
+  && cabinetList, '分拣邮差应从街机配置动态导入独立分块');
+const sorterFiles = [sorterEntry.file, ...(sorterEntry.css ?? [])];
+for (const files of [initial, related(registry), related(arcade)]) {
+  assert.ok(sorterFiles.every(file => !files.includes(file)), '分拣邮差只能在开始玩后加载');
+}
+log('分拣邮差独立分块 ' + (sorterFiles.reduce((total, file) => total + size(file), 0) / 1000).toFixed(3)
+  + ' kB gzip · ' + sorterFiles.join('、'));

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { createGlow, VENUE_GRADE } from '../scene-kit.js';
 import { disposeMarket, pickMesh } from '../market-scene.js';
-import { BAG_LIP, BAG_Z, CURRENCIES, DELIVERY_SLOT, PRESS, bagX, buildHall } from './hall.js';
+import { DELIVERY_SLOT, PRESS, buildHall } from './hall.js';
+import { BAG_LIP, BAG_Z, CURRENCIES, bagX } from './station.js';
 import { letterScale, makeLetter } from './letter.js';
 import { createPostPeople } from './people.js';
 

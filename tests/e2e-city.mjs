@@ -67,7 +67,8 @@ const unexpected = [];
 const failures = [];
 const cityChunk = /\/assets\/city-[^/]+\.(?:js|css)$/;
 const forbidden = USDC_NATIVE_LOG.toLowerCase();
-const port = Number(process.env.CITY_E2E_PORT ?? 8962);
+// 默认由操作系统分配回环端口，允许不同工作区同时运行；需要固定时用 CITY_E2E_PORT。
+const port = Number(process.env.CITY_E2E_PORT ?? 0);
 const server = await preview({ root, preview: { host: '127.0.0.1', port, strictPort: true } });
 const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 let browser;
@@ -793,6 +794,21 @@ try {
 
   await test('游戏厅地图、街机动画和离线外链', checkArcade);
   await test('游戏厅内嵌合成大牛马（中英离线）', checkNiuma);
+  for (const lang of ['zh', 'en']) {
+    const rpc = postMock();
+    await test('分拣邮差街机、玩法、预算和退出 ' + lang, (page, chunks) => checkSorter(page, chunks, rpc, lang),
+      { respond: rpc.respond, timezoneId: 'UTC' });
+  }
+  const sorterCompactRpc = postMock();
+  await test('分拣邮差 1280×720 开局构图', checkSorterCompact,
+    { respond: sorterCompactRpc.respond, timezoneId: 'UTC', viewport: { width: 1280, height: 720 } });
+  const sorterRenderRpc = postMock({ at: Date.now() - 30_000 });
+  await test('分拣邮差 1440×900 高档帧率观测', checkSorterFrameRate,
+    { respond: sorterRenderRpc.respond, reducedMotion: 'reduce' });
+  await test('分拣邮差挂载失败时恢复游戏厅', checkSorterMountFailure, { reducedMotion: 'reduce' });
+  const sorterCacheRpc = postMock();
+  await test('分拣邮差复用邮局缓存并立即追链', page => checkSorterCache(page, sorterCacheRpc),
+    { respond: sorterCacheRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
   await test('地图标注避让与体育场导览', verifyRound2Map);
 
   await test('未知场所提示', async page => {
@@ -3555,11 +3571,10 @@ async function verifyPostScene(page, rpc) {
   log('邮局零事件与点击验收', { ...idle.ambient, diff });
 }
 
-function postMock({ empty = false } = {}) {
+function postMock({ empty = false, at = Date.parse('2026-12-07T10:15:00Z') } = {}) {
   const fixture = JSON.parse(readFileSync(root + 'tests/fixtures/city/post.json'));
   const hex = n => '0x' + n.toString(16);
   const initialHead = empty ? 800 : 40_000;
-  const at = Date.parse('2026-12-07T10:15:00Z');
   let head = initialHead, overflow = false, backfillGate, unlockBackfill;
   const mockLog = (log, index, block) => ({
     ...log, blockNumber: hex(block), logIndex: hex(index), blockTimestamp: hex(at / 1000),
@@ -3583,11 +3598,13 @@ function postMock({ empty = false } = {}) {
     advance({ overload = false, blocks = 20 } = {}) { head += blocks; overflow = overload; },
     holdBackfill() { backfillGate = new Promise(resolve => { unlockBackfill = resolve; }); },
     releaseBackfill() { unlockBackfill?.(); backfillGate = null; },
-    deliver(group, currency) {
+    deliver(group, currency, amount) {
       const original = fixture[group][0];
       const code = currency && Buffer.from(currency).toString('hex').padEnd(64, '0');
-      const log = code ? { ...original, data: original.data.slice(0, 194) + code + original.data.slice(258) } : original;
-      logs.push(mockLog(log, logs.length, ++head));
+      let { data } = original;
+      if (code) data = data.slice(0, 194) + code + data.slice(258);
+      if (amount != null) data = data.slice(0, 322) + amount.toString(16).padStart(64, '0') + data.slice(386);
+      logs.push(mockLog({ ...original, data }, logs.length, ++head));
     },
     respond(method, [arg] = []) {
       if (method === 'eth_blockNumber') return hex(head);
@@ -3804,15 +3821,15 @@ async function checkArcade(page, chunks) {
   const pin = page.locator('.city-pin[data-place=arcade]');
   await pin.waitFor();
   await pin.hover();
-  await page.locator('.city-hover').getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
+  await page.locator('.city-hover').getByText('3 台街机 · 1 个占卜亭在营业').waitFor();
   await page.screenshot({ path: root + 'output/venue-arcade/01-map-overview-zh.png', animations: 'disabled' });
   await pin.click();
   const panel = page.locator('.city-panel');
-  await panel.getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
+  await panel.getByText('3 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await page.screenshot({ path: root + 'output/venue-arcade/02-map-intro-zh.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
-  await panel.getByText('Games 2 · Fortune booth 1').waitFor();
+  await panel.getByText('Games 3 · Fortune booth 1').waitFor();
   await page.screenshot({ path: root + 'output/venue-arcade/03-map-intro-en.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
@@ -3823,14 +3840,16 @@ async function checkArcade(page, chunks) {
   await page.waitForFunction(() => window.__debug.venue('arcade')?.ambient.moving >= 3);
   const snapshot = await debug();
   budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
-  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 2, comingSoon: 4 });
+  assert.ok(snapshot.render.triangles >= 60_000);
+  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 3, comingSoon: 3 });
   assert.deepEqual(snapshot.fortune, ['yarrow']);
   const shell = page.locator('[data-venue=arcade]');
   const point = (id, part) => arcadePoint(page, id, part);
-  const screenIds = ['mars-roadster', 'niuma', 'coming-2', 'coming-3', 'coming-4', 'coming-5', 'yarrow'];
+  const screenIds = ['mars-roadster', 'niuma', 'sorter', 'coming-3', 'coming-4', 'coming-5', 'yarrow'];
   const positions = await Promise.all(screenIds.map(id => point(id)));
   assert.ok(positions.at(-1)[0] > Math.max(...positions.slice(0, -1).map(([x]) => x)), '占卜亭屏幕应在最右侧');
-  assert.equal(await shell.locator('.venue-feed-row').count(), 3);
+  assert.equal(await shell.locator('.arcade-direct-play').count(), 0, '不再使用浮动 PLAY 按钮');
+  assert.equal(await shell.locator('.venue-feed-row').count(), 4);
   assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
   await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
   await shell.getByRole('heading', { name: '小游戏', exact: true }).waitFor();
@@ -3838,9 +3857,11 @@ async function checkArcade(page, chunks) {
   await fortune.getByRole('button', { name: /Yarrow/ }).first().waitFor();
   assert.deepEqual(await shell.locator('.venue-feed h3').allTextContents(), ['小游戏', '占卜']);
   await fortune.getByText('0.05 USDC', { exact: false }).waitFor();
-  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 3);
+  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 4);
   await arcadePlayLit(page);
   await shot('overview-zh');
+  await round2BShot(page, 'arcade-overview-zh');
+  await round2Shot(page, 'arcade-list-zh');
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();
   assert.deepEqual(await shell.locator('.venue-feed h3').allTextContents(), ['Games', 'Fortune']);
@@ -3981,7 +4002,7 @@ async function checkNiuma(page) {
     await settled(page, 'arcade');
     const shell = page.locator('[data-venue=arcade]');
     const detail = shell.locator('.venue-detail');
-    const counter = lang === 'zh' ? '2 台街机 · 1 个占卜亭在营业' : 'Games 2 · Fortune booth 1';
+    const counter = lang === 'zh' ? '3 台街机 · 1 个占卜亭在营业' : 'Games 3 · Fortune booth 1';
     await shell.locator('.venue-scoreboard').getByText(counter, { exact: false }).waitFor();
     await page.mouse.click(...await arcadePoint(page, 'niuma', 'body'));
     await detail.getByRole('heading', { name, exact: true }).waitFor();
@@ -4040,6 +4061,356 @@ async function checkNiuma(page) {
     await backButton.click();
   }
   assert.deepEqual(external, [], '游戏厅内嵌流程有外部请求');
+}
+
+function sorterDebug(page) {
+  return page.evaluate(() => window.__debug.minigame());
+}
+
+function sorterWait(page, check, arg) {
+  return page.waitForFunction(check, arg, { polling: 50, timeout: 18_000 });
+}
+
+async function checkSorter(page, chunks, rpc, lang) {
+  const zh = lang === 'zh';
+  const name = zh ? '分拣邮差' : 'Mail Sorter';
+  const shot = (step, style) => page.screenshot({
+    path: root + 'output/arcade-sorter/' + lang + '-' + step + '.png', animations: 'disabled', style,
+  });
+  await page.clock.install({ time: new Date('2026-12-07T10:15:10Z') });
+  await open(page, '?place=arcade&lang=' + lang);
+  await settled(page, 'arcade');
+  const shell = page.locator('[data-venue=arcade]');
+  const detail = shell.locator('.venue-detail');
+  const row = shell.locator('.venue-feed-row').filter({ hasText: name });
+  // 屏幕上的 PLAY 画在 Canvas 里，用屏幕投影点确认分拣邮差街机已就位。
+  await page.waitForFunction(() => window.__debug.arcadePoint('sorter') !== null);
+  await row.click();
+  await detail.getByRole('heading', { name, exact: true }).waitFor();
+  await sorterWait(page, () => window.__debug.venue('arcade').framed === 'sorter');
+  const sorterChunk = /\/sorter-[^/]+\.js$/;
+  assert.equal([...chunks].some(path => sorterChunk.test(path)), false);
+  await shot('01-cabinet', '[data-venue=arcade] .venue-drawer { visibility: hidden; }');
+  rpc.holdBackfill();
+  await detail.getByRole('button', { name: zh ? '开始玩 →' : 'Start playing →', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  async function assertPrivacy() {
+    const text = await dialog.innerText();
+    assert.doesNotMatch(text, /0x[0-9a-f]{40,}|\b987[.,]65\d*/i);
+    assert.doesNotMatch(text, /\b(?:(?:EUR|USD|GBP|SGD|USDC)\s+\d+[.,]\d{2,}|\d+[.,]\d{2,}\s+(?:EUR|USD|GBP|SGD|USDC))\b/i);
+  }
+  await dialog.waitFor();
+  const howTo = dialog.getByRole('heading', { name: zh ? '怎么玩' : 'How to play' });
+  await howTo.waitFor({ timeout: 5000 });
+  try {
+    const loading = dialog.getByRole('button', { name: zh ? '正在读取邮局信件…' : 'Reading mail from the post office…' });
+    assert.ok(await loading.isDisabled());
+    await page.keyboard.press('Space');
+    assert.equal((await sorterDebug(page)).state.phase, 'loading');
+  } finally {
+    rpc.releaseBackfill();
+  }
+  const startButton = dialog.getByRole('button', { name: zh ? '开始分拣' : 'Start sorting', exact: true });
+  await sorterWait(page, () => window.__debug.minigame().state?.phase === 'ready');
+  await shot('00-howto');
+  if (zh) await startButton.click();
+  else await page.keyboard.press('Space');
+  await sorterWait(page, () => window.__debug.minigame().state?.current);
+  const frame = await page.evaluate(() => window.__debug.venue('arcade').screenFrame);
+  const start = await sorterDebug(page);
+  assert.equal(start.open, true);
+  assert.equal(start.id, 'sorter');
+  assert.ok([...chunks].some(path => sorterChunk.test(path)));
+  assert.ok(start.requests >= 1 && start.requests <= 4);
+  assert.ok(start.bytes > 0 && start.bytes <= 120_000);
+  assert.ok(start.render.calls > 0 && start.render.calls <= 180 && start.render.triangles <= 180_000);
+  assert.equal((await place(page)).render.quality, 'high');
+  await assertPrivacy();
+  assert.equal(await dialog.locator('.sorter-hud').getByText(zh ? '分数' : 'Score', { exact: true }).count(), 0);
+  const clickable = dialog.locator('.sorter-bags').getByRole('button', { name: 'EUR', exact: true });
+  assert.equal(await clickable.innerText(), '');
+  await dialog.locator('.sorter').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await clickable.evaluate(button => getComputedStyle(button).outlineStyle), 'solid');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await dialog.locator('.sorter:focus').count(), 1, '切换邮袋后空格应按读数投递');
+  await page.keyboard.press('ArrowLeft');
+
+  const mute = dialog.locator('.minigame-mute');
+  const enabled = await page.evaluate(() => window.__debug.audio().enabled);
+  await mute.click();
+  assert.equal(await page.evaluate(() => window.__debug.audio().enabled), !enabled);
+  await mute.click();
+  assert.equal(await page.evaluate(() => window.__debug.audio().enabled), enabled);
+  await dialog.locator('.sorter').focus();
+
+  async function sort() {
+    await sorterWait(page, () => window.__debug.minigame().state?.current);
+    const { state } = await sorterDebug(page);
+    const bags = ['EUR', 'USD', 'GBP', 'SGD', 'other'];
+    const steps = (bags.indexOf(state.current.bag) - bags.indexOf(state.selected) + bags.length) % bags.length;
+    for (let i = 0; i < steps; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Space');
+    return (await sorterDebug(page)).state;
+  }
+
+  const practice = dialog.locator('.sorter-practice');
+  const next = dialog.locator('.sorter-next');
+  await practice.getByText(zh ? '练习 1/3' : 'Practice 1/3', { exact: true }).waitFor();
+  await next.getByText(zh ? '下一封' : 'NEXT', { exact: true }).waitFor();
+  await dialog.locator('.sorter-practice-arrow:visible').waitFor();
+  assert.equal(start.state.elapsedMs, 0);
+  assert.equal(start.state.practice, 1);
+  if (zh) {
+    await sorterWait(page, () => window.__debug.minigame().state?.beltElapsedMs >= 240);
+    await shot('07-practice');
+  }
+  const wrongBag = start.state.current.bag === 'USD' ? 'EUR' : 'USD';
+  await dialog.locator('.sorter-bags').getByRole('button', { name: wrongBag, exact: true }).click();
+  assert.equal((await sorterDebug(page)).state.lives, 3);
+  const wrong = await dialog.locator('.sorter-feedback').innerText();
+  assert.ok(wrong.includes(start.state.current.bag) && wrong.includes(wrongBag));
+  await sorterWait(page, () => window.__debug.minigame().state?.practice === 3);
+  assert.equal((await sorterDebug(page)).state.lives, 3);
+  const practiced = await sort();
+  assert.equal(practiced.practice, 0);
+  assert.equal(practiced.score, 0);
+  assert.ok(practiced.elapsedMs < 500);
+  await dialog.locator('.sorter-scoring').getByText(zh ? '开始计分！' : 'Start scoring!').waitFor();
+  await sorterWait(page, () => window.__debug.minigame().state?.current && window.__debug.minigame().state.elapsedMs >= 1700);
+  if ((await sorterDebug(page)).state.current.bag === (await sorterDebug(page)).state.selected) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await shot('02-start');
+
+  const first = await sort();
+  assert.equal(first.score, 100);
+  assert.equal(first.combo, 1);
+  await dialog.locator('.sorter-feedback').getByText('+100', { exact: true }).waitFor();
+  await dialog.locator('.minigame-score').getByText(zh ? '分数 100' : 'Score 100', { exact: true }).waitFor();
+  // 留一封信在皮带上，检查投递动画播放期间的读数。
+  await sorterWait(page, () => window.__debug.minigame().state?.onBelt >= 2);
+  const second = await sort();
+  assert.equal(second.combo, 2);
+  await dialog.locator('.sorter-feedback').getByText(zh ? '2 连击' : '2 in a row').waitFor();
+  await dialog.locator('.minigame-score').getByText(zh ? '分数 200' : 'Score 200', { exact: true }).waitFor();
+  const streakLetter = (await sorterDebug(page)).state.current;
+  assert.ok(streakLetter);
+  const stamp = streakLetter.bag === 'other' ? (zh ? '其他' : 'Other') : streakLetter.bag;
+  assert.match(await dialog.locator('.sorter-readout > strong').innerText(),
+    new RegExp('^' + (zh ? '这封信' : 'This letter') + ' → ' + stamp + (zh ? ' 袋' : ' bag') + '$'));
+  await shot('03-streak');
+  await sorterWait(page, () => window.__debug.minigame().state?.lives === 2);
+  assert.equal((await sorterDebug(page)).state.combo, 0);
+  assert.match(await dialog.locator('.sorter-feedback').innerText(), zh ? /掉下了传送带 · −1 命/ : /fell off the belt · −1 life/);
+  const pause = dialog.getByRole('button', { name: zh ? '暂停' : 'Pause', exact: true });
+  await pause.click();
+  assert.equal((await sorterDebug(page)).state.phase, 'paused');
+  assert.equal(await dialog.locator('.sorter-feedback').isVisible(), false);
+  await escape(page);
+  assert.equal((await sorterDebug(page)).state.phase, 'playing');
+  assert.equal(await page.evaluate(() => window.__debug.venue('arcade').screenFrame), frame);
+
+  // 暂停游戏时局中轮询仍可接收新信；用虚拟时钟推进至首次查询。
+  await pause.click();
+  rpc.deliver('outgoing', 'GBP', 987_654_321_987_000_000_000n);
+  await page.clock.fastForward(13_000);
+  await sorterWait(page, () => window.__debug.feed()?.head >= 40_001);
+  await page.clock.fastForward(12_100);
+  await escape(page);
+  for (let i = 0; i < 6; i++) {
+    const { state } = await sorterDebug(page);
+    if (state.current?.live) break;
+    await sort();
+    await sorterWait(page, () => window.__debug.minigame().state?.current);
+  }
+  const gold = (await sorterDebug(page)).state;
+  assert.equal(gold.current?.live, true);
+  assert.equal(gold.current.tier, 'large');
+  await assertPrivacy();
+  // 等上一封信落袋，让截图突出皮带上的实时信。
+  await sorterWait(page, at => window.__debug.minigame().state?.elapsedMs >= at + 460, gold.elapsedMs);
+  const goldRender = (await sorterDebug(page)).render;
+  assert.ok(goldRender.calls <= 180 && goldRender.triangles <= 180_000);
+  await shot('04-gold');
+  const goldScore = (await sort()).score - gold.score;
+  assert.ok(goldScore >= 200 && goldScore % 200 === 0);
+
+  await sorterWait(page, () => window.__debug.minigame().state?.phase === 'ended');
+  const result = await sorterDebug(page);
+  assert.equal(await dialog.locator('.sorter-feedback').isVisible(), false);
+  await shot('05-results');
+  await assertPrivacy();
+  assert.ok(result.state.score >= 400);
+  await dialog.getByRole('button', { name: zh ? '再来一局' : 'Play again', exact: true }).click();
+  await sorterWait(page, () => window.__debug.minigame().state?.phase === 'playing');
+  assert.equal(await howTo.count(), 0);
+  assert.equal((await sorterDebug(page)).state.practice, 0);
+  await pause.click();
+  await dialog.getByRole('button', { name: zh ? '怎么玩' : 'How to play', exact: true }).click();
+  await howTo.waitFor();
+  await escape(page);
+  assert.equal((await sorterDebug(page)).state.phase, 'paused');
+  await escape(page);
+  assert.equal((await sorterDebug(page)).state.phase, 'playing');
+  await escape(page);
+  await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await sorterDebug(page), { open: false, id: null });
+  await detail.getByRole('heading', { name, exact: true }).waitFor();
+  assert.equal((await place(page)).current, 'arcade');
+  await sorterWait(page, paused => window.__debug.venue('arcade').screenFrame > paused, frame);
+  const networkCount = rpc.requests.length;
+  await page.clock.fastForward(24_300);
+  assert.equal(rpc.requests.length, networkCount, '退出后分拣请求应停止');
+
+  await escape(page);
+  await detail.waitFor({ state: 'detached' });
+  await page.mouse.click(...await arcadePoint(page, 'sorter'));
+  await sorterWait(page, () => window.__debug.minigame().state?.phase === 'playing');
+  assert.equal((await sorterDebug(page)).state.practice, 1);
+  const best = dialog.locator('.sorter-stats').first().locator('div').filter({ hasText: zh ? '本会话最高分' : 'Session best' });
+  const formatted = new Intl.NumberFormat(lang, { useGrouping: 'always' }).format(result.state.score);
+  await best.getByText(formatted, { exact: true }).waitFor();
+  await page.locator('dialog.minigame > header > button').click();
+  await dialog.waitFor({ state: 'detached' });
+  log('分拣邮差离线验收 ' + lang, { render: start.render, goldRender, backfill: { requests: start.requests, bytes: start.bytes },
+    goldScore, score: result.state.score });
+}
+
+async function checkSorterCache(page, rpc) {
+  await page.clock.install({ time: new Date('2026-12-07T10:15:10Z') });
+  await open(page, '?place=map&focus=post&lang=zh');
+  await settled(page, 'map');
+  await sorterWait(page, () => window.__debug.feed()?.head >= 40_000);
+  await page.locator('.city-panel .city-primary').click();
+  await settled(page, 'post');
+  await postReadyForSorter(page);
+  await page.locator('[data-venue=post] > button').click();
+  await settled(page, 'map');
+  await page.clock.fastForward(31_000);
+  rpc.advance({ blocks: 41 });
+  await sorterWait(page, () => window.__debug.feed()?.head >= 40_041);
+  await page.locator('.city-pin[data-place=arcade]').click();
+  await page.locator('.city-panel .city-primary').click();
+  await settled(page, 'arcade');
+  const before = rpc.requests.length;
+  await page.mouse.click(...await arcadePoint(page, 'sorter'));
+  const start = page.getByRole('button', { name: '开始分拣', exact: true });
+  await start.waitFor();
+  assert.equal((await sorterDebug(page)).requests, 0, '说明卡期间缓存命中无需发请求');
+  await start.click();
+  await sorterWait(page, () => window.__debug.minigame().requests > 0);
+  const first = await sorterDebug(page);
+  assert.equal(first.requests, 1);
+  assert.deepEqual(rpc.requests.slice(before).filter(entry => entry.kind !== 'map'), [{ kind: 'live', size: 30 }]);
+  assert.ok(first.bytes <= 36_000);
+  assert.ok(first.state.beltElapsedMs < 1000, '缓存命中后应立即追链');
+  const dialog = page.locator('dialog.minigame');
+  await dialog.getByRole('button', { name: '暂停', exact: true }).click();
+  assert.equal((await sorterDebug(page)).state.phase, 'paused');
+  assert.equal(await dialog.locator('.sorter-feedback').isVisible(), false);
+  await escape(page);
+  assert.equal((await sorterDebug(page)).state.phase, 'playing');
+  await escape(page);
+  await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await sorterDebug(page), { open: false, id: null });
+  assert.equal((await place(page)).current, 'arcade');
+  const stopped = rpc.requests.length;
+  await page.clock.fastForward(24_300);
+  assert.equal(rpc.requests.length, stopped, '局中退出应取消下一轮查询');
+  log('分拣邮差缓存命中首轮追链', { requests: first.requests, bytes: first.bytes });
+}
+
+async function checkSorterCompact(page) {
+  await page.clock.install({ time: new Date('2026-12-07T10:15:10Z') });
+  await open(page, '?place=arcade&lang=zh');
+  await settled(page, 'arcade');
+  await page.mouse.click(...await arcadePoint(page, 'sorter'));
+  const start = page.getByRole('button', { name: '开始分拣', exact: true });
+  await start.waitFor();
+  await page.keyboard.press('Enter');
+  await sorterWait(page, () => window.__debug.minigame().state?.current && window.__debug.minigame().state.beltElapsedMs >= 235);
+  await page.screenshot({ path: root + 'output/arcade-sorter/zh-06-1280.png', animations: 'disabled' });
+  const dialog = page.locator('dialog.minigame');
+  const hud = await dialog.locator('.sorter-hud').boundingBox();
+  for (const button of await dialog.locator('.sorter-bags button').all()) {
+    const bag = await button.boundingBox();
+    assert.ok(bag.x + bag.width <= hud.x || bag.x >= hud.x + hud.width || bag.y >= hud.y + hud.height,
+      '顶部 HUD 应避开邮袋点击区');
+  }
+  const target = dialog.locator('.sorter-bags').getByRole('button', { name: (await sorterDebug(page)).state.current.bag, exact: true });
+  await target.click();
+  assert.equal((await sorterDebug(page)).state.practice, 2);
+  assert.equal((await sorterDebug(page)).state.score, 0);
+  await escape(page);
+}
+
+async function checkSorterFrameRate(page) {
+  await open(page, '?place=arcade&lang=zh&capture');
+  await settled(page, 'arcade');
+  await page.mouse.click(...await arcadePoint(page, 'sorter'));
+  await page.getByRole('button', { name: '开始分拣', exact: true }).click();
+  await sorterWait(page, () => window.__debug.minigame().state?.current);
+  const observation = await page.evaluate(() => new Promise(resolve => {
+    const start = performance.now();
+    let last = -1, frames = 0;
+    const peak = { calls: 0, triangles: 0 };
+    function measure(now) {
+      const { state, render } = window.__debug.minigame();
+      peak.calls = Math.max(peak.calls, render.calls);
+      peak.triangles = Math.max(peak.triangles, render.triangles);
+      if (state.beltElapsedMs > last) {
+        last = state.beltElapsedMs;
+        frames++;
+      }
+      if (now - start < 1500) requestAnimationFrame(measure);
+      else resolve({ frames, fps: +(frames * 1000 / (now - start)).toFixed(1), render: peak });
+    }
+    requestAnimationFrame(measure);
+  }));
+  assert.ok(observation.frames > 0);
+  assert.ok(observation.render.calls <= 180 && observation.render.triangles <= 180_000);
+  assert.equal((await place(page)).render.quality, 'high');
+  log('分拣邮差高档帧率观测', observation);
+  await escape(page);
+}
+
+async function checkSorterMountFailure(page) {
+  await page.route(/\/assets\/sorter-[^/]+\.js$/, route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export async function mount(_container, { signal }) {
+      signal.addEventListener('abort', () => { window.sorterMountAborted = true; });
+      throw new Error('测试挂载失败');
+    }`,
+  }));
+  for (const [lang, message] of [
+    ['zh', '小游戏加载失败，请重试。'],
+    ['en', 'The game could not load. Please try again.'],
+  ]) {
+    await open(page, '?place=arcade&lang=' + lang);
+    await settled(page, 'arcade');
+    const frame = await page.evaluate(() => window.__debug.venue('arcade').screenFrame);
+    const unexpectedDialogs = [];
+    const dismiss = async dialog => {
+      unexpectedDialogs.push(dialog.message());
+      await dialog.dismiss();
+    };
+    page.on('dialog', dismiss);
+    await page.mouse.click(...await arcadePoint(page, 'sorter'));
+    const toast = page.locator('[data-venue=arcade] .venue-status-toast');
+    await toast.getByText(message, { exact: true }).waitFor({ timeout: 5500 });
+    await toast.waitFor({ state: 'hidden', timeout: 6500 });
+    page.off('dialog', dismiss);
+    assert.deepEqual(unexpectedDialogs, []);
+    assert.deepEqual(await sorterDebug(page), { open: false, id: null });
+    assert.equal(await page.locator('.minigame').count(), 0);
+    assert.equal(await page.evaluate(() => window.sorterMountAborted), true);
+    await sorterWait(page, before => window.__debug.venue('arcade').screenFrame > before, frame);
+  }
+}
+
+async function postReadyForSorter(page) {
+  await sorterWait(page, () => window.__debug.venue('post')?.backfill?.status === 'ready');
 }
 
 async function verifyRound2Map(page) {

@@ -1,3 +1,4 @@
+import { bus } from '../../bus.js';
 import { defineVenue } from '../define.js';
 import { node } from '../hud/nodes.js';
 import { lang, t } from '../../world/i18n-city.js';
@@ -15,6 +16,8 @@ const copy = {
     external: 'External website, opens in a new tab', embed: 'Start playing →' },
 };
 
+const inApp = entry => entry.embed || typeof entry.inline === 'function';
+
 function lineup(interior) {
   const language = lang();
   const words = copy[language];
@@ -25,7 +28,7 @@ function lineup(interior) {
   }));
   return {
     title: t('cityPlace_arcade') + ' · ' + t('cityNow_arcade', arcadeCounts(entries)),
-    ticker: false, status: interior?.previewing() ? words.soon : undefined, feedTab: words.list, feedTitle: null,
+    ticker: false, status: interior?.notice() ?? (interior?.previewing() ? words.soon : undefined), feedTab: words.list, feedTitle: null,
     feedGroups: ['game', 'fortune'].map(group => ({
       title: words[group], actions: actions.filter(({ entry }) => entry.group === group),
     })),
@@ -39,7 +42,7 @@ function lineup(interior) {
         { label: words.wallet, value: entry.wallet[language] },
         { label: words.author, value: entry.author },
       ],
-      footer: entry.embed ? [
+      footer: inApp(entry) ? [
         { ...node('button', words.embed), className: 'arcade-play', onClick: () => interior.play(entry) },
       ] : [
         { ...node('p', words.external), className: 'arcade-external' },
@@ -54,28 +57,54 @@ export async function loadArcade() {
   const venue = await defineVenue({
     id,
     load: async () => ({ createInterior(context) {
-      let exit;
+      let exit, notice, noticeTimer;
+      function clearNotice() {
+        clearTimeout(noticeTimer);
+        notice = undefined;
+      }
+      function showNotice(message) {
+        clearNotice();
+        notice = message;
+        context.refreshHud();
+        noticeTimer = setTimeout(() => {
+          clearNotice();
+          context.refreshHud();
+        }, 4000);
+      }
       function play(entry) {
         if (exit) return;
+        if (notice) {
+          clearNotice();
+          context.refreshHud();
+        }
         exit = openMiniGame(entry, {
-          lang: lang(), place: context.place,
-          onExit() { exit = undefined; context.closeDetail(); },
+          lang: lang(), net: context.net, bus, place: context.place,
+          onExit(message) {
+            exit = undefined;
+            if (entry.embed) context.closeDetail();
+            if (message) showNotice(message);
+          },
         });
       }
       const mounted = createInterior(context, entries, entry => {
-        if (entry.embed) {
+        // 屏幕直达：站内游戏（embed、inline）先收起介绍卡再开弹层，外链在新标签页打开。
+        if (inApp(entry)) {
           context.closeDetail();
-          play(entry);
+          arcade.play(entry);
         } else openCabinet(entry);
       });
       const arcade = {
         ...mounted, resetHudOnSuspend: true,
         play,
+        notice: () => notice,
         suspend() {
           exit?.();
+          clearNotice();
           mounted.suspend();
         },
         dispose() {
+          exit?.();
+          clearNotice();
           mounted.dispose();
           interior = null;
         },

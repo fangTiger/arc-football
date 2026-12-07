@@ -54,6 +54,7 @@ const GradeShader = {
 
 let singleton;
 export function getEngine() { return singleton ??= createEngine(); }
+export function getRenderQuality() { return singleton?.stats().quality ?? 'high'; }
 
 function createEngine() {
   const capture = /capture/.test(location.search);

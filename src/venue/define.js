@@ -7,10 +7,8 @@ import { openVenueReport } from './report-card.js';
 import { runRules } from './rules.js';
 import { createAmbientCues } from './hud/ambient-cues.js';
 import { createVenueHud } from './hud/index.js';
-import { blockTimeAt, coverageLabel, createVenueSession } from './session.js';
+import { blockTimeAt, coverageLabel, getVenueSession } from './session.js';
 import './venue.css';
-
-const sessions = new Map();
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
 export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample }) {
@@ -62,7 +60,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       if (!retainedCycle || !range) return;
       const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
       const since = range.since ?? (range.from === 0 ? cycle.current.start : blockTimeAt(range.from, head ?? range.to, now, blockSeconds));
-      retainedCycle.cover({ ...range, since });
+      retainedCycle.cover({ ...range, since, until: now });
     }
 
     function roll(now) {
@@ -182,9 +180,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         }
         net = (hud || liveQuery || backfill) && pickNet(globalThis.location?.search);
         if (cycle && net && (backfill || liveQuery?.filters.length)) {
-          const key = net.key + ':' + id;
-          if (!sessions.has(key)) sessions.set(key, createVenueSession());
-          session = sessions.get(key);
+          session = getVenueSession(net.key, id);
         }
         if (live && rules) query = live.createLiveQuery({
           net, query: liveQuery,

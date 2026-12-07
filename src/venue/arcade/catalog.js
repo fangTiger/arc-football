@@ -19,6 +19,14 @@ export const ARCADE = [
     wallet: { zh: '不需要钱包', en: 'No wallet needed' },
     subtitle: { zh: '撞同级同事，合成升职。', en: 'Merge coworkers to get promoted.' },
     screen: 'niuma' },
+  { id: 'sorter', group: 'game', inline: () => import('../../minigames/sorter/index.js'), author: 'Captain@mycndota',
+    name: { zh: '分拣邮差', en: 'Mail Sorter' },
+    kind: { zh: '反应小游戏', en: 'Reflex game' },
+    pitch: { zh: '世界各地的真实刷卡信件涌进邮局，在它们掉下传送带前分进对应币种的邮袋。',
+             en: 'Real card payments from around the world pour in — sort each letter into the right currency bag before it falls off the belt.' },
+    wallet: { zh: '不需要钱包', en: 'No wallet needed' },
+    subtitle: { zh: '按币种分拣真实信件。', en: 'Sort real mail by currency.' },
+    screen: 'sorter' },
   { id: 'yarrow', group: 'fortune', url: 'https://yarrow-six.vercel.app/', author: 'Captain@mycndota',
     name: { zh: 'Yarrow（三易）', en: 'Yarrow' },
     kind: { zh: '易经占卜', en: 'I Ching reading' },
@@ -33,7 +41,8 @@ export const ARCADE = [
 const isHttps = url => typeof url === 'string' && /^https:\/\//i.test(url) && URL.canParse(url);
 
 export function playableCabinets(entries = ARCADE) {
-  return entries.filter(({ embed, url }) => embed === undefined ? isHttps(url) : isMiniGameEmbed(embed));
+  return entries.filter(({ inline, embed, url }) => typeof inline === 'function'
+    || (embed === undefined ? isHttps(url) : isMiniGameEmbed(embed)));
 }
 
 /** 地图“此刻”和记分牌用：可玩的街机数与占卜亭数 */
