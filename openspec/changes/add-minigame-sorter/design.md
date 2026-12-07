@@ -1,0 +1,64 @@
+## Context
+- 游戏厅：`src/venue/arcade/`。catalog 每项有 `id, group('game'|'fortune'), name, kind, pitch, wallet, author, url?, screen`（polish-review-round2 之后）。
+- 邮局数据：`src/venue/post/filters.js`（POST_FILTER、POST_TOPICS）、`rules.js`（parsePost、币种和类型归类）、`config.js`（回填预算）；`src/venue/backfill.js`、`live-query.js` 是共用件。
+- 会话内的场所统计缓存：polish-review-round2 的 1.1 已经实现，《分拣邮差》可以复用邮局已回填的信件。
+- 邮局美术：`src/venue/post/hall.js`（分拣台、邮袋、盖章机）、`letter.js`（信件和邮戳的 Canvas 纹理）。
+
+## Decisions
+
+### D1 小游戏宿主契约（链上节拍也按这个接口开发）
+```js
+// src/minigames/host.js
+export async function openMiniGame(entry, { lang, net, bus, place }) // entry.inline() 返回游戏模块
+// 游戏模块需导出：
+export function meta() { return { id, name: { zh, en } } }
+export async function mount(container, ctx) { return { dispose() } }
+// ctx：{ lang, t, muted(), onMute(fn), net, bus, signal, budget, exit(), score: { best(), submit(n) } }
+```
+- 弹层是全屏 `<dialog class="minigame">`，内含游戏 canvas 和顶栏（游戏名、分数、← 回到游戏厅、静音）。
+- 打开时暂停当前场所的渲染循环，关闭时恢复。现有机制在 `src/place/host.js`（场景的 `suspend` 和 `resume`）：可以在 host 上加一个“暂停渲染”开关，也可以把小游戏当成一个临时场景，由实现方决定，但离开时不能触发场所的离场逻辑（统计和回填不能被重置）。
+- `ctx.signal` 在退出时 abort，游戏里的计时器、请求、音频节点都要挂在它上面。
+- `ctx.budget` 是网络令牌桶（复用 `src/city/budget.js` 的 getNetworkBucket），游戏的所有 RPC 都经过它。
+- 最高分存在内存的 Map 里，以页面会话为期，不写 localStorage。
+- Esc 的层级：先关游戏内暂停菜单，再退出游戏，最后才轮到场所。
+
+### D2 玩法
+- **画面**：
+  - 固定机位俯视分拣台；
+  - 前景是传送带，信件从左往右滑；
+  - 后方 5 个邮袋：EUR、USD、GBP、SGD、其他，与邮局一致；
+  - 选中的邮袋高亮，地面有指示光。
+- **操作**：
+  - ← → / A D 切换邮袋，空格或回车投递；
+  - 鼠标直接点邮袋也可以投递当前那封信。
+- **节奏**：
+  - 初始每 1.4 秒一封，连对 5 封提速 8%，下限 0.55 秒；
+  - 一封信走到传送带尽头还没投递就算漏投。
+- **计分**：
+  - 分对 +100 × 连击倍数（每 5 连击 +1，上限 ×5）；分错扣一条命并重置连击；漏投同样处理；
+  - 3 条命，或 90 秒到时结束；
+  - 实时的金色信件分对得双倍分。
+- **反馈**：
+  - 投递有抛物线飞行、落袋时邮袋鼓起和粒子；
+  - 连击有数字弹出和轻微屏幕震动（可在设置里关闭）；
+  - 盖章声、落袋声、错误蜂鸣都用 WebAudio 合成。
+- **结算卡**：分数、最高连击、分对的币种分布，以及一句数据说明“本局信件来自 Arc 主网最近 N 分钟的真实刷卡记录（M 封）”。
+
+### D3 数据（隐私规则与邮局一致）
+- **开局**：
+  - 优先从会话缓存取邮局最近 10 分钟的信件；没有缓存时按邮局的回填预算读取（≤4 次请求、≤120 KB）；
+  - 不足 30 封时，在结算说明里如实标出，并按真实的币种比例循环回放，不伪造新的交易；
+  - 回放按游戏节奏重新排时间，每封信保留真实的币种和类型。
+- **局中**：每 12 秒 1 次 liveQuery（过滤条件同邮局），新信插队成为金色信件。
+- **隐私**：只用币种、类型和金额档位；界面不显示地址、哈希和精确金额。
+
+### D4 画质与性能
+- 复用邮局资产的 three.js 场景：暖色台灯和柔和阴影、纸张纹理、邮戳 Canvas 纹理（每封信重绘前复位变换）。
+- 高档 ≤180 次绘制、≤18 万三角面，60 fps；画质跟随全局档位。
+- 弹层期间城市不渲染，退出后释放所有几何体、纹理和音频节点。
+
+### D5 文案
+- 名称：中文“分拣邮差”，英文 "Mail Sorter"；
+- 类型：中文“反应小游戏”，英文 "Reflex game"；
+- 一句话：中文“世界各地的真实刷卡信件涌进邮局，在它们掉下传送带前分进对应币种的邮袋。”，英文 "Real card payments from around the world pour in — sort each letter into the right currency bag before it falls off the belt."；
+- 钱包：中文“不需要钱包”，英文 "No wallet needed"。
