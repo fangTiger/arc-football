@@ -18,14 +18,21 @@ function poisson(count) {
   });
 }
 
-test('真实空档前的音符可变成长按，前奏后音符占用之间至多空一拍', () => {
-  const chart = buildChart(batch(120, 70), { difficulty: 'easy', debug: true });
-  assert.ok(chart.notes.find(note => note.source === 70).hold >= BEAT);
-  let end = chart.sections[0].end;
-  for (const note of chart.notes.filter(note => note.t >= end)) {
-    assert.ok(note.t - end <= BEAT + 1e-9);
-    end = Math.max(end, note.t + note.hold);
+function maxRestAfterIntro(chart) {
+  let until = chart.sections[0].end;
+  let maxRest = 0;
+  for (const note of chart.notes) {
+    if (note.section === 'intro') continue;
+    maxRest = Math.max(maxRest, note.t - until);
+    until = Math.max(until, note.t + note.hold);
   }
+  return Math.max(maxRest, chart.end - until);
+}
+
+test('真实空档前的音符可变成一至两拍的长按', () => {
+  const chart = buildChart(batch(120, 70), { difficulty: 'easy', debug: true });
+  const hold = chart.notes.find(note => note.source === 70).hold;
+  assert.ok(hold >= BEAT && hold <= 2 * BEAT, String(hold));
 });
 
 test('60 笔时固定章长，循环音符按转账到达顺序填入', () => {
@@ -49,7 +56,8 @@ test('鲸鱼居中长按，正常输出无原始数据', () => {
   const [note] = chart.notes;
   assert.deepEqual(Object.keys(note).sort(), ['hold', 'id', 'lane', 'pitch', 'section', 't', 'tier', 'whale']);
   assert.deepEqual([note.lane, note.pitch, note.whale, note.tier, note.section], [2, null, true, 'gte100k', 'intro']);
-  assert.ok(note.hold >= BEAT);
+  const requested = Math.min(16, Math.round(4 * (1 + Math.log10(250_000 / 10_000)))) * GRID;
+  assert.equal(note.hold, Math.min(requested, chart.notes[1].t - note.t - GRID));
   assert.deepEqual([chart.from, chart.to, chart.reused], [1, 1, true]);
   assert.equal(buildChart([{ at: 0, amount: NaN }]).count, 0);
 });
@@ -97,17 +105,40 @@ test('只取刚好填满谱面的最近转账', () => {
 });
 
 test('前奏后至章末占用之间至多空一拍，涵盖第二章和稀疏数据', () => {
-  for (const count of [4, 60, 120, 300]) {
+  for (const count of [4, 40, 60, 72, 120, 300]) {
     for (const chapter of [1, 2, 3]) {
       for (const difficulty of ['easy', 'normal', 'hard']) {
         const chart = buildChart(batch(count, 7), { difficulty, chapter });
-        let until = chart.sections[0].end;
-        for (const note of chart.notes.filter(note => note.section !== 'intro')) {
-          assert.ok(note.t - until <= BEAT + 1e-9, [count, chapter, difficulty, note.t - until].join('/'));
-          until = Math.max(until, note.t + note.hold);
-        }
-        assert.ok(chart.end - until <= BEAT + 1e-9);
+        const maxRest = maxRestAfterIntro(chart);
+        assert.ok(maxRest <= BEAT + 1e-9, [count, chapter, difficulty, maxRest].join('/'));
       }
     }
   }
+});
+
+test('两章三档的长按占比与密度符合目标', t => {
+  const errors = [];
+  for (const chapter of [1, 2]) {
+    for (const difficulty of ['easy', 'normal', 'hard']) {
+      const full = buildChart(poisson(300), { chapter, difficulty });
+      for (const count of [40, 72, 120, 300]) {
+        const chart = buildChart(poisson(count), { chapter, difficulty });
+        const holds = chart.notes.filter(note => note.hold > 0);
+        const holdRatio = holds.length / chart.count;
+        const durationRatio = holds.reduce((sum, note) => sum + note.hold, 0) / chart.chapterLength;
+        const density = chart.count / chart.chapterLength;
+        const label = [chapter, difficulty, count].join('/');
+        const percent = ratio => (100 * ratio).toFixed(1) + '%';
+        const summary = [label, chart.count, percent(holdRatio), percent(durationRatio), density.toFixed(3)].join(' | ');
+        t.diagnostic(summary);
+        if (holdRatio > .25) errors.push(label + ' 的长按占比超过 25%');
+        if (durationRatio > .35) errors.push(label + ' 的长按时长超过章长的 35%');
+        if (difficulty === 'easy' && (density < 1 || density > 2.1)) errors.push(label + ' 超出简单档密度区间');
+        if (difficulty === 'normal' && (density < 2.3 || density > 2.8)) errors.push(label + ' 超出普通档密度区间');
+        if (chart.count !== full.count) errors.push(label + ' 的音符数随转账数变化');
+        if (maxRestAfterIntro(chart) > BEAT + 1e-9) errors.push(label + ' 的前奏后空档超过一拍');
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
 });

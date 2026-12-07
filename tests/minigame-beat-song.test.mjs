@@ -8,10 +8,25 @@ test('五档节奏库包含十六分网格，L1 起保留第 1、3 拍', () => {
     for (const { steps } of patterns) {
       assert.match(steps, /^[.xXh]{16}$/);
       const count = steps.replaceAll('.', '').length;
-      assert.ok(level === 4 ? count >= 10 && count <= 12 : count === 2 * (level + 1));
-      if (level) assert.ok(steps[0] !== '.' && steps[8] !== '.');
+      if (level === 0) assert.ok(count >= 2 && count <= 3);
+      else if (level === 4) assert.ok(count >= 10 && count <= 12);
+      else assert.equal(count, 2 * (level + 1));
+      assert.ok(steps[0] !== '.' && steps[8] !== '.');
     }
   }
+});
+
+test('L0 只在少数节奏型内预置一个至多 6 格的长按，其余是正拍单点', () => {
+  let notes = 0, holds = 0;
+  for (const { steps, holds: lengths } of PATTERNS[0]) {
+    assert.match(steps, /^(?:[.xh]\.\.\.){4}$/);
+    assert.ok(Object.keys(lengths).length <= 1);
+    assert.ok(Object.values(lengths).every(length => length <= 6));
+    notes += steps.replaceAll('.', '').length;
+    holds += Object.keys(lengths).length;
+  }
+  assert.ok(holds > 0 && holds < PATTERNS[0].length / 2);
+  assert.ok(holds / notes <= .25);
 });
 
 test('固定章节结构，铺垫后半段升一级且最后一小节加花，旋律八小节循环', () => {
@@ -22,8 +37,8 @@ test('固定章节结构，铺垫后半段升一级且最后一小节加花，�
       ...Array(8).fill('drop'), ...Array(2).fill('outro'),
     ]);
     assert.deepEqual(song.slice(intro + 8, intro + 12).map(({ level }) => level), [1, 1, 2, 2]);
-    const [normal] = patternsFor(song[intro + 11], 0, false);
-    const [hard] = patternsFor(song[intro + 11], 1, false);
+    const [normal] = patternsFor(song[intro + 11], 0);
+    const [hard] = patternsFor(song[intro + 11], 1);
     assert.equal(normal.steps.replaceAll('.', '').length, 6);
     assert.equal(hard.steps.replaceAll('.', '').length, 8);
   }

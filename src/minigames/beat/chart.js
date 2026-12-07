@@ -1,4 +1,4 @@
-import { BAR, BEAT, GRID, LEAD_IN, buildSong, chapterStartBar, melodyAt, patternsFor } from './song.js';
+import { BAR, GRID, LEAD_IN, buildSong, chapterStartBar, melodyAt, patternsFor } from './song.js';
 
 export { BEAT, BPM, GRID, LEAD_IN } from './song.js';
 export const LANES = 5;
@@ -18,19 +18,15 @@ function byTransferTime(a, b) {
   return a.at - b.at || (keyA < keyB ? -1 : keyA > keyB ? 1 : 0);
 }
 
-function selectSong(count, difficulty, chapter) {
+function selectSong(difficulty, chapter) {
   const shift = (SHIFTS[difficulty] ?? 0) + Number(chapter >= 3 && difficulty !== 'easy');
-  const structure = buildSong(chapter);
-  function plan(offset, preferHolds = false) {
-    const song = structure.map(bar => {
-      const patterns = patternsFor(bar, offset, preferHolds);
-      // 同组节奏型的起点数相同。
-      return { ...bar, patterns, slots: slotsIn(patterns[0]) };
-    });
-    return { song, slots: song.reduce((sum, bar) => sum + bar.slots, 0) };
-  }
-  const standard = plan(shift);
-  return standard.slots <= count ? standard : plan(shift - 1, true);
+  const song = buildSong(chapter).map(bar => {
+    const patterns = patternsFor(bar, shift);
+    const accentSlot = difficulty === 'hard' || (difficulty === 'normal' && bar.fill === true);
+    // 双押预留一个音符，无法双押时用同一小节的单点补足。
+    return { ...bar, patterns, accentSlot, slots: slotsIn(patterns[0]) + Number(accentSlot) };
+  });
+  return { song, slots: song.reduce((sum, bar) => sum + bar.slots, 0) };
 }
 
 function transferGap(transfers, i) {
@@ -61,7 +57,7 @@ function choosePattern(bar, transfers, cursor) {
 function arrange(transfers, plan, difficulty) {
   const notes = [];
   const latest = Array(LANES).fill(-Infinity);
-  let cursor = 0, remaining = plan.slots, previousLane = -1, streak = 0;
+  let cursor = 0, previousLane = -1, streak = 0;
 
   function put(transfer, step, bar, preset, blocked = -1) {
     const { amount, rank, source } = transfer;
@@ -85,21 +81,22 @@ function arrange(transfers, plan, difficulty) {
 
   for (const bar of plan.song) {
     const { steps, holds, protect } = choosePattern(bar, transfers, cursor);
-    let doubles = !protect && (difficulty === 'hard' || (difficulty === 'normal' && bar.fill)) ? 1 : 0;
-    for (let offset = 0; offset < steps.length && cursor < transfers.length; offset++) {
-      if (steps[offset] === '.') continue;
+    const fallback = bar.accentSlot ? steps.lastIndexOf('.') : -1;
+    let accentPending = bar.accentSlot;
+    for (let offset = 0; offset < steps.length; offset++) {
+      if (steps[offset] === '.' && !(accentPending && offset === fallback)) continue;
       const step = bar.bar * 16 + offset;
       const first = transfers[cursor++];
       const lane = put(first, step, bar, holds[offset] ?? 0);
-      remaining--;
+      if (offset === fallback) accentPending = false;
       const second = transfers[cursor];
-      if (steps[offset] === 'X' && doubles && transfers.length - cursor > remaining
-        && second && second.at - first.at <= 1000 && (lane !== CENTER_LANE || second.rank < 4)
+      if (steps[offset] === 'X' && accentPending && !protect
+        && second.at >= first.at && second.at - first.at <= 1000 && (lane !== CENTER_LANE || second.rank < 4)
         // 普通保留少量和弦式重音，困难可在其余强拍安排双押。
         && (difficulty === 'hard' || offset === 0 || offset === 8)) {
         put(second, step, bar, 0, lane);
         cursor++;
-        doubles--;
+        accentPending = false;
       }
     }
   }
@@ -121,7 +118,7 @@ function sectionsFor(song, chapterStart, end) {
 function finishNotes(notes, transfers, bars, startBar, debug) {
   const gaps = transfers.slice(0, -1).map((_, i) => ({ gap: transferGap(transfers, i), i }));
   const longGaps = new Set(gaps.sort((a, b) => b.gap - a.gap || a.i - b.i)
-    .slice(0, Math.ceil(gaps.length / 5)).filter(({ gap }) => gap > 0).map(({ i }) => i));
+    .slice(0, Math.ceil(gaps.length / 10)).filter(({ gap }) => gap > 0).map(({ i }) => i));
   const nextLane = Array(LANES).fill(bars * 16);
   let nextAny = bars * 16, current = nextAny;
   const finished = Array(notes.length);
@@ -133,7 +130,9 @@ function finishNotes(notes, transfers, bars, startBar, debug) {
     }
     const center = lane === CENTER_LANE;
     const limit = Math.min(nextLane[lane], center ? Infinity : nextAny) - step - 1;
-    const requested = !center && longGaps.has(i) ? 16 : notes[i].hold;
+    // 前奏后的稀疏节奏仅延长必要的音符，将无音符空档控制在一拍。
+    const bridge = !center && section !== 'intro' && nextAny - step > 4 ? Math.max(4, nextAny - step - 4) : 0;
+    const requested = center ? notes[i].hold : Math.max(notes[i].hold, bridge, longGaps.has(i) ? 8 : 0);
     const hold = Math.min(requested, limit);
     nextLane[lane] = step;
     finished[i] = {
@@ -151,27 +150,17 @@ export function buildChart(transfers, { difficulty = 'normal', chapter = 1, debu
     if (!Number.isFinite(at) || !Number.isFinite(amount) || amount <= 0) return [];
     return [{ at, amount, key, source, rank: TIER_LIMITS.findIndex(limit => amount < limit) }];
   }).sort(byTransferTime).slice(-CACHE_LIMIT);
-  const plan = selectSong(valid.length, difficulty, chapter);
+  const plan = selectSong(difficulty, chapter);
   const bars = plan.song.length;
   const startBar = chapterStartBar(chapter);
   const start = LEAD_IN + startBar * BAR;
   const chapterLength = bars * BAR;
   const end = start + chapterLength;
   const reused = valid.length > 0 && valid.length < plan.slots;
-  let selected = [];
-  let arranged = [];
-  if (reused) {
-    selected = Array.from({ length: plan.slots }, (_, i) => valid[i % valid.length]);
-    arranged = arrange(selected, plan, difficulty);
-  } else if (valid.length) {
-    // 可选双押也必须取连续后缀，并让其中每笔转账实际落槽。
-    const extra = difficulty === 'hard' ? bars : Number(difficulty === 'normal');
-    for (let size = Math.min(valid.length, plan.slots + extra); size >= plan.slots; size--) {
-      selected = valid.slice(-size);
-      arranged = arrange(selected, plan, difficulty);
-      if (arranged.length === size) break;
-    }
-  }
+  const selected = reused
+    ? Array.from({ length: plan.slots }, (_, i) => valid[i % valid.length])
+    : valid.slice(-plan.slots);
+  const arranged = selected.length ? arrange(selected, plan, difficulty) : [];
   const notes = finishNotes(arranged, selected, bars, startBar, debug);
   return {
     notes, difficulty, chapter, bars, start, end, chapterLength, reused,

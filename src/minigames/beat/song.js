@@ -21,10 +21,10 @@ const quarters = [0, 4, 8, 12];
 const eighths = [0, 2, 4, 6, 8, 10, 12, 14];
 export const PATTERNS = [
   [
-    pattern([0, 8], [], { 0: 7, 8: 7 }),
-    pattern([0, 8], [], { 0: 6, 8: 7 }),
-    pattern([0, 8], [], { 0: 7, 8: 6 }),
-    pattern([0, 8], [], { 0: 6, 8: 6 }),
+    pattern([0, 8]),
+    pattern([0, 4, 8]),
+    pattern([0, 8, 12]),
+    pattern([0, 4, 8], [], { 8: 6 }),
   ],
   [
     pattern(quarters, [0]), pattern(quarters, [8]), pattern(quarters, [4]), pattern(quarters, [12]),
@@ -73,9 +73,6 @@ const BUILD_FILL = {
   4: pattern([0, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15], [0, 4, 8, 12]),
 };
 
-// 稀疏数据优先用第一拍长音，结束后接切分音，保留第 1、3 拍。
-const HOLD_PATTERN = pattern([0, 7, 8, 12], [], { 0: 6 });
-
 export function buildSong(chapter = 1) {
   const { intro, verse, build, drop, outro } = SECTIONS;
   const introBars = chapter === 1 ? 4 : 2;
@@ -93,12 +90,11 @@ export function chapterStartBar(chapter) {
   return chapter === 1 ? 0 : 26 + (chapter - 2) * 24;
 }
 
-export function patternsFor(bar, shift, preferHolds) {
+export function patternsFor(bar, shift) {
   const level = Math.max(0, Math.min(4, bar.level + shift));
-  if (preferHolds) {
-    if (level === 1) return [HOLD_PATTERN];
-    const sustained = PATTERNS[level].filter(({ holds }) => Object.keys(holds).length);
-    if (sustained.length) return sustained;
+  if (level === 0) {
+    // 前奏用第 1、3 拍起势，后续每小节固定三个起点。
+    return bar.section === SECTIONS.intro ? PATTERNS[0].slice(0, 1) : PATTERNS[0].slice(1);
   }
   if (bar.fill && BUILD_FILL[level]) return [BUILD_FILL[level]];
   return PATTERNS[level];
