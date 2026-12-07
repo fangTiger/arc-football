@@ -1,5 +1,7 @@
 [data-venue=arcade] .venue-scoreboard h2{margin:0}
 [data-venue=arcade] .venue-drawer{box-sizing:border-box;width:374px}
+[data-venue=arcade] .venue-feed+.venue-feed{margin-top:14px}
+[data-venue=arcade] .venue-feed h3{font-size:12px;margin-bottom:5px}
 [data-venue=arcade] .venue-feed ol{list-style:none;padding:0;margin:0}
 [data-venue=arcade] .venue-feed-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;width:100%;text-align:left}
 [data-venue=arcade] .venue-feed-row span:last-child,[data-venue=arcade] .arcade-play{color:#8fe3ff}
@@ -7,3 +9,9 @@
 [data-venue=arcade] .venue-feed-row:hover,[data-venue=arcade] .arcade-play:hover{border-color:#8fe3ff}
 [data-venue=arcade] .venue-detail h3{font-size:18px}
 [data-venue=arcade] .arcade-external{margin:16px 0 8px}
+
+@media(min-width:768px){
+  [data-venue=arcade] .venue-drawer:has(.venue-detail){width:448px}
+  [data-venue=arcade] .venue-detail dl{grid-template-columns:88px minmax(0,1fr)}
+}
+[data-venue=arcade] .venue-status-toast{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);margin:0;padding:10px 16px;background:#21192ef2;border:1px solid #aa8bbd;border-radius:10px;color:#fff1dd}

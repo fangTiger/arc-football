@@ -1,4 +1,4 @@
-import { playableCabinets } from '../venue/arcade/catalog.js';
+import { arcadeCounts } from '../venue/arcade/catalog.js';
 import { formatSummaryAmount } from '../venue/amount.js';
 import { STATS_WINDOW_MS } from '../config.js';
 import { lang, t } from './i18n-city-common.js';
@@ -13,9 +13,10 @@ export function placeSummary(place, data, now = Date.now()) {
   const { id, status } = place;
   if (status === 'planned') return t('cityStatus_planned');
   const key = 'cityNow_' + id;
-  if (id === 'arcade') return t(key, { n: count(playableCabinets().length) });
+  if (id === 'arcade') { const { n, booths } = arcadeCounts(); return t(key, { n: count(n), booths: count(booths) }); }
   const sample = data.samples?.[id];
   if (sample) return t(key, { n: count(sample.count), blocks: count(sample.blocks) });
+  if (['bazaar', 'keys', 'gold', 'apartments', 'post'].includes(id)) return t('cityFirstSample');
   if (id === 'stadium') return Number.isFinite(data.feed?.window?.count) && data.feed.lastBlock
     ? t(key, { n: count(data.feed.window.count) }) : stats();
   if (id === 'vault') return data.feed?.lastBlock

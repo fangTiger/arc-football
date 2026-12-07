@@ -12,7 +12,7 @@ export function configureBridge(net) {
     createInterior: context => createInterior({ ...context, runtime }),
     rules: createBridgeRules(),
     period: { lengthMs: BRIDGE_PERIOD_MS, refreshMs: BRIDGE_LANE_INTERVAL_MS },
-    backfill: () => readBackfill({ net }),
+    backfill: (_, _retained, options) => readBackfill({ net, ...options }),
     hud: data => bridgeHud(data, runtime),
     vehicleStats: () => runtime.vehicles?.() ?? { active: 0, queued: 0, played: 0, ramping: 0 },
   };

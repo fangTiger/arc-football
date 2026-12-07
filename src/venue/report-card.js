@@ -1,5 +1,6 @@
 import { bus } from '../bus.js';
 import { DICT, lang, t } from '../world/i18n-city.js';
+import { coverageLabel } from './session.js';
 import { fitText } from '../ui/report-card.js';
 
 const FONT = 'system-ui, -apple-system, "PingFang SC", sans-serif';
@@ -40,13 +41,15 @@ export function drawVenueReport(canvas, report, { language = lang() } = {}) {
 
   const bounds = Number.isFinite(period.start) && Number.isFinite(period.end);
   const date = time => new Date(time).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const scope = report.coverageSince == null ? '' : coverageLabel(report.coverageSince, language);
+  const timeZone = report.timeZone ? ' · ' + report.timeZone : '';
   const periodText = typeof period === 'string' ? period : bounds ? date(period.start) + ' – ' + date(period.end) : '—';
   const blocks = firstBlock == null ? '—' : firstBlock.toLocaleString(locale) + '–' + (lastBlock ?? firstBlock).toLocaleString(locale);
   text(tr('venueReport'), L.title.x, 34, 490, 14, MUTED, 700);
   text(title, L.title.x, 76, 490, 34, undefined, 750);
   text(net ? tr((net.key ?? net) === 'testnet' ? 'netTest' : 'netMain') : '—', 1160, 32, 592, 16, MUTED, 600, 'right');
-  text(tr('venuePeriod') + ' · ' + periodText, 1160, 61, 592, 15, MUTED, 400, 'right');
-  text(tr('block') + ' ' + blocks, 1160, 89, 592, 14, MUTED, 400, 'right');
+  text(tr('venuePeriod') + ' · ' + periodText + timeZone, 1160, 61, 592, 15, MUTED, 400, 'right');
+  text([scope, tr('block') + ' ' + blocks].filter(Boolean).join('   /   '), 1160, 89, 592, 14, MUTED, 400, 'right');
   ctx.fillStyle = '#29404c';
   ctx.fillRect(40, 111, 1120, 1);
   const box = L.hero;

@@ -9,12 +9,11 @@ export async function loadVending(net) {
   const id = 'vending';
   const runtime = {};
   const runners = createRunnerCache(net), readBackfill = createVendingBackfill();
-  let initialBackfill;
   const venue = await defineVenue({
     id, load: async () => ({ createInterior: context => createInterior({ ...context, runtime, runners }) }),
     rules: createVendingRules(), period: { lengthMs: PERIOD_MS, refreshMs: RANK_MS },
     history: { kinds: ['x402'] },
-    backfill: (_, history) => initialBackfill ??= readBackfill({ net, history }),
+    backfill: (_, history, options) => readBackfill({ net, history, ...options }),
     hud: data => vendingHud(data, runtime, runners),
   })();
   const debug = (window.__debug ??= {});

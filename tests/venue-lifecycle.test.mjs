@@ -26,15 +26,19 @@ function mockDocument(t) {
   t.after(() => { delete globalThis.document; delete globalThis.addEventListener; });
 }
 
-test('场所挂起时继续规约，回填适配后只记账，释放后退订', async t => {
+test('挂起时取消回填，重进重试，释放后退订', async t => {
   mockDocument(t);
-  let finish;
+  let finish, signal, visits = 0;
   const read = new Promise(resolve => { finish = resolve; });
   const input = [], output = [];
   const venue = await defineVenue({
     id: 'sample',
     load: async () => ({ createInterior: () => ({ apply: actions => output.push(...actions), dispose() {} }) }),
-    backfill: () => read,
+    backfill: (_, _retained, options) => {
+      signal = options.signal;
+      return ++visits === 1 ? new Promise(resolve => signal.addEventListener('abort', () => resolve(read)))
+        : Promise.resolve({ events: [{ kind: 'adapted' }] });
+    },
     rules: {
       initialState: 0,
       reduce(state, { events }) {
@@ -49,14 +53,18 @@ test('场所挂起时继续规约，回填适配后只记账，释放后退订',
   const emit = kind => bus.emit('city:events', { raw: [{ kind }], compound: [] });
   venue.mount(ctx);
   emit('active');
-  venue.suspend();
-  emit('background');
-  finish({ events: [{ kind: 'adapted' }] });
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(input.map(({ kind }) => kind), ['active', 'background', 'adapted']);
-  assert.equal(venue.stats().state, 3);
-  assert.deepEqual(output.map(({ animate }) => animate), [undefined, false, false]);
+  venue.suspend();
+  assert.equal(signal.aborted, true);
+  emit('background');
+  finish({ events: [{ kind: 'cancelled' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(input.map(({ kind }) => kind), ['active', 'background']);
+  assert.deepEqual(output.map(({ animate }) => animate), [undefined, false]);
   venue.resume(ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(venue.stats().state, 3);
+  assert.equal(output.at(-1).animate, false);
   emit('returned');
   venue.dispose();
   emit('disposed');
@@ -181,4 +189,43 @@ test('VenueKit 从城市总线复用链头，挂起和销毁时终止专属查�
   assert.equal(requests.length, 1);
   venue.dispose();
   assert.equal(venue.stats().liveQuery, undefined);
+});
+
+test('场所释放后重进仍保留本周期的实时计数并只补空档', async t => {
+  mockDocument(t);
+  const { setCityQueryState } = await import('../src/city/query-state.js');
+  const now = Date.UTC(2026, 11, 7, 10, 20);
+  t.mock.method(Date, 'now', () => now);
+  const event = index => ({ ref: { tx: '0x' + 'a'.repeat(64), logIndex: index } });
+  const ranges = [];
+  const venue = await defineVenue({
+    id: 'period-retention',
+    load: async () => ({ createInterior: () => ({ dispose() {} }) }),
+    period: { lengthMs: 1_800_000 },
+    rules: {
+      initialState: new Set(),
+      reduce(state, { events }) { return { state: new Set([...state, ...events.map(({ ref }) => ref.logIndex)]), actions: [] }; },
+    },
+    backfill: (_, _retained, range) => {
+      ranges.push(range.fromBlock);
+      return { events: [event(1), event(ranges.length === 1 ? 1 : 3)], head: range.head,
+        coveredFromBlock: range.fromBlock ?? 90, blockSeconds: .55 };
+    },
+  })();
+  const ctx = { engine: {}, go() {} };
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  setCityQueryState('mainnet', { head: 100, blockSeconds: .55 });
+  venue.mount(ctx);
+  await wait();
+  bus.emit('city:events', { raw: [event(2)], compound: [], ranges: { primary: { from: 101, to: 110 } } });
+  assert.deepEqual([...venue.stats().state], [1, 2]);
+  venue.suspend();
+  venue.dispose();
+  setCityQueryState('mainnet', { head: 115, blockSeconds: .55 });
+  venue.mount(ctx);
+  assert.deepEqual([...venue.stats().state], [1, 2]);
+  await wait();
+  assert.deepEqual(ranges, [undefined, 111]);
+  assert.deepEqual([...venue.stats().state], [1, 2, 3]);
+  venue.dispose();
 });

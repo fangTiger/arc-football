@@ -26,7 +26,7 @@ export function configureMint(net) {
     },
     rules: createMintRules({ net, roles }),
     period: { lengthMs: MINT_SHIFT_MS },
-    backfill: () => readBackfill({ net }),
+    backfill: (_, _retained, options) => readBackfill({ net, ...options }),
     hud: data => mintHud(data, { ...runtime, roles, reasonFor: action => reasonForAction(action, data.state), merged: action => merges.get(reasonKey(action))?.actions }),
     animationStats: () => runtime.animation?.(),
   };

@@ -2,6 +2,7 @@ import { coverBlock, eventKey, eventOrder } from '../hourly.js';
 import { logFields } from '../log-fields.js';
 import { INTENT_FILTER, POST_CONTRACTS, POST_TOPICS } from './filters.js';
 
+export const MAILBAGS = ['EUR', 'USD', 'GBP', 'SGD', 'other'];
 export const SHIFT_MS = 30 * 60_000;
 
 const categoryRules = [
@@ -48,7 +49,7 @@ export function parsePost(log, now = Date.now()) {
   return {
     ...base, kind, at, transactionType, currency, amount: BigInt('0x' + rawAmount),
     category: categoryRules.find(([pattern]) => pattern.test(transactionType))?.[1] ?? 'other',
-    bag: ['EUR', 'USD', 'GBP'].includes(currency) ? currency : 'other',
+    bag: MAILBAGS.includes(currency) ? currency : 'other',
     settlement: settlementSymbols[rawSettlement.slice(-40).toLowerCase()] ?? null,
     settlementAmount: BigInt('0x' + settlementAmount),
     reason: kind === 'out' ? '资金合约记录出账' : '资金合约记录入账',
@@ -68,7 +69,7 @@ export function tallyIntents(types) {
   return counts;
 }
 
-const emptyShift = start => ({ start, blocks: null, out: 0, in: 0, accounts: 0, currencies: {}, types: {}, minutes: {} });
+const emptyShift = start => ({ start, blocks: null, out: 0, in: 0, accounts: 0, currencies: {}, types: {}, minutes: {}, bags: {} });
 export const postInitial = { shift: emptyShift(null), seen: new Set(), recent: [] };
 
 export function reducePost(state = postInitial, { events, now }) {
@@ -76,7 +77,7 @@ export function reducePost(state = postInitial, { events, now }) {
   const same = start === state.shift.start;
   if (same && !events.length) return { state, actions: [] };
   const shift = same ? { ...state.shift, currencies: { ...state.shift.currencies },
-    types: { ...state.shift.types }, minutes: { ...state.shift.minutes } } : emptyShift(start);
+    types: { ...state.shift.types }, minutes: { ...state.shift.minutes }, bags: { ...state.shift.bags } } : emptyShift(start);
   const seen = new Set(same ? state.seen : []);
   const actions = [];
   for (const event of [...events].sort(eventOrder)) {
@@ -90,6 +91,7 @@ export function reducePost(state = postInitial, { events, now }) {
       continue;
     }
     shift[event.kind]++;
+    if (event.kind === 'out') shift.bags[event.bag] = (shift.bags[event.bag] ?? 0) + 1;
     const totals = { ...(shift.currencies[event.currency] ?? { count: 0, out: 0n, in: 0n }) };
     totals.count++;
     totals[event.kind] += event.amount;

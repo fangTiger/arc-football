@@ -13,7 +13,7 @@ const read = createVaultBackfill();
 
 export async function loadVault(net) {
   const id = 'vault', runtime = {};
-  let initialBackfill, replaySupply;
+  let replaySupply;
   const venue = await defineVenue({
     id,
     load: async () => ({ createInterior: context => {
@@ -32,8 +32,8 @@ export async function loadVault(net) {
       },
     },
     period: { lengthMs: VAULT_PERIOD_MS },
-    history: { kinds: ['vault'] },
-    backfill: (_context, retained) => (initialBackfill ??= read({ net, retained })),
+    history: { kinds: ['vault'], source: 'bridge' },
+    backfill: (_context, retained, options) => read({ net, retained, ...options }),
     hud: data => vaultHud(data, runtime, net),
   })();
   const debug = (window.__debug ??= {});

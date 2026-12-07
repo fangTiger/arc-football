@@ -50,3 +50,5 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
   .venue-shell:is([data-venue=fx],[data-venue=vault],[data-venue=gold],[data-venue=apartments],[data-venue=bazaar],[data-venue=keys])
     .venue-shift-report{translate:-110px 0}
 }
+
+.venue-score-scope { margin: .35rem 0; font-size: 12px; color: #e6d0a8 }

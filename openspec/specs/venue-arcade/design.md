@@ -9,7 +9,7 @@
 // src/venue/arcade/catalog.js
 export const ARCADE = [
   { id: 'mars-roadster', url: 'https://mars-roadster.vercel.app', author: 'Captain@mycndota',
-    name: { zh: 'Mars Roadster（离地）', en: 'Mars Roadster' },
+    name: { zh: 'Mars Roadster', en: 'Mars Roadster' },
     kind: { zh: '3D 赛车', en: '3D racing' },
     pitch: { zh: '推进器超跑：三条赛道计时赛、多人道具赛，从沙漠公路冲上太空。',
              en: 'A thruster racer: time trials on three circuits, multiplayer item races, from desert road to orbit.' },

@@ -198,7 +198,7 @@ test('只在成功覆盖最近三十块后记录漏块，区块高度不变时�
   assert.equal(filters.length, 4);
   assert.equal(city.state.lastPollCount, 1);
   assert.equal(city.cityStatus().lastPoll.logs, 0);
-  assert.deepEqual(events.at(-3), ['city:events', { raw: [], compound: [] }]);
+  assert.deepEqual(events.at(-3), ['city:events', { raw: [], compound: [], ranges: { bridge: { from: 277, to: 336 } } }]);
 });
 
 test('收据与同网络主轮询共用预算，失败重试并缓存进行中的请求', async t => {

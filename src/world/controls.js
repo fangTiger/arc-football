@@ -164,8 +164,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     }
     if (id === 'post') {
       const base = places.post.base;
-      return { pos: base.clone().add(vector([18, 21, 63])).toArray(),
-        target: base.clone().add(vector([1, 8, 4])).toArray(), fov: 42 };
+      return { pos: base.clone().add(vector([17, 36, 45])).toArray(),
+        target: base.clone().add(vector([1, 8, 1])).toArray(), fov: 42 };
     }
     if (id === 'gold' || id === 'apartments') {
       const base = places[id].base;
@@ -214,7 +214,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     const enter = flight?.id === id && flight?.enter;
     flight = null;
     focus = places[id] ?? null;
-    controls.minDistance = ({ vault: 32, gold: 38, apartments: 56 })[id] ?? 120;
+    controls.minDistance = ({ vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

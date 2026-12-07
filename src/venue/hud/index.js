@@ -7,7 +7,14 @@ import { describeTicker } from './ticker.js';
 import { t } from '../../world/i18n-city.js';
 import './hud.css';
 
-const actionKey = ({ ref }) => ref ? ref.tx + ':' + ref.logIndex : null;
+const actionKey = ({ ref, key }) => ref ? ref.tx + ':' + ref.logIndex : key;
+const controlsSelector = 'button, a[href], summary, input, select, textarea';
+
+function focusKey(element, drawer) {
+  const row = element.closest('[data-action]');
+  const section = row ?? element.closest('.venue-tabs, .venue-detail, .venue-drawer > section') ?? drawer;
+  return [row?.dataset.action, section.className, [...section.querySelectorAll(controlsSelector)].indexOf(element)].join(':');
+}
 
 export function createVenueHud({ net, document = globalThis.document } = {}) {
   const root = document.createElement('section');
@@ -15,7 +22,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   const drawer = document.createElement('aside');
   drawer.className = 'venue-drawer';
   let cleanupChart;
-  let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls;
+  let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status;
   const render = description => renderNode(document, description);
 
   function close() {
@@ -36,26 +43,6 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     state.onSelect?.(action);
   }
 
-  function retainFeedRows(content) {
-    const nextList = content.querySelector('ol');
-    if (!nextList) return;
-    const previous = new Map([...drawer.querySelectorAll('.venue-feed li[data-action]')].map(row => [row.dataset.action, row]));
-    for (const row of [...nextList.children]) {
-      const old = previous.get(row.dataset.action);
-      if (!old) continue;
-      const button = old.firstElementChild, next = row.firstElementChild;
-      if (button.children.length !== next.children.length) continue;
-      if (next.children.length) {
-        [...next.children].forEach(({ textContent, className }, index) => {
-          const column = button.children[index];
-          if (column.textContent !== textContent) column.textContent = textContent;
-          if (column.className !== className) column.className = className;
-        });
-      } else if (button.textContent !== next.textContent) button.textContent = next.textContent;
-      row.replaceWith(old);
-    }
-  }
-
   function paintDrawer() {
     cleanupChart?.();
     cleanupChart = null;
@@ -63,7 +50,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     const selectedKey = selected && actionKey(selected);
     const resolved = selected && ((!selected.member && selectedKey && state.actions?.find(action => actionKey(action) === selectedKey)) ||
       state.describeAction?.(selected) || selected);
-    const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
+    const focus = drawer.contains(document.activeElement) ? focusKey(document.activeElement, drawer) : null;
     let content;
     if (resolved) {
       content = render(describeDetailCard(resolved, { net, close, select }));
@@ -79,12 +66,16 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       content = result.root ?? result;
       cleanupChart = result.dispose;
     } else {
-      content = render(describeFeedList(state.actions ?? [], select, state.feedTitle));
+      content = state.feedGroups
+        ? render(node('div', null, state.feedGroups.map(({ title, actions }) => describeFeedList(actions, select, title))))
+        : render(describeFeedList(state.actions ?? [], select, state.feedTitle, state.loading ? t('venueLoadingRecent') : undefined));
       if (state.feedNotice) {
         const notice = render({ ...node('p', state.feedNotice), className: 'venue-feed-notice', live: 'polite' });
-        content.firstElementChild.after(notice);
+        const heading = content.querySelector('h3');
+        if (heading) heading.after(notice);
+        else content.prepend(notice);
       }
-      retainFeedRows(content);
+
     }
     const scroll = resolved ? drawer.scrollTop : 0;
     if ((!charts.length && !state.feedTab) || resolved) drawer.replaceChildren(content);
@@ -100,7 +91,10 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       drawer.replaceChildren(tabs, content);
     }
     drawer.scrollTop = scroll;
-    if (drawer.contains(focus)) focus.focus({ preventScroll: true });
+    if (focus) {
+      const replacement = [...drawer.querySelectorAll(controlsSelector)].find(control => focusKey(control, drawer) === focus);
+      replacement?.focus({ preventScroll: true });
+    }
   }
 
   function tick() {
@@ -111,9 +105,12 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
 
   function update(next) {
     state = next;
-    const { title, metrics, ticker: entries = [], countdown, follow, shiftReport } = state;
+    const { title, metrics, loading, coverage, ticker: entries = [], tickerSeparator, countdown, follow, shiftReport } = state;
     const previousScore = root.querySelector('.venue-scoreboard');
-    const score = render(describeScoreboard(title, countdown ? [...metrics, { label: countdown.label, value: '' }] : metrics));
+    const values = loading ? [] : metrics;
+    const score = render(describeScoreboard(title, countdown ? [...values, { label: countdown.label, value: '' }] : values, {
+      coverage, loading: loading && t('venueLoadingRecent'),
+    }));
     if (previousScore) previousScore.replaceWith(score);
     else root.prepend(score);
     timer = countdown ? score.querySelector('dd:last-child') : null;
@@ -123,7 +120,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     const message = entries === false ? null : t('venueRecent') + entries.join('\n');
     if (message !== lastTicker) {
       ticker?.remove();
-      ticker = message === null ? null : render(describeTicker(entries));
+      ticker = message === null ? null : render(describeTicker(entries, tickerSeparator));
       if (ticker) root.append(ticker);
       lastTicker = message;
     }
@@ -143,11 +140,21 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
       }
       report.textContent = shiftReport.label;
     }
+    if (report) report.hidden = !shiftReport;
+    if (state.status) {
+      if (!status) {
+        status = render({ ...node('p'), className: 'venue-status-toast', live: 'polite' });
+        root.append(status);
+      }
+      if (status.textContent !== state.status) status.textContent = state.status;
+    }
+    if (status) status.hidden = !state.status;
     paintDrawer();
   }
 
   root.append(drawer);
-  function suspend() {
+  function suspend(reset) {
+    if (reset) { selected = null; chart = 0; }
     cleanupChart?.();
     cleanupChart = null;
   }

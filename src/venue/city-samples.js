@@ -8,4 +8,12 @@ import { createMapSampler } from './live-query.js';
 const venues = [{ id: 'bazaar', mapSample: bazaarMapSample }, { id: 'keys', mapSample: keysMapSample },
   { id: 'gold', mapSample: goldMapSample }, { id: 'apartments', mapSample: apartmentMapSample }, { id: 'post', mapSample: postMapSample }];
 
-export const createCitySampler = options => createMapSampler({ ...options, venues });
+export function createCitySampler(options) {
+  const sampler = createMapSampler({ ...options, venues });
+  return {
+    ...sampler,
+    prioritize(id, sample) {
+      if (!sample || (options.now ?? Date.now)() - sample.at > 120_000) sampler.prioritize(id);
+    },
+  };
+}

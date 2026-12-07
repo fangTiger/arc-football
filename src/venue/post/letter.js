@@ -67,6 +67,8 @@ export function makeLetter(scene) {
   root.visible = false;
   return { root, face, paint(action, marked) {
     paper.redraw((ctx, w, h) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#f4dfb4'; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#c4ab8b'; ctx.fillRect(16, 16, w - 32, h - 32);
       ctx.fillStyle = '#f9e9c8'; ctx.fillRect(23, 23, w - 46, h - 46);
@@ -78,6 +80,7 @@ export function makeLetter(scene) {
         for (const [i, width] of [255, 205, 134].entries()) ctx.fillRect(94, 154 + i * 41, width, 5);
         return;
       }
+      ctx.save();
       ctx.translate(265, 205);
       ctx.rotate(-.10);
       ctx.strokeStyle = ctx.fillStyle = '#813c2f';
@@ -92,12 +95,13 @@ export function makeLetter(scene) {
       for (const y of [-14, 8, 30]) {
         ctx.beginPath(); ctx.moveTo(181, y); ctx.bezierCurveTo(222, y + 35, 244, y - 35, 297, y); ctx.stroke();
       }
+      ctx.restore();
     });
   } };
 }
 
 export function letterScale(amount) {
-  if (amount < 20n * 10n ** 18n) return .93;
-  if (amount < 200n * 10n ** 18n) return 1.11;
-  return 1.31;
+  if (amount < 20n * 10n ** 18n) return .93 * 1.6;
+  if (amount < 200n * 10n ** 18n) return 1.11 * 1.6;
+  return 1.31 * 1.6;
 }

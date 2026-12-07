@@ -10,11 +10,11 @@ const safeAddresses = address => [...new Set([address].flat().filter(value => ty
   .map(value => value.toLowerCase()).filter(value => addressPattern.test(value) && value !== USDC_NATIVE_LOG))];
 const hex = n => '0x' + n.toString(16);
 
-/** 同一场所复用首次回填结果；由调用方决定如何与实时事件合并。 */
+/** 同一场所读取有预算的历史区块，返回最近连续覆盖的范围。 */
 export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
   const visits = new Map();
 
-  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, includeHead = false, beforeBlock = Infinity, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity }) {
+  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity }) {
     const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
     if (!addresses.length || minutes === 0) return result;
@@ -24,9 +24,10 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     if (!Number.isSafeInteger(pageBlocks) || pageBlocks < 1) throw new RangeError('回填分页块数必须为正整数');
     const tokens = bucket(net.key);
     async function request(method, params, onBytes, maxBytes) {
-      await tokens.acquire('backfill');
+      await tokens.acquire('backfill', signal);
+      signal?.throwIfAborted();
       result.requests++;
-      return rpc(net.rpc, method, params, undefined, onBytes, maxBytes);
+      return rpc(net.rpc, method, params, undefined, onBytes, maxBytes, signal);
     }
     if (head == null) {
       head = await request('eth_blockNumber', [], bytes => { result.bytes += bytes; },
@@ -36,12 +37,18 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     if (!Number.isSafeInteger(head) || head < 0) throw new RangeError('回填区块高度无效');
     const seconds = Number.isFinite(blockSeconds) && blockSeconds > 0 ? blockSeconds : ESTIMATED_BLOCK_SECONDS;
     if (includeHead) result.head = head;
-    const start = Math.max(0, head + 1 - Math.ceil(minutes * 60 / seconds));
+    const start = Math.max(0, fromBlock ?? head + 1 - Math.ceil(minutes * 60 / seconds));
+    const end = Math.min(head, beforeBlock - 1);
+    if (signal) Object.assign(result, { head, endBlock: end, blockSeconds: seconds, requestedFromBlock: start });
     const pages = [];
     const filters = [{ address: addresses, ...(topics == null ? {} : { topics }) }];
     const extra = companion && { address: safeAddresses(companion.address), ...(companion.topics ? { topics: companion.topics } : {}) };
     if (extra?.address.length) filters.push(extra);
-    for (let to = Math.min(head, beforeBlock - 1); to >= start && !result.truncated; to -= pageBlocks) {
+    // 未配置请求上限的场所，补空档时也最多读取首次回填所需的页数。
+    if (fromBlock != null && maxRequests === Infinity) {
+      maxRequests = result.requests + Math.ceil(minutes * 60 / (seconds * pageBlocks)) * filters.length;
+    }
+    for (let to = end; to >= start && !result.truncated; to -= pageBlocks) {
       const from = Math.max(start, to - pageBlocks + 1);
       const page = [];
       for (const filter of filters) {
@@ -54,6 +61,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
           }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined);
           if (!Array.isArray(logs)) throw new TypeError('回填日志响应无效');
         } catch (error) {
+          signal?.throwIfAborted();
           if (strictMaxBytes && error.code === RPC_RESPONSE_LIMIT) {
             result.bytes = maxBytes;
           } else if (filter === extra) {
@@ -74,6 +82,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
         page.push(...logs.filter(log => log?.address?.toLowerCase?.() !== USDC_NATIVE_LOG));
         if (filter === extra) result.companionFromBlock = from;
       }
+      if (!result.truncated && signal) result.coveredFromBlock = from;
       if (result.bytes >= maxBytes) result.truncated = true;
       pages.push(page);
     }
@@ -84,7 +93,11 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
   return options => {
     const { id, net, address, topics } = options;
     const key = id ?? JSON.stringify([net.key, address, topics]);
-    if (!visits.has(key)) visits.set(key, read(options));
+    if (options.signal || options.fromBlock != null) return read(options);
+    if (!visits.has(key)) {
+      const task = read(options).catch(error => { visits.delete(key); throw error; });
+      visits.set(key, task);
+    }
     return visits.get(key);
   };
 }

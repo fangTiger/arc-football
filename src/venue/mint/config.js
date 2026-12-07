@@ -7,14 +7,14 @@ export const MINT_SHIFT_MS = 600_000;
 export const MINT_SYMBOLS = Object.freeze(['USDC', 'EURC']);
 const MINUTES = MINT_SHIFT_MS / 60_000;
 
-export function mintBackfillConfig({ net, head, blockSeconds }) {
+export function mintBackfillConfig({ net, head, blockSeconds, ...range }) {
   const registry = REGISTRY[net.key];
   const address = Object.keys(registry.contracts).filter(key => MINT_SYMBOLS.includes(registry.contracts[key].symbol));
   const topics = Object.keys(registry.events).filter(key => ['Mint', 'Burn'].includes(registry.events[key]));
   const bridgeFilter = buildBridgeFilter(net);
   // 证据查询只取判定原因用的 5 个事件，避免 MessageSent 占满字节上限。
   const companion = bridgeFilter && { ...bridgeFilter, topics: [BRIDGE_REASON_TOPICS] };
-  return { id: 'mint:' + net.key, net, address, topics: [topics], head, blockSeconds, minutes: MINUTES,
+  return { id: 'mint:' + net.key, net, address, topics: [topics], head, blockSeconds, ...range, minutes: MINUTES,
     maxBytes: 60_000, strictMaxBytes: true, companion, pageBlocks: companion ? 600 : undefined };
 }
 
@@ -37,17 +37,19 @@ export function createMintBackfill({ read = backfill, now = Date.now } = {}) {
   const visits = new Map();
   return options => {
     const { net } = options;
-    if (!visits.has(net.key)) {
-      const started = now();
+    if (options.signal || !visits.has(net.key)) {
+      const started = options.now ?? now();
       const result = read(mintBackfillConfig(options)).then(({ logs, companionFromBlock, ...status }) => {
-        const events = adaptMintBackfill(logs, { net, now: started, companionFromBlock });
+        const events = adaptMintBackfill(logs, { net, now: options.fromBlock == null ? started : undefined, companionFromBlock });
         if (!events.length) {
           status.emptyReason = status.companionFailed ? 'bridge-incomplete'
             : status.truncated ? 'byte-limit' : logs.length ? 'no-matching-events' : 'no-logs';
         }
         return { ...status, events };
       });
+      if (options.signal) return result;
       visits.set(net.key, result);
+      void result.catch(() => visits.delete(net.key));
     }
     return visits.get(net.key);
   };

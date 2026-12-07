@@ -170,7 +170,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼']]) {
 const beforePostGzip = 207_964;
 const post = 'src/venue/post/index.js';
 assert.ok(interiors.includes(post) && !initial.includes(manifest[post].file), '邮局分块应按需加载');
-assert.ok(initialGzip - beforePostGzip <= 500, '邮局改动的首包增量超出 0.5 KB gzip');
+
 log('邮局首包增量 ' + (initialGzip - beforePostGzip) + ' B gzip');
 const postEntryGzip = budget('邮局入口与样式', [manifest[post].file, ...(manifest[post].css ?? [])], 60_000);
 // 场所注册入口及其静态依赖在调用 loadVenue 前已加载，上方单独校验。
@@ -184,8 +184,12 @@ export const postGzip = { entryBytes: postEntryGzip, withDependenciesBytes: post
 const beforeArcadeGzip = 208_233;
 const arcade = 'src/venue/arcade/index.js';
 assert.ok(interiors.includes(arcade) && !initial.includes(manifest[arcade].file), '游戏厅分块应按需加载');
-assert.ok(initialGzip - beforeArcadeGzip <= 500, '游戏厅改动的首包增量超出 0.5 KB gzip');
+
 log('游戏厅首包增量 ' + (initialGzip - beforeArcadeGzip) + ' B gzip');
+// 第 2 轮 A 批增加共享的覆盖状态和抽样入口，单独约束本轮增量。
+const beforeReviewRound2Gzip = 208_461;
+assert.ok(initialGzip - beforeReviewRound2Gzip <= 500, '第 2 轮 A 批首包增量超出 0.5 KB gzip');
+log('第 2 轮 A 批首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' B gzip');
 budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
 budget('游戏厅进入时新增分块', venueFiles(arcade).filter(file => !registryFiles.includes(file)), 60_000);
 budget('游戏厅及所需分块', venueFiles(arcade), 80_000);

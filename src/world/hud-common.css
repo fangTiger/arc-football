@@ -22,3 +22,7 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
   .city-pulse{left:10px;right:10px;bottom:38px;grid-template-columns:repeat(2,1fr);gap:4px;padding:7px}
   .city-pulse>div:nth-child(3){border:0}
 }
+
+.city-about .city-contracts{list-style:none;padding:0}
+.city-contracts li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin-block:4px}
+.city-contracts code,.city-contracts button{white-space:nowrap}

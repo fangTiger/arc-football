@@ -14,3 +14,6 @@
 .venue-shell[data-venue=post] details { border-top:1px solid var(--post-line); padding-top:10px }
 .venue-shell[data-venue=post] summary { cursor:pointer; margin-bottom:8px; width:max-content }
 .post-ring { width:100px; aspect-ratio:1; border-radius:50%; mask-image:radial-gradient(transparent 49%, black 51%); margin:8px auto }
+
+.post-legend { list-style: none; padding-inline-start: 1em }
+.post-legend-dot { display: inline-block; width: .65em; height: .65em; margin-inline-end: .6em; border-radius: 50% }

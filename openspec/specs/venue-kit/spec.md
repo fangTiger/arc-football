@@ -43,15 +43,15 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **THEN** 详情卡按纯文本显示该字符串，页面不执行脚本
 
 ### Requirement: 进场回填
-系统 SHALL 提供 `backfill({ net, address, topics, minutes, maxBytes })`：按 2,000 块分段串行读取 `eth_getLogs`，经令牌桶的回填优先级（低于主轮询）发出，累计响应字节达到 `maxBytes` 时停止并返回 `truncated: true`。同一场所在同一页面内 SHALL 只回填一次。回填 MUST NOT 读取 `0xffff…fffe`。
+系统 SHALL 提供 `backfill({ net, address, topics, minutes, maxBytes })`，默认按 2,000 块分段串行读取 `eth_getLogs`，使用低于主轮询的回填令牌优先级。达到累计字节预算时 SHALL 停止并返回 `truncated: true`。首次进入读取预算允许的历史区间，同一周期再次进入时 SHALL 只读取已处理区块之后的空档。回填 MUST NOT 读取 `0xffff…fffe`。
 
 #### Scenario: 字节上限
-- **WHEN** maxBytes 为 60000，第 3 段响应后累计 62000 字节
+- **WHEN** maxBytes 为 60000，第 3 段响应占满累计字节预算
 - **THEN** 不再请求第 4 段，返回已读到的日志和 `truncated: true`
 
-#### Scenario: 只回填一次
-- **WHEN** 用户第二次进入同一场所
-- **THEN** 不再发出回填请求
+#### Scenario: 同一周期重进且没有新区块
+- **WHEN** 用户第二次进入同一场所，链头与上次处理的区块相同
+- **THEN** 恢复同一周期的统计，不发出重复回填请求
 
 ### Requirement: 室内场景基础件
 系统 SHALL 提供室内场景的基础件：室内调色预设、灯光组合、复用球员骨骼和姿态的人形角色（可换装）、Canvas 招牌纹理、发光精灵。高档室内场景 SHALL 满足 ≤280 draw call、≤30 万三角面。
@@ -126,4 +126,19 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 观众第一次进入场所并等到一笔现场交易
 - **THEN** 提示说明背景与交易的区别，交易标记可打开对应记录，背景活动不产生标记
 - **AND** 再进入该场所或其他场所时，已展示的提示不再出现
+
+### Requirement: 周期统计的会话内保留与覆盖说明
+同一页面内离开再进入同一场所时，系统 SHALL 保留本周期已统计的状态（只存内存），只按回填预算补读离开期间的空档。同一周期内，记分牌的计数 MUST NOT 因为重新进入而变小。周期统计没有覆盖到周期起点时，记分牌和周期报告 SHALL 标出实际覆盖起点和“部分统计”。回填进行中，记分牌和流水 SHALL 显示“正在取回…”，不显示 0 或“没有记录”。离开场所时，进行中的回填 SHALL 被取消；失败的回填结果 MUST NOT 缓存。用户在地图上选中带抽样的场所时，如果它没有样本或样本已超过 120 秒，系统 SHALL 立即为它抽样一次，计入同一请求预算。
+
+#### Scenario: 重新进门
+- **WHEN** 用户在邮班中途进入邮局，看到寄出 46，离开 2 分钟后再进入
+- **THEN** 寄出不少于 46，离开期间的空档被补读
+
+#### Scenario: 部分统计
+- **WHEN** 用户在 10:20 首次进入，回填只覆盖到 10:12，而邮班从 10:00 开始
+- **THEN** 记分牌和邮戳统计标出“自 10:12 起 · 部分统计”
+
+#### Scenario: 加载中
+- **WHEN** 回填还没有返回
+- **THEN** 记分牌和流水显示“正在取回…”，不显示 0
 

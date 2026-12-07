@@ -93,6 +93,9 @@ test('真实交易回填进入本页与当前时段明细，不播放动画', as
   assert.ok(next.state.routes.length > 0);
   assert.ok(next.state.totals.trips > 0);
   assert.equal(next.state.recentActions.length, next.actions.length);
+  const resumed = await fill({ ...options, fromBlock: 1, signal: new AbortController().signal });
+  assert.equal(calls, 2);
+  assert.deepEqual(resumed.events, events);
 });
 
 test('地址回填超出 120 KB 即取消流，无车辆也不续页', async t => {

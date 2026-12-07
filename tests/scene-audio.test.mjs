@@ -159,3 +159,37 @@ test('游戏厅底噪保持低音量，投币遵守全局静音', t => {
   assert.equal(oscillator.mock.callCount(), beforeCoin + 1);
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test('邮局和游戏厅循环底噪在淡出结束时断开，快速重进创建新音源', t => {
+  const { ctx } = fixture(t);
+  const sources = [];
+  const disconnects = [];
+  for (const kind of ['createGain', 'createBiquadFilter']) {
+    const create = ctx[kind];
+    t.mock.method(ctx, kind, () => ({ ...create(), disconnect() { disconnects.push(kind); } }));
+  }
+  const create = ctx.createBufferSource;
+  t.mock.method(ctx, 'createBufferSource', () => {
+    const node = { ...create(), stop(time) { this.stops.push(time); }, disconnect() { this.disconnected = true; }, stops: [] };
+    sources.push(node);
+    return node;
+  });
+  const audio = createAudio({ place: 'map' });
+  audio.enable(true);
+  for (const place of ['post', 'arcade']) {
+    audio.setPlace(place);
+    const first = sources.at(-1);
+    assert.equal(first.loop, true);
+    audio.setPlace('map');
+    assert.deepEqual(first.stops, [ctx.currentTime + .6]);
+    assert.equal(first.disconnected, undefined);
+    audio.setPlace(place);
+    assert.notEqual(first, sources.at(-1));
+    const before = disconnects.length;
+    first.onended();
+    assert.equal(first.disconnected, true);
+    assert.equal(disconnects.length - before, place === 'post' ? 5 : 1);
+    audio.setPlace('map');
+    sources.at(-1).onended();
+  }
+});

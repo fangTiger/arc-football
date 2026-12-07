@@ -13,7 +13,7 @@ const hex = n => '0x' + n.toString(16);
 const order = (a, b) => a.block - b.block || a.idx - b.idx;
 
 export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
-  return async function read({ net, head, now = Date.now(), blockSeconds = FX_BLOCK_SECONDS }) {
+  return async function read({ net, head, now = Date.now(), blockSeconds = FX_BLOCK_SECONDS, fromBlock: resumeFrom, signal }) {
     const registry = REGISTRY[net.key];
     const address = Object.keys(registry.contracts).find(key => registry.contracts[key].role === 'fx');
     const result = { events: [], requests: 0, bytes: 0, incomplete: false };
@@ -32,15 +32,18 @@ export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = 
         markIncomplete(remaining ? 'requests' : 'bytes');
         return null;
       }
-      await tokens.acquire('backfill');
+      await tokens.acquire('backfill', signal);
+      signal?.throwIfAborted();
       result.requests++;
       let bytes;
       try {
-        const value = await rpc(net.rpc, method, params, undefined, n => { bytes = n; }, remaining);
+        const value = await rpc(net.rpc, method, params, undefined, n => { bytes = n; }, remaining, signal);
         const used = bytes ?? encoder.encode(JSON.stringify({ jsonrpc: '2.0', id: 0, result: value })).byteLength;
         result.bytes += Math.min(remaining, used);
         if (used <= remaining && (method !== 'eth_getLogs' || Array.isArray(value))) return value;
       } catch (error) {
+        signal?.throwIfAborted();
+        if (signal && error.code !== RPC_RESPONSE_LIMIT) throw error;
         if (error.code === RPC_RESPONSE_LIMIT) bytes = remaining;
         result.bytes += Math.min(remaining, bytes ?? 0);
       }
@@ -58,14 +61,15 @@ export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = 
       return { ...result, emptyReason: result.incompleteReason };
     }
     blockSeconds = Number.isFinite(blockSeconds) && blockSeconds > 0 ? blockSeconds : FX_BLOCK_SECONDS;
-    const fromBlock = Math.max(0, head + 1 - Math.ceil(LOOKBACK / blockSeconds));
     const cutoff = now - LOOKBACK * 1000;
+    const fromBlock = Math.max(0, resumeFrom ?? head + 1 - Math.ceil(LOOKBACK / blockSeconds));
+    if (signal) Object.assign(result, { head, blockSeconds });
     const events = new Map();
     function classifyLogs(logs) {
       return (logs ?? []).filter(log => !log?.removed).map(log => classify(log, registry)).filter(Boolean)
         .map(event => ({ ...event, backfilled: true,
           blockTime: event.blockTime ?? now - (head - event.block) * blockSeconds * 1000 }))
-        .filter(event => event.blockTime >= cutoff);
+        .filter(event => resumeFrom != null || event.blockTime >= cutoff);
     }
     function append(batch) {
       for (const event of batch) events.set(event.id, event);
@@ -85,9 +89,13 @@ export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = 
       const steps = classifyLogs(logs);
       append(steps);
       const funding = steps.filter(event => event.kind !== 'fx.step1').sort(order);
-      if (funding.length) fundingPages.push(funding);
+      fundingPages.push({ from, funding });
     }
-    for (const funding of fundingPages) {
+    for (const { from, funding } of fundingPages) {
+      if (!funding.length) {
+        if (signal) result.coveredFromBlock = from;
+        continue;
+      }
       if (exhausted) break;
       if (result.requests + 2 > MAX_REQUESTS) { markIncomplete('requests'); break; }
       const hashes = new Set(funding.map(event => event.hash));
@@ -96,6 +104,8 @@ export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = 
         if (!logs) break;
         append(classifyLogs(logs).filter(event => hashes.has(event.hash)));
       }
+      if (exhausted) break;
+      if (signal) result.coveredFromBlock = from;
     }
     const raw = [...events.values()].sort(order);
     result.events = [...raw, ...assemble(raw).events.filter(e => e.kind === 'fx.settle')

@@ -35,14 +35,25 @@ export function createTokenBucket({ now, wait }) {
   }
 
   return {
-    acquire(priority) {
+    acquire(priority, signal) {
       return new Promise((resolve, reject) => {
         const queue = queues.get(priority);
         if (!queue) {
           reject(new TypeError('未知的城市请求优先级'));
           return;
         }
-        queue.push({ resolve, reject });
+        if (signal?.aborted) { reject(signal.reason); return; }
+        const request = {
+          resolve() { signal?.removeEventListener('abort', abort); resolve(); },
+          reject(error) { signal?.removeEventListener('abort', abort); reject(error); },
+        };
+        function abort() {
+          const index = queue.indexOf(request);
+          if (index !== -1) queue.splice(index, 1);
+          request.reject(signal.reason);
+        }
+        signal?.addEventListener('abort', abort, { once: true });
+        queue.push(request);
         if (!running) {
           running = true;
           queueMicrotask(drain);

@@ -1,7 +1,7 @@
 import { t } from '../../world/i18n-city.js';
 import { node } from './nodes.js';
 
-export function describeFeedList(actions, select, title = t('venueFeed')) {
+export function describeFeedList(actions, select, title = t('venueFeed'), empty = t('venueEmpty')) {
   return {
     ...node('section', null, [
       ...(title === null ? [] : [node('h3', title)]),
@@ -11,7 +11,7 @@ export function describeFeedList(actions, select, title = t('venueFeed')) {
             action.columns?.map(({ tag, value, className }) => ({ ...node(tag, value), className }))),
           className: action.columns ? 'venue-feed-row' : undefined, onClick: () => select(action),
         },
-      ]), key: action.ref && action.ref.tx + ':' + action.ref.logIndex }))) : node('p', t('venueEmpty')),
+      ]), key: action.ref ? action.ref.tx + ':' + action.ref.logIndex : action.key }))) : node('p', empty),
     ]),
     className: 'venue-feed',
   };

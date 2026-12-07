@@ -31,6 +31,12 @@ const fxShots = root + 'output/venue-fx-c/';
 const vaultShots = root + 'output/venue-vault-c/';
 const marketShots = root + 'output/venue-bazaar-keys-c/';
 const postShots = root + 'output/venue-post-b/';
+const round2Shots = root + 'output/round2-a/';
+mkdirSync(round2Shots, { recursive: true });
+const round2Shot = (page, name) => page.screenshot({ path: round2Shots + name + '.png', animations: 'disabled' });
+const round2BShots = root + 'output/round2-b/';
+mkdirSync(round2BShots, { recursive: true });
+const round2BShot = (page, name) => page.screenshot({ path: round2BShots + name + '.png', animations: 'disabled' });
 const goldApartmentsShots = root + 'output/venue-gold-apartments-c/';
 const logFile = root + 'log/e2e-city_2026-12-05.log';
 mkdirSync(shots, { recursive: true });
@@ -774,10 +780,18 @@ try {
     await page.locator('.city-about summary').click();
     assert.ok(await page.locator('.city-about').getByRole('button', { name: 'Copy' }).count());
     await fixShot(page, '11-clock-technical');
-    assert.match(await page.locator('.city-about').innerText(), /data|USDC/i);
+    const technical = page.locator('.city-about');
+    await technical.getByText('Network status · normal').waitFor();
+    assert.match(await technical.innerText(), /0x[0-9a-f]{4}…[0-9a-f]{4}/i);
+    assert.doesNotMatch(await technical.innerText(), /0x[0-9a-f]{40}/i);
+    await round2Shot(page, 'clock-technical-en');
+    await page.locator('#langBtn').click();
+    await technical.getByText('网络状态：正常').waitFor();
+    await round2Shot(page, 'clock-technical-zh');
   });
 
   await test('游戏厅地图、街机动画和离线外链', checkArcade);
+  await test('地图标注避让与体育场导览', verifyRound2Map);
 
   await test('未知场所提示', async page => {
     await open(page, '?place=nowhere&lang=zh');
@@ -1014,9 +1028,10 @@ async function verifyMint(page, rpc) {
   const leftAt = await now(), played = (await mint()).animation.played;
   rpc.add(leftAt, [['Mint', 'USDC', 1000], ['Mint', 'USDC', 2000]]);
   for (let step = 0; step < 5; step++) await page.clock.fastForward(6000);
-  await waitForActions(5);
+  assert.equal((await mint()).actions, 3, '离场期间保留现场计数，重进时再补读');
   assert.ok((await now()) - leftAt >= 30_000);
   await enter();
+  await waitForActions(5);
   assert.deepEqual((await numbers()).slice(0, 4), ['3,000 USDC / 0 EURC', '0 USDC / 0 EURC',
     '+3,000 USDC / 0 EURC', '+12.8 万 USDC / +5 万 EURC']);
   const reentered = await mint();
@@ -1721,13 +1736,16 @@ async function verifyVendingLimit(page, rpc, limit) {
   const { backfill, animation } = await vendingDebug(page);
   assertVendingBackfill(backfill);
   assert.equal(backfill.incomplete, true);
+  const headReads = backfill.requests - rpc.backfill.length;
+  assert.ok(headReads === 0 || headReads === 1, '可复用已知链头，未知时只查一次');
   if (limit === 'requests') {
     assert.equal(backfill.requests, 6);
-    assert.equal(backfill.events, 40);
-    assert.equal(await vendingRows(page).count(), 40);
+    const sales = (5 - headReads) * 10;
+    assert.equal(backfill.events, sales);
+    assert.equal(await vendingRows(page).count(), sales);
   } else {
     assert.equal(backfill.bytes, 80_000);
-    assert.equal(backfill.requests, 3);
+    assert.equal(backfill.requests, 2 + headReads);
     assert.equal(backfill.events, 0);
     assert.equal(await vendingRows(page).count(), 0);
     assert.equal(animation.active, 0);
@@ -1807,7 +1825,7 @@ async function verifyVending(page, rpc) {
   assertVendingBackfill(debug.backfill);
   assert.equal(debug.backfill.incomplete, false);
   assert.equal(debug.backfill.requests, rpc.backfill.length);
-  assert.equal(debug.backfill.emptyReason, 'noSales');
+  assert.equal(debug.totals.sales, 3, '总线留存和历史回填共用去重状态');
   measured.backfill = debug.backfill;
   assert.match(await page.locator('.venue-scoreboard').innerText(), /售货机巷 · 第 \d+ 时段/);
   await shot('01-overview');
@@ -2186,6 +2204,12 @@ async function verifyFx(page, rpc) {
   await fxShot(page, '05-eurc-lanterns');
   await fixShot(page, '17-fx-lanterns');
 
+  // 让定时轮询完成后再监视报告生成，避免把同期的城市心跳算作报告请求。
+  await page.waitForResponse(response => {
+    const request = response.request();
+    return rpcOrigins.has(new URL(request.url()).origin) && request.postDataJSON()?.method === 'eth_blockNumber';
+  });
+  await page.waitForFunction(() => window.__debug.feed()?.inFlight === false);
   const requests = [];
   const record = request => requests.push(request.url());
   page.on('request', record);
@@ -2428,11 +2452,12 @@ async function verifyVault(page, rpc) {
   live.push(await stageShot('03a-withdraw-tube', 'withdraw-tube', .23));
   live.push(await stageShot('03b-withdraw-van', 'withdraw-van', .67, true));
   const batch = await add('BatchProcessed');
-  live.push(await stageShot('04-batch', 'batch-van', .40, true));
+  // 运钞车刚开始行驶时采样，给 120 帧留出足够时间，再截图。
+  await waitStage('batch-van', .02);
   const moving = await sampleVaultFrames(page, 'batch-van');
   budget(moving, 'high', 250, 250_000, '金库运钞车行驶中');
   assert.ok(moving.medianMs <= 12, '金库运钞车行驶中帧时间中位数超出 12 ms');
-  live.push(moving);
+  live.push(moving, await stageShot('04-batch', 'batch-van', .40, true));
   await add('AttestationUsed', { paired: true });
   live.push(await stageShot('05a-credit-van', 'credit-van', .42, true));
   live.push(await stageShot('05b-credit-capsule', 'credit-capsule', .70));
@@ -3008,11 +3033,11 @@ async function verifyMarketCadence(page, rpc) {
   await open(page, '?place=map&focus=bazaar&lang=zh');
   await settled(page, 'map');
   await seenHead();
-  await page.clock.fastForward(120_000);
   await sampled('bazaar');
+  assert.equal(samples().length, 1, '选中的夜市优先抽样');
   await page.clock.fastForward(120_000);
-  // 两轮之间有 RPC 响应等待和调度开销，允许第二轮在四分钟边界后完成。
-  assert.ok(samples().length >= 1 && samples().length <= 2, '地图四分钟内只有 1–2 次专属抽样');
+  // 优先抽样完成后，轮询仍按原间隔切换到下一个场所。
+  assert.ok(samples().length >= 1 && samples().length <= 2);
   await page.clock.fastForward(1000);
   await sampled('keys');
   assert.equal(samples().length, 2, '地图先抽样夜市与钥匙铺');
@@ -3186,7 +3211,8 @@ async function verifyGoldApartments(page, rpc) {
     .map(value => value.toFixed(2)), ['42612.37', '42719.58', '42612.37', '42719.58']);
   assert.ok(afterSwap.liveQuery.rounds > firstGold.rounds);
   assert.equal(afterSwap.liveQuery.rounds, afterSwap.liveQuery.requests);
-  const goldRequests = rpc.requests.filter(request => JSON.stringify(request.arg?.address) === JSON.stringify(GOLD_FILTERS[0].address));
+  const goldRequests = rpc.requests.filter(({ arg }) => JSON.stringify(arg?.address) === JSON.stringify(GOLD_FILTERS[0].address) &&
+    Number(arg.toBlock) - Number(arg.fromBlock) + 1 !== 20);
   assert.equal(goldRequests.length, afterSwap.liveQuery.rounds);
   assert.ok(goldRequests.every(({ method, arg }) => method === 'eth_getLogs' && !arg.topics));
   await openMarketReport(page, 'gold', 'cirBTC 成交价简报', rpc);
@@ -3483,6 +3509,8 @@ async function verifyPostScene(page, rpc) {
   budget((await read()).render, 'high', 220, 220_000, '邮局交易渲染预算');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 70));
   await shot('11-stamping');
+  await round2Shot(page, 'post-letter-01-eur');
+  assert.ok((await page.evaluate(() => window.__debug.venue('post').letter.size)) >= 1.48);
   await marker.click({ force: true });
   await page.clock.resume();
   const detail = shell.locator('.venue-detail:visible');
@@ -3490,11 +3518,38 @@ async function verifyPostScene(page, rpc) {
   assert.match(await detail.innerText(), /EUR 14\.00/);
   await shot('12-scene-detail-en');
   await escape(page);
+  await page.waitForFunction(() => {
+    const letter = window.__debug.venue('post').letter;
+    return letter?.phase === 'sort' && letter.progress > .3 && letter.progress < .75;
+  });
+  budget((await read()).render, 'high', 220, 220_000, '邮局飞信预算');
+  await round2BShot(page, 'post-letter-flight-en');
+  await page.waitForFunction(() => window.__debug.venue('post').bags[0].lit);
+  assert.ok(await page.evaluate(() => window.__debug.venue('post').bags[0].size > 1));
   await page.waitForFunction(() => window.__debug.venue('post').letter == null);
+  for (const [index, currency] of ['USD', 'GBP'].entries()) {
+    rpc.deliver('outgoing', currency);
+    await page.waitForFunction(() => window.__debug.venue('post').letter?.phase === 'stamp', null, { timeout: 18_000 });
+    await round2Shot(page, 'post-letter-0' + (index + 2) + '-' + currency.toLowerCase());
+    await page.waitForFunction(() => window.__debug.venue('post').letter == null);
+  }
   rpc.deliver('accounts');
   rpc.deliver('incoming');
   await page.waitForFunction(() => window.__debug.venue('post').letter?.phase === 'deliver', null, { timeout: 18_000 });
   await shot('13-delivery');
+  await page.waitForFunction(() => window.__debug.venue('post').slots.lit);
+  assert.equal(await page.evaluate(() => window.__debug.venue('post').cameraFollow), 'in');
+  const drawerBounds = await shell.locator('.venue-drawer').boundingBox();
+  assert.ok(await page.evaluate(() => window.__debug.venue('post').boardRight) < drawerBounds.x);
+  await round2BShot(page, 'post-delivery-en');
+  await page.waitForFunction(() => window.__debug.venue('post').letter?.phase === 'return');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 32));
+  await round2BShot(page, 'post-signs-en');
+  await page.locator('#langBtn').evaluate(button => button.click());
+  await page.clock.runFor(34);
+  await round2BShot(page, 'post-signs-zh');
+  await page.clock.resume();
+  await page.waitForFunction(() => !window.__debug.venue('post').cameraFollow);
   log('邮局零事件与点击验收', { ...idle.ambient, diff });
 }
 
@@ -3503,7 +3558,7 @@ function postMock({ empty = false } = {}) {
   const hex = n => '0x' + n.toString(16);
   const initialHead = empty ? 800 : 40_000;
   const at = Date.parse('2026-12-07T10:15:00Z');
-  let head = initialHead, overflow = false;
+  let head = initialHead, overflow = false, backfillGate, unlockBackfill;
   const mockLog = (log, index, block) => ({
     ...log, blockNumber: hex(block), logIndex: hex(index), blockTimestamp: hex(at / 1000),
     ...(postMapSample.matches(log) && { data: log.data.slice(0, -64) + at.toString(16).padStart(64, '0') }),
@@ -3524,7 +3579,14 @@ function postMock({ empty = false } = {}) {
     requests,
     get head() { return head; },
     advance({ overload = false, blocks = 20 } = {}) { head += blocks; overflow = overload; },
-    deliver(group) { logs.push(mockLog(fixture[group][0], logs.length, ++head)); },
+    holdBackfill() { backfillGate = new Promise(resolve => { unlockBackfill = resolve; }); },
+    releaseBackfill() { unlockBackfill?.(); backfillGate = null; },
+    deliver(group, currency) {
+      const original = fixture[group][0];
+      const code = currency && Buffer.from(currency).toString('hex').padEnd(64, '0');
+      const log = code ? { ...original, data: original.data.slice(0, 194) + code + original.data.slice(258) } : original;
+      logs.push(mockLog(log, logs.length, ++head));
+    },
     respond(method, [arg] = []) {
       if (method === 'eth_blockNumber') return hex(head);
       if (method !== 'eth_getLogs') return;
@@ -3542,7 +3604,7 @@ function postMock({ empty = false } = {}) {
         (arg.topics ?? []).every((topic, index) => topic == null || [topic].flat().includes(log.topics[index])));
       if (kind) requests.push({ kind, size });
       if (kind === 'live') overflow = false;
-      return result;
+      return kind === 'backfill' && backfillGate ? backfillGate.then(() => result) : result;
     },
   };
 }
@@ -3581,24 +3643,27 @@ async function verifyPost(page, rpc) {
   const intro = page.locator('.city-panel');
   await intro.getByRole('heading', { name: '邮局', exact: true }).waitFor();
   await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, rpc.head);
-  for (const id of ['bazaar', 'keys', 'gold', 'apartments', 'post']) {
-    await page.clock.fastForward(121_000);
-    await page.waitForFunction(id => window.__debug.marketMap()?.samples[id]?.sampled, id);
-  }
+  await page.waitForFunction(() => window.__debug.marketMap()?.samples.post?.sampled);
   assert.deepEqual(requests('map'), [{ kind: 'map', size: 20 }]);
+  await page.clock.setSystemTime(new Date('2026-12-07T10:15:00Z'));
   await intro.getByText('近 20 块 18 封信（抽样）').waitFor();
   await page.locator('.city-broadcast-message').filter({ hasText: '邮局 · 近 20 块 18 封信（抽样）' }).waitFor();
   await shot('01-map-zh');
+  await round2BShot(page, 'map-post-zh');
   await page.locator('#langBtn').click();
   await intro.getByText('18 letters in 20 blocks (sampled)').waitFor();
   await shot('02-map-en');
   await page.locator('#langBtn').click();
   assert.equal(requests('live').length + requests('backfill').length + requests('board').length, 0);
 
+  rpc.holdBackfill();
   await mintEntry(page);
   await settled(page, 'post');
   const shell = page.locator('[data-venue=post]');
   await shell.getByRole('heading', { name: '收发流水', exact: true }).waitFor();
+  assert.equal(await shell.getByText('正在取回…', { exact: true }).count(), 2);
+  await round2Shot(page, 'post-loading-zh');
+  rpc.releaseBackfill();
   await page.waitForFunction(() => window.__debug.venue('post').backfill.status === 'ready' &&
     window.__debug.venue('post').boardQuery.cursor != null);
   await waitCursor();
@@ -3614,18 +3679,29 @@ async function verifyPost(page, rpc) {
   await follow.uncheck();
   await assertPrivacy();
   await shot('03-lobby-hud');
+  await shell.locator('.venue-score-scope').getByText(/自 .* 起 · 部分统计/).waitFor();
+  await round2Shot(page, 'post-partial-scoreboard-zh');
   await shell.getByRole('button', { name: '深挖', exact: true }).click();
   await visible(page, '[data-venue=post] .post-ring');
+  assert.equal(await shell.locator('.post-legend-dot').first().evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(228, 184, 108)');
   await shell.getByRole('button', { name: '后台柜台告示板', exact: true }).click();
   const drawer = shell.locator('.venue-drawer');
-  assert.match(await drawer.innerText(), /充值 3 · 兑换 1/);
-  assert.match(await drawer.innerText(), /近 200 块（抽样）/);
+  assert.match(await drawer.innerText(), /最近约 2 分钟内，用户在 App 里开的委托单次数（抽样）/);
+  assert.match(await drawer.innerText(), /充值 · 3[\s\S]*提现 · 0[\s\S]*兑换 · 1[\s\S]*理财 · 0[\s\S]*借款 · 0[\s\S]*积分兑换 · 0/);
+  await round2Shot(page, 'post-board-zh');
+  await shell.getByRole('button', { name: '收发流水', exact: true }).click();
+  const board = await page.evaluate(() => window.__debug.venue('post').boardPoint);
+  await page.mouse.move(...board);
+  await page.waitForFunction(() => window.__debug.venue('post').boardHovered);
+  await page.mouse.click(...board);
+  await shell.locator('.venue-tabs button[aria-pressed=true]').filter({ hasText: '后台柜台告示板' }).waitFor();
+  await round2BShot(page, 'post-board-zh');
   assert.doesNotMatch(await drawer.innerText(), /返现/);
   await shell.getByRole('button', { name: '收发流水', exact: true }).click();
 
   await shell.locator('.venue-feed-row').first().click();
   const detail = shell.locator('.venue-detail');
-  assert.match(await detail.innerText(), /寄出[\s\S]*EUR[\s\S]*EUR 14\.00[\s\S]*10:15:00[\s\S]*区块/);
+  assert.match(await detail.innerText(), /寄出[\s\S]*EUR 14\.00[\s\S]*10:15:00[\s\S]*区块[\s\S]*40,000/);
   assert.doesNotMatch(await detail.innerText(), /0x[0-9a-f]{64}|Wirex/i);
   await assertPrivacy();
   await shot('04-detail-collapsed');
@@ -3634,6 +3710,10 @@ async function verifyPost(page, rpc) {
   assert.match(await detail.innerText(), /数据来自 Wirex 公开的合约，本项目与其无关联/);
   await assertPrivacy();
   await shot('05-detail-expanded');
+  await detail.locator('summary').focus();
+  await page.locator('#langBtn').evaluate(button => button.click());
+  assert.equal(await detail.locator('summary').evaluate(summary => document.activeElement === summary && summary.parentElement.open), true);
+  await page.locator('#langBtn').evaluate(button => button.click());
   await escape(page);
 
   for (let i = 0; i < 5; i++) {
@@ -3672,6 +3752,7 @@ async function verifyPost(page, rpc) {
   assert.deepEqual(noNetwork, []);
   await assertPrivacy();
   await shot('06-postmark-report');
+  await round2Shot(page, 'post-partial-report-zh');
   await escape(page);
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Postmark report', exact: true }).click();
@@ -3713,15 +3794,15 @@ async function checkArcade(page, chunks) {
   const pin = page.locator('.city-pin[data-place=arcade]');
   await pin.waitFor();
   await pin.hover();
-  await page.locator('.city-hover').getByText('2 台街机在营业').waitFor();
+  await page.locator('.city-hover').getByText('1 台街机 · 1 个占卜亭在营业').waitFor();
   await shot('01-map-overview-zh');
   await pin.click();
   const panel = page.locator('.city-panel');
-  await panel.getByText('2 台街机在营业').waitFor();
+  await panel.getByText('1 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await shot('02-map-intro-zh');
   await page.locator('#langBtn').click();
-  await panel.getByText('2 cabinets open').waitFor();
+  await panel.getByText('Games 1 · Fortune booth 1').waitFor();
   await shot('03-map-intro-en');
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
@@ -3733,21 +3814,37 @@ async function checkArcade(page, chunks) {
   const snapshot = await debug();
   budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
   assert.ok(snapshot.render.triangles >= 80_000);
-  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 2, comingSoon: 4 });
+  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 1, comingSoon: 5 });
+  assert.deepEqual(snapshot.fortune, ['yarrow']);
   const shell = page.locator('[data-venue=arcade]');
   assert.equal(await shell.locator('.venue-feed-row').count(), 2);
   assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
   await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
+  await shell.getByRole('heading', { name: '小游戏', exact: true }).waitFor();
+  const fortune = shell.locator('.venue-feed').filter({ has: page.getByRole('heading', { name: '占卜', exact: true }) });
+  await fortune.getByRole('button', { name: /Yarrow/ }).first().waitFor();
   await shot('04-interior-zh');
+  await round2BShot(page, 'arcade-overview-zh');
+  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 2);
+  await round2Shot(page, 'arcade-list-zh');
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();
+  await shell.getByRole('heading', { name: 'Games', exact: true }).waitFor();
+  await shell.getByRole('heading', { name: 'Fortune', exact: true }).waitFor();
   await shot('05-interior-en');
+  await round2BShot(page, 'arcade-overview-en');
+  await round2Shot(page, 'arcade-list-en');
   await page.locator('#langBtn').click();
 
   const detail = shell.locator('.venue-detail');
   await shell.getByRole('button', { name: /Mars Roadster/ }).click();
+  await detail.getByRole('heading', { name: 'Mars Roadster', exact: true }).waitFor({ timeout: 2500 });
+  await detail.getByRole('button', { name: '去玩 →', exact: true }).waitFor();
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'mars-roadster');
+  assert.ok((await debug()).occlusion.opacities.includes(.15));
+  budget((await debug()).render, 'high', 200, 200_000, '游戏厅特写预算');
   await shot('06-roadster-zh');
+  await round2BShot(page, 'arcade-roadster-zh');
   await page.waitForFunction(() => {
     const frame = window.__debug.venue('arcade').screenFrame % 150;
     return frame >= 99 && frame < 119;
@@ -3755,11 +3852,14 @@ async function checkArcade(page, chunks) {
   await shot('09-roadster-orbit-zh');
   await escape(page);
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
+  assert.deepEqual((await debug()).occlusion.opacities, []);
   const [x, y] = await page.evaluate(() => window.__debug.arcadePoint('yarrow'));
   await page.mouse.click(x, y);
   await detail.getByText('每次 0.05 USDC（Arc 主网）').waitFor();
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'yarrow');
+  assert.equal((await debug()).framed, 'yarrow');
   await shot('07-yarrow-zh');
+  await round2BShot(page, 'arcade-fortune-zh');
   await page.locator('#langBtn').click();
   await detail.getByText('0.05 USDC per reading (Arc mainnet)').waitFor();
   await shot('08-yarrow-en');
@@ -3780,7 +3880,7 @@ async function checkArcade(page, chunks) {
   const original = page.url();
   const [popup] = await Promise.all([
     page.waitForEvent('popup'),
-    detail.getByRole('button', { name: '去玩 →', exact: true }).click(),
+    detail.getByRole('button', { name: '去起卦 →', exact: true }).click(),
   ]);
   await popup.waitForURL(yarrowUrl);
   assert.equal(await popup.evaluate(() => window.opener), null);
@@ -3788,10 +3888,53 @@ async function checkArcade(page, chunks) {
   assert.deepEqual(intercepted, [yarrowUrl]);
   await popup.close();
 
-  await escape(page);
   await shell.locator(':scope > button').click();
   await settled(page, 'map');
   const paused = (await debug()).screenFrame;
   await page.waitForTimeout(400);
   assert.equal((await debug()).screenFrame, paused);
+  assert.equal((await debug()).focused, null);
+  await focusVenue(page, 'arcade');
+  await page.locator('.city-panel .city-primary').click();
+  await settled(page, 'arcade');
+  assert.equal(await detail.count(), 0);
+  assert.equal((await debug()).framed, null);
+  const coming = await page.evaluate(() => window.__debug.arcadePoint('coming-5'));
+  await page.mouse.click(...coming);
+  await shell.getByText('即将上架，敬请期待').waitFor();
+  await round2Shot(page, 'arcade-coming-soon-zh');
+}
+
+async function verifyRound2Map(page) {
+  await open(page, '?place=map&focus=post&lang=zh');
+  await settled(page, 'map');
+  await page.locator('.city-panel h2').getByText('邮局').waitFor();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  const overlaps = () => page.evaluate(() => {
+    const regions = [...document.querySelectorAll('.city-panel, .city-brand, .city-tour, .city-pulse')]
+      .filter(element => element.getClientRects().length > 0).map(element => element.getBoundingClientRect());
+    return [...document.querySelectorAll('.city-labels button:not([hidden])')].filter(element => {
+      const rect = element.getBoundingClientRect();
+      return regions.some(region => rect.left < region.right && rect.right > region.left &&
+        rect.top < region.bottom && rect.bottom > region.top);
+    }).map(element => element.textContent);
+  });
+  assert.deepEqual(await overlaps(), []);
+  await page.locator('.city-tour').click();
+  await page.locator('.city-panel').getByRole('heading', { name: '中央体育场', exact: true }).waitFor();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  assert.deepEqual(await overlaps(), []);
+  // 把介绍卡移到一个可见标注的锚点，再恢复，验证两个方向的可见性。
+  const label = page.locator('.city-labels button:visible').first();
+  const text = await label.textContent();
+  const pin = page.locator('.city-labels button').filter({ hasText: text }).first();
+  const bounds = await label.boundingBox();
+  const card = page.locator('.city-panel');
+  await card.evaluate((element, { x, y }) => {
+    Object.assign(element.style, { left: x + 'px', top: y + 'px', right: 'auto', animation: 'none' });
+  }, bounds);
+  await pin.waitFor({ state: 'hidden', timeout: 1500 });
+  await card.evaluate(element => element.removeAttribute('style'));
+  await pin.waitFor({ state: 'visible', timeout: 1500 });
+  await round2BShot(page, 'map-tour-stadium-zh');
 }

@@ -180,3 +180,72 @@ test('记分牌、跑马灯和流水列表保留场所提供的纯文本与选�
   assert.equal(row.text, payload);
   row.onClick();
 });
+
+test('离场和重进保留同一周期的统计与空区块游标，翻转时清零', async () => {
+  const { createVenueSession } = await import('../src/venue/session.js');
+  const session = createVenueSession();
+  const cycle = session.enter(0, () => ({ count: 0, seen: new Set() }));
+  cycle.state = { count: 46, seen: new Set(['letter:0']) };
+  cycle.cover({ from: 10, to: 20, since: 720_000 });
+  const restored = session.enter(0, () => ({ count: 0 }));
+  assert.equal(restored.state.count, 46);
+  assert.ok(restored.state.seen.has('letter:0'));
+  assert.equal(restored.cursor, 20);
+  restored.cover({ from: 21, to: 25, since: 725_000 });
+  assert.equal(restored.cursor, 25);
+  assert.equal(restored.partialSince, 720_000);
+  assert.equal(session.enter(1_800_000, () => ({ count: 0 })).state.count, 0);
+});
+
+test('补读空档超出预算时保留实际起点并标出部分统计', async () => {
+  const { createVenueSession } = await import('../src/venue/session.js');
+  const cycle = createVenueSession().enter(0, () => ({ count: 46 }));
+  cycle.cover({ from: 10, to: 20, since: 0 });
+  assert.equal(cycle.partialSince, undefined);
+  cycle.cover({ from: 23, to: 30, since: 800_000 });
+  assert.equal(cycle.partialSince, 0);
+  cycle.cover({ from: 21, to: 22, since: 790_000 });
+  assert.equal(cycle.partialSince, undefined);
+  assert.equal(cycle.state.count, 46);
+});
+
+test('取消历史回填会中止 RPC，重进可以从指定区块重试', async () => {
+  const { createBackfill } = await import('../src/venue/backfill.js');
+  let start;
+  const calls = [];
+  const backfill = createBackfill({
+    bucket: () => ({ acquire: async () => {} }),
+    rpc: async (_, method, [range], _timeout, _bytes, _limit, signal) => {
+      assert.equal(method, 'eth_getLogs');
+      calls.push(range);
+      if (calls.length > 1) return [];
+      return new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        start();
+      });
+    },
+  });
+  const controller = new AbortController();
+  const started = new Promise(resolve => { start = resolve; });
+  const options = { id: 'cancel-test', net: NETS.testnet, address: USDC, head: 30, fromBlock: 21, minutes: 1, maxBytes: 2000 };
+  const pending = backfill({ ...options, signal: controller.signal });
+  await started;
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  const result = await backfill({ ...options, signal: new AbortController().signal });
+  assert.equal(result.coveredFromBlock, 21);
+  assert.equal(calls[1].fromBlock, '0x15');
+});
+
+test('没有显式请求上限时，重进沿用首次回填的分页预算', async () => {
+  const { createBackfill } = await import('../src/venue/backfill.js');
+  const read = createBackfill({
+    bucket: () => ({ acquire: async () => {} }),
+    rpc: async () => [],
+  });
+  const result = await read({ net: NETS.testnet, address: USDC, head: 300, fromBlock: 101,
+    minutes: 1, blockSeconds: 1, pageBlocks: 30, maxBytes: 2000, signal: new AbortController().signal });
+  assert.equal(result.requests, 2);
+  assert.equal(result.coveredFromBlock, 241);
+  assert.equal(result.truncated, true);
+});

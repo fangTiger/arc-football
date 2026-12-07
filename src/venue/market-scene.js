@@ -86,17 +86,25 @@ export function disposeMarket(scene, extra = []) {
   scene.clear();
 }
 
-export function pickMesh(canvas, camera, targets, onHit) {
+export function pickMesh(canvas, camera, targets, onHit, onHover) {
   const ray = new THREE.Raycaster();
   const point = new THREE.Vector2();
   const controller = new AbortController();
-  canvas.addEventListener('click', e => {
+  function pick(e) {
     const rect = canvas.getBoundingClientRect();
     point.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
     ray.setFromCamera(point, camera);
-    const hit = ray.intersectObjects(targets(), false)[0];
+    return ray.intersectObjects(targets(), false)[0];
+  }
+  canvas.addEventListener('click', e => {
+    const hit = pick(e);
     if (hit) onHit(hit);
   }, { signal: controller.signal });
+  if (onHover) {
+    const options = { signal: controller.signal };
+    canvas.addEventListener('pointermove', e => onHover(pick(e)?.object), options);
+    canvas.addEventListener('pointerleave', () => onHover(), options);
+  }
   return () => controller.abort();
 }
 

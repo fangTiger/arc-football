@@ -1,5 +1,5 @@
 import { rpc as readRpc, RPC_RESPONSE_LIMIT } from '../chain/rpc.js';
-import { latestCityQueryState } from '../city/bus.js';
+import { latestCityQueryState } from '../city/query-state.js';
 import { getNetworkBucket } from '../city/budget.js';
 import { MAX_BLOCKS, USDC_NATIVE_LOG } from '../config.js';
 
@@ -9,11 +9,11 @@ const logOrder = (a, b) => Number(a.blockNumber) - Number(b.blockNumber) || Numb
 const DEFAULT_MAX_BYTES = 36_000;
 
 function logReader(net, bucket, rpc, maxBytes) {
-  return async (filter, from, to, signal, metrics) => {
+  return async (filter, from, to, signal, metrics, limit = maxBytes, priority = 'venue') => {
     if ([filter.address].flat().some(address => address?.toLowerCase() === USDC_NATIVE_LOG)) {
       throw new TypeError('场所查询不能使用原生 USDC 日志地址');
     }
-    await bucket.acquire('venue');
+    await bucket.acquire(priority, signal);
     signal.throwIfAborted();
     if (metrics) metrics.requests++;
     const countBytes = metrics && (bytes => {
@@ -23,9 +23,9 @@ function logReader(net, bucket, rpc, maxBytes) {
     let logs;
     try {
       logs = await rpc(net.rpc, 'eth_getLogs',
-        [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], undefined, countBytes, maxBytes, signal);
+        [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], undefined, countBytes, limit, signal);
     } catch (cause) {
-      if (cause.code === RPC_RESPONSE_LIMIT) countBytes?.(maxBytes);
+      if (cause.code === RPC_RESPONSE_LIMIT) countBytes?.(limit);
       throw cause;
     }
     signal.throwIfAborted();
@@ -35,7 +35,7 @@ function logReader(net, bucket, rpc, maxBytes) {
 }
 
 export function createLiveQuery({
-  net, query, apply, onSkip, now = Date.now,
+  net, query, apply, onSkip, onReady, onError, now = Date.now,
   head = () => latestCityQueryState(net.key)?.head,
   level = () => latestCityQueryState(net.key)?.level,
   rpc = readRpc, bucket = getNetworkBucket(net.key), document = globalThis.document,
@@ -46,21 +46,22 @@ export function createLiveQuery({
   const read = logReader(net, bucket, rpc, maxBytes);
   const initialWindow = Math.min(MAX_BLOCKS, Math.max(1, Math.floor(query.intervalMs / 500)));
   const timestamps = new Map();
-  let controller, timer, cursor, pending, error, started = false;
+  let controller, timer, cursor, pending, error, catchUp = false, started = false;
   const interval = () => query.intervalMs * (level() >= 1 ? 2 : 1);
 
-  async function timestamped(log, signal) {
+  async function timestamped(log, signal, reserve) {
     if (!query.blockTimestamps || log.removed || /^0x[\da-f]+$/i.test(log.blockTimestamp)
       || !/^0x[\da-f]+$/i.test(log.blockNumber)) return log;
     const block = hex(Number(log.blockNumber));
     if (!timestamps.has(block)) {
-      await bucket.acquire('venue');
+      const limit = reserve?.() ?? maxBytes;
+      await bucket.acquire(reserve ? 'backfill' : 'venue', signal);
       signal.throwIfAborted();
       metrics.requests++;
       const header = await rpc(net.rpc, 'eth_getBlockByNumber', [block, false], undefined, bytes => {
         metrics.bytes += bytes;
         metrics.maxRequestBytes = Math.max(metrics.maxRequestBytes, bytes);
-      }, maxBytes, signal);
+      }, limit, signal);
       if (!/^0x[\da-f]+$/i.test(header?.timestamp)) throw new TypeError('场所区块时间无效');
       if (timestamps.size >= 256) timestamps.delete(timestamps.keys().next().value);
       timestamps.set(block, header.timestamp);
@@ -76,29 +77,21 @@ export function createLiveQuery({
       const to = head();
       if (!query.filters.length) return;
       if (!validHead(to)) {
-        if (query.foregroundOnly) wait = 1000;
+        if (query.foregroundOnly || catchUp) wait = 1000;
         return;
       }
+      const filling = catchUp;
       const window = query.sampleBlocks ?? (cursor == null ? initialWindow : windowBlocks);
-      const from = query.sampleBlocks || cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
-      if (from > to) return;
-      const end = Math.min(to, from + window - 1);
+      const first = query.sampleBlocks || cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
+      if (first > to) { catchUp = false; onReady?.(); return; }
+      const end = filling ? to : Math.min(to, first + window - 1);
       metrics.rounds++;
-      const logs = [];
-      try {
-        for (const filter of query.filters) logs.push(...await read(filter, from, end, active.signal, metrics));
-      } catch (cause) {
-        if (cause.code !== RPC_RESPONSE_LIMIT || active.signal.aborted) throw cause;
-        // 超限时整轮丢弃，游标跨过这段区块，避免再读同一批日志。
-        const skipped = end - from + 1;
-        cursor = end;
-        error = undefined;
-        metrics.skippedBlocks += skipped;
-        metrics.busyRounds++;
-        windowBlocks = Math.max(4, Math.floor(skipped / 2));
-        cleanRounds = 0;
-        onSkip?.(skipped, now(), { from, to: end });
-        return;
+      const initialBytes = metrics.bytes, initialRequests = metrics.requests;
+      const budget = query.backfillBudget ?? { maxBytes: 120_000, maxRequests: 12 };
+      function reserve() {
+        const remaining = budget.maxBytes - (metrics.bytes - initialBytes);
+        if (remaining > 0 && metrics.requests - initialRequests < budget.maxRequests) return Math.min(maxBytes, remaining);
+        throw Object.assign(new RangeError('场所补读达到预算上限'), { code: RPC_RESPONSE_LIMIT });
       }
       const deferred = new Map();
       const context = {
@@ -110,20 +103,46 @@ export function createLiveQuery({
           return true;
         },
       };
-      const events = [];
-      for (const log of logs.sort(logOrder)) {
-        active.signal.throwIfAborted();
-        const event = await query.parse(await timestamped(log, active.signal), context);
-        if (event) events.push(event);
+      let coveredFrom = end + 1;
+      let events = [];
+      for (let pageEnd = end; pageEnd >= first; pageEnd -= window) {
+        const from = Math.max(first, pageEnd - window + 1);
+        const logs = [], page = [], previousKeys = new Set(deferred.keys());
+        try {
+          for (const filter of query.filters) {
+            logs.push(...await read(filter, from, pageEnd, active.signal, metrics, filling ? reserve() : maxBytes,
+              filling ? 'backfill' : 'venue'));
+          }
+          for (const log of logs.sort(logOrder)) {
+            active.signal.throwIfAborted();
+            const event = await query.parse(await timestamped(log, active.signal, filling ? reserve : undefined), context);
+            if (event) page.push(event);
+          }
+        } catch (cause) {
+          if (cause.code !== RPC_RESPONSE_LIMIT || active.signal.aborted) throw cause;
+          for (const key of deferred.keys()) if (!previousKeys.has(key)) deferred.delete(key);
+          const skipped = pageEnd - first + 1;
+          metrics.skippedBlocks += skipped;
+          metrics.busyRounds++;
+          windowBlocks = Math.max(4, Math.floor((pageEnd - from + 1) / 2));
+          cleanRounds = 0;
+          onSkip?.(skipped, now(), { from: first, to: pageEnd });
+          break;
+        }
+        coveredFrom = from;
+        events = page.concat(events);
       }
       active.signal.throwIfAborted();
-      apply(events, now(), { from, to: end });
-      cursor = end;
-      error = undefined;
-      if (windowBlocks < MAX_BLOCKS && ++cleanRounds === 3) {
-        windowBlocks = Math.min(MAX_BLOCKS, windowBlocks * 2);
-        cleanRounds = 0;
+      if (coveredFrom <= end) {
+        apply(events, now(), { from: coveredFrom, to: end });
+        if (coveredFrom === first && windowBlocks < MAX_BLOCKS && ++cleanRounds === 3) {
+          windowBlocks = Math.min(MAX_BLOCKS, windowBlocks * 2);
+          cleanRounds = 0;
+        }
       }
+      cursor = end;
+      catchUp = false;
+      error = undefined;
       // 成交先进入状态，后续补充独立提交，也随当前场所会话中止。
       for (const resolve of deferred.values()) {
         void Promise.resolve().then(() => {
@@ -138,6 +157,7 @@ export function createLiveQuery({
     } catch (cause) {
       if (!active.signal.aborted) {
         error = cause.message;
+        onError?.(cause);
         cleanRounds = 0;
       }
     } finally {
@@ -164,7 +184,7 @@ export function createLiveQuery({
   function resume() {
     if (controller || (query.foregroundOnly && document?.hidden)) return;
     const active = controller = new AbortController();
-    if (query.foregroundOnly && metrics.rounds) timer = setTimer(() => run(active), interval());
+    if (query.foregroundOnly && metrics.rounds && !catchUp) timer = setTimer(() => run(active), interval());
     else return run(active);
   }
 
@@ -174,8 +194,12 @@ export function createLiveQuery({
   }
 
   return {
-    start() {
+    start(options) {
       if (started) return;
+      if (options) {
+        cursor = options.cursor;
+        catchUp = !!options.catchUp;
+      }
       started = true;
       if (query.foregroundOnly) document?.addEventListener('visibilitychange', visibilityChanged);
       return resume();
@@ -196,15 +220,18 @@ export function createMapSampler({
 }) {
   const read = logReader(net, bucket, rpc, DEFAULT_MAX_BYTES);
   const entries = venues.filter(venue => venue.mapSample?.filters.length).map(venue => ({ ...venue, filterIndex: 0 }));
-  let index = 0, running = false, timer, controller;
+  let index = 0, running = false, timer, controller, pendingId, samplingId;
   const ready = () => running && !document?.hidden && entries.length > 0;
   function schedule() {
     if (ready()) timer = setTimer(sample, entries[index].mapSample.everyMs);
   }
   async function sample() {
     if (!ready()) return;
+    const prioritized = pendingId != null;
+    const entry = prioritized ? entries.find(({ id }) => id === pendingId) : entries[index];
+    pendingId = undefined;
     const active = controller = new AbortController();
-    const entry = entries[index];
+    samplingId = entry.id;
     const { filters, blocks, matches } = entry.mapSample;
     try {
       const to = head();
@@ -218,11 +245,12 @@ export function createMapSampler({
       // 抽样失败时保留最近一次可用的地图读数。
     } finally {
       if (controller === active) {
-        controller = undefined;
+        controller = samplingId = undefined;
         if (ready()) {
           entry.filterIndex = (entry.filterIndex + 1) % filters.length;
-          index = (index + 1) % entries.length;
-          schedule();
+          if (!prioritized || entry === entries[index]) index = (index + 1) % entries.length;
+          if (pendingId) void sample();
+          else schedule();
         }
       }
     }
@@ -230,13 +258,21 @@ export function createMapSampler({
   function pause() {
     clearTimer(timer);
     controller?.abort();
-    controller = undefined;
+    controller = samplingId = pendingId = undefined;
   }
   function visibilityChanged() {
     pause();
     schedule();
   }
   return {
+    prioritize(id) {
+      if (!ready() || !validHead(head()) || samplingId === id || !entries.some(entry => entry.id === id)) return;
+      pendingId = id;
+      if (!controller) {
+        clearTimer(timer);
+        void sample();
+      }
+    },
     start() {
       if (running) return;
       running = true;

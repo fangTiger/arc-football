@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
-import { t } from '../../world/i18n-city.js';
+import { lang, t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { postIntentCards } from './hud.js';
 
-export const CURRENCIES = ['EUR', 'USD', 'GBP', 'other'];
+import { MAILBAGS as CURRENCIES } from './rules.js';
+
+export { CURRENCIES };
 export const DOOR = [-6.55, 0, -7.1];
 export const SLOTS = [-4.6, 2.095, -4.29];
 export const PRESS = [-1.55, 1.24, 2.27];
+export const DELIVERY_SLOT = [SLOTS[0] - 1.35, SLOTS[1], SLOTS[2]];
 export const BAG_Z = -2.04;
 export const BAG_LIP = 2.38;
-export const bagX = index => -.27 + (index - 1.5) * 1.48;
+export const bagX = index => -.27 + (index - (CURRENCIES.length - 1) / 2) * 1.48;
 
 const plane = new THREE.PlaneGeometry();
 const metal = () => surface('#414c4a', { metalness: .42, roughness: .32 });
@@ -109,7 +112,7 @@ function nightStreet(ctx, w, h) {
 }
 
 function buildClock(scene, frame, faceMaterial) {
-  const x = .08, y = 5.11, z = -5.48;
+  const x = -.34, y = 5.11, z = -5.48;
   const disc = new THREE.CylinderGeometry(.5, .5, 1, 48).rotateX(Math.PI / 2);
   mesh(scene, disc, frame, x, y, z, 1.04, 1.04, .14);
   mesh(scene, disc, faceMaterial, x, y, z + .067, .974, .974, .044);
@@ -143,35 +146,47 @@ function buildClock(scene, frame, faceMaterial) {
 }
 
 function bulletin(scene, wood, green) {
-  const x = 3.57, y = 3.82, z = -4.73;
-  box(scene, wood, x, y, z, 2.98, 1.98, .15);
-  box(scene, green, x, y, z + .09, 2.82, 1.8, .08);
-  const board = artwork(scene, x, y, z + .144, 2.73, 1.74);
-  return { face: board.face, paint(sample) {
+  const x = 3.12, y = 3.64, z = -4.73;
+  box(scene, wood, x, y, z, 4.17, 2.72, .15);
+  box(scene, green, x, y, z + .09, 4.01, 2.57, .08);
+  const board = artwork(scene, x, y, z + .144, 3.88, 2.45);
+  let sample, hovered = false;
+  function paint() {
     board.paint((ctx, w, h) => {
-      ctx.fillStyle = '#57483a'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = hovered ? '#725b43' : '#4b3e33'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = hovered ? '#ffe29b' : '#b89868';
+      ctx.lineWidth = hovered ? 9 : 4;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
       ctx.fillStyle = '#efdbb4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = 'bold 47px ' + font;
-      ctx.fillText(t('postCounter'), w / 2, 55, w - 55);
+      ctx.fillText(t('postCounter'), w / 2, 50, w - 55);
       ctx.font = '600 27px system-ui, sans-serif';
-      const subtitle = sample?.skipped ? t('postBoardSkipped') : sample?.blocks
-        ? t('postSample', { n: sample.blocks }) : t('venueNoSamples');
-      ctx.fillText(subtitle, w / 2, 107, w - 55);
+      ctx.fillText(t('postBoardClick'), w / 2, 96, w - 55);
       for (const [i, [label, count]] of postIntentCards(sample).entries()) {
-        const left = 33 + i % 3 * 239, top = 147 + Math.floor(i / 3) * 159;
+        const left = 33 + i % 3 * 239, top = 128 + Math.floor(i / 3) * 163;
         ctx.save(); ctx.translate(left + 111, top + 72); ctx.rotate((i % 3 - 1) * .042);
         ctx.fillStyle = '#26201880'; ctx.fillRect(-109, -67, 222, 142);
         ctx.fillStyle = ['#e6d4ac', '#d4dfce', '#e6c3a7'][i % 3]; ctx.fillRect(-111, -72, 222, 142);
         ctx.fillStyle = '#773f33'; ctx.beginPath(); ctx.arc(0, -58, 7, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#8a795966'; ctx.strokeRect(-101, -48, 202, 108);
-        ctx.fillStyle = paperInk; ctx.font = 'bold 26px system-ui, sans-serif';
-        ctx.fillText(label, 0, -22, 181);
-        ctx.font = 'bold 43px ' + font;
+        ctx.fillStyle = paperInk; ctx.font = 'bold 38px system-ui, sans-serif';
+        ctx.fillText(label, 0, -19, 191);
+        ctx.font = 'bold 53px ' + font;
         ctx.fillText(count, 0, 23, 181);
         ctx.restore();
       }
     });
-  } };
+  }
+  return {
+    face: board.face,
+    get hovered() { return hovered; },
+    hover(value) {
+      if (hovered === value) return;
+      hovered = value;
+      paint();
+    },
+    paint(next) { sample = next; paint(); },
+  };
 }
 
 function postSlots(scene, wood, frame, gold, green) {
@@ -184,25 +199,42 @@ function postSlots(scene, wood, frame, gold, green) {
   }
   for (let i = 0; i < 5; i++) instance(dividers, i, x, .645 + i * .415, front + .06, 3.38, .055, .2);
   for (let i = 0; i < 7; i++) instance(dividers, i + 5, x + (i - 3) * .54, 1.48, front + .06, .055, 1.70, .2);
-  const mailSign = sign(scene, 3.40, .35, x, 2.47, front + .2, { fill: '#233c34', size: 133 });
-  const newSign = sign(scene, 3.40, .37, x, 3.46, front + .01, { fill: '#233c34', size: 133 });
-  box(scene, green, x, 3.05, front - .12, 3.55, .56, .29);
+  const mailSign = artwork(scene, x, 2.49, front + .23, 3.40, .38);
+  const newSign = artwork(scene, x, 3.98, front + .23, 3.40, .66);
+  const slotLight = mesh(scene, cube, new THREE.MeshBasicMaterial({ color: '#ffd57d' }),
+    DELIVERY_SLOT[0], DELIVERY_SLOT[1], front + .047, .443, .30, .01);
+  slotLight.visible = false;
+  box(scene, green, x, 3.14, front - .12, 3.55, .48, .29);
+  function paintSign(art, label, caption) {
+    art.paint((ctx, w, h) => {
+      ctx.fillStyle = '#233c34'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#c19762'; ctx.lineWidth = 4; ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = '#fff0cb'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = (lang() === 'en' ? '700 54px ' : '750 66px ') + font;
+      ctx.fillText(label, w / 2, h * (caption ? .36 : .53), w - 38);
+      if (caption) {
+        ctx.fillStyle = '#e0c9a3'; ctx.font = '500 32px ' + font;
+        ctx.fillText(caption, w / 2, h * .77, w - 38);
+      }
+    });
+  }
   const newBoxes = batch(scene, cube, gold, 8);
-  const labels = artwork(scene, x, 3.04, front + .225, 3.34, .42);
+  const labels = artwork(scene, x, 3.14, front + .225, 3.34, .37);
   labels.face.material.transparent = true;
   let count = -1, brightlyLit;
   return {
     localize() {
-      mailSign.paint(t('postSlots'));
-      newSign.paint(t('postAccounts'));
+      paintSign(mailSign, t('postSlots'));
+      paintSign(newSign, t('postAccounts'), '新开户 / New accounts');
     },
+    slotLight,
     paint(total, flash) {
       if (count === total && brightlyLit === flash) return;
       count = total; brightlyLit = flash;
       const displayed = Math.min(total, 8);
       newBoxes.count = 0;
       for (let i = 0; i < displayed; i++) {
-        instance(newBoxes, i, x - 1.46 + i * .416, 3.04, front + .08, .367, .365, .28,
+        instance(newBoxes, i, x - 1.46 + i * .416, 3.14, front + .08, .367, .365, .28,
           flash && i === displayed - 1 ? '#ffecac' : '#a39b82');
       }
       labels.paint((ctx, w, h) => {
@@ -255,9 +287,9 @@ function racks(scene, frame, gold, wood) {
   cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping;
   cloth.repeat.set(12, 7);
   cloth.anisotropy = 8;
-  box(sacks, frame, -.27, BAG_LIP + .17, BAG_Z - .43, 6.07, .083, .09);
-  box(sacks, frame, -.27, .36, BAG_Z, 6.07, .085, .12);
-  for (let i = 0; i <= 4; i++) {
+  box(sacks, frame, -.27, BAG_LIP + .17, BAG_Z - .43, 7.55, .083, .09);
+  box(sacks, frame, -.27, .36, BAG_Z, 7.55, .085, .12);
+  for (let i = 0; i <= CURRENCIES.length; i++) {
     const x = bagX(i) - .74;
     box(sacks, frame, x, 1.28, BAG_Z - .42, .09, 2.52, .10);
     box(sacks, frame, x, .075, BAG_Z - .11, .15, .14, 1.12);
@@ -267,14 +299,21 @@ function racks(scene, frame, gold, wood) {
     const root = new THREE.Group();
     root.position.set(bagX(i), BAG_LIP - 1.38, BAG_Z);
     sacks.add(root);
-    const fabric = surface(['#bd8b62', '#799b8d', '#a78d6f', '#9a8ca0'][i], { map: cloth, bumpMap: cloth, bumpScale: .032, side: THREE.DoubleSide });
-    mesh(root, sackGeo, fabric, 0, 0, 0, 1.12, 1, 1.16);
+    const fabric = surface(['#bd8b62', '#799b8d', '#a78d6f', '#9d775a', '#9a8ca0'][i], { map: cloth, bumpMap: cloth, bumpScale: .032, side: THREE.DoubleSide });
+    const sack = mesh(root, sackGeo, fabric, 0, 0, 0, 1.08, 1, 1.13);
     mesh(root, rimGeo, fabric, 0, 1.38, 0, 1.14, 1, 1.18);
     mesh(root, cylinder, surface('#25201a'), 0, 1.305, 0, .91, .035, .74);
     for (const side of [-1, 1]) box(root, wood, side * .43, 1.30, -.19, .13, .41, .075);
     box(root, wood, 0, 1.48, .545, 1.15, .34, .10);
     const label = sign(root, 1.09, .29, 0, 1.48, .602, { fill: '#253b33', ink: '#fff0cb', size: 162 });
-    return { root, localize: () => label.paint(currency === 'other' ? t('postOther') : currency) };
+    const light = new THREE.Color('#ffe09a');
+    return {
+      swell(size, pulse) {
+        sack.scale.set(1.08 * size, 1 + pulse * .23, 1.13 * size);
+      },
+      light(pulse) { label.face.material.color.setScalar(1).lerp(light, pulse * .26).multiplyScalar(1 + pulse * .8); },
+      localize: () => label.paint(currency === 'other' ? t('postOther') : currency),
+    };
   });
 }
 
@@ -327,17 +366,17 @@ export function buildHall(scene) {
     box(scene, wood, x, 3.70, -5.79, .105, 2.72, .29);
   }
   for (const y of [2.37, 3.16, 5.06]) box(scene, wood, .36, y, -5.77, 9.05, y === 3.16 ? .067 : .14, .35);
-  const header = sign(scene, 4.50, .88, .08, 4.04, -5.56, { fill: '#223a33', size: 94 });
+  const header = sign(scene, 4.30, .88, -.34, 4.04, -5.56, { fill: '#223a33', size: 94 });
   header.paint('邮局', 'POST OFFICE');
   const paintClock = buildClock(scene, wood, gold);
 
   const beams = batch(scene, cube, green, 18);
   const trims = batch(scene, cube, wood, 18);
   for (let i = 0; i < 7; i++) {
-    const x = (i - 3) * 2.66, z = -5.8 + i * 1.85;
-    instance(beams, i, x, 5.77, 4.6, .17, .35, 22);
+    const x = (i - 3) * 2.66 + .92, z = -5.8 + i * 1.85;
+    instance(beams, i, x, 5.85, 4.6, .11, .15, 22);
     instance(beams, i + 7, 0, 5.77, z, 18.2, .35, .16);
-    instance(trims, i, x, 5.60, 4.6, .27, .065, 22);
+    instance(trims, i, x, 5.76, 4.6, .13, .035, 22);
     instance(trims, i + 7, 0, 5.60, z, 18.2, .065, .27);
   }
   for (let i = 0; i < 4; i++) {
@@ -352,9 +391,9 @@ export function buildHall(scene) {
   const rod = new THREE.CylinderGeometry(.5, .5, 1, 18);
   const shade = new THREE.CylinderGeometry(.19, .46, .31, 44, 4, true);
   const diffuser = new THREE.SphereGeometry(.5, 36, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-  for (const x of [-4.05, -1.38, 1.36, 4.03]) {
+  for (const x of [-4.05, -1.38, 1.36, 5.68]) {
     mesh(scene, rod, gold, x, 5.54, -2.8, .29, .075, .29);
-    mesh(scene, rod, iron, x, 5.27, -2.8, .07, .56, .07);
+    mesh(scene, rod, iron, x, 5.27, -2.8, .038, .56, .038);
     mesh(scene, shade, gold, x, 4.92, -2.8);
     mesh(scene, diffuser, lamp, x, 4.77, -2.8, .85, .20, .85);
   }
@@ -364,12 +403,12 @@ export function buildHall(scene) {
     mesh(scene, rod, lamp, x, 4.39, -5.72, .24, .41, .24);
     mesh(scene, rod, gold, x, 4.63, -5.72, .35, .09, .35);
   }
-  const poster = artwork(scene, -4.03, 4.31, -5.55, .93, 1.12, 360);
-  box(scene, wood, -4.03, 4.31, -5.67, 1.02, 1.23, .21);
+  const poster = artwork(scene, -6.66, 4.58, -5.55, .93, 1.12, 360);
+  box(scene, wood, -6.66, 4.58, -5.67, 1.02, 1.23, .21);
   poster.paint((ctx, w, h) => {
     ctx.fillStyle = '#dbba8d'; ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#385651'; ctx.lineWidth = 6; ctx.strokeRect(20, 20, w - 40, h - 40);
-    ctx.fillStyle = '#385651'; ctx.textAlign = 'center'; ctx.font = 'bold 43px ' + font;
+    ctx.fillStyle = '#385651'; ctx.textAlign = 'center'; ctx.font = 'bold 53px ' + font;
     ctx.fillText('AIR MAIL', w / 2, 96);
     ctx.beginPath(); ctx.arc(w / 2, h / 2 + 6, 96, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#efddb7'; ctx.beginPath();

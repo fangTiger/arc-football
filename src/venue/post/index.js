@@ -1,3 +1,4 @@
+import { latestCityQueryState } from '../../city/query-state.js';
 import { loadMarketVenue } from '../market-venue.js';
 import { createLiveQuery } from '../live-query.js';
 import { postFollow } from '../camera-follow.js';
@@ -13,7 +14,7 @@ export function loadPost(net) {
   const query = createLiveQuery({
     net, query: config.boardQuery,
     apply(types, _now, { from, to }) {
-      board = { counts: tallyIntents(types), blocks: to - from + 1 };
+      board = { counts: tallyIntents(types), blocks: to - from + 1, blockSeconds: latestCityQueryState(net.key)?.blockSeconds ?? .55 };
       update?.(board);
     },
     onSkip(blocks) {

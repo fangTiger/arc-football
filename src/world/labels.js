@@ -58,6 +58,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     cell.append(val, text); pulse.append(cell);
     return { key, val, text };
   });
+  const labelObstacles = [panel, card, tour, brand, pulse];
   const onboarding = element('aside', 'city-onboard ' + glass);
   const stepText = element('p'), stepNext = button('', advanceHint);
   onboarding.append(stepText, stepNext);
@@ -136,16 +137,17 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     if (p.status === 'planned') {
       content.push(element('p', 'city-planned-note', t('cityPlannedNote')));
     } else {
-      introRow(intro, 'See', t('citySee_' + p.id));
+      introRow(intro, p.id === 'clock' ? 'SeeClock' : 'See', t('citySee_' + p.id));
       panelMetric = introRow(intro, 'Now', '', 'city-metric');
       if (p.id === 'clock') {
         clockStatus = element('p');
         clockUpdated = element('p');
         const details = element('details', 'city-about');
         details.open = Boolean(expanded);
-        const list = element('ul');
+        const list = element('ul', 'city-contracts');
         for (const [address, { role }] of Object.entries(contracts)) {
-          const row = element('li', '', role.toUpperCase() + ' · ' + address + ' ');
+          const row = element('li');
+          row.append(element('span', '', role.toUpperCase()), element('code', '', address.slice(0, 6) + '…' + address.slice(-4)));
           row.append(button(t('copy'), async event => {
             const control = event.currentTarget;
             try { await navigator.clipboard.writeText(address); control.textContent = t('copied'); }
@@ -172,7 +174,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
 
   function updateDetails() {
     if (panelMetric) panelMetric.textContent = placeSummary(focused, data);
-    if (aboutStatus) aboutStatus.textContent = t('cityBackoff', { n: data.status?.level ?? 0 }) +
+    if (aboutStatus) aboutStatus.textContent = t(data.status?.level > 0 ? 'cityNetworkSlow' : 'cityNetworkNormal') +
       (data.fog == null ? '' : ' · ' + t('cityFog' + data.fog));
     if (clockStatus) {
       clockStatus.textContent = t(data.feed?.rpcOk === false ? 'cityRetrying' : data.feed?.lastBlock ? 'citySynced' : 'cityConnecting');
@@ -322,7 +324,9 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
       }
       const priority = label => label === recentLabel || label.id === focus?.id ? 5 : label.priority;
       candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
-      const occupied = [];
+      const occupied = labelObstacles.filter(element => !element.hidden)
+        .map(element => element.getBoundingClientRect())
+        .filter(rect => rect.width > 0 && rect.height > 0);
       for (const { el, x, y, width, height } of candidates) {
         const left = x - width / 2, right = x + width / 2, top = y - height;
         el.hidden = occupied.some(box => left < box.right && right > box.left && top < box.bottom && y > box.top);

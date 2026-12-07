@@ -1,26 +1,35 @@
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
-import { VENUE_GRADE } from '../scene-kit.js';
+import { createGlow, VENUE_GRADE } from '../scene-kit.js';
 import { disposeMarket, pickMesh } from '../market-scene.js';
-import { BAG_LIP, BAG_Z, CURRENCIES, PRESS, SLOTS, bagX, buildHall } from './hall.js';
+import { BAG_LIP, BAG_Z, CURRENCIES, DELIVERY_SLOT, PRESS, bagX, buildHall } from './hall.js';
 import { letterScale, makeLetter } from './letter.js';
-import { courierPose, createPostPeople } from './people.js';
+import { createPostPeople } from './people.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const sound = kind => bus.emit('post:sound', kind);
 const grade = { ...VENUE_GRADE, exposure: 1.09, bloom: [.49, .28, .83], vig: .79, contrast: 1.03 };
 const stampAt = .78;
-const sortAt = 1.92;
-const dropAt = 2.78;
+const sortAt = stampAt + 1.2;
+const dropAt = sortAt + 1;
 const collectAt = 2.1;
 const slotAt = 2.64;
+const slotLightAt = slotAt - .15;
+const bagReaction = .5;
+
+function flightPosition(position, bag, progress) {
+  const [x, y, z] = PRESS;
+  return position.set(lerp(x, bagX(bag), progress),
+    lerp(y + .221, BAG_LIP - .05, progress) + 4.8 * progress * (1 - progress),
+    lerp(z + .28, BAG_Z, progress));
+}
 
 export function createInterior({ engine, runtime, showDetail, showTab, markTransaction }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#1c2b32');
   const camera = new THREE.PerspectiveCamera(43, 1, .1, 60);
-  const home = new THREE.Vector3(0, 5.06, 13.9);
-  const focus = new THREE.Vector3(-.1, 2.58, -2.9);
+  const home = new THREE.Vector3(.25, 4.76, 13.05);
+  const focus = new THREE.Vector3(.59, 2.49, -2.9);
   camera.position.copy(home);
   camera.lookAt(focus);
   scene.add(new THREE.HemisphereLight('#fff0da', '#78736c', 1.39));
@@ -36,11 +45,23 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   }
   const hall = buildHall(scene);
   const letter = makeLetter(scene);
+  const carryGlow = createGlow('#ffdb98', { size: 1.55, opacity: .65 });
+  const trail = Array.from({ length: 7 }, (_, i) => {
+    const glow = carryGlow.clone();
+    glow.material = carryGlow.material.clone();
+    glow.material.opacity = .42 * (1 - i / 7);
+    glow.scale.setScalar(.68 - i * .058);
+    return glow;
+  });
+  scene.add(carryGlow, ...trail);
   const queue = [];
-  let current, age = 0, inked = false, phase, puff = 0, puffBag = -1, flash = 0;
+  const bags = CURRENCIES.map(() => ({ size: 1, pulse: 0 }));
+  let current, age = 0, inked = false, phase, flash = 0, slotFlash = 0, cameraFollow = null;
   let state, active = false, stopPicking, accounts = 0, paintedAccounts = 0;
+  const projected = new THREE.Vector3();
+  const canvas = engine.renderer.domElement;
   const incomingAge = () => current?.kind === 'in' ? age : null;
-  const ambient = createPostPeople(scene, () => state?.recent ?? [], incomingAge);
+  const ambient = createPostPeople(scene, () => state?.recent ?? [], incomingAge, carryLetter);
 
   function begin(action) {
     current = action;
@@ -61,19 +82,27 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
     const bag = CURRENCIES.indexOf(current.bag);
     const slide = smoothstep(age, 0, .58);
     const tip = smoothstep(age, .85, 1.11);
-    const launch = smoothstep(age, sortAt, dropAt);
-    const fall = smoothstep(age, dropAt - .20, dropAt);
-    letter.root.position.set(lerp(x - 1.46 * (1 - slide), bagX(bag), launch),
-      lerp(y + .021 + .20 * tip, BAG_LIP + .29, launch) + Math.sin(launch * Math.PI) * .91 - fall * .40,
-      lerp(z + .36 * (1 - slide) + .28 * tip, BAG_Z, launch));
-    letter.root.rotation.set(-Math.PI / 2 + .75 * tip - .50 * launch, 0, -.11 * (1 - slide) + .21 * launch);
+    const launch = Math.max(0, Math.min(1, (age - sortAt) / (dropAt - sortAt)));
+    if (launch > 0) {
+      flightPosition(letter.root.position, bag, launch);
+      for (const [i, glow] of trail.entries()) {
+        const behind = launch - (i + 1) * .037;
+        glow.visible = behind > 0 && launch < 1;
+        if (glow.visible) flightPosition(glow.position, bag, behind);
+      }
+    } else {
+      letter.root.position.set(x - 1.46 * (1 - slide), y + .021 + .20 * tip, z + .36 * (1 - slide) + .28 * tip);
+    }
+    letter.root.rotation.set(-Math.PI / 2 + .75 * tip - .65 * launch, 0, -.11 * (1 - slide) + .36 * launch);
+    // 临近袋口收拢信封的投影，让信件从袋口落入。
+    letter.root.scale.setScalar(letterScale(current.amount) * (1 - .68 * smoothstep(launch, .68, 1)));
     const stroke = smoothstep(age, .59, stampAt) * (1 - smoothstep(age, stampAt + .075, 1.06));
     hall.ram.position.y = y - stroke * .254 + tip * .24 * (1 - launch);
     letter.root.visible = age < dropAt;
     phase = !inked ? 'slide' : age < 1.11 ? 'strike' : age < sortAt ? 'stamp' : age < dropAt ? 'sort' : 'bag';
     if (previous < sortAt && age >= sortAt) sound('slide');
     if (previous < dropAt && age >= dropAt) {
-      puff = .58; puffBag = bag;
+      bags[bag].pulse = bagReaction;
       sound('bag');
     }
   }
@@ -83,20 +112,31 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
       inked = true;
       letter.paint(current, true);
     }
-    const { at: [x, , z], yaw } = courierPose(age);
-    const insert = smoothstep(age, collectAt, slotAt);
-    letter.root.position.set(lerp(x + .25 * Math.cos(yaw) - .58, SLOTS[0] - 1.35, insert),
-      lerp(1.62 + .055 * Math.sin(age * 16), SLOTS[1], insert),
-      lerp(z - .37 * Math.sin(yaw), SLOTS[2] - .06, insert));
-    letter.root.rotation.set(lerp(-.53, -Math.PI / 2, insert), .10 * Math.cos(age * 4) * (1 - insert), -.12);
-    letter.root.scale.setScalar(letterScale(current.amount) * (1 - .59 * insert));
-    letter.root.visible = age > .59 && age < slotAt;
+    if (previous < slotLightAt && age >= slotLightAt) slotFlash = .94;
     phase = age < collectAt ? 'carry' : age < slotAt ? 'deliver' : 'return';
     if (previous < collectAt && age >= collectAt) sound('slide');
   }
 
+  function carryLetter(hand, yaw) {
+    if (current?.kind !== 'in') return;
+    letter.root.visible = carryGlow.visible = age < slotAt;
+    if (!letter.root.visible) return;
+    const insert = smoothstep(age, collectAt, slotAt);
+    const position = hand.getWorldPosition(letter.root.position);
+    // 信封随右手移动，抵达墙边后再插入格口。
+    position.set(lerp(position.x + .22 * Math.cos(yaw), DELIVERY_SLOT[0], insert),
+      lerp(position.y + .25, DELIVERY_SLOT[1], insert),
+      lerp(position.z - .22 * Math.sin(yaw), DELIVERY_SLOT[2] - .06, insert));
+    letter.root.rotation.set(lerp(-.38, -Math.PI / 2, insert), .20 * Math.sin(yaw) * (1 - insert), -.12);
+    letter.root.scale.setScalar(letterScale(current.amount) * (1 - .59 * insert));
+    carryGlow.position.copy(position);
+    carryGlow.position.z += .045;
+    if (age < slotAt - .10) markTransaction(current, position, 79 * letter.root.scale.x);
+  }
+
   function stopLetter() {
-    letter.root.visible = false;
+    letter.root.visible = carryGlow.visible = false;
+    for (const glow of trail) glow.visible = false;
     current = phase = undefined;
     hall.ram.position.y = PRESS[1];
   }
@@ -104,6 +144,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   function localize() {
     hall.localize(runtime.board);
   }
+  stopLetter();
   localize();
 
   return {
@@ -113,7 +154,8 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
         queue.length = 0;
         stopLetter();
         paintedAccounts = 0;
-        flash = 0;
+        flash = slotFlash = 0;
+        for (const bag of bags) bag.pulse = 0;
       }
       state = next;
       accounts = next.shift.accounts;
@@ -137,22 +179,31 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
           age += dt;
           if (current.kind === 'in') incoming(previous);
           else outgoing(previous);
-          if (age >= (current.kind === 'in' ? 4.54 : 3.20)) stopLetter();
+          if (age >= (current.kind === 'in' ? 4.54 : dropAt + .42)) stopLetter();
         }
       }
       flash -= dt;
       hall.slots.paint(paintedAccounts, flash > .18);
-      if (puff > 0) {
-        puff = Math.max(0, puff - dt);
-        const swell = Math.sin(Math.PI * puff / .58) * .17;
-        hall.bags[puffBag].root.scale.set(1 + swell, 1 - swell * .22, 1 + swell);
+      slotFlash = Math.max(0, slotFlash - dt);
+      hall.slots.slotLight.visible = slotFlash > 0;
+      for (const [i, bag] of bags.entries()) {
+        const target = 1 + .35 * (1 - Math.exp(-(state?.shift.bags[CURRENCIES[i]] ?? 0) / 11));
+        bag.size = lerp(bag.size, target, 1 - Math.exp(-dt * 1.5));
+        const bump = Math.sin(Math.PI * bag.pulse / bagReaction) * .10;
+        hall.bags[i].swell(Math.min(1.35, bag.size + bump), bump);
+        hall.bags[i].light(bag.pulse > 0 ? .55 + .45 * bag.pulse / bagReaction : 0);
+        bag.pulse = Math.max(0, bag.pulse - dt);
       }
 
-      const push = runtime.follow.get() && current?.kind === 'out'
-        ? smoothstep(age, .12, .98) * (1 - smoothstep(age, 1.35, 2.7)) : 0;
-      camera.position.set(home.x - .24 * push, home.y - .13 * push, home.z - 1.64 * push);
-      camera.lookAt(focus.x - .56 * push, focus.y - .62 * push, focus.z + 1.34 * push);
-      if (letter.root.visible && (current.kind === 'out' || age < slotAt - .10)) {
+      cameraFollow = runtime.follow.get() ? current?.kind ?? null : null;
+      const outgoingPush = cameraFollow === 'out' ? smoothstep(age, .12, .98) * (1 - smoothstep(age, 2.45, 3.26)) : 0;
+      const incomingPush = cameraFollow === 'in' ? smoothstep(age, .20, 1.2) * (1 - smoothstep(age, 2.86, 3.65)) : 0;
+      if (!outgoingPush && !incomingPush) cameraFollow = null;
+      camera.position.set(home.x - 3.1 * incomingPush, home.y - .67 * incomingPush - .12 * outgoingPush,
+        home.z - 3.65 * incomingPush - 1.05 * outgoingPush);
+      camera.lookAt(focus.x + .10 * incomingPush + .66 * outgoingPush, focus.y + .10 * incomingPush - .29 * outgoingPush,
+        focus.z + .90 * outgoingPush);
+      if (current?.kind === 'out' && letter.root.visible) {
         markTransaction(current, letter.root.position, 79 * letter.root.scale.x);
       }
       const aspect = innerWidth / innerHeight;
@@ -163,23 +214,43 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
     },
     resume() {
       active = true;
-      if (engine.webgl) stopPicking = pickMesh(engine.renderer.domElement, camera, () => {
+      if (engine.webgl) stopPicking = pickMesh(canvas, camera, () => {
         const targets = [hall.board.face];
         if (letter.root.visible) targets.push(letter.face);
         return targets;
-      }, ({ object }) => object === hall.board.face ? showTab(2) : showDetail(current));
+      }, ({ object }) => object === hall.board.face ? showTab(2) : showDetail(current), object => {
+        const hovered = object === hall.board.face;
+        hall.board.hover(hovered);
+        canvas.style.cursor = hovered ? 'pointer' : '';
+      });
     },
     suspend() {
       active = false;
       stopPicking?.();
+      hall.board.hover(false);
+      canvas.style.cursor = '';
       queue.length = 0;
       paintedAccounts = accounts;
-      flash = 0;
-      if (puffBag >= 0) hall.bags[puffBag].root.scale.setScalar(1);
-      puff = 0;
+      flash = slotFlash = 0;
+      for (const bag of bags) bag.pulse = 0;
       stopLetter();
     },
     dispose() { stopPicking?.(); disposeMarket(scene); },
-    stats: () => ({ letter: current && { phase, currency: current.currency, size: letter.root.scale.x, kind: current.kind } }),
+    stats() {
+      const bounds = canvas.getBoundingClientRect();
+      const { position, scale } = hall.board.face;
+      const project = (x, y) => {
+        projected.set(position.x + x * scale.x, position.y + y * scale.y, position.z).project(camera);
+        return [bounds.left + (projected.x + 1) * bounds.width / 2, bounds.top + (1 - projected.y) * bounds.height / 2];
+      };
+      const corners = [[-.5, -.5], [-.5, .5], [.5, -.5], [.5, .5]].map(([x, y]) => project(x, y));
+      return {
+        letter: current && { phase, currency: current.currency, size: letter.root.scale.x, kind: current.kind,
+          progress: phase === 'sort' ? (age - sortAt) / (dropAt - sortAt) : undefined },
+        cameraFollow, bags: bags.map(({ size, pulse }) => ({ size, lit: pulse > 0 })),
+        slots: { lit: hall.slots.slotLight.visible }, boardHovered: hall.board.hovered,
+        boardPoint: project(0, 0), boardRight: Math.max(...corners.map(([x]) => x)),
+      };
+    },
   };
 }

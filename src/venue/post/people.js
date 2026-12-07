@@ -33,21 +33,21 @@ function itinerary(route, time) {
 
 // 顾客沿同一路径错开一轮的五分之一，寄件、离开和补位连续发生。
 const customerRoute = [
-  [0, DOOR], [.8, portal], [1.65, corridor], [5.45, [3.51, 0, -3.27]], [8.1, [3.63, 0, 2.90]], [9.2, [3.05, 0, 4.04]],
-  [19.1, [2.80, 0, 3.40]], [29.9, [2.71, 0, 2.60]], [40.2, [2.61, 0, 1.72]],
-  [42.8, [2.61, 0, 1.72], faceWall], [45.5, [4.81, 0, 1.22]],
-  [49.15, [4.7, 0, -5.23]], [53.6, portal], [55, DOOR],
+  [0, DOOR], [.8, portal], [1.65, corridor], [5.45, [4.76, 0, -3.27]], [8.1, [5.12, 0, 2.90]], [9.2, [5.24, 0, 4.04]],
+  [19.1, [5.04, 0, 3.40]], [29.9, [4.89, 0, 2.60]], [40.2, [4.72, 0, 1.72]],
+  [42.8, [4.72, 0, 1.72], faceWall], [45.5, [6.03, 0, 1.22]],
+  [49.15, [5.92, 0, -5.23]], [53.6, portal], [55, DOOR],
 ];
 
 const courierRoute = [
   [0, DOOR], [.59, portal], [1.21, corridor], [2.03, wall], [2.65, wall, faceWall], [3.52, corridor], [4.10, portal], [4.54, DOOR],
 ];
 
-export function courierPose(time) {
+function courierPose(time) {
   return itinerary(courierRoute, time);
 }
 
-export function createPostPeople(scene, recent, incomingAge) {
+export function createPostPeople(scene, recent, incomingAge, onCourierPose) {
   const skin = ['#be937e', '#96664b', '#deaa83', '#7c5547', '#c4986c', '#aa785c', '#d6a897', '#725144'];
   const uniform = (id, clothing) => ({
     uniform: true, scale: .99, appearance: { clothing, helmet: '#254b3b', skinColor: skin[id], hairStyle: id === 7 ? 2 : id, capBrim: true, faceDetails: true },
@@ -62,6 +62,9 @@ export function createPostPeople(scene, recent, incomingAge) {
       appearance: { clothing, skinColor: skin[i + 2], hairStyle: i, faceDetails: true },
       pose: clock => itinerary(customerRoute, (clock * .86 + 10.2 + i * 11) % 55),
     })),
-    { ...uniform(7, '#325748'), prop: 'satchel', pose: clock => courierPose(incomingAge() ?? ((clock * .46 + 1.25) % 4.54)) },
+    {
+      ...uniform(7, '#325748'), prop: 'satchel', carrying: () => incomingAge() != null && incomingAge() < 2.65,
+      pose: clock => courierPose(incomingAge() ?? ((clock * .46 + 1.25) % 4.54)), onPose: onCourierPose,
+    },
   ] });
 }

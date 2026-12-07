@@ -322,3 +322,49 @@ test('场所历史日志缺少时间时，按区块补读时间并复用同块�
   assert.deepEqual(calls.filter(([method]) => method === 'eth_getBlockByNumber'), [['eth_getBlockByNumber', ['0x63', false]]]);
   assert.deepEqual(batches[0].map(log => log.blockTimestamp), ['0x67890000', '0x67890000', '0x67890001']);
 });
+
+test('专属查询重进从旧游标后补多页，达到请求预算时只跳过更早的空档', async () => {
+  const { createLiveQuery } = await import('../src/venue/live-query.js');
+  const { NETS } = await import('../src/config.js');
+  const calls = [], applied = [], skipped = [];
+  const query = createLiveQuery({
+    net: NETS.mainnet, head: () => 191, level: () => 0,
+    query: { filters: [{ address: '0x' + '1'.repeat(40) }], intervalMs: 12_000, parse: () => null,
+      backfillBudget: { maxBytes: 120_000, maxRequests: 2 } },
+    bucket: { acquire: async priority => assert.equal(priority, 'backfill') },
+    rpc: async (_, _method, [range], _timeout, bytes) => {
+      calls.push([Number(range.fromBlock), Number(range.toBlock)]);
+      bytes(30);
+      return [];
+    },
+    apply: (_events, _now, range) => applied.push(range),
+    onSkip: (count, _now, range) => skipped.push([count, range]),
+    setTimeout: () => 0, clearTimeout() {},
+  });
+  await query.start({ cursor: 100, catchUp: true });
+  assert.deepEqual(calls, [[162, 191], [132, 161]]);
+  assert.deepEqual(skipped, [[31, { from: 101, to: 131 }]]);
+  assert.deepEqual(applied, [{ from: 132, to: 191 }]);
+  assert.equal(query.status().cursor, 191);
+  query.stop();
+});
+
+test('地图立即为选中的过期场所抽样，仍消耗场所令牌', async () => {
+  const { createCitySampler } = await import('../src/venue/city-samples.js');
+  const { NETS } = await import('../src/config.js');
+  const samples = [], priorities = [];
+  const sampler = createCitySampler({
+    net: NETS.mainnet, head: () => 100, now: () => 200_000,
+    bucket: { acquire: async priority => priorities.push(priority) }, rpc: async () => [],
+    publish: (id, sample) => samples.push([id, sample.blocks]),
+    setTimeout: () => 0, clearTimeout() {},
+  });
+  sampler.start();
+  sampler.prioritize('post', { at: 80_000 });
+  assert.deepEqual(priorities, []);
+  sampler.prioritize('post', { at: 79_999 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(priorities, ['venue']);
+  assert.deepEqual(samples, [['post', 20]]);
+  sampler.stop();
+});

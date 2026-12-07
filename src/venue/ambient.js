@@ -91,13 +91,14 @@ const primitive = {
   ball: () => new THREE.SphereGeometry(.5, 8, 5),
 };
 
-export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked }) {
+export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked, occlusion }) {
   const group = new THREE.Group();
   group.name = 'venue-ambient';
   scene?.add(group);
   const random = rng(seed);
   const compiled = new Map();
-  const batches = new Map();
+  const batches = new Map(), faded = new Map();
+  const fadedActors = [];
   const material = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .86 });
   const lights = actors.some(actor => actor.prop === 'car') ? new THREE.MeshBasicMaterial({ color: '#fff' }) : null;
   const position = new THREE.Vector3(), projected = new THREE.Vector3();
@@ -168,16 +169,26 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
 
   const capacity = new Map();
   for (const { slots } of people) for (const { shape } of slots) capacity.set(shape, (capacity.get(shape) ?? 0) + 1);
-  for (const [shape, count] of capacity) {
-    const mesh = new THREE.InstancedMesh(primitive[shape](), shape === 'lamp' ? lights : material, count);
+  const translucent = occlusion ? material.clone() : null;
+  if (translucent) {
+    translucent.transparent = true;
+    translucent.depthWrite = false;
+  }
+  function addBatch(collection, geometry, material, shape, count) {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.count = 0;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.raycast = noPick;
-    batches.set(shape, mesh);
+    collection.set(shape, mesh);
     group.add(mesh);
+  }
+  for (const [shape, count] of capacity) {
+    const geometry = primitive[shape]();
+    addBatch(batches, geometry, shape === 'lamp' ? lights : material, shape, count);
+    if (occlusion && shape !== 'lamp') addBatch(faded, geometry, translucent, shape, count);
   }
 
   function nextStep(person) {
@@ -259,7 +270,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     if (worker) {
       worker.update(dt, poseTime, stride ? walkSpeed ?? 2.7 + speed : 0,
         { ballYaw: Math.sin(poseTime * .79) * (action === 'wait' ? .52 : .19) });
-      worker.ambientPose(paused ? 'wait' : action, poseTime, dt);
+      worker.ambientPose(paused ? 'wait' : action === 'walk' && actor.carrying?.() ? 'carry' : action, poseTime, dt);
       // 分拣员伸到格口时放下封套，收手后再从托盘取一封。
       if (person.mail && actor.mail === 'sort') {
         person.mail.mesh.visible = Math.sin(poseTime * 4.8 - .30) < .66;
@@ -283,7 +294,10 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     clock += dt;
     visible = Math.min(humans.length, Math.max(minimum, Math.ceil(humans.length * intensity)));
     const traffic = Math.min(props.length, Math.max(minimumTraffic, Math.ceil(props.length * intensity)));
+    if (translucent) translucent.opacity = occlusion.opacity();
     for (const target of batches.values()) target.count = 0;
+    for (const target of faded.values()) target.count = 0;
+    fadedActors.length = 0;
     moving = 0;
     function render(list, limit) {
       for (let i = 0; i < list.length; i++) {
@@ -293,9 +307,13 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         moving += Number(advance(person, dt));
         if (person.yielding) continue;
         person.root.updateMatrixWorld(true);
+        const obstructing = !person.car && translucent?.opacity < 1 && occlusion.test(person.root.position);
+        const collection = obstructing ? faded : batches;
+        if (obstructing) fadedActors.push(person.index);
+        person.actor.onPose?.(person.worker?.hand, person.root.rotation.y);
         for (const { mesh, shape, color } of person.slots) {
           if (!mesh.visible) continue;
-          const target = batches.get(shape), offset = target.count++;
+          const target = collection.get(shape), offset = target.count++;
           target.setMatrixAt(offset, mesh.matrixWorld);
           target.setColorAt(offset, color);
         }
@@ -303,7 +321,8 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     }
     render(humans, visible);
     render(props, traffic);
-    for (const mesh of batches.values()) {
+    for (const collection of [batches, faded]) for (const mesh of collection.values()) {
+      if (!mesh.count) continue;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
     }
@@ -312,6 +331,9 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   return {
     group, update,
     stats: () => ({ actors: visible, moving: suspended ? 0 : moving }),
+    ...(occlusion && { occlusion: () => ({
+      actors: [...fadedActors], opacities: fadedActors.map(() => translucent.opacity),
+    }) }),
     suspend() { suspended = true; },
     resume() { suspended = false; checkedAt = -Infinity; },
     assist(at, face, seconds, candidates) {
@@ -382,7 +404,9 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     dispose() {
       mounted = false;
       group.removeFromParent();
+      for (const mesh of faded.values()) mesh.dispose();
       for (const mesh of batches.values()) { mesh.dispose(); mesh.geometry.dispose(); }
+      translucent?.dispose();
       material.dispose();
       lights?.dispose();
     },

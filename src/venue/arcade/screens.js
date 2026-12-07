@@ -39,7 +39,7 @@ function roadster(ctx, t) {
   polygon(ctx, '#824352', [[0, 136], [48, 115], [77, 117], [127, 138], [154, 119], [173, 123],
     [233, 159], [298, 143], [419, 116], [449, 120], [480, 142], [480, 226], [0, 226]]);
   ctx.globalAlpha = 1;
-  const horizon = 153, floor = 274, center = 240 + Math.sin(t * .75) * 26;
+  const horizon = 153, floor = 261, center = 240 + Math.sin(t * .75) * 26;
   rect(ctx, `rgb(${113 - orbit * 90}, ${59 - orbit * 29}, ${84 - orbit * 15})`, 0, horizon + 13, 480, floor - horizon);
   polygon(ctx, '#32405d', [[center - 9, horizon], [center + 9, horizon], [454, floor], [26, floor]]);
   polygon(ctx, '#cad0d9', [[center - 8, horizon], [center + 8, horizon], [440, floor], [40, floor]]);
@@ -64,17 +64,17 @@ function roadster(ctx, t) {
   type(ctx, 'MARS ROADSTER', 240, 36, 39, '#ffe8cf');
 }
 
-function yarrow(ctx, t) {
+function yarrow(ctx, t, language) {
   rect(ctx, '#161c20', 0, 0, 480, 320);
   for (let x = 24; x < 480; x += 24) rect(ctx, '#252c2c', x, 55, 1, 214);
   for (let y = 72; y < 274; y += 22) rect(ctx, '#252c2c', 0, y, 480, 1);
-  type(ctx, 'YARROW 三易', 240, 37, 40, '#ffe6b4');
+  type(ctx, language === 'zh' ? 'YARROW 三易' : 'YARROW', 240, 37, 40, '#ffe6b4');
   rect(ctx, '#7c2a29', 33, 79, 105, 105);
   rect(ctx, '#ba483e', 41, 87, 89, 89);
   ctx.strokeStyle = '#f4ae86';
   ctx.lineWidth = 2;
   ctx.strokeRect(46, 92, 79, 79);
-  type(ctx, '易', 85, 153, 61, '#ffe5b0');
+  type(ctx, language === 'zh' ? '易' : '☷', 85, 153, 61, '#ffe5b0');
   const phase = t % 9;
   for (let i = 0; i < 23; i++) {
     const split = Math.max(0, Math.min(1, phase * .86 - i * .043));
@@ -92,46 +92,37 @@ function yarrow(ctx, t) {
       rect(ctx, color, 389, y, 32, 9);
     } else rect(ctx, color, 349, y, 72, 9);
   }
-  rect(ctx, '#b15e45', 32, 248, 416 * phase / 9, 3);
+  rect(ctx, '#b15e45', 32, 236, 416 * phase / 9, 3);
 }
 
-const icons = [
-  ['01110', '11111', '10101', '11111', '01010'],
-  ['00100', '01110', '11111', '01110', '00100'],
-  ['01110', '11011', '11111', '01110', '00100'],
-  ['10101', '11111', '01110', '01110', '00100'],
-];
-
-function comingSoon(ctx, t, index, color) {
-  rect(ctx, '#1e1a32', 0, 0, 480, 320);
-  for (let i = 0; i < 34; i++) {
-    const x = (i * 353 + 11) % 480, y = (i * 61 + 31) % 320;
-    rect(ctx, i % 4 === 0 ? color : '#523d62', x, y, i % 4 === 0 ? 4 : 2, 3);
-  }
-  const icon = icons[index % icons.length];
-  icon.forEach((row, y) => [...row].forEach((pixel, x) => {
-    if (pixel === '1') rect(ctx, color, 182 + x * 24, 57 + y * 24 + Math.floor(t * 2 % 2) * 7, 20, 20);
-  }));
-  type(ctx, Math.floor(t / 3) % 2 ? 'COMING SOON' : '即将上架', 240, 255, 45, '#f9e5eb');
+function comingSoon(ctx, language) {
+  rect(ctx, '#222939', 0, 0, 480, 320);
+  ctx.strokeStyle = '#72818d';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 22, 436, 276);
+  type(ctx, language === 'zh' ? '即将上架' : 'COMING SOON', 240, 179, 52, '#e8e2d4');
 }
 
-export function createScreen(entry, index, color) {
+export function createScreen(entry, color) {
   const screen = canvasTexture(480, 320);
   screen.texture.magFilter = NearestFilter;
   screen.texture.minFilter = LinearFilter;
   screen.texture.generateMipmaps = false;
 
-  return { texture: screen.texture, paint(t, language) {
+  let lastLanguage;
+  return { texture: screen.texture, entry, paint(t, language) {
+    if (!entry && language === lastLanguage) return;
+    lastLanguage = language;
     screen.redraw(ctx => {
       if (entry?.screen === 'roadster') roadster(ctx, t);
-      else if (entry?.screen === 'yarrow') yarrow(ctx, t);
+      else if (entry?.screen === 'yarrow') yarrow(ctx, t, language);
       else if (entry) {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);
-      } else comingSoon(ctx, t, index, color);
+      } else comingSoon(ctx, language);
       if (entry) {
-        rect(ctx, '#161426', 0, 274, 480, 46);
-        type(ctx, entry.pitch[language], 270, 302, 20, '#fff1dd', 388);
+        rect(ctx, '#161426', 0, 262, 480, 37);
+        type(ctx, entry.subtitle?.[language] ?? entry.kind[language], 240, 289, 24, '#fff1dd', 440);
       }
       for (let y = 1; y < 320; y += 4) rect(ctx, '#08051928', 0, y, 480, 1);
     });

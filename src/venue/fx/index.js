@@ -10,7 +10,6 @@ export async function loadFx(net, feedStatus) {
   const id = 'fx';
   const runtime = {};
   const read = createFxBackfill();
-  let initialBackfill;
   const venue = await defineVenue({
     id, load: async () => ({ createInterior: context => {
       const interior = createInterior({ ...context, runtime });
@@ -32,9 +31,9 @@ export async function loadFx(net, feedStatus) {
     },
     period: { lengthMs: PERIOD_MS, refreshMs: 1000, paintOnRefresh: false },
     history: { kinds: ['fx.settle'] },
-    backfill: () => {
+    backfill: (_, _retained, options) => {
       const status = feedStatus?.();
-      return initialBackfill ??= read({ net, head: status?.head || undefined, blockSeconds: status?.blockTime });
+      return read({ ...options, net, head: options.head ?? (status?.head || undefined), blockSeconds: options.blockSeconds ?? status?.blockTime });
     },
     hud: data => fxHud(data, runtime),
   })();

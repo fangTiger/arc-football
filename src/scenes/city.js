@@ -58,10 +58,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   let feedAt;
   function setFeed(next) {
+    const firstHead = !feed?.head && next?.head;
     if (next?.rpcOk && next.lastBlock) feedAt = Date.now();
     feed = next;
     if (!running() || document.hidden) towerClock.update(feed, performance.now(), status?.interval, true);
     panelDirty = true;
+    if (firstHead) prioritizeSample();
   }
 
   function setStatus(next) {
@@ -164,6 +166,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const height = towerClock.height;
     hud.head(height, Boolean(feed?.lastBlock));
     world.places.clock.setHead(height, t('cityHead'), blockSeconds(feed), beat);
+  }
+
+  function prioritizeSample() {
+    const id = visit?.focus;
+    if (active && id) sampler?.prioritize(id, samples[id]);
   }
 
   function updateReadouts() {
@@ -329,6 +336,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           },
         });
         if (active) sampler.start();
+        prioritizeSample();
       }).catch(error => console.warn('地图抽样加载失败：', error.message));
     }
   }
@@ -404,12 +412,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       epoch++;
       showMap();
       sampler?.start();
+      prioritizeSample();
       if (!restore) controls.route(route, true);
       recentPlace = !phone && !route.focus && places[from] ? from : null;
       panelDirty = true;
       warmSoon();
     },
-    onRoute(route) { visit = route; navigation++; controls.route(route); },
+    onRoute(route) { visit = route; navigation++; controls.route(route); prioritizeSample(); },
     suspend({ to } = {}) {
       navigation++;
       active = false;

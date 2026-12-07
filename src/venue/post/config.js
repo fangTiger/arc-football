@@ -1,4 +1,3 @@
-import { latestCityQueryState } from '../../city/bus.js';
 import { backfill } from '../backfill.js';
 import { INTENT_FILTER, POST_FILTER, postMapSample } from './filters.js';
 import { parseIntent, parsePost, postInitial, postSummary, reducePost, SHIFT_MS } from './rules.js';
@@ -12,12 +11,9 @@ export function configurePost(net) {
     liveQuery: { filters: mainnet ? [POST_FILTER] : [], intervalMs: 12_000, foregroundOnly: true, parse: (log, { now }) => parsePost(log, now) },
     boardQuery: { filters: mainnet ? [INTENT_FILTER] : [], intervalMs: 120_000, sampleBlocks: 200, foregroundOnly: true, parse: parseIntent },
     backfillBudget,
-    backfill: mainnet ? async () => {
-      const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
-      const { logs, ...stats } = await backfill({ id: 'post', net, ...POST_FILTER, ...backfillBudget, head, blockSeconds });
-      const now = Date.now();
-      const events = logs.map(log => parsePost(log, now)).filter(event => event && event.at >= now - backfillBudget.minutes * 60_000);
-      return { ...stats, events };
+    backfill: mainnet ? async (_, _retained, options) => {
+      const { logs, ...stats } = await backfill({ net, ...POST_FILTER, ...backfillBudget, ...options });
+      return { ...stats, events: logs.map(log => parsePost(log, options.now)).filter(Boolean) };
     } : undefined,
     mapSample: mainnet ? postMapSample : undefined,
   };

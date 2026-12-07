@@ -7,6 +7,9 @@ export const postSource = {
 
 registerTranslations({
   zh: {
+    postBoardMinutes: '后台柜台：最近约 {n} 分钟内，用户在 App 里开的委托单次数（抽样）',
+    postSettlementNote: '说明', postSettlementFees: '含汇率与手续费', postOriginalType: '原始交易类型',
+    postLetters: '{n} 封信', postBags: '邮袋',
     postReport: '邮戳统计', postShift: '邮局 · 第 {n} 邮班', postFeed: '收发流水',
     postOut: '寄出', postIn: '收到', postAccounts: '新信箱', postDirection: '方向', postType: '类型',
     postCurrency: '币种', postTopCurrency: '最多的币种', postTopType: '最多的类型', postTime: '时间', postAmount: '金额', postBlock: '区块',
@@ -15,10 +18,13 @@ registerTranslations({
     postAnalysis: '深挖', postCurrencies: '币种构成', postTypes: '类型分布', postPeak: '最活跃的一分钟',
     postBoard: '后台柜台告示板', postBoardSample: '后台柜台（抽样）', postSample: '近 {n} 块（抽样）', postNoIntents: '该样本无开单',
     postDeposit: '充值', postWithdraw: '提现', postSwap: '兑换', postSavings: '理财', postLoan: '借款', postPoints: '积分兑换',
-    postSlots: '信格墙', postCounter: '后台柜台', postFollow: '跟随信件', postSorting: '分拣台', postPartial: '回填已达预算上限，流水可能不完整',
+    postSlots: '信格墙', postBoardClick: '点击看统计', postCounter: '后台柜台', postFollow: '跟随信件', postSorting: '分拣台', postPartial: '回填已达预算上限，流水可能不完整',
     postFillError: '历史流水回填失败', postBoardSkipped: '该样本过密，已跳过',
   },
   en: {
+    postBoardMinutes: 'Back office: orders placed in the app over about the last {n} minutes (sampled).',
+    postSettlementNote: 'Note', postSettlementFees: 'Includes exchange rates and fees', postOriginalType: 'Original transaction type',
+    postLetters: '{n} letters', postBags: 'Mailbags',
     postReport: 'Postmark report', postShift: 'Post Office · Shift {n}', postFeed: 'Mail log',
     postOut: 'Sent', postIn: 'Received', postAccounts: 'New mailboxes', postDirection: 'Direction', postType: 'Type',
     postCurrency: 'Currency', postTopCurrency: 'Top currency', postTopType: 'Top type', postTime: 'Time', postAmount: 'Amount', postBlock: 'Block',
@@ -28,7 +34,7 @@ registerTranslations({
     postAnalysis: 'Breakdown', postCurrencies: 'Currency mix', postTypes: 'Type distribution', postPeak: 'Busiest minute',
     postBoard: 'Back-office bulletin', postBoardSample: 'Back office (sampled)', postSample: 'Last {n} blocks (sampled)', postNoIntents: 'No orders opened in this sample',
     postDeposit: 'Deposit', postWithdraw: 'Withdrawal', postSwap: 'Exchange', postSavings: 'Savings', postLoan: 'Loan', postPoints: 'Points redemption',
-    postSlots: 'Mail slots', postCounter: 'Back office', postFollow: 'Follow letters', postSorting: 'Sorting desk', postPartial: 'Backfill reached its budget. The log may be incomplete.',
+    postSlots: 'Mail slots', postBoardClick: 'Click for counts', postCounter: 'Back office', postFollow: 'Follow letters', postSorting: 'Sorting desk', postPartial: 'Backfill reached its budget. The log may be incomplete.',
     postFillError: 'Could not load the recent mail log', postBoardSkipped: 'Skipped this sample due to high activity',
   },
 });

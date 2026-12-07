@@ -13,12 +13,13 @@ const encoder = new TextEncoder();
 const hex = n => '0x' + n.toString(16);
 
 export function createVendingBackfill({ rpc = readRpc, bucket = getNetworkBucket, now = Date.now } = {}) {
-  return async function read({ net, history = [] }) {
+  return async function read({ net, history = [], head: observedHead, fromBlock, blockSeconds = BLOCK_MS / 1000, now: requestedAt, signal }) {
     const registry = REGISTRY[net.key];
     const authTopic = Object.keys(registry.events).find(topic => registry.events[topic] === 'AuthorizationUsed');
     const result = { events: [], requests: 0, bytes: 0, incomplete: false };
-    const started = now(), cutoff = started - PERIOD_MS;
-    const earliest = history.filter(event => Number.isSafeInteger(event.block)).reduce((first, event) =>
+    const started = requestedAt ?? now(), cutoff = started - PERIOD_MS;
+    const blockMs = blockSeconds * 1000;
+    const earliest = (signal ? [] : history).filter(event => Number.isSafeInteger(event.block)).reduce((first, event) =>
       !first || event.block < first.block ? event : first, null);
     const tokens = bucket(net.key);
 
@@ -28,28 +29,31 @@ export function createVendingBackfill({ rpc = readRpc, bucket = getNetworkBucket
         result.incomplete = true;
         return;
       }
-      await tokens.acquire('backfill');
+      await tokens.acquire('backfill', signal);
+      signal?.throwIfAborted();
       result.requests++;
       let bytes;
       try {
-        const value = await rpc(net.rpc, method, params, undefined, n => { bytes = n; }, remaining);
+        const value = await rpc(net.rpc, method, params, undefined, n => { bytes = n; }, remaining, signal);
         bytes ??= encoder.encode(JSON.stringify(value ?? null)).byteLength;
         result.bytes += Math.min(remaining, bytes);
         if (bytes <= remaining && (method !== 'eth_getLogs' || Array.isArray(value))) return value;
       } catch (error) {
+        signal?.throwIfAborted();
+        if (signal && error.code !== RPC_RESPONSE_LIMIT) throw error;
         result.bytes += error.code === RPC_RESPONSE_LIMIT ? remaining : Math.min(remaining, bytes ?? 0);
       }
       result.incomplete = true;
     }
 
-    const head = earliest ? earliest.block - 1 : Number(await request('eth_blockNumber', []));
+    const head = earliest ? earliest.block - 1 : observedHead ?? Number(await request('eth_blockNumber', []));
     const anchor = earliest?.blockTime ?? earliest?.seenAt ?? started;
-    const from = Math.max(0, head + 1 - Math.ceil((anchor - cutoff) / BLOCK_MS));
+    const from = Math.max(0, fromBlock ?? head + 1 - Math.ceil((anchor - cutoff) / blockMs));
     if (Number.isSafeInteger(head) && head >= from) {
       const filter = { address: USDC, fromBlock: hex(from), toBlock: hex(head) };
       const readLogs = topics => request('eth_getLogs', [{ ...filter, topics }]);
       const classifyLogs = logs => (logs ?? []).filter(log => !log?.removed).map(log => classify(log, registry))
-        .filter(event => event && (event.blockTime ?? anchor - (head - event.block) * BLOCK_MS) >= cutoff);
+        .filter(event => event && (fromBlock != null || (event.blockTime ?? anchor - (head - event.block) * blockMs) >= cutoff));
       const authorizations = classifyLogs(await readLogs([authTopic])).filter(event => event.kind === 'usdc.auth');
       const payers = [...new Set(authorizations.map(({ payload }) => '0x' + payload.authorizer.slice(2).padStart(64, '0')))];
       for (let i = 0; i < payers.length && !result.incomplete; i += 10) {
@@ -58,10 +62,12 @@ export function createVendingBackfill({ rpc = readRpc, bucket = getNetworkBucket
         const selected = new Set(group.map(topic => '0x' + topic.slice(-40)));
         const paired = assemble([...authorizations.filter(event => selected.has(event.payload.authorizer)), ...transfers]).events;
         result.events.push(...paired.filter(({ kind }) => kind === 'x402').map(event => ({
-          ...event, blockTime: event.blockTime ?? anchor - (head - event.block) * BLOCK_MS, backfilled: true,
+          ...event, blockTime: event.blockTime ?? anchor - (head - event.block) * blockMs, backfilled: true,
         })));
       }
     } else if (!Number.isSafeInteger(head)) result.incomplete = true;
+    if (signal && Number.isSafeInteger(head)) Object.assign(result, { head, blockSeconds,
+      ...(!result.incomplete && { coveredFromBlock: from }) });
     if (!result.events.length) result.emptyReason = result.incomplete ? 'limit' : 'noSales';
     return result;
   };

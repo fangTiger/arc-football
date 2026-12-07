@@ -67,6 +67,7 @@ test('字节字段严格解码，法币精确计数，邮班去重与对齐', as
   const event = parsePost(payment);
   assert.deepEqual([event.amount, event.currency, event.bag, event.category], [10n ** 19n, 'EUR', 'EUR', 'pos']);
   assert.equal(event.at, Number(BigInt('0x' + payment.data.slice(-64))));
+  assert.equal(parsePost(patch(payment, 3, word(ascii('SGD')))).bag, 'SGD');
   assert.equal(parsePost(patch(payment, 3, word(ascii('EuR')))).bag, 'other');
   assert.equal(parsePost(patch(payment, 3, word(ascii('EuR')))).currency, '?');
   assert.equal(parsePost({ ...payment, data: payment.data + '00' }), null);
@@ -85,7 +86,10 @@ test('HUD 和报告字符串都没有完整钱包地址，异常类型与未知�
   const event = parsePost(patch(log, 7, '0'.repeat(24) + 'f'.repeat(40)));
   const { state } = reducePost(postInitial, { events: [event], now: event.at });
   const hud = postHud({ state }, {});
-  assert.equal(hud.actions[0].fields[0].value, '<img onerror=alert(1)>');
+  assert.equal(hud.actions[0].fields[0].value, 'Other');
+  assert.doesNotMatch(hud.ticker[0], /img/);
+  assert.equal(hud.actions[0].sections[0].fields.find(({ label }) => label === 'Original transaction type').value,
+    '<img onerror=alert(1)>');
   assert.equal(fiat(10n ** 19n, 'EUR'), 'EUR 10.00');
   assert.equal(fiat(12_345_678_901_234_567_890_005_000_000_000_000_000n, 'EUR'), 'EUR 12,345,678,901,234,567,890.01');
   noAddresses(hud);
@@ -180,10 +184,40 @@ test('邮局技术细节的结算代币数量按常用精度格式化', async ()
   const { postHud } = await post('hud');
   const event = parsePost(fixture.outgoing[0]);
   for (const [settlementAmount, expected] of [
-    [15_316_712_345_678_900_000n, 'AUSD 15.3167'],
-    [52_332_442_881_802_664n, 'AUSD 0.0523324'],
+    [15_316_712_345_678_900_000n, 'AUSD 15.32'],
+    [52_332_442_881_802_664n, 'AUSD 0.05'],
   ]) {
     const { state } = reducePost(postInitial, { now: event.at, events: [{ ...event, settlement: 'AUSD', settlementAmount }] });
     assert.equal(postHud({ state }, {}).actions[0].sections[0].fields[1].value, expected);
   }
+});
+
+test('同一张信纸连绘 EUR、USD、GBP 时，每次从空白和单位变换开始', async () => {
+  const { Scene } = await import('three');
+  const { makeLetter } = await import('../src/venue/post/letter.js');
+  const original = globalThis.document;
+  let transform = 0, stamped = [], clears = 0;
+  const stack = [];
+  const context = new Proxy({
+    setTransform(a, b, c, d, e, f) {
+      assert.deepEqual([a, b, c, d, e, f], [1, 0, 0, 1, 0, 0]);
+      transform = 0;
+    },
+    clearRect() { assert.equal(transform, 0); stamped = []; clears++; },
+    save() { stack.push(transform); },
+    restore() { transform = stack.pop(); },
+    translate() { transform++; },
+    rotate() { transform++; },
+    fillText(text) { stamped.push(text); },
+  }, { get: (target, key) => target[key] ?? (() => {}) });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  try {
+    const { paint } = makeLetter(new Scene());
+    for (const currency of ['EUR', 'USD', 'GBP']) {
+      paint({ category: 'pos', currency }, true);
+      assert.equal(transform, 0);
+      assert.deepEqual(stamped, [currency]);
+    }
+    assert.equal(clears, 3);
+  } finally { globalThis.document = original; }
 });

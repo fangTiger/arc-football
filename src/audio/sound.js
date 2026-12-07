@@ -262,18 +262,37 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     }
   });
 
-  // 木柜与布面吸收高频，底噪保留通风和远处的街声。
-  function buildPostBed() {
-    postBed = ctx.createBufferSource();
-    postBed.buffer = pinkBuf;
-    postBed.loop = true;
-    for (const [type, frequency, volume] of [['lowpass', 185, .21], ['bandpass', 680, .072]]) {
+  function startBed(source, mix, filters = []) {
+    const output = ctx.createGain();
+    const nodes = [source, output];
+    output.connect(mix);
+    if (!filters.length) source.connect(output);
+    for (const [type, frequency, volume] of filters) {
       const filter = ctx.createBiquadFilter(), level = ctx.createGain();
       filter.type = type; filter.frequency.value = frequency; filter.Q.value = .58;
       level.gain.value = volume;
-      postBed.connect(filter); filter.connect(level); level.connect(postMix);
+      source.connect(filter); filter.connect(level); level.connect(output);
+      nodes.push(filter, level);
     }
-    postBed.start();
+    source.loop = true;
+    source.start();
+    return () => {
+      const now = ctx.currentTime;
+      output.gain.setValueAtTime(1, now);
+      output.gain.linearRampToValueAtTime(0, now + PLACE_FADE);
+      source.onended = () => {
+        source.onended = null;
+        nodes.forEach(node => node.disconnect());
+      };
+      source.stop(now + PLACE_FADE);
+    };
+  }
+
+  // 木柜与布面吸收高频，底噪保留通风和远处的街声。
+  function buildPostBed() {
+    const source = ctx.createBufferSource();
+    source.buffer = pinkBuf;
+    postBed = startBed(source, postMix, [['lowpass', 185, .21], ['bandpass', 680, .072]]);
   }
 
   events.on('post:sound', kind => {
@@ -292,14 +311,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
 
   function buildArcadeBed() {
     // 方波短音和门控噪声组成低音量循环。
-    arcadeBed = ctx.createBufferSource();
-    arcadeBed.buffer = ctx.createBuffer(1, 8000, 8000);
-    const data = arcadeBed.buffer.getChannelData(0);
+    const source = ctx.createBufferSource();
+    source.buffer = ctx.createBuffer(1, 8000, 8000);
+    const data = source.buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = .016 * (i % 2000 < 540 && (i >> 5 & 1))
       + .013 * (Math.random() - .5);
-    arcadeBed.loop = true;
-    arcadeBed.connect(arcadeMix);
-    arcadeBed.start();
+    arcadeBed = startBed(source, arcadeMix);
   }
 
   events.on('arcade:coin', () => {
@@ -320,6 +337,8 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       if (place === 'fx' && !fxBed) buildFxBed();
       if (place === 'bazaar' && !marketCrowd) buildMarketCrowd();
       if (place === 'apartments' && !apartmentStreet) buildApartmentStreet();
+      if (previous === 'post') { postBed?.(); postBed = null; }
+      if (previous === 'arcade') { arcadeBed?.(); arcadeBed = null; }
       if (place === 'post' && !postBed) buildPostBed();
       if (place === 'arcade' && !arcadeBed) buildArcadeBed();
       const now = ctx.currentTime;

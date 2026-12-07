@@ -1,13 +1,16 @@
 import { bus } from '../bus.js';
 import { lang, t } from '../world/i18n-city.js';
+import { latestCityQueryState } from '../city/query-state.js';
 import { pickNet } from '../config.js';
-import { backfill as readBackfill } from './backfill.js';
 import { createPeriod } from './period.js';
 import { openVenueReport } from './report-card.js';
 import { runRules } from './rules.js';
 import { createAmbientCues } from './hud/ambient-cues.js';
 import { createVenueHud } from './hud/index.js';
+import { blockTimeAt, coverageLabel, createVenueSession } from './session.js';
 import './venue.css';
+
+const sessions = new Map();
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
 export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample }) {
@@ -15,7 +18,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     const { createInterior } = await load();
     const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport, cues;
-    let query, signLanguage;
+    let query, signLanguage, net, session, retainedCycle, retained, backfillController;
+    const reportCoverage = new Map();
     let state = rules?.initialState;
     const cycle = period && createPeriod({
       ...period,
@@ -23,24 +27,62 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     });
     let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
     let periodSkippedBlocks = 0;
-    let backfillStatus = { status: backfill ? 'idle' : 'disabled' };
+    let backfillStatus = { status: backfill || liveQuery?.filters.length ? 'idle' : 'disabled' };
 
     function reduce(events, now, animate) {
       const result = runRules(rules.reduce, state, { events, now, ...rules.context?.() });
       state = result.state;
+      if (retainedCycle) retainedCycle.state = state;
       actions = animate ? result.actions : result.actions.map(action => ({ ...action, animate: false }));
-      interior.apply?.(actions, state, { active: !!handlers });
+      interior?.apply?.(actions, state, { active: !!handlers });
     }
 
     function paintHud() {
       if (!display) return;
       const data = { state, actions, period: cycle?.current, backfill: backfillStatus, periodSkippedBlocks };
-      display.update({ title: t('cityPlace_' + id), actions, ...hud(data) });
+      const loading = backfillStatus.status === 'loading';
+      const partialSince = coverageStart();
+      display.update({ title: t('cityPlace_' + id), actions, ...hud(data), loading,
+        coverage: !loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined });
+    }
+
+    let enteredAt;
+    function coverageStart() {
+      return retainedCycle?.since == null && enteredAt > cycle?.current.start ? enteredAt : retainedCycle?.partialSince;
+    }
+
+    function enterCycle(now) {
+      if (!session) return;
+      enteredAt = now;
+      retainedCycle = session.enter(cycle.current.start, () => rules.initialState);
+      state = retainedCycle.state;
+    }
+
+    function cover(range, now) {
+      if (!retainedCycle || !range) return;
+      const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
+      const since = range.since ?? (range.from === 0 ? cycle.current.start : blockTimeAt(range.from, head ?? range.to, now, blockSeconds));
+      retainedCycle.cover({ ...range, since });
     }
 
     function roll(now) {
       const snapshot = cycle?.roll(now);
-      if (snapshot) periodSkippedBlocks = 0;
+      if (snapshot) {
+        if (session) {
+          const since = retainedCycle?.partialSince ?? (retainedCycle?.since == null ? enteredAt : undefined);
+          if (since != null) reportCoverage.set(snapshot.start, Math.max(since, snapshot.start));
+          while (reportCoverage.size > 6) reportCoverage.delete(reportCoverage.keys().next().value);
+          const previousState = state;
+          const previousCursor = retainedCycle?.cursor;
+          const boundary = cycle.current.start;
+          const continuous = handlers && now < boundary + 2000;
+          enterCycle(continuous ? boundary : now);
+          if (continuous && previousCursor != null) retainedCycle.cover({ from: previousCursor, to: previousCursor, since: boundary });
+          // 各 reducer 在换周期时保留场景所需的滚动状态。
+          state = previousState;
+        }
+        periodSkippedBlocks = 0;
+      }
       const epoch = period?.refreshMs && Math.floor(now / period.refreshMs);
       const refreshing = epoch != null && epoch !== ruleEpoch;
       if (refreshing) ruleEpoch = epoch;
@@ -53,29 +95,61 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       }
     }
 
-    function apply(events, now, animate = !!handlers) {
+    function apply(events, now, animate = !!handlers, range) {
       roll(now);
+      const previous = coverageStart();
       reduce(events, now, animate);
-      if (handlers && events.length) paintHud();
+      cover(range, now);
+      if (handlers && (events.length || previous !== coverageStart())) paintHud();
     }
 
-    function startBackfill(ctx, retained) {
-      if (!backfill || !rules || backfillStatus.status !== 'idle') return;
+    function startBackfill(ctx) {
+      if (!backfill || !rules) {
+        if (liveQuery?.filters.length) backfillStatus = { status: 'loading' };
+        return session ? query?.start({ cursor: retainedCycle?.cursor, catchUp: true }) : query?.start();
+      }
       backfillStatus = { status: 'loading' };
-      const read = typeof backfill === 'function' ? () => backfill(ctx, retained) : () => readBackfill({ ...backfill, id });
+      const active = backfillController = new AbortController();
+      const now = Date.now();
+      const cursor = retainedCycle?.cursor;
+      const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
+      if (head != null && cursor >= head) {
+        backfillStatus = { status: 'ready', events: 0 };
+        return query?.start({ cursor });
+      }
+      const options = { head, blockSeconds, now, signal: active.signal, fromBlock: cursor == null ? undefined : cursor + 1 };
+      const read = typeof backfill === 'function'
+        ? () => backfill(ctx, options.fromBlock == null ? retained : [], options)
+        : async () => (await import('./backfill.js')).backfill({ ...backfill, id, ...options });
       const task = pendingBackfill = Promise.resolve().then(read).then(result => {
         if (pendingBackfill !== task) return;
         const { events, logs, ...status } = result;
         const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
+        const finished = Date.now();
+        const from = status.coveredFromBlock;
+        const to = status.endBlock ?? status.head;
+        const range = from == null ? undefined : {
+          from, to, since: from === 0 ? cycle?.current.start : blockTimeAt(from, status.head ?? to, now, status.blockSeconds ?? blockSeconds),
+        };
         backfillStatus = { status: 'ready', ...status, events: batch.length };
-        apply(batch, Date.now(), false);
-        if (!batch.length) paintHud();
+        apply(batch, finished, false, range);
+        // 即使一页都没读到，也让实时查询接过当前 head，保留不完整的口径。
+        if (!range && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
+          retainedCycle?.skip(to, now);
+        }
+        paintHud();
       }).catch(error => {
-        if (pendingBackfill !== task) return;
+        if (pendingBackfill !== task || active.signal.aborted) return;
         backfillStatus = { status: 'error' };
         paintHud();
         console.warn('场所回填失败：', error);
+      }).finally(() => {
+        if (pendingBackfill === task) {
+          pendingBackfill = backfillController = null;
+          void query?.start({ cursor: retainedCycle?.cursor, catchUp: backfillStatus.status === 'error' });
+        }
       });
+      return task;
     }
 
     function localize() {
@@ -103,19 +177,42 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         engine = ctx.engine;
         function showReport(report) {
           closeReport?.();
-          closeReport = openVenueReport(report, { id });
+          const since = reportCoverage.get(report.period?.start);
+          closeReport = openVenueReport(since == null ? report : { ...report, coverageSince: since }, { id });
         }
-        const net = (hud || liveQuery) && pickNet(location.search);
+        net = (hud || liveQuery || backfill) && pickNet(globalThis.location?.search);
+        if (cycle && net && (backfill || liveQuery?.filters.length)) {
+          const key = net.key + ':' + id;
+          if (!sessions.has(key)) sessions.set(key, createVenueSession());
+          session = sessions.get(key);
+        }
         if (live && rules) query = live.createLiveQuery({
           net, query: liveQuery,
-          apply(events, now) {
-            apply(events, now);
+          apply(events, now, range) {
+            const loading = backfillStatus.status === 'loading';
+            if (loading) backfillStatus = { status: 'ready', events: events.length };
+            apply(events, now, !!handlers, range);
+            if (loading || range && !events.length) paintHud();
             rules.publish?.(actions);
           },
-          onSkip(blocks, now) {
+          onSkip(blocks, now, range) {
             roll(now);
             periodSkippedBlocks += blocks;
+            retainedCycle?.skip(range.to, now);
+            if (backfillStatus.status === 'loading') backfillStatus = { status: 'ready', truncated: true };
             paintHud();
+          },
+          onReady() {
+            if (backfillStatus.status === 'loading') {
+              backfillStatus = { status: 'ready', events: 0 };
+              paintHud();
+            }
+          },
+          onError() {
+            if (backfillStatus.status === 'loading') {
+              backfillStatus = { status: 'error' };
+              paintHud();
+            }
           },
         });
         interior = createInterior({
@@ -125,6 +222,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           showTab: index => display?.showTab(index),
           markTransaction: (...args) => cues?.mark(...args),
         });
+        if (session) {
+          roll(Date.now());
+          if (!retainedCycle) enterCycle(Date.now());
+        }
         signLanguage = lang();
         overlay = document.createElement('section');
         overlay.className = 'venue-shell';
@@ -142,17 +243,13 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
         }
         document.body.append(overlay);
-        let retained;
-        if (rules && history) {
+        if (rules && history && retainedCycle?.cursor == null) {
           const now = Date.now();
           retained = bus.history({ kinds: history.kinds, sinceMs: now - (history.minutes ?? 60) * 60_000 });
           replayed = retained.length;
           reduce(retained, now, false);
         } else if (rules && cycle) reduce([], Date.now(), false);
         else interior.apply?.([], state, { active: false });
-        startBackfill(ctx, retained);
-        if (rules && (!liveQuery || rules.select || history)) subscription = bus.on('city:events', ({ raw, compound }) =>
-          apply(rules.select ? rules.select(raw, compound) : [...raw, ...compound], Date.now()));
         venue.resume(ctx);
       },
       resume(ctx) {
@@ -168,23 +265,31 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         overlay.hidden = false;
         document.body.classList.add('venue-active');
         if (interior.grade) engine.setGrade(interior.grade);
+        if (cycle) roll(Date.now());
+        if (!subscription && rules && (!liveQuery || rules.select || history)) subscription = bus.on('city:events', ({ raw, compound, ranges }) => {
+          const range = ranges?.[history?.source ?? 'primary'];
+          apply(rules.select ? rules.select(raw, compound) : [...raw, ...compound], Date.now(), !!handlers, range);
+        });
+        void startBackfill(ctx);
         localize();
         cues?.resume();
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.();
         interior.ambient?.resume();
-        if (cycle) roll(Date.now());
-        void query?.start();
       },
       suspend() {
         query?.stop();
+        if (session) { subscription?.(); subscription = undefined; }
+        pendingBackfill = null;
+        backfillController?.abort();
+        backfillController = null;
         handlers?.abort();
         handlers = null;
         closeReport?.();
         overlay.hidden = true;
         document.body.classList.remove('venue-active');
-        display?.suspend?.();
+        display?.suspend?.(interior.resetHudOnSuspend);
         cues?.suspend();
         interior.ambient?.suspend();
         interior.suspend?.();
@@ -192,7 +297,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       dispose() {
         if (handlers) venue.suspend();
         subscription?.();
+        subscription = undefined;
         query = undefined;
+        retained = undefined;
         if (backfillStatus.status === 'loading') backfillStatus = { status: 'idle' };
         pendingBackfill = null;
         display?.dispose?.();
