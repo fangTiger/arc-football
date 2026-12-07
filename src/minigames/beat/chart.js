@@ -1,4 +1,4 @@
-import { BAR, BEAT, GRID, LEAD_IN, buildSong, melodyAt, patternsFor } from './song.js';
+import { BAR, BEAT, GRID, LEAD_IN, buildSong, chapterStartBar, melodyAt, patternsFor } from './song.js';
 
 export { BEAT, BPM, GRID, LEAD_IN } from './song.js';
 export const LANES = 5;
@@ -6,8 +6,6 @@ export const CENTER_LANE = 2;
 
 const CACHE_LIMIT = 600;
 const PHRASE_REST_MS = 8000;
-const MIN_BARS = 8;
-const MAX_BARS = 52;
 const TIERS = ['lt1', 'lt100', 'lt1k', 'lt10k', 'lt100k', 'gte100k'];
 const TIER_LIMITS = [1, 100, 1000, 10_000, 100_000, Infinity];
 const TIER_LANES = [0, 1, 3, 4, CENTER_LANE, CENTER_LANE];
@@ -20,43 +18,24 @@ function byTransferTime(a, b) {
   return a.at - b.at || (keyA < keyB ? -1 : keyA > keyB ? 1 : 0);
 }
 
-export function selectSong(count, difficulty) {
-  const shift = SHIFTS[difficulty] ?? 0;
-  function plan(bars, offset, preferHolds = false) {
-    const song = buildSong(bars).map(bar => {
+function selectSong(count, difficulty, chapter) {
+  const shift = (SHIFTS[difficulty] ?? 0) + Number(chapter >= 3 && difficulty !== 'easy');
+  const structure = buildSong(chapter);
+  function plan(offset, preferHolds = false) {
+    const song = structure.map(bar => {
       const patterns = patternsFor(bar, offset, preferHolds);
-      // 同组节奏型的起点数相等，选曲时无需读取任何原始金额。
+      // 同组节奏型的起点数相同。
       return { ...bar, patterns, slots: slotsIn(patterns[0]) };
     });
     return { song, slots: song.reduce((sum, bar) => sum + bar.slots, 0) };
   }
-  for (let bars = MAX_BARS; bars >= MIN_BARS; bars -= 4) {
-    const candidate = plan(bars, shift);
-    if (candidate.slots <= count) return candidate;
-  }
-  const reduced = plan(MIN_BARS, shift - 1);
-  return reduced.slots <= count ? reduced : plan(MIN_BARS, shift - 1, true);
+  const standard = plan(shift);
+  return standard.slots <= count ? standard : plan(shift - 1, true);
 }
 
-function addOffbeats(plan, extra, afterBar) {
-  // 短于上限时，落单转账补在现有小节的拍内，保留段落和基本节奏。
-  const offbeats = [4, 12, 2, 10, 6, 14, 3, 11, 7, 15, 1, 9, 5, 13];
-  const after = plan.song.slice(afterBar);
-  const capacity = after.reduce((sum, bar) => sum + 16 - bar.slots, 0);
-  const start = capacity >= extra ? afterBar : 0;
-  let left = extra;
-  const song = plan.song.map((bar, i) => {
-    if (i < start) return bar;
-    const added = Math.min(16 - bar.slots, Math.ceil(left / (plan.song.length - i)));
-    left -= added;
-    if (!added) return bar;
-    const patterns = bar.patterns.map(({ steps, holds }) => {
-      const positions = new Set(offbeats.filter(step => steps[step] === '.').slice(0, added));
-      return { steps: [...steps].map((value, step) => positions.has(step) ? 'x' : value).join(''), holds };
-    });
-    return { ...bar, patterns, slots: slotsIn(patterns[0]) };
-  });
-  return { song, slots: song.reduce((sum, bar) => sum + bar.slots, 0) };
+function transferGap(transfers, i) {
+  // 循环复用时，最后一笔回到第一笔，间隔按零处理。
+  return Math.max(0, (transfers[i + 1]?.at ?? transfers[i].at) - transfers[i].at);
 }
 
 function choosePattern(bar, transfers, cursor) {
@@ -67,7 +46,7 @@ function choosePattern(bar, transfers, cursor) {
       hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
     }
     hash = Math.imul(hash ^ 255, 16777619);
-    const gap = (transfers[i + 1]?.at ?? transfers[i].at) - transfers[i].at;
+    const gap = transferGap(transfers, i);
     if (transfers[i].rank < 4 && gap >= longest) {
       accent = i - cursor;
       longest = gap;
@@ -106,7 +85,7 @@ function arrange(transfers, plan, difficulty) {
 
   for (const bar of plan.song) {
     const { steps, holds, protect } = choosePattern(bar, transfers, cursor);
-    let doubles = protect ? 0 : difficulty === 'hard' ? 4 : difficulty === 'easy' ? 0 : 1;
+    let doubles = !protect && (difficulty === 'hard' || (difficulty === 'normal' && bar.fill)) ? 1 : 0;
     for (let offset = 0; offset < steps.length && cursor < transfers.length; offset++) {
       if (steps[offset] === '.') continue;
       const step = bar.bar * 16 + offset;
@@ -116,7 +95,7 @@ function arrange(transfers, plan, difficulty) {
       const second = transfers[cursor];
       if (steps[offset] === 'X' && doubles && transfers.length - cursor > remaining
         && second && second.at - first.at <= 1000 && (lane !== CENTER_LANE || second.rank < 4)
-        // 普通保留少量和弦式重音，困难允许所有可用强拍。
+        // 普通保留少量和弦式重音，困难可在其余强拍安排双押。
         && (difficulty === 'hard' || offset === 0 || offset === 8)) {
         put(second, step, bar, 0, lane);
         cursor++;
@@ -127,20 +106,20 @@ function arrange(transfers, plan, difficulty) {
   return notes;
 }
 
-function sectionsFor(song, length) {
+function sectionsFor(song, chapterStart, end) {
   const sections = [];
   for (const { bar, section } of song) {
     const last = sections.at(-1);
     if (last?.section === section) continue;
-    const start = LEAD_IN + bar * BAR;
+    const start = chapterStart + bar * BAR;
     if (last) last.end = start;
-    sections.push({ start, end: length, section });
+    sections.push({ start, end, section });
   }
   return sections;
 }
 
-function finishNotes(notes, transfers, bars, debug) {
-  const gaps = transfers.slice(0, -1).map(({ at }, i) => ({ gap: transfers[i + 1].at - at, i }));
+function finishNotes(notes, transfers, bars, startBar, debug) {
+  const gaps = transfers.slice(0, -1).map((_, i) => ({ gap: transferGap(transfers, i), i }));
   const longGaps = new Set(gaps.sort((a, b) => b.gap - a.gap || a.i - b.i)
     .slice(0, Math.ceil(gaps.length / 5)).filter(({ gap }) => gap > 0).map(({ i }) => i));
   const nextLane = Array(LANES).fill(bars * 16);
@@ -158,47 +137,46 @@ function finishNotes(notes, transfers, bars, debug) {
     const hold = Math.min(requested, limit);
     nextLane[lane] = step;
     finished[i] = {
-      id: i, t: LEAD_IN + step * GRID, lane, hold: hold >= (center ? 1 : 4) ? hold * GRID : 0,
-      whale: rank === 5, tier: TIERS[rank], pitch: center ? null : melodyAt(step), section,
+      id: startBar * 32 + i, t: LEAD_IN + (startBar * 16 + step) * GRID, lane, hold: hold >= (center ? 1 : 4) ? hold * GRID : 0,
+      whale: rank === 5, tier: TIERS[rank], pitch: center ? null : melodyAt(startBar * 16 + step), section,
       ...(debug ? { source } : {}),
     };
   }
   return finished;
 }
 
-export function buildChart(transfers, { difficulty = 'normal', debug = false } = {}) {
+export function buildChart(transfers, { difficulty = 'normal', chapter = 1, debug = false } = {}) {
   const valid = transfers.flatMap((transfer, source) => {
     const { at, amount, key } = transfer ?? {};
     if (!Number.isFinite(at) || !Number.isFinite(amount) || amount <= 0) return [];
     return [{ at, amount, key, source, rank: TIER_LIMITS.findIndex(limit => amount < limit) }];
   }).sort(byTransferTime).slice(-CACHE_LIMIT);
-  const plan = selectSong(valid.length, difficulty);
+  const plan = selectSong(valid.length, difficulty, chapter);
   const bars = plan.song.length;
-  const length = LEAD_IN + bars * BAR;
-  let selected = valid;
-  let arranged;
-  if (bars === MAX_BARS) {
-    // 从最长的后缀试起。只接受每笔都落槽的后缀，结算范围与实际用量一致。
-    const extra = difficulty === 'hard' ? 4 * bars : difficulty === 'easy' ? 0 : bars;
+  const startBar = chapterStartBar(chapter);
+  const start = LEAD_IN + startBar * BAR;
+  const chapterLength = bars * BAR;
+  const end = start + chapterLength;
+  const reused = valid.length > 0 && valid.length < plan.slots;
+  let selected = [];
+  let arranged = [];
+  if (reused) {
+    selected = Array.from({ length: plan.slots }, (_, i) => valid[i % valid.length]);
+    arranged = arrange(selected, plan, difficulty);
+  } else if (valid.length) {
+    // 可选双押也必须取连续后缀，并让其中每笔转账实际落槽。
+    const extra = difficulty === 'hard' ? bars : Number(difficulty === 'normal');
     for (let size = Math.min(valid.length, plan.slots + extra); size >= plan.slots; size--) {
       selected = valid.slice(-size);
       arranged = arrange(selected, plan, difficulty);
       if (arranged.length === size) break;
     }
-  } else {
-    arranged = arrange(selected, plan, difficulty);
-    const spare = selected.length - plan.slots;
-    const lastRest = arranged.findLast((note, i) => selected[i + 1]?.at - selected[i].at >= PHRASE_REST_MS && note.hold >= 4);
-    const afterBar = lastRest ? Math.floor(lastRest.step / 16) + 1 : 0;
-    for (let extra = selected.length - arranged.length; arranged.length < selected.length && extra <= spare; extra++) {
-      arranged = arrange(selected, addOffbeats(plan, extra, afterBar), difficulty);
-    }
   }
-  const count = arranged.length;
-  const notes = finishNotes(arranged, selected.slice(0, count), bars, debug);
-  const maxRank = arranged.reduce((rank, note) => Math.max(rank, note.rank), -1);
+  const notes = finishNotes(arranged, selected, bars, startBar, debug);
   return {
-    notes, difficulty, count, from: count ? selected[0].at : null, to: selected[count - 1]?.at ?? null,
-    bars, length, sections: sectionsFor(plan.song, length), maxTier: TIERS[maxRank] ?? null, short: valid.length < 120,
+    notes, difficulty, chapter, bars, start, end, chapterLength, reused,
+    count: notes.length, from: selected[0]?.at ?? null, to: selected.at(-1)?.at ?? null,
+    length: chapterLength + (chapter === 1 ? LEAD_IN : 0),
+    sections: sectionsFor(plan.song, start, end),
   };
 }

@@ -19,7 +19,7 @@ function transfers(count, screenshot) {
   const time = i => now - arrivals.at(-1) + arrivals[block(i)];
   const amounts = [78, .5, 158, 81];
   function amount(i) {
-    if (i === 0) return 250_000;
+    if (i === 0 || (screenshot && i === count - 72)) return 250_000;
     if (i === 28 || i === 72 || i === 108) return 25_000;
     if (!screenshot) return 1 + i % 80;
     return i === count - 1 ? 9_999 : amounts[i % amounts.length];
@@ -35,7 +35,7 @@ function transfers(count, screenshot) {
 function fixture(count, { refill = false, screenshot = false } = {}) {
   const logs = transfers(count, screenshot);
   if (refill) {
-    // 模拟两笔来自总线、两笔来自历史，同一时间戳生成短谱面。
+    // 模拟两笔来自总线、两笔来自历史，同一时间戳循环填满整章。
     logs[0].blockNumber = '0xf4';
     logs[1].blockNumber = '0xf5';
     for (const log of logs) log.blockTimestamp = logs[0].blockTimestamp;
@@ -86,7 +86,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       return feed.totalRead === 132 && !feed.inFlight;
     });
     // 总线就绪时游戏可能仍在载入，开局文案也会每秒刷新。
-    await dialog(page).getByText(/^已收到 132 笔链上转账 · 够玩完整的一首了$/).waitFor();
+    await dialog(page).getByText(/^已收到 132 笔链上转账 · 够了，可以开始$/).waitFor();
     const before = warm.calls.length;
     await start(page, true);
     const state = await debug(page);
@@ -109,13 +109,41 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(state.overflow, false);
     assert.ok(state.chartCount > 0 && state.chartCount <= 132);
     assert.equal(state.lanes, 5);
-    assert.ok(state.bars >= 8 && state.bars <= 52 && state.bars % 4 === 0);
+    assert.equal(state.bars, 26);
+    assert.equal(state.chapter, 1);
     assert.equal(state.length, LEAD_IN + state.bars * BAR);
     await waitPhase(page, 'playing');
     assert.equal((await debug(page)).section, 'intro');
     // 城市首轮从 246 起读，覆盖范围之前的日志查询来自回填。
     assert.ok(!warm.calls.slice(before).some(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) >= 0 && Number(params[0].fromBlock) < CITY_FIRST_BLOCK));
+    const beforeChapter = await debug(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('beat:e2e-finish')));
+    await page.waitForFunction(() => window.__debug.minigame().chapter === 2);
+    const chapter = await debug(page);
+    assert.equal(chapter.phase, 'playing');
+    assert.equal(chapter.chaptersCleared, 1);
+    assert.equal(chapter.chapterStart, LEAD_IN + 26 * BAR);
+    assert.equal(chapter.chapterLength, 24 * BAR);
+    assert.equal(chapter.requests, beforeChapter.requests);
+    assert.equal(chapter.audio.silences, beforeChapter.audio.silences);
+    assert.ok(chapter.audio.scheduledSteps > beforeChapter.audio.scheduledSteps);
+    assert.ok(chapter.audio.lastScheduledTime >= chapter.chapterStart);
+    assert.ok(chapter.audio.liveNodes > 3);
+    await dialog(page).getByText(/^第 1 章完成 · 本章 [\d,]+ 分 · 准确率 \d+%$/).waitFor();
+    assert.equal(await dialog(page).locator('.beat-chapter').innerText(), '第 2 章');
+    assert.ok(!warm.calls.slice(before).some(({ method, params }) => method === 'eth_getLogs'
+      && Number(params[0].fromBlock) < CITY_FIRST_BLOCK));
+    await finish(page);
+    const resultText = await dialog(page).innerText();
+    assert.match(resultText, /已完成 1 章/);
+    assert.match(resultText, /第 2 章进行到 \d+%/);
+    assert.match(resultText, /总分\s+\d/);
+    assert.doesNotMatch(resultText, /0x[0-9a-f]{6,}/i);
+    await dialog(page).getByRole('button', { name: '再来一局', exact: true }).click();
+    await waitPhase(page, 'countdown');
+    const replay = await debug(page);
+    assert.deepEqual([replay.chapter, replay.chaptersCleared, replay.score, replay.combo], [1, 0, 0, 0]);
   }, { respond: warm.respond });
 
   await test('节拍：命中判定与高档渲染预算', async page => {
@@ -143,7 +171,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(await holdTicks.count(), 5);
     await finish(page);
     assert.doesNotMatch(await dialog(page).innerText(), /×\s*\d/);
-  }, fixtureOptions(132));
+  }, fixtureOptions(124));
 
   await test('节拍：Esc 退出释放', async page => {
     const play = await cabinet(page);
@@ -158,7 +186,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     await page.keyboard.press('Space');
     await waitPhase(page, 'playing');
     await page.keyboard.press('Escape');
-    await dialog(page).getByRole('button', { name: '回到游戏厅', exact: true }).click();
+    await dialog(page).getByRole('button', { name: '退出', exact: true }).click();
     await dialog(page).waitFor({ state: 'detached' });
     await page.waitForFunction(() => window.__debug.minigame().audio.state === 'closed');
     const state = await debug(page);
@@ -173,8 +201,8 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
   const sparse = fixture(4, { refill: true });
   await test('节拍：回填预算与隐私', async page => {
     await (await cabinet(page)).click();
-    // 同时间戳的样本没有速率估算，完整文案应以攒满提示结尾。
-    await dialog(page).getByText(/^已收到 2 笔链上转账 · 攒到 120 笔可以玩完整的一首$/).waitFor();
+    // 同时间戳的样本使用默认速率估算。
+    await dialog(page).getByText(/^已收到 2 笔链上转账 · 攒到 120 笔谱面就不重复（大约还要 40 秒）$/).waitFor();
     await start(page);
     const state = await debug(page);
     assert.equal(state.source, 'bus+backfill');
@@ -182,9 +210,10 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(state.overflow, false);
     assert.ok(state.requests > 0 && state.requests <= 2);
     assert.ok(state.bytes > 0 && state.bytes <= 60_000);
-    assert.equal(state.chartCount, 4);
-    assert.equal(state.bars, 8);
-    assert.equal(state.length, LEAD_IN + 8 * BAR);
+    assert.ok(state.chartCount > 4);
+    assert.equal(state.reused, true);
+    assert.equal(state.bars, 26);
+    assert.equal(state.length, LEAD_IN + 26 * BAR);
     const historicalReads = sparse.calls.filter(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) < CITY_FIRST_BLOCK);
     assert.equal(historicalReads.length, state.requests);
@@ -197,11 +226,14 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       assert.ok(!JSON.stringify(params).toLowerCase().includes('ffffffff'));
     }
     assert.doesNotMatch(await dialog(page).innerText(), /0x[0-9a-f]{6,}/i);
-    await waitPhase(page, 'result');
+    await page.evaluate(() => window.dispatchEvent(new Event('beat:e2e-finish')));
+    await page.waitForFunction(() => window.__debug.minigame().chaptersCleared === 1);
+    assert.equal((await debug(page)).requests, state.requests);
+    await finish(page);
     assert.ok((await debug(page)).counts.miss >= 4);
     const copy = await dialog(page).innerText();
     assert.match(copy, /4 笔真实转账/);
-    assert.match(copy, /少于 120 笔/);
+    assert.match(copy, /部分转账重复使用/);
     assert.match(await dialog(page).locator('.beat-data-range').innerText(), /^\d{2}:\d{2}–\d{2}:\d{2}$/);
     assert.doesNotMatch(copy, /0x[0-9a-f]{6,}|250[,.]?000/i);
     log('节拍回填开销', { requests: state.requests, bytes: state.bytes });
@@ -249,8 +281,9 @@ function fixtureOptions(count) {
 }
 
 async function finish(page) {
-  // 仅离线测试注入的事件，用于验证结算，无需等待整局音频。
-  await page.evaluate(() => window.dispatchEvent(new Event('beat:e2e-finish')));
+  await page.keyboard.press('Escape');
+  await waitPhase(page, 'paused');
+  await dialog(page).getByRole('button', { name: /^(结算|Finish)$/ }).click();
   await waitPhase(page, 'result');
 }
 

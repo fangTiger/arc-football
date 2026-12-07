@@ -2,7 +2,7 @@ import { beatCabinet } from '../../venue/arcade/catalog.js';
 import { latestCityQueryState } from '../../city/query-state.js';
 import { backfill } from '../../venue/backfill.js';
 import { BEAT, buildChart, CENTER_LANE, LANES, LEAD_IN } from './chart.js';
-import { calibrate, createJudge, getCalibration, laneForKey, setCalibration } from './judge.js';
+import { BASE, calibrate, createJudge, getCalibration, laneForKey, setCalibration } from './judge.js';
 import { createBeatAudio } from './audio.js';
 import { BAR, sectionAt } from './music.js';
 import { createBeatScene } from './scene.js';
@@ -32,15 +32,23 @@ export function mount(container, ctx) {
   const down = new Map();
   const pressed = new Uint8Array(LANES);
   const missedReleases = new Set();
-  let audio, chart, judge, states, last, beforePause, phase, frame, disposed = false;
-  let startAt = 0, lastAt = 0, pausedAt = 0, next = 0, judged = 0;
+  let audio, chart, upcoming, judge, last, banner, beforePause, phase, frame, disposed = false;
+  const chapters = [];
+  const byId = new Map();
+  const states = new Map();
+  const used = new Set();
+  let visibleNotes = NO_NOTES;
+  let startAt = 0, lastAt = 0, pausedAt = 0, judged = 0, markedScore = 0;
+  let chaptersCleared = 0, from = Infinity, to = -Infinity, reused = false;
   let requests = 0, bytes = 0, pages = 0, overflow = false, source = 'bus', difficulty = 'normal';
   let refreshIntroAt;
-  let beats, taps, showBeats, endingAt, calibrationToGame = false;
+  let beats, taps, showBeats, calibrationToGame = false;
 
   const songTime = () => (audio?.time ?? 0) - startAt - getCalibration();
   const currentSection = time => chart && sectionAt(time, chart.sections);
   const running = () => phase === 'playing' || phase === 'countdown';
+  const currentTime = () => running() ? songTime() : ['paused', 'result'].includes(phase) ? pausedAt : 0;
+  const chapterProgress = time => Math.max(0, Math.min(1, (time - chart.start) / chart.chapterLength));
   const setPhase = value => { phase = value; ui.phase(value); };
   const listener = { signal };
 
@@ -127,15 +135,23 @@ export function mount(container, ctx) {
     pages = data.pages;
     overflow = data.overflow;
     source = data.source;
-    chart = buildChart(data.transfers, { difficulty });
-    if (!chart.notes.length) {
+    const transfers = beatCache.snapshot();
+    const first = buildChart(transfers, { difficulty, debug: true });
+    if (!first.notes.length) {
       error(ui.words.empty, () => void begin());
       return;
     }
-    judge = createJudge(chart);
-    states = new Uint8Array(chart.notes.length);
-    next = judged = 0;
-    endingAt = undefined;
+    chapters.length = 0;
+    byId.clear();
+    states.clear();
+    used.clear();
+    from = Infinity;
+    to = -Infinity;
+    reused = false;
+    upcoming = banner = undefined;
+    judged = markedScore = chaptersCleared = 0;
+    judge = createJudge({ notes: [] });
+    chart = append(first, transfers);
     scene.reset();
     down.clear();
     pressed.fill(0);
@@ -149,19 +165,76 @@ export function mount(container, ctx) {
     if (document.hidden || !document.hasFocus()) pause();
   }
 
+  function append(nextChart, transfers) {
+    nextChart.remaining = nextChart.notes.reduce((total, note) => total + (note.hold > 0 ? 2 : 1), 0);
+    nextChart.total = nextChart.remaining;
+    nextChart.earned = nextChart.score = 0;
+    chapters.push(nextChart);
+    for (const note of nextChart.notes) byId.set(note.id, { note, chapter: nextChart, transfer: transfers[note.source] });
+    judge.append(nextChart.notes);
+    visibleNotes = chapters.flatMap(entry => entry.notes);
+    return nextChart;
+  }
+
+  function collect(entry, time) {
+    for (const note of entry.notes) {
+      if (note.t > time && !states.has(note.id)) continue;
+      const { key, at } = byId.get(note.id).transfer;
+      if (used.has(key)) reused = true;
+      else used.add(key);
+      from = Math.min(from, at);
+      to = Math.max(to, at);
+    }
+  }
+
+  function advance(time) {
+    while (time >= chart.end - 2 * BAR) {
+      if (!upcoming) {
+        const transfers = beatCache.snapshot();
+        upcoming = append(buildChart(transfers, { difficulty, chapter: chart.chapter + 1, debug: true }), transfers);
+        audio.extend(upcoming);
+      }
+      if (time < chart.end) break;
+      collect(chart, Infinity);
+      chaptersCleared++;
+      chart = upcoming;
+      upcoming = undefined;
+    }
+  }
+
+  function clearChapters() {
+    let removed = false;
+    while (chapters[0] !== chart && !chapters[0].remaining) {
+      const cleared = chapters.shift();
+      banner = {
+        chapter: cleared.chapter, score: cleared.score, start: cleared.end,
+        accuracy: cleared.total ? cleared.earned / (BASE.perfect * cleared.total) : 0,
+      };
+      for (const { id } of cleared.notes) {
+        byId.delete(id);
+        states.delete(id);
+      }
+      removed = true;
+    }
+    if (removed) visibleNotes = chapters.flatMap(entry => entry.notes);
+  }
+
   function mark(result, time) {
     if (!result) return;
     for (const tick of result.pending ?? NO_NOTES) mark(tick, time);
     const { noteId, grade, whale } = result;
-    const note = chart.notes[noteId];
+    const { note, chapter } = byId.get(noteId);
+    chapter.score += result.score - markedScore;
+    markedScore = result.score;
     ctx.setScore?.(result.score);
     if (grade === 'tick') {
       ui.holdTick(note.lane, result.combo, scene.padPosition(note.lane), reduced);
       return;
     }
-    const head = states[noteId] === 0;
-    states[noteId] = head && grade !== 'miss' && note.hold > 0 ? 1 : 2;
-    while (next < states.length && states[next]) next++;
+    const head = !states.has(noteId);
+    states.set(noteId, head && grade !== 'miss' && note.hold > 0 ? 1 : 2);
+    chapter.remaining--;
+    chapter.earned += BASE[grade] ?? 0;
     judged++;
     if (!head) audio.release(noteId);
     if (head && grade !== 'miss') {
@@ -174,17 +247,29 @@ export function mount(container, ctx) {
     }
     lastAt = time;
     last = result;
-    if (judge.over && !judge.failed) endingAt ??= audio.fadeOutBar();
+  }
+
+  function settleDue(time) {
+    for (const result of judge.tick(time)) mark(result, time);
   }
 
   function finish() {
-    if (!running()) return;
-    const result = judge.result();
+    if (phase !== 'paused') return;
+    advance(pausedAt);
+    settleDue(pausedAt);
+    clearChapters();
+    collect(chart, pausedAt);
+    if (upcoming) collect(upcoming, pausedAt);
+    const result = judge.result({ playedOnly: true });
+    const summary = {
+      chapter: chart.chapter, chaptersCleared, progress: chapterProgress(pausedAt),
+      from, to, count: used.size, reused,
+    };
     ctx.score.submit(result.score);
     audio.silence();
     phase = 'result';
     ui.resetFeedback();
-    ui.result(chart, result, ctx.score.best(), () => void begin(), ctx.exit);
+    ui.result(summary, result, ctx.score.best(), () => void begin(), ctx.exit);
   }
 
   function pause() {
@@ -193,7 +278,7 @@ export function mount(container, ctx) {
     pausedAt = songTime();
     phase = 'paused';
     void audio.pause().catch(() => {});
-    ui.pause(resume, () => void begin(), ctx.exit);
+    ui.pause(resume, finish, () => void begin(), ctx.exit);
   }
 
   function resume() {
@@ -201,6 +286,7 @@ export function mount(container, ctx) {
     void audio.resume().catch(() => {});
     setPhase(beforePause);
     const time = songTime();
+    settleDue(time);
     for (const lane of missedReleases) mark(judge.release(lane, time), time);
     missedReleases.clear();
   }
@@ -227,6 +313,7 @@ export function mount(container, ctx) {
     down.set(key, lane);
     if (pressed[lane]++) return;
     const time = at - startAt - getCalibration();
+    settleDue(time);
     scene.impact(lane, time);
     mark(judge.press(lane, time), time);
   }
@@ -242,6 +329,7 @@ export function mount(container, ctx) {
     if (phase === 'paused') missedReleases.add(lane);
     else if (running()) {
       const time = audio.eventTime(event) - startAt - getCalibration();
+      settleDue(time);
       mark(judge.release(lane, time), time);
     }
   }
@@ -264,12 +352,16 @@ export function mount(container, ctx) {
       showBeats(i);
       if (audio.time > beats.at(-1) + BEAT) finishCalibration(false);
     }
-    const time = running() ? songTime() : phase === 'paused' ? pausedAt : 0;
+    const time = currentTime();
     if (running()) {
       if (phase === 'countdown' && time >= LEAD_IN) setPhase('playing');
-      for (const result of judge.tick(time)) mark(result, time);
-      ui.update({ time, length: chart.length, lead: LEAD_IN, judge, last, age: time - lastAt, reduced });
-      if (judge.failed || audio.time >= (endingAt ?? Infinity)) finish();
+      advance(time);
+      settleDue(time);
+      clearChapters();
+      ui.update({
+        time, chapter: chart.chapter, progress: chapterProgress(time), lead: LEAD_IN,
+        judge, last, age: time - lastAt, reduced, banner,
+      });
     }
     const active = running() || phase === 'paused';
     const segment = active ? currentSection(time) : null;
@@ -277,7 +369,7 @@ export function mount(container, ctx) {
     const intensity = section === 'drop' ? .54 : section === 'build'
       ? .54 * Math.max(0, 1 - (segment.end - time) / BAR)
       : section === 'intro' || (active && time < LEAD_IN) ? -.29 : 0;
-    scene.draw(time, active ? chart.notes : NO_NOTES, states, pressed, reduced, difficulty, intensity);
+    scene.draw(time, active ? visibleNotes : NO_NOTES, states, pressed, reduced, difficulty, intensity);
   }
 
   input.addEventListener('keydown', keydown, { capture: true, signal });
@@ -285,16 +377,27 @@ export function mount(container, ctx) {
   window.addEventListener('blur', blur, listener);
   document.addEventListener('visibilitychange', () => { if (document.hidden) blur(); }, listener);
   // 离线 e2e 初始化标记只由测试注入，普通页面没有快进入口。
-  if (window.__cityE2E) window.addEventListener('beat:e2e-finish', finish, listener);
+  if (window.__cityE2E) window.addEventListener('beat:e2e-finish', () => {
+    if (!running()) return;
+    const target = chart.end - .55;
+    const shift = target - songTime();
+    if (shift <= 0) return;
+    // 先接上尾奏里的下一章，再平移到章末附近，由正常帧循环完成换章。
+    advance(target);
+    startAt -= shift;
+    audio.advanceForTest(shift);
+  }, listener);
   const debug = window.__debug ??= {};
   const readResources = () => ({ audio: audio?.stats() ?? { liveNodes: 0, state: 'closed' }, render: scene.stats() });
   debug.minigame = () => {
-    const note = chart?.notes[next];
-    const time = running() ? songTime() : phase === 'paused' ? pausedAt : 0;
+    const note = visibleNotes.find(note => !states.has(note.id));
+    const time = currentTime();
     const result = judge?.result();
     return {
-      open: true, id: ID, phase, score: judge?.score ?? 0, combo: judge?.combo ?? 0, hp: judge?.hp ?? 100,
+      open: true, id: ID, phase, score: judge?.score ?? 0, combo: judge?.combo ?? 0,
       judged, ticks: result?.ticks ?? 0, counts: result?.counts ?? { perfect: 0, great: 0, good: 0, miss: 0 },
+      chapter: chart?.chapter ?? 0, chapterStart: chart?.start ?? 0, chapterLength: chart?.chapterLength ?? 0,
+      chaptersCleared, reused: reused || (chart?.reused ?? false),
       bars: chart?.bars ?? 0, section: currentSection(time)?.section ?? null,
       nextNote: note ? { t: note.t, lane: note.lane, hold: note.hold } : null,
       audioTime: time,

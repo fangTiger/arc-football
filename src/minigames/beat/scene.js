@@ -1,3 +1,4 @@
+import { APPROACH } from './judge.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { getEngine } from '../../render/engine.js';
@@ -5,7 +6,6 @@ import { canvasTexture, createGlow } from '../../venue/scene-kit.js';
 import { BEAT, CENTER_LANE, LEAD_IN, LANES } from './chart.js';
 import { buildCityscape, createBatch, glowTexture, unitMesh, whaleSilhouette } from './cityscape.js';
 
-export const APPROACH = Object.freeze({ easy: 2.4, normal: 1.8, hard: 1.4 });
 
 const HIT_Z = 1;
 const TRACK_LENGTH = 162;
@@ -245,7 +245,12 @@ export function createBeatScene(container, spaceLabel) {
     upload(beats);
   }
 
+  let visibleNotes;
   function renderNotes(time, notes, states, reduced, approach, speed) {
+    if (visibleNotes !== notes) {
+      noteCursor = 0;
+      visibleNotes = notes;
+    }
     for (const mesh of noteBatches) mesh.count = 0;
     activeHolds.fill(0);
     const whaleExit = approach / 2;
@@ -257,8 +262,8 @@ export function createBeatScene(container, spaceLabel) {
       const remaining = t - time;
       if (remaining > approach) break;
       if (gold && remaining >= -whaleExit) whaleTime = Math.min(whaleTime, t);
-      if (states[id] === 2) continue;
-      const held = states[id] === 1;
+      if (states.get(id) === 2) continue;
+      const held = states.get(id) === 1;
       const x = laneX(lane);
       const tint = gold ? '#ffc15e' : LANE_COLORS[lane];
       const z = HIT_Z - speed * remaining;

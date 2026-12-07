@@ -7,7 +7,7 @@ export const KEYMAP = Object.freeze({
   ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4,
 });
 
-const MAX_HP = 100;
+export const APPROACH = Object.freeze({ easy: 2.6, normal: 2.2, hard: 1.7 });
 const CALIBRATION_LIMIT = 0.25;
 const clampCalibration = seconds => Math.max(-CALIBRATION_LIMIT, Math.min(CALIBRATION_LIMIT, seconds));
 let calibration = 0;
@@ -19,13 +19,19 @@ export function laneForKey({ code, key }) {
   return Object.hasOwn(KEYMAP, fallback) ? KEYMAP[fallback] : undefined;
 }
 
-export function createJudge(chart, { difficulty = chart.difficulty ?? 'normal' } = {}) {
-  const notes = chart.notes.map(note => ({ ...note, state: 'pending' })).sort((a, b) => a.t - b.t || a.id - b.id);
-  const total = notes.length + notes.filter(note => note.hold > 0).length;
+export function createJudge(chart) {
+  let notes = [];
+  let total = 0;
+  function append(batch) {
+    notes.push(...batch.map(note => ({ ...note, state: 'pending' })));
+    notes.sort((a, b) => a.t - b.t || a.id - b.id);
+    total += batch.length + batch.filter(note => note.hold > 0).length;
+  }
+  append(chart.notes);
   const counts = { perfect: 0, great: 0, good: 0, miss: 0 };
-  let hp = MAX_HP, score = 0, combo = 0, maxCombo = 0, baseEarned = 0, judged = 0;
-  let failed = false, ticks = 0;
-  const isOver = () => failed || judged === total;
+  let score = 0, combo = 0, maxCombo = 0, baseEarned = 0, judged = 0;
+  let ticks = 0;
+  const isOver = () => judged === total;
 
   function addScore(note, base) {
     const multiplier = Math.min(4, 1 + Math.floor(combo / 20));
@@ -41,10 +47,6 @@ export function createJudge(chart, { difficulty = chart.difficulty ?? 'normal' }
 
     combo = grade === 'miss' ? 0 : combo + 1;
     maxCombo = Math.max(maxCombo, combo);
-    if (grade === 'miss') hp = Math.max(0, hp - 8);
-    if (grade === 'perfect') hp = Math.min(MAX_HP, hp + 2);
-    failed = hp === 0 && difficulty !== 'easy';
-
     return { grade, noteId: note.id, delta, score, combo, whale: note.whale };
   }
 
@@ -72,6 +74,7 @@ export function createJudge(chart, { difficulty = chart.difficulty ?? 'normal' }
   }
 
   return {
+    append,
     press(lane, time) {
       if (isOver()) return;
       const note = notes.find(note => note.lane === lane && note.state === 'pending'
@@ -110,7 +113,6 @@ export function createJudge(chart, { difficulty = chart.difficulty ?? 'normal' }
 
       const results = [];
       for (const { note, deadline, isTick } of due) {
-        if (failed) break;
         if (isTick) {
           results.push(recordTick(note));
         } else if (note.state === 'held') {
@@ -119,23 +121,23 @@ export function createJudge(chart, { difficulty = chart.difficulty ?? 'normal' }
           note.state = 'done';
           results.push(record(note, 'miss', time - note.t));
           // 头部漏按时，长按已无法成立，尾部一并结算。
-          if (note.hold > 0 && !failed) results.push(record(note, 'miss', time - note.t - note.hold));
+          if (note.hold > 0) results.push(record(note, 'miss', time - note.t - note.hold));
         }
       }
+      notes = notes.filter(note => note.state !== 'done');
       return results;
     },
 
-    result() {
-      const accuracy = total === 0 ? 0 : baseEarned / (BASE.perfect * total);
+    result({ playedOnly = false } = {}) {
+      const count = playedOnly ? judged : total;
+      const accuracy = count === 0 ? 0 : baseEarned / (BASE.perfect * count);
       const grade = accuracy >= 0.95 ? 'S' : accuracy >= 0.85 ? 'A' : accuracy >= 0.70 ? 'B' : 'C';
-      return { score, maxCombo, counts: { ...counts }, accuracy, grade, failed, total, ticks };
+      return { score, maxCombo, counts: { ...counts }, accuracy, grade, total: count, ticks };
     },
 
     get score() { return score; },
     get combo() { return combo; },
     get maxCombo() { return maxCombo; },
-    get hp() { return hp; },
-    get failed() { return failed; },
     get over() { return isOver(); },
   };
 }

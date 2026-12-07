@@ -18,7 +18,7 @@ test('提前 30 毫秒判为 Perfect、连击加一并交付结算快照', () =>
   assert.equal(judge.over, true);
   assert.deepEqual(judge.result(), {
     score: 300, maxCombo: 1, counts: { perfect: 1, great: 0, good: 0, miss: 0 },
-    accuracy: 1, grade: 'S', failed: false, total: 1, ticks: 0,
+    accuracy: 1, grade: 'S', total: 1, ticks: 0,
   });
 });
 
@@ -38,9 +38,7 @@ test('命中窗口内最早的未判音符，空按忽略，越过边界才判 M
   assert.deepEqual(judge.tick(second + WINDOWS.good), []);
   assert.deepEqual(judge.tick(second + WINDOWS.good + .001).map(r => [r.grade, r.noteId, r.combo]), [['miss', 1, 0]]);
   assert.deepEqual(judge.tick(2.5), []);
-  assert.equal(judge.hp, 92);
   judge.press(0, 3);
-  assert.equal(judge.hp, 94);
   assert.equal(judge.result().accuracy, 400 / 900);
 });
 
@@ -63,9 +61,9 @@ test('长按在容差边界松手或由 tick 到点均成功，鲸鱼头尾都�
     assert.equal(judge.press(0, 2).score, 600);
     assert.equal(judge.over, false);
     assert.deepEqual(judge.tick(useTick ? 2.999 : 3 - WINDOWS.good).map(r => r.grade),
-      Array(4).fill('tick'));
+      Array(useTick ? 4 : 3).fill('tick'));
     const tail = useTick ? judge.tick(3)[0] : judge.release(0, 3 - WINDOWS.good);
-    assert.deepEqual([tail.grade, tail.noteId, tail.score, tail.combo], ['perfect', 0, 1600, 6]);
+    assert.deepEqual([tail.grade, tail.noteId, tail.score, tail.combo], ['perfect', 0, useTick ? 1600 : 1500, useTick ? 6 : 5]);
     assert.equal(judge.result().total, 2);
     assert.equal(judge.over, true);
     assert.equal(judge.release(0, 3), undefined);
@@ -85,21 +83,27 @@ test('提前松手判尾部 Miss，漏按长按头时头尾均判 Miss', () => {
   assert.equal(missed.over, true);
 });
 
-test('血量归零冻结普通模式，简单模式继续判定并可回血', () => {
-  const notes = Array.from({ length: 15 }, (_, id) => note(id, id));
-  const normal = judgeFor(notes);
-  assert.equal(normal.tick(13).length, 13);
-  assert.deepEqual([normal.hp, normal.failed, normal.over], [0, true, true]);
-  assert.equal(normal.press(0, 14), undefined);
-  assert.equal(normal.result().total, 15);
-  assert.deepEqual(normal.tick(99), []);
-  const easy = createJudge({ notes, difficulty: 'normal' }, { difficulty: 'easy' });
-  assert.equal(easy.tick(13).length, 13);
-  assert.deepEqual([easy.hp, easy.failed, easy.over], [0, false, false]);
-  easy.press(0, 13.08);
-  assert.equal(easy.hp, 0);
-  easy.press(0, 14);
-  assert.deepEqual([easy.hp, easy.failed, easy.over], [2, false, true]);
+test('连续漏拍只清除连击，后续音符仍可判定', () => {
+  const judge = judgeFor(Array.from({ length: 15 }, (_, id) => note(id, id)));
+  assert.equal(judge.tick(13).length, 13);
+  assert.equal(judge.over, false);
+  assert.equal('hp' in judge, false);
+  assert.equal('failed' in judge, false);
+  assert.equal(judge.press(0, 14).grade, 'perfect');
+  assert.equal(judge.tick(99).length, 1);
+  assert.equal(judge.result().counts.miss, 14);
+});
+
+test('追加下一章后长按仍跨界结算，连击与总分累计且不重复判定', () => {
+  const judge = judgeFor([note(0, 2, { hold: 1 })]);
+  judge.press(0, 2);
+  judge.append([note(1, 2.75, { lane: 1 })]);
+  assert.equal(judge.press(1, 2.75).combo, 2);
+  assert.equal(judge.tick(3).at(-1).combo, 7);
+  assert.equal(judge.combo, 7);
+  assert.equal(judge.score, 1100);
+  assert.equal(judge.result().counts.perfect, 3);
+  assert.deepEqual(judge.tick(4), []);
 });
 
 test('结算等级使用基础分和全部判定对象，精确覆盖 S、A、B 的门槛', () => {
@@ -168,7 +172,7 @@ test('两拍长按每半拍计一次，尾判之前补齐且准确率只计头�
   assert.deepEqual(judge.tick(2 + BEAT / 2).map(r => [r.grade, r.combo]), [['tick', 2]]);
   assert.deepEqual(judge.tick(2 + 2 * BEAT).map(r => [r.grade, r.combo]),
     [['tick', 3], ['tick', 4], ['tick', 5], ['perfect', 6]]);
-  assert.deepEqual([judge.result().ticks, judge.score, judge.hp, judge.result().accuracy], [4, 1600, 100, 1]);
+  assert.deepEqual([judge.result().ticks, judge.score, judge.result().accuracy], [4, 1600, 1]);
   assert.deepEqual(judge.result().counts, { perfect: 2, great: 0, good: 0, miss: 0 });
 });
 

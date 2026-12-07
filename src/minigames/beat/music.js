@@ -29,7 +29,7 @@ export function layersAt(time, sections) {
   return {
     section,
     chords: fade ? clamp((4 - bar) / 2) : 1,
-    hihat: fade ? clamp(3 - bar) : 1,
+    hihat: fade ? .65 : 1,
     kick: fade ? clamp(1 - bar) : section === intro ? 0 : 1,
     bass: fade ? clamp(2 - bar) : section === intro ? 0 : 1,
     snare: section === verse || section === drop,

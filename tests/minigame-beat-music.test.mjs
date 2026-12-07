@@ -25,10 +25,11 @@ test('段落声部在小节边界变化，铺垫从四分到三十二分，尾�
   assert.equal(midiToHz(69), 440);
 });
 
-test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后可重开', async t => {
+test('中央轨在小节线上触发重音和新和弦根音，下一章延用小节时钟和音频节点', async t => {
   const { createBeatAudio } = await import('../src/minigames/beat/audio.js');
   const previous = globalThis.AudioContext;
   const gains = [];
+  const stoppedEarly = [];
   const notes = [], stops = [];
   const clock = {
     currentTime: 8.75,
@@ -37,9 +38,10 @@ test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后�
     destination: {},
     close: async () => {},
     createBuffer: () => ({ getChannelData: () => new Float32Array(1) }),
+    createBufferSource() { return this.createOscillator(); },
     createOscillator() {
       return {
-        connect() {}, disconnect() {}, start() {}, stop: at => stops.push(at),
+        connect() {}, disconnect() {}, start() {}, stop: at => at === undefined ? stoppedEarly.push(at) : stops.push(at),
         frequency: {
           setValueAtTime: value => notes.push(value),
           exponentialRampToValueAtTime() {},
@@ -70,16 +72,21 @@ test('中央轨在小节线上触发重音和新和弦根音，尾奏淡出后�
 
   const startAt = 2.5;
   const end = startAt + chart.LEAD_IN + 3 * BAR;
-  audio.start(startAt, { length: 57, sections: [] });
-  const [master, accompaniment] = gains;
+  const first = chart.buildChart([{ at: 0, amount: 5 }]);
+  audio.start(startAt, first);
   audio.hit({ id: 0, lane: 2, t: chart.LEAD_IN + BAR, hold: 0, pitch: null });
   assert.deepEqual(notes, [118, midiToHz(53 - 24)]);
-  assert.equal(audio.fadeOutBar(), end);
-  assert.deepEqual(master, []);
-  assert.deepEqual(accompaniment.slice(-2), [['set', 1, 8.75], ['ramp', 0, end]]);
+  const second = chart.buildChart([{ at: 0, amount: 5 }], { chapter: 2 });
+  audio.extend(second);
+  clock.currentTime = startAt + first.end - .055;
+  clock.state = 'running';
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const mid = audio.stats();
+  assert.ok(mid.lastScheduledTime >= second.start);
+  assert.ok(mid.liveNodes > 3);
+  assert.equal(stoppedEarly.length, 0);
+  clock.state = 'suspended';
   clock.currentTime = end;
-  audio.start(clock.currentTime, { length: 57, sections: [] });
-  assert.deepEqual(accompaniment.slice(-2), [['cancel', end], ['set', 1, end]]);
 
   const beforeHold = stops.length;
   audio.hit({ id: 1, lane: 0, t: chart.LEAD_IN, hold: BAR, pitch: 76 });

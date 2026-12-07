@@ -1,4 +1,4 @@
-export const BPM = 140;
+export const BPM = 128;
 export const BEAT = 60 / BPM;
 export const GRID = BEAT / 4;
 export const BAR = 4 * BEAT;
@@ -73,27 +73,34 @@ const BUILD_FILL = {
   4: pattern([0, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15], [0, 4, 8, 12]),
 };
 
-// 稀疏时的四分与二分长音交替，保留第 1、3 拍。
-export const HOLD_PATTERN = pattern([0, 8, 12], [], { 0: 7 });
+// 稀疏数据优先用第一拍长音，结束后接切分音，保留第 1、3 拍。
+const HOLD_PATTERN = pattern([0, 7, 8, 12], [], { 0: 6 });
 
-export function buildSong(bars) {
+export function buildSong(chapter = 1) {
   const { intro, verse, build, drop, outro } = SECTIONS;
-  return Array.from({ length: bars }, (_, bar) => {
-    const cycle = (bar - 4) % 20;
-    if (bar < 4) return { bar, section: intro, level: 1 };
-    if (bar >= bars - 4) return { bar, section: outro, level: 1 };
-    if (cycle < 8) return { bar, section: verse, level: 2 };
-    if (cycle < 12) return { bar, section: build, level: cycle < 10 ? 2 : 3 };
-    return { bar, section: drop, level: 3 };
+  const introBars = chapter === 1 ? 4 : 2;
+  return Array.from({ length: introBars + 22 }, (_, bar) => {
+    const offset = bar - introBars;
+    if (offset < 0) return { bar, section: intro, level: 1 };
+    if (offset < 8) return { bar, section: verse, level: 1 };
+    if (offset < 12) return { bar, section: build, level: offset < 10 ? 1 : 2, fill: offset === 11 };
+    if (offset < 20) return { bar, section: drop, level: 2 };
+    return { bar, section: outro, level: 1 };
   });
+}
+
+export function chapterStartBar(chapter) {
+  return chapter === 1 ? 0 : 26 + (chapter - 2) * 24;
 }
 
 export function patternsFor(bar, shift, preferHolds) {
   const level = Math.max(0, Math.min(4, bar.level + shift));
-  if (preferHolds && level === 1) return [HOLD_PATTERN];
-  if (bar.section === SECTIONS.build && (bar.bar - 4) % 20 === 11 && BUILD_FILL[level]) {
-    return [BUILD_FILL[level]];
+  if (preferHolds) {
+    if (level === 1) return [HOLD_PATTERN];
+    const sustained = PATTERNS[level].filter(({ holds }) => Object.keys(holds).length);
+    if (sustained.length) return sustained;
   }
+  if (bar.fill && BUILD_FILL[level]) return [BUILD_FILL[level]];
   return PATTERNS[level];
 }
 

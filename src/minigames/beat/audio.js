@@ -22,7 +22,8 @@ export function createBeatAudio(ctx) {
   const noise = clock.createBuffer(1, 2 * clock.sampleRate, clock.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  let timer, closeTask, musicAt, stopAt;
+  let timer, closeTask, musicAt, stopAt, step;
+  let sections = [], scheduledSteps = 0, lastScheduledTime = null, silences = 0;
 
   function disconnect(source) {
     const nodes = voices.get(source);
@@ -128,6 +129,7 @@ export function createBeatAudio(ctx) {
   }
 
   function silence() {
+    silences++;
     clearInterval(timer);
     timer = undefined;
     for (const source of voices.keys()) {
@@ -154,6 +156,26 @@ export function createBeatAudio(ctx) {
   }
   ctx.signal.addEventListener('abort', dispose, { once: true });
 
+  function schedule() {
+    if (clock.state !== 'running') return;
+    const now = clock.currentTime;
+    const unit = GRID / 2;
+    // 浏览器挂起回来后直接定位到可调度的网格，跳过已经过去的拍点。
+    step = Math.max(step, Math.ceil((now - .035 - musicAt) / unit));
+    while (true) {
+      const at = musicAt + step * unit;
+      if (at >= stopAt - 1e-9 || at > now + LOOK_AHEAD) break;
+      if (step >= 0) {
+        beat(Math.max(at, now), step, sections);
+        scheduledSteps++;
+        lastScheduledTime = LEAD_IN + step * unit;
+      } else if (step % 8 === 0) {
+        tone(Math.max(at, now), { hz: 659, duration: .11, peak: .17 });
+      }
+      step++;
+    }
+  }
+
   return {
     get time() { return clock.currentTime; },
     eventTime(event) {
@@ -174,31 +196,24 @@ export function createBeatAudio(ctx) {
     start(startAt, chart) {
       silence();
       musicAt = startAt + LEAD_IN;
-      stopAt = startAt + chart.length;
-      let step = -8 * Math.floor(LEAD_IN / BEAT);
-      function schedule() {
-        if (clock.state !== 'running') return;
-        const now = clock.currentTime;
-        while (true) {
-          const at = musicAt + step * GRID / 2;
-          if (at >= stopAt - 1e-9 || at > now + LOOK_AHEAD) break;
-          if (at >= now - .035) {
-            if (step >= 0) beat(Math.max(at, now), step, chart.sections);
-            else if (step % 8 === 0) tone(Math.max(at, now), { hz: 659, duration: .11, peak: .17 });
-          }
-          step++;
-        }
-      }
+      stopAt = startAt + chart.end;
+      sections = chart.sections;
+      step = -8 * Math.floor(LEAD_IN / BEAT);
+      scheduledSteps = 0;
+      lastScheduledTime = null;
       timer = setInterval(schedule, 25);
       schedule();
     },
-    fadeOutBar() {
-      // 和弦与鼓组用实际播放时钟对齐小节，校准只影响画面和判定。
-      const now = clock.currentTime;
-      stopAt = Math.max(now, Math.min(stopAt, musicAt + Math.ceil((now - musicAt) / BAR) * BAR));
-      accompaniment.gain.setValueAtTime(1, now);
-      accompaniment.gain.linearRampToValueAtTime(0, stopAt);
-      return stopAt;
+    extend(chart) {
+      const now = clock.currentTime - musicAt + LEAD_IN;
+      sections = [...sections.filter(section => section.end > now - BAR), ...chart.sections];
+      stopAt = musicAt - LEAD_IN + chart.end;
+    },
+    // 仅由离线 E2E 钩子调用。平移调度原点，保留已有节点与调度器。
+    advanceForTest(seconds) {
+      musicAt -= seconds;
+      stopAt -= seconds;
+      schedule();
     },
     hit(note) {
       const { id, lane, t, pitch, hold, whale } = note;
@@ -223,6 +238,6 @@ export function createBeatAudio(ctx) {
       sound.source.stop(at + .03);
     },
     silence, dispose,
-    stats: () => ({ liveNodes: live.size, state: clock.state }),
+    stats: () => ({ liveNodes: live.size, state: clock.state, scheduledSteps, lastScheduledTime, silences }),
   };
 }

@@ -315,13 +315,13 @@ test('缓存少于 10 笔或跨度为零时流量未知', () => {
   assert.equal(batch.rate, 11);
 });
 
-test('中英文开局提示覆盖未知流量、可估算等待时间和完整歌曲', () => {
-  assert.equal(copy.zh.transferProgress(4), '已收到 4 笔链上转账 · 攒到 120 笔可以玩完整的一首');
-  assert.equal(copy.zh.transferProgress(10, 55), '已收到 10 笔链上转账 · 攒到 120 笔可以玩完整的一首（大约还要 55 秒）');
-  assert.equal(copy.zh.transferProgress(120), '已收到 120 笔链上转账 · 够玩完整的一首了');
-  assert.equal(copy.en.transferProgress(4), '4 on-chain transfers received · 120 for a full song');
-  assert.equal(copy.en.transferProgress(10, 55), '10 on-chain transfers received · 120 for a full song (about 55 s to go)');
-  assert.equal(copy.en.transferProgress(132), '132 on-chain transfers received · Enough for a full song');
+test('中英文开局提示覆盖默认等待时间、实测等待时间与就绪状态', () => {
+  assert.equal(copy.zh.transferProgress(4), '已收到 4 笔链上转账 · 攒到 120 笔谱面就不重复（大约还要 39 秒）');
+  assert.equal(copy.zh.transferProgress(10, 55), '已收到 10 笔链上转账 · 攒到 120 笔谱面就不重复（大约还要 55 秒）');
+  assert.equal(copy.zh.transferProgress(120), '已收到 120 笔链上转账 · 够了，可以开始');
+  assert.equal(copy.en.transferProgress(4), '4 on-chain transfers received · 120 for a chart without repeats (about 39 s to go)');
+  assert.equal(copy.en.transferProgress(10, 55), '10 on-chain transfers received · 120 for a chart without repeats (about 55 s to go)');
+  assert.equal(copy.en.transferProgress(132), '132 on-chain transfers received · Ready to play');
 });
 
 test('第一页完整返回且恰好用完预算时保留该页，超限标记为 false', async () => {
