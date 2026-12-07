@@ -1,24 +1,34 @@
 import assert from 'node:assert/strict';
-import { NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../src/config.js';
+import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../src/config.js';
 
+const CITY_FIRST_BLOCK = 246;
+const CITY_HEAD = 256;
 const debug = page => page.evaluate(() => window.__debug.minigame());
 const waitPhase = (page, phase) => page.waitForFunction(phase => window.__debug.minigame()?.phase === phase, phase);
 const dialog = page => page.locator('dialog.minigame');
 
-function transfers(count) {
+function transfers(count, screenshot) {
   const hex = n => '0x' + n.toString(16);
   const word = n => '0x' + n.toString(16).padStart(64, '0');
   const now = Math.floor(Date.now() / 1000);
+  // 截图用一段密集的开头与一个远端锚点，便于实打分后快进。
+  const time = i => screenshot && i < count - 1 ? now - 265 + Math.floor(i / 4) : now - count + i;
+  const amounts = [78, .5, 158, 81];
+  function amount(i) {
+    if (i === 0) return 250_000;
+    if (!screenshot) return 1 + i % 80;
+    return i === count - 1 ? 9_999 : amounts[i % amounts.length];
+  }
   return Array.from({ length: count }, (_, i) => ({
     address: USDC, topics: [TRANSFER_TOPIC, word(1), word(2)],
-    transactionHash: word(i + 100), logIndex: hex(i), blockNumber: hex(246 + Math.floor(i * 11 / count)),
-    blockTimestamp: hex(now - count + i),
-    data: word((i === 0 ? 250_000 : 1 + i % 80) * 1_000_000),
+    transactionHash: word(i + 100), logIndex: hex(i), blockNumber: hex(CITY_FIRST_BLOCK + Math.floor(i * (CITY_HEAD - CITY_FIRST_BLOCK + 1) / count)),
+    blockTimestamp: hex(time(i)),
+    data: word(amount(i) * 1_000_000),
   }));
 }
 
-function fixture(count, refill = false) {
-  const logs = transfers(count);
+function fixture(count, refill = false, screenshot = false) {
+  const logs = transfers(count, screenshot);
   const calls = [];
   return {
     calls,
@@ -27,7 +37,7 @@ function fixture(count, refill = false) {
       if (method !== 'eth_getLogs') return;
       const [filter] = params;
       if (![filter.address].flat().includes(USDC) || ![filter.topics?.[0]].flat().includes(TRANSFER_TOPIC)) return;
-      if ((Number(filter.fromBlock) < 246) !== refill) return [];
+      if ((Number(filter.fromBlock) < CITY_FIRST_BLOCK) !== refill) return [];
       return logs.filter(log => Number(log.blockNumber) >= Number(filter.fromBlock)
         && Number(log.blockNumber) <= Number(filter.toBlock));
     },
@@ -38,7 +48,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
   async function cabinet(page, language = 'zh') {
     await open(page, '?place=arcade&capture&lang=' + language);
     await settled(page, 'arcade');
-    await page.waitForFunction(() => window.__debug.feed()?.lastBlock === 256 && !window.__debug.feed().inFlight);
+    await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head && !window.__debug.feed().inFlight, CITY_HEAD);
     await page.getByRole('button', { name: /链上节拍|Chain Beat/ }).click();
     return page.getByRole('button', { name: /开始游戏 →|Play now →/ });
   }
@@ -55,23 +65,20 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.deepEqual(await debug(page), { open: false });
     assert.ok(![...chunks].some(path => /\/assets\/beat-/.test(path)));
     await play.click();
-    await dialog(page).getByRole('button', { name: '开始', exact: true }).click();
-    // 等到新一轮城市轮询结束，让开局计数窗口远离下一次后台轮询。
-    await page.waitForResponse(response => new URL(response.url()).origin === new URL(NETS.mainnet.rpc).origin
-      && response.request().method() === 'POST' && response.request().postDataJSON()?.method === 'eth_blockNumber');
     await page.waitForFunction(() => {
       const feed = window.__debug.feed();
       return feed.totalRead === 132 && !feed.inFlight;
     });
     const before = warm.calls.length;
-    await dialog(page).getByRole('button', { name: '跳过', exact: true }).click();
-    await waitPhase(page, 'countdown');
+    await start(page);
     const state = await debug(page);
     assert.equal(state.source, 'bus');
     assert.equal(state.requests, 0);
     assert.equal(state.bytes, 0);
     assert.equal(state.chartCount, 132);
-    assert.equal(warm.calls.length, before);
+    // 模拟链头为 256，五分钟回填的起点会截在 0，城市首轮从 246 起读。
+    assert.ok(!warm.calls.slice(before).some(({ method, params }) => method === 'eth_getLogs'
+      && Number(params[0].fromBlock) >= 0 && Number(params[0].fromBlock) < CITY_FIRST_BLOCK));
   }, { respond: warm.respond });
 
   await test('节拍：命中判定与高档渲染预算', async page => {
@@ -86,8 +93,8 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.ok(state.counts.perfect + state.counts.great + state.counts.good >= 1, JSON.stringify(state));
     assert.ok(state.combo >= 1);
     const quality = await page.evaluate(() => window.__debug.place().render.quality);
-    budget({ ...state.render, quality }, 'high', 160, 150_000, '节拍高档渲染预算');
-    assert.ok(state.render.calls > 0);
+    budget({ ...state.render, quality }, 'high', 160, 140_000, '节拍高档渲染预算');
+    assert.ok(state.render.triangles >= 60_000);
     await page.keyboard.up(key);
   }, fixtureOptions(132));
 
@@ -132,6 +139,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     const copy = await dialog(page).innerText();
     assert.match(copy, /4 笔真实转账/);
     assert.match(copy, /少于 120 笔/);
+    assert.match(await dialog(page).locator('.beat-data-range').innerText(), /^\d{2}:\d{2}–\d{2}:\d{2}$/);
     assert.doesNotMatch(copy, /0x[0-9a-f]{6,}|250[,.]?000/i);
     log('节拍回填开销', { requests: state.requests, bytes: state.bytes });
   }, { respond: sparse.respond });
@@ -143,13 +151,24 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       await shot(page, language + '-cabinet');
       await play.click();
       await start(page);
+      await playOpening(page);
       await shot(page, language + '-countdown');
       // 首音符由模拟数据里的鲸鱼转账生成，进入谱面时保留其剪影和金色边框。
       await page.waitForFunction(() => window.__debug.minigame().audioTime >= 1.5);
       await shot(page, language + '-whale');
+      await page.waitForFunction(() => window.__beatShotHits >= 8
+        && window.__debug.minigame().combo > 0 && !document.querySelector('.beat-rating').hidden);
+      await shot(page, language + '-playing');
+      await page.waitForFunction(() => window.__debug.minigame().nextNote?.t > 80);
+      const played = await debug(page);
+      assert.ok(played.counts.perfect + played.counts.great + played.counts.good >= 16
+        && played.score > 0, JSON.stringify(played));
       await finish(page);
+      const range = dialog(page).locator('.beat-data-range');
+      assert.match(await range.innerText(), /^\d{2}:\d{2}–\d{2}:\d{2}$/);
+      assert.equal(await range.evaluate(span => getComputedStyle(span).whiteSpace), 'nowrap');
       await shot(page, language + '-result');
-    }, fixtureOptions(132));
+    }, { respond: fixture(132, false, true).respond });
   }
 }
 
@@ -161,4 +180,44 @@ async function finish(page) {
   // 仅离线测试注入的事件，用于验证结算，无需等待整局音频。
   await page.evaluate(() => window.dispatchEvent(new Event('beat:e2e-finish')));
   await waitPhase(page, 'result');
+}
+
+// 在页面内按音频时钟派发 DOM 按键，使用与玩家一致的长按与计分路径。
+function playOpening(page) {
+  return page.evaluate(() => {
+    const input = document.querySelector('.beat-stage');
+    const keys = ['d', 'f', 'j', 'k'];
+    const held = new Map();
+    window.__beatShotHits = 0;
+    function key(type, lane) {
+      input.dispatchEvent(new KeyboardEvent(type, { key: keys[lane], bubbles: true, cancelable: true }));
+    }
+    function frame() {
+      const { audioTime, nextNote, phase } = window.__debug.minigame();
+      if (phase !== 'playing' && phase !== 'countdown') return;
+      for (const [lane, until] of held) {
+        if (audioTime < until) continue;
+        key('keyup', lane);
+        held.delete(lane);
+      }
+      let note = nextNote;
+      while (note && note.t < 80 && !held.has(note.lane)) {
+        const step = Math.round(note.t * 4);
+        const offset = step % 11 === 0 ? .107 : step % 5 === 0 ? .068 : .025;
+        if (audioTime < note.t - offset) break;
+        key('keydown', note.lane);
+        const following = window.__debug.minigame().nextNote;
+        if (following?.t === note.t && following?.lane === note.lane) {
+          key('keyup', note.lane);
+          break;
+        }
+        if (note.hold) held.set(note.lane, note.t + note.hold);
+        else key('keyup', note.lane);
+        window.__beatShotHits++;
+        note = following;
+      }
+      if (note?.t < 80 || held.size) setTimeout(frame, 8);
+    }
+    requestAnimationFrame(frame);
+  });
 }

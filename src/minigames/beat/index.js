@@ -258,7 +258,7 @@ export function mount(container, ctx) {
     return {
       open: true, id: ID, phase, score: judge?.score ?? 0, combo: judge?.combo ?? 0, hp: judge?.hp ?? 100,
       judged, counts: judge?.result().counts ?? { perfect: 0, great: 0, good: 0, miss: 0 },
-      nextNote: note ? { t: note.t, lane: note.lane } : null,
+      nextNote: note ? { t: note.t, lane: note.lane, hold: note.hold } : null,
       audioTime: running() ? songTime() : phase === 'paused' ? pausedAt : 0,
       ...readResources(), requests, bytes, source, chartCount: chart?.count ?? 0,
     };

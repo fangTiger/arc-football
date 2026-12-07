@@ -12,7 +12,7 @@ export const copy = {
     perfect: '完美', great: '优秀', good: '良好', miss: '漏拍',
     tiers: { lt1: '不足 1 USDC', lt100: '1–100 USDC', lt10k: '100–1 万 USDC',
       lt100k: '1 万–10 万 USDC', gte100k: '10 万 USDC 以上' },
-    data: (n, range) => '本局谱面来自 Arc 主网 ' + range + ' 的 ' + n + ' 笔真实转账',
+    data: n => ['本局谱面来自 Arc 主网 ', ' 的 ' + n + ' 笔真实转账'],
     short: n => '这段时间只有 ' + n + ' 笔，少于 120 笔，已全部用上',
   },
   en: {
@@ -28,7 +28,7 @@ export const copy = {
     perfect: 'Perfect', great: 'Great', good: 'Good', miss: 'Miss',
     tiers: { lt1: 'Under 1 USDC', lt100: '1–100 USDC', lt10k: '100–10K USDC',
       lt100k: '10K–100K USDC', gte100k: 'Over 100K USDC' },
-    data: (n, range) => 'This chart comes from ' + n + ' real transfers on Arc mainnet, ' + range,
+    data: n => ['This chart comes from ' + n + ' real transfers on Arc mainnet, ', ''],
     short: n => 'Only ' + n + ' transfers arrived in this period, fewer than 120; all were used.',
   },
 };

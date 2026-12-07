@@ -28,8 +28,7 @@ export function createBeatUi(container, language) {
   count.append(countNumber, element('small', '', words.ready));
   const rating = element('div', 'beat-rating');
   const grade = element('strong');
-  const streak = element('span');
-  rating.append(grade, streak);
+  rating.append(grade);
   const hud = element('div', 'beat-hud');
 
   function meter(label, className) {
@@ -41,8 +40,8 @@ export function createBeatUi(container, language) {
   }
   const hp = meter(words.hp, 'beat-hp');
   const progress = meter(words.progress, 'beat-progress');
-  const score = element('output');
-  hud.append(hp.wrapper, score, progress.wrapper);
+  const combo = element('output', 'beat-combo');
+  hud.append(hp.wrapper, combo, progress.wrapper);
   layer.append(flash, hud, rating, count);
   root.append(layer);
   root.tabIndex = -1;
@@ -59,6 +58,7 @@ export function createBeatUi(container, language) {
     hud.hidden = !['countdown', 'playing', 'paused'].includes(value);
     count.hidden = value !== 'countdown';
     rating.hidden = true;
+    if (value === 'countdown') combo.classList.add('beat-combo-empty');
     if (['playing', 'countdown', 'loading'].includes(value)) root.focus({ preventScroll: true });
   }
 
@@ -146,7 +146,10 @@ export function createBeatUi(container, language) {
     }
     const format = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const range = format.format(chart.from) + '–' + format.format(chart.to);
-    card.append(summary, counts, detail, element('p', 'beat-data', words.data(chart.count, range)));
+    const data = element('p', 'beat-data');
+    const [prefix, suffix] = words.data(chart.count);
+    data.append(prefix, element('span', 'beat-data-range', range), suffix);
+    card.append(summary, counts, detail, data);
     if (chart.short) card.append(element('p', 'beat-data', words.short(chart.count)));
     actions(button(words.replay, onReplay, true), button(words.back, onExit));
     card.querySelector('button').focus({ preventScroll: true });
@@ -171,16 +174,18 @@ export function createBeatUi(container, language) {
       if (judge) {
         hp.control.value = judge.hp;
         progress.control.value = Math.max(0, Math.min(100, time / length * 100));
-        const display = words.score + ' ' + judge.score.toLocaleString(language);
-        if (score.value !== display) score.value = display;
+        const display = words.combo + ' ×' + judge.combo.toLocaleString(language);
+        if (combo.value !== display) combo.value = display;
+        combo.classList.toggle('beat-combo-empty', judge.combo === 0);
       }
       if (!count.hidden) write(countNumber, String(Math.max(1, Math.min(lead, Math.ceil(lead - time)))));
-      rating.hidden = !last || age < 0 || age > .65 || count.hidden;
+      rating.hidden = !last || age < 0 || age > .82 || root.dataset.phase !== 'playing';
       if (!rating.hidden) {
         grade.className = 'beat-' + last.grade;
         write(grade, last.grade.toUpperCase());
-        write(streak, last.combo > 0 ? words.combo + ' ×' + last.combo : '');
-        rating.style.opacity = String(Math.min(1, (.66 - age) * 6));
+        const pop = reduced ? 0 : .24 * (1 - Math.min(1, age / .18)) ** 2;
+        grade.style.transform = 'scale(' + (1 + pop) + ')';
+        rating.style.opacity = String(Math.min(1, (.82 - age) * 7));
       }
       flash.classList.toggle('beat-flash-soft', reduced);
     },
