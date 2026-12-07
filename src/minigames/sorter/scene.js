@@ -4,7 +4,7 @@ import { batch, cube, disposeMarket, instance, lit, mesh, surface } from '../../
 import { canvasTexture } from '../../venue/scene-kit.js';
 import { BAG_LIP, BAG_Z, CURRENCIES, bagX, buildSortingStation } from '../../venue/post/station.js';
 import { makeLetter } from '../../venue/post/letter.js';
-import { BELT_MS } from './rules.js';
+import { beltElapsed, BELT_MS } from './rules.js';
 import { dressWorkroom } from './workroom.js';
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -176,6 +176,14 @@ export function createSorterScene(container, labels) {
     depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const letterPlane = new THREE.PlaneGeometry();
+  const leadGlow = mesh(scene, letterPlane, new THREE.MeshBasicMaterial({
+    color: '#ffdb87', map: set.radial, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  }), 0, BELT_Y - .019, BELT_Z, 2.9, 1.82);
+  leadGlow.rotation.x = -Math.PI / 2;
+  leadGlow.visible = false;
+  // 绘在信件阴影之后，让光晕在纸张的四边透出。
+  leadGlow.renderOrder = 1;
   const slots = Array.from({ length: 12 }, () => {
     const model = makeLetter(scene, { paper: true, textureScale: quality === 'low' ? .5 : 1 });
     model.shadow = mesh(scene, letterPlane, shadowMaterial, 0, BELT_Y - .023, BELT_Z, 2.05, 1.24);
@@ -188,7 +196,7 @@ export function createSorterScene(container, labels) {
   let shakeAt = -Infinity, width = 0, height = 0;
 
   function xAt(entry, at) {
-    return lerp(LEFT, RIGHT, clamp((at - entry.enteredAt) / BELT_MS, 0, 1));
+    return lerp(LEFT, RIGHT, clamp((at - entry.enteredAt) / entry.duration, 0, 1));
   }
 
   function fit() {
@@ -237,6 +245,9 @@ export function createSorterScene(container, labels) {
     for (const { id } of flights) active.add(id);
     for (const id of models.keys()) if (!active.has(id)) remove(id);
     particles.count = 0;
+    const lead = state.letters[0];
+    leadGlow.visible = Boolean(lead);
+    if (lead) leadGlow.position.x = xAt(lead, state.at);
     for (const entry of state.letters) {
       const model = show(entry);
       if (!model) continue;
@@ -273,7 +284,7 @@ export function createSorterScene(container, labels) {
     const selected = CURRENCIES.indexOf(state.selected);
     set.marker.position.x = set.ring.position.x = set.cursor.position.x = bagX(selected);
     set.cursor.position.y = BAG_LIP + .46 + (motion ? .055 * Math.sin(at * .005) : 0);
-    const distance = state.at * BELT_TRAVEL / BELT_MS;
+    const distance = beltElapsed(state) * BELT_TRAVEL / BELT_MS;
     set.rubber.offset.x = -(distance / BELT_LENGTH * set.rubber.repeat.x % 1);
     for (const roller of set.rollers) roller.rotation.z = -distance / ROLLER_RADIUS;
     const pulses = [0, 0, 0, 0, 0];
@@ -288,15 +299,22 @@ export function createSorterScene(container, labels) {
           BAG_Z + Math.sin(angle) * spread, size, size * 1.7, size, j % 2 ? '#ffd66b' : '#fff0bc');
       }
     }
+    const target = lead && state.roundStartedAt === null ? CURRENCIES.indexOf(lead.letter.bag) : -1;
+    set.cursor.visible = target !== selected;
     set.bags.forEach((bag, i) => {
       const pulse = pulses[i];
       bag.swell(1 + pulse * .12, pulse);
-      bag.light(i === selected ? 1 : pulse);
+      bag.light(i === selected || i === target ? 1 : pulse);
     });
     const shake = motion ? Math.max(0, 1 - (at - shakeAt) / 180) : 0;
     camera.position.x = home.x + Math.sin((at - (shake ? shakeAt : at)) * .09) * shake * .055;
     renderer.info.reset();
     renderer.render(scene, camera);
+  }
+
+  function screenPoint(x, y, z) {
+    position.set(x, y, z).project(camera);
+    return { left: (position.x + 1) * 50, top: (1 - position.y) * 50 };
   }
 
   function bagBounds(index) {
@@ -314,6 +332,8 @@ export function createSorterScene(container, labels) {
 
   return {
     draw, toss, bagBounds, fit,
+    letterAnchor: (entry, at) => screenPoint(xAt(entry, at), BELT_Y + .16, BELT_Z - .61),
+    bagAnchor: index => screenPoint(bagX(index), BAG_LIP + .63, BAG_Z),
     shake(at) { shakeAt = at; },
     reset() { for (const id of models.keys()) remove(id); flights.length = bursts.length = 0; shakeAt = -Infinity; },
     stats() { const { calls, triangles } = renderer.info.render; return { calls, triangles }; },

@@ -5,6 +5,7 @@ import { cube, mesh, sign, surface } from '../market-scene.js';
 import { MAILBAGS as CURRENCIES } from './rules.js';
 
 export { CURRENCIES };
+export const BAG_COLORS = ['#bd8b62', '#799b8d', '#a78d6f', '#9d775a', '#9a8ca0'];
 export const BAG_Z = -2.04;
 export const BAG_LIP = 2.38;
 export const bagX = index => -.27 + (index - (CURRENCIES.length - 1) / 2) * 1.48;
@@ -83,7 +84,7 @@ export function racks(scene, frame, gold, wood, { detail = 128, otherLabel, high
     const root = new THREE.Group();
     root.position.set(bagX(i), BAG_LIP - 1.38, BAG_Z);
     sacks.add(root);
-    const fabric = surface(['#bd8b62', '#799b8d', '#a78d6f', '#9d775a', '#9a8ca0'][i], { map: cloth, bumpMap: cloth, bumpScale: .032, side: THREE.DoubleSide });
+    const fabric = surface(BAG_COLORS[i], { map: cloth, bumpMap: cloth, bumpScale: .032, side: THREE.DoubleSide });
     const sack = mesh(root, sackGeo, fabric, 0, 0, 0, 1.08, 1, 1.13);
     const rim = mesh(root, rimGeo, fabric, 0, 1.38, 0, 1.14, 1, 1.18);
     sack.castShadow = rim.castShadow = sack.receiveShadow = shadows;

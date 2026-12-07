@@ -2,16 +2,33 @@ import { MAILBAGS } from '../../venue/post/rules.js';
 
 export const ROUND_MS = 90_000;
 export const BELT_MS = 3800;
+export const PRACTICE_COUNT = 3;
+const PRACTICE_SLOWDOWN = 2;
 
-export function createRound() {
+export function createRound({ practice = false } = {}) {
   return {
     status: 'playing', at: 0, letters: [], nextId: 0, selected: MAILBAGS[0], lives: 3,
     score: 0, combo: 0, bestCombo: 0, multiplier: 1, distribution: {},
+    practiceDone: 0, roundStartedAt: practice ? null : 0,
   };
 }
 
-export function intervalMs({ combo }) {
-  return Math.max(550, Math.round(1400 * .92 ** Math.floor(combo / 5)));
+export function intervalMs({ combo, roundStartedAt }) {
+  return roundStartedAt === null ? 1400 * PRACTICE_SLOWDOWN
+    : Math.max(550, Math.round(1400 * .92 ** Math.floor(combo / 5)));
+}
+
+export function canArrive(state) {
+  return state.status === 'playing' && (state.roundStartedAt !== null || state.nextId < PRACTICE_COUNT);
+}
+
+export function deadline({ roundStartedAt }) {
+  return roundStartedAt === null ? Infinity : roundStartedAt + ROUND_MS;
+}
+
+export function beltElapsed({ at, roundStartedAt }) {
+  const practiceTime = roundStartedAt ?? at;
+  return practiceTime / PRACTICE_SLOWDOWN + at - practiceTime;
 }
 
 export function chooseBag(state, direction) {
@@ -22,9 +39,10 @@ export function chooseBag(state, direction) {
 }
 
 export function arrive(state, letter) {
-  if (state.status !== 'playing') return state;
+  if (!canArrive(state)) return state;
   const nextId = state.nextId + 1;
-  return { ...state, nextId, letters: [...state.letters, { id: nextId, letter, enteredAt: state.at }] };
+  const duration = BELT_MS * (state.roundStartedAt === null ? PRACTICE_SLOWDOWN : 1);
+  return { ...state, nextId, letters: [...state.letters, { id: nextId, letter, enteredAt: state.at, duration }] };
 }
 
 function loseLife(state) {
@@ -32,20 +50,27 @@ function loseLife(state) {
   return { ...state, lives, combo: 0, multiplier: 1, status: lives ? 'playing' : 'out-of-lives' };
 }
 
+function finishPracticeLetter(state) {
+  const practiceDone = state.practiceDone + 1;
+  return { ...state, practiceDone, roundStartedAt: practiceDone === PRACTICE_COUNT ? state.at : null };
+}
+
 export function advance(state, at) {
   const missed = [];
   if (state.status !== 'playing') return { state, missed };
-  at = Math.min(ROUND_MS, Math.max(state.at, at));
+  at = Math.max(state.at, at);
   // 到时间与到传送带终点同刻时，先结算整局。
   while (state.letters.length) {
     const [first, ...rest] = state.letters;
-    const expires = first.enteredAt + BELT_MS;
-    if (expires > at || expires >= ROUND_MS) break;
+    const expires = first.enteredAt + first.duration;
+    if (expires > at || expires >= deadline(state)) break;
     missed.push(first);
-    state = loseLife({ ...state, at: expires, letters: rest });
+    state = { ...state, at: expires, letters: rest };
+    state = state.roundStartedAt === null ? finishPracticeLetter(state) : loseLife(state);
     if (!state.lives) return { state, missed };
   }
-  return { state: { ...state, at, status: at === ROUND_MS ? 'time' : 'playing' }, missed };
+  const end = deadline(state);
+  return { state: { ...state, at: Math.min(at, end), status: at >= end ? 'time' : 'playing' }, missed };
 }
 
 export function deliver(state, bag = state.selected) {
@@ -54,6 +79,7 @@ export function deliver(state, bag = state.selected) {
   const next = { ...state, selected: bag, letters };
   if (!entry) return { state: next };
   const correct = entry.letter.bag === bag;
+  if (state.roundStartedAt === null) return { state: finishPracticeLetter(next), entry, correct };
   if (!correct) return { state: loseLife(next), entry, correct };
   const combo = state.combo + 1;
   const multiplier = Math.min(5, 1 + Math.floor(combo / 5));

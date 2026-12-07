@@ -4085,6 +4085,7 @@ async function checkSorter(page, chunks, rpc, lang) {
   const sorterChunk = /\/sorter-[^/]+\.js$/;
   assert.equal([...chunks].some(path => sorterChunk.test(path)), false);
   await shot('01-cabinet', '[data-venue=arcade] .venue-drawer { visibility: hidden; }');
+  rpc.holdBackfill();
   await detail.getByRole('button', { name: zh ? '开始玩 →' : 'Start playing →', exact: true }).click();
   const dialog = page.getByRole('dialog', { name, exact: true });
   async function assertPrivacy() {
@@ -4093,6 +4094,21 @@ async function checkSorter(page, chunks, rpc, lang) {
     assert.doesNotMatch(text, /\b(?:(?:EUR|USD|GBP|SGD|USDC)\s+\d+[.,]\d{2,}|\d+[.,]\d{2,}\s+(?:EUR|USD|GBP|SGD|USDC))\b/i);
   }
   await dialog.waitFor();
+  const howTo = dialog.getByRole('heading', { name: zh ? '怎么玩' : 'How to play' });
+  await howTo.waitFor({ timeout: 5000 });
+  try {
+    const loading = dialog.getByRole('button', { name: zh ? '正在读取邮局信件…' : 'Reading mail from the post office…' });
+    assert.ok(await loading.isDisabled());
+    await page.keyboard.press('Space');
+    assert.equal((await sorterDebug(page)).state.phase, 'loading');
+  } finally {
+    rpc.releaseBackfill();
+  }
+  const startButton = dialog.getByRole('button', { name: zh ? '开始分拣' : 'Start sorting', exact: true });
+  await sorterWait(page, () => window.__debug.minigame().state?.phase === 'ready');
+  await shot('00-howto');
+  if (zh) await startButton.click();
+  else await page.keyboard.press('Space');
   await sorterWait(page, () => window.__debug.minigame().state?.current);
   const frame = await page.evaluate(() => window.__debug.venue('arcade').screenFrame);
   const start = await sorterDebug(page);
@@ -4104,14 +4120,15 @@ async function checkSorter(page, chunks, rpc, lang) {
   assert.ok(start.render.calls > 0 && start.render.calls <= 180 && start.render.triangles <= 180_000);
   assert.equal((await place(page)).render.quality, 'high');
   await assertPrivacy();
-  await sorterWait(page, () => window.__debug.minigame().state?.elapsedMs >= 470);
-  await shot('02-start');
   assert.equal(await dialog.locator('.sorter-hud').getByText(zh ? '分数' : 'Score', { exact: true }).count(), 0);
   const clickable = dialog.locator('.sorter-bags').getByRole('button', { name: 'EUR', exact: true });
   assert.equal(await clickable.innerText(), '');
   await dialog.locator('.sorter').focus();
   await page.keyboard.press('Tab');
   assert.equal(await clickable.evaluate(button => getComputedStyle(button).outlineStyle), 'solid');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await dialog.locator('.sorter:focus').count(), 1, '切换邮袋后空格应按读数投递');
+  await page.keyboard.press('ArrowLeft');
 
   const mute = dialog.locator('.minigame-mute');
   const enabled = await page.evaluate(() => window.__debug.audio().enabled);
@@ -4131,9 +4148,39 @@ async function checkSorter(page, chunks, rpc, lang) {
     return (await sorterDebug(page)).state;
   }
 
+  const practice = dialog.locator('.sorter-practice');
+  const next = dialog.locator('.sorter-next');
+  await practice.getByText(zh ? '练习 1/3' : 'Practice 1/3', { exact: true }).waitFor();
+  await next.getByText(zh ? '下一封' : 'NEXT', { exact: true }).waitFor();
+  await dialog.locator('.sorter-practice-arrow:visible').waitFor();
+  assert.equal(start.state.elapsedMs, 0);
+  assert.equal(start.state.practice, 1);
+  if (zh) {
+    await sorterWait(page, () => window.__debug.minigame().state?.beltElapsedMs >= 240);
+    await shot('07-practice');
+  }
+  const wrongBag = start.state.current.bag === 'USD' ? 'EUR' : 'USD';
+  await dialog.locator('.sorter-bags').getByRole('button', { name: wrongBag, exact: true }).click();
+  assert.equal((await sorterDebug(page)).state.lives, 3);
+  const wrong = await dialog.locator('.sorter-feedback').innerText();
+  assert.ok(wrong.includes(start.state.current.bag) && wrong.includes(wrongBag));
+  await sorterWait(page, () => window.__debug.minigame().state?.practice === 3);
+  assert.equal((await sorterDebug(page)).state.lives, 3);
+  const practiced = await sort();
+  assert.equal(practiced.practice, 0);
+  assert.equal(practiced.score, 0);
+  assert.ok(practiced.elapsedMs < 500);
+  await dialog.locator('.sorter-scoring').getByText(zh ? '开始计分！' : 'Start scoring!').waitFor();
+  await sorterWait(page, () => window.__debug.minigame().state?.current && window.__debug.minigame().state.elapsedMs >= 1700);
+  if ((await sorterDebug(page)).state.current.bag === (await sorterDebug(page)).state.selected) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await shot('02-start');
+
   const first = await sort();
   assert.equal(first.score, 100);
   assert.equal(first.combo, 1);
+  await dialog.locator('.sorter-feedback').getByText('+100', { exact: true }).waitFor();
   await dialog.locator('.minigame-score').getByText(zh ? '分数 100' : 'Score 100', { exact: true }).waitFor();
   // 留一封信在皮带上，检查投递动画播放期间的读数。
   await sorterWait(page, () => window.__debug.minigame().state?.onBelt >= 2);
@@ -4144,11 +4191,12 @@ async function checkSorter(page, chunks, rpc, lang) {
   const streakLetter = (await sorterDebug(page)).state.current;
   assert.ok(streakLetter);
   const stamp = streakLetter.bag === 'other' ? (zh ? '其他' : 'Other') : streakLetter.bag;
-  assert.match(await dialog.locator('.sorter-readout strong').innerText(),
-    new RegExp('^' + (zh ? '当前信件' : 'Current letter') + ' · ' + stamp + ' · '));
+  assert.match(await dialog.locator('.sorter-readout > strong').innerText(),
+    new RegExp('^' + (zh ? '这封信' : 'This letter') + ' → ' + stamp + (zh ? ' 袋' : ' bag') + '$'));
   await shot('03-streak');
   await sorterWait(page, () => window.__debug.minigame().state?.lives === 2);
   assert.equal((await sorterDebug(page)).state.combo, 0);
+  assert.match(await dialog.locator('.sorter-feedback').innerText(), zh ? /掉下了传送带 · −1 命/ : /fell off the belt · −1 life/);
   const pause = dialog.getByRole('button', { name: zh ? '暂停' : 'Pause', exact: true });
   await pause.click();
   assert.equal((await sorterDebug(page)).state.phase, 'paused');
@@ -4188,6 +4236,17 @@ async function checkSorter(page, chunks, rpc, lang) {
   await shot('05-results');
   await assertPrivacy();
   assert.ok(result.state.score >= 400);
+  await dialog.getByRole('button', { name: zh ? '再来一局' : 'Play again', exact: true }).click();
+  await sorterWait(page, () => window.__debug.minigame().state?.phase === 'playing');
+  assert.equal(await howTo.count(), 0);
+  assert.equal((await sorterDebug(page)).state.practice, 0);
+  await pause.click();
+  await dialog.getByRole('button', { name: zh ? '怎么玩' : 'How to play', exact: true }).click();
+  await howTo.waitFor();
+  await escape(page);
+  assert.equal((await sorterDebug(page)).state.phase, 'paused');
+  await escape(page);
+  assert.equal((await sorterDebug(page)).state.phase, 'playing');
   await escape(page);
   await dialog.waitFor({ state: 'detached' });
   assert.deepEqual(await sorterDebug(page), { open: false, id: null });
@@ -4202,6 +4261,7 @@ async function checkSorter(page, chunks, rpc, lang) {
   await detail.waitFor({ state: 'detached' });
   await direct.click();
   await sorterWait(page, () => window.__debug.minigame().state?.phase === 'playing');
+  assert.equal((await sorterDebug(page)).state.practice, 1);
   const best = dialog.locator('.sorter-stats').first().locator('div').filter({ hasText: zh ? '本会话最高分' : 'Session best' });
   const formatted = new Intl.NumberFormat(lang, { useGrouping: 'always' }).format(result.state.score);
   await best.getByText(formatted, { exact: true }).waitFor();
@@ -4229,12 +4289,16 @@ async function checkSorterCache(page, rpc) {
   await settled(page, 'arcade');
   const before = rpc.requests.length;
   await page.locator('.arcade-direct-play[data-cabinet=sorter]').click();
+  const start = page.getByRole('button', { name: '开始分拣', exact: true });
+  await start.waitFor();
+  assert.equal((await sorterDebug(page)).requests, 0, '说明卡期间缓存命中无需发请求');
+  await start.click();
   await sorterWait(page, () => window.__debug.minigame().requests > 0);
   const first = await sorterDebug(page);
   assert.equal(first.requests, 1);
   assert.deepEqual(rpc.requests.slice(before).filter(entry => entry.kind !== 'map'), [{ kind: 'live', size: 30 }]);
   assert.ok(first.bytes <= 36_000);
-  assert.ok(first.state.elapsedMs < 2000, '缓存命中后应立即追链');
+  assert.ok(first.state.beltElapsedMs < 1000, '缓存命中后应立即追链');
   const dialog = page.locator('dialog.minigame');
   await dialog.getByRole('button', { name: '暂停', exact: true }).click();
   assert.equal((await sorterDebug(page)).state.phase, 'paused');
@@ -4256,7 +4320,10 @@ async function checkSorterCompact(page) {
   await open(page, '?place=arcade&lang=zh');
   await settled(page, 'arcade');
   await page.locator('.arcade-direct-play[data-cabinet=sorter]').click();
-  await sorterWait(page, () => window.__debug.minigame().state?.current && window.__debug.minigame().state.elapsedMs >= 470);
+  const start = page.getByRole('button', { name: '开始分拣', exact: true });
+  await start.waitFor();
+  await page.keyboard.press('Enter');
+  await sorterWait(page, () => window.__debug.minigame().state?.current && window.__debug.minigame().state.beltElapsedMs >= 235);
   await page.screenshot({ path: root + 'output/arcade-sorter/zh-06-1280.png', animations: 'disabled' });
   const dialog = page.locator('dialog.minigame');
   const hud = await dialog.locator('.sorter-hud').boundingBox();
@@ -4267,7 +4334,8 @@ async function checkSorterCompact(page) {
   }
   const target = dialog.locator('.sorter-bags').getByRole('button', { name: (await sorterDebug(page)).state.current.bag, exact: true });
   await target.click();
-  assert.equal((await sorterDebug(page)).state.score, 100);
+  assert.equal((await sorterDebug(page)).state.practice, 2);
+  assert.equal((await sorterDebug(page)).state.score, 0);
   await escape(page);
 }
 
@@ -4275,6 +4343,7 @@ async function checkSorterFrameRate(page) {
   await open(page, '?place=arcade&lang=zh&capture');
   await settled(page, 'arcade');
   await page.locator('.arcade-direct-play[data-cabinet=sorter]').click();
+  await page.getByRole('button', { name: '开始分拣', exact: true }).click();
   await sorterWait(page, () => window.__debug.minigame().state?.current);
   const observation = await page.evaluate(() => new Promise(resolve => {
     const start = performance.now();
@@ -4284,8 +4353,8 @@ async function checkSorterFrameRate(page) {
       const { state, render } = window.__debug.minigame();
       peak.calls = Math.max(peak.calls, render.calls);
       peak.triangles = Math.max(peak.triangles, render.triangles);
-      if (state.elapsedMs > last) {
-        last = state.elapsedMs;
+      if (state.beltElapsedMs > last) {
+        last = state.beltElapsedMs;
         frames++;
       }
       if (now - start < 1500) requestAnimationFrame(measure);
