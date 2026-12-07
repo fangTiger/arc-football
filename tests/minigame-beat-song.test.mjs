@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PATTERNS, buildSong, melodyAt, patternsFor } from '../src/minigames/beat/song.js';
+import { PATTERNS, buildSong, patternsFor } from '../src/minigames/beat/song.js';
 
 test('五档节奏库包含十六分网格，L1 起保留第 1、3 拍', () => {
   for (const [level, patterns] of PATTERNS.entries()) {
@@ -29,7 +29,7 @@ test('L0 只在少数节奏型内预置一个至多 6 格的长按，其余是�
   assert.ok(holds / notes <= .25);
 });
 
-test('固定章节结构，铺垫后半段升一级且最后一小节加花，旋律八小节循环', () => {
+test('固定章节结构，铺垫后半段升一级且最后一小节加花', () => {
   for (const [chapter, intro] of [[1, 4], [2, 2], [3, 2]]) {
     const song = buildSong(chapter);
     assert.deepEqual(song.map(({ section }) => section), [
@@ -42,8 +42,13 @@ test('固定章节结构，铺垫后半段升一级且最后一小节加花，�
     assert.equal(normal.steps.replaceAll('.', '').length, 6);
     assert.equal(hard.steps.replaceAll('.', '').length, 8);
   }
-  for (let step = 0; step < 128; step++) {
-    assert.ok(Number.isInteger(melodyAt(step)));
-    assert.equal(melodyAt(step), melodyAt(step + 128));
+});
+
+test('L0 至 L2 的单点、双押和长按都从偶数格开始，预置长按长度为偶数', () => {
+  for (const patterns of PATTERNS.slice(0, 3)) {
+    for (const { steps, holds } of patterns) {
+      assert.ok([...steps].every((type, step) => step % 2 === 0 || type === '.'), steps);
+      assert.ok(Object.values(holds).every(length => length % 2 === 0), steps);
+    }
   }
 });

@@ -28,22 +28,22 @@ export const PATTERNS = [
   ],
   [
     pattern(quarters, [0]), pattern(quarters, [8]), pattern(quarters, [4]), pattern(quarters, [12]),
-    pattern([0, 5, 8, 12], [8], { 0: 4 }),
-    pattern([0, 3, 8, 12], [0], { 3: 4 }),
-    pattern([0, 4, 8, 13], [0], { 8: 4 }),
-    pattern([0, 4, 8, 11], [8], { 11: 4 }),
+    pattern([0, 6, 8, 12], [8], { 0: 4 }),
+    pattern([0, 2, 8, 12], [0], { 2: 4 }),
+    pattern([0, 4, 8, 14], [0], { 8: 4 }),
+    pattern([0, 4, 8, 10], [8], { 10: 4 }),
   ],
   [
-    pattern([0, 2, 4, 8, 11, 12], [0, 8]),
+    pattern([0, 2, 4, 8, 10, 12], [0, 8]),
     pattern([0, 4, 6, 8, 12, 14], [0, 8]),
-    pattern([0, 3, 4, 8, 10, 12], [0, 8]),
-    pattern([0, 4, 7, 8, 12, 15], [0, 8]),
-    pattern([0, 5, 6, 8, 12, 14], [8], { 0: 4 }),
-    pattern([0, 3, 8, 10, 12, 14], [0, 8], { 3: 4 }),
-    pattern([0, 1, 2, 8, 12, 14], [0, 8], { 2: 5 }),
-    pattern([0, 2, 4, 8, 13, 15], [0], { 8: 4 }),
-    pattern([0, 2, 4, 6, 8, 13], [0], { 8: 4 }),
-    pattern([0, 2, 4, 6, 8, 11], [0, 8], { 11: 4 }),
+    pattern([0, 2, 4, 6, 8, 12], [0, 8]),
+    pattern([0, 4, 6, 8, 10, 12], [0, 8]),
+    pattern([0, 6, 8, 10, 12, 14], [8], { 0: 4 }),
+    pattern([0, 2, 8, 10, 12, 14], [0, 8], { 2: 4 }),
+    pattern([0, 2, 4, 6, 8, 10], [0], { 10: 4 }),
+    pattern([0, 2, 8, 10, 12, 14], [0], { 2: 4 }),
+    pattern([0, 2, 4, 6, 8, 14], [0], { 8: 4 }),
+    pattern([0, 2, 4, 6, 8, 10], [0, 8], { 10: 4 }),
   ],
   [
     pattern(eighths, [0, 8]),
@@ -72,6 +72,8 @@ const BUILD_FILL = {
   3: PATTERNS[3][0],
   4: pattern([0, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15], [0, 4, 8, 12]),
 };
+const EIGHTH_FILL = pattern([0, 4, 6, 8, 10, 12], [0, 8]);
+const EIGHTH_L3 = [PATTERNS[3][0]];
 
 export function buildSong(chapter = 1) {
   const { intro, verse, build, drop, outro } = SECTIONS;
@@ -90,27 +92,14 @@ export function chapterStartBar(chapter) {
   return chapter === 1 ? 0 : 26 + (chapter - 2) * 24;
 }
 
-export function patternsFor(bar, shift) {
+export function patternsFor(bar, shift, eighthOnly = false) {
   const level = Math.max(0, Math.min(4, bar.level + shift));
   if (level === 0) {
     // 前奏用第 1、3 拍起势，后续每小节固定三个起点。
     return bar.section === SECTIONS.intro ? PATTERNS[0].slice(0, 1) : PATTERNS[0].slice(1);
   }
+  if (eighthOnly && level === 3) return EIGHTH_L3;
+  if (eighthOnly && bar.fill && level === 2) return [EIGHTH_FILL];
   if (bar.fill && BUILD_FILL[level]) return [BUILD_FILL[level]];
   return PATTERNS[level];
-}
-
-const MELODY = [
-  [69, 72, 76, 74, 72, 69, 67, 69],
-  [69, 72, 77, 76, 72, 69, 67, 65],
-  [67, 72, 76, 79, 76, 74, 72, 76],
-  [74, 71, 67, 69, 71, 74, 76, 71],
-  [72, 76, 81, 79, 76, 72, 74, 76],
-  [77, 76, 72, 69, 72, 74, 72, 69],
-  [67, 72, 76, 74, 76, 79, 81, 79],
-  [74, 76, 79, 74, 71, 74, 71, 67],
-];
-
-export function melodyAt(step) {
-  return MELODY[Math.floor(step / 16) % MELODY.length][Math.floor(step % 16 / 2)];
 }

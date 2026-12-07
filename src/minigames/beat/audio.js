@@ -215,27 +215,40 @@ export function createBeatAudio(ctx) {
       stopAt -= seconds;
       schedule();
     },
-    hit(note) {
+    hit(note, noteAt) {
       const { id, lane, t, pitch, hold, whale } = note;
-      const at = clock.currentTime;
+      const at = Math.max(clock.currentTime, noteAt);
       const center = lane === CENTER_LANE;
       const hz = midiToHz(center ? chordAt(t - LEAD_IN).pitches[0] - 24 : pitch);
-      if (center) tone(at, { hz: 118, end: 31, duration: .27, peak: .62, attack: .003 });
-      const sound = tone(at, center
-        ? { hz, duration: hold ? Infinity : .23, peak: .24, type: 'triangle' }
-        : { hz, duration: hold ? Infinity : .22, peak: .21, type: 'sawtooth', cutoff: 2100, attack: .012 });
-      if (hold) held.set(id, sound);
+      const duration = hold ? Infinity : center ? .23 : .18;
+      if (center) tone(at, { hz: 118, end: 31, duration: .27, peak: .3, attack: .003 });
+      const pluck = { hz, duration, cutoff: 1800, attack: .004 };
+      const sounds = center
+        ? [tone(at, { hz, duration, peak: .13, type: 'triangle', attack: .004 })]
+        : [
+          tone(at, { ...pluck, peak: .12, type: 'triangle' }),
+          tone(at, { ...pluck, peak: .01, type: 'square' }),
+        ];
+      if (hold) held.set(id, { at, sounds });
       if (whale) tone(at, { hz: 92, end: 29, duration: .48, peak: .28 });
     },
     release(id) {
-      const sound = held.get(id);
-      if (!sound) return;
+      const hold = held.get(id);
+      if (!hold) return;
       held.delete(id);
       const at = clock.currentTime;
-      if (sound.gain.cancelAndHoldAtTime) sound.gain.cancelAndHoldAtTime(at);
-      else sound.gain.cancelScheduledValues(at);
-      sound.gain.setTargetAtTime(.0001, at, .006);
-      sound.source.stop(at + .03);
+      for (const { source, gain } of hold.sounds) {
+        // 拍点前已松手时取消延音，避免松手后才开始发声。
+        if (at < hold.at) {
+          source.stop(at);
+          disconnect(source);
+          continue;
+        }
+        if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(at);
+        else gain.cancelScheduledValues(at);
+        gain.setTargetAtTime(.0001, at, .006);
+        source.stop(at + .03);
+      }
     },
     silence, dispose,
     stats: () => ({ liveNodes: live.size, state: clock.state, scheduledSteps, lastScheduledTime, silences }),

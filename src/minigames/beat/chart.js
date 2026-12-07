@@ -1,4 +1,5 @@
-import { BAR, GRID, LEAD_IN, buildSong, chapterStartBar, melodyAt, patternsFor } from './song.js';
+import { chordAt } from './music.js';
+import { BAR, GRID, LEAD_IN, SECTIONS, buildSong, chapterStartBar, patternsFor } from './song.js';
 
 export { BEAT, BPM, GRID, LEAD_IN } from './song.js';
 export const LANES = 5;
@@ -11,6 +12,7 @@ const TIER_LIMITS = [1, 100, 1000, 10_000, 100_000, Infinity];
 const TIER_LANES = [0, 1, 3, 4, CENTER_LANE, CENTER_LANE];
 const NEIGHBORS = [[1], [0, 3], [], [4, 1], [3]];
 const SHIFTS = { easy: -1, normal: 0, hard: 1 };
+const CHORD_TONES = [0, 1, null, 2, 3];
 const slotsIn = ({ steps }) => steps.replaceAll('.', '').length;
 
 function byTransferTime(a, b) {
@@ -20,13 +22,18 @@ function byTransferTime(a, b) {
 
 function selectSong(difficulty, chapter) {
   const shift = (SHIFTS[difficulty] ?? 0) + Number(chapter >= 3 && difficulty !== 'easy');
-  const song = buildSong(chapter).map(bar => {
-    const patterns = patternsFor(bar, shift);
-    const accentSlot = difficulty === 'hard' || (difficulty === 'normal' && bar.fill === true);
+  const structure = buildSong(chapter);
+  const fill = structure.findIndex(bar => bar.fill);
+  const eighthOnly = difficulty !== 'hard';
+  // 后续普通章节的加花已占满八分网格，将重音预留给前半段的最后一小节。
+  const normalAccent = chapter < 3 ? fill : fill - 2;
+  const song = structure.map(bar => {
+    const patterns = patternsFor(bar, shift, eighthOnly);
+    const accentSlot = difficulty === 'hard' || (difficulty === 'normal' && bar.bar === normalAccent);
     // 双押预留一个音符，无法双押时用同一小节的单点补足。
     return { ...bar, patterns, accentSlot, slots: slotsIn(patterns[0]) + Number(accentSlot) };
   });
-  return { song, slots: song.reduce((sum, bar) => sum + bar.slots, 0) };
+  return { song, eighthOnly, slots: song.reduce((sum, bar) => sum + bar.slots, 0) };
 }
 
 function transferGap(transfers, i) {
@@ -57,12 +64,14 @@ function choosePattern(bar, transfers, cursor) {
 function arrange(transfers, plan, difficulty) {
   const notes = [];
   const latest = Array(LANES).fill(-Infinity);
+  const subdivision = plan.eighthOnly ? 2 : 1;
+  const { intro, drop, outro } = SECTIONS;
   let cursor = 0, previousLane = -1, streak = 0;
 
-  function put(transfer, step, bar, preset, blocked = -1) {
+  function put(transfer, step, bar, preset, forcedLane, blocked = -1) {
     const { amount, rank, source } = transfer;
     const base = TIER_LANES[rank];
-    let lane = base;
+    let lane = forcedLane ?? base;
     if (lane !== CENTER_LANE) {
       const available = candidate => latest[candidate] < step - 1 && candidate !== blocked
         && (candidate !== previousLane || streak < 6);
@@ -74,27 +83,38 @@ function arrange(transfers, plan, difficulty) {
     streak = lane === previousLane ? streak + 1 : 1;
     previousLane = lane;
     latest[lane] = step;
-    const hold = lane === CENTER_LANE ? Math.min(16, Math.round(4 * (1 + Math.log10(amount / 10_000)))) : preset;
+    const hold = rank >= 4 ? Math.min(16, Math.round(4 * (1 + Math.log10(amount / 10_000)))) : preset;
     notes.push({ source, step, lane, rank, hold, section: bar.section });
     return lane;
   }
 
   for (const bar of plan.song) {
     const { steps, holds, protect } = choosePattern(bar, transfers, cursor);
-    const fallback = bar.accentSlot ? steps.lastIndexOf('.') : -1;
+    let fallback = -1;
+    if (bar.accentSlot) {
+      for (let offset = steps.length - subdivision; offset >= 0; offset -= subdivision) {
+        if (steps[offset] === '.') {
+          fallback = offset;
+          break;
+        }
+      }
+    }
     let accentPending = bar.accentSlot;
     for (let offset = 0; offset < steps.length; offset++) {
       if (steps[offset] === '.' && !(accentPending && offset === fallback)) continue;
       const step = bar.bar * 16 + offset;
       const first = transfers[cursor++];
-      const lane = put(first, step, bar, holds[offset] ?? 0);
+      const kick = (offset === 0 && bar.section !== intro && bar.section !== outro)
+        || (offset === 8 && bar.section === drop);
+      const lane = put(first, step, bar, holds[offset] ?? 0, kick ? CENTER_LANE : undefined);
       if (offset === fallback) accentPending = false;
       const second = transfers[cursor];
       if (steps[offset] === 'X' && accentPending && !protect
         && second.at >= first.at && second.at - first.at <= 1000 && (lane !== CENTER_LANE || second.rank < 4)
+        && (!kick || latest[TIER_LANES[second.rank]] < step - 1)
         // 普通保留少量和弦式重音，困难可在其余强拍安排双押。
         && (difficulty === 'hard' || offset === 0 || offset === 8)) {
-        put(second, step, bar, 0, lane);
+        put(second, step, bar, 0, undefined, lane);
         cursor++;
         accentPending = false;
       }
@@ -128,16 +148,19 @@ function finishNotes(notes, transfers, bars, startBar, debug) {
       nextAny = current;
       current = step;
     }
-    const center = lane === CENTER_LANE;
-    const limit = Math.min(nextLane[lane], center ? Infinity : nextAny) - step - 1;
+    const large = rank >= 4;
+    const limit = Math.min(nextLane[lane], large ? Infinity : nextAny) - step - 1;
     // 前奏后的稀疏节奏仅延长必要的音符，将无音符空档控制在一拍。
-    const bridge = !center && section !== 'intro' && nextAny - step > 4 ? Math.max(4, nextAny - step - 4) : 0;
-    const requested = center ? notes[i].hold : Math.max(notes[i].hold, bridge, longGaps.has(i) ? 8 : 0);
+    const bridge = !large && section !== SECTIONS.intro && nextAny - step > 4 ? Math.max(4, nextAny - step - 4) : 0;
+    const requested = large ? notes[i].hold : Math.max(notes[i].hold, bridge, longGaps.has(i) ? 8 : 0);
     const hold = Math.min(requested, limit);
     nextLane[lane] = step;
+    const time = (startBar * 16 + step) * GRID;
+    const { pitches } = chordAt(time);
+    const pitch = lane === CENTER_LANE ? null : pitches[CHORD_TONES[lane]] + (pitches[0] < 60 ? 12 : 0);
     finished[i] = {
-      id: startBar * 32 + i, t: LEAD_IN + (startBar * 16 + step) * GRID, lane, hold: hold >= (center ? 1 : 4) ? hold * GRID : 0,
-      whale: rank === 5, tier: TIERS[rank], pitch: center ? null : melodyAt(startBar * 16 + step), section,
+      id: startBar * 32 + i, t: LEAD_IN + time, lane, hold: hold >= (large ? 1 : 4) ? hold * GRID : 0,
+      whale: rank === 5, tier: TIERS[rank], pitch, section,
       ...(debug ? { source } : {}),
     };
   }

@@ -108,7 +108,8 @@ export function createBeatUi(container, language) {
     panel(beatCabinet.name[language], 'beat-intro');
     card.append(element('p', 'beat-pitch', beatCabinet.pitch[language]),
       element('p', 'beat-controls', beatCabinet.controls[language]),
-      element('p', 'beat-pitch', words.instructions));
+      element('p', 'beat-pitch', words.instructions),
+      element('p', 'beat-pitch', words.bluetoothTip));
     transferProgress = element('p', 'beat-data');
     card.append(transferProgress);
     const options = element('fieldset', 'beat-difficulties');
@@ -130,7 +131,7 @@ export function createBeatUi(container, language) {
     checkbox.onchange = () => onReduced(checkbox.checked);
     toggle.append(checkbox, document.createTextNode(words.lowFlash));
     card.append(options, toggle);
-    actions(button(words.start, onStart, true), button(words.recalibrate, onCalibrate));
+    actions(button(words.start, onStart, true), button(words.calibrate, onCalibrate));
     card.querySelector('.beat-primary').focus({ preventScroll: true });
   }
 

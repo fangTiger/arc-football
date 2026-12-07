@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BAR, chordAt } from '../src/minigames/beat/music.js';
 import * as chartModule from '../src/minigames/beat/chart.js';
 
 const { BEAT, GRID, LEAD_IN, CENTER_LANE, buildChart } = chartModule;
@@ -16,6 +17,12 @@ function poisson(count) {
     at -= Math.log((seed + 1) / 4294967297) * 400;
     return { ...transfer, at };
   });
+}
+
+function isKickAccent(note) {
+  const offset = Math.round((note.t - LEAD_IN) / GRID) % 16;
+  return (['verse', 'build', 'drop'].includes(note.section) && offset === 0)
+    || (note.section === 'drop' && offset === 8);
 }
 
 function maxRestAfterIntro(chart) {
@@ -67,7 +74,9 @@ test('十六分邻接和双押使用不同非中央轨，中央音符始终在�
   const chart = buildChart(input, { difficulty: 'hard', debug: true });
   assert.ok(chart.notes.some((note, i) => note.t === chart.notes[i - 1]?.t));
   for (const [i, note] of chart.notes.entries()) {
-    assert.equal(note.lane === CENTER_LANE, input[note.source].amount >= 10_000);
+    const firstAtTime = chart.notes[i - 1]?.t !== note.t;
+    assert.equal(note.lane === CENTER_LANE, input[note.source].amount >= 10_000 || (firstAtTime && isKickAccent(note)));
+    if (!firstAtTime && isKickAccent(note)) assert.equal(note.lane, 1);
     for (let j = i - 1; j >= 0 && note.t - chart.notes[j].t <= GRID + 1e-9; j--) {
       if (note.lane !== CENTER_LANE || note.t === chart.notes[j].t) assert.notEqual(note.lane, chart.notes[j].lane);
     }
@@ -76,12 +85,12 @@ test('十六分邻接和双押使用不同非中央轨，中央音符始终在�
 
 test('128 BPM 下三档首章实测密度符合目标，第 3 章起普通和困难仅递进一次', t => {
   assert.equal(chartModule.BPM, 128);
-  for (const [difficulty, min, max] of [['easy', 1, 2.1], ['normal', 2.3, 2.8], ['hard', 3.2, 4.3]]) {
+  for (const [difficulty, target] of [['easy', 1.72], ['normal', 2.56], ['hard', 4.14]]) {
     const input = poisson(300);
     const charts = [1, 2, 3, 4].map(chapter => buildChart(input, { difficulty, chapter }));
     const rates = charts.map(chart => chart.count / chart.chapterLength);
     t.diagnostic(difficulty + ' ' + rates.map(rate => rate.toFixed(3)).join(' / ') + ' 音/秒');
-    assert.ok(rates[0] >= min && rates[0] <= max, String(rates));
+    assert.ok(Math.abs(rates[0] - target) <= .1, String(rates));
     if (difficulty !== 'easy') assert.ok(rates[2] > rates[0], String(rates));
     if (difficulty === 'easy') assert.equal(rates[2], rates[1]);
     assert.ok(Math.abs(rates[3] - rates[2]) < .15);
@@ -118,9 +127,14 @@ test('前奏后至章末占用之间至多空一拍，涵盖第二章和稀疏�
 
 test('两章三档的长按占比与密度符合目标', t => {
   const errors = [];
+  const baseline = [
+    { easy: [84, 18], normal: [125, 17], hard: [202, 14] },
+    { easy: [80, 16], normal: [117, 14], hard: [188, 14] },
+  ];
   for (const chapter of [1, 2]) {
     for (const difficulty of ['easy', 'normal', 'hard']) {
       const full = buildChart(poisson(300), { chapter, difficulty });
+      assert.deepEqual([full.count, full.notes.filter(note => note.hold > 0).length], baseline[chapter - 1][difficulty]);
       for (const count of [40, 72, 120, 300]) {
         const chart = buildChart(poisson(count), { chapter, difficulty });
         const holds = chart.notes.filter(note => note.hold > 0);
@@ -129,7 +143,8 @@ test('两章三档的长按占比与密度符合目标', t => {
         const density = chart.count / chart.chapterLength;
         const label = [chapter, difficulty, count].join('/');
         const percent = ratio => (100 * ratio).toFixed(1) + '%';
-        const summary = [label, chart.count, percent(holdRatio), percent(durationRatio), density.toFixed(3)].join(' | ');
+        const centerRatio = chart.notes.filter(note => note.lane === CENTER_LANE).length / chart.count;
+        const summary = [label, chart.count, percent(holdRatio), percent(durationRatio), density.toFixed(3), percent(centerRatio)].join(' | ');
         t.diagnostic(summary);
         if (holdRatio > .25) errors.push(label + ' 的长按占比超过 25%');
         if (durationRatio > .35) errors.push(label + ' 的长按时长超过章长的 35%');
@@ -141,4 +156,40 @@ test('两章三档的长按占比与密度符合目标', t => {
     }
   }
   assert.deepEqual(errors, []);
+});
+
+test('普通首章的底鼓重拍固定在空格轨，占全部音符的 10% 至 25%', () => {
+  const chart = buildChart(poisson(300));
+  const centers = chart.notes.filter(note => note.lane === CENTER_LANE);
+  assert.ok(centers.length / chart.count >= .10 && centers.length / chart.count <= .25);
+  const accents = chart.notes.filter(isKickAccent);
+  assert.ok(accents.every((note, i) => accents[i - 1]?.t === note.t || note.lane === CENTER_LANE));
+  assert.equal(new Set(accents.map(note => note.t)).size, 28);
+});
+
+test('普通档各章的音符起点都在八分网格上，后续章节保留铺垫密度', () => {
+  for (const chapter of [1, 2, 3, 4]) {
+    for (const input of [poisson(300), [{ at: 0, amount: 25_000 }]]) {
+      const chart = buildChart(input, { chapter });
+      assert.ok(chart.notes.every(note => (note.t - LEAD_IN) % (2 * GRID) === 0), String(chapter));
+      assert.equal(chart.notes.filter(note => note.section === 'build').length, chapter < 3 ? 21 : 29);
+    }
+  }
+});
+
+test('非中央轨按手位依次使用当前小节的根音、三音、五音和高八度根音', () => {
+  const lanePitches = [0, 1, null, 2, 3];
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    for (const chapter of [1, 2, 3]) {
+      const chart = buildChart(poisson(300), { chapter, difficulty });
+      for (const { t, pitch, lane } of chart.notes) {
+        if (lane === CENTER_LANE) continue;
+        const bar = Math.floor((t - LEAD_IN) / BAR);
+        const { pitches } = chordAt(bar * BAR);
+        assert.ok(pitch >= 60 && pitch <= 84);
+        assert.equal(pitch % 12, pitches[lanePitches[lane]] % 12);
+        assert.equal(pitch, pitches[lanePitches[lane]] + (pitches[0] < 60 ? 12 : 0));
+      }
+    }
+  }
 });

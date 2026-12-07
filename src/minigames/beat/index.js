@@ -238,7 +238,7 @@ export function mount(container, ctx) {
     judged++;
     if (!head) audio.release(noteId);
     if (head && grade !== 'miss') {
-      audio.hit(note);
+      audio.hit(note, startAt + note.t);
       if (note.lane === CENTER_LANE) {
         scene.kick(time);
         if (!reduced) ui.kick();
