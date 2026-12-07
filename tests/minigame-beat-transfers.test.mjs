@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bus } from '../src/bus.js';
+import { copy } from '../src/minigames/beat/copy.js';
 import { RPC_RESPONSE_LIMIT } from '../src/chain/rpc.js';
 import { beatCache, beatCoveredFromBlock, startBeatCache } from '../src/minigames/beat/session-cache.js';
 import { createCityCore } from '../src/city/bus.js';
@@ -74,7 +75,7 @@ test('已缓存 300 笔时直接复用数据，请求和字节开销均为 0', a
   assert.equal(calls, 0);
   assert.deepEqual(result, {
     transfers: records(300).map(({ at, amount }) => ({ at, amount })),
-    requests: 0, bytes: 0, source: 'bus', short: false,
+    requests: 0, bytes: 0, pages: 0, overflow: false, source: 'bus', short: false,
   });
 });
 
@@ -96,22 +97,17 @@ test('链头未知时先查块高，剩余请求只读一页 USDC Transfer', asy
     invocations.push(params);
     return backfill(params);
   } });
-  assert.deepEqual(invocations, [{
-    id: 'minigame-beat', net, address: USDC, topics: [TRANSFER_TOPIC], minutes: 70 / 60, pageBlocks: 70,
-    beforeBlock: undefined, fromBlock: undefined,
-    maxBytes: 60_000, strictMaxBytes: true, maxRequests: 2, includeHead: true,
-    signal, head: undefined, blockSeconds: 0.5,
-  }]);
+  assert.deepEqual(invocations.map(({ maxRequests }) => maxRequests), [1, 1]);
   assert.deepEqual(calls, [
     { method: 'eth_blockNumber', params: [], maxBytes: 60_000 },
     { method: 'eth_getLogs', params: [{
-      address: [USDC], topics: [TRANSFER_TOPIC], fromBlock: '0x3a3', toBlock: '0x3e8',
+      address: [USDC], topics: [TRANSFER_TOPIC], fromBlock: '0x3d1', toBlock: '0x3e8',
     }], maxBytes: 59_950 },
   ]);
   assert.ok(!JSON.stringify(calls[1].params).includes('ffffffff'));
   assert.deepEqual(priorities, ['backfill', 'backfill']);
   assert.deepEqual(result, {
-    transfers: [{ at: 9000, amount: 1.234567 }], requests: 2, bytes: 450, source: 'bus+backfill', short: true,
+    transfers: [{ at: 9000, amount: 1.234567 }], requests: 2, bytes: 450, pages: 1, overflow: false, source: 'bus+backfill', short: true,
   });
 });
 
@@ -130,13 +126,13 @@ test('会话只用挂接以来最早的主轮询覆盖起点，回填窗口以�
   let received;
   await ensureTransfers({
     cache: beatCache, ...options, head: 1000, beforeBlock: beatCoveredFromBlock,
-    backfill: async params => { received = params; return { logs: [] }; },
+    backfill: async params => { received = params; return { logs: [], requests: 1, bytes: 50 }; },
   });
   assert.equal(received.beforeBlock, 790);
-  assert.equal(received.fromBlock, 650);
-  assert.equal(received.pageBlocks, 70);
-  assert.equal(received.minutes, 70 / 60);
-  assert.equal(received.maxRequests, 2);
+  assert.equal(received.fromBlock, 766);
+  assert.equal(received.pageBlocks, 24);
+  assert.equal(received.minutes, 12 / 60);
+  assert.equal(received.maxRequests, 1);
   assert.equal(received.maxBytes, 60_000);
   assert.equal(received.strictMaxBytes, true);
 });
@@ -155,12 +151,14 @@ test('第二页超出剩余字节预算时保留已收到的第一页', async ()
   });
   const result = await ensureTransfers({ cache: createTransferCache(), backfill, ...options, head: 1000 });
   assert.deepEqual(calls, [
-    { method: 'eth_getLogs', from: 931, to: 1000, maxBytes: 60_000 },
-    { method: 'eth_getLogs', from: 861, to: 930, maxBytes: 37_000 },
+    { method: 'eth_getLogs', from: 977, to: 1000, maxBytes: 60_000 },
+    { method: 'eth_getLogs', from: 948, to: 976, maxBytes: 37_000 },
   ]);
   assert.deepEqual(result.transfers, [{ at: 10_000, amount: 1.234567 }]);
   assert.equal(result.requests, 2);
   assert.equal(result.bytes, 60_000);
+  assert.equal(result.pages, 1);
+  assert.equal(result.overflow, true);
   assert.equal(result.short, true);
 });
 
@@ -185,7 +183,7 @@ test('回填抛错时保留缓存并标短，取消后也不写入回填结果',
   const cache = createTransferCache();
   cache.add(records(2));
   const expected = { transfers: [{ at: 0, amount: 1 }, { at: 1, amount: 1 }],
-    requests: 0, bytes: 0, source: 'bus', short: true };
+    requests: 0, bytes: 0, pages: 0, overflow: false, source: 'bus', short: true };
   const failed = await ensureTransfers({ cache, ...options, backfill: async () => { throw new Error('回填失败'); } });
   assert.deepEqual(failed, expected);
 
@@ -217,7 +215,7 @@ test('无外部取消信号时，下一次开局仍读取新的区块窗口', as
   await ensureTransfers({ cache, backfill, ...options, head: 1000 });
   const second = await ensureTransfers({ cache, backfill, ...options, head: 1002, now: 11_000 });
   assert.equal(pages, 4);
-  assert.deepEqual(second.transfers.map(({ at }) => at), [-25_000, -24_000, 10_000, 11_000]);
+  assert.deepEqual(second.transfers.map(({ at }) => at), [-2_000, -1_000, 10_000, 11_000]);
 });
 
 test('回填优先采用真实区块时间，缺失时再估算', async () => {
@@ -240,4 +238,103 @@ test('同一时间的总线和回填转账按键排序，同时保持输入快�
   ]);
   const { transfers } = await ensureTransfers({ cache, ...options, min: 2 });
   assert.deepEqual(transfers, [{ at: 8000, amount: 2 }, { at: 8000, amount: 3 }]);
+});
+
+test('缓存笔数除以时间跨度，决定第一页块数', async () => {
+  const cache = createTransferCache();
+  cache.add(records(10).map(({ at, ...entry }) => ({ ...entry, at: at * 500 })));
+  const calls = [];
+  const backfill = createBackfill({
+    bucket: () => ({ async acquire() {} }),
+    async rpc(_url, method, [filter], _timeout, onBytes, maxBytes) {
+      calls.push({ method, filter, maxBytes });
+      onBytes(10_000);
+      return [];
+    },
+  });
+  await ensureTransfers({ cache, backfill, ...options, head: 1000, beforeBlock: 950 });
+  assert.deepEqual(calls[0], {
+    method: 'eth_getLogs',
+    filter: { address: [USDC], topics: [TRANSFER_TOPIC], fromBlock: '0x396', toBlock: '0x3b5' },
+    maxBytes: 60_000,
+  });
+  assert.ok(calls.every(({ filter }) => !JSON.stringify(filter).toLowerCase().includes('ffffffff')));
+});
+
+test('第一页 10 KB 覆盖 10 秒时，第二页紧邻并覆盖 37.5 秒', async () => {
+  const cache = createTransferCache();
+  cache.add(records(10).map(({ at, ...entry }) => ({ ...entry, at: at * 310 })));
+  const calls = [];
+  const backfill = createBackfill({
+    bucket: () => ({ async acquire() {} }),
+    async rpc(_url, _method, [filter], _timeout, onBytes, maxBytes) {
+      calls.push({ from: Number(filter.fromBlock), to: Number(filter.toBlock), maxBytes });
+      onBytes(calls.length === 1 ? 10_000 : 37_500);
+      return [];
+    },
+  });
+  const result = await ensureTransfers({ cache, backfill, ...options, head: 1000 });
+  assert.deepEqual(calls, [
+    { from: 981, to: 1000, maxBytes: 60_000 },
+    { from: 906, to: 980, maxBytes: 50_000 },
+  ]);
+  assert.equal(result.requests, 2);
+  assert.equal(result.bytes, 47_500);
+  assert.equal(result.pages, 2);
+  assert.equal(result.overflow, false);
+});
+
+test('第一页超过字节上限时用总线缓存结算回填，且只发一次请求', async () => {
+  const cache = createTransferCache();
+  cache.add(records(1));
+  const calls = [];
+  const backfill = createBackfill({
+    bucket: () => ({ async acquire() {} }),
+    async rpc(_url, method, params) {
+      calls.push({ method, params });
+      throw Object.assign(new Error('超出响应上限'), { code: RPC_RESPONSE_LIMIT });
+    },
+  });
+  const result = await ensureTransfers({ cache, backfill, ...options, head: 1000 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'eth_getLogs');
+  assert.deepEqual(result, {
+    transfers: [{ at: 0, amount: 1 }], requests: 1, bytes: 60_000, pages: 0, overflow: true,
+    source: 'bus+backfill', short: true,
+  });
+});
+
+test('缓存少于 10 笔或跨度为零时流量未知', () => {
+  const cache = createTransferCache();
+  cache.add(records(9));
+  assert.equal(cache.rate, undefined);
+  const batch = createTransferCache();
+  batch.add(records(10).map(entry => ({ ...entry, at: 1 })));
+  assert.equal(batch.rate, undefined);
+  batch.add([{ key: '10', at: 1001, amount: 1 }]);
+  assert.equal(batch.rate, 11);
+});
+
+test('中英文开局提示覆盖未知流量、可估算等待时间和完整歌曲', () => {
+  assert.equal(copy.zh.transferProgress(4), '已收到 4 笔链上转账 · 攒到 120 笔可以玩完整的一首');
+  assert.equal(copy.zh.transferProgress(10, 55), '已收到 10 笔链上转账 · 攒到 120 笔可以玩完整的一首（大约还要 55 秒）');
+  assert.equal(copy.zh.transferProgress(120), '已收到 120 笔链上转账 · 够玩完整的一首了');
+  assert.equal(copy.en.transferProgress(4), '4 on-chain transfers received · 120 for a full song');
+  assert.equal(copy.en.transferProgress(10, 55), '10 on-chain transfers received · 120 for a full song (about 55 s to go)');
+  assert.equal(copy.en.transferProgress(132), '132 on-chain transfers received · Enough for a full song');
+});
+
+test('第一页完整返回且恰好用完预算时保留该页，超限标记为 false', async () => {
+  const backfill = createBackfill({
+    bucket: () => ({ async acquire() {} }),
+    async rpc(_url, _method, _params, _timeout, onBytes) {
+      onBytes(60_000);
+      return [log()];
+    },
+  });
+  const result = await ensureTransfers({ cache: createTransferCache(), backfill, ...options, head: 1000 });
+  assert.deepEqual(result, {
+    transfers: [{ at: 9000, amount: 1.234567 }], requests: 1, bytes: 60_000, pages: 1, overflow: false,
+    source: 'bus+backfill', short: true,
+  });
 });

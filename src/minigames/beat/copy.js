@@ -1,3 +1,5 @@
+import { FULL_SONG_TRANSFERS } from './transfers.js';
+
 export const copy = {
   zh: {
     difficulty: '难度', easy: '简单', normal: '普通', hard: '困难',
@@ -13,6 +15,9 @@ export const copy = {
     tiers: { lt1: '不足 1 USDC', lt100: '1–100 USDC', lt1k: '100–1000 USDC', lt10k: '1000–1 万 USDC',
       lt100k: '1 万–10 万 USDC', gte100k: '10 万 USDC 以上' },
     data: n => ['本局谱面来自 Arc 主网 ', ' 的 ' + n + ' 笔真实转账'],
+    transferProgress: (n, remaining) => '已收到 ' + n + ' 笔链上转账' + (n >= FULL_SONG_TRANSFERS
+      ? ' · 够玩完整的一首了'
+      : ' · 攒到 120 笔可以玩完整的一首' + (remaining == null ? '' : '（大约还要 ' + remaining + ' 秒）')),
     short: n => '这段时间只有 ' + n + ' 笔，少于 120 笔，已全部用上',
   },
   en: {
@@ -29,6 +34,9 @@ export const copy = {
     tiers: { lt1: 'Under 1 USDC', lt100: '1–100 USDC', lt1k: '100–1K USDC', lt10k: '1K–10K USDC',
       lt100k: '10K–100K USDC', gte100k: 'Over 100K USDC' },
     data: n => ['This chart comes from ' + n + ' real transfers on Arc mainnet, ', ''],
+    transferProgress: (n, remaining) => n + ' on-chain transfers received' + (n >= FULL_SONG_TRANSFERS
+      ? ' · Enough for a full song'
+      : ' · 120 for a full song' + (remaining == null ? '' : ' (about ' + remaining + ' s to go)')),
     short: n => 'Only ' + n + ' transfers arrived in this period, fewer than 120; all were used.',
   },
 };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { GRID, LEAD_IN } from '../src/minigames/beat/chart.js';
 import { BAR } from '../src/minigames/beat/song.js';
-import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../src/config.js';
+import { TRANSFER_TOPIC, USDC } from '../src/config.js';
 
 const CITY_FIRST_BLOCK = 246;
 const CITY_HEAD = 256;
@@ -85,6 +85,8 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       const feed = window.__debug.feed();
       return feed.totalRead === 132 && !feed.inFlight;
     });
+    // 总线就绪时游戏可能仍在载入，开局文案也会每秒刷新。
+    await dialog(page).getByText(/^已收到 132 笔链上转账 · 够玩完整的一首了$/).waitFor();
     const before = warm.calls.length;
     await start(page, true);
     const state = await debug(page);
@@ -103,6 +105,8 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(state.source, 'bus');
     assert.equal(state.requests, 0);
     assert.equal(state.bytes, 0);
+    assert.equal(state.pages, 0);
+    assert.equal(state.overflow, false);
     assert.ok(state.chartCount > 0 && state.chartCount <= 132);
     assert.equal(state.lanes, 5);
     assert.ok(state.bars >= 8 && state.bars <= 52 && state.bars % 4 === 0);
@@ -134,6 +138,11 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     await page.waitForFunction(() => window.__debug.minigame().ticks > 0);
     await page.waitForFunction(perfect => window.__debug.minigame().counts.perfect === perfect + 1, state.counts.perfect);
     await page.keyboard.up(key);
+    const holdTicks = dialog(page).locator('.beat-hold-tick');
+    await page.waitForFunction(() => [...document.querySelectorAll('.beat-hold-tick')].every(tick => tick.hidden));
+    assert.equal(await holdTicks.count(), 5);
+    await finish(page);
+    assert.doesNotMatch(await dialog(page).innerText(), /×\s*\d/);
   }, fixtureOptions(132));
 
   await test('节拍：Esc 退出释放', async page => {
@@ -164,9 +173,13 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
   const sparse = fixture(4, { refill: true });
   await test('节拍：回填预算与隐私', async page => {
     await (await cabinet(page)).click();
+    // 同时间戳的样本没有速率估算，完整文案应以攒满提示结尾。
+    await dialog(page).getByText(/^已收到 2 笔链上转账 · 攒到 120 笔可以玩完整的一首$/).waitFor();
     await start(page);
     const state = await debug(page);
     assert.equal(state.source, 'bus+backfill');
+    assert.equal(state.pages, 2);
+    assert.equal(state.overflow, false);
     assert.ok(state.requests > 0 && state.requests <= 2);
     assert.ok(state.bytes > 0 && state.bytes <= 60_000);
     assert.equal(state.chartCount, 4);
@@ -181,7 +194,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       assert.ok(Number(filter.toBlock) < CITY_FIRST_BLOCK);
     }
     for (const { params } of sparse.calls) {
-      assert.ok(!JSON.stringify(params).toLowerCase().includes(USDC_NATIVE_LOG.toLowerCase()));
+      assert.ok(!JSON.stringify(params).toLowerCase().includes('ffffffff'));
     }
     assert.doesNotMatch(await dialog(page).innerText(), /0x[0-9a-f]{6,}/i);
     await waitPhase(page, 'result');

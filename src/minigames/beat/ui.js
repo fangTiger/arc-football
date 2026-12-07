@@ -44,13 +44,26 @@ export function createBeatUi(container, language) {
   const progress = meter(words.progress, 'beat-progress');
   const combo = element('output', 'beat-combo');
   hud.append(hp.wrapper, combo, progress.wrapper);
-  const holdTicks = Array.from({ length: LANES }, () => element('span', 'beat-hold-tick'));
-  for (const tick of holdTicks) tick.setAttribute('aria-hidden', 'true');
-  layer.append(flash, vignette, hud, rating, count, ...holdTicks);
+  const holdTicks = Array.from({ length: LANES }, () => {
+    const label = element('span', 'beat-hold-tick');
+    label.setAttribute('aria-hidden', 'true');
+    label.hidden = true;
+    return { label, animation: undefined };
+  });
+  layer.append(flash, vignette, hud, rating, count, ...holdTicks.map(tick => tick.label));
   root.append(layer);
   root.tabIndex = -1;
   container.append(root);
-  let card;
+  let card, transferProgress;
+  function hideTick(tick) {
+    if (tick.animation) {
+      tick.animation.onfinish = null;
+      tick.animation.cancel();
+      tick.animation = undefined;
+    }
+    tick.label.hidden = true;
+  }
+
   function write(target, value) {
     if (target.textContent !== value) target.textContent = value;
   }
@@ -58,7 +71,7 @@ export function createBeatUi(container, language) {
   function phase(value) {
     root.dataset.phase = value;
     card?.remove();
-    card = undefined;
+    card = transferProgress = undefined;
     hud.hidden = !['countdown', 'playing', 'paused'].includes(value);
     count.hidden = value !== 'countdown';
     rating.hidden = true;
@@ -91,6 +104,8 @@ export function createBeatUi(container, language) {
     panel(beatCabinet.name[language], 'beat-intro');
     card.append(element('p', 'beat-pitch', beatCabinet.pitch[language]),
       element('p', 'beat-controls', beatCabinet.controls[language]));
+    transferProgress = element('p', 'beat-data');
+    card.append(transferProgress);
     const options = element('fieldset', 'beat-difficulties');
     options.append(element('legend', '', words.difficulty));
     for (const key of ['easy', 'normal', 'hard']) {
@@ -160,6 +175,7 @@ export function createBeatUi(container, language) {
 
   return {
     root, words, intro, calibration, phase, result,
+    transferProgress(count, remaining) { write(transferProgress, words.transferProgress(count, remaining)); },
     loading() { phase('loading'); panel(words.loading); },
     empty(message, onRetry, onExit) {
       phase('empty');
@@ -194,18 +210,22 @@ export function createBeatUi(container, language) {
     },
     holdTick(lane, value, { x, y }, reduced) {
       const tick = holdTicks[lane];
-      write(tick, '×' + value.toLocaleString(language));
-      tick.style.left = x + '%';
-      tick.style.top = y + '%';
-      tick.getAnimations().forEach(animation => animation.cancel());
-      if (reduced) {
-        tick.animate([{ opacity: .72 }, { opacity: 0 }], { duration: 245 });
-      } else {
-        tick.animate([
+      const { label } = tick;
+      hideTick(tick);
+      write(label, '×' + value.toLocaleString(language));
+      label.style.left = x + '%';
+      label.style.top = y + '%';
+      label.hidden = false;
+      tick.animation = reduced
+        ? label.animate([{ opacity: .72 }, { opacity: 0 }], { duration: 245 })
+        : label.animate([
           { opacity: 1, transform: 'translate(-50%, -100%) scale(1.2)' },
           { opacity: 0, transform: 'translate(-50%, -165%)' },
         ], { duration: 245, easing: 'ease-out' });
-      }
+      tick.animation.onfinish = () => {
+        tick.animation = undefined;
+        label.hidden = true;
+      };
     },
     whale() {
       flash.classList.remove('beat-flash-active');
@@ -219,7 +239,7 @@ export function createBeatUi(container, language) {
       vignette.classList.add('beat-vignette-active');
     },
     resetFeedback() {
-      for (const tick of holdTicks) tick.getAnimations().forEach(animation => animation.cancel());
+      for (const tick of holdTicks) hideTick(tick);
       rating.hidden = true;
       flash.classList.remove('beat-flash-active');
       vignette.classList.remove('beat-vignette-active');

@@ -2,12 +2,15 @@ import { HEX_RE, parseLog } from '../../chain/parse.js';
 import { TRANSFER_TOPIC, USDC } from '../../config.js';
 
 const ESTIMATED_BLOCK_SECONDS = 0.55;
+const MAX_BYTES = 60_000;
+export const FULL_SONG_TRANSFERS = 120;
 const isQuantity = value => typeof value === 'string' && value.length > 2 && HEX_RE.test(value);
 const isPositive = value => Number.isFinite(value) && value > 0;
 
 export function createTransferCache({ max = 600 } = {}) {
   if (!Number.isSafeInteger(max) || max < 0) throw new RangeError('转账缓存容量必须是非负整数');
   const entries = new Map();
+  let rate;
   return {
     add(list) {
       for (const { key, at, amount } of list) {
@@ -18,10 +21,15 @@ export function createTransferCache({ max = 600 } = {}) {
       const ordered = [...entries.values()].sort((a, b) => a.at - b.at
         || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
       entries.clear();
-      for (const entry of ordered.slice(Math.max(0, ordered.length - max))) entries.set(entry.key, entry);
+      const kept = ordered.slice(Math.max(0, ordered.length - max));
+      for (const entry of kept) entries.set(entry.key, entry);
+      const span = kept.length >= 10 ? kept.at(-1).at - kept[0].at : 0;
+      const perSecond = kept.length * 1000 / span;
+      rate = isPositive(span) && isPositive(perSecond) ? perSecond : undefined;
     },
     snapshot() { return [...entries.values()].map(entry => ({ ...entry })); },
     get size() { return entries.size; },
+    get rate() { return rate; },
   };
 }
 
@@ -51,36 +59,67 @@ function parseBackfillTransfer(log, now, head, blockSeconds) {
   return { key: id, at: blockTime ?? now - (head - block) * blockSeconds * 1000, amount: Number(`${whole}.${fraction}`) };
 }
 
-export async function ensureTransfers({ cache, backfill, net, signal, now, head, blockSeconds, beforeBlock, min = 120 }) {
-  const snapshot = (source = 'bus', requests = 0, bytes = 0) => {
+export async function ensureTransfers({
+  cache, backfill, net, signal, now, head, blockSeconds, beforeBlock, min = FULL_SONG_TRANSFERS,
+}) {
+  let requests = 0, bytes = 0, pages = 0, overflow = false;
+  const snapshot = () => {
     // 缓存已用标识稳定排序，去重标识留在会话缓存。
     const transfers = cache.snapshot().map(({ at, amount }) => ({ at, amount }));
-    return { transfers, requests, bytes, source, short: transfers.length < min };
+    return { transfers, requests, bytes, pages, overflow, source: requests ? 'bus+backfill' : 'bus', short: transfers.length < min };
   };
   if (cache.size >= min || signal?.aborted) return snapshot();
 
   const seconds = isPositive(blockSeconds) ? blockSeconds : ESTIMATED_BLOCK_SECONDS;
-  const pageBlocks = Math.ceil(35 / seconds);
-  const windowBlocks = pageBlocks * 2;
-  // 已知覆盖起点时，两页窗口以覆盖起点之前为终点，时间估算仍使用链头。
-  const fromBlock = beforeBlock == null ? undefined : Math.max(0, Math.min(beforeBlock, (head ?? Infinity) + 1) - windowBlocks);
+  let duration = Math.max(4, Math.min(30, 22_000 / 634 / (cache.rate ?? 3)));
   // 每次开局读取当前窗口，避免回填服务按场所标识复用旧响应。
   signal ??= new AbortController().signal;
-  try {
+  async function read(pageBlocks, beforeBlock, fromBlock) {
     const result = await backfill({
       id: 'minigame-beat', net, address: USDC, topics: [TRANSFER_TOPIC],
-      minutes: windowBlocks * seconds / 60, pageBlocks, beforeBlock, fromBlock,
-      maxBytes: 60_000, strictMaxBytes: true, maxRequests: 2, includeHead: true, signal, head, blockSeconds: seconds,
+      minutes: pageBlocks * seconds / 60, pageBlocks, beforeBlock, fromBlock,
+      maxBytes: MAX_BYTES - bytes, strictMaxBytes: true, maxRequests: 1, includeHead: true,
+      signal, head, blockSeconds: seconds,
     });
-    if (signal.aborted) return snapshot();
-
-    const latest = Number(result.head ?? head);
-    if (Number.isSafeInteger(latest) && latest >= 0 && Number.isFinite(now)) {
-      const transfers = result.logs.map(log => parseBackfillTransfer(log, now, latest, result.blockSeconds ?? seconds)).filter(Boolean);
-      cache.add(transfers);
-    }
-    return snapshot('bus+backfill', result.requests, result.bytes);
-  } catch {
-    return snapshot();
+    signal.throwIfAborted();
+    requests += result.requests;
+    bytes += result.bytes;
+    return result;
   }
+
+  const transfers = [];
+  try {
+    if (head == null) {
+      // 将历史窗口终点设到创世块之前，本次只查询链头。
+      head = (await read(1, 0)).head;
+    }
+    let end = Math.min(Number(head) + 1, beforeBlock ?? Infinity);
+    for (let attempt = requests; attempt < 2 && end > 0 && bytes < MAX_BYTES && duration > 0; attempt++) {
+      const pageBlocks = Math.ceil(duration / seconds);
+      const from = Math.max(0, end - pageBlocks);
+      const page = await read(pageBlocks, end, from);
+      if (page.truncated && page.coveredFromBlock == null) {
+        overflow = true;
+        break;
+      }
+      if (page.coveredFromBlock != null) pages++;
+      const latest = Number(page.head ?? head);
+      if (Number.isSafeInteger(latest) && latest >= 0 && Number.isFinite(now)) {
+        const parsed = page.logs.map(log => parseBackfillTransfer(log, now, latest, page.blockSeconds ?? seconds)).filter(Boolean);
+        transfers.push(...parsed);
+      }
+      if (page.coveredFromBlock == null) break;
+      const coveredSeconds = (end - page.coveredFromBlock) * seconds;
+      const bytesPerSecond = page.bytes / coveredSeconds;
+      duration = Math.max(0, Math.min(60, (MAX_BYTES - bytes) * .75 / bytesPerSecond));
+      end = page.coveredFromBlock;
+    }
+  } catch {
+    // 读取失败时仍可用此前完整取得的页和会话缓存开局。
+  }
+  if (signal.aborted) {
+    requests = bytes = pages = 0;
+    overflow = false;
+  } else if (transfers.length) cache.add(transfers);
+  return snapshot();
 }

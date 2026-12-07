@@ -7,7 +7,7 @@ import { createBeatAudio } from './audio.js';
 import { BAR, sectionAt } from './music.js';
 import { createBeatScene } from './scene.js';
 import { beatCache, beatCoveredFromBlock } from './session-cache.js';
-import { ensureTransfers } from './transfers.js';
+import { ensureTransfers, FULL_SONG_TRANSFERS } from './transfers.js';
 import { createBeatUi } from './ui.js';
 
 const NO_NOTES = [];
@@ -34,7 +34,8 @@ export function mount(container, ctx) {
   const missedReleases = new Set();
   let audio, chart, judge, states, last, beforePause, phase, frame, disposed = false;
   let startAt = 0, lastAt = 0, pausedAt = 0, next = 0, judged = 0;
-  let requests = 0, bytes = 0, source = 'bus', difficulty = 'normal';
+  let requests = 0, bytes = 0, pages = 0, overflow = false, source = 'bus', difficulty = 'normal';
+  let refreshIntroAt;
   let beats, taps, showBeats, endingAt, calibrationToGame = false;
 
   const songTime = () => (audio?.time ?? 0) - startAt - getCalibration();
@@ -42,6 +43,15 @@ export function mount(container, ctx) {
   const running = () => phase === 'playing' || phase === 'countdown';
   const setPhase = value => { phase = value; ui.phase(value); };
   const listener = { signal };
+
+  function refreshTransferProgress(now) {
+    const { size, rate } = beatCache;
+    const remaining = size < FULL_SONG_TRANSFERS && rate != null
+      ? Math.ceil((FULL_SONG_TRANSFERS - size) / rate)
+      : undefined;
+    ui.transferProgress(size, remaining);
+    refreshIntroAt = now + 1000;
+  }
 
   function intro() {
     phase = 'intro';
@@ -52,6 +62,7 @@ export function mount(container, ctx) {
       onStart: () => void begin(calibrated ? 'game' : 'calibrate-and-play'),
       onCalibrate: () => void begin('calibrate'),
     });
+    refreshTransferProgress(performance.now());
   }
 
   function error(message, retry) {
@@ -113,6 +124,8 @@ export function mount(container, ctx) {
     if (signal.aborted) return;
     requests = data.requests;
     bytes = data.bytes;
+    pages = data.pages;
+    overflow = data.overflow;
     source = data.source;
     chart = buildChart(data.transfers, { difficulty });
     if (!chart.notes.length) {
@@ -242,9 +255,10 @@ export function mount(container, ctx) {
     }
   }
 
-  function draw() {
+  function draw(now = performance.now()) {
     if (signal.aborted || disposed) return;
     frame = requestAnimationFrame(draw);
+    if (phase === 'intro' && now >= refreshIntroAt) refreshTransferProgress(now);
     if (phase === 'calibration') {
       const i = Math.max(0, Math.min(8, Math.floor((audio.time - beats[0]) / BEAT) + 1));
       showBeats(i);
@@ -284,7 +298,7 @@ export function mount(container, ctx) {
       bars: chart?.bars ?? 0, section: currentSection(time)?.section ?? null,
       nextNote: note ? { t: note.t, lane: note.lane, hold: note.hold } : null,
       audioTime: time,
-      ...readResources(), requests, bytes, source, chartCount: chart?.count ?? 0, length: chart?.length ?? 0, lanes: LANES,
+      ...readResources(), requests, bytes, pages, overflow, source, chartCount: chart?.count ?? 0, length: chart?.length ?? 0, lanes: LANES,
     };
   };
 
