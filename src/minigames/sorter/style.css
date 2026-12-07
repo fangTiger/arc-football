@@ -1,0 +1,195 @@
+.sorter {
+  --gold: #f4cb88;
+  --paper: #fff0d9;
+  --soft: #dbcdb8;
+  --line: #ac865961;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  min-height: min(480px, 72dvh);
+  overflow: hidden;
+  color: var(--paper);
+  background: #162923;
+  font: 15px/1.45 system-ui, "PingFang SC", sans-serif;
+}
+.sorter *, .sorter *::before, .sorter *::after { box-sizing: border-box; }
+.sorter :where([hidden]) { display: none !important; }
+.sorter:focus { outline: none; }
+.sorter-stage { position: absolute; inset: 0; }
+.sorter-canvas { width: 100%; height: 100%; display: block; }
+.sorter-stage::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 53%, transparent 40%, #0b1311a6 100%);
+}
+.sorter-hud, .sorter-readout {
+  position: relative;
+  z-index: 1;
+  width: min(860px, calc(100% - 32px));
+  justify-self: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #172721ed;
+  box-shadow: 0 8px 25px #0b13114c, inset 0 1px #efd4a318;
+}
+.sorter-hud {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 12px;
+  margin-top: 16px;
+}
+.sorter-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px clamp(12px, 4vw, 46px);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sorter-stats dt { margin: 0; font-size: .76rem; color: var(--soft); }
+.sorter-stats dd { margin: 1px 0 0; font-weight: 700; font-size: 1.18rem; color: var(--gold); }
+.sorter-readout {
+  grid-row: 3;
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  text-align: center;
+  margin-bottom: 16px;
+  pointer-events: none;
+}
+.sorter-readout strong { color: var(--paper); }
+.sorter-keys { color: var(--soft); font-size: .8rem; }
+.sorter button {
+  min-height: 38px;
+  padding: 6px 13px;
+  font: inherit;
+  font-weight: 650;
+  color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #253c31;
+  cursor: pointer;
+}
+.sorter button:is(:hover, :focus-visible) { border-color: var(--gold); background: #375344; }
+.sorter button:focus-visible, .sorter input:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.sorter button:disabled { opacity: .5; cursor: default; }
+.sorter-bags { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.sorter-bags button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  min-width: 50px;
+  min-height: 32px;
+  padding: 3px 9px;
+  box-shadow: 0 4px 9px #171b15aa;
+}
+.sorter-bags button[aria-pressed="true"] {
+  background: var(--gold);
+  color: #291e13;
+  border-color: #fff1c0;
+  box-shadow: 0 0 18px #ffbc6566;
+}
+.sorter-belt { display: none; }
+.sorter-flat .sorter-belt {
+  display: block;
+  position: absolute;
+  top: 56%;
+  inset-inline: 6%;
+  height: 78px;
+  border: 4px solid #8c6d49;
+  border-radius: 12px;
+  background: repeating-linear-gradient(90deg, #37423a 0 9px, #303a32 9px 11px);
+  overflow: hidden;
+}
+.sorter-flat .sorter-belt span {
+  position: absolute;
+  inset-block-start: 50%;
+  padding: .5em .8em;
+  transform: translate(-50%, -50%) rotate(-4deg);
+  color: #813c2f;
+  background: #f9e9c8;
+  border: 3px double #9e7951;
+  font-weight: 800;
+}
+.sorter-flat .sorter-belt span.gold { background: #ffd467; }
+.sorter-flat .sorter-bags { display: flex; justify-content: center; align-items: start; gap: 6px; top: 37%; }
+.sorter-flat .sorter-bags button { position: static; transform: none; }
+.sorter-readout .gold { color: #ffda71; }
+.sorter-feedback {
+  z-index: 2;
+  position: absolute;
+  top: 27%;
+  left: 50%;
+  translate: -50%;
+  max-width: calc(100% - 24px);
+  padding: .25em .72em;
+  color: #ffe5db;
+  background: #45251fed;
+  border: 1px solid #d68166;
+  border-radius: 6px;
+  font-size: clamp(1rem, 3vw, 1.6rem);
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+.sorter-feedback.good { background: #253d31ed; color: #ffe1a2; border-color: #b3905a; }
+.sorter-feedback.pop { animation: sorter-pop .38s ease-out; }
+@keyframes sorter-pop {
+  from { transform: translateY(8px) scale(.84); }
+  45% { transform: translateY(-5px) scale(1.12); }
+  to { transform: translateY(0) scale(1); }
+}
+.sorter-scrim {
+  z-index: 3;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  overflow: auto;
+  padding: 14px;
+  background: #101c19aa;
+}
+.sorter-card {
+  width: min(100%, 485px);
+  box-sizing: border-box;
+  padding: clamp(16px, 4vw, 30px);
+  border: 1px solid #ae8c62;
+  border-radius: 13px;
+  background: #1b2e27;
+  outline: none;
+  box-shadow: 0 18px 56px #09110fc2, inset 0 1px #ffddaa35;
+}
+.sorter-card h2 { margin: 0 0 .5em; color: var(--gold); font: 700 clamp(1.4rem, 4vw, 2rem)/1.18 Georgia, "Songti SC", serif; }
+.sorter-card h3 { margin: 1em 0 .4em; font-size: .95rem; color: var(--paper); }
+.sorter-card p { margin: .35em 0; }
+.sorter-distribution {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sorter-distribution li { display: flex; gap: .5em; padding: 3px 8px; border: 1px solid var(--line); border-radius: 5px; }
+.sorter-distribution strong { color: var(--gold); }
+.sorter-source { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--soft); font-size: .85rem; }
+.sorter-motion, .sorter-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sorter-actions { margin-top: 16px; }
+.sorter-actions button:first-child { background: var(--gold); color: #291e13; }
+.sorter-actions button:first-child:hover { background: #ffe0a1; }
+.sorter-motion input { accent-color: var(--gold); }
+@media (max-width: 650px) {
+  .sorter-hud, .sorter-readout { width: calc(100% - 18px); box-sizing: border-box; }
+  .sorter-hud { padding: 8px; margin-top: 9px; }
+  .sorter-readout { margin-bottom: 9px; }
+  .sorter-bags button { min-width: 42px; padding-inline: 5px; font-size: .8rem; }
+}

@@ -2,9 +2,13 @@ import { backfill } from '../backfill.js';
 import { INTENT_FILTER, POST_FILTER, postMapSample } from './filters.js';
 import { parseIntent, parsePost, postInitial, postSummary, reducePost, SHIFT_MS } from './rules.js';
 
+export const POST_BACKFILL_BUDGET = Object.freeze({
+  minutes: 10, maxBytes: 120_000, maxRequests: 4, strictMaxBytes: true, pageBlocks: 300,
+});
+
 export function configurePost(net) {
   const mainnet = net.key === 'mainnet';
-  const backfillBudget = { minutes: 10, maxBytes: 120_000, maxRequests: 4, strictMaxBytes: true, pageBlocks: 300 };
+  const backfillBudget = { ...POST_BACKFILL_BUDGET };
   return {
     rules: { initialState: postInitial, reduce: reducePost },
     period: { lengthMs: SHIFT_MS, refreshMs: 1000, snapshot: (_, state) => postSummary(state) },

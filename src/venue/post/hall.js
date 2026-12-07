@@ -252,17 +252,18 @@ function postSlots(scene, wood, frame, gold, green) {
   };
 }
 
-function racks(scene, frame, gold, wood) {
+function racks(scene, frame, gold, wood, { detail = 128, otherLabel = () => t('postOther') } = {}) {
   const sacks = new THREE.Group();
   scene.add(sacks);
   const cylinder = new THREE.CylinderGeometry(.5, .5, 1, 20);
-  const profile = Array.from({ length: 97 }, (_, i) => {
-    const p = i / 96;
+  const folds = Math.min(96, detail);
+  const profile = Array.from({ length: folds + 1 }, (_, i) => {
+    const p = i / folds;
     // 布料从圆底鼓起，临近袋口收窄并向内折一圈。
     const r = p < .92 ? .16 + .44 * Math.sin((p / .92) ** .59 * 2.44) : .448 - (p - .92) * .7;
     return new THREE.Vector2(r, p * 1.47);
   });
-  const sackGeo = new THREE.LatheGeometry(profile, 128);
+  const sackGeo = new THREE.LatheGeometry(profile, detail);
   const vertices = sackGeo.attributes.position;
   for (let i = 0; i < vertices.count; i++) {
     const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
@@ -272,7 +273,7 @@ function racks(scene, frame, gold, wood) {
     vertices.setXYZ(i, x * wave, y, z * wave * .83);
   }
   sackGeo.computeVertexNormals();
-  const rimGeo = new THREE.TorusGeometry(.443, .049, 22, 96).rotateX(Math.PI / 2).scale(1, 1, .83);
+  const rimGeo = new THREE.TorusGeometry(.443, .049, Math.min(22, detail / 2), Math.min(96, detail * 2)).rotateX(Math.PI / 2).scale(1, 1, .83);
   const cloth = canvasTexture(128, 128, (ctx, w, h) => {
     const random = rng(94);
     ctx.fillStyle = '#ddd1b3'; ctx.fillRect(0, 0, w, h);
@@ -312,7 +313,7 @@ function racks(scene, frame, gold, wood) {
         sack.scale.set(1.08 * size, 1 + pulse * .23, 1.13 * size);
       },
       light(pulse) { label.face.material.color.setScalar(1).lerp(light, pulse * .26).multiplyScalar(1 + pulse * .8); },
-      localize: () => label.paint(currency === 'other' ? t('postOther') : currency),
+      localize: () => label.paint(currency === 'other' ? otherLabel() : currency),
     };
   });
 }
@@ -331,6 +332,29 @@ function stampPress(scene, iron, gold, warm) {
   mesh(ram, rounded, warm, 0, .37, .015, .40, .10, .40);
   mesh(ram, rounded, iron, 0, .31, .015, .365, .065, .365);
   return ram;
+}
+
+function sortingDesk(scene, wood, green, dark, gold, deskX, deskZ) {
+  box(scene, wood, deskX, .58, deskZ, 4.37, 1.15, 1.70);
+  box(scene, wood, deskX, 1.18, deskZ, 4.62, .12, 1.96);
+  box(scene, dark, deskX, .14, deskZ, 4.48, .17, 1.79);
+  box(scene, gold, deskX, 1.095, deskZ, 4.43, .038, 1.81);
+  for (const x of [-1.43, -.01, 1.41]) box(scene, green, deskX + x, .61, deskZ + .876, 1.22, .68, .073);
+  for (const x of [-2.09, -.73, .71, 2.12]) box(scene, wood, deskX + x, .61, deskZ + .917, .105, .9, .12);
+  return sign(scene, 1.20, .31, deskX, .63, deskZ + .933, { fill: '#243830', size: 122 });
+}
+
+export function buildSortingStation(scene, { detail, otherLabel, deskLabel }) {
+  const wood = woodGrain(), gold = brass(), frame = metal();
+  const green = surface('#385349'), dark = surface('#26382f');
+  const desk = new THREE.Group();
+  desk.position.x = -.27;
+  desk.scale.x = 2.03;
+  scene.add(desk);
+  sortingDesk(desk, wood, green, dark, gold, 0, .72).paint(deskLabel);
+  const bags = racks(scene, frame, gold, wood, { detail, otherLabel });
+  bags.forEach(bag => bag.localize());
+  return { bags, gold, frame };
 }
 
 export function buildHall(scene) {
@@ -418,13 +442,7 @@ export function buildHall(scene) {
   });
 
   const deskX = -1.63, deskZ = 2.08;
-  box(scene, wood, deskX, .58, deskZ, 4.37, 1.15, 1.70);
-  box(scene, wood, deskX, 1.18, deskZ, 4.62, .12, 1.96);
-  box(scene, dark, deskX, .14, deskZ, 4.48, .17, 1.79);
-  box(scene, gold, deskX, 1.095, deskZ, 4.43, .038, 1.81);
-  for (const x of [-3.06, -1.64, -.22]) box(scene, green, x, .61, 2.956, 1.22, .68, .073);
-  for (const x of [-3.72, -2.36, -.92, .49]) box(scene, wood, x, .61, 2.997, .105, .9, .12);
-  const desk = sign(scene, 1.20, .31, deskX, .63, 3.013, { fill: '#243830', size: 122 });
+  const desk = sortingDesk(scene, wood, green, dark, gold, deskX, deskZ);
   box(scene, dark, PRESS[0] - .22, 1.245, PRESS[2] + .045, 1.91, .02, 1.13);
   for (const x of [-3.47, -.24]) {
     box(scene, gold, x, 1.275, 1.71, .94, .06, .55);
