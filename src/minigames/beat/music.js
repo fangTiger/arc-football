@@ -1,6 +1,6 @@
 import { BPM } from './chart.js';
 
-const BAR = 4 * 60 / BPM;
+export const BAR = 4 * 60 / BPM;
 const CHORDS = Object.freeze([
   Object.freeze({ name: 'Am', pitches: Object.freeze([57, 60, 64, 69]) }),
   Object.freeze({ name: 'F', pitches: Object.freeze([53, 57, 60, 65]) }),

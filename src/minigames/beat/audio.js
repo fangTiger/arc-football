@@ -1,5 +1,5 @@
 import { BPM, GRID, LEAD_IN } from './chart.js';
-import { chordAt, lanePitch, layersAt, midiToHz } from './music.js';
+import { BAR, chordAt, lanePitch, layersAt, midiToHz } from './music.js';
 
 const BEAT = 60 / BPM;
 const LOOK_AHEAD = .12;
@@ -7,8 +7,10 @@ const LOOK_AHEAD = .12;
 export function createBeatAudio(ctx) {
   const clock = new AudioContext({ latencyHint: 'interactive' });
   const master = clock.createGain();
-  const live = new Set([master]);
+  const accompaniment = clock.createGain();
+  const live = new Set([master, accompaniment]);
   const voices = new Map();
+  accompaniment.connect(master);
   master.connect(clock.destination);
   const applyMute = muted => { master.gain.value = muted ? 0 : .72; };
   applyMute(ctx.muted());
@@ -17,7 +19,7 @@ export function createBeatAudio(ctx) {
   const noise = clock.createBuffer(1, clock.sampleRate, clock.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  let timer, closeTask;
+  let timer, closeTask, musicAt, stopAt;
 
   function disconnect(source) {
     const nodes = voices.get(source);
@@ -30,12 +32,12 @@ export function createBeatAudio(ctx) {
     }
   }
 
-  function voice(source, filter, at, duration, peak, attack = .006) {
+  function voice(source, filter, at, duration, peak, attack = .006, output = master) {
     const gain = clock.createGain();
     const nodes = filter ? [source, filter, gain] : [source, gain];
     for (const [i, node] of nodes.entries()) {
       live.add(node);
-      node.connect(nodes[i + 1] ?? master);
+      node.connect(nodes[i + 1] ?? output);
     }
     voices.set(source, nodes);
     source.onended = () => disconnect(source);
@@ -54,22 +56,22 @@ export function createBeatAudio(ctx) {
     return node;
   }
 
-  function tone(at, { hz, end, duration, peak, type = 'sine', cutoff, attack }) {
+  function tone(at, { hz, end, duration, peak, type = 'sine', cutoff, attack }, output) {
     const osc = clock.createOscillator();
     osc.type = type;
     osc.frequency.setValueAtTime(hz, at);
     if (end) osc.frequency.exponentialRampToValueAtTime(end, at + duration * .7);
-    voice(osc, cutoff && filter('lowpass', cutoff), at, duration, peak, attack);
+    voice(osc, cutoff && filter('lowpass', cutoff), at, duration, peak, attack, output);
   }
 
   function percussion(at, step, layers) {
-    if (layers.has('kick') && step % 4 === 0) tone(at, { hz: 124, end: 43, duration: .23, peak: .42 });
+    if (layers.has('kick') && step % 4 === 0) tone(at, { hz: 124, end: 43, duration: .23, peak: .42 }, accompaniment);
     const snare = layers.has('snare') && step % 4 === 2;
     if (snare || layers.has('hihat')) {
       const source = clock.createBufferSource();
       source.buffer = noise;
       voice(source, snare ? filter('bandpass', 1800, .8) : filter('highpass', 6200),
-        at, snare ? .14 : .063, snare ? .21 : step % 2 ? .066 : .10);
+        at, snare ? .14 : .063, snare ? .21 : step % 2 ? .066 : .10, undefined, accompaniment);
     }
   }
 
@@ -80,11 +82,11 @@ export function createBeatAudio(ctx) {
     percussion(at, step, layers);
     if (layers.has('bass') && step % 2 === 0) {
       const index = step % 8 === 6 ? 2 : 0;
-      tone(at, { hz: midiToHz(pitches[index] - 24), duration: .31, peak: .16, type: 'sawtooth', cutoff: 410 });
+      tone(at, { hz: midiToHz(pitches[index] - 24), duration: .31, peak: .16, type: 'sawtooth', cutoff: 410 }, accompaniment);
     }
     if (layers.has('chords') && step % 8 === 0) {
       for (const pitch of pitches) {
-        tone(at, { hz: midiToHz(pitch), duration: 1.65, peak: .046, type: 'triangle', attack: .17 });
+        tone(at, { hz: midiToHz(pitch), duration: 1.65, peak: .046, type: 'triangle', attack: .17 }, accompaniment);
       }
     }
   }
@@ -96,12 +98,15 @@ export function createBeatAudio(ctx) {
       source.stop();
       disconnect(source);
     }
+    accompaniment.gain.cancelScheduledValues(clock.currentTime);
+    accompaniment.gain.setValueAtTime(1, clock.currentTime);
   }
 
   function dispose() {
     if (closeTask) return closeTask;
     silence();
     unsubscribe?.();
+    accompaniment.disconnect();
     master.disconnect();
     live.clear();
     closeTask = clock.close().catch(() => {});
@@ -128,13 +133,15 @@ export function createBeatAudio(ctx) {
     },
     start(startAt, length) {
       silence();
+      musicAt = startAt + LEAD_IN;
+      stopAt = Infinity;
       let step = -LEAD_IN / GRID;
       function schedule() {
         if (clock.state !== 'running') return;
         const now = clock.currentTime;
-        while (step * GRID < length) {
-          const at = startAt + LEAD_IN + step * GRID;
-          if (at > now + LOOK_AHEAD) break;
+        while (true) {
+          const at = musicAt + step * GRID;
+          if (at >= stopAt || at > now + LOOK_AHEAD) break;
           if (at >= now - .035) {
             if (step >= 0) beat(Math.max(at, now), step, length);
             else if (step % 2 === 0) tone(Math.max(at, now), { hz: 659, duration: .11, peak: .17 });
@@ -144,6 +151,14 @@ export function createBeatAudio(ctx) {
       }
       timer = setInterval(schedule, 25);
       schedule();
+    },
+    fadeOutBar() {
+      // 和弦与鼓组用实际播放时钟对齐小节，校准只影响画面和判定。
+      const now = clock.currentTime;
+      stopAt = musicAt + Math.ceil((now - musicAt) / BAR) * BAR;
+      accompaniment.gain.setValueAtTime(1, now);
+      accompaniment.gain.linearRampToValueAtTime(0, stopAt);
+      return stopAt;
     },
     hit(lane, time, whale) {
       const at = clock.currentTime;

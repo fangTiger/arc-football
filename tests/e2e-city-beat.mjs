@@ -27,8 +27,14 @@ function transfers(count, screenshot) {
   }));
 }
 
-function fixture(count, refill = false, screenshot = false) {
+function fixture(count, { refill = false, screenshot = false } = {}) {
   const logs = transfers(count, screenshot);
+  if (refill) {
+    // 模拟两笔来自总线、两笔来自历史，同一时间戳生成短谱面。
+    logs[0].blockNumber = '0xf4';
+    logs[1].blockNumber = '0xf5';
+    for (const log of logs) log.blockTimestamp = logs[0].blockTimestamp;
+  }
   const calls = [];
   return {
     calls,
@@ -37,7 +43,6 @@ function fixture(count, refill = false, screenshot = false) {
       if (method !== 'eth_getLogs') return;
       const [filter] = params;
       if (![filter.address].flat().includes(USDC) || ![filter.topics?.[0]].flat().includes(TRANSFER_TOPIC)) return;
-      if ((Number(filter.fromBlock) < CITY_FIRST_BLOCK) !== refill) return [];
       return logs.filter(log => Number(log.blockNumber) >= Number(filter.fromBlock)
         && Number(log.blockNumber) <= Number(filter.toBlock));
     },
@@ -76,7 +81,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(state.requests, 0);
     assert.equal(state.bytes, 0);
     assert.equal(state.chartCount, 132);
-    // 模拟链头为 256，五分钟回填的起点会截在 0，城市首轮从 246 起读。
+    // 城市首轮从 246 起读，覆盖范围之前的日志查询来自回填。
     assert.ok(!warm.calls.slice(before).some(({ method, params }) => method === 'eth_getLogs'
       && Number(params[0].fromBlock) >= 0 && Number(params[0].fromBlock) < CITY_FIRST_BLOCK));
   }, { respond: warm.respond });
@@ -123,7 +128,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(await play.evaluate(button => button === document.activeElement), true);
   }, fixtureOptions(132));
 
-  const sparse = fixture(4, true);
+  const sparse = fixture(4, { refill: true });
   await test('节拍：回填预算与隐私', async page => {
     await (await cabinet(page)).click();
     await start(page);
@@ -131,11 +136,23 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
     assert.equal(state.source, 'bus+backfill');
     assert.ok(state.requests > 0 && state.requests <= 2);
     assert.ok(state.bytes > 0 && state.bytes <= 60_000);
+    assert.equal(state.chartCount, 4);
+    const historicalReads = sparse.calls.filter(({ method, params }) => method === 'eth_getLogs'
+      && Number(params[0].fromBlock) < CITY_FIRST_BLOCK);
+    assert.equal(historicalReads.length, state.requests);
+    assert.equal(Number(historicalReads[0].params[0].toBlock), CITY_FIRST_BLOCK - 1);
+    for (const { params: [filter] } of historicalReads) {
+      assert.ok(Number(filter.fromBlock) <= Number(filter.toBlock));
+      assert.ok(Number(filter.toBlock) < CITY_FIRST_BLOCK);
+    }
     for (const { params } of sparse.calls) {
       assert.ok(!JSON.stringify(params).toLowerCase().includes(USDC_NATIVE_LOG.toLowerCase()));
     }
     assert.doesNotMatch(await dialog(page).innerText(), /0x[0-9a-f]{6,}/i);
-    await finish(page);
+    // 鲸鱼漏按会判头尾两次，另一轨的短音判一次。
+    await page.waitForFunction(() => window.__debug.minigame().judged === 3);
+    assert.equal((await debug(page)).phase, 'playing');
+    await waitPhase(page, 'result');
     const copy = await dialog(page).innerText();
     assert.match(copy, /4 笔真实转账/);
     assert.match(copy, /少于 120 笔/);
@@ -150,6 +167,9 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'chain-beat');
       await shot(page, language + '-cabinet');
       await play.click();
+      const easy = dialog(page).getByRole('radio', { name: language === 'zh' ? '简单' : 'Easy', exact: true });
+      await easy.check();
+      assert.equal(await easy.isChecked(), true);
       await start(page);
       await playOpening(page);
       await shot(page, language + '-countdown');
@@ -168,7 +188,7 @@ export async function testBeat({ test, open, settled, budget, log, shot }) {
       assert.match(await range.innerText(), /^\d{2}:\d{2}–\d{2}:\d{2}$/);
       assert.equal(await range.evaluate(span => getComputedStyle(span).whiteSpace), 'nowrap');
       await shot(page, language + '-result');
-    }, { respond: fixture(132, false, true).respond });
+    }, { respond: fixture(132, { screenshot: true }).respond });
   }
 }
 

@@ -5,7 +5,7 @@ import { buildChart, LEAD_IN } from './chart.js';
 import { calibrate, createJudge, getCalibration, laneForKey, setCalibration, WINDOWS } from './judge.js';
 import { createBeatAudio } from './audio.js';
 import { createBeatScene } from './scene.js';
-import { beatCache } from './session-cache.js';
+import { beatCache, beatCoveredFromBlock } from './session-cache.js';
 import { ensureTransfers } from './transfers.js';
 import { createBeatUi } from './ui.js';
 
@@ -35,7 +35,7 @@ export function mount(container, ctx) {
   let audio, chart, judge, states, last, beforePause, phase, frame, disposed = false;
   let startAt = 0, length = LEAD_IN + SONG_SECONDS, lastAt = 0, pausedAt = 0, next = 0, judged = 0;
   let requests = 0, bytes = 0, source = 'bus', difficulty = 'normal';
-  let beats, taps, showBeats, calibrationToGame = false;
+  let beats, taps, showBeats, endingAt, calibrationToGame = false;
 
   const songTime = () => (audio?.time ?? 0) - startAt - getCalibration();
   const running = () => phase === 'playing' || phase === 'countdown';
@@ -107,6 +107,7 @@ export function mount(container, ctx) {
     const { head, blockSeconds } = latestCityQueryState(ctx.net.key) ?? {};
     const data = await ensureTransfers({
       cache: beatCache, backfill, net: ctx.net, signal, now: Date.now(), head, blockSeconds,
+      beforeBlock: beatCoveredFromBlock,
     });
     if (signal.aborted) return;
     requests = data.requests;
@@ -120,6 +121,7 @@ export function mount(container, ctx) {
     judge = createJudge(chart);
     states = new Uint8Array(chart.notes.length);
     next = judged = 0;
+    endingAt = undefined;
     scene.reset();
     down.clear();
     pressed.fill(0);
@@ -150,6 +152,7 @@ export function mount(container, ctx) {
     lastAt = time;
     last = result;
     ctx.setScore?.(result.score);
+    if (judge.over && !judge.failed) endingAt ??= audio.fadeOutBar();
   }
 
   function finish() {
@@ -240,7 +243,7 @@ export function mount(container, ctx) {
       if (phase === 'countdown' && time >= LEAD_IN) setPhase('playing');
       for (const result of judge.tick(time)) mark(result, time);
       ui.update({ time, length, lead: LEAD_IN, judge, last, age: time - lastAt, reduced });
-      if (judge.over || time >= length) finish();
+      if (judge.failed || audio.time >= (endingAt ?? Infinity)) finish();
     }
     scene.draw(time, running() || phase === 'paused' ? chart.notes : NO_NOTES, states, pressed, reduced);
   }

@@ -50,7 +50,7 @@ function parseBackfillTransfer(log, now, head, blockSeconds) {
   return { key: id, at: blockTime ?? now - (head - block) * blockSeconds * 1000, amount: Number(`${whole}.${fraction}`) };
 }
 
-export async function ensureTransfers({ cache, backfill, net, signal, now, head, blockSeconds, min = 120 }) {
+export async function ensureTransfers({ cache, backfill, net, signal, now, head, blockSeconds, beforeBlock, min = 120 }) {
   const snapshot = (source = 'bus', requests = 0, bytes = 0) => {
     // 去重标识留在会话缓存，谱面输入只需要时间和金额。
     const transfers = cache.snapshot().map(({ at, amount }) => ({ at, amount }));
@@ -58,19 +58,24 @@ export async function ensureTransfers({ cache, backfill, net, signal, now, head,
   };
   if (cache.size >= min || signal?.aborted) return snapshot();
 
+  const seconds = isPositive(blockSeconds) ? blockSeconds : ESTIMATED_BLOCK_SECONDS;
+  const pageBlocks = Math.ceil(35 / seconds);
+  const windowBlocks = pageBlocks * 2;
+  // 已知覆盖起点时，两页窗口以覆盖起点之前为终点，时间估算仍使用链头。
+  const fromBlock = beforeBlock == null ? undefined : Math.max(0, Math.min(beforeBlock, (head ?? Infinity) + 1) - windowBlocks);
   // 每次开局读取当前窗口，避免回填服务按场所标识复用旧响应。
   signal ??= new AbortController().signal;
   try {
     const result = await backfill({
-      id: 'minigame-beat', net, address: USDC, topics: [TRANSFER_TOPIC], minutes: 5,
-      maxBytes: 60_000, strictMaxBytes: true, maxRequests: 2, includeHead: true, signal, head, blockSeconds,
+      id: 'minigame-beat', net, address: USDC, topics: [TRANSFER_TOPIC],
+      minutes: windowBlocks * seconds / 60, pageBlocks, beforeBlock, fromBlock,
+      maxBytes: 60_000, strictMaxBytes: true, maxRequests: 2, includeHead: true, signal, head, blockSeconds: seconds,
     });
     if (signal.aborted) return snapshot();
 
     const latest = Number(result.head ?? head);
-    const seconds = result.blockSeconds ?? (isPositive(blockSeconds) ? blockSeconds : ESTIMATED_BLOCK_SECONDS);
     if (Number.isSafeInteger(latest) && latest >= 0 && Number.isFinite(now)) {
-      const transfers = result.logs.map(log => parseBackfillTransfer(log, now, latest, seconds)).filter(Boolean);
+      const transfers = result.logs.map(log => parseBackfillTransfer(log, now, latest, result.blockSeconds ?? seconds)).filter(Boolean);
       cache.add(transfers);
     }
     return snapshot('bus+backfill', result.requests, result.bytes);

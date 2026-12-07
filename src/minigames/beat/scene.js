@@ -136,7 +136,7 @@ export function createBeatScene(container) {
     new THREE.MeshBasicMaterial({ ...additive, opacity: .89 }));
   const whaleArcs = !low && batch(new THREE.RingGeometry(.86, 1, 24, 1, 0, Math.PI * 1.44).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ ...additive, opacity: .68 }));
-  const whale = unitMesh(scene, plane, '#fff', 0, 19, -81, 30, 12.2, 1, {
+  const whale = unitMesh(scene, plane, '#fff', 0, 5, -81, 30, 12.2, 1, {
     map: whaleSilhouette(), transparent: true, opacity: .72, depthWrite: false, fog: false,
   });
   const trail = !low && createGlow('#afa5ff', { opacity: .2 });
@@ -258,7 +258,8 @@ export function createBeatScene(container) {
       const beginning = Math.max(-.1, whaleTime - VISIBLE_SECONDS);
       const progress = Math.max(0, (time - beginning) / (whaleTime + .95 - beginning));
       const x = 55 - progress * 110;
-      const y = 15.6 + Math.sin(progress * Math.PI) * 3.2;
+      // 侧影从顶部状态栏下方经过，留出画面中部给倒数和判定。
+      const y = 5 + Math.sin(progress * Math.PI) * 2;
       const fade = Math.max(0, Math.min(1, progress * 6, (1 - progress) * 6));
       whale.position.set(x, y, -81);
       whale.rotation.z = -.04 + progress * .09;
