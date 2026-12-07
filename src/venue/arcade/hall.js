@@ -118,7 +118,7 @@ function fortuneBooth(root, x, z, { texture, entry }) {
   const crimson = surface('#773329');
   const lacquer = surface('#563128');
   const gold = surface('#c59352', { metalness: .24, roughness: .43 });
-  const lantern = surface('#f23e31', { emissive: '#ff3825', emissiveIntensity: 1.18 });
+  const lantern = surface('#f23e31', { emissive: '#ff3825', emissiveIntensity: .72 });
   const box = (material, ...size) => mesh(booth, cube, material, ...size);
   box(timber, 0, 1.58, -.69, 2.82, 3.12, .16);
   box(lacquer, 0, .09, .04, 3.09, .18, 2.12);
@@ -143,7 +143,7 @@ function fortuneBooth(root, x, z, { texture, entry }) {
     ctx.fillText('易', w / 2, h / 2 + 4);
   });
   mesh(booth, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: plaque.texture }), 0, 3.04, 1.09, .70, .52);
-  box(lacquer, 0, 1.16, .52, 2.24, .17, .79);
+  const body = box(lacquer, 0, 1.16, .52, 2.24, .17, .79);
   box(timber, 0, .69, .53, 1.96, .83, .61);
   box(gold, 0, 1.05, .844, 1.84, .036, .03);
   box(lacquer, 0, 2.02, -.01, 1.91, 1.28, .17);
@@ -158,11 +158,11 @@ function fortuneBooth(root, x, z, { texture, entry }) {
     for (const offset of [-.16, .16]) mesh(booth, cap, gold, sx, 2.63 + offset, .95, .18, .042, .18);
     mesh(booth, cap, crimson, sx, 2.38, .95, .073, .13, .073);
   }
-  mesh(booth, new THREE.CylinderGeometry(.54, .43, 1, 18, 1, true), gold, .73, 1.395, .56, .24, .30, .24);
-  mesh(booth, cap, lacquer, .73, 1.51, .56, .23, .03, .23);
+  mesh(booth, new THREE.CylinderGeometry(.54, .43, 1, 18, 1, true), gold, .97, 1.395, .56, .24, .30, .24);
+  mesh(booth, cap, lacquer, .97, 1.51, .56, .23, .03, .23);
   const stalks = batch(booth, cap, surface('#dec98b'), 8);
   for (let i = 0; i < 8; i++) {
-    instance(stalks, i, .73 + (i % 3 - 1) * .049, 1.58 + (i % 3) * .043, .50 + Math.floor(i / 3) * .048,
+    instance(stalks, i, .97 + (i % 3 - 1) * .049, 1.58 + (i % 3) * .043, .50 + Math.floor(i / 3) * .048,
       .017, .29 + i * .014, .017, undefined, 0, (i % 3 - 1) * .18);
   }
   const targets = [];
@@ -171,7 +171,7 @@ function fortuneBooth(root, x, z, { texture, entry }) {
     part.userData.entry = entry;
     targets.push(part);
   });
-  return { x, z, screen, targets, entry };
+  return { x, z, screen, body, targets, entry };
 }
 
 export function buildHall(scene, width, screens, fortuneScreens) {
@@ -181,9 +181,7 @@ export function buildHall(scene, width, screens, fortuneScreens) {
   const pink = lit('#ff669d'), cyan = lit('#7de9f3'), ivory = lit('#ffe0a8');
   const dark = surface('#2d354d'), inset = surface('#141724'), tile = surface('#4f3850');
   const trim = surface('#673e57', { metalness: .24 }), chrome = surface('#b2bac9', { metalness: .55, roughness: .25 });
-  const wall = surface('#28263c'), glass = new THREE.MeshBasicMaterial({
-    color: '#b6dce8', opacity: .12, transparent: true, depthWrite: false,
-  });
+  const wall = surface('#28263c');
   const boxes = new Map();
   function put(material, ...positionAndScale) {
     if (!boxes.has(material)) boxes.set(material, []);
@@ -215,7 +213,7 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     { fill: '#242238', ink: '#fef2ce', border: '#e9779f', size: 117 });
   title.paint('游戏厅 / ARCADE');
   poster(root, -4.30, 4.02, -5.58, 'MARS', '#fd896c', false);
-  poster(root, -limits + 1.95, 4.02, -5.58, 'YARROW', '#efb269', true);
+  poster(root, limits - 3.25, 4.02, -5.58, 'YARROW', '#efb269', true);
   for (const z of [-3.2, -.5, 2.3]) poster(root, -limits + .16, 2.46, z, z < 0 ? 'HIGH SCORE' : 'BONUS', '#c577a4', z > 0, Math.PI / 2);
 
   const legs = batch(root, new THREE.CylinderGeometry(.5, .6, 1, 20), chrome, 16);
@@ -228,8 +226,8 @@ export function buildHall(scene, width, screens, fortuneScreens) {
       z + (j % 2 ? -.19 : .19), .05, .62, .05);
   }
 
-  // 兑币机和奖品柜靠两侧，门口到街机之间留出连续通道。
-  const tokenX = -limits + .85, tokenZ = 1.19, prizeX = limits - 2.58;
+  // 兑币机留在左侧，门口到街机之间留出通道。
+  const tokenX = -limits + .85, tokenZ = 1.19;
   put(dark, tokenX, 1.26, tokenZ, 1.23, 2.52, 1.20);
   put(trim, tokenX, 1.29, tokenZ + .618, 1.01, 2.31, .09);
   put(inset, tokenX, 1.27, tokenZ + .675, .70, .29, .06);
@@ -237,22 +235,6 @@ export function buildHall(scene, width, screens, fortuneScreens) {
   put(inset, tokenX, .64, tokenZ + .71, .51, .24, .06);
   sign(root, .98, .36, tokenX, 2.12, tokenZ + .68,
     { fill: '#28354b', border: '#70d8dc', ink: '#b6f2ea', size: 112 }).paint('兑币 / CHANGE');
-
-  put(dark, prizeX, 1.39, -2.22, 1.59, 2.78, 1.1);
-  put(inset, prizeX, 1.61, -1.64, 1.4, 1.69, .03);
-  sign(root, 1.30, .28, prizeX - .14, 2.59, -1.63,
-    { fill: '#39263d', border: '#f49bb0', ink: '#ffd5c5', size: 100 }).paint('奖品 · PRIZES');
-  const prizes = batch(root, new THREE.SphereGeometry(.5, 28, 20), surface('#fff'), 18);
-  for (let shelf = 0; shelf < 3; shelf++) {
-    const y = 1 + shelf * .46;
-    put(shelf === 1 ? cyan : ivory, prizeX, y - .13, -1.38, 1.4, .05, .56);
-    for (let j = 0; j < 6; j++) {
-      instance(prizes, shelf * 6 + j, prizeX + (j % 3 - 1) * .41, y + (j < 3 ? .04 : .20),
-        -1.32 - (j < 3 ? 0 : .09), .28 - (j < 3 ? 0 : .07), .31, .20, cabinetPaint[(shelf * 2 + j) % 6]);
-    }
-  }
-  put(glass, prizeX, 1.67, -1.1, 1.41, 1.72, .01);
-  put(pink, prizeX, 1.57, -1.08, .032, 1.68, .02);
 
   const doorX = limits - 1.32, doorZ = 1.97;
   put(inset, limits - .17, 1.38, doorZ, .09, 2.76, 1.78);
@@ -283,15 +265,14 @@ export function buildHall(scene, width, screens, fortuneScreens) {
   const points = [];
 
   for (const [i, { texture, entry }] of screens.entries()) {
-    const x = (i - (screens.length - 1) / 2) * 2.13 + .86, z = -3.83;
+    const x = (i - (screens.length - 1) / 2) * 2.13 - .70, z = -3.83;
     const color = cabinetPaint[i % cabinetPaint.length];
     const edge = lit(color), enamel = surface(color, { roughness: .55 });
     const shell = mesh(root, body, enamel, x, 0, z);
     put(inset, x, .16, z, 1.75, .19, 1.44);
     put(dark, x, .69, z + .638, 1.38, .82, .062);
     put(edge, x, .35, z + .683, 1.22, .028, .022);
-    mesh(root, buckle, chrome, x - .28, .76, z + .69);
-    mesh(root, buckle, chrome, x + .28, .76, z + .69);
+    const locks = [-.28, .28].map(offset => mesh(root, buckle, chrome, x + offset, .76, z + .69));
     put(inset, x - .28, .777, z + .706, .06, .018, .014);
     put(inset, x + .28, .777, z + .706, .06, .018, .014);
     const face = mesh(root, bezel, inset, x, 1.99, z + .46);
@@ -309,9 +290,10 @@ export function buildHall(scene, width, screens, fortuneScreens) {
       playable.face.userData.cabinet = i;
     } else put(ivory, x, 2.67, z + .697, .48, .040, .04);
     put(edge, x, 2.57, z + .691, 1.28, .032, .04);
-    mesh(root, plate, dark, x, 1.46, z + .638);
-    mesh(root, stick, chrome, x - .48, 1.56, z + .67).rotation.z = .16;
-    mesh(root, knob, enamel, x - .495, 1.65, z + .67);
+    const deck = mesh(root, plate, dark, x, 1.46, z + .638);
+    const joystick = mesh(root, stick, chrome, x - .48, 1.56, z + .67);
+    joystick.rotation.z = .16;
+    const handle = mesh(root, knob, enamel, x - .495, 1.65, z + .67);
     for (let j = 0; j < 6; j++) {
       const bx = x + .04 + (j % 3) * .21, bz = z + .49 + Math.floor(j / 3) * .16;
       instance(controls, i * 6 + j, bx, 1.518, bz, 1, 1, 1, j < 3 ? color : '#ffe3b1');
@@ -320,13 +302,15 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     for (let j = 0; j < 10; j++) instance(vents, i * 10 + j, x - .51 + j * .113, 2.43, z + .4, .059, .036, .032);
     for (let j = 0; j < 4; j++) instance(screws, i * 4 + j, x + (j < 2 ? -.71 : .71), 1.99 + (j % 2 ? -.43 : .43), z + .548);
     const art = new THREE.MeshBasicMaterial({ map: decal, color });
-    for (const side of [-1, 1]) {
-      mesh(root, plane, art, x + side * .843, 1.33, z - .12, 1.04, 2.12).rotation.y = side * Math.PI / 2;
-    }
-    for (const part of [screen, face, shell]) {
+    const sidePanels = [-1, 1].map(side => {
+      const panel = mesh(root, plane, art, x + side * .843, 1.33, z - .12, 1.04, 2.12);
+      panel.rotation.y = side * Math.PI / 2;
+      return panel;
+    });
+    for (const part of [screen, face, shell, deck, joystick, handle, ...locks, ...sidePanels]) {
       part.userData.cabinet = i;
     }
-    points.push({ x, z, screen });
+    points.push({ x, z, screen, body: deck, entry });
   }
 
   // 精灵与点光分别勾勒灯带和柜体边缘。
@@ -347,7 +331,9 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     const group = batch(root, cube, material, placements.length);
     placements.forEach((placement, i) => instance(group, i, ...placement));
   }
-  const fortune = fortuneScreens.map((screen, index) => fortuneBooth(root, -limits + 2.5, -3.98 + index * 2.66, screen));
-  const targets = root.children.filter(part => part.userData.cabinet !== undefined).concat(fortune.flatMap(booth => booth.targets));
+  const fortune = fortuneScreens.map((screen, index) => fortuneBooth(root, limits - 3.22, -3.83 + index * 2.66, screen));
+  const targets = root.children.filter(part => part.userData.cabinet !== undefined)
+    .concat(controls, collars, fortune.flatMap(booth => booth.targets));
+  for (const part of [controls, collars]) part.userData.instancesPerCabinet = 6;
   return { points, fortune, targets };
 }

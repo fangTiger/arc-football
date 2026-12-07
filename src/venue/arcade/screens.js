@@ -13,6 +13,31 @@ function type(ctx, value, x, y, size, color, maxWidth = 440) {
   ctx.fillText(value, x, y, maxWidth);
 }
 
+// “▶ PLAY”的五列等宽点阵，三角形与字母共用像素网格。
+const playGlyphs = [
+  [16, 24, 28, 30, 28, 24, 16],
+  [30, 17, 17, 30, 16, 16, 16],
+  [16, 16, 16, 16, 16, 16, 31],
+  [14, 17, 17, 31, 17, 17, 17],
+  [17, 17, 10, 4, 4, 4, 4],
+];
+
+function playPrompt(ctx, color) {
+  ctx.save();
+  ctx.fillStyle = ctx.shadowColor = color;
+  ctx.shadowBlur = 7;
+  for (const [index, glyph] of playGlyphs.entries()) {
+    // 每个像素 6 px，整行宽 214 px，居中于屏幕底栏。
+    const left = 133 + 40 * index + (index ? 24 : 0);
+    for (const [row, bits] of glyph.entries()) {
+      for (let col = 0; col < 5; col++) {
+        if (bits & (16 >> col)) ctx.fillRect(left + col * 6, 270 + row * 6, 6, 6);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function polygon(ctx, color, points) {
   ctx.beginPath();
   points.forEach(([x, y], i) => i ? ctx.lineTo(Math.round(x), Math.round(y)) : ctx.moveTo(Math.round(x), Math.round(y)));
@@ -187,7 +212,7 @@ export function createScreen(entry, color) {
   screen.texture.generateMipmaps = false;
 
   let lastLanguage;
-  return { texture: screen.texture, entry, paint(t, language) {
+  return { texture: screen.texture, entry, paint(t, language, showPlay) {
     if (!entry && language === lastLanguage) return;
     lastLanguage = language;
     screen.redraw(ctx => {
@@ -199,8 +224,11 @@ export function createScreen(entry, color) {
         type(ctx, entry.name[language], 240, 151, 44, color);
       } else comingSoon(ctx, language);
       if (entry) {
-        rect(ctx, '#161426', 0, 262, 480, 37);
-        type(ctx, entry.subtitle?.[language] ?? entry.kind[language], 240, 289, 24, '#fff1dd', 440);
+        // 可玩时底栏只放 PLAY，不再叠字幕，避免文字挤在一起。
+        rect(ctx, '#161426', 0, showPlay ? 258 : 262, 480, showPlay ? 62 : 37);
+        if (showPlay) {
+          if (t % 1 < .6) playPrompt(ctx, color);
+        } else type(ctx, entry.subtitle?.[language] ?? entry.kind[language], 240, 289, 24, '#fff1dd');
       }
       for (let y = 1; y < 320; y += 4) rect(ctx, '#08051928', 0, y, 480, 1);
     });

@@ -20,7 +20,7 @@ function lineup(interior) {
   const words = copy[language];
   const actions = entries.map(entry => ({
     entry, key: entry.id,
-    columns: [entry.name[language], entry.kind[language], words.details]
+    columns: [entry.name[language], entry.fee ?? entry.kind[language], words.details]
       .map((value, i) => ({ tag: i === 0 ? 'strong' : 'span', value })),
   }));
   return {
@@ -63,8 +63,10 @@ export async function loadArcade() {
         });
       }
       const mounted = createInterior(context, entries, entry => {
-        if (entry.embed) play(entry);
-        else openCabinet(entry);
+        if (entry.embed) {
+          context.closeDetail();
+          play(entry);
+        } else openCabinet(entry);
       });
       const arcade = {
         ...mounted, resetHudOnSuspend: true,
@@ -85,7 +87,7 @@ export async function loadArcade() {
   const debug = (window.__debug ??= {});
   const other = debug.venue;
   debug.venue = name => name === id ? (interior && { ...interior.stats(), render: debug.place?.().render }) : other?.(name);
-  debug.arcadePoint = name => interior?.screenPoint(name) ?? null;
+  debug.arcadePoint = (name, part) => interior?.screenPoint(name, part) ?? null;
   debug.minigame = miniGameStatus;
   return venue;
 }

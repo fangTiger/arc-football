@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { lang } from '../../world/i18n-city.js';
 import { createAmbient, walk, work } from '../ambient.js';
-import { disposeMarket, pickMesh } from '../market-scene.js';
+import { disposeMarket } from '../market-scene.js';
 import { VENUE_GRADE } from '../scene-kit.js';
-import { createDirectPlay } from './direct-play.js';
 import { buildHall } from './hall.js';
 import { createScreen } from './screens.js';
 
@@ -15,21 +14,30 @@ const rate = 15;
 function crowd(scene, games, fortune, width, occlusion) {
   const entryX = width / 2 - .28, entryZ = 1.97;
   const entry = [entryX, 0, entryZ], nearDoor = [entryX - 1.9, 0, entryZ];
-  const center = [3.9, 0, 3.2], browse = [2.04, 0, 2.88];
+  const center = [3.9, 0, 3.85], browse = [.38, 0, 4.25];
   const actors = [
-    ...[...games, ...fortune].map(({ x, z }, i) => ({
-      appearance: { clothing: i ? '#795479' : '#987851', hairStyle: i % 3 },
-      scale: i ? .96 : 1.02,
-      loop: [work('operate', [x + (i ? -.96 : 1.25), 0, z + 1.82],
-        Math.atan2(1.82, i ? .96 : -1.25))],
+    ...games.map(({ x, z }, i) => {
+      const side = i % 2 ? 1 : -1;
+      // 右侧玩家多站开一点，避免从总览机位看过去挡住自己那台街机的屏幕。
+      const reach = side > 0 ? 1.46 : 1.24;
+      return {
+        appearance: { clothing: i ? '#795479' : '#987851', hairStyle: i % 3 },
+        scale: .96,
+        loop: [work('operate', [x + side * reach, 0, z + 1.18], Math.atan2(1.18, -side * reach))],
+      };
+    }),
+    ...fortune.map(({ x, z }) => ({
+      appearance: { clothing: '#795479', hairStyle: 2 },
+      scale: .96,
+      loop: [work('operate', [x + 1.77, 0, z + 1.26], Math.atan2(1.26, -1.77))],
     })),
     { appearance: { clothing: '#8b504e', hairStyle: 1, capBrim: true },
-      loop: [work('wait', [-1.91, 0, 2.24], 2.12)] },
+      loop: [work('wait', [-5.88, 0, 2.24], 2.70)] },
     { appearance: { clothing: '#567d64', hairStyle: 2 }, scale: .94,
-      loop: [work('wait', [7.38, 0, .66], 1.62)] },
+      loop: [work('wait', [8.50, 0, 1.82], 1.62)] },
     { appearance: { clothing: '#55737e', hairStyle: 0 }, scale: .91,
-      loop: [work('wait', [-6.22, 0, 1.52], 1.54)] },
-    { appearance: { clothing: '#596496', hairStyle: 0 }, pace: 1.12,
+      loop: [work('wait', [-7.96, 0, 1.52], 1.54)] },
+    { appearance: { clothing: '#596496', hairStyle: 0 }, scale: .91, pace: 1.12,
       loop: [work('wait', entry, Math.PI, [6, 11]), walk(entry, nearDoor, center, browse),
         work('wait', browse, Math.PI / 2, [1.4, 3]), walk(browse, center, nearDoor, entry)] },
   ];
@@ -58,7 +66,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
   let stopPicking, suspended = true, elapsed = 0, frame = 0, focused = null, framed = null, previewUntil = 0, closeup = null;
   const camera = new THREE.PerspectiveCamera(46, 1, .08, 38);
   const home = new THREE.Vector3(.05, 3.76, 12.18 + (total - 6) * 1.35);
-  const homeLook = new THREE.Vector3(-.42, 1.98, -3.2);
+  const homeLook = new THREE.Vector3(.05, 1.98, -3.2);
   const goal = home.clone(), aim = homeLook.clone(), look = homeLook.clone();
   camera.position.copy(home);
   camera.lookAt(look);
@@ -78,9 +86,45 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
     test: occluded,
     opacity: () => closeup ? THREE.MathUtils.lerp(1, .15, THREE.MathUtils.smoothstep(camera.position.distanceTo(home), 0, 3.1)) : 1,
   });
-  const directPlay = engine.webgl ? createDirectPlay(scene, ambient.group,
-    games.map((entry, i) => ({ entry, screen: points[i].screen })).concat(fortune),
-    entry => { if (!engine.transitioning) launch(entry); }) : null;
+  const canvas = engine.renderer.domElement;
+  const desktop = matchMedia('(min-width: 900px) and (pointer: fine)');
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const pointer = new THREE.Vector2();
+  let pointerInside = false, hovered;
+
+  function pick(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height);
+    camera.updateMatrixWorld();
+    ray.setFromCamera(ndc, camera);
+    return ray.intersectObjects(targets, false)[0];
+  }
+
+  function cabinetFor({ object, instanceId }) {
+    const { entry, cabinet, instancesPerCabinet } = object.userData;
+    if (entry) return picked.get(entry.id);
+    return points[cabinet ?? Math.floor(instanceId / instancesPerCabinet)];
+  }
+
+  function highlight(screen) {
+    if (screen === hovered) return;
+    hovered?.material.color.setScalar(1);
+    hovered = screen;
+    hovered?.material.color.setScalar(1.25);
+    canvas.style.cursor = hovered ? 'pointer' : '';
+  }
+
+  function updateHover() {
+    if (!pointerInside || engine.transitioning || !desktop.matches ||
+        document.elementFromPoint(pointer.x, pointer.y) !== canvas) {
+      highlight();
+      return;
+    }
+    const hit = pick(pointer.x, pointer.y);
+    const cabinet = hit && cabinetFor(hit);
+    highlight(cabinet?.entry && cabinet.screen === hit.object ? hit.object : undefined);
+  }
 
   function resize() {
     const aspect = innerWidth / innerHeight;
@@ -91,7 +135,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
   }
 
   function paint() {
-    for (const screen of screens) screen.paint(frame / rate, language);
+    for (const screen of screens) screen.paint(frame / rate, language, desktop.matches);
   }
 
   function focus(id) {
@@ -106,8 +150,8 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
     closeup = id;
     const { x, z, entry } = picked.get(id);
     const booth = entry?.group === 'fortune';
-    goal.set(x + (booth ? .76 : 1.13), booth ? 2.62 : 2.61, z + (booth ? 5.45 : 3.28));
-    aim.set(x + (booth ? .72 : .44), booth ? 1.81 : 2.10, z + .39);
+    goal.set(x + (booth ? .45 : 1.04), 2.62, z + (booth ? 5.45 : 4.25));
+    aim.set(x + (booth ? .32 : .66), booth ? 1.81 : 2.10, z + .39);
     bus.emit('arcade:coin');
   }
 
@@ -131,9 +175,8 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
       if (language === lang()) return;
       language = lang();
       paint();
-      directPlay?.localize(language);
     },
-    update(dt, now) {
+    update(dt) {
       if (suspended || document.hidden) return;
       resize();
       elapsed += Math.min(.1, dt);
@@ -146,6 +189,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
         focus(null);
         refreshHud();
       }
+      // 镜头移动时重新拾取鼠标下的网格，避免高亮留在已移开的屏幕上。
       if (framed !== focused) {
         const ease = 1 - Math.exp(-7.5 * dt);
         camera.position.lerp(goal, ease);
@@ -158,8 +202,8 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
           framed = focused;
           if (!framed) closeup = null;
         }
-      }
-      directPlay?.update(camera, engine.renderer.domElement, now, engine.transitioning);
+        updateHover();
+      } else if (hovered && (engine.transitioning || !desktop.matches)) highlight();
     },
     resume() {
       suspended = false;
@@ -167,17 +211,44 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
       look.copy(homeLook);
       camera.lookAt(look);
       framed = null;
-      directPlay?.resume(language);
-      if (engine.webgl) stopPicking = pickMesh(engine.renderer.domElement, camera, () => targets, ({ object }) => {
+      if (!engine.webgl) return;
+      scene.updateMatrixWorld();
+      const events = new AbortController();
+      const options = { signal: events.signal };
+      canvas.addEventListener('pointermove', event => {
+        pointerInside = event.pointerType === 'mouse';
+        pointer.set(event.clientX, event.clientY);
+        updateHover();
+      }, options);
+      canvas.addEventListener('pointerleave', () => {
+        pointerInside = false;
+        highlight();
+      }, options);
+      canvas.addEventListener('click', event => {
         if (engine.transitioning) return;
-        const entry = object.userData.entry ?? games[object.userData.cabinet];
-        if (entry) showDetail({ entry });
-        else preview(object.userData.cabinet);
-      });
+        const hit = pick(event.clientX, event.clientY);
+        if (!hit) return;
+        const cabinet = cabinetFor(hit);
+        if (desktop.matches && hit.object === cabinet.screen) {
+          if (cabinet.entry) {
+            highlight();
+            if (previewUntil) {
+              focus(null);
+              refreshHud();
+            }
+            launch(cabinet.entry);
+          }
+        } else if (cabinet.entry) showDetail({ entry: cabinet.entry });
+        else preview(points.indexOf(cabinet));
+      }, options);
+      stopPicking = () => {
+        events.abort();
+        pointerInside = false;
+        highlight();
+      };
     },
     suspend() {
       suspended = true;
-      directPlay?.suspend();
       stopPicking?.();
       stopPicking = undefined;
       focus(null);
@@ -185,16 +256,18 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
     },
     previewing: () => previewUntil > 0,
     dispose() {
-      directPlay?.suspend();
+      stopPicking?.();
       disposeMarket(scene);
     },
     stats: () => ({ cabinets: { total, playable: games.length, comingSoon: total - games.length },
       fortune: fortune.map(booth => booth.entry.id), occlusion: ambient.occlusion(), focused, framed, screenFrame: frame }),
-    screenPoint(id) {
-      const point = picked.get(id);
-      if (!point) return null;
-      const bounds = engine.renderer.domElement.getBoundingClientRect();
-      point.screen.getWorldPosition(rayPoint).project(camera);
+    screenPoint(id, part = 'screen') {
+      const cabinet = picked.get(id);
+      const mesh = part === 'body' ? cabinet?.body : cabinet?.screen;
+      if (!mesh) return null;
+      const bounds = canvas.getBoundingClientRect();
+      camera.updateMatrixWorld();
+      mesh.getWorldPosition(rayPoint).project(camera);
       return [bounds.left + (1 + rayPoint.x) * bounds.width / 2, bounds.top + (1 - rayPoint.y) * bounds.height / 2];
     },
   };

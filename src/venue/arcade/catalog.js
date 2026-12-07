@@ -1,5 +1,7 @@
 import { isMiniGameEmbed } from '../../minigames/embed.js';
 
+const yarrowFee = '0.05 USDC';
+
 export const ARCADE = [
   { id: 'mars-roadster', group: 'game', url: 'https://mars-roadster.vercel.app', author: 'Captain@mycndota',
     name: { zh: 'Mars Roadster', en: 'Mars Roadster' },
@@ -22,7 +24,8 @@ export const ARCADE = [
     kind: { zh: '易经占卜', en: 'I Ching reading' },
     pitch: { zh: '易经起卦与八字排盘，Arc 让每一次起卦都可验证。',
              en: 'I Ching and BaZi readings — Arc makes every casting verifiable.' },
-    wallet: { zh: '每次 0.05 USDC（Arc 主网）', en: '0.05 USDC per reading (Arc mainnet)' },
+    fee: yarrowFee,
+    wallet: { zh: '每次 ' + yarrowFee + '（Arc 主网）', en: yarrowFee + ' per reading (Arc mainnet)' },
     subtitle: { zh: '分蓍草，起一卦。', en: 'Cast a hexagram with yarrow.' },
     screen: 'yarrow' },
 ];

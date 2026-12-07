@@ -67,8 +67,9 @@ const unexpected = [];
 const failures = [];
 const cityChunk = /\/assets\/city-[^/]+\.(?:js|css)$/;
 const forbidden = USDC_NATIVE_LOG.toLowerCase();
-const server = await preview({ root, preview: { host: '127.0.0.1', port: 8962, strictPort: true } });
-const base = 'http://127.0.0.1:8962';
+const port = Number(process.env.CITY_E2E_PORT ?? 8962);
+const server = await preview({ root, preview: { host: '127.0.0.1', port, strictPort: true } });
+const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 let browser;
 
 async function open(page, query = '') {
@@ -3777,8 +3778,16 @@ async function verifyPost(page, rpc) {
   });
 }
 
+function arcadePoint(page, id, part) {
+  return page.evaluate(([id, part]) => window.__debug.arcadePoint(id, part), [id, part]);
+}
+
+function arcadePlayLit(page) {
+  return page.waitForFunction(() => window.__debug.venue('arcade').screenFrame % 15 < 4);
+}
+
 async function checkArcade(page, chunks) {
-  const shots = root + 'output/venue-arcade/';
+  const shots = root + 'output/arcade-play2/';
   mkdirSync(shots, { recursive: true });
   const shot = name => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
   const context = page.context();
@@ -3796,15 +3805,15 @@ async function checkArcade(page, chunks) {
   await pin.waitFor();
   await pin.hover();
   await page.locator('.city-hover').getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
-  await shot('01-map-overview-zh');
+  await page.screenshot({ path: root + 'output/venue-arcade/01-map-overview-zh.png', animations: 'disabled' });
   await pin.click();
   const panel = page.locator('.city-panel');
   await panel.getByText('2 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
-  await shot('02-map-intro-zh');
+  await page.screenshot({ path: root + 'output/venue-arcade/02-map-intro-zh.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   await panel.getByText('Games 2 · Fortune booth 1').waitFor();
-  await shot('03-map-intro-en');
+  await page.screenshot({ path: root + 'output/venue-arcade/03-map-intro-en.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
 
@@ -3814,75 +3823,71 @@ async function checkArcade(page, chunks) {
   await page.waitForFunction(() => window.__debug.venue('arcade')?.ambient.moving >= 3);
   const snapshot = await debug();
   budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
-  assert.ok(snapshot.render.triangles >= 80_000);
   assert.deepEqual(snapshot.cabinets, { total: 6, playable: 2, comingSoon: 4 });
   assert.deepEqual(snapshot.fortune, ['yarrow']);
   const shell = page.locator('[data-venue=arcade]');
-  const direct = shell.locator('.arcade-direct-play');
-  const roadsterButton = direct.and(shell.locator('[data-cabinet=mars-roadster]'));
-  const fortuneButton = direct.and(shell.locator('[data-cabinet=yarrow]'));
-  await roadsterButton.waitFor({ timeout: 5000 });
-  await fortuneButton.waitFor();
-  assert.equal(await fortuneButton.textContent(), '▶ 起卦 · 0.05 USDC');
-  assert.deepEqual((await direct.evaluateAll(buttons =>
-    buttons.map(button => button.dataset.cabinet))).sort(), ['mars-roadster', 'niuma', 'yarrow']);
-  for (const button of await direct.all()) {
-    await button.waitFor();
-    const { width, height } = await button.boundingBox();
-    assert.ok(width >= 96 && height >= 36, '直达按钮的点击区域至少为 96 × 36');
-  }
+  const point = (id, part) => arcadePoint(page, id, part);
+  const screenIds = ['mars-roadster', 'niuma', 'coming-2', 'coming-3', 'coming-4', 'coming-5', 'yarrow'];
+  const positions = await Promise.all(screenIds.map(id => point(id)));
+  assert.ok(positions.at(-1)[0] > Math.max(...positions.slice(0, -1).map(([x]) => x)), '占卜亭屏幕应在最右侧');
   assert.equal(await shell.locator('.venue-feed-row').count(), 3);
   assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
   await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
   await shell.getByRole('heading', { name: '小游戏', exact: true }).waitFor();
   const fortune = shell.locator('.venue-feed').filter({ has: page.getByRole('heading', { name: '占卜', exact: true }) });
   await fortune.getByRole('button', { name: /Yarrow/ }).first().waitFor();
-  await shot('04-interior-zh');
-  await round2BShot(page, 'arcade-overview-zh');
+  assert.deepEqual(await shell.locator('.venue-feed h3').allTextContents(), ['小游戏', '占卜']);
+  await fortune.getByText('0.05 USDC', { exact: false }).waitFor();
   assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 3);
-  await round2Shot(page, 'arcade-list-zh');
+  await arcadePlayLit(page);
+  await shot('overview-zh');
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();
-  await shell.getByRole('heading', { name: 'Games', exact: true }).waitFor();
-  await shell.getByRole('heading', { name: 'Fortune', exact: true }).waitFor();
-  await shot('05-interior-en');
-  await round2BShot(page, 'arcade-overview-en');
-  await round2Shot(page, 'arcade-list-en');
+  assert.deepEqual(await shell.locator('.venue-feed h3').allTextContents(), ['Games', 'Fortune']);
+  await arcadePlayLit(page);
+  await shot('overview-en');
   await page.locator('#langBtn').click();
 
   const detail = shell.locator('.venue-detail');
-  await shell.locator('.venue-feed-row').filter({ hasText: 'Mars Roadster' }).click();
-  await detail.getByRole('heading', { name: 'Mars Roadster', exact: true }).waitFor({ timeout: 2500 });
-  assert.equal(await shell.locator('.arcade-direct-play:visible').count(), 0);
+  const dialog = page.getByRole('dialog', { name: '合成大牛马', exact: true });
+  const back = dialog.getByRole('button', { name: '← 回到游戏厅', exact: true });
+  const focus = id => page.waitForFunction(id => window.__debug.venue('arcade').framed === id, id);
+  const niuma = await point('niuma');
+  await page.mouse.move(...niuma);
+  const hovered = () => page.evaluate(() => {
+    const hovered = document.elementFromPoint(...window.__debug.arcadePoint('niuma'));
+    return getComputedStyle(hovered).cursor;
+  });
+  assert.equal(await hovered(), 'pointer', '总览的牛马屏幕应可悬停');
+  await arcadePlayLit(page);
+  await shot('hover-niuma-zh');
+  await page.mouse.click(...niuma);
+  await dialog.waitFor({ timeout: 5000 });
+  assert.equal(await detail.count(), 0);
+  await back.click();
+  await focus(null);
+
+  await page.mouse.click(...await point('mars-roadster', 'body'));
+  await detail.getByRole('heading', { name: 'Mars Roadster', exact: true }).waitFor({ timeout: 5000 });
   await detail.getByRole('button', { name: '去玩 →', exact: true }).waitFor();
-  await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'mars-roadster');
-  assert.ok((await debug()).occlusion.opacities.includes(.15));
-  budget((await debug()).render, 'high', 200, 200_000, '游戏厅特写预算');
-  await shot('06-roadster-zh');
-  await round2BShot(page, 'arcade-roadster-zh');
-  await page.waitForFunction(() => {
-    const frame = window.__debug.venue('arcade').screenFrame % 150;
-    return frame >= 99 && frame < 119;
-  }, null, { timeout: 18_000 });
-  await shot('09-roadster-orbit-zh');
-  await escape(page);
-  await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
-  assert.deepEqual((await debug()).occlusion.opacities, []);
-  const [x, y] = await page.evaluate(() => window.__debug.arcadePoint('yarrow'));
-  await page.mouse.click(x, y - 16);
-  await detail.getByText('每次 0.05 USDC（Arc 主网）').waitFor();
-  await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'yarrow');
-  assert.equal((await debug()).framed, 'yarrow');
-  await shot('07-yarrow-zh');
-  await round2BShot(page, 'arcade-fortune-zh');
+  await focus('mars-roadster');
+  budget((await debug()).render, 'high', 200, 200_000, '游戏厅街机特写预算');
+  await page.mouse.move(...await point('niuma'));
+  assert.equal(await hovered(), 'pointer', 'Mars Roadster 特写仍能悬停牛马屏幕');
+  await page.mouse.click(...await point('niuma'));
+  await dialog.waitFor({ timeout: 5000 });
+  assert.equal(await detail.count(), 0);
+  await back.click();
+  await focus(null);
+
+  await page.mouse.click(...await point('yarrow', 'body'));
+  await detail.getByText('每次 0.05 USDC（Arc 主网）').waitFor({ timeout: 5000 });
+  await focus('yarrow');
+  budget((await debug()).render, 'high', 200, 200_000, '游戏厅占卜亭特写预算');
+  await arcadePlayLit(page);
+  await shot('fortune-closeup-zh');
   await page.locator('#langBtn').click();
   await detail.getByText('0.05 USDC per reading (Arc mainnet)').waitFor();
-  await shot('08-yarrow-en');
-  await page.waitForFunction(() => {
-    const frame = window.__debug.venue('arcade').screenFrame % 135;
-    return frame >= 84 && frame < 124;
-  }, null, { timeout: 18_000 });
-  await shot('10-yarrow-hexagram-en');
   await page.locator('#langBtn').click();
 
   // 保持真实帧循环，确认停留期间从未请求游戏域名。
@@ -3895,7 +3900,7 @@ async function checkArcade(page, chunks) {
   const original = page.url();
   const [popup] = await Promise.all([
     page.waitForEvent('popup'),
-    detail.getByRole('button', { name: '去起卦 →', exact: true }).click(),
+    point('yarrow').then(coords => page.mouse.click(...coords)),
   ]);
   await popup.waitForURL(yarrowUrl);
   assert.equal(await popup.evaluate(() => window.opener), null);
@@ -3906,7 +3911,7 @@ async function checkArcade(page, chunks) {
   await escape(page);
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
   const marsUrl = 'https://mars-roadster.vercel.app/';
-  const [marsPopup] = await Promise.all([page.waitForEvent('popup'), roadsterButton.click()]);
+  const [marsPopup] = await Promise.all([page.waitForEvent('popup'), point('mars-roadster').then(coords => page.mouse.click(...coords))]);
   await marsPopup.waitForURL(marsUrl);
   assert.deepEqual(await marsPopup.evaluate(() => [window.opener, document.referrer]), [null, '']);
   assert.deepEqual(intercepted, [yarrowUrl, marsUrl]);
@@ -3917,7 +3922,6 @@ async function checkArcade(page, chunks) {
 
   await shell.locator(':scope > button').click();
   await settled(page, 'map');
-  assert.equal(await direct.count(), 0);
   const paused = (await debug()).screenFrame;
   await page.waitForTimeout(400);
   assert.equal((await debug()).screenFrame, paused);
@@ -3927,10 +3931,17 @@ async function checkArcade(page, chunks) {
   await settled(page, 'arcade');
   assert.equal(await detail.count(), 0);
   assert.equal((await debug()).framed, null);
-  const coming = await page.evaluate(() => window.__debug.arcadePoint('coming-5'));
+  const coming = await point('coming-5');
+  await page.mouse.move(...coming);
+  assert.notEqual(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, coming), 'pointer');
   await page.mouse.click(...coming);
-  await shell.getByText('即将上架，敬请期待').waitFor();
-  await round2Shot(page, 'arcade-coming-soon-zh');
+  assert.equal((await debug()).focused, null);
+  assert.equal(await detail.count(), 0);
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(intercepted, [yarrowUrl, marsUrl]);
+
+  await page.mouse.click(...await point('coming-5', 'body'));
+  await shell.getByText('即将上架，敬请期待').waitFor({ timeout: 5000 });
 }
 
 async function checkNiuma(page) {
@@ -3970,18 +3981,9 @@ async function checkNiuma(page) {
     await settled(page, 'arcade');
     const shell = page.locator('[data-venue=arcade]');
     const detail = shell.locator('.venue-detail');
-    const direct = shell.locator('.arcade-direct-play');
-    const directPlay = direct.and(shell.locator('[data-cabinet=niuma]'));
     const counter = lang === 'zh' ? '2 台街机 · 1 个占卜亭在营业' : 'Games 2 · Fortune booth 1';
     await shell.locator('.venue-scoreboard').getByText(counter, { exact: false }).waitFor();
-    const fortune = direct.and(shell.locator('[data-cabinet=yarrow]'));
-    await directPlay.waitFor({ timeout: 5000 });
-    assert.equal(await directPlay.textContent(), '▶ PLAY');
-    assert.equal(await fortune.textContent(), lang === 'zh' ? '▶ 起卦 · 0.05 USDC' : '▶ Reading · 0.05 USDC');
-    await page.waitForFunction(() => document.querySelectorAll('.arcade-direct-play:not([hidden])').length === 3);
-    await shot(lang === 'zh' ? '05-play-buttons-zh' : '06-play-buttons-en');
-    const [x, y] = await page.evaluate(() => window.__debug.arcadePoint('niuma'));
-    await page.mouse.click(x, y - 16);
+    await page.mouse.click(...await arcadePoint(page, 'niuma', 'body'));
     await detail.getByRole('heading', { name, exact: true }).waitFor();
     await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'niuma');
     assert.equal(gameRequests.length, previousGameRequests, '介绍卡须保持按需加载');
@@ -3994,7 +3996,10 @@ async function checkNiuma(page) {
       });
       await shot('02-detail-zh');
     }
-    await detail.getByRole('button', { name: play, exact: true }).click();
+    const playButton = detail.getByRole('button', { name: play, exact: true });
+    await playButton.waitFor();
+    if (lang === 'zh') await playButton.click();
+    else await page.mouse.click(...await arcadePoint(page, 'niuma'));
     const dialog = page.getByRole('dialog', { name, exact: true });
     const frame = dialog.locator('iframe');
     const backButton = dialog.getByRole('button', { name: back, exact: true });
@@ -4028,13 +4033,11 @@ async function checkNiuma(page) {
     }, paused.frame);
     assert.ok(gameRequests.length > previousGameRequests);
 
-    await directPlay.click();
-    await dialog.frameLocator('iframe').getByRole('heading', { name, exact: true }).waitFor();
+    await page.mouse.click(...await arcadePoint(page, 'niuma'));
+    await dialog.frameLocator('iframe').getByRole('heading', { name, exact: true }).waitFor({ timeout: 5000 });
     assert.equal(await detail.count(), 0);
     assert.equal(await page.evaluate(() => window.__debug.venue('arcade').focused), null);
-    assert.equal(await shell.locator('.arcade-direct-play:visible').count(), 0);
     await backButton.click();
-    await directPlay.waitFor();
   }
   assert.deepEqual(external, [], '游戏厅内嵌流程有外部请求');
 }

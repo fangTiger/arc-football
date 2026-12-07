@@ -15,36 +15,3 @@
   [data-venue=arcade] .venue-detail dl{grid-template-columns:88px minmax(0,1fr)}
 }
 [data-venue=arcade] .venue-status-toast{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);margin:0;padding:10px 16px;background:#21192ef2;border:1px solid #aa8bbd;border-radius:10px;color:#fff1dd}
-
-.arcade-direct-buttons{position:absolute;inset:0;pointer-events:none}
-.arcade-direct-play {
-  --arcade-glow:#8fe3ff;
-  position:absolute;
-  top:0;
-  left:0;
-  box-sizing:border-box;
-  min-width:96px;
-  min-height:36px;
-  padding:5px 9px;
-  border:1px solid var(--arcade-glow);
-  border-radius:6px;
-  background:#141526f5;
-  color:#fff1dd;
-  font:700 12px/1.2 var(--mono,monospace);
-  white-space:nowrap;
-  pointer-events:auto;
-  cursor:pointer;
-  animation:arcade-direct-glow 2.4s ease-in-out infinite alternate;
-}
-.arcade-direct-play[data-group=fortune]{--arcade-glow:#ffd689}
-.arcade-direct-play:hover,.arcade-direct-play:focus-visible{background:#2d354d;border-color:#fff1dd}
-.arcade-direct-play:focus-visible{outline:2px solid #fff1dd;outline-offset:2px}
-.venue-shell:has(.venue-detail) .arcade-direct-buttons,
-body:has(dialog[open],#report[data-venue-report]:not([hidden])) .arcade-direct-buttons{display:none}
-@keyframes arcade-direct-glow {
-  from{box-shadow:0 0 4px var(--arcade-glow),inset 0 0 4px #ffffff20}
-  to{box-shadow:0 0 10px var(--arcade-glow),inset 0 0 7px #ffffff40}
-}
-@media(prefers-reduced-motion:reduce){
-  .arcade-direct-play{animation:none;box-shadow:0 0 6px var(--arcade-glow)}
-}
