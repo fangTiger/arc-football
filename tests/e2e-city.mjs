@@ -3182,7 +3182,8 @@ async function verifyGoldApartments(page, rpc) {
   await enterMarket(page, 'gold');
   await cursor('gold');
   const firstGold = (await debug('gold')).liveQuery;
-  assert.deepEqual([firstGold.rounds, firstGold.requests], [1, 1]);
+  assert.equal((await debug('gold')).backfill.status, 'ready');
+  assert.deepEqual([firstGold.rounds, firstGold.requests], [0, 0]);
   rpc.advance();
   let at = await moment();
   rpc.goldSwap(at, 42_612.37);
@@ -3212,9 +3213,10 @@ async function verifyGoldApartments(page, rpc) {
   await shot('04-gold-transfer');
   for (const event of [mint, burn, handoff]) assert.equal(await row('gold', event).count(), 1);
   for (const event of [small, poolOut, poolIn]) assert.equal(await row('gold', event).count(), 0);
-  assert.equal(await marketRows(page, 'gold').count(), 3);
-  assert.doesNotMatch(await venue('gold').locator('.venue-ticker').innerText(), /金价/);
+  assert.equal(await marketRows(page, 'gold').count(), 4);
+  assert.match(await venue('gold').locator('.venue-ticker').innerText(), /买入 · 0\.1 cirBTC/);
   assert.match(await venue('gold').locator('.venue-scoreboard').innerText(), /42,612\.37 USDC/);
+  assert.match(await venue('gold').locator('.venue-scoreboard').innerText(), /成交\s*1/);
   await row('gold', handoff).click();
   assert.match(await venue('gold').locator('.venue-detail').innerText(), /0\.10000000 cirBTC/);
   await shot('05-gold-detail');
@@ -3229,9 +3231,10 @@ async function verifyGoldApartments(page, rpc) {
   await cursor('gold');
   const afterSwap = await debug('gold');
   assert.equal(afterSwap.priceBoard, '42,719.58');
-  assert.equal(await row('gold', swap).count(), 0);
-  assert.equal(await marketRows(page, 'gold').count(), 3);
-  assert.deepEqual([afterSwap.score.mints, afterSwap.score.burns, afterSwap.score.transfers], [1, 1, 1]);
+  assert.equal(await row('gold', swap).count(), 1);
+  assert.equal(await row('gold', swap).getAttribute('title'), '42,719.58 USDC');
+  assert.equal(await marketRows(page, 'gold').count(), 5);
+  assert.deepEqual([afterSwap.score.trades, afterSwap.score.mints, afterSwap.score.burns, afterSwap.score.transfers], [2, 1, 1, 1]);
   assert.deepEqual([afterSwap.score.open, afterSwap.score.high, afterSwap.score.low, afterSwap.score.close]
     .map(value => value.toFixed(2)), ['42612.37', '42719.58', '42612.37', '42719.58']);
   assert.ok(afterSwap.liveQuery.rounds > firstGold.rounds);

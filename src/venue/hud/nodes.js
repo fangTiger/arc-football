@@ -12,6 +12,7 @@ export function renderNode(document, description) {
   if (description.external) { element.target = '_blank'; element.rel = 'noopener noreferrer'; }
   if (description.onClick) { element.type = 'button'; element.addEventListener('click', description.onClick); }
   if (description.label) element.setAttribute('aria-label', description.label);
+  if (description.title) element.title = description.title;
   if (description.live) element.setAttribute('aria-live', description.live);
   if (description.children) element.append(...description.children.map(child => renderNode(document, child)));
   return element;

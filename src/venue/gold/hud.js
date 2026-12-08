@@ -6,6 +6,7 @@ import { bulletin, copyField, field, getRows, percent, section, time, transactio
 import { CIRBTC_DECIMALS, formatGoldPrice, goldSummary } from './rules.js';
 
 const labels = { mint: 'goldMint', burn: 'goldBurn', transfer: 'goldTransfer' };
+const directions = { buy: 'goldBuy', sell: 'goldSell', flat: 'bazaarFlat' };
 const price = value => value == null ? '—' : '1 cirBTC ≈ ' + formatGoldPrice(value) + ' USDC';
 
 function amount(value) {
@@ -13,6 +14,21 @@ function amount(value) {
 }
 
 export function goldRow(action) {
+  if (action.type === 'price') {
+    const direction = t(directions[action.direction] ?? directions.flat);
+    const quantity = formatTokenAmount(action.amount, CIRBTC_DECIMALS, CIRBTC_DECIMALS);
+    const value = quantity.replace(/\.?0+$/, '') + ' cirBTC';
+    const tradePrice = formatGoldPrice(action.price) + ' USDC';
+    return {
+      ...action, reason: undefined, detailTitle: t('marketOverview'), label: direction + ' · ' + value, tooltip: tradePrice,
+      columns: [
+        { value: direction, className: 'market-row-' + action.direction }, { value },
+        { tag: 'time', value: time(action.at), className: 'market-row-time' },
+      ],
+      fields: [field('goldDirection', direction), field('goldQuantity', quantity + ' cirBTC'), field('goldPrice', tradePrice)],
+      sections: [section('marketChain', [copyField('goldPool', action.pool), transaction(action.ref.tx)])],
+    };
+  }
   const label = t(labels[action.type]);
   const value = amount(action.amount);
   return {
@@ -32,8 +48,8 @@ export function goldHud({ state }) {
   const rows = getRows(state.recent, goldRow);
   return {
     metrics: [field('goldPrice', price(score.price)), field('goldChange', score.change == null ? '—' : percent(score.change, true)),
-      field('goldMint', score.mints), field('goldBurn', score.burns), field('goldTransfer', score.transfers)],
-    actions: rows, ticker: rows.slice(0, 6).map(row => row.label),
+      field('goldTrade', score.trades), field('goldMint', score.mints), field('goldBurn', score.burns), field('goldTransfer', score.transfers)],
+    actions: rows, ticker: rows.slice(0, 6).map(row => [row.label, row.tooltip].filter(Boolean).join(' · ')),
   };
 }
 

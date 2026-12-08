@@ -14,7 +14,8 @@ const hex = n => '0x' + n.toString(16);
 export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
   const visits = new Map();
 
-  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion, includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity }) {
+  async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion,
+    includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity, keepPartialOnError = false }) {
     const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
     if (!addresses.length || minutes === 0) return result;
@@ -68,6 +69,8 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
             // 证据查询失败时保留这页已读取的代币日志。
             result.bytes += Math.min(bytes ?? 0, remaining);
             result.companionFailed = true;
+          } else if (keepPartialOnError && pages.length) {
+            result.bytes += Math.min(bytes ?? 0, remaining);
           } else throw error;
           result.truncated = true;
           break;

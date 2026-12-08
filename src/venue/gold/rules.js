@@ -18,7 +18,8 @@ export function parseGold(log, { now = Date.now(), pair = () => GOLD_PAIR } = {}
     if (!swap) return null;
     const priced = describeSwap({ ...swap, pair: pair(swap.pool) });
     return { ...swap, kind: 'price', amount: priced.amount < 0n ? -priced.amount : priced.amount,
-      price: priced.price, from: swap.sender, to: swap.recipient, reason: '用池子成交的 sqrtPriceX96 换算以 USDC 计价的 cirBTC 成交价' };
+      direction: priced.direction, price: priced.price, from: swap.sender, to: swap.recipient,
+      reason: '用池子成交的 sqrtPriceX96 换算以 USDC 计价的 cirBTC 成交价' };
   }
   const base = logFields(log, now), [signature, first, second] = log.topics;
   const raw = words(log.data, 1);
@@ -72,7 +73,7 @@ export function reduceGold(state = goldInitial, { events, now }) {
       day.top = [...day.top, action].sort((a, b) => a.amount === b.amount ? eventOrder(a, b) : a.amount > b.amount ? -1 : 1).slice(0, 5);
     }
   }
-  return { actions, state: { day, latest, seen, recent: [...(same ? state.recent : []), ...actions.filter(event => event.type !== 'price' && inHour(event, start))].slice(-45) } };
+  return { actions, state: { day, latest, seen, recent: [...(same ? state.recent : []), ...actions.filter(event => inHour(event, start))].slice(-45) } };
 }
 
 export function goldSummary({ day, latest }) {

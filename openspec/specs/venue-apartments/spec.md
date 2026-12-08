@@ -28,3 +28,14 @@ TBD - created by archiving change add-venue-gold-apartments. Update Purpose afte
 - **WHEN** 1440×900 高档停在公寓楼默认机位，600 扇窗全部占用
 - **THEN** `__debug.place().render.calls` ≤ 200，`triangles` ≤ 200000
 
+### Requirement: 公寓楼进场回填
+主网上公寓楼首次进入前台时，系统 SHALL 回填最近 10 分钟 EntryPoint 的日志，上限 60 KB、最多 4 次请求、严格字节上限，并按现有规则分配窗位、计入当夜记分牌和流水。回填出的操作 SHALL 直接以“十分钟内微弱暖光”状态呈现，不补播亮窗、闪红、纸条和搬家车动画。同一页再次进入时 SHALL 从上次游标续读，不重复回填。测试网 MUST NOT 回填。
+
+#### Scenario: 刚进门就有住户
+- **WHEN** 主网上第一次进入公寓楼，过去 10 分钟有 25 次 UserOperation
+- **THEN** 回填完成后记分牌操作次数 >0，相应窗户保持微弱暖光，流水有记录，本次回填读取 ≤60 KB、≤4 次请求
+
+#### Scenario: 回填失败
+- **WHEN** 回填请求超时或超出字节上限
+- **THEN** 已读到的部分照常呈现，实时查询照常接上，页面不报错
+

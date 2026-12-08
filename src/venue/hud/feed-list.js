@@ -9,7 +9,7 @@ export function describeFeedList(actions, select, title = t('venueFeed'), empty 
         {
           ...node('button', action.columns ? null : action.label ?? action.type,
             action.columns?.map(({ tag, value, className }) => ({ ...node(tag, value), className }))),
-          className: action.columns ? 'venue-feed-row' : undefined, onClick: () => select(action),
+          className: action.columns ? 'venue-feed-row' : undefined, title: action.tooltip, onClick: () => select(action),
         },
       ]), key: action.ref ? action.ref.tx + ':' + action.ref.logIndex : action.key }))) : node('p', empty),
     ]),

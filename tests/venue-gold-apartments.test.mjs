@@ -2,10 +2,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { TRANSFER_TOPIC, USDC, ZERO } from '../src/config.js';
+import { getNetworkBucket } from '../src/city/budget.js';
+import { lang, setLang } from '../src/i18n.js';
+import { SWAP_V3 } from '../src/venue/bazaar/filters.js';
+import { goldHud } from '../src/venue/gold/hud.js';
+import * as goldConfig from '../src/venue/gold/config.js';
+import * as apartmentConfig from '../src/venue/apartments/config.js';
 import { parseGold, reduceGold, formatGoldPrice, goldSummary } from '../src/venue/gold/rules.js';
 import { GOLD_FILTERS, CIRBTC, GOLD_POOLS } from '../src/venue/gold/filters.js';
 import { parseApartment, reduceApartments, apartmentSummary, windowHash } from '../src/venue/apartments/rules.js';
 import { APARTMENT_FILTERS, ENTRY_POINT } from '../src/venue/apartments/filters.js';
+import '../src/venue/market-copy.js';
+import '../src/venue/gold/copy.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/city/gold-apartments.json', import.meta.url)));
 const hour = 3_600_000;
@@ -15,6 +23,8 @@ const topic = address => '0x' + address.slice(2).padStart(64, '0');
 const transfer = (from, to, amount, index = 0) => ({
   ...fixture.cirbtc[0], topics: [TRANSFER_TOPIC, topic(from), topic(to)], data: '0x' + word(amount), logIndex: '0x' + index.toString(16),
 });
+let clock = 0;
+getNetworkBucket('mainnet', { now: () => clock, wait: ms => { clock += ms; } });
 
 test('金店样本只按已核实地址解析，成交价按 8/6 位小数换算', () => {
   assert.deepEqual(GOLD_FILTERS, [{ address: [CIRBTC, ...GOLD_POOLS] }]);
@@ -41,8 +51,10 @@ test('金店识别发行、销毁、过户门槛和同一 ref，换日只保留�
   const { state, actions } = reduceGold(undefined, { now: mint.at, events: [nativeMint, mint, burn, handoff, ...prices] });
   assert.equal(actions.length, prices.length + 3);
   assert.ok(actions.every(action => action.ref && action.reason));
-  assert.deepEqual(state.recent.map(action => action.type), ['mint', 'burn', 'transfer']);
+  assert.deepEqual(state.recent.filter(action => action.type !== 'price').map(action => action.type), ['mint', 'burn', 'transfer']);
+  assert.equal(state.recent.filter(action => action.type === 'price').length, prices.length);
   const score = goldSummary(state);
+  assert.equal(score.trades, prices.length);
   assert.deepEqual([score.mints, score.burns, score.transfers], [1, 1, 1]);
   assert.equal(score.top[0].amount, 10_000_000n);
   assert.equal(score.open, prices.toSorted((a, b) => a.block - b.block || a.ref.logIndex - b.ref.logIndex)[0].price);
@@ -54,6 +66,45 @@ test('金店识别发行、销毁、过户门槛和同一 ref，换日只保留�
   assert.equal(next.state.latest.price, score.close);
   assert.equal(next.actions.length, 0);
   assert.equal(goldSummary(state).mints, 1);
+});
+
+test('金店流水、记分牌和跑马灯展示本日买入与卖出', () => {
+  const now = 2 * hour + 1000;
+  const makeSwap = (amount0, amount1, index, at = now) => parseGold({ ...fixture.swaps[0],
+    logIndex: '0x' + index.toString(16), blockTimestamp: '0x' + (at / 1000).toString(16),
+    data: '0x' + word(BigInt.asUintN(256, amount0)) + word(BigInt.asUintN(256, amount1)) + fixture.swaps[0].data.slice(130),
+  });
+  const buy = makeSwap(-1_230_000n, 500_000_000n, 1);
+  const sell = makeSwap(1_230_000n, -500_000_000n, 2);
+  const previous = makeSwap(-1_230_000n, 500_000_000n, 0, now - 2000);
+  assert.deepEqual([buy.direction, sell.direction], ['buy', 'sell']);
+  const { state } = reduceGold(undefined, { now, events: [previous, sell, buy, buy] });
+  assert.deepEqual(state.recent.map(row => row.ref.logIndex), [1, 2]);
+
+  const language = lang();
+  try {
+    for (const [locale, trades, buyText, sellText, direction, pool] of [
+      ['zh', '成交', '买入', '卖出', '方向', '池子'], ['en', 'Trades', 'Buy', 'Sell', 'Direction', 'Pool'],
+    ]) {
+      setLang(locale);
+      const { metrics, actions: [sellRow, buyRow], ticker } = goldHud({ state });
+      assert.deepEqual(metrics[2], { label: trades, value: 2 });
+      assert.equal(sellRow.label, sellText + ' · 0.0123 cirBTC');
+      assert.equal(buyRow.label, buyText + ' · 0.0123 cirBTC');
+      assert.deepEqual(buyRow.columns.map(column => column.value).slice(0, 2), [buyText, '0.0123 cirBTC']);
+      assert.equal(buyRow.columns[2].tag, 'time');
+      assert.equal(buyRow.columns[0].className, 'market-row-buy');
+      assert.equal(sellRow.columns[0].className, 'market-row-sell');
+      assert.deepEqual(buyRow.fields[0], { label: direction, value: buyText });
+      assert.equal(buyRow.fields[1].value, '0.01230000 cirBTC');
+      assert.equal(buyRow.fields[2].value, formatGoldPrice(buy.price) + ' USDC');
+      assert.equal(buyRow.tooltip, buyRow.fields[2].value);
+      const [poolField, txField] = buyRow.sections[0].fields;
+      assert.deepEqual(poolField, { label: pool, value: buy.pool, address: buy.pool });
+      assert.equal(txField.content({ tx: '/tx/' })[0].text, buy.ref.tx);
+      assert.deepEqual(ticker, [sellRow, buyRow].map(row => row.label + ' · ' + row.tooltip));
+    }
+  } finally { setLang(language); }
 });
 
 test('公寓样本解析 17 笔操作、2 次部署和 17 次执行前计数', () => {
@@ -114,8 +165,57 @@ test('金店配置只读合并过滤器并复用预置币对，测试网没有�
   const apartments = configureApartments(net);
   assert.deepEqual(apartments.liveQuery.filters, APARTMENT_FILTERS);
   assert.equal(apartments.liveQuery.intervalMs, 12000);
-  assert.deepEqual(configureGold({ key: 'testnet' }).liveQuery.filters, []);
-  assert.deepEqual(configureApartments({ key: 'testnet' }).liveQuery.filters, []);
+  for (const configure of [configureGold, configureApartments]) {
+    const testnet = configure({ key: 'testnet' });
+    assert.deepEqual(testnet.liveQuery.filters, []);
+    assert.equal(testnet.backfill, undefined);
+  }
+});
+
+test('金店和公寓回填使用各自的日志过滤、分页和硬预算', async t => {
+  const net = { key: 'mainnet', rpc: 'https://rpc.invalid' };
+  const now = 3 * hour;
+  const swap = fixture.swaps[0];
+  const operation = fixture.entryPoint.find(log => parseApartment(log)?.kind === 'operation');
+  for (const [config, budget, maxBytes, filter, log, parse] of [
+    [goldConfig.configureGold(net), goldConfig.GOLD_BACKFILL_BUDGET, 80_000, { address: GOLD_POOLS, topics: [SWAP_V3] }, swap, parseGold],
+    [apartmentConfig.configureApartments(net), apartmentConfig.APARTMENT_BACKFILL_BUDGET, 60_000, { address: [ENTRY_POINT] }, operation, parseApartment],
+  ]) {
+    const expectedBudget = { minutes: 10, maxBytes, maxRequests: 4, strictMaxBytes: true, pageBlocks: 400 };
+    assert.deepEqual(config.backfillBudget, expectedBudget);
+    assert.deepEqual(budget, expectedBudget);
+    const historyLog = { ...log, blockTimestamp: undefined };
+    for (const failure of [null, '超出字节预算', '请求超时']) {
+      const calls = [];
+      const signal = new AbortController().signal;
+      const fetch = t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        assert.equal(url, net.rpc);
+        const { method, params } = JSON.parse(body);
+        calls.push({ method, params });
+        if (calls.length === 2 && failure === '请求超时') throw new Error(failure);
+        const result = calls.length === 1 ? [historyLog, { ...historyLog, address: USDC }] : [];
+        const payload = JSON.stringify({ result });
+        return new Response(calls.length === 2 && failure ? payload.padEnd(maxBytes, ' ') : payload);
+      });
+      try {
+        const result = await config.backfill(null, [], { head: 10_000, blockSeconds: .4, now, signal });
+        const requests = failure ? 2 : 4;
+        assert.equal(calls.length, requests);
+        assert.equal(result.requests, requests);
+        assert.equal(result.requestedFromBlock, 8_501);
+        assert.equal(result.coveredFromBlock, failure ? 9_601 : 8_501);
+        assert.deepEqual(result.events, [parse(historyLog, { now })]);
+        assert.equal(result.truncated, !!failure);
+        assert.ok(result.bytes <= maxBytes);
+        if (failure === '超出字节预算') assert.equal(result.bytes, maxBytes);
+        for (const [i, { method, params }] of calls.entries()) {
+          assert.equal(method, 'eth_getLogs');
+          assert.deepEqual(params, [{ ...filter, fromBlock: '0x' + Math.max(8501, 9601 - i * 400).toString(16),
+            toBlock: '0x' + (10000 - i * 400).toString(16) }]);
+        }
+      } finally { fetch.mock.restore(); }
+    }
+  }
 });
 
 test('失败与代缴按操作计次，合约部署、执行前日志和重复 ref 不影响分母', () => {
