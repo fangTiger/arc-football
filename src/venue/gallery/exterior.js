@@ -20,6 +20,9 @@ export function buildGallery() {
   title.userData = { sign: 1.05, dynamic: true };
   title.position.set(0, 13.3, 15.1);
   group.add(title);
+  // 四幅画共用贴图和材质，交由城市的静态合批提交。
+  const [atlas, ink] = canvas(256, 128);
+  const material = new THREE.MeshBasicMaterial({ map: tex(atlas) });
   for (const [i, x] of [-18, -11, 11, 18].entries()) {
     const [art, ctx] = canvas(64, 80);
     ctx.fillStyle = ['#292e56', '#4f263a', '#21463e', '#302c4d'][i];
@@ -35,8 +38,17 @@ export function buildGallery() {
     ctx.beginPath();
     ctx.arc(20 + i * 8, 30 + i * 7, 13 + i * 2, 0, Math.PI * 2);
     ctx.stroke();
+    // 顶边和底边扩展到图集边缘，避免斜视时画作边缘采到透明像素。
+    ink.drawImage(art, 0, 0, 64, 1, i * 64, 0, 64, 24);
+    ink.drawImage(art, i * 64, 24);
+    ink.drawImage(art, 0, 79, 64, 1, i * 64, 104, 64, 24);
     group.add(box(5.3, 6.7, .55, warm, x, 4.65, 15.05));
-    const image = new THREE.Mesh(new THREE.PlaneGeometry(4.85, 6.06), new THREE.MeshBasicMaterial({ map: tex(art) }));
+    const surface = new THREE.PlaneGeometry(4.85, 6.06);
+    const uv = surface.attributes.uv;
+    for (let v = 0; v < uv.count; v++) {
+      uv.setXY(v, (i * 64 + .5 + 63 * uv.getX(v)) / 256, (24.5 + 79 * uv.getY(v)) / 128);
+    }
+    const image = new THREE.Mesh(surface, material);
     image.position.set(x, 8, 15.36);
     group.add(image);
   }

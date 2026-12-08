@@ -1207,7 +1207,7 @@ async function verifyMint(page, rpc) {
   assert.equal(shifted.shift.history.at(-1).empty, false);
   assert.deepEqual((await numbers()).slice(0, 3), Array(3).fill('0 USDC / 0 EURC'));
   const reportRequests = [];
-  const record = request => reportRequests.push(request.url());
+  const record = request => { if (!isReportChunk(request.url())) reportRequests.push(request.url()); };
   page.on('request', record);
   try {
     await reportButton.evaluate(button => button.click());

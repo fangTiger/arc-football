@@ -370,11 +370,12 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   bake(harbor);
   scene.add(harbor);
   const places = {};
+  const neonMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium, newsstand: buildNewsstand };
   for (const p of LAYOUT) {
-    const built = builders[p.id]();
+    const built = builders[p.id](quality);
     built.group.position.set(p.pos[0], 0, p.pos[1]);
-    bake(built.group); // 静态部件按材质合批
+    bake(built.group, neonMaterial);
     if (quality === 'low') built.group.traverse(object => { if (object.userData.groundGlow) object.visible = false; });
     scene.add(built.group);
     places[p.id] = { ...p, ...built, world: (v) => v && built.group.localToWorld(v.clone()) };

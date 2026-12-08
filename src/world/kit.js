@@ -12,9 +12,14 @@ export function tex(c, srgb = true) { const t = new THREE.CanvasTexture(c); if (
 
 /** 发光材质：颜色乘以强度（>1 才会被泛光拾取） */
 const neonCache = new Map();
+const staticNeon = new WeakSet();
 export function neon(color, k = 2.2, opts = {}) {
   const key = color + k + JSON.stringify(opts);
-  if (!neonCache.has(key)) neonCache.set(key, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), ...opts }));
+  if (!neonCache.has(key)) {
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), ...opts });
+    if (Object.keys(opts).length === 0) staticNeon.add(material);
+    neonCache.set(key, material);
+  }
   return neonCache.get(key);
 }
 export const lineNeon = (color, k = 2.4, opacity = 1) => new THREE.LineBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), transparent: opacity < 1, opacity });
@@ -285,6 +290,13 @@ export function signTex(lines, { w = 1024, h = 256, bg = 'rgba(6,10,20,.92)', bo
   return texture;
 }
 
+export function panel(t, w, h, k = 1.3) {
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color().setScalar(k), transparent: true }));
+  sign.userData.sign = k;
+  sign.userData.dynamic = true;
+  return sign;
+}
+
 /** 径向光斑（地面光池、灯笼、烟花粒子） */
 let glowT;
 export function glowTex() {
@@ -322,8 +334,8 @@ export function lightPool(color, r, k = 0.9) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.15; m.renderOrder = 1; m.userData.dynamic = true; m.userData.groundGlow = true; return m;
 }
 
-/** 静态合批：把组内（非 dynamic）网格按材质合并成一次绘制 */
-export function bake(group) {
+/** 静态合批：按材质合并，场所的纯色霓虹用顶点色保留各自的亮度。 */
+export function bake(group, neonMaterial) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map(), drop = [];
@@ -334,8 +346,15 @@ export function bake(group) {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    if (!buckets.has(o.material)) buckets.set(o.material, []);
-    buckets.get(o.material).push(g); drop.push(o);
+    let material = o.material;
+    if (neonMaterial && staticNeon.has(material)) {
+      const colors = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i);
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      material = neonMaterial;
+    }
+    if (!buckets.has(material)) buckets.set(material, []);
+    buckets.get(material).push(g); drop.push(o);
   });
   for (const o of drop) o.parent.remove(o);
   for (const [mat, geos] of buckets) { const m = new THREE.Mesh(mergeGeometries(geos), mat); group.add(m); }
