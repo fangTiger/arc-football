@@ -1,0 +1,43 @@
+.venue-shell[data-venue=lending] {
+  --paper: #f2e5cc;
+  --line: #bc925a63;
+}
+[data-venue=lending] :is(.venue-scoreboard h2, .venue-drawer h3, .lending-markets h4) { color: #f2c88b }
+[data-venue=lending] .venue-feed-row {
+  display: grid;
+  grid-template-columns: 58px auto minmax(0, 1fr);
+  width: 100%;
+  gap: 7px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+[data-venue=lending] .venue-feed-row time { color: #b4bcbe; font-variant-numeric: tabular-nums }
+[data-venue=lending] .venue-feed-row span:last-child { text-align: right }
+[data-venue=lending] .venue-detail dl { clear: both; grid-template-columns: 76px minmax(0, 1fr) }
+[data-venue=lending] .venue-shift-report { position: absolute; top: 23px; left: 150px; pointer-events: auto }
+.lending-markets section { padding: 12px 0; border-bottom: 1px solid var(--line) }
+.lending-markets h4 { margin: 0 0 8px; font-variant-numeric: tabular-nums }
+.lending-markets dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; margin: 0; font-size: 12px }
+.lending-markets dt { color: #bcc5c1 }
+.lending-markets dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+.lending-notice {
+  position: absolute;
+  bottom: 22px;
+  left: 22px;
+  max-width: min(510px, 45vw);
+  margin: 0;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #e4d9c5;
+  background: #171c1dec;
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (min-width: 821px) {
+  [data-venue=lending] .venue-hud .venue-drawer { top: auto; bottom: 22px; width: 314px; max-height: 26vh }
+  [data-venue=lending] .venue-hud .venue-drawer:has(.venue-detail, .lending-markets) { max-height: 48vh }
+}
+@media (max-width: 820px) {
+  .lending-notice { bottom: 74px; left: 12px; max-width: min(300px, 72vw); font-size: 11px }
+}

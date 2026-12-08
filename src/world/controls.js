@@ -12,6 +12,7 @@ export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, li
 
 const FRAME = { stadium: [30, 500], vending: [15, 330], clock: [40, 560], newsstand: [5, 52] };
 const APPROACH = {
+  lending: [[23, 39, 87], [0, 12, 3], 44],
   council: [[-33, 47, 94], [0, 14, 0], 42],
   agents: [[-19, 30, 70], [0, 10, 0], 42],
   gallery: [[27, 33, 79], [0, 8, 0], 42],
@@ -208,7 +209,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     const enter = flight?.id === id && flight?.enter;
     flight = null;
     focus = places[id] ?? null;
-    controls.minDistance = ({ newsstand: 23, council: 58, agents: 34, gallery: 35, exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
+    controls.minDistance = ({ newsstand: 23, lending: 39, council: 58, agents: 34, gallery: 35, exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

@@ -3,6 +3,10 @@ import { registerTranslations } from '../../i18n.js';
 
 registerTranslations({
   en: {
+    txAnatomy_lendingSupply: "Lending deposit", txAnatomy_lendingWithdraw: "Lending withdrawal",
+    txAnatomy_lendingBorrow: "Borrow", txAnatomy_lendingRepay: "Repay", txAnatomy_lendingSupplyCollateral: "Post collateral",
+    txAnatomy_lendingWithdrawCollateral: "Withdraw collateral", txAnatomy_lendingLiquidate: "Liquidation",
+    txAnatomy_lendingAccrueInterest: "Interest accrual",
     txAnatomy_agentRegistration: "Agent registration",
     txAnatomy_agentMetadata: "Agent profile change",
     txAnatomy_agentFeedback: "Agent feedback",
@@ -51,6 +55,9 @@ registerTranslations({
     txAnatomy_post_event: "Post Office event",
   },
   zh: {
+    txAnatomy_lendingSupply: "借贷存款", txAnatomy_lendingWithdraw: "借贷取款", txAnatomy_lendingBorrow: "借款",
+    txAnatomy_lendingRepay: "还款", txAnatomy_lendingSupplyCollateral: "存入抵押", txAnatomy_lendingWithdrawCollateral: "取回抵押",
+    txAnatomy_lendingLiquidate: "清算", txAnatomy_lendingAccrueInterest: "计息",
     txAnatomy_agentRegistration: "代理登记",
     txAnatomy_agentMetadata: "代理资料变更",
     txAnatomy_agentFeedback: "代理评价",

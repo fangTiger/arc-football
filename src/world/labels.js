@@ -3,13 +3,13 @@ import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
 import { DISTRICTS } from './catalog.js';
 import { newsTime } from './i18n-city-common.js';
-import { name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
+import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
 import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
 // 港口区标签原位与流动性码头的名字重叠，总览时下移到码头下方。
-const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], exchange: [64, 13], post: [-36, 0], newsstand: [18, 0], harbor: [40, 70], civic: [0, 25], council: [0, 18] };
+const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], exchange: [64, 13], lending: [101, 12], post: [-36, 0], newsstand: [18, 0], harbor: [40, 70], civic: [0, 25], council: [0, 18] };
 const NO_OFFSET = [0, 0];
 
 function element(tag, cls, value) {
@@ -263,7 +263,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     for (const label of labels) {
       const { id, el, pill, planned, metric } = label;
-      if (metric && id !== 'newsstand' && id !== 'council') metric.title = t('cityHeatHint');
+      if (metric && id !== 'newsstand' && id !== 'council' && id !== 'lending') metric.title = t('cityHeatHint');
       (pill ?? el).textContent = name(id);
       if (planned) planned.textContent = places[id].status === 'planned' ? t('cityStatus_planned') : '';
       label.width = 0;
@@ -364,7 +364,10 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         }
         if (metric) {
           const stamp = data.samples?.newsstand?.time;
-          const text = id === 'council' ? placeSummary(places[id], data) : id === 'newsstand' && stamp != null ? newsTime(stamp) : ratio ? ratio.toFixed(2) + '×' : '';
+          const utilization = data.samples?.lending?.utilization;
+          const text = id === 'council' ? placeSummary(places[id], data)
+            : id === 'lending' && utilization != null ? count(utilization * 100) + '%'
+            : id === 'newsstand' && stamp != null ? newsTime(stamp) : ratio ? ratio.toFixed(2) + '×' : '';
           if (metric.textContent !== text) {
             metric.textContent = text;
             label.width = 0;

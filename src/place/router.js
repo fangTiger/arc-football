@@ -1,6 +1,6 @@
 import { CITY_ENABLED, HOME_PLACE } from '../config.js';
 
-const PLACES = new Set('stadium fx mint vault gold exchange dock lighthouse bazaar vending keys gallery agents council clock post apartments newsstand bridge arcade'.split(' '));
+const PLACES = new Set('stadium fx mint vault gold exchange lending dock lighthouse bazaar vending keys gallery agents council clock post apartments newsstand bridge arcade'.split(' '));
 
 const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv', 'capture'];
 const HOME_KEY = 'arc.home';

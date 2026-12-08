@@ -1,3 +1,4 @@
+import { LENDING_CONTRACT, MARKET_PARAMS, MARKET_STATE, parseLending } from '../src/venue/lending/filters.js';
 import { LAYOUT } from '../src/world/catalog.js';
 import { AGENT_FILTERS, AGENT_REGISTRIES, AGENT_TOPICS } from '../src/venue/agents/filters.js';
 import { collection as gallerySeries, mintLog as galleryLog, word as galleryWord } from './fixtures/gallery/logs.mjs';
@@ -735,6 +736,11 @@ try {
     await settled(page, 'map');
     budget((await place(page)).render, 'low', 150, 150000, '390×844 低档总览');
     await screenshot(page, 'map-mobile');
+    await lendingShot(page, 'map-low');
+    await page.getByRole('button', { name: '金融区', exact: true }).click();
+    await page.locator('.city-flying').waitFor({ state: 'hidden' });
+    await visible(page, '.city-pin[data-place=lending]');
+    await lendingShot(page, 'map-low-finance');
     await open(page, '?place=map&focus=mint&lang=zh');
     await visible(page, '.city-panel');
     await page.locator('.city-panel').evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)));
@@ -996,6 +1002,10 @@ try {
   const agents = agentsMock();
   await test('代理人事务所：市政区入口、回填、实时登记、批量抽屉、交易解剖与高档预算',
     (page, chunks) => checkAgents(page, chunks, agents), { respond: agents.respond, timezoneId: 'UTC' });
+
+  const lending = lendingMock();
+  await test('借贷行：金融区入口、回填、实时动作、市场分页、详情和高档预算',
+    (page, chunks) => checkLending(page, chunks, lending), { respond: lending.respond, timezoneId: 'UTC' });
 
   const council = councilMock();
   await test('出块议事厅：市政区入口、回填、议事槌、详情和高档预算',
@@ -2707,7 +2717,7 @@ async function verifyVault(page, rpc) {
   assert.deepEqual(await pairs.locator('td:last-child').allTextContents(), ['未配对', '已配对']);
   assert.match(await pairs.last().locator('td:nth-child(2)').innerText(), /铸造/);
   await shot('08-pairs');
-  await shell.getByRole('button', { name: '流水', exact: true }).click();
+  await shell.getByRole('button', { name: '流水记录', exact: true }).click();
 
   await page.evaluate(() => {
     const fillText = CanvasRenderingContext2D.prototype.fillText;
@@ -5261,4 +5271,145 @@ async function checkCouncil(page, chunks, rpc) {
     new URL(url).origin === NETS.mainnet.rpc && params[1] === false));
   await pin.getByText('上次观察到 24 位提议者').waitFor();
   log('出块议事厅回填与实时', { backfill: initial.backfill, render: moving.render, unobserved: moving.unobserved });
+}
+
+function lendingShot(page, name) {
+  const dir = process.env.CITY_LENDING_SHOTS ?? root + 'output/venue-lending';
+  return page.screenshot({ path: dir + '/lending-' + name + '.png', animations: 'disabled' });
+}
+
+function lendingMock() {
+  const fixture = name => JSON.parse(readFileSync(new URL('./fixtures/lending/' + name + '.json', import.meta.url)));
+  const markets = fixture('markets');
+  const logs = fixture('logs').filter(entry => !(entry.topics[1].startsWith('0x2f192dcd77') &&
+    parseLending(entry)?.kind === 'lendingAccrueInterest'));
+  const borrow = logs.find(entry => parseLending(entry)?.kind === 'lendingBorrow');
+  const last = logs.at(-1);
+  const initial = Number(last.blockNumber);
+  const start = Number(last.blockTimestamp) * 1000 + 1000;
+  const hex = value => '0x' + value.toString(16);
+  const queries = [], batches = [];
+  let head = initial;
+  return {
+    start, queries, batches, historyCount: logs.length,
+    advance() {
+      const entry = { ...borrow, blockNumber: hex(++head), blockTimestamp: hex(Math.floor((start + 1_000) / 1000)),
+        transactionHash: '0x' + '29'.repeat(32) };
+      logs.push(entry);
+      const market = markets[entry.topics[1]];
+      const increased = (BigInt('0x' + market.state.slice(130, 194)) + 1_000_000_000n).toString(16).padStart(64, '0');
+      market.state = market.state.slice(0, 130) + increased + market.state.slice(194);
+      return entry;
+    },
+    respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method === 'eth_getBlockByNumber') {
+        return { timestamp: hex(Math.floor((start + (Number(arg) - initial) * 550) / 1000)) };
+      }
+      if (method === 'eth_getLogs' && [].concat(arg.address).includes(LENDING_CONTRACT)) {
+        queries.push(arg);
+        return logs.filter(entry => Number(entry.blockNumber) >= Number(arg.fromBlock) && Number(entry.blockNumber) <= Number(arg.toBlock));
+      }
+      if (method === 'eth_getTransactionReceipt') {
+        const entry = logs.find(item => item.transactionHash === arg);
+        if (entry) return { status: '0x1', gasUsed: '0x5208', effectiveGasPrice: '0x1', logs: [entry] };
+      }
+      if (method !== 'eth_call') return;
+      if (arg.to === MULTICALL3) {
+        const calls = multicallItems(arg.data).filter(call => call.to === LENDING_CONTRACT);
+        if (calls.length) batches.push(calls);
+      }
+      if (arg.to === LENDING_CONTRACT) {
+        const market = markets['0x' + arg.data.slice(10)];
+        if (arg.data.startsWith(MARKET_PARAMS)) return market?.params;
+        if (arg.data.startsWith(MARKET_STATE)) return market?.state;
+      }
+    },
+  };
+}
+
+async function checkLending(page, chunks, rpc) {
+  await page.clock.install({ time: rpc.start });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  budget((await place(page)).render, 'high', 280, 300_000, '借贷行加入后地图高档');
+  const pin = page.locator('.city-pin[data-place=lending]');
+  await pin.waitFor();
+  await lendingShot(page, 'map-high');
+  assert.ok(![...chunks].some(path => /\/assets\/lending-.*\.js$/.test(path)));
+  await page.getByRole('button', { name: '金融区', exact: true }).click();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  await pin.waitFor();
+  assert.deepEqual(await pin.evaluate(own => {
+    const a = own.getBoundingClientRect();
+    return [...document.querySelectorAll('.city-labels button:not([hidden])')].filter(other => {
+      const b = other.getBoundingClientRect();
+      return other !== own && b.width && b.height && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }).map(other => other.textContent);
+  }), []);
+  await pin.click();
+  await page.locator('.city-panel h2').getByText('借贷行').waitFor();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  await lendingShot(page, 'entry');
+  assert.equal(rpc.queries.length, 0);
+  assert.equal(rpc.batches.length, 0);
+
+  await mintEntry(page);
+  await settled(page, 'lending');
+  assert.equal(new URL(page.url()).searchParams.get('place'), 'lending');
+  await page.waitForFunction(() => window.__debug.venue('lending')?.marketRead.loaded >= 3);
+  const debug = () => marketDebug(page, 'lending');
+  const initial = await debug();
+  assert.equal(initial.backfill.status, 'ready');
+  assert.equal(initial.backfill.events, rpc.historyCount);
+  assert.ok(initial.backfill.bytes <= 80_000 && initial.backfill.requests <= 4);
+  assert.ok(rpc.queries.every(arg => arg.topics == null && Number(arg.toBlock) - Number(arg.fromBlock) < 7000));
+  assert.deepEqual(rpc.batches.map(batch => batch.length), [6]);
+  assert.equal(initial.counters, 3);
+  assert.equal(initial.queued, 0);
+  budget(initial.render, 'high', 220, 200_000, '借贷行高档内景');
+  const venue = page.locator('[data-venue=lending]');
+  await venue.getByText('借贷行只展示链上数据，不构成任何借贷建议。', { exact: true }).last().waitFor();
+  await lendingShot(page, 'interior');
+  await venue.getByRole('button', { name: '市场', exact: true }).click();
+  const market = venue.locator('.lending-markets');
+  for (const text of ['cirBTC', 'syrupUSDC', 'WETH', '待计息']) await market.getByText(text, { exact: true }).waitFor();
+  await lendingShot(page, 'markets');
+  await venue.getByRole('button', { name: '流水记录', exact: true }).click();
+
+  const entry = rpc.advance();
+  await page.waitForFunction(() => {
+    const result = window.__debug.venue('lending');
+    return result?.activeKinds.includes('lendingBorrow') && result.visiblePackets > 0;
+  });
+  budget((await debug()).render, 'high', 220, 200_000, '借贷行实时动作高档');
+  await lendingShot(page, 'action');
+  const row = marketRows(page, 'lending').first();
+  await row.getByText('借款', { exact: true }).waitFor();
+  await row.click();
+  const detail = venue.locator('.venue-detail');
+  await detail.getByText('市场 ID', { exact: true }).waitFor();
+  await detail.getByText('操作地址', { exact: true }).waitFor();
+  await detail.locator('a[href="' + NETS.mainnet.tx + entry.transactionHash + '"]').waitFor();
+  await detail.locator('.tx-anatomy summary').click();
+  await detail.locator('.tx-anatomy li').getByText('借款', { exact: true }).waitFor();
+  await lendingShot(page, 'detail');
+  await page.clock.fastForward(61_000);
+  await page.waitForFunction(() => window.__debug.venue('lending')?.marketRead.loaded >= 6);
+  assert.ok((await debug()).markets[entry.topics[1]] > initial.markets[entry.topics[1]]);
+  assert.ok(rpc.batches.at(-1).every(call => call.data.startsWith(MARKET_STATE)));
+
+  await venue.getByRole('button', { name: /返回城市/ }).click();
+  await settled(page, 'map');
+  const stopped = await debug();
+  assert.equal(stopped.liveQuery.running, false);
+  assert.equal(stopped.marketRead.running, false);
+  const before = [rpc.queries.length, rpc.batches.length];
+  await page.clock.fastForward(61_000);
+  assert.deepEqual([rpc.queries.length, rpc.batches.length], before);
+  assert.ok(await page.evaluate(() => window.__debug.marketMap().samples.lending?.utilization > 0));
+
+  await open(page, '?place=lending&lang=en');
+  await settled(page, 'lending');
+  await page.getByText('Lending Hall displays on-chain data only and does not provide lending advice.', { exact: true }).waitFor();
 }

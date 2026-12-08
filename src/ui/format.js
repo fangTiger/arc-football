@@ -1,13 +1,16 @@
 // 格式化工具（纯函数）
 import { lang, t } from '../i18n.js';
 
-export function formatSummaryAmount(value, language = lang()) {
+export function formatSummaryAmount(value, language = lang(), { largeUnits = false } = {}) {
   if (value === 0) return '0';
   if (!Number.isFinite(value)) return '—';
   const magnitude = Math.abs(value);
   if (magnitude < .01) return value.toLocaleString(language, { maximumSignificantDigits: 2 });
   const short = n => n.toLocaleString(language, { maximumFractionDigits: 2 });
-  if (language === 'zh') return magnitude < 10_000 ? short(value) : short(value / 10_000) + ' 万';
+  if (language === 'zh') {
+    if (largeUnits && magnitude >= 100_000_000) return short(value / 100_000_000) + ' 亿';
+    return magnitude < 10_000 ? short(value) : short(value / 10_000) + ' 万';
+  }
   if (magnitude < 1000) return short(value);
   return magnitude < 1_000_000 ? short(value / 1000) + 'K' : short(value / 1_000_000) + 'M';
 }

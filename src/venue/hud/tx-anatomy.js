@@ -59,6 +59,17 @@ function renderStep(step, t) {
       parts.push(name('txAnatomy_' + kind));
       if (step.agentId != null) parts.push(text(' '), amount('#' + step.agentId));
       break;
+    case 'lendingSupply':
+    case 'lendingWithdraw':
+    case 'lendingBorrow':
+    case 'lendingRepay':
+    case 'lendingSupplyCollateral':
+    case 'lendingWithdrawCollateral':
+    case 'lendingLiquidate':
+    case 'lendingAccrueInterest':
+      parts.push(name('txAnatomy_' + kind), text(' · '), money);
+      if (!token) parts.push(text(' · '), address(step.tokenAddress ?? step.market));
+      break;
     case 'poolListing':
       parts.push(name('txAnatomy_' + kind), text(' · '),
         ...step.pair.flatMap(({ symbol, address: id }, i) => [

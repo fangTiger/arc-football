@@ -1,6 +1,7 @@
 import { formatFxRate, formatSummaryAmount } from '../venue/amount.js';
 import { BufferAttribute, BufferGeometry, Color, MathUtils, PerspectiveCamera, Points, PointsMaterial, Scene, Vector3, AdditiveBlending } from 'three';
 import { bus } from '../bus.js';
+import { lendingMapRecord } from '../venue/lending/map-record.js';
 import { councilMapRecord } from '../venue/council/map-record.js';
 import { activeKeyHint } from '../venue/key-hints.js';
 import { pickNet } from '../config.js';
@@ -359,7 +360,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, buildNewsstand });
     places = {};
     signMeshes = {};
-    const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange', 'gallery', 'agents', 'council']);
+    const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange', 'gallery', 'agents', 'council', 'lending']);
     for (const item of LAYOUT) {
       const model = world.places[item.id];
       places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
@@ -486,6 +487,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       epoch++;
       showMap();
       samples.council = councilMapRecord();
+      samples.lending = lendingMapRecord(net);
       sampler?.start();
       newsSample.start();
       prioritizeSample();

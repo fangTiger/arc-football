@@ -2,6 +2,7 @@ import { BRIDGE, CCTP_DOMAINS, REGISTRY } from '../city/registry.js';
 import { classify } from '../city/classify.js';
 import { TRANSFER_TOPIC, USDC_NATIVE_LOG, ZERO } from '../config.js';
 import { isAgentCompanion, isAgentRegistry, parseAgent } from '../venue/agents/filters.js';
+import { knownMarket, LENDING_CONTRACT, parseLending } from '../venue/lending/filters.js';
 import { TOKENS } from '../venue/venue-tokens.js';
 import { address, topicAddress, words } from '../venue/log-fields.js';
 import { parseApartment } from '../venue/apartments/rules.js';
@@ -89,6 +90,22 @@ function decodeStep(log, receipt, registry, rawLogs) {
     if (isAgentCompanion(topic)) return { kind: 'skip' };
     const agent = parseAgent(log, clock);
     return agent ? { kind: agent.kind, agentId: agent.agentId, venue: 'agents' } : null;
+  }
+  if (emitter === LENDING_CONTRACT) {
+    const event = parseLending(log, clock);
+    if (!event) return null;
+    const params = knownMarket(event.market);
+    // 未登记的市场仅在同笔转账能唯一对应这笔操作时推断代币。
+    const inflow = ['lendingSupply', 'lendingRepay', 'lendingSupplyCollateral'].includes(event.kind);
+    const outgoing = ['lendingWithdraw', 'lendingBorrow', 'lendingWithdrawCollateral', 'lendingLiquidate'].includes(event.kind);
+    const candidates = new Set((inflow || outgoing ? receipt.logs : []).filter(entry => entry.topics[0] === TRANSFER_TOPIC &&
+      entry.topics.length === 3 && topicAddress(entry.topics[inflow ? 2 : 1]) === emitter &&
+      words(entry.data, 1)?.[0] === event.raw).map(entry => entry.address));
+    const tokenAddress = (event.collateral ? params?.collateralToken : params?.loanToken) ??
+      (candidates.size === 1 ? [...candidates][0] : undefined);
+    const token = TOKENS[tokenAddress];
+    return { kind: event.kind, venue: 'lending', market: event.market, tokenAddress,
+      token: token?.symbol, amount: formatAmount(event.raw, token?.decimals), from: event.actor };
   }
   const name = registry?.events[topic];
   const token = tokenAt(registry, emitter);
