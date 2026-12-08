@@ -5,7 +5,6 @@ import { pickNet } from '../config.js';
 import { resetCameraFollow } from './camera-follow.js';
 import { resetHudCollapse } from './hud/collapse.js';
 import { createPeriod } from './period.js';
-import { openVenueReport } from './report-card.js';
 import { runRules } from './rules.js';
 import { createAmbientCues } from './hud/ambient-cues.js';
 import { createVenueHud } from './hud/index.js';
@@ -191,7 +190,15 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         function showReport(report) {
           closeReport?.();
           const since = reportCoverage.get(report.period?.start);
-          closeReport = openVenueReport(since == null ? report : { ...report, coverageSince: since }, { id });
+          const visit = handlers;
+          let cancelled = false, close;
+          closeReport = () => { cancelled = true; close?.(); };
+          void import('./report-card.js').then(({ openVenueReport }) => {
+            if (cancelled || !visit || visit.signal.aborted) return;
+            close = openVenueReport(since == null ? report : { ...report, coverageSince: since }, { id });
+          }).catch(error => {
+            if (!cancelled && !visit?.signal.aborted) console.warn('场所报告加载失败：', error);
+          });
         }
         net = (hud || liveQuery || backfill) && pickNet(globalThis.location?.search);
         if (cycle && net && (backfill || liveQuery?.filters.length)) {
@@ -199,10 +206,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         }
         if (live && rules) query = live.createLiveQuery({
           net, query: liveQuery,
-          apply(events, now, range) {
+          apply(events, now, range, animate = true) {
             const loading = backfillStatus.status === 'loading';
             if (loading) backfillStatus = { status: 'ready', events: events.length };
-            apply(events, now, !!handlers, range);
+            apply(events, now, !!handlers && animate, range);
             if (loading || range && !events.length) paintHud();
             rules.publish?.(actions);
           },
@@ -229,7 +236,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         interior = createInterior({
           id, sign, engine, showReport, net, place: ctx.place,
           go: (...args) => ctx.go(...args), refreshHud: paintHud,
-          applyDetails: events => { if (handlers && events.length) apply(events, Date.now(), false); },
+          applyDetails: (events, animate = false) => { if (handlers && events.length) apply(events, Date.now(), animate); },
           showDetail: action => display?.select(action),
           closeDetail: () => display?.close(),
           showTab: index => display?.showTab(index),

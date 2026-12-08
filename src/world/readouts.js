@@ -15,6 +15,8 @@ export function placeSummary(place, data, now = Date.now()) {
   const key = 'cityNow_' + id;
   if (id === 'arcade') { const { n, booths } = arcadeCounts(); return t(key, { n: count(n), booths: count(booths) }); }
   const sample = data.samples?.[id];
+  if (id === 'exchange') return sample?.perMinute != null
+    ? t(key, { n: count(sample.perMinute) }) : t('cityFirstSample');
   if (sample) return t(key, { n: count(sample.count), blocks: count(sample.blocks) });
   if (['bazaar', 'keys', 'gold', 'dock', 'apartments', 'post'].includes(id)) return t('cityFirstSample');
   if (id === 'stadium') return Number.isFinite(data.feed?.window?.count) && data.feed.lastBlock

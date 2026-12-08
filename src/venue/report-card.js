@@ -81,13 +81,13 @@ export function drawVenueReport(canvas, report, { language = lang() } = {}) {
   text(footer.disclaimer ?? tr('rpDisclaimer'), L.footer.x, 658, L.footer.width, 13, MUTED);
 }
 
-/** 报告图片交给全局战报弹窗，复用其下载、剪贴板和系统分享。 */
+/** 将场所卡片交给全局战报弹窗，由报告选择是否提供图片操作。 */
 export function openVenueReport(report, { id, url } = {}) {
   const page = url ?? globalThis.location?.href;
   const filename = 'arc-night-' + (id && /^[a-z0-9-]+$/.test(id) ? id : 'venue') + '-report.png';
   const card = {
     title: () => typeof report.title === 'function' ? report.title() : report.title || t('venueReport'),
-    filename,
+    filename, previewOnly: report.previewOnly,
     draw: canvas => drawVenueReport(canvas, {
       ...report, title: card.title(), footer: { url: page, ...report.footer },
     }),

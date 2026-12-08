@@ -1,0 +1,61 @@
+.venue-shell[data-venue="exchange"] {
+  --paper: #c8eeea;
+  --line: #60979664;
+}
+.venue-shell[data-venue="exchange"] .venue-scoreboard dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.venue-shell[data-venue="exchange"] .venue-feed-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 8px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+}
+.venue-shell[data-venue="exchange"] .venue-feed-row time {
+  grid-column: 1 / -1;
+  color: #93bcbd;
+}
+.exchange-sort { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px }
+.exchange-sort button[aria-pressed="true"] { border-color: #6cd8cf }
+.exchange-quote {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr .75fr .55fr 1.1fr;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.exchange-table-head { color: #a3c9cf }
+.exchange-up { color: #71e0cb }
+.exchange-down { color: #ffb075 }
+.exchange-listing { display: grid; gap: 4px; margin-bottom: 9px; font-size: 12px }
+.exchange-listing button { text-align: left; overflow-wrap: anywhere }
+@media (min-width: 821px) {
+  .venue-shell[data-venue="exchange"] .venue-drawer {
+    top: auto;
+    bottom: 65px;
+    max-height: 34vh;
+  }
+  .venue-shell[data-venue="exchange"] .venue-drawer:has(.venue-detail) {
+    max-height: min(62vh, calc(100dvh - 140px));
+  }
+  .venue-shell[data-venue="exchange"] .venue-hud .venue-drawer[data-collapsed="true"] {
+    top: 73px;
+    bottom: auto;
+  }
+}
+.venue-shell[data-venue="exchange"] .venue-shift-report {
+  position: absolute;
+  left: 22px;
+  top: 12px;
+  translate: 125px 10px;
+  pointer-events: auto;
+}

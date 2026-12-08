@@ -176,14 +176,14 @@ log('源码自查通过。现有地址查询允许读取原生 USDC，城市轮�
 
 log('第九期首包增量 ' + (initialGzip - beforeGoldApartmentsGzip) + ' B gzip');
 export const goldApartmentsGzip = {};
-for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼']]) {
+for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['exchange', '交易所']]) {
   const entry = 'src/venue/' + id + '/index.js';
   assert.ok(interiors.includes(entry), label + '应按需加载');
   assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   const withDependenciesBytes = budget(label + '及所需分块',
     [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], 80_000);
-  goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
+  if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
 // 阶段 A 开始前，同一工具链构建 HEAD 实测 207,964 B gzip。

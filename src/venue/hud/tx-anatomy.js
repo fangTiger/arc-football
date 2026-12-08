@@ -52,6 +52,12 @@ function renderStep(step, t) {
         parts.push(text(' · '), name('txAnatomy_swap_' + step.direction), text(' · '), amount(price + ' ' + step.unit));
       }
       break;
+    case 'poolListing':
+      parts.push(name('txAnatomy_' + kind), text(' · '),
+        ...step.pair.flatMap(({ symbol, address: id }, i) => [
+          ...(i ? [text(' / ')] : []), symbol ? text(symbol) : address(id),
+        ]));
+      break;
     case 'liquidityAdd':
     case 'liquidityRemove':
       parts.push(name('txAnatomy_' + kind), text(' · ' + step.version.toUpperCase() + ' · '), address(step.pool));

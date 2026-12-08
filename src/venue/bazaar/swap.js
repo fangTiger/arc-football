@@ -32,10 +32,10 @@ export function swapVolumeUsdc(amount0, amount1, pair) {
   return Math.abs(Number(raw)) / 10 ** (pair.nativeUsdc ? 18 : TOKENS[USDC].decimals);
 }
 
-export function describeSwap(event) {
+export function describeSwap(event, options) {
   const { pair, pool, amount0, amount1, version, sqrtPriceX96 } = event;
-  const tokens = pair && [TOKENS[pair.token0], TOKENS[pair.token1]];
-  const baseIndex = pair && (tokens[1]?.rank ?? 1) > (tokens[0]?.rank ?? 1) ? 1 : 0;
+  const tokens = options?.tokens ?? (pair && [TOKENS[pair.token0], TOKENS[pair.token1]]);
+  const baseIndex = options?.baseIndex ?? (pair && (tokens[1]?.rank ?? 1) > (tokens[0]?.rank ?? 1) ? 1 : 0);
   const amount = baseIndex ? amount1 : amount0;
   // v3 记录池子余额变化，v4 记录交易方余额变化。
   const incoming = version === 'v3' ? -amount : amount;

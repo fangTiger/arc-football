@@ -10,12 +10,21 @@ const venues = [{ id: 'bazaar', mapSample: bazaarMapSample }, { id: 'keys', mapS
   { id: 'gold', mapSample: goldMapSample }, { id: 'apartments', mapSample: apartmentMapSample }, { id: 'post', mapSample: postMapSample },
   { id: 'dock', mapSample: dockMapSample }];
 
+// 交易所的地图读数与夜市同为 DEX 成交笔数：复用夜市抽样结果，不另发同样的请求。
+const MIRRORS = { bazaar: ['exchange'] };
+const SOURCE = { exchange: 'bazaar' };
+
 export function createCitySampler(options) {
-  const sampler = createMapSampler({ ...options, venues });
+  const publish = (id, sample) => {
+    options.publish(id, sample);
+    for (const mirror of MIRRORS[id] ?? []) options.publish(mirror, sample);
+  };
+  const sampler = createMapSampler({ ...options, publish, venues });
   return {
-    ...sampler,
+    start: sampler.start,
+    stop: sampler.stop,
     prioritize(id, sample) {
-      if (!sample || (options.now ?? Date.now)() - sample.at > 120_000) sampler.prioritize(id);
+      if (!sample || (options.now ?? Date.now)() - sample.at > 120_000) sampler.prioritize(SOURCE[id] ?? id);
     },
   };
 }

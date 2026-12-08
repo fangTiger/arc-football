@@ -13,6 +13,8 @@ import { CIRBTC, GOLD_FILTERS, GOLD_POOLS } from '../src/venue/gold/filters.js';
 import { ACCOUNT_DEPLOYED, APARTMENT_FILTERS, ENTRY_POINT, USER_OPERATION } from '../src/venue/apartments/filters.js';
 import { windowHash } from '../src/venue/apartments/rules.js';
 import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/venue/post/filters.js';
+import { EXCHANGE_FILTERS, INITIALIZE_V4 } from '../src/venue/exchange/filters.js';
+import { hex as exchangeHex, listingLog, swapLog, POOL as EXCHANGE_POOL, TOKEN as EXCHANGE_TOKEN } from './fixtures/exchange/logs.mjs';
 import { dockMapSample } from '../src/venue/dock/filters.js';
 import { testBeat } from './e2e-city-beat.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
@@ -381,7 +383,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 15);
+      assert.equal(ids.length, 16);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -405,6 +407,17 @@ try {
     }
   }, { reducedMotion: 'reduce' });
 
+  const exchange = exchangeMock();
+  await test('交易所：地图入口、行情动作、链上详情和高档预算', (page, chunks) => checkExchange(page, chunks, exchange),
+    { respond: exchange.respond, timezoneId: 'UTC' });
+  await test('交易所：旧链接直达大厅', async (page, chunks) => {
+    await open(page, '?place=exchange&lang=en&net=testnet');
+    await settled(page, 'exchange');
+    await visible(page, '[data-venue=exchange] .venue-scoreboard');
+    assert.ok([...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)));
+    assert.equal((await marketDebug(page, 'exchange')).cells, 12);
+  }, { reducedMotion: 'reduce' });
+
   const broadcastWhale = lighthouseMock(34_919_148);
   const messengerAddress = Object.entries(REGISTRY.mainnet.bridge.contracts)
     .find(([, { name }]) => name === 'TokenMessengerV2')[0];
@@ -414,12 +427,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 15);
+    assert.equal(await page.locator('.city-pin').count(), 16);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 15);
+    assert.equal(await page.locator('.city-pin:visible').count(), 16);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -4523,4 +4536,147 @@ async function verifyRound2Map(page) {
   await card.evaluate(element => element.removeAttribute('style'));
   await pin.waitFor({ state: 'visible', timeout: 1500 });
   await round2BShot(page, 'map-tour-stadium-zh');
+}
+
+function exchangeMock() {
+  const start = Date.UTC(2026, 11, 8, 13, 16), word = value => BigInt(value).toString(16).padStart(64, '0');
+  let head = 921_000;
+  const pairs = [EXCHANGE_TOKEN, ...Object.entries(TOKENS).filter(([, token]) => ['WETH', 'EURC', 'USYC'].includes(token.symbol)).map(([id]) => id),
+    ...Array.from({ length: 8 }, (_, i) => whaleAddress(0xa845n << 144n | BigInt(i + 1)))];
+  const pools = pairs.map((_, i) => i === 0 ? EXCHANGE_POOL : '0x' + word(0xd7a000 + i));
+  const logs = pairs.flatMap((token, i) => {
+    const market = pools[i], base = TOKENS[token]?.decimals ?? 8;
+    return [
+      listingLog(head - 38 + i % 3, i * 5, start, ZERO, token, market),
+      ...Array.from({ length: 4 }, (_, j) => swapLog(head - (i < 2 ? 5 : 35) + j, i * 5 + 1 + j, start, {
+        pool: market, amount0: -BigInt((12 - i) * 310 + j * 245) * 10n ** 18n,
+        sqrt: BigInt(Math.floor(2 ** 96 * Math.sqrt(10 ** (base - 18) / ((12 - i) * 3.43 * (1 + j * (i % 2 ? -.007 : .004)))))),
+      })),
+    ];
+  });
+  const requests = [], listed = listingLog(head + 1, 2, start + 15_000, ZERO, whaleAddress(0x9426));
+  return {
+    start, requests, listed,
+    publish() {
+      head++;
+      logs.push(listed, ...Array.from({ length: 5 }, (_, i) => swapLog(head, i + 3, start + 15_000, {
+        amount0: -BigInt(15_300 + 210 * i) * 10n ** 18n,
+        sqrt: BigInt(Math.floor(2 ** 96 * Math.sqrt(1e-10 / (42.67 + .32 * i)))),
+      })));
+      return head;
+    },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return exchangeHex(head);
+      if (method === 'eth_getBlockByNumber') return { timestamp: exchangeHex(start / 1000 + Number(params[0]) - 921_000) };
+      const [arg] = params ?? [];
+      if (method === 'eth_getTransactionReceipt' && arg === listed.transactionHash) {
+        return { transactionHash: arg, logs: [listed], gasUsed: '0x5208', effectiveGasPrice: '0x1', status: '0x1' };
+      }
+      if (method === 'eth_call' && ['0x18160ddd', '0x313ce567'].includes(arg.data)) {
+        requests.push({ method, arg });
+        return '0x' + word(arg.data === '0x313ce567' ? 8 : TOKENS[arg.to]?.symbol === 'USYC' ? 0 : 152_250_000);
+      }
+      if (method !== 'eth_getLogs') return;
+      if (arg.topics?.flat().some(topic => [SWAP_V4, SWAP_V3, INITIALIZE_V4].includes(topic))) requests.push({ method, arg });
+      return logs.filter(log => Number(log.blockNumber) >= Number(arg.fromBlock) && Number(log.blockNumber) <= Number(arg.toBlock)
+        && (!arg.address || [arg.address].flat().includes(log.address))
+        && (arg.topics ?? []).every((entry, i) => entry == null || [entry].flat().includes(log.topics[i])));
+    },
+  };
+}
+
+async function checkExchange(page, chunks, rpc) {
+  const dir = process.env.CITY_EXCHANGE_SHOTS ?? root + 'output/venue-exchange';
+  mkdirSync(dir, { recursive: true });
+  await page.clock.install({ time: rpc.start + 1000 });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  assert.equal(await page.locator('.city-pin').count(), 16);
+  assert.ok(![...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)), '地图不预载大厅');
+  await page.getByRole('button', { name: '金融区', exact: true }).click();
+  await page.waitForFunction(() => {
+    const camera = window.__debug.place().camera;
+    return Math.hypot(camera[0] + 380, camera[1] - 300, camera[2] - 60) < 1;
+  });
+  const pin = page.locator('.city-pin[data-place=exchange]');
+  await pin.waitFor();
+  const labelBoxes = await page.locator('.city-pin:visible').evaluateAll(labels =>
+    labels.filter(label => ['gold', 'exchange', 'mint', 'fx', 'vault'].includes(label.dataset.place)).map(label => {
+      const { left, top, right, bottom } = label.getBoundingClientRect();
+      return { id: label.dataset.place, left, top, right, bottom };
+    }));
+  assert.equal(labelBoxes.length, 5, '金融区五个场所名牌可见');
+  const exchangeBox = labelBoxes.find(box => box.id === 'exchange');
+  for (const box of labelBoxes.filter(box => box !== exchangeBox)) {
+    assert.ok(box.right <= exchangeBox.left || box.left >= exchangeBox.right ||
+      box.bottom <= exchangeBox.top || box.top >= exchangeBox.bottom, '交易所名牌与 ' + box.id + ' 重叠');
+  }
+  await page.screenshot({ path: dir + '/exchange-map.png' });
+  await pin.click();
+  await page.locator('.city-panel h2').filter({ hasText: '交易所' }).waitFor();
+  await page.waitForFunction(() => window.__debug.marketMap().samples.exchange?.count > 0);
+  await page.locator('.city-panel').getByText(/成交 .* 笔\/分（抽样）/).waitFor();
+  await page.screenshot({ path: dir + '/exchange-map-entry.png' });
+  await mintEntry(page);
+  await settled(page, 'exchange');
+  assert.equal(new URL(page.url()).searchParams.get('place'), 'exchange');
+  await page.waitForFunction(() => {
+    const info = window.__debug.venue('exchange');
+    return info?.backfill?.status === 'ready' && info.filledCells === 12 && Object.keys(info.assets).length === 4;
+  });
+  const replay = await marketDebug(page, 'exchange');
+  assert.ok(replay.backfill.requests <= 6 && replay.backfill.bytes <= 150_000);
+  assert.equal(replay.score.count, 48);
+  assert.equal(replay.listingRows, 6);
+  assert.equal(replay.bellRings, 0);
+  assert.equal(replay.traderLifts, 0);
+  assert.equal(replay.largeTradeActive, false);
+  assert.equal(replay.tickerLength, 8);
+  assert.equal(replay.ambient.actors, 32);
+  budget(replay.render, 'high', 220, 200_000, '交易所回填高档');
+  const venue = page.locator('[data-venue=exchange]');
+  await venue.getByRole('button', { name: '行情', exact: true }).click();
+  await venue.getByRole('button', { name: '按涨跌幅' }).click();
+  assert.equal(await venue.getByRole('button', { name: '按涨跌幅' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await venue.locator('button.exchange-quote').count(), 12);
+  await venue.locator('button.exchange-quote').first().click();
+  await visible(page, '[data-venue=exchange] .venue-detail');
+  assert.match(await venue.locator('.venue-detail').innerText(), /不构成任何投资建议/);
+  await venue.locator('.venue-detail-close').click();
+  await venue.locator('.venue-drawer > .venue-hud-toggle').click();
+  await venue.locator('.venue-scoreboard > .venue-hud-toggle').click();
+  await venue.locator('.venue-ticker > .venue-hud-toggle').click();
+  await page.screenshot({ path: dir + '/exchange-interior.png' });
+
+  const head = rpc.publish();
+  await page.waitForFunction(head => window.__debug.venue('exchange')?.liveQuery.cursor === head, head);
+  const live = await marketDebug(page, 'exchange');
+  assert.equal(live.score.count, 53);
+  assert.equal(live.newListings, 13);
+  assert.equal(live.bellRings, 1);
+  assert.equal(live.bellState, 'ringing');
+  assert.equal(live.traderLifts, 1);
+  assert.equal(live.largeTradeActive, true);
+  assert.equal(live.largeTradeQueue, 3);
+  budget(live.render, 'high', 220, 200_000, '交易所实时高档');
+  await page.screenshot({ path: dir + '/exchange-large.png' });
+  await venue.locator('.venue-drawer > .venue-hud-toggle').click();
+  await venue.getByRole('button', { name: '新上市', exact: true }).click();
+  await venue.locator('.exchange-listing button').first().click();
+  await venue.getByText('整笔交易', { exact: true }).click();
+  await venue.locator('.tx-anatomy li').filter({ hasText: '新交易池上线' }).waitFor();
+  await venue.locator('.venue-detail-close').click();
+
+  assert.equal(rpc.requests.filter(({ arg }) => arg.data === '0x18160ddd').length, 4);
+  await page.clock.setSystemTime(rpc.start + 3600_000);
+  await visible(page, '#report[data-venue-report] img');
+  assert.equal(await page.locator('#reportDownload').isVisible(), false);
+  const filters = rpc.requests.filter(({ method, arg }) => method === 'eth_getLogs' && arg.topics.flat().includes(INITIALIZE_V4));
+  assert.ok(filters.every(({ arg }) => [arg.address].flat().includes(EXCHANGE_FILTERS[0].address)));
+  await escape(page);
+  await page.locator('#report').waitFor({ state: 'hidden' });
+  await venue.getByRole('button', { name: /返回城市/ }).click();
+  await settled(page, 'map');
+  assert.equal((await marketDebug(page, 'exchange')).liveQuery.running, false);
+  log('交易所离线回填与实时', { backfill: replay.backfill, trades: live.score.count, listings: live.newListings, render: live.render });
 }

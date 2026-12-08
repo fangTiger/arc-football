@@ -68,7 +68,16 @@ export function receiptLiquidity(receipt, event) {
 export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Date.now, rpc = readRpc, bucket = getNetworkBucket(net.key) }) {
   const cache = new Map(), pending = new Map();
   const verified = new Map();
-  const lookups = [];
+  const lookups = [], decimalLookups = [];
+  const decimals = new Map(), decimalsPending = new Map();
+
+  function reserve(cost, calls = lookups, limit = lookupLimit) {
+    const at = now();
+    while (calls.length && at - calls[0] >= 30_000) calls.shift();
+    if (calls.length + cost > limit) return false;
+    for (let i = 0; i < cost; i++) calls.push(at);
+    return true;
+  }
 
   function get(pool) {
     if (verified.has(pool)) return verified.get(pool);
@@ -88,7 +97,7 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
 
   async function identify(event, signal) {
     const request = async (method, params) => {
-      await bucket.acquire('receipt');
+      await bucket.acquire('receipt', signal);
       signal?.throwIfAborted();
       return rpc(net.rpc, method, params, undefined, undefined, undefined, signal);
     };
@@ -117,6 +126,35 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
     },
     addV4(pool, pair) { return remember(pool, 'v4', pair); },
     knownV3Pools: () => new Set([...verified.keys(), ...[...cache].filter(([, entry]) => entry.version === 'v3' && entry.pair).map(([pool]) => pool)]),
+    getDecimals: token => decimals.get(token),
+    async resolveDecimals(token, { signal } = {}) {
+      signal?.throwIfAborted();
+      if (!address(token) || token === USDC_NATIVE_LOG || token === ZERO) return null;
+      if (decimals.has(token)) return decimals.get(token);
+      const ongoing = decimalsPending.get(token);
+      if (ongoing && !ongoing.signal?.aborted) return ongoing.task;
+      if (!reserve(1, decimalLookups, 12)) return undefined;
+      const task = (async () => {
+        try {
+          await bucket.acquire('receipt', signal);
+          signal?.throwIfAborted();
+          const result = await rpc(net.rpc, 'eth_call', [{ to: token, data: '0x313ce567' }, 'latest'],
+            undefined, undefined, 2048, signal);
+          const raw = words(result, 1)?.[0];
+          const value = raw != null && raw <= 255n ? Number(raw) : null;
+          decimals.set(token, value);
+          return value;
+        } catch (error) {
+          signal?.throwIfAborted();
+          // 限流或网络错误是暂时的：不缓存失败，留待下一轮额度重试；合约本身返回异常值时才记为 null。
+          return undefined;
+        }
+      })().finally(() => {
+        if (decimalsPending.get(token)?.task === task) decimalsPending.delete(token);
+      });
+      decimalsPending.set(token, { task, signal });
+      return task;
+    },
     async resolve(event, { signal } = {}) {
       const { pool } = event;
       signal?.throwIfAborted();
@@ -124,12 +162,8 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
       if (pair !== undefined) return pair;
       const outstanding = pending.get(pool);
       if (outstanding && !outstanding.signal?.aborted) return outstanding.task;
-      const at = now();
-      while (lookups.length && at - lookups[0] >= 30_000) lookups.shift();
-      const cost = event.version === 'v4' ? 1 : 2;
       // 本轮额度不足时先用池编号展示，之后的成交仍可触发识别。
-      if (lookups.length + cost > lookupLimit) return null;
-      for (let i = 0; i < cost; i++) lookups.push(at);
+      if (!reserve(event.version === 'v4' ? 1 : 2)) return null;
       const task = identify(event, signal).catch(error => {
         if (signal?.aborted) throw error;
         return null;

@@ -5,6 +5,7 @@ import * as receipts from '../src/chain/receipt.js';
 import { getNetworkBucket } from '../src/city/budget.js';
 import { NETS, TRANSFER_TOPIC, USDC, ZERO } from '../src/config.js';
 import { RPC_RESPONSE_LIMIT } from '../src/chain/rpc.js';
+import { listingLog, POOL, UNKNOWN } from './fixtures/exchange/logs.mjs';
 import { CIRBTC, MINT } from '../src/venue/gold/filters.js';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/receipts/${name}.json`, import.meta.url)));
@@ -235,4 +236,14 @@ test('场所重绘后若收据先于 toggle 返回，新面板也显示结果', 
   await new Promise(setImmediate);
   replacement.fire('toggle');
   assert.match(replacement.textContent, /3 events/);
+});
+
+test('V4 新池上线归入交易所，保留未登记代币地址', async () => {
+  const { decodeReceipt } = await import('../src/chain/anatomy.js');
+  const log = listingLog(100, 0, 1000, ZERO, UNKNOWN);
+  const { steps, venues } = decodeReceipt({ ...fixture('swap-v4'), transactionHash: log.transactionHash, logs: [log] }, net);
+  assert.deepEqual(venues, ['exchange']);
+  assert.equal(steps[0].kind, 'poolListing');
+  assert.equal(steps[0].pool, POOL);
+  assert.deepEqual(steps[0].pair, [{ address: USDC, symbol: 'USDC' }, { address: UNKNOWN, symbol: undefined }]);
 });

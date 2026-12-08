@@ -7,6 +7,7 @@ import { parseApartment } from '../venue/apartments/rules.js';
 import { matchesSwap } from '../venue/bazaar/filters.js';
 import { receiptLiquidity, receiptPair } from '../venue/bazaar/pairs.js';
 import { describeSwap, parseSwap } from '../venue/bazaar/swap.js';
+import { parseInitialize } from '../venue/exchange/filters.js';
 import { decodeLiquidity } from '../venue/dock/filters.js';
 import { BURN, CIRBTC, GOLD_PAIR, GOLD_POOLS, MINT } from '../venue/gold/filters.js';
 import { parseGold } from '../venue/gold/rules.js';
@@ -106,6 +107,10 @@ function decodeStep(log, receipt, registry, rawLogs) {
     if (event) return { kind: 'fx', venue: 'fx', event: name, tradeId: event.payload.tradeId.toString(),
       from: event.payload.taker ?? event.payload.maker, to: event.payload.delegate };
   }
+
+  const listing = parseInitialize(log, clock);
+  if (listing) return { kind: 'poolListing', venue: 'exchange', version: listing.version, pool: listing.pool,
+    pair: [listing.pair.token0, listing.pair.token1].map(id => ({ address: id, symbol: TOKENS[id]?.symbol })) };
 
   const liquidity = decodeLiquidity(log, clock.now);
   if (liquidity) {

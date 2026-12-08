@@ -49,6 +49,7 @@ export function createReport({ getUrl = () => location.origin + location.pathnam
   function texts() {
     heading.textContent = venueCard ? venueCard.title() : t('rpTitle'); notice.textContent = t('rpNotice');
     nav.hidden = post.hidden = hint.hidden = !!venueCard;
+    actions.hidden = !!venueCard?.previewOnly;
     entry.disabled = !reports.length; entry.hidden = tv();
     entry.setAttribute('title', t(reports.length ? 'rpButton' : 'rpUnavailable')); entry.setAttribute('aria-label', t('rpButton'));
     for (const [node, key] of labels) node.textContent = t(key);
@@ -76,9 +77,11 @@ export function createReport({ getUrl = () => location.origin + location.pathnam
         if (token !== revision || !opened) return;
         if (!value) { message('rpRenderFail'); return; }
         blob = value; objectUrl = URL.createObjectURL(value); image.setAttribute('src', objectUrl); image.hidden = false;
+        feedback.textContent = '';
+        if (card?.previewOnly) return;
         const filename = card?.filename ?? `arc-night-match-${r.match}.png`;
         download.setAttribute('href', objectUrl); download.setAttribute('download', filename); download.setAttribute('aria-disabled', 'false');
-        copy.disabled = false; feedback.textContent = '';
+        copy.disabled = false;
         file = typeof File === 'function' ? new File([value], filename, { type: 'image/png' }) : null;
         try { share.hidden = !(file && navigator.canShare?.({ files: [file] })); } catch { share.hidden = true; }
       }, 'image/png');

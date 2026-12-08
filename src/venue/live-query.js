@@ -95,7 +95,7 @@ export function createLiveQuery({
       }
       const deferred = new Map();
       const context = {
-        now: now(), signal: active.signal,
+        now: now(), signal: active.signal, animate: !filling || query.animateCatchUp !== false,
         defer(key, resolve) {
           if (deferred.has(key)) return true;
           if (deferred.size >= (query.deferredLimit ?? Infinity)) return false;
@@ -139,7 +139,7 @@ export function createLiveQuery({
       }
       active.signal.throwIfAborted();
       if (coveredFrom <= end) {
-        apply(events, now(), { from: coveredFrom, to: end });
+        apply(events, now(), { from: coveredFrom, to: end }, context.animate);
         if (coveredFrom === first && windowBlocks < MAX_BLOCKS && ++cleanRounds === 3) {
           windowBlocks = Math.min(MAX_BLOCKS, windowBlocks * 2);
           cleanRounds = 0;
@@ -154,7 +154,7 @@ export function createLiveQuery({
           active.signal.throwIfAborted();
           return resolve();
         }).then(event => {
-          if (event && !active.signal.aborted) apply([event], now());
+          if (event && !active.signal.aborted) apply([event], now(), undefined, context.animate);
         }).catch(cause => {
           if (!active.signal.aborted) console.warn('场所专属查询补充数据失败：', cause);
         });

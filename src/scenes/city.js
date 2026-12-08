@@ -141,6 +141,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     for (const signs of Object.values(signMeshes ?? {})) {
       for (const { material } of signs) material.map?.userData.localize?.();
     }
+    world?.places.exchange.setTicker(samples.exchange?.perMinute == null ? null : Math.round(samples.exchange.perMinute));
     panelDirty = true;
   });
 
@@ -294,7 +295,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     startHalo(now);
     updatePoints(now);
     world.update(now / 1000, {
-      camera: viewCamera,
+      camera: viewCamera, reduced,
       led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
       mintHeat: signLevel(heat.mint?.ratio ?? 0),
       beatAge: (now - beatAt) / 1000,
@@ -344,7 +345,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world = buildCity(scene, { quality: builtLow ? 'low' : 'high' });
     places = {};
     signMeshes = {};
-    const newSigns = new Set(['gold', 'apartments', 'dock']);
+    const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange']);
     for (const item of LAYOUT) {
       const model = world.places[item.id];
       places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
@@ -389,6 +390,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         sampler = createCitySampler({
           net, head: () => feed?.head,
           publish(id, sample) {
+            if (id === 'exchange') {
+              const perMinute = 60 * sample.count / (sample.blocks * (feed?.blockTime || .55));
+              sample = { ...sample, perMinute };
+              world.places.exchange.setTicker(Math.round(perMinute));
+            }
             samples[id] = sample;
             if (sample.count) hud.broadcast.sample(id, sample);
             panelDirty = true;
