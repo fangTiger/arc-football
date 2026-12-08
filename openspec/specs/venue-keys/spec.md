@@ -40,3 +40,14 @@ TBD - created by archiving change add-venue-bazaar-keys. Update Purpose after ar
 - **WHEN** 用户点击一把 Permit2 钥匙
 - **THEN** 详情卡显示到期时间和上述字段，以及撤销授权的通用说明，没有“连接钱包”按钮
 
+### Requirement: 钥匙铺挂墙动作与陈设
+非回收的实时授权 SHALL 在磨钥匙机磨完后飞到钥匙墙上自己的挂钩，然后才在墙上显示。正在演和排队中的授权 MUST NOT 提前出现在墙上；页面离开（suspend）时 MUST 立即把它们补挂到墙上。回收动画保持丢进回收桶。场景 SHALL 采用深墨绿护墙板、暗色墙纸和深色人字纹地板，并包含台钳、锉刀、钥匙坯托盘、挂锁陈列板、收银铃、钥匙圈转架、工具柜和钥匙形招牌剪影，不出现真实品牌。高档 ≤220 次绘制、≤20 万三角面。`__debug.venue('keys')` SHALL 报告当前动画阶段（grind/fly/recycle/idle）和墙上暂缓显示的授权数。
+
+#### Scenario: 授权挂墙
+- **WHEN** 读到一笔新授权
+- **THEN** 钥匙先在磨钥匙机上磨，再飞到第 0 格挂钩，飞到之前墙上暂缓显示数为 1，飞到后为 0
+
+#### Scenario: 离开页面
+- **WHEN** 队列里还有 3 笔授权时返回城市
+- **THEN** 暂缓显示数归零，三把钥匙都挂在墙上
+

@@ -8,16 +8,17 @@ import { disposeMarket, hash, pickMesh, sparkField } from '../market-scene.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { link } from '../market-hud.js';
 import { bench, bin, buildShop } from './shop.js';
-import { buildKeyWall, movingKey, sandRatio } from './key-wall.js';
+import { buildKeyWall, keyLanding, movingKey, sandRatio } from './key-wall.js';
 import { describeApproval, spenderName } from './hud.js';
+import { keyPhase, keyTiming } from './presentation.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.08, bloom: [.47, .35, .87], vig: .83 };
 
 export function createInterior({ markTransaction, engine, net, runtime, showDetail, showTab }) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#382821');
-  scene.add(new THREE.HemisphereLight('#f3d4b4', '#715044', 2.2));
-  const lamp = new THREE.DirectionalLight('#ffbf84', 2.05);
+  scene.background = new THREE.Color('#262b28');
+  scene.add(new THREE.HemisphereLight('#e5e8dd', '#625a51', 2.15));
+  const lamp = new THREE.DirectionalLight('#ffd7a8', 1.8);
   lamp.position.set(-3, 6, 6);
   const fill = new THREE.DirectionalLight('#c4c4b4', .55);
   fill.position.set(4, 3, 6);
@@ -45,7 +46,10 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
   safety.append(safetyTitle, safetyCopy);
   const queue = [];
   let state, showing, startedAt = -Infinity, played = 0, stopPicking, attached = false, wallSecond = -1;
-  let angle = 0, sparksAt = -1, duration = 1650;
+  let angle = 0, sparksAt = -1, timing, phase = 'idle';
+  const { lerp } = THREE.MathUtils;
+  const grindEnd = new THREE.Vector3(bench[0] + .79, 2.07, bench[2] + .30);
+  const landing = keyLanding();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const benchSide = [-1.0, .01, -.62], sorting = [.8, .01, -.62];
@@ -84,28 +88,34 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
   function play(row, ms) {
     showing = row;
     startedAt = ms;
-    duration = queue.length > 24 ? 720 : 1650;
+    timing = keyTiming(row, queue.length);
     sparksAt = ms - 60;
     played++;
-    if (row.type !== 'recycle') ambient.assist(benchSide, -1.5, duration / 1000, [0]);
+    if (row.type !== 'recycle') ambient.assist(benchSide, -1.5, timing.grind / 1000, [0]);
     materialKey.style(row);
     motion.visible = true;
     bus.emit('market:sound', { place: 'keys', kind: row.type === 'recycle' ? 'chime' : 'grind' });
   }
 
   function animate(dt, ms) {
-    if (ms - startedAt >= duration) {
-      if (queue.length) play(queue.shift(), ms);
-      else { showing = null; motion.visible = false; }
+    if (showing && ms - startedAt >= timing.total) {
+      if (showing.type !== 'recycle') {
+        wallSecond = -1;
+        bus.emit('market:sound', { place: 'keys', kind: 'chime' });
+      }
+      showing = null;
+      motion.visible = false;
     }
-    if (!showing) {
-      angle -= dt * 4.5;
-      shop.wheel.rotation.z = angle;
-      return;
-    }
+    if (!showing && queue.length) play(queue.shift(), ms);
+    const elapsed = ms - startedAt;
+    phase = keyPhase(showing, timing, elapsed);
+    angle -= dt * (phase === 'grind' ? 24 : 4.5);
+    shop.wheel.rotation.z = angle;
+    if (!showing) return;
+
     materialKey.update(showing, Date.now());
-    const u = (ms - startedAt) / duration;
-    if (showing.type === 'recycle') {
+    if (phase === 'recycle') {
+      const u = elapsed / timing.total;
       motion.position.set(THREE.MathUtils.lerp(bench[0] + .62, bin[0], u),
         THREE.MathUtils.lerp(2.44, bin[1] + .20, u) + Math.sin(u * Math.PI) * .46,
         THREE.MathUtils.lerp(bench[2] + .27, bin[2] + .38, u));
@@ -114,9 +124,19 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
       else motion.scale.setScalar(1.02);
       return;
     }
-    angle -= dt * 24;
-    shop.wheel.rotation.z = angle;
-    motion.position.set(bench[0] + .79 - .26 * Math.sin(u * Math.PI), 2.07, bench[2] + .30);
+    if (phase === 'fly') {
+      const u = (elapsed - timing.grind) / timing.fly;
+      const progress = 1 - (1 - u) ** 2;
+      motion.position.lerpVectors(grindEnd, landing.position, progress);
+      motion.position.y += Math.sin(progress * Math.PI) * .65;
+      motion.rotation.set(lerp(-.28, landing.rotation.x, progress), lerp(-.1, landing.rotation.y, progress),
+        lerp(0, landing.rotation.z, progress));
+      motion.scale.setScalar(lerp(1.08, landing.size, progress));
+      return;
+    }
+    const u = elapsed / timing.grind;
+    motion.position.copy(grindEnd);
+    motion.position.x -= .26 * Math.sin(u * Math.PI);
     motion.rotation.set(-.28, -.1, -.16 * Math.sin(u * Math.PI * 4));
     motion.scale.setScalar(1.08);
     if (ms - sparksAt > 56 && u < .74) {
@@ -129,7 +149,6 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
       }
       sparksAt = ms;
     }
-    if (u > .86 && u - dt * 1000 / duration <= .86) bus.emit('market:sound', { place: 'keys', kind: 'chime' });
   }
 
   return {
@@ -145,11 +164,11 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
     },
     update(dt, ms) {
       const time = ms / 1000, now = Date.now();
+      animate(dt, ms);
       if (state && Math.floor(now / 1000) !== wallSecond) {
-        wall.paint(state.wall, now);
+        wall.paint(state.wall, now, showing, queue);
         wallSecond = Math.floor(now / 1000);
       }
-      animate(dt, ms);
       if (showing) markTransaction(showing, motion.position, 75);
       sparks.update(ms);
       if (!reduced) {
@@ -180,13 +199,15 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
       safety.remove();
       queue.length = 0;
       showing = null;
+      phase = 'idle';
       motion.visible = false;
+      if (state) wall.paint(state.wall, Date.now(), showing, queue);
     },
     stats() {
       const permit = state?.wall.findLast(key => key.permit2);
       return { wall: state?.wall.length ?? 0, ...wall.stats(), safety: Boolean(state?.safetyTip), played, queued: queue.length,
         recent: state?.recent.map(({ type, teeth, permit2, hourglassEmpty, hint }) => ({ type, teeth, permit2, hourglassEmpty, hint })) ?? [],
-        animation: showing?.type ?? null, sparks: sparks.total, sand: permit ? sandRatio(permit, Date.now()) : null };
+        phase, animation: showing?.type ?? null, sparks: sparks.total, sand: permit ? sandRatio(permit, Date.now()) : null };
     },
     dispose() { disposeMarket(scene); },
   };

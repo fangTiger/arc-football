@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { canvasTexture, createGlow } from '../scene-kit.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
+import { addShopFinishes } from './finishes.js';
+import { addShopProps } from './props.js';
 
 export const bench = [-1.3, 1.98, .77];
 export const bin = [2.68, .94, 1.29];
@@ -16,7 +18,7 @@ export const keyPosition = i => {
 function woodTexture() {
   return canvasTexture(768, 384, (ctx, w, h) => {
     const wash = ctx.createLinearGradient(0, 0, 0, h);
-    wash.addColorStop(0, '#63432f'); wash.addColorStop(.5, '#8f5b38'); wash.addColorStop(1, '#492d25');
+    wash.addColorStop(0, '#62534a'); wash.addColorStop(.5, '#7b6958'); wash.addColorStop(1, '#50433c');
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 320; i++) {
@@ -32,29 +34,17 @@ function woodTexture() {
 }
 
 export function buildShop(scene) {
-  const wood = surface('#bc977c', { map: woodTexture() });
-  const trim = surface('#614432', { map: wood.map });
+  const wood = surface('#b0a396', { map: woodTexture() });
+  const trim = surface('#6b6058', { map: wood.map });
   const brass = surface('#c99758', { metalness: .54, roughness: .35 });
   const steel = surface('#4a5353', { metalness: .54, roughness: .51 });
   const dark = surface('#302621');
   const bevel = new RoundedBoxGeometry(1, 1, 1, 1, .14);
-  const floor = batch(scene, bevel, surface('#fff', { map: wood.map }), 120);
-  for (let row = 0; row < 13; row++) for (let col = 0; col < 8; col++) {
-    instance(floor, row * 8 + col, (col - 3.5) * 1.67 + (row % 2) * .52, -.09, -3.7 + row * .85, 1.67, .17, .86, '#875841');
-  }
-  mesh(scene, cube, surface('#644a3e'), 0, 3.3, -3.7, 15, 6.8, .55);
-  mesh(scene, cube, trim, -6.25, 3, -.2, .32, 6.2, 7.7);
-  mesh(scene, cube, trim, 6.05, 3, -.2, .32, 6.2, 7.7);
-  const slats = batch(scene, bevel, wood, 125);
-  for (let i = 0; i < 50; i++) instance(slats, i, (i - 24.5) * .285, .57, -3.34, .283, 1.12, .13);
-  for (let i = 0; i < 24; i++) {
-    instance(slats, slats.count, 6.05, .62, -3.7 + i * .28, .45, 1.23, .276);
-    instance(slats, slats.count, -6.25, .62, -3.7 + i * .28, .45, 1.23, .276);
-  }
-  mesh(scene, bevel, trim, 0, 1.15, -3.21, 13.6, .15, .24);
+  addShopFinishes(scene);
+  addShopProps(scene, bench, bevel);
   mesh(scene, bevel, trim, 0, 5.58, -3.18, 13.6, .26, .43);
   mesh(scene, bevel, trim, .86, 3.52, -3.27, 5.53, 3.90, .37);
-  mesh(scene, cube, surface('#442e24'), .86, 3.45, -3.065, 5.32, 3.51, .12);
+  mesh(scene, cube, surface('#47413a'), .86, 3.45, -3.065, 5.32, 3.51, .12);
   const rails = batch(scene, cube, brass, 6);
   for (let i = 0; i < 6; i++) instance(rails, i, .86, 4.93 - i * .53, -2.975, 5.31, .028, .067, '#a88c65');
   sign(scene, 4.2, .55, .86, 5.25, -2.99, { size: 89 }).paint(() => t('citySignKeys'));
@@ -113,7 +103,7 @@ export function buildShop(scene) {
 
   // 工具挂板、夹钳和交错悬挂的手工锉。
   mesh(scene, bevel, wood, -5.14, 3.06, -2.99, 1.47, 2.85, .24);
-  const tools = batch(scene, bevel, brass, 46), holes = batch(scene, new THREE.SphereGeometry(.02, 8, 6), dark, 140);
+  const tools = batch(scene, bevel, brass, 32), holes = batch(scene, new THREE.CircleGeometry(.019, 8), dark, 117);
   for (let y = 0; y < 13; y++) for (let x = 0; x < 9; x++) instance(holes, holes.count, -5.79 + x * .16, 1.76 + y * .20, -2.855);
   for (let i = 0; i < 16; i++) {
     const x = -5.67 + (i % 4) * .35, y = 4.15 - Math.floor(i / 4) * .63;

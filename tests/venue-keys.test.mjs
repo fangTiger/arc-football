@@ -128,3 +128,39 @@ test('额度超过一万亿枚为无限额，阈值按代币精度计算', async
   assert.equal(type(10n ** 18n), 'grind');
   assert.equal(type(10n ** 18n + 1n), 'master');
 });
+
+test('暂缓显示按交易和日志索引匹配，只统计仍在墙面数据中的授权', async () => {
+  const { projectKeyWall } = await import('../src/venue/keys/presentation.js');
+  const row = (tx, logIndex, type = 'grind') => ({ ref: { tx, logIndex }, type });
+  const keys = [row('a', 0), row('a', 1, 'master'), row('b', 0), row('b', 1)];
+  const wall = Object.freeze([...keys]);
+  assert.deepEqual(projectKeyWall(wall, row('a', 1, 'master'),
+    [row('b', 0), row('b', 0), row('c', 0), row('b', 1, 'recycle')]),
+  { keys: [keys[3], keys[0]], deferred: 2 });
+});
+
+test('授权先磨后飞，飞完才挂到第 0 格，繁忙时两段都缩短', async () => {
+  const { keyTiming, keyPhase, projectKeyWall } = await import('../src/venue/keys/presentation.js');
+  const previous = { type: 'master', ref: { tx: 'a', logIndex: 0 } };
+  const next = { type: 'grind', ref: { tx: 'a', logIndex: 1 } };
+  const rows = [previous, next];
+  const timing = keyTiming(next, 0);
+  assert.equal(timing.fly, 800);
+  for (const [elapsed, phase] of [[0, 'grind'], [timing.grind, 'fly'], [timing.grind + timing.fly - 1, 'fly']]) {
+    assert.equal(keyPhase(next, timing, elapsed), phase);
+    assert.deepEqual(projectKeyWall(rows, next, []), { keys: [previous], deferred: 1 });
+  }
+  assert.equal(keyPhase(null, timing, timing.grind + timing.fly), 'idle');
+  assert.deepEqual(projectKeyWall(rows, null, []), { keys: [next, previous], deferred: 0 });
+  const busy = keyTiming(next, 25);
+  assert.ok(busy.grind < timing.grind && busy.fly < timing.fly);
+  const recycle = { type: 'recycle' };
+  assert.equal(keyPhase(recycle, keyTiming(recycle, 0), 600), 'recycle');
+});
+
+test('离开场所清空当前动作和队列后，三笔待播授权立即补挂', async () => {
+  const { projectKeyWall } = await import('../src/venue/keys/presentation.js');
+  const rows = [0, 1, 2].map(logIndex => ({ type: 'grind', ref: { tx: 'a', logIndex } }));
+  assert.deepEqual(projectKeyWall(rows, null, rows), { keys: [], deferred: 3 });
+  assert.deepEqual(projectKeyWall(rows, null, []), { keys: [...rows].reverse(), deferred: 0 });
+});

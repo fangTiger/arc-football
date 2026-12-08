@@ -4,6 +4,29 @@ import { TOKENS } from '../venue-tokens.js';
 import { batch, cube, hash, instance, lit, mesh, surface } from '../market-scene.js';
 import { canvasTexture } from '../scene-kit.js';
 import { keyPosition, showcaseSlots } from './shop.js';
+import { projectKeyWall } from './presentation.js';
+
+const movingRingX = -.27;
+const movingRingScale = 3.6;
+
+function wallPose(index) {
+  const close = index < showcaseSlots;
+  return {
+    scale: close ? 1.88 : .95,
+    yaw: close ? (index % 3 - 1) * .14 + .30 : 0,
+    tilt: (index % 3 - 1) * .08 - .09,
+  };
+}
+
+export function keyLanding() {
+  const [x, y, z] = keyPosition(0);
+  const { scale, yaw, tilt } = wallPose(0);
+  const rotation = new THREE.Euler(0, yaw, tilt);
+  const size = scale / movingRingScale;
+  const position = new THREE.Vector3(-movingRingX * size, 0, 0).applyEuler(rotation);
+  position.add(new THREE.Vector3(x + .008, y, z + .038));
+  return { position, rotation, size };
+}
 
 const ringGeometry = new THREE.TorusGeometry(.053, .017, 6, 12);
 const brass = '#ddad65';
@@ -42,12 +65,14 @@ export function buildKeyWall(scene) {
   const caps = batch(scene, cube, keyMetal, 600);
 
   const hanging = [rings, blades, teeth, redBlades, redTeeth, visibleHooks, filledHooks, shadows, shells, sand, caps];
-  let master = 0, hourglasses = 0;
+  let master = 0, hourglasses = 0, deferred = 0;
   const rowFor = new Map([[rings, []], [blades, []], [redBlades, []]]);
 
-  function paint(rows, now) {
+  function paint(rows, now, showing, queue) {
     hanging.forEach(part => { part.count = 0; });
-    const keys = rows.slice().reverse();
+    const projection = projectKeyWall(rows, showing, queue);
+    const { keys } = projection;
+    deferred = projection.deferred;
     for (let i = 0; i < Math.max(showcaseSlots, keys.length); i++) {
       const [x, y, z] = keyPosition(i);
       const close = i < showcaseSlots;
@@ -63,9 +88,7 @@ export function buildKeyWall(scene) {
     rowFor.set(redBlades, []);
     keys.forEach((key, index) => {
       const [x, y, z] = keyPosition(index);
-      const scale = index < showcaseSlots ? 1.88 : .95;
-      const yaw = index < showcaseSlots ? (index % 3 - 1) * .14 + .30 : 0;
-      const tilt = (index % 3 - 1) * .08 - .09;
+      const { scale, yaw, tilt } = wallPose(index);
       const unlimited = key.type === 'master';
       instance(rings, index, x + .008, y, z + .038, scale, scale, scale * 1.34, tokenColor(key.ring), yaw, tilt);
       const shafts = unlimited ? redBlades : blades;
@@ -96,12 +119,12 @@ export function buildKeyWall(scene) {
       else part.boundingSphere = null;
     }
   }
-  return { paint, targets: [...rowFor.keys()], action: hit => rowFor.get(hit.object)?.[hit.instanceId], stats: () => ({ master, hourglasses }) };
+  return { paint, targets: [...rowFor.keys()], action: hit => rowFor.get(hit.object)?.[hit.instanceId], stats: () => ({ master, hourglasses, deferred }) };
 }
 
 export function movingKey(root) {
   const metal = surface(brass, { metalness: .41, roughness: .34 });
-  const ring = mesh(root, ringGeometry, surface('#fff', { metalness: .3 }), -.27, 0, 0, 3.6, 3.6, 3.6);
+  const ring = mesh(root, ringGeometry, surface('#fff', { metalness: .3 }), movingRingX, 0, 0, movingRingScale, movingRingScale, movingRingScale);
   mesh(root, cube, metal, .18, 0, 0, .67, .115, .085);
   const teeth = batch(root, cube, metal, 12);
   const glass = new THREE.Group();
