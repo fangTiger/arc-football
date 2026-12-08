@@ -1,4 +1,5 @@
 import { rpc as readRpc, RPC_RESPONSE_LIMIT } from '../chain/rpc.js';
+import { isHistoricalRange } from '../chain/rpc-pool.js';
 import { getNetworkBucket } from '../city/budget.js';
 import { USDC_NATIVE_LOG } from '../config.js';
 
@@ -24,11 +25,11 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     }
     if (!Number.isSafeInteger(pageBlocks) || pageBlocks < 1) throw new RangeError('回填分页块数必须为正整数');
     const tokens = bucket(net.key);
-    async function request(method, params, onBytes, maxBytes) {
+    async function request(method, params, onBytes, maxBytes, routing) {
       await tokens.acquire('backfill', signal);
       signal?.throwIfAborted();
       result.requests++;
-      return rpc(net.rpc, method, params, undefined, onBytes, maxBytes, signal);
+      return rpc(net.rpc, method, params, undefined, onBytes, maxBytes, signal, routing);
     }
     if (head == null) {
       head = await request('eth_blockNumber', [], bytes => { result.bytes += bytes; },
@@ -56,6 +57,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     let width = pageBlocks;
     for (let to = end; to >= start && !result.truncated;) {
       const from = Math.max(start, to - width + 1), beforeBytes = result.bytes;
+      const routing = isHistoricalRange(from, to, head) ? { immutable: true, head } : undefined;
       const page = [];
       for (const filter of filters) {
         const remaining = maxBytes - result.bytes;
@@ -64,7 +66,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
         try {
           logs = await request('eth_getLogs', [{
             ...filter, fromBlock: hex(from), toBlock: hex(to),
-          }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined);
+          }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined, routing);
           if (!Array.isArray(logs)) throw new TypeError('回填日志响应无效');
         } catch (error) {
           signal?.throwIfAborted();

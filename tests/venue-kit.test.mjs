@@ -114,12 +114,13 @@ test('回填经令牌桶逐页串行读取，每段最多 2000 块，响应超�
   let active = false, acquires = 0;
   const backfill = createBackfill({
     bucket: () => ({ acquire: async p => { assert.equal(p, 'backfill'); acquires++; } }),
-    rpc: async (url, method, [filter], _timeout, onBytes) => {
+    rpc: async (url, method, [filter], _timeout, onBytes, _limit, _signal, routing) => {
       assert.equal(active, false);
       active = true;
       assert.equal(url, NETS.testnet.rpc);
       assert.equal(method, 'eth_getLogs');
       assert.equal(acquires, calls.length + 1);
+      assert.deepEqual(routing, Number(filter.toBlock) <= 9980 ? { immutable: true, head: 10_000 } : undefined);
       calls.push([Number(filter.fromBlock), Number(filter.toBlock)]);
       assert.deepEqual(filter.address, [USDC]);
       await Promise.resolve();

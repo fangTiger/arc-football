@@ -8,7 +8,7 @@
 - **THEN** 所有 RPC 请求都发往官方测试网节点
 
 ### Requirement: 请求分类与分摊
-以下“不变数据”的只读请求 SHALL 优先轮流发往备用节点，每个备用节点每 30 秒最多 6 次：`eth_call`、`eth_getCode`、指定哈希的 `eth_getTransactionReceipt`，以及区块号比链头早 20 块以上的 `eth_getLogs` 和 `eth_getBlockByNumber`。备用节点都在冷却或都超额时，回到官方节点。`eth_blockNumber`、接近链头的 `eth_getLogs`、比赛轮询和城市总线 MUST 只走官方节点。官方节点限流或出错时，只有比链头早 20 块以上的固定区块范围 SHALL 改发备用节点。
+以下“不变数据”的只读请求 SHALL 优先轮流发往备用节点，每个备用节点每 30 秒最多 6 次：`eth_call`、`eth_getCode`、指定哈希的 `eth_getTransactionReceipt`，以及区块号比链头早 20 块以上的 `eth_getLogs` 和 `eth_getBlockByNumber`。dRPC 免费档的 `eth_getLogs` 只接受 100 块以内的范围，日志查询 MUST NOT 发往 dRPC。备用节点返回 HTTP 层拒绝（4xx）时 SHALL 改用下一个节点，不冷却。备用节点都在冷却或都超额时，回到官方节点。`eth_blockNumber`、接近链头的 `eth_getLogs`、比赛轮询和城市总线 MUST 只走官方节点。官方节点限流或出错时，只有比链头早 20 块以上的固定区块范围 SHALL 改发备用节点。
 
 #### Scenario: 交易对识别
 - **WHEN** 交易所进场后需要识别 30 个池子

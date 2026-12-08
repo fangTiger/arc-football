@@ -18,8 +18,8 @@ function setup({ head = 99999, first = 25001, reply, bytes = 100, duration = 1 }
   const calls = [], waits = [], progress = [];
   const scanner = scanning.createScanner({ net: NETS.mainnet, getHead: () => head, now: () => time,
     sleep: async ms => { waits.push(ms); time += ms; },
-    rpc: async (url, method, params, onBytes) => {
-      const c = { method, params }; calls.push(c); active++; maximum = Math.max(maximum, active);
+    rpc: async (url, method, params, onBytes, routing) => {
+      calls.push({ method, params, routing }); active++; maximum = Math.max(maximum, active);
       try {
         time += duration; onBytes?.(method === 'eth_getLogs' ? bytes : 100);
         if (reply) return await reply(method, params, calls.length);
@@ -36,6 +36,10 @@ test('第一屏两次日志请求后通知；串行二分、对齐终点和真�
   assert.equal(typeof scanning.createScanner, 'function');
   const t = setup(), h = t.start(); await until(() => h.state().status === 'done');
   assert.deepEqual(t.calls.slice(0, 2).map(c => c.method), ['eth_getLogs', 'eth_getLogs']);
+  for (const { method, params, routing } of t.calls) {
+    const historical = method === 'eth_getLogs' && Number(params[0].toBlock) <= 99979;
+    assert.deepEqual(routing, historical ? { immutable: true, head: 99999 } : undefined);
+  }
   assert.equal(t.progress.find(s => s.segments === 1).requests, 2);
   const s = h.state(); assert.equal(s.bound, 20000); assert.equal(s.frontier, 20000); assert.equal(s.segments, 8);
   assert.equal(s.transfers, 8); assert.equal(s.bytes, s.requests * 100); assert.equal(t.maximum(), 1);

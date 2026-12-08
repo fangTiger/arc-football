@@ -15,7 +15,7 @@ export function getReceipt(net, hash) {
   if (hit) return hit;
 
   const request = getNetworkBucket(net.key).acquire('receipt')
-    .then(() => rpc(net.rpc, 'eth_getTransactionReceipt', [hash], undefined, undefined, 200_000))
+    .then(() => rpc(net.rpc, 'eth_getTransactionReceipt', [hash], undefined, undefined, 200_000, undefined, { immutable: true }))
     .then(receipt => {
       if (!receipt) throw new Error('收据尚不可用');
       cache.set(key, request);

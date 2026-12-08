@@ -1,5 +1,6 @@
 // 只读 JSON-RPC：带超时和可选的调用方取消信号。
 import { RPC_TIMEOUT_MS } from '../config.js';
+import { rpcPool } from './rpc-pool.js';
 
 let rid = 0;
 export const RPC_RESPONSE_LIMIT = 'RPC_RESPONSE_LIMIT';
@@ -39,25 +40,27 @@ async function readRpc(url, method, params, timeoutMs, onText, maxBytes, signal)
     // 退避同时识别节点错误码与 HTTP 429。
     if (j?.error) {
       throw Object.assign(new Error(j.error.message || 'RPC 错误'), {
-        code: j.error.code, ...(r.status === 429 ? { status: 429 } : {}),
+        code: j.error.code, ...(r.ok ? {} : { status: r.status }),
       });
     }
-    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), r.status === 429 ? { code: -32005 } : {});
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, ...(r.status === 429 ? { code: -32005 } : {}) });
     if (!j) throw new Error('RPC 响应不是 JSON');
     return j.result;
   } catch (e) {
-    if (e === timeout.reason) throw new Error(`请求超时（${timeoutMs}ms）`);
+    if (e === timeout.reason) throw new DOMException(`请求超时（${timeoutMs}ms）`, 'TimeoutError');
     throw e;
   }
 }
 
 /** 可选统计解码后响应文本的 UTF-8 字节数。 */
-export function rpc(url, method, params, timeoutMs = RPC_TIMEOUT_MS, onBytes, maxBytes, signal) {
-  return readRpc(url, method, params, timeoutMs,
-    onBytes && ((text, bytes) => onBytes(bytes ?? new TextEncoder().encode(text).byteLength)), maxBytes, signal);
+export function rpc(url, method, params, timeoutMs = RPC_TIMEOUT_MS, onBytes, maxBytes, signal, routing) {
+  return rpcPool.request(url, method, params, endpoint => readRpc(endpoint, method, params, timeoutMs,
+    onBytes && ((text, bytes) => onBytes(bytes ?? new TextEncoder().encode(text).byteLength)), maxBytes, signal),
+    { ...routing, signal });
 }
 
 /** 地址扫描沿用按响应文本长度计量的口径。 */
-export function rpcText(url, method, params, onLength) {
-  return readRpc(url, method, params, RPC_TIMEOUT_MS, onLength && (text => onLength(text.length)));
+export function rpcText(url, method, params, onLength, routing) {
+  return rpcPool.request(url, method, params, endpoint =>
+    readRpc(endpoint, method, params, RPC_TIMEOUT_MS, onLength && (text => onLength(text.length))), routing);
 }

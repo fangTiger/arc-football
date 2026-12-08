@@ -161,7 +161,8 @@ export function createPairCache({
       if (key) return key;
       await bucket.acquire('receipt', signal);
       signal?.throwIfAborted();
-      const receipt = await rpc(net.rpc, 'eth_getTransactionReceipt', [event.ref.tx], undefined, undefined, undefined, signal);
+      const receipt = await rpc(net.rpc, 'eth_getTransactionReceipt', [event.ref.tx], undefined, undefined, undefined, signal,
+        { immutable: true });
       const pair = receiptPair(receipt, event);
       if (!pair && lookupError) throw lookupError;
       return pair;

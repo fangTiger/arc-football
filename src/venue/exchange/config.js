@@ -19,7 +19,7 @@ export function configureExchange(net, {
   pairs = getBazaarPairs(net), fill = backfill, read = async (to, data, signal) => {
     await getNetworkBucket(net.key).acquire('venue', signal);
     signal?.throwIfAborted();
-    return rpc(net.rpc, 'eth_call', [{ to, data }, 'latest'], undefined, undefined, 2048, signal);
+    return rpc(net.rpc, 'eth_call', [{ to, data }, 'latest'], undefined, undefined, 2048, signal, { immutable: true });
   },
 } = {}) {
   const mainnet = net.key === 'mainnet';

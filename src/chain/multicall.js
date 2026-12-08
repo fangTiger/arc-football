@@ -57,7 +57,7 @@ export function createCallBatcher({
   let timer, ready = false, running = false, unavailable = false;
 
   const read = (target, data, bytes, signal) =>
-    rpc(net.rpc, 'eth_call', [{ to: target, data }, 'latest'], undefined, undefined, bytes, signal);
+    rpc(net.rpc, 'eth_call', [{ to: target, data }, 'latest'], undefined, undefined, bytes, signal, { immutable: true });
 
   async function single(target, data, signal, beforeSingle) {
     signal?.throwIfAborted();

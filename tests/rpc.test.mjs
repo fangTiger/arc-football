@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rpc } from '../src/chain/rpc.js';
+import { MAINNET_RPC_URLS, rpcPool } from '../src/chain/rpc-pool.js';
 
 const realFetch = globalThis.fetch;
 test.after(() => { globalThis.fetch = realFetch; });
@@ -44,4 +45,19 @@ test('含中文的 RPC 响应按 UTF-8 字节计量', async () => {
   let bytes;
   await rpc('http://x', 'eth_getLogs', [], 1000, (len) => { bytes = len; });
   assert.equal(bytes, Buffer.byteLength(body));
+});
+
+test('带 JSON 错误体的 HTTP 503 使备用节点冷却，调用切换到下一节点', async () => {
+  const [official, drpc, blockdaemon] = MAINNET_RPC_URLS;
+  const seen = [];
+  globalThis.fetch = async url => {
+    seen.push(url);
+    if (url === drpc) return new Response('{"error":{"code":-32603,"message":"RPC 繁忙"}}', { status: 503 });
+    return new Response('{"result":"0x01"}');
+  };
+  assert.equal(await rpc(official, 'eth_call', [], undefined, undefined, 1000, undefined, { immutable: true }), '0x01');
+  assert.deepEqual(seen, [drpc, blockdaemon]);
+  const [, first] = rpcPool.snapshot(official);
+  assert.equal(first.failures, 1);
+  assert.ok(first.cooldownUntil > Date.now());
 });

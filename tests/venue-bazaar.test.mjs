@@ -13,7 +13,8 @@ const word = address => '0x' + address.slice(2).padStart(64, '0');
 const mockPairs = ({ createPairCache }, response, calls, options = {}) => createPairCache({
   net: NETS.mainnet,
   bucket: { async acquire(priority) { assert.equal(priority, 'receipt'); } },
-  async rpc(url, method, params) {
+  async rpc(url, method, params, _timeout, _bytes, _limit, _signal, routing) {
+    assert.deepEqual(routing, { immutable: true });
     calls.push([method, params]);
     if (method === 'eth_call' && isMulticall(params[0])) {
       if (options.fallback) return '0x';

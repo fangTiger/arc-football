@@ -8,12 +8,12 @@ const AUTHOR = 'Captain@mycndota';
 const copy = {
   zh: [
     '不夜城（Night City）把 Arc Network 主网上实时的 USDC 转账演成一座 3D 夜城，built on Arc。',
-    '数据来源：Arc 主网公开日志，只读，不连钱包，不存储链上数据。',
+    '数据来源：Arc 主网公开日志，只读，不连钱包，不存储链上数据。只读请求可能发往 Arc 文档列出的公共节点（Circle、dRPC、Blockdaemon、QuickNode）。',
     '免责声明：个人项目，与 Arc、Circle 没有关联。Arc 是 Circle Internet Group, Inc. 及/或其关联公司的商标。',
   ],
   en: [
     'Night City turns live USDC transfers on Arc Network mainnet into a 3D night city, built on Arc.',
-    'Data source: public logs on Arc mainnet. Read-only, with no wallet connection or on-chain data storage.',
+    'Data source: public logs on Arc mainnet. Read-only, with no wallet connection or on-chain data storage. Read-only requests may go to public nodes listed in the Arc documentation (Circle, dRPC, Blockdaemon, and QuickNode).',
     'Disclaimer: a personal project unaffiliated with Arc or Circle. Arc is a trademark of Circle Internet Group, Inc. and/or its affiliates.',
   ],
 };

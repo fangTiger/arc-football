@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { MULTICALL3 } from '../src/chain/multicall.js';
+import { MAINNET_RPC_URLS } from '../src/chain/rpc-pool.js';
 import { isMulticall, mockMulticall, multicallItems } from './helpers/multicall.mjs';
 import { MATCH_SECONDS, NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../src/config.js';
 import { BRIDGE, REGISTRY, ROLES } from '../src/city/registry.js';
@@ -70,13 +71,15 @@ function newsResponse(url) {
   return { items: items.slice(0, limit), next_cursor: limit === 1 ? null : newsFixture.next_cursor };
 }
 const phone = { width: 390, height: 844 };
-const rpcOrigins = new Set(Object.values(NETS).map(net => new URL(net.rpc).origin));
+const rpcOrigins = new Set([...MAINNET_RPC_URLS, NETS.testnet.rpc].map(url => new URL(url).origin));
 const mock = {
   eth_blockNumber: '0x100',
   eth_getBlockByNumber: { timestamp: '0x' + Math.floor(Date.now() / 1000).toString(16) },
   eth_getLogs: [],
   eth_feeHistory: { oldestBlock: '0xf7', gasUsedRatio: Array(10).fill(0.6) },
   eth_getTransactionByHash: null,
+  eth_getTransactionCount: '0x0',
+  eth_getBalance: '0x0',
   eth_call: '0x',
   eth_getTransactionReceipt: { gasUsed: '0x5208', effectiveGasPrice: '0x1', status: '0x1' },
 };
@@ -742,18 +745,31 @@ try {
 
   for (const query of ['?addr=', '?addr=0x0000000000000000000000000000000000001234&view=full', '?tv',
     '?place=stadium&lang=zh', '?place=stadium&net=testnet', '?capture']) {
-    await test('旧链接 ' + query, async (page, chunks) => {
+    const lookupLink = query.startsWith('?addr=');
+    await test('旧链接 ' + query + (lookupLink ? ' 查地址' : ''), async (page, chunks) => {
+      const historical = [];
+      page.on('request', request => {
+        if (!rpcOrigins.has(new URL(request.url()).origin) || request.method() !== 'POST') return;
+        const { method, params } = request.postDataJSON();
+        if (method === 'eth_getLogs' && params[0]?.address === USDC_NATIVE_LOG) {
+          historical.push([new URL(request.url()).origin, Number(params[0].toBlock)]);
+        }
+      });
       await open(page, query);
       await settled(page, 'stadium');
       await visible(page, '#board');
       await visible(page, '#gl');
-      if (query.includes('view=full')) await page.waitForFunction(() => window.__debug.lookup().expanded);
+      if (query.includes('view=full')) {
+        await page.waitForFunction(() => window.__debug.lookup().expanded && window.__debug.lookup().scan?.status === 'done');
+        assert.ok(historical.some(([origin, block]) => origin === NETS.mainnet.rpc && block === 20_000));
+        assert.ok(historical.some(([origin, block]) => origin !== NETS.mainnet.rpc && block <= 19_980));
+      }
       if (query === '?tv') assert.equal(await page.locator('#city-entry').isVisible(), false);
       if (query.endsWith('lang=zh')) assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
       if (query.endsWith('net=testnet')) assert.equal((await place(page)).route.params.net, 'testnet');
       if (query === '?capture') assert.equal(await page.locator('#city-entry').count(), 0);
       noCityChunks(chunks);
-    });
+    }, lookupLink ? { respond: method => ({ eth_blockNumber: '0x4e20', eth_getTransactionCount: '0x1' })[method] } : {});
   }
 
   await test('首页选择：新用户、直接看球、Esc 层级和偏好', async page => {
@@ -4794,6 +4810,7 @@ async function checkExchange(page, chunks, rpc) {
     mintEntry(page),
   ]);
   assert.equal(multicallItems(batchRequest.postDataJSON().params[0].data).length, 8);
+  assert.ok(MAINNET_RPC_URLS.slice(1).includes(new URL(batchRequest.url()).origin), '交易所批量识别使用备用节点');
   await settled(page, 'exchange');
   assert.equal(new URL(page.url()).searchParams.get('place'), 'exchange');
   await page.waitForFunction(() => {

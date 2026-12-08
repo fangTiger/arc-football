@@ -1,5 +1,6 @@
 // 渐进历史扫描：请求严格串行，所有等待和时钟均可注入。
 import { rpcText } from './rpc.js';
+import { isHistoricalRange } from './rpc-pool.js';
 import { normalize, readHistoryLogs } from './history.js';
 import { getRpcQueue } from './rpc-queue.js';
 import { createAccumulator } from '../graph/accumulate.js';
@@ -58,7 +59,7 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
     }
     await ready(e);
   }
-  async function request(e, method, params, meter) {
+  async function request(e, method, params, meter, routing) {
     let failures = 0, delay = 0;
     for (;;) {
       await checkpoint(e);
@@ -71,7 +72,7 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
           const started = now();
           requested = true; e.requests++;
           let result;
-          try { result = await rpc(net.rpc, method, params, length => { e.bytes += length; if (meter) meter.bytes += length; }); }
+          try { result = await rpc(net.rpc, method, params, length => { e.bytes += length; if (meter) meter.bytes += length; }, routing); }
           finally { if (meter) meter.ms += waitMs + Math.max(0, now() - started); }
           if (++e.successes >= 20) { e.gapMs = Math.max(SCAN_GAP_MS, e.gapMs / 2); e.successes = 0; }
           return result;
@@ -108,7 +109,11 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
   }
   async function segment(e, from, to) {
     const topic = '0x' + e.addr.slice(2).padStart(64, '0'), meter = { bytes: 0, ms: 0 };
-    const read = topics => readHistoryLogs(filter => request(e, 'eth_getLogs', [filter], meter), now, topics, from, to, 0, { address: USDC_NATIVE_LOG, decimals: 18 });
+    const read = topics => readHistoryLogs(filter => {
+      const head = e.head;
+      const routing = isHistoricalRange(Number(filter.fromBlock), Number(filter.toBlock), head) ? { immutable: true, head } : undefined;
+      return request(e, 'eth_getLogs', [filter], meter, routing);
+    }, now, topics, from, to, 0, { address: USDC_NATIVE_LOG, decimals: 18 });
     const sent = await read([TRANSFER_TOPIC, topic]);
     const received = await read([TRANSFER_TOPIC, null, topic]);
     const events = sent.concat(received).filter(event => event.from === e.addr || event.to === e.addr);

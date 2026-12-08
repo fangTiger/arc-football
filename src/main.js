@@ -8,6 +8,7 @@ import { applyStatic, t } from './i18n.js';
 import { createSoundControls } from './ui/sound.js';
 import { createReport } from './ui/report.js';
 import { initTvControls } from './ui/hud.js';
+import { rpcPool } from './chain/rpc-pool.js';
 
 const engine = getEngine();
 const routeOptions = {
@@ -29,6 +30,7 @@ const feedStatus = () => feed?.status();
 const debug = window.__debug ??= {};
 Object.assign(debug, {
   feed: feedStatus,
+  rpcPool: () => rpcPool.snapshot(net.rpc),
   city: () => {
     const snapshot = feed?.cityStatus() ?? { heat: {} };
     if (snapshot.lastSettle) snapshot.lastSettle.tradeIds = snapshot.lastSettle.tradeIds.map(String);
