@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lightDecals } from './lighting.js';
+import { headlightMatrix, lightDecals } from './lighting.js';
 
 const models = {
   truck: { width: 2.15, length: 9, height: 2.3, color: '#75abc9', windows: '#264957' },
@@ -10,8 +10,8 @@ const models = {
   van: { width: 2.24, length: 6, height: 2.65, color: '#cba66d', windows: '#192935' },
 };
 
-function part(parts, color, x, y, z, w, h, d, shape) {
-  const source = shape === 'wheel' ? new THREE.CylinderGeometry(h / 2, h / 2, w, 14).rotateZ(Math.PI / 2)
+function part(parts, color, x, y, z, w, h, d, shape, wheelSegments = 14) {
+  const source = shape === 'wheel' ? new THREE.CylinderGeometry(h / 2, h / 2, w, wheelSegments).rotateZ(Math.PI / 2)
     : shape === 'body' ? new RoundedBoxGeometry(w, h, d, 1, Math.min(.17, h / 5))
     : new THREE.BoxGeometry(w, h, d);
   const geo = source.index ? source.toNonIndexed() : source;
@@ -24,7 +24,7 @@ function part(parts, color, x, y, z, w, h, d, shape) {
   parts.push(geo);
 }
 
-function model(kind, detail) {
+function model(kind, detail, wheelSegments) {
   const { width: w, length: l, height: h, color, windows } = models[kind];
   const parts = [], front = l * .30, sports = kind === 'sports', van = kind === 'van';
   const body = detail ? 'body' : undefined;
@@ -67,8 +67,8 @@ function model(kind, detail) {
     part(parts, new THREE.Color(3.8, .033, .02), side * w * .39, .73, -l * .507, sports ? .43 : .20, .14, .062);
     if (detail) for (const axle of kind === 'truck' ? [-.36, -.24, .34] : [-.32, .32]) {
       const diameter = sports ? .66 : .89;
-      part(parts, '#111619', side * w * .438, diameter * .49, axle * l, .31, diameter, diameter, 'wheel');
-      part(parts, '#606e73', side * w * .438 + side * .166, diameter * .49, axle * l, .038, diameter * .58, 0, 'wheel');
+      part(parts, '#111619', side * w * .438, diameter * .49, axle * l, .31, diameter, diameter, 'wheel', wheelSegments);
+      part(parts, '#606e73', side * w * .438 + side * .166, diameter * .49, axle * l, .038, diameter * .58, 0, 'wheel', wheelSegments);
     }
   }
   const geometry = mergeGeometries(parts);
@@ -77,7 +77,7 @@ function model(kind, detail) {
 }
 
 // 车头沿 +Z。拾取只测试车身实例，箱子共享一个额外批次。
-export function createVehicleMeshes(scene, limit, { detail = false } = {}) {
+export function createVehicleMeshes(scene, limit, { detail = false, headlightProjections = false, backgroundCars = 0 } = {}) {
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52, metalness: .20 });
   paint.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -91,10 +91,17 @@ export function createVehicleMeshes(scene, limit, { detail = false } = {}) {
     scene.add(mesh);
     return mesh;
   }
-  const bodies = Object.fromEntries(Object.keys(models).map(kind => [kind, batch(model(kind, detail), paint, limit)]));
+  // 桥景一次可显示 40 辆交易车，远景的轮胎使用较少分段。
+  const wheelSegments = headlightProjections ? 8 : 14;
+  const bodies = Object.fromEntries(Object.keys(models)
+    .map(kind => [kind, batch(model(kind, detail, wheelSegments), paint, limit)]));
   const cargo = detail && batch(new THREE.BoxGeometry(.60, .39, .55),
     new THREE.MeshStandardMaterial({ color: '#e3ad63', roughness: .75 }), limit * 8);
-  const lights = detail && lightDecals(scene, limit * 4);
+  const lights = detail && lightDecals(scene, limit * (headlightProjections ? 2 : 4));
+  const headlights = headlightProjections ? lightDecals(scene, limit + backgroundCars) : null;
+  function addHeadlight(x, z, yaw, length, width, scale) {
+    headlights?.addMatrix(headlightMatrix(x, z, yaw, length, width, scale), '#e7d9b9', .15);
+  }
   const actor = new THREE.Object3D();
   const links = new Map();
   return {
@@ -102,7 +109,10 @@ export function createVehicleMeshes(scene, limit, { detail = false } = {}) {
       for (const mesh of Object.values(bodies)) { mesh.count = 0; links.set(mesh, []); }
       if (cargo) cargo.count = 0;
       if (lights) lights.begin();
+      headlights?.begin();
     },
+    addHeadlight,
+    headlightCount: () => headlights?.count ?? 0,
     add(entry, x, y, z, yaw, scale = 1) {
       const { action } = entry, mesh = bodies[action.vehicle];
       actor.position.set(x, y, z);
@@ -111,13 +121,16 @@ export function createVehicleMeshes(scene, limit, { detail = false } = {}) {
       actor.updateMatrix();
       mesh.setMatrixAt(mesh.count++, actor.matrix);
       links.get(mesh).push(action);
+      const { length, width } = models[action.vehicle];
+      addHeadlight(x, z, yaw, length, width, scale);
       if (lights) {
-        const { length, width } = models[action.vehicle];
         const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+        const front = length / 2 + 2.6, tail = -length / 2 - 1.9;
         for (const side of [-1, 1]) {
           const dx = side * width * .36 * fwdZ, dz = -side * width * .36 * fwdX;
-          const front = length / 2 + 2.6, tail = -length / 2 - 1.9;
-          lights.add(x + dx + front * fwdX, .039, z + dz + front * fwdZ, 1.6, 7.5, yaw, '#e4e0cb', .53);
+          if (!headlights) {
+            lights.add(x + dx + front * fwdX, .039, z + dz + front * fwdZ, 1.6, 7.5, yaw, '#e4e0cb', .53);
+          }
           lights.add(x + dx + tail * fwdX, .040, z + dz + tail * fwdZ, .49, 5.7, yaw, '#f0160b', .66);
         }
       }
@@ -134,6 +147,7 @@ export function createVehicleMeshes(scene, limit, { detail = false } = {}) {
     },
     end() {
       if (lights) lights.end();
+      headlights?.end();
       for (const mesh of [...Object.values(bodies), cargo].filter(Boolean)) {
         if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
       }

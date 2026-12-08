@@ -68,3 +68,21 @@ TBD - created by archiving change add-venue-bridge. Update Purpose after archive
 - **WHEN** 测试脚本在跨链桥内调用 `window.__debug.venue('bridge')`
 - **THEN** 返回包含 `period`、`totals`、`lanes`、`vehicles`、`backfill`、`render` 字段的对象
 
+### Requirement: 跨链桥环境与灯光
+跨链桥 SHALL 包含：
+- 引道车道箭头、反光道钉、带反光片的护栏、路灯与灯下光斑、无品牌限速龙门架；
+- 路侧护坡、草地与隔离网；
+- 桥面灯与斜拉索灯带、塔顶按节奏闪烁的红色航空警示灯；
+- 江面倒影与只亮航行灯的远处小船、第二层更远的天际线；
+- 每辆车车头前方路面的灯光投影。
+
+车灯投影 MUST 跟随车辆实例，车辆隐藏时一起隐藏，且不新增实时光源。新布景 MUST NOT 遮挡收费站车道牌和车辆拾取。高档 ≤220 次绘制、≤20 万三角面。
+
+#### Scenario: 车灯跟随
+- **WHEN** 一辆车从收费站驶出
+- **THEN** 它前方路面的灯光投影随车移动，车辆离场后投影消失
+
+#### Scenario: 警示灯闪烁
+- **WHEN** 场景运行
+- **THEN** 两座塔顶的红色警示灯约每 1.5 秒闪一次
+

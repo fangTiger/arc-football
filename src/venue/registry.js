@@ -51,7 +51,7 @@ export async function loadVenue(id, city, feedStatus) {
     };
   } else if (id === 'bridge') {
     const { configureBridge } = await loadBridge();
-    const { createInterior, rules, period, backfill, hud, vehicleStats } = configureBridge(pickNet(location.search));
+    const { createInterior, rules, period, backfill, hud, vehicleStats, stats } = configureBridge(pickNet(location.search));
     venue = await defineVenue({ id, load: async () => ({ createInterior }), rules, period, backfill, hud,
       history: { kinds: ['bridge'], minutes: 60, source: 'bridge' } })();
     const debug = (window.__debug ??= {});
@@ -62,6 +62,7 @@ export async function loadVenue(id, city, feedStatus) {
       return {
         period: { ...period, history: history.map(({ start, end, empty }) => ({ start, end, empty })) },
         totals: plain(state.totals), lanes: state.lanes, vehicles: vehicleStats(), backfill, replayed,
+        ...stats(),
         render: debug.place?.().render,
       };
     };

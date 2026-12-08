@@ -10,10 +10,11 @@ import { createVehicleMeshes } from './vehicles.js';
 
 const { Vector3, MathUtils } = THREE;
 const { clamp, damp, lerp, smoothstep } = MathUtils;
-const overview = new Vector3(-.8, 17.5, 48);
+const overview = new Vector3(-.8, 18.4, 53);
 const overviewTarget = new Vector3(.1, 2.2, 0);
 const up = new Vector3(0, 1, 0);
 const grade = { ...VENUE_GRADE, exposure: 1.13, bloom: [.32, .54, .9], vig: .82, contrast: 1.025 };
+const backgroundCars = 16;
 
 function clearResources(scene) {
   const resources = new Set();
@@ -76,7 +77,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   scene.fog = new THREE.FogExp2('#293a4b', .0043);
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .15, 440);
   const plaza = buildPlaza(scene);
-  const display = createVehicleMeshes(scene, BRIDGE_VEHICLE_LIMIT, { detail: true });
+  const display = createVehicleMeshes(scene, BRIDGE_VEHICLE_LIMIT, { detail: true, headlightProjections: true, backgroundCars });
   const queue = createBridgeTraffic(BRIDGE_VEHICLE_LIMIT);
   const canvas = engine.renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -94,17 +95,20 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     })),
     signFlip: plaza.signFlip(),
   });
+  runtime.stats = () => ({ headlights: display.headlightCount(), beacon: plaza.beacon() });
 
   // 每条车道的两辆背景车保持半程间隔。交易车进入该车道时背景车隐藏让行。
   const streams = [4, 7, 6, 5, 2, 9, 3, 8];
-  const traffic = Array.from({ length: 16 }, (_, i) => {
+  const traffic = Array.from({ length: backgroundCars }, (_, i) => {
     const stream = streams[i % streams.length], inbound = stream % 2 === 0;
     const x = laneX[stream >> 1] + (inbound ? -1.77 : 1.77);
     const path = [[x, .035, -12], [x, .035, 33]];
     return { stream, prop: 'car', phase: ((i % 8) * .117 + (i >= 8 ? .5 : 0)) % 1,
+      // 背景车辆的模型沿局部 +X，转换成投影使用的 +Z 朝向。
+      onCarPose: ({ x, z }, yaw, scale) => display.addHeadlight(x, z, yaw + Math.PI / 2, 3.3, 1.54, scale),
       scale: 1.10, pace: 6.1, wrap: true, loop: [walk(...(inbound ? path : path.toReversed()))] };
   });
-  const ambient = createAmbient({ scene, seed: 877, baseline: 24, minimumTraffic: 16, minimum: 4, recent: () => state?.recent ?? [],
+  const ambient = createAmbient({ scene, seed: 877, baseline: 24, minimumTraffic: backgroundCars, minimum: 4, recent: () => state?.recent ?? [],
     actors: [
       ...[-9.6, -3.2, 3.2, 9.6].map((x, i) => ({
         uniform: true, scale: .84,
@@ -185,7 +189,6 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
       }
       display.add(entry, pose.x, .05, pose.z, pose.yaw);
     }
-    display.end();
     plaza.arms.forEach((arm, stream) => {
       const age = time - lastGate[stream];
       const height = smoothstep(age, 0, .36) * (1 - smoothstep(age, 2.65, 3.05));
@@ -277,7 +280,11 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
 
   aim(0, 0);
   return {
-    scene, camera, ambient, grade, apply, snapshot, roll, resume, suspend,
+    scene, camera, grade, apply, snapshot, roll, resume, suspend,
+    ambient: { ...ambient, update(dt, now) {
+      ambient.update(dt, now);
+      display.end();
+    } },
     localize: plaza.redrawSigns,
     update(dt, now) {
       dt = Math.min(.10, dt);
@@ -288,7 +295,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
         if (pose && pose.z > -41 && pose.z < 33) markTransaction(action, highlight.set(pose.x, 1.12, pose.z), 62);
       }
       plaza.updateSigns(signsState, dt);
-      plaza.aimReflections(camera, time);
+      plaza.updateNight(camera, time, now);
       const age = time - shift;
       plaza.canopy.color.setScalar(1.3 + (age < 2 ? .75 * (1 - age / 2) * (.5 + .5 * Math.sin(age * 15)) : 0));
     },
@@ -296,6 +303,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
       clearResources(scene);
       plaza.disposeSignals();
       runtime.vehicles = undefined;
+      runtime.stats = undefined;
       engine.renderer.renderLists.dispose();
     },
   };

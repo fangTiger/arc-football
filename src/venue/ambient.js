@@ -313,6 +313,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         const collection = obstructing ? faded : batches;
         if (obstructing) fadedActors.push(person.index);
         person.actor.onPose?.(person.worker?.hand, person.root.rotation.y);
+        if (person.car) person.actor.onCarPose?.(person.root.position, person.root.rotation.y, person.root.scale.x);
         for (const { mesh, shape, color } of person.slots) {
           if (!mesh.visible) continue;
           const target = collection.get(shape), offset = target.count++;

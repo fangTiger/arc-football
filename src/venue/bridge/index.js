@@ -15,5 +15,6 @@ export function configureBridge(net) {
     backfill: (_, _retained, options) => readBackfill({ net, ...options }),
     hud: data => bridgeHud(data, runtime),
     vehicleStats: () => runtime.vehicles?.() ?? { active: 0, queued: 0, played: 0, ramping: 0 },
+    stats: () => runtime.stats?.() ?? { headlights: 0, beacon: false },
   };
 }

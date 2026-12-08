@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { waterMaterial } from '../../world/water.js';
 import { canvasTexture } from '../scene-kit.js';
+import { addApproach, riverBoats } from './props.js';
 import { chainName, drawRoutes, inboundColor, outboundColor } from './routes.js';
 
 const { Vector3, MathUtils } = THREE;
@@ -73,20 +74,22 @@ function signText(ctx, w, h, text, color) {
 function reflections(scene, points) {
   const { texture } = canvasTexture(64, 256, (ctx, w, h) => {
     const random = rng(812);
-    for (let y = 0; y < h; y += 2 + random() * 5) {
-      const r = (8 + random() * 23) * (1 - .59 * y / h);
+    for (let y = 0; y < h; y += 3 + random() * 4) {
+      const r = (13 + random() * 16) * (1 - .67 * y / h);
       const g = ctx.createLinearGradient(w / 2 - r, 0, w / 2 + r, 0);
       g.addColorStop(0, 'transparent');
-      g.addColorStop(.5, `rgba(255,255,255,${(.24 + random() * .65) * (1 - y / h)})`);
+      g.addColorStop(.5, `rgba(255,255,255,${(.19 + random() * .30) * (1 - y / h) ** 1.4})`);
       g.addColorStop(1, 'transparent');
       ctx.fillStyle = g;
       ctx.fillRect(0, y, w, 2 + random() * 2);
     }
   });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), points.length);
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false,
+      opacity: .51, blending: THREE.AdditiveBlending }), points.length);
   const actor = new THREE.Object3D();
   mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   points.forEach(({ color }, i) => mesh.setColorAt(i, new THREE.Color(color)));
   scene.add(mesh);
   return (camera, time) => {
@@ -94,7 +97,8 @@ function reflections(scene, points) {
       const angle = Math.atan2(camera.position.x - x, camera.position.z - z);
       actor.rotation.y = angle;
       actor.position.set(x + Math.sin(angle) * length / 2, y, z + Math.cos(angle) * length / 2);
-      actor.scale.set(width * (1 + .07 * Math.sin(time * 1.5 + i)), 1, length);
+      actor.scale.set(width * (1 + .10 * Math.sin(time * 1.35 + i)), 1,
+        length * (1 + .035 * Math.sin(time * .9 + i)));
       actor.updateMatrix();
       mesh.setMatrixAt(i, actor.matrix);
     });
@@ -120,7 +124,7 @@ export function buildPlaza(scene) {
   const warning = standard('#eebd37', .2, .43);
   const warm = lamp('#ffcb92', 1.3), shade = new THREE.MeshBasicMaterial({ color: '#1d2326' });
   const green = lamp('#4deb9a', 1.45), red = lamp('#f04437', 1.32);
-  const floorLights = lightDecals(scene, 140);
+  const floorLights = lightDecals(scene, 160);
   const paint = new THREE.MeshStandardMaterial({ color: '#b6b7a3', emissive: '#9b947d',
     emissiveIntensity: .19, roughness: .29 });
   const materialBatches = new Map();
@@ -135,6 +139,7 @@ export function buildPlaza(scene) {
     batches.get(mat).push(actor.matrix.clone());
   }
   const box = (mat, ...args) => batch(cube, mat, ...args);
+  addApproach(batch, box, floorLights, laneX, { metal, pillar, curb, paint });
 
   box(asphalt, 0, -.47, -55, 39.2, .9, 270);
   box(asphalt, 22.4, -.47, 7, 6.25, .9, 135);
@@ -152,8 +157,13 @@ export function buildPlaza(scene) {
       box(pillar, side * 19.5, 2.61, z, .17, 5.26, .17);
       box(metal, side * 18.8, 5.19, z, 1.58, .15, .21);
       box(amber, side * 18.05, 5.08, z, .39, .12, .24);
-      glows.push({ x: side * 21, y: -5.88, z, width: 2.9, length: 28, color: '#c3824f' });
       floorLights.add(side * 17.6, .025, z, 7, 10, 0, '#efa778', .18);
+    }
+    for (let z = -151; z < -12; z += 5.2) {
+      box(teal, side * 19.54, .92, z, .16, .16, .32);
+      if (Math.round((z + 151) / 5.2) % 3 === 0) {
+        glows.push({ x: side * 22, y: -5.88, z, width: 2.7, length: 17, color: '#7dafac' });
+      }
     }
   }
   for (let i = 0; i <= 7; i++) {
@@ -256,7 +266,7 @@ export function buildPlaza(scene) {
           batch(cylinder, metal, carX, 6.12, zz, .46, .17, .46);
           batch(cylinder, white, carX, 6.019, zz, .32, .075, .32);
         }
-        floorLights.add(carX, .026, zz + 1.3, 4.4, 6.1, 0, '#ffe3b7', local ? .17 : .43);
+        floorLights.add(carX, .026, zz + 1.3, 4.4, 6.1, 0, '#ffe3b7', local ? .15 : .34);
       }
       floorLights.add(carX, .029, 5.8, 1.6, 9.4, 0, local ? '#cdb182' : '#62b5a9', .26);
     }
@@ -293,15 +303,25 @@ export function buildPlaza(scene) {
   const routeBoard = placard(scene, roomX + .7, 3.37, roomZ + .35, 11.9, 3.83, 1024, 512);
   routeBoard.mesh.rotation.y = .34;
   signs.push([placard(scene, roomX, 5.65, roomZ + 5.22, 8.60, .56, 1024, 96), 'bridgeControl', inboundColor]);
-  const cables = [];
+  const cables = [], cableLights = [];
+  const beaconMaterial = lamp('#541e24', 1);
+  const beaconOn = new THREE.Color('#ff3932').multiplyScalar(2.7);
+  const beaconOff = new THREE.Color('#541e24');
+  let beacon = false;
   for (const [z, top] of [[-55, 24], [-110, 28]]) {
     for (const side of [-1, 1]) {
       box(pillar, side * 19.38, (top - 6) / 2, z, 1.65, top + 6, 2.18);
       box(teal, side * 19.38, top * .55, z + 1.112, .32, top * .91, .085);
       box(hazard, side * 19.38, top + .18, z, .54, .36, .52);
+      if (side === (z === -55 ? -1 : 1)) {
+        box(beaconMaterial, side * 19.38, top + .49, z, .35, .26, .35);
+      }
       box(curb, side * 19.38, -3.4, z, 3.3, 5.1, 3.8);
       for (const direction of [-1, 1]) for (let i = 1; i <= 7; i++) {
-        cables.push(side * 19.38, top - i * .57, z, side * 19.45, .72, z + direction * i * 5.15);
+        const y = top - i * .57, anchorZ = z + direction * i * 5.15;
+        cables.push(side * 19.38, y, z, side * 19.45, .72, anchorZ);
+        cableLights.push(side * 19.38, y - .34, z + direction * .44,
+          side * 19.45, 1.22, anchorZ - direction * .51);
       }
     }
     box(pillar, 0, top - 5, z, 39.3, .9, 1.42);
@@ -311,6 +331,9 @@ export function buildPlaza(scene) {
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cables, 3)),
     new THREE.LineBasicMaterial({ color: '#627c90', transparent: true, opacity: .71 }));
   scene.add(wire);
+  scene.add(new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cableLights, 3)),
+    new THREE.LineBasicMaterial({ color: '#9ac6c9', transparent: true, opacity: .34, depthWrite: false })));
 
   const island = new THREE.Mesh(new THREE.CylinderGeometry(1, .94, 4.1, 64), dark);
   island.scale.set(116, 1, 41);
@@ -332,21 +355,31 @@ export function buildPlaza(scene) {
         box(random() < .77 ? warm : teal, x + (col - (cols - 1) / 2) * .87,
           row * 1.26, z + d / 2 + .02, .40, .46, .035);
       }
-      if (i % 2 === 0) glows.push({ x, y: -5.87, z: -166 + random() * 6, width: 3.3,
-        length: 28 + random() * 22, color: i % 3 ? '#e9a667' : '#65a1a6' });
+      if (i % 2 === 0) {
+        const nearShore = -166 + random() * 6, length = 24 + random() * 18;
+        if (i % 4 === 0) glows.push({ x, y: -5.87, z: nearShore, width: 3.6,
+          length, color: i % 3 ? '#cc986f' : '#68a1a6' });
+      }
     }
   }
+  const distant = new THREE.MeshBasicMaterial({ color: '#202e40', fog: false });
+  const farRandom = rng(604);
+  for (let x = -136; x < 141; x += 4.5 + farRandom() * 5.5) {
+    const h = 9 + farRandom() ** 1.3 * 34;
+    box(distant, x, h / 2 - 4, -255 - farRandom() * 23, 3.3 + farRandom() * 5, h, 5 + farRandom() * 5);
+  }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(760, 760).rotateX(-Math.PI / 2),
-    waterMaterial('#3c5d78', 22));
+    waterMaterial('#36536d', 26));
   sea.position.set(0, -5.92, -140);
   scene.add(sea);
   const aimReflections = reflections(scene, glows);
+  const updateBoats = riverBoats(scene, sea.position.y);
   const ambient = new THREE.HemisphereLight('#c0dce7', '#343143', 1.8);
   const moon = new THREE.DirectionalLight('#bedbfc', 1.5);
   moon.position.set(-15, 35, 17);
   scene.add(ambient, moon);
-  for (const [color, at, strength] of [['#d9e7e3', [-12, 5.8, 3], 52], ['#ffe2bc', [12, 5.8, 3], 64],
-    ['#83e8d7', [roomX + 2, 4.7, roomZ + 2], 38]]) {
+  for (const [color, at, strength] of [['#d9e7e3', [-12, 5.8, 3], 46], ['#ffe2bc', [12, 5.8, 3], 53],
+    ['#83e8d7', [roomX + 2, 4.7, roomZ + 2], 34]]) {
     const glow = new THREE.PointLight(color, strength, 26, 1.65);
     glow.position.set(...at);
     scene.add(glow);
@@ -398,7 +431,14 @@ export function buildPlaza(scene) {
       lastRoutes = routes ?? null;
     }
   }
-  return { arms, signals, aimReflections, updateSigns, redrawSigns, canopy: white, signFlip: () => flip,
+  return { arms, signals, updateSigns, redrawSigns, canopy: white, signFlip: () => flip,
+    beacon: () => beacon,
+    updateNight(camera, time, now) {
+      aimReflections(camera, time);
+      updateBoats(time);
+      beacon = now % 1500 < 300;
+      beaconMaterial.color.copy(beacon ? beaconOn : beaconOff);
+    },
     disposeSignals() {
       // 未被任何信号灯引用的材质不会经过场景遍历。
       for (const material of [red, green]) {

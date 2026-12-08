@@ -61,6 +61,19 @@ export function asphaltMaterial() {
   return material;
 }
 
+// 车头沿局部 +Z。光斑从前保险杠延伸，始终贴在路面上。
+export function headlightMatrix(x, z, yaw, length, width, scale = 1) {
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const beamWidth = width * 1.34 * scale, beamLength = 8.2 * scale;
+  const ahead = length * .5 * scale + beamLength * .48;
+  return new THREE.Matrix4().set(
+    cos * beamWidth, 0, sin * beamLength, x + sin * ahead,
+    0, 1, 0, .037,
+    -sin * beamWidth, 0, cos * beamLength, z + cos * ahead,
+    0, 0, 0, 1,
+  );
+}
+
 // 同一张透明贴图批量绘制灯下光斑和贴地反光，车身仍由场景灯照明。
 export function lightDecals(scene, capacity) {
   const { texture } = canvasTexture(64, 128, (ctx, w, h) => {
@@ -80,15 +93,20 @@ export function lightDecals(scene, capacity) {
   mesh.count = 0;
   scene.add(mesh);
   const actor = new THREE.Object3D(), color = new THREE.Color();
+  function addMatrix(matrix, tint, intensity) {
+    mesh.setMatrixAt(mesh.count, matrix);
+    mesh.setColorAt(mesh.count++, color.set(tint).multiplyScalar(intensity));
+  }
   return {
+    get count() { return mesh.count; },
     begin() { mesh.count = 0; },
+    addMatrix,
     add(x, y, z, width, length, yaw, tint, intensity = 1) {
       actor.position.set(x, y, z);
       actor.rotation.y = yaw;
       actor.scale.set(width, 1, length);
       actor.updateMatrix();
-      mesh.setMatrixAt(mesh.count, actor.matrix);
-      mesh.setColorAt(mesh.count++, color.set(tint).multiplyScalar(intensity));
+      addMatrix(actor.matrix, tint, intensity);
     },
     end() {
       mesh.instanceMatrix.needsUpdate = true;
