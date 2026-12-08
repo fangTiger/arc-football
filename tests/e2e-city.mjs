@@ -995,6 +995,10 @@ try {
   await test('代理人事务所：市政区入口、回填、实时登记、批量抽屉、交易解剖与高档预算',
     (page, chunks) => checkAgents(page, chunks, agents), { respond: agents.respond, timezoneId: 'UTC' });
 
+  const council = councilMock();
+  await test('出块议事厅：市政区入口、回填、议事槌、详情和高档预算',
+    (page, chunks) => checkCouncil(page, chunks, council), { respond: council.respond, timezoneId: 'UTC' });
+
   await test('未知场所提示', async page => {
     await open(page, '?place=nowhere&lang=zh');
     await settled(page, 'map');
@@ -5138,4 +5142,121 @@ async function checkAgents(page, chunks, rpc) {
   assert.equal((await marketDebug(page, 'agents')).liveQuery.running, false);
   assert.ok(rpc.queries.every(query => !query.topics && query.address.length === 3));
   log('代理人事务所回填与实时', { backfill: replay.backfill, gray: replay.grayDrawers, render: called.render });
+}
+
+function councilMock() {
+  const base = 947_000;
+  const start = Date.UTC(2026, 11, 9, 12, 40);
+  let head = base;
+  return {
+    start, base,
+    advance() { head += 4; return head; },
+    respond(method, [tag, full] = []) {
+      if (method === 'eth_blockNumber') return exchangeHex(head);
+      if (method !== 'eth_getBlockByNumber') return;
+      const height = tag === 'latest' ? head : Number(tag);
+      if (full !== false || !Number.isSafeInteger(height)) return;
+      const index = (height % 24 + 24) % 24;
+      return {
+        number: exchangeHex(height), timestamp: exchangeHex(start / 1000 + Math.floor((height - base) / 2)),
+        miner: '0x' + (0x9120 + index * 137).toString(16) + index.toString(16).padStart(36, '0'),
+        gasUsed: '0x52080', transactions: Array.from({ length: 1 + index % 8 }, (_, i) => '0x' + String(i).padStart(64, '0')),
+        proposerName: '<img src=x>UNTRUSTED_PROPOSER',
+      };
+    },
+  };
+}
+
+async function checkCouncil(page, chunks, rpc) {
+  const dir = '/tmp';
+  mkdirSync(dir, { recursive: true });
+  const shot = name => page.screenshot({ path: dir + '/council-' + name + '.png' });
+  const latest = [];
+  page.on('request', request => {
+    if (!rpcOrigins.has(new URL(request.url()).origin) || request.method() !== 'POST') return;
+    const { method, params } = request.postDataJSON();
+    if (method === 'eth_getBlockByNumber' && params?.[0] === 'latest') latest.push([request.url(), params]);
+  });
+  await page.clock.install({ time: rpc.start + 1000 });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  assert.ok(![...chunks].some(path => /\/assets\/council-.*\.js$/.test(path)));
+  assert.equal(latest.length, 0);
+  await page.getByRole('button', { name: '市政区', exact: true }).click();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  const pin = page.locator('.city-pin[data-place=council]');
+  await pin.waitFor();
+  assert.equal(await pin.innerText(), '出块议事厅');
+  assert.deepEqual(await pin.evaluate(own => {
+    const a = own.getBoundingClientRect();
+    return [...document.querySelectorAll('.city-labels button:not([hidden])')].filter(other => {
+      const b = other.getBoundingClientRect();
+      return other !== own && b.width && b.height && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }).map(other => other.textContent);
+  }), []);
+  await page.mouse.move(8, 850);
+  await shot('map');
+  await pin.click();
+  await page.locator('.city-panel h2').getByText('出块议事厅').waitFor();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  await shot('entry');
+  assert.equal(latest.length, 0);
+
+  await mintEntry(page);
+  await settled(page, 'council');
+  assert.equal(new URL(page.url()).searchParams.get('place'), 'council');
+  const debug = () => marketDebug(page, 'council');
+  await page.waitForFunction(() => window.__debug.venue('council')?.backfill.status === 'ready');
+  const initial = await debug();
+  assert.equal(initial.backfill.events, 40);
+  assert.equal(initial.observed, 41);
+  assert.equal(initial.unobserved, 0);
+  assert.equal(initial.seats, 24);
+  assert.ok(initial.backfill.bytes <= 80_000);
+  budget(initial.render, 'high', 220, 200_000, '议事厅回填高档');
+  const venue = page.locator('[data-venue=council]');
+  await venue.getByText('Arc 主网由许可制验证者出块；本页只显示链上的提议者地址。').waitFor();
+  await shot('interior');
+
+  const next = rpc.advance();
+  await page.waitForFunction(head => {
+    const result = window.__debug.venue('council');
+    return result.blockNumber === head && result.gavel.moving && result.gavel.progress >= .3;
+  }, next);
+  const moving = await debug();
+  assert.equal(moving.observed, 42);
+  assert.equal(moving.unobserved, 3);
+  assert.equal(moving.backfill.requests, initial.backfill.requests);
+  budget(moving.render, 'high', 220, 200_000, '议事厅飞槌高档');
+  await shot('gavel');
+  await page.waitForFunction(() => !window.__debug.venue('council').gavel.moving);
+  assert.notEqual((await debug()).gavel.seat, initial.gavel.seat);
+  assert.notDeepEqual((await debug()).gavel.position, initial.gavel.position);
+  await venue.getByRole('button', { name: '席位表' }).click();
+  assert.equal(await venue.locator('.council-seats tbody tr').count(), 24);
+  await venue.getByRole('button', { name: '区块流水' }).click();
+  await marketRows(page, 'council').filter({ hasText: '#' + next }).click();
+  const detail = venue.locator('.venue-detail');
+  await detail.getByText('gasUsed', { exact: true }).waitFor();
+  await detail.locator('a[href="' + new URL('/block/' + next, NETS.mainnet.tx).href + '"]').waitFor();
+  assert.match(await detail.innerText(), /0x[0-9a-f]{4}…[0-9a-f]{4}/);
+  assert.doesNotMatch(await detail.innerText(), /UNTRUSTED_PROPOSER|0x[0-9a-f]{40}/);
+  await shot('detail');
+
+  await page.clock.setSystemTime(rpc.start + 30 * 60_000);
+  await visible(page, '#report[data-venue-report] img');
+  await escape(page);
+  await venue.getByRole('button', { name: '议事厅时段报告' }).click();
+  await visible(page, '#report[data-venue-report] img');
+  await escape(page);
+  await venue.getByRole('button', { name: /返回城市/ }).click();
+  await settled(page, 'map');
+  const stopped = await debug();
+  assert.equal(stopped.running, false);
+  await page.clock.runFor(2100);
+  assert.equal((await debug()).requests, stopped.requests);
+  assert.ok(latest.length >= 2 && latest.every(([url, params]) =>
+    new URL(url).origin === NETS.mainnet.rpc && params[1] === false));
+  await pin.getByText('上次观察到 24 位提议者').waitFor();
+  log('出块议事厅回填与实时', { backfill: initial.backfill, render: moving.render, unobserved: moving.unobserved });
 }

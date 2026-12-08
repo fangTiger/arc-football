@@ -65,7 +65,7 @@ function showWebglNotice(city) {
 }
 
 function preload() {
-  return mapModule ??= Promise.all([import('./scenes/city.js'), import('./venue/newsstand/map-sample.js'), import('./venue/agents/exterior.js')]).catch(error => {
+  return mapModule ??= Promise.all([import('./scenes/city.js'), import('./venue/newsstand/map-sample.js'), import('./world/exteriors.js')]).catch(error => {
     mapModule = null;
     throw error;
   });
@@ -79,9 +79,9 @@ async function loadScene(id) {
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
   }
   if (id === 'map') {
-    const [{ createCityScene }, { buildNewsstand, createNewsMapSample }, { buildAgents }] = await preload();
+    const [{ createCityScene }, { buildNewsstand, createNewsMapSample }, exteriors] = await preload();
     return map ??= createCityScene(engine, {
-      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, buildAgents, buildNewsstand, createNewsMapSample,
+      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, exteriors, buildNewsstand, createNewsMapSample,
     });
   }
   const { loadVenue } = await import('./venue/registry.js');
@@ -102,7 +102,7 @@ function transition(from, to, route, { interrupted }) {
 
 function start(scene) {
   // 室内深链沿用原有的后台比赛。地图首屏独立启动总线，不创建体育场。
-  const background = engine.webgl && scene && scene.id !== 'map' && scene.id !== 'stadium';
+  const background = engine.webgl && scene && scene.id !== 'map' && scene.id !== 'stadium' && scene.id !== 'council';
   const first = scene ?? getStadium();
   applyStatic();
   const host = createHost({
@@ -114,6 +114,7 @@ function start(scene) {
       if (id === 'stadium') delete document.body.dataset.audioPlace;
       else if (engine.webgl) document.body.dataset.audioPlace = id;
       audio.setPlace(id);
+      if (first.id === 'council' && id === 'map') void startFeed();
       if (!engine.webgl && id === 'stadium') showWebglNotice(false);
     },
     transition,
@@ -125,7 +126,7 @@ function start(scene) {
   };
 
   // 等首帧提交后再加载总线，避免着色器编译阻塞首个 RPC。
-  if (first.id !== 'stadium' && engine.webgl) requestAnimationFrame(() => setTimeout(startFeed, 0));
+  if (first.id !== 'stadium' && first.id !== 'council' && engine.webgl) requestAnimationFrame(() => setTimeout(startFeed, 0));
   if (!CITY_ENABLED || HOME_PLACE === 'stadium' || initial.params.has('capture')) return;
   const entry = document.createElement('button');
   entry.type = 'button';

@@ -73,7 +73,7 @@ export const beforeBazaarKeysGzip = 206_300;
 log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzip');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
-// 画廊外墙、灯箱和市集区入场机位随地图加载，室内仍走独立分块。
+// 地图保留原有预算，场所外观和内景由各自入口按需加载。
 budget('3D 城市分块', [city], 60_500);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
@@ -259,3 +259,15 @@ assert.ok(!initial.includes(manifest[agents].file) && !related('src/scenes/city.
   '首包和地图不得预载事务所内景');
 budget('事务所入口与样式', [manifest[agents].file, ...(manifest[agents].css ?? [])], 20_000);
 budget('事务所及所需分块', [...new Set([...venueFiles(agents), ...related(liveQuery, initial)])], 80_000);
+
+const council = 'src/venue/council/index.js';
+assert.ok(interiors.includes(council) && manifest[council]?.isDynamicEntry, '议事厅应按需加载');
+assert.ok(!initial.includes(manifest[council].file) && !related('src/scenes/city.js').includes(manifest[council].file),
+  '首包和地图不得预载议事厅内景');
+budget('议事厅入口与样式', [manifest[council].file, ...(manifest[council].css ?? [])], 20_000);
+budget('议事厅及所需分块', venueFiles(council), 80_000);
+
+const exteriors = 'src/world/exteriors.js';
+assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exteriors].file),
+  '地图场所外观应按需加载');
+budget('地图场所外观', [manifest[exteriors].file], 6_000);

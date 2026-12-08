@@ -55,7 +55,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
     state.onSelect?.(action);
   }
 
-  function paintDrawer() {
+  function paintDrawer(preserveScroll = false) {
     cleanupChart?.();
     cleanupChart = null;
     const charts = state.tabs ?? (state.drawChart ? [{ label: state.chartTitle, draw: state.drawChart }] : []);
@@ -96,7 +96,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
       }
 
     }
-    const scroll = resolved ? drawer.scrollTop : 0;
+    const scroll = resolved || preserveScroll ? drawer.scrollTop : 0;
     if ((!charts.length && !state.feedTab) || resolved) drawerContent.replaceChildren(content);
     else {
       const tabs = document.createElement('nav');
@@ -175,7 +175,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
       if (status.textContent !== state.status) status.textContent = state.status;
     }
     if (status) status.hidden = !state.status;
-    paintDrawer();
+    paintDrawer(state.preserveDrawerScroll);
   }
 
   root.append(drawer);

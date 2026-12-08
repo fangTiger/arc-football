@@ -1,0 +1,4 @@
+// 城市加载时一起准备外观，室内继续由场所注册表按需导入。
+export { buildAgents as agents } from '../venue/agents/exterior.js';
+export { buildCouncil as council } from '../venue/council/exterior.js';
+export { buildGallery as gallery } from '../venue/gallery/exterior.js';

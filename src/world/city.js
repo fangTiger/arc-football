@@ -327,7 +327,7 @@ function extraLights(L, net, lots, quality) {
   for (const b of lots) if (b.h > 190) push(b.x, b.h + 1, b.z, '#ff3b30', .8, 1.2);
 }
 
-export function buildCity(scene, { quality = 'high', buildAgents, buildNewsstand } = {}) {
+export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand } = {}) {
   const SK = SKY;
   scene.background = null;
   // 指数高度雾：雾色 = 天空在地平线处的颜色；贴地 8 km 外约 60% 被吞没（atmos.js installHeightFog）
@@ -370,7 +370,7 @@ export function buildCity(scene, { quality = 'high', buildAgents, buildNewsstand
   bake(harbor);
   scene.add(harbor);
   const places = {};
-  const builders = { ...BUILDERS, stadium: buildStadium, agents: buildAgents, newsstand: buildNewsstand };
+  const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium, newsstand: buildNewsstand };
   for (const p of LAYOUT) {
     const built = builders[p.id]();
     built.group.position.set(p.pos[0], 0, p.pos[1]);
