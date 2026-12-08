@@ -158,7 +158,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       }).finally(() => {
         if (pendingBackfill === task) {
           pendingBackfill = backfillController = null;
-          void query?.start({ cursor: retainedCycle?.cursor, catchUp: backfillStatus.status === 'error' });
+          void query?.start({ cursor: retainedCycle?.cursor, catchUp: backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false });
         }
       });
       return task;

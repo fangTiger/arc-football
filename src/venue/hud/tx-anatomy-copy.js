@@ -3,6 +3,10 @@ import { registerTranslations } from '../../i18n.js';
 
 registerTranslations({
   en: {
+    txAnatomy_agentRegistration: "Agent registration",
+    txAnatomy_agentMetadata: "Agent profile change",
+    txAnatomy_agentFeedback: "Agent feedback",
+    txAnatomy_agentValidation: "Agent validation",
     txAnatomyTooLarge: "Transaction too large. View it in the block explorer.",
     txAnatomyError: "Could not read the transaction receipt",
     txAnatomyCount: "{count} events",
@@ -47,6 +51,10 @@ registerTranslations({
     txAnatomy_post_event: "Post Office event",
   },
   zh: {
+    txAnatomy_agentRegistration: "代理登记",
+    txAnatomy_agentMetadata: "代理资料变更",
+    txAnatomy_agentFeedback: "代理评价",
+    txAnatomy_agentValidation: "代理验证",
     txAnatomyTooLarge: "交易过大，请在区块浏览器查看",
     txAnatomyError: "无法读取交易收据",
     txAnatomyCount: "共 {count} 个事件",

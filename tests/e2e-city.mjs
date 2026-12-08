@@ -1,3 +1,5 @@
+import { LAYOUT } from '../src/world/catalog.js';
+import { AGENT_FILTERS, AGENT_REGISTRIES, AGENT_TOPICS } from '../src/venue/agents/filters.js';
 import { collection as gallerySeries, mintLog as galleryLog, word as galleryWord } from './fixtures/gallery/logs.mjs';
 // 离线验收。主网、测试网和本地地址代理均在浏览器里拦截。
 import assert from 'node:assert/strict';
@@ -407,7 +409,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 18);
+      assert.equal(ids.length, LAYOUT.length + 1);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -568,12 +570,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 18);
+    assert.equal(await page.locator('.city-pin').count(), LAYOUT.length + 1);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 18);
+    assert.equal(await page.locator('.city-pin:visible').count(), LAYOUT.length + 1);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -988,6 +990,10 @@ try {
   const gallery = galleryMock();
   await test('画廊：市集入口、回填、实时挂画、详情和高档预算',
     (page, chunks) => checkGallery(page, chunks, gallery), { respond: gallery.respond, timezoneId: 'UTC' });
+
+  const agents = agentsMock();
+  await test('代理人事务所：市政区入口、回填、实时登记、批量抽屉、交易解剖与高档预算',
+    (page, chunks) => checkAgents(page, chunks, agents), { respond: agents.respond, timezoneId: 'UTC' });
 
   await test('未知场所提示', async page => {
     await open(page, '?place=nowhere&lang=zh');
@@ -2913,7 +2919,8 @@ function marketMock() {
       const market = method === 'eth_getLogs' && (
         topic0.length === 2 && (topic0.includes(SWAP_V4) && topic0.includes(SWAP_V3) || topic0.includes(APPROVAL) && topic0.includes(PERMIT2_APPROVAL)) ||
         [arg?.address].flat().includes(CIRBTC) || arg?.address === ENTRY_POINT || arg?.address === postMapSample.filters[0].address ||
-        topic0.includes(dockMapSample.filters[0].topics[0][0])
+        topic0.includes(dockMapSample.filters[0].topics[0][0]) ||
+        [arg?.address].flat().includes(AGENT_REGISTRIES.identity)
       );
       if (market || method === 'eth_call' || method === 'eth_getTransactionReceipt') {
         requests.push({ method, arg, market, at: performance.now() });
@@ -3253,14 +3260,17 @@ async function verifyMarketCadence(page, rpc) {
   assert.equal(samples().length, 6, '地图每轮只查询一个场所');
   await page.clock.fastForward(121_000);
   await sampled('gallery');
+  await page.clock.fastForward(121_000);
+  await sampled('agents');
+  assert.deepEqual(samples().at(-1).arg.address, AGENT_FILTERS[0].address);
   const firstSample = await page.evaluate(() => window.__debug.marketMap().samples.bazaar.at);
   await visibility(true);
   await page.clock.fastForward(240_000);
-  assert.equal(samples().length, 6, '地图在后台四分钟期间没有专属抽样');
+  assert.equal(samples().length, 7, '地图在后台四分钟期间没有专属抽样');
   await visibility(false);
   await page.clock.fastForward(121_000);
   await page.waitForFunction(at => window.__debug.marketMap().samples.bazaar.at > at, firstSample);
-  assert.equal(samples().length, 7, '回到前台后恢复抽样');
+  assert.equal(samples().length, 8, '回到前台后恢复抽样');
 
   await enterMarket(page, 'bazaar');
   await cursor('bazaar', rpc.head);
@@ -4781,7 +4791,7 @@ async function checkExchange(page, chunks, rpc) {
   await page.clock.install({ time: rpc.start + 1000 });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
-  assert.equal(await page.locator('.city-pin').count(), 18);
+  assert.equal(await page.locator('.city-pin').count(), LAYOUT.length + 1);
   assert.ok(![...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)), '地图不预载大厅');
   await page.getByRole('button', { name: '金融区', exact: true }).click();
   await page.waitForFunction(() => {
@@ -5003,4 +5013,129 @@ async function checkGallery(page, chunks, rpc) {
   assert.ok(targetedQueries.every(arg => arg.address.length === 6 && Number(arg.toBlock) < discovery.coveredFromBlock));
   assert.ok(rpc.queries.every(arg => arg.topics.length === 2));
   log('画廊回填与实时', { backfill: replay.backfill, live: installed.score.count - replay.score.count, render: installed.render });
+}
+
+function agentsMock() {
+  const start = Date.UTC(2026, 11, 9, 12, 40), baseBlock = 931_000;
+  let head = baseBlock;
+  const word = value => '0x' + BigInt(value).toString(16).padStart(64, '0');
+  const payload = '<img src=x onerror=alert(1)>UNTRUSTED_URI';
+  const logs = [], queries = [];
+  function add(topic, registry, block, index, id, owner = id + 500) {
+    const topics = topic === AGENT_TOPICS.MetadataUpdate ? [topic] : registry === 'validation'
+      ? [topic, word(owner), word(id)] : [topic, word(id), word(owner)];
+    const row = { address: AGENT_REGISTRIES[registry], topics, blockNumber: exchangeHex(block),
+      blockTimestamp: exchangeHex(start / 1000 + block - baseBlock), logIndex: exchangeHex(index),
+      transactionHash: word(BigInt(block) * 10_000n + BigInt(id)), data: topic === AGENT_TOPICS.MetadataUpdate ? word(id)
+        : '0x' + Buffer.from(payload).toString('hex') };
+    logs.push(row);
+    return row;
+  }
+  for (let i = 0; i < 6; i++) add(AGENT_TOPICS.Registered, 'identity', head - 26 + i, 0, 100 + i, 77);
+  for (let i = 0; i < 6; i++) add(AGENT_TOPICS.Registered, 'identity', head - 300 + i, 0, 200 + i);
+  add(AGENT_TOPICS.MetadataUpdate, 'identity', head - 3, 0, 100);
+  add(AGENT_TOPICS.NewFeedback, 'reputation', head - 2, 0, 105);
+  add(AGENT_TOPICS.ValidationRequest, 'validation', head - 1, 0, 105);
+  add(TRANSFER_TOPIC, 'identity', head - 21, 1, 105, 77);
+  add(AGENT_TOPICS.Approval, 'identity', head - 21, 2, 105, 77);
+
+  return {
+    start, queries, payload,
+    publish() {
+      head += 15;
+      const registration = add(AGENT_TOPICS.Registered, 'identity', head, 0, 999, 0x123456);
+      add(AGENT_TOPICS.NewFeedback, 'reputation', head, 1, 999);
+      for (let i = 0; i < 8; i++) add(AGENT_TOPICS.MetadataUpdate, 'identity', head, i + 2, 300 + i);
+      return { head, tx: registration.transactionHash };
+    },
+    respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return exchangeHex(head);
+      if (method === 'eth_getBlockByNumber') return { timestamp: exchangeHex(start / 1000 + Number(arg) - baseBlock) };
+      if (method === 'eth_getTransactionReceipt') return { ...mock.eth_getTransactionReceipt,
+        logs: logs.filter(log => log.transactionHash === arg) };
+      if (method === 'eth_getLogs' && [arg.address].flat().some(address => AGENT_FILTERS[0].address.includes(address))) {
+        queries.push(arg);
+        return logs.filter(log => [arg.address].flat().includes(log.address) &&
+          (!arg.topics || arg.topics[0] === log.topics[0]) &&
+          Number(log.blockNumber) >= Number(arg.fromBlock) && Number(log.blockNumber) <= Number(arg.toBlock));
+      }
+    },
+  };
+}
+
+async function checkAgents(page, chunks, rpc) {
+  const dir = process.env.CITY_AGENTS_SHOTS ?? '/tmp';
+  mkdirSync(dir, { recursive: true });
+  const shot = name => page.screenshot({ path: dir + '/agents-' + name + '.png' });
+  await page.clock.install({ time: rpc.start + 1000 });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  assert.ok(![...chunks].some(path => /\/assets\/agents-.*\.js$/.test(path)));
+  await page.getByRole('button', { name: '市政区', exact: true }).click();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  const pin = page.locator('.city-pin[data-place=agents]');
+  await pin.waitFor();
+  const overlap = await pin.evaluate(own => {
+    const a = own.getBoundingClientRect();
+    return [...document.querySelectorAll('.city-labels button:not([hidden])')].filter(other => {
+      const b = other.getBoundingClientRect();
+      return other !== own && b.width && b.height && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }).map(other => other.dataset.place);
+  });
+  assert.deepEqual(overlap, []);
+  await shot('map');
+  await pin.click();
+  await page.locator('.city-panel h2').getByText('代理人事务所').waitFor();
+  await page.locator('.city-panel').getByText(/近 .* 块 .* 条注册表事件/).waitFor();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  await shot('entry');
+  await mintEntry(page);
+  await settled(page, 'agents');
+  assert.equal(new URL(page.url()).searchParams.get('place'), 'agents');
+  await page.waitForFunction(() => window.__debug.venue('agents')?.backfill?.status === 'ready');
+  const replay = await marketDebug(page, 'agents');
+  assert.deepEqual(replay.score, { registrations: 12, metadata: 1, feedback: 1, validation: 1,
+    batch: 6, batchShare: .5, blocks: [930700, 930999] });
+  assert.equal(replay.drawers, 12);
+  assert.equal(replay.grayDrawers, 6);
+  assert.equal(replay.robots, 0);
+  assert.equal(replay.installed, 0);
+  assert.ok(replay.backfill.bytes <= 80_000 && replay.backfill.requests <= 4);
+  budget(replay.render, 'high', 220, 200_000, '事务所回填高档');
+  const venue = page.locator('[data-venue=agents]');
+  const notice = venue.getByText('登记只说明链上发生了这件事，不代表这个代理真实在运营。', { exact: false });
+  await notice.waitFor();
+  await shot('interior');
+
+  const published = rpc.publish();
+  await page.waitForFunction(head => window.__debug.venue('agents')?.liveQuery.cursor === head, published.head);
+  await page.waitForFunction(() => window.__debug.venue('agents').phase === 'walk');
+  const called = await marketDebug(page, 'agents');
+  assert.equal(called.called, '999');
+  assert.equal(called.flashes, 1);
+  assert.equal(called.score.registrations, 13);
+  assert.equal(called.robots, 8);
+  budget(called.render, 'high', 220, 200_000, '事务所实时高档');
+  await shot('calling');
+  await page.waitForFunction(() => window.__debug.venue('agents').installed === 1);
+  const row = marketRows(page, 'agents').filter({ hasText: '登记' }).filter({ hasText: '#999' });
+  await row.click();
+  const detail = venue.locator('.venue-detail');
+  await detail.getByText('0x0000…3456', { exact: true }).waitFor();
+  assert.ok(!(await detail.innerText()).includes('UNTRUSTED_URI'));
+  await detail.locator('a[href="' + NETS.mainnet.tx + published.tx + '"]').waitFor();
+  await detail.getByText('整笔交易', { exact: true }).click();
+  await detail.locator('.tx-anatomy li').filter({ hasText: '代理登记 #999' }).waitFor();
+  await detail.locator('.tx-anatomy li').filter({ hasText: '代理评价 #999' }).waitFor();
+  await notice.waitFor();
+  await shot('detail');
+
+  await page.clock.setSystemTime(rpc.start + 30 * 60_000);
+  await visible(page, '#report[data-venue-report] img');
+  await escape(page);
+  await venue.getByRole('button', { name: /返回城市/ }).click();
+  await settled(page, 'map');
+  assert.equal((await marketDebug(page, 'agents')).liveQuery.running, false);
+  assert.ok(rpc.queries.every(query => !query.topics && query.address.length === 3));
+  log('代理人事务所回填与实时', { backfill: replay.backfill, gray: replay.grayDrawers, render: called.render });
 }

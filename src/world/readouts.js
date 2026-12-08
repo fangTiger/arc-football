@@ -20,7 +20,7 @@ export function placeSummary(place, data, now = Date.now()) {
   if (id === 'exchange') return sample?.perMinute != null
     ? t(key, { n: count(sample.perMinute) }) : t('cityFirstSample');
   if (sample) return t(key, { n: count(sample.count), blocks: count(sample.blocks) });
-  if (['bazaar', 'keys', 'gold', 'dock', 'apartments', 'post', 'gallery'].includes(id)) return t('cityFirstSample');
+  if (['bazaar', 'keys', 'gold', 'dock', 'apartments', 'post', 'gallery', 'agents'].includes(id)) return t('cityFirstSample');
   if (id === 'stadium') return Number.isFinite(data.feed?.window?.count) && data.feed.lastBlock
     ? t(key, { n: count(data.feed.window.count) }) : stats();
   if (id === 'vault') return data.feed?.lastBlock

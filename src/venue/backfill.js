@@ -36,7 +36,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     }
     if (head == null) {
       head = await request('eth_blockNumber', [], bytes => { result.bytes += bytes; },
-        strictMaxBytes ? maxBytes : undefined);
+        strictMaxBytes ? maxBytes : undefined, strictMaxRequests ? { singleAttempt: true } : undefined);
     }
     head = Number(head);
     if (!Number.isSafeInteger(head) || head < 0) throw new RangeError('回填区块高度无效');
@@ -60,7 +60,8 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     let width = Math.min(pageBlocks, maxPageBlocks);
     for (let to = end; to >= start && !result.truncated;) {
       const from = Math.max(start, to - width + 1), beforeBytes = result.bytes;
-      const routing = isHistoricalRange(from, to, head) ? { immutable: true, head, ...(strictMaxRequests && { singleAttempt: true }) } : undefined;
+      const routing = isHistoricalRange(from, to, head) ? { immutable: true, head } : undefined;
+      const requestRouting = strictMaxRequests ? { ...routing, singleAttempt: true } : routing;
       const page = [];
       for (const filter of filters) {
         const remaining = maxBytes - result.bytes;
@@ -69,7 +70,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
         try {
           logs = await request('eth_getLogs', [{
             ...filter, fromBlock: hex(from), toBlock: hex(to),
-          }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined, routing);
+          }], n => { bytes = n; }, strictMaxBytes ? remaining : undefined, requestRouting);
           if (!Array.isArray(logs)) throw new TypeError('回填日志响应无效');
         } catch (error) {
           signal?.throwIfAborted();

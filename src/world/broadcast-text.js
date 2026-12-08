@@ -10,7 +10,7 @@ const names = {
   bridge: ['跨链桥', 'Cross-chain Bridge'], fx: ['汇兑所', 'Night Exchange'],
   vending: ['售货机巷', 'Vending Alley'], vault: ['金库', 'The Vault'],
   bazaar: ['夜市', 'Night Bazaar'], keys: ['钥匙铺', 'Key Cutter'],
-  gallery: ['链上画廊', 'Gallery'],
+  gallery: ['链上画廊', 'Gallery'], agents: ['代理人事务所', 'Agent Registry'],
   exchange: ['交易所', 'Exchange'],
   dock: ['流动性码头', 'Liquidity Dock'],
   gold: ['金店', 'Gold Counter'], apartments: ['公寓楼', 'Apartments'], post: ['邮局', 'Post Office'],
@@ -35,6 +35,7 @@ export function broadcastText(entry, language, connected) {
   const prefix = names[place][zh ? 0 : 1] + ' · ';
   if (sample) {
     const n = number(sample.count), blocks = number(sample.blocks);
+    if (place === 'agents') return prefix + pick(`近 ${blocks} 块 ${n} 条注册表事件（抽样）`, `${n} registry events in ${blocks} blocks (sampled)`);
     if (place === 'gallery') return prefix + pick(`近 ${blocks} 块铸造 ${n} 件（抽样）`, `${n} mints in ${blocks} blocks (sampled)`);
     if (place === 'exchange') return prefix + pick(`近 ${blocks} 块 ${n} 笔成交（抽样）`, `${n} trades in ${blocks} blocks (sampled)`);
     if (place === 'dock') return prefix + pick(`近 ${blocks} 块 ${n} 笔流动性变动（抽样）`, `${n} liquidity changes in ${blocks} blocks (sampled)`);

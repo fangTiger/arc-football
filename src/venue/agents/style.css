@@ -1,0 +1,34 @@
+.venue-shell[data-venue=agents] {
+  --paper: #e0ece5;
+  --line: #6e9b975e;
+}
+[data-venue=agents] :is(.venue-scoreboard h2, .venue-drawer h3) { color: #c1e9df }
+[data-venue=agents] .venue-feed-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+[data-venue=agents] .venue-feed-row time { color: #9eb6bd; font-variant-numeric: tabular-nums }
+[data-venue=agents] .venue-detail dl { clear: both; grid-template-columns: 80px minmax(0, 1fr) }
+[data-venue=agents] .venue-shift-report { position: absolute; top: 23px; left: 150px; pointer-events: auto }
+.agents-notice {
+  position: absolute;
+  bottom: 22px;
+  left: 22px;
+  max-width: min(530px, 49vw);
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #6e9b975e;
+  border-radius: 9px;
+  color: #deeee9;
+  background: #101d25f0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+@media (min-width: 821px) {
+  [data-venue=agents] .venue-hud .venue-drawer { top: auto; bottom: 22px; width: 288px; max-height: 25vh }
+  [data-venue=agents] .venue-hud .venue-drawer:has(.venue-detail) { width: 308px; max-height: 36vh }
+}

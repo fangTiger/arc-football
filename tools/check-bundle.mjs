@@ -252,3 +252,10 @@ for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', arca
   assert.ok(!related(entry).includes(beatEntry.file), '链上节拍游戏逻辑进入了 ' + entry + ' 的静态依赖');
 }
 budget('链上节拍按需分块', related(beat, initial), 40_000);
+
+const agents = 'src/venue/agents/index.js';
+assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
+assert.ok(!initial.includes(manifest[agents].file) && !related('src/scenes/city.js').includes(manifest[agents].file),
+  '首包和地图不得预载事务所内景');
+budget('事务所入口与样式', [manifest[agents].file, ...(manifest[agents].css ?? [])], 20_000);
+budget('事务所及所需分块', [...new Set([...venueFiles(agents), ...related(liveQuery, initial)])], 80_000);

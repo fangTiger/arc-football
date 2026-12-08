@@ -65,7 +65,7 @@ function showWebglNotice(city) {
 }
 
 function preload() {
-  return mapModule ??= Promise.all([import('./scenes/city.js'), import('./venue/newsstand/map-sample.js')]).catch(error => {
+  return mapModule ??= Promise.all([import('./scenes/city.js'), import('./venue/newsstand/map-sample.js'), import('./venue/agents/exterior.js')]).catch(error => {
     mapModule = null;
     throw error;
   });
@@ -79,9 +79,9 @@ async function loadScene(id) {
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
   }
   if (id === 'map') {
-    const [{ createCityScene }, { buildNewsstand, createNewsMapSample }] = await preload();
+    const [{ createCityScene }, { buildNewsstand, createNewsMapSample }, { buildAgents }] = await preload();
     return map ??= createCityScene(engine, {
-      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, buildNewsstand, createNewsMapSample,
+      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, buildAgents, buildNewsstand, createNewsMapSample,
     });
   }
   const { loadVenue } = await import('./venue/registry.js');

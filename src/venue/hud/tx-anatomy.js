@@ -52,6 +52,13 @@ function renderStep(step, t) {
         parts.push(text(' · '), name('txAnatomy_swap_' + step.direction), text(' · '), amount(price + ' ' + step.unit));
       }
       break;
+    case 'agentRegistration':
+    case 'agentMetadata':
+    case 'agentFeedback':
+    case 'agentValidation':
+      parts.push(name('txAnatomy_' + kind));
+      if (step.agentId != null) parts.push(text(' '), amount('#' + step.agentId));
+      break;
     case 'poolListing':
       parts.push(name('txAnatomy_' + kind), text(' · '),
         ...step.pair.flatMap(({ symbol, address: id }, i) => [

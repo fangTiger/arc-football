@@ -41,8 +41,8 @@ export function instance(object, index, x, y, z, w = 1, h = 1, d = 1, tint, yaw 
   if (tint != null) object.instanceColor.needsUpdate = true;
 }
 
-export function sign(root, w, h, x, y, z, { fill = '#261719', ink = '#ffe8b1', border = '#ba8251', size = 52 } = {}) {
-  const { texture, redraw } = canvasTexture(768, 256);
+export function sign(root, w, h, x, y, z, { fill = '#261719', ink = '#ffe8b1', border = '#ba8251', size = 52, aspectCorrect = false } = {}) {
+  const { texture, redraw } = canvasTexture(aspectCorrect ? Math.min(3072, Math.round(256 * w / h)) : 768, 256);
   const face = mesh(root, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture }), x, y, z, w, h);
   let previous;
   return { face, paint(...lines) {

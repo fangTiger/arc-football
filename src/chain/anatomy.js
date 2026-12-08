@@ -1,6 +1,7 @@
 import { BRIDGE, CCTP_DOMAINS, REGISTRY } from '../city/registry.js';
 import { classify } from '../city/classify.js';
 import { TRANSFER_TOPIC, USDC_NATIVE_LOG, ZERO } from '../config.js';
+import { isAgentCompanion, isAgentRegistry, parseAgent } from '../venue/agents/filters.js';
 import { TOKENS } from '../venue/venue-tokens.js';
 import { address, topicAddress, words } from '../venue/log-fields.js';
 import { parseApartment } from '../venue/apartments/rules.js';
@@ -84,6 +85,11 @@ function bridgeStep(log, registry, name) {
 function decodeStep(log, receipt, registry, rawLogs) {
   const [topic] = log.topics;
   const emitter = log.address;
+  if (isAgentRegistry(emitter)) {
+    if (isAgentCompanion(topic)) return { kind: 'skip' };
+    const agent = parseAgent(log, clock);
+    return agent ? { kind: agent.kind, agentId: agent.agentId, venue: 'agents' } : null;
+  }
   const name = registry?.events[topic];
   const token = tokenAt(registry, emitter);
   if (emitter === CIRBTC && (topic === MINT || topic === BURN)) {

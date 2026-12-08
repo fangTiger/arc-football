@@ -47,7 +47,7 @@ export function createLiveQuery({
   const initialWindow = Math.min(MAX_BLOCKS, Math.max(1, Math.floor(query.intervalMs / 500)));
   const timestamps = new Map();
   let controller, timer, cursor, pending, error, catchUp = false, started = false;
-  const interval = () => query.intervalMs * (level() >= 1 ? 2 : 1);
+  const interval = () => query.intervalMs * (!query.fixedInterval && level() >= 1 ? 2 : 1);
 
   async function timestamped(log, signal, reserve) {
     if (!query.blockTimestamps || log.removed || /^0x[\da-f]+$/i.test(log.blockTimestamp)
