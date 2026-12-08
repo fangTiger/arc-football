@@ -225,8 +225,8 @@ export function buildHall(scene) {
   floor.receiveShadow = true; scene.add(floor);
   const B = brick(); B.repeat.set(1, 1); const brickM = STD({ map: B, normalMap: brickNormal(B), roughness: .95 });
   const corr = corrugated(); corr.repeat.set(1, 1); const corrM = STD({ map: corr, roughness: .62, metalness: .45 });
-  const winTex = cvs(512, 128, (g, w, h) => { g.fillStyle = '#0b1220'; g.fillRect(0, 0, w, h); const r = rng(4); for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,${170 + r() * 60 | 0},90,${r() * .5})`; g.fillRect(r() * w, h * .55 + r() * h * .4, 2 + r() * 4, 2); } g.fillStyle = '#15181c'; for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 6, h); g.fillRect(0, 0, w, 6); g.fillRect(0, h / 2 - 3, w, 6); g.fillRect(0, h - 6, w, 6); });
-  const winM = new THREE.MeshStandardMaterial({ map: winTex, emissiveMap: winTex, emissive: new THREE.Color('#ffffff').multiplyScalar(.25), roughness: .2, metalness: .3 }); // 高窗：外面是城市夜色（远处零星窗灯）
+  const winTex = cvs(512, 128, (g, w, h) => { const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#607f9e'); sky.addColorStop(1, '#182a43'); g.fillStyle = sky; g.fillRect(0, 0, w, h); const r = rng(4); for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,${170 + r() * 60 | 0},90,${r() * .5})`; g.fillRect(r() * w, h * .55 + r() * h * .4, 2 + r() * 4, 2); } g.fillStyle = '#15181c'; for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 6, h); g.fillRect(0, 0, w, 6); g.fillRect(0, h / 2 - 3, w, 6); g.fillRect(0, h - 6, w, 6); });
+  const winM = new THREE.MeshStandardMaterial({ map: winTex, emissiveMap: winTex, emissive: new THREE.Color('#ffffff').multiplyScalar(.95), roughness: .2, metalness: .3 }); // 高窗：外面是城市夜色（远处零星窗灯）
   const walls = new THREE.Group();
   // 后墙（三个墙洞 3.4 × 3.2 米）
   const hx = Object.values(HOLES), hw = 1.7, hh = 3.2;
@@ -265,12 +265,12 @@ export function buildHall(scene) {
   // 高天车灯及钠灯光源
   const lamps = []; for (const z of [-12, -1, 10]) for (const x of [-22, -11, 0, 11, 22]) lamps.push([x, 13.9, z]);
   scene.add(inst(new THREE.CylinderGeometry(.32, .85, .8, 20, 1, true), darkSteel, lamps, false));
-  scene.add(inst(new THREE.CircleGeometry(.78, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb46a').multiplyScalar(6) }), lamps.map((l) => [l[0], l[1] - .38, l[2]]), false));
+  scene.add(inst(new THREE.CircleGeometry(.78, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc795').multiplyScalar(4.2) }), lamps.map((l) => [l[0], l[1] - .38, l[2]]), false));
   const sod = '#ffa652';
-  for (const [x, z] of [[-16, -8], [4, -14], [18, 4]]) { const L = new THREE.PointLight(sod, 220, 48, 2); L.position.set(x, 13.2, z); scene.add(L); }
-  const key = new THREE.SpotLight('#ffb36b', 450, 60, 1.05, .75, 2); key.position.set(-2, 16.4, 8); key.target.position.set(0, 0, -6); key.castShadow = true;
+  for (const [x, z] of [[-16, -8], [4, -14], [18, 4]]) { const L = new THREE.PointLight(sod, 135, 48, 2); L.position.set(x, 13.2, z); scene.add(L); }
+  const key = new THREE.SpotLight('#ffe0bf', 410, 60, 1.05, .75, 2); key.position.set(-2, 16.4, 8); key.target.position.set(0, 0, -6); key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .03; key.shadow.camera.near = 4; key.shadow.camera.far = 40; scene.add(key, key.target);
-  scene.add(new THREE.HemisphereLight('#8c9db8', '#654735', .66));
+  scene.add(new THREE.HemisphereLight('#a7bbd6', '#635952', .78));
   // 地面标线：黄色人行通道 + 冲压机周围的警示斑马线
   const lineM = STD({ color: '#b9891c', roughness: .75, polygonOffset: true, polygonOffsetFactor: -2 });
   const lg = []; for (const z of [3.4, 4.4]) lg.push(new THREE.PlaneGeometry(56, .14).rotateX(-Math.PI / 2).translate(0, .012, z));
@@ -280,15 +280,14 @@ export function buildHall(scene) {
   for (const [w, d, x, z, r] of [[10, .5, PRESS.x, PRESS.z + 4, 0], [10, .5, PRESS.x, PRESS.z - 4, 0], [8.5, .5, PRESS.x - 5, PRESS.z, Math.PI / 2], [8.5, .5, PRESS.x + 5, PRESS.z, Math.PI / 2],
     [9, .5, FURN.x, FURN.z + 4.6, 0], [9, .5, FURN.x - 4.5, FURN.z, Math.PI / 2]]) hg.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).rotateY(r).translate(x, .013, z));
   scene.add(mesh(merge(hg), hzM, 0, 0, 0, false));
-  // 杂物：木箱、钱袋托盘、气瓶、护栏立柱、工具柜
+  // 厂房边缘的散箱、气瓶及传送带护栏
   const crateM = STD({ color: '#ffffff', roughness: .85 }), r = rng(21), crates = [];
-  for (let i = 0; i < 16; i++) { const s = .9 + r() * .7, side = i < 8 ? -1 : 1, z = -18 + (i % 8) * 2.1 + r(); crates.push([side * (26.6 - r() * 1.2), s / 2 + (i % 3 === 0 ? s : 0), z, r() * .3, s, s, s, ['#5d4630', '#4a3a2a', '#394047', '#5a4a33'][i % 4]]); }
-  for (let i = 0; i < 6; i++) crates.push([-6 + i * 1.3 - 14, .55, 15 + (i % 2) * 1.2, 0, 1.2, 1.1, 1.2, '#41505a']);
+  for (let i = 0; i < 8; i++) {
+    const size = .9 + r() * .7, z = -18 + i * 2.1 + r();
+    crates.push([26.6 - r() * 1.2, size / 2, z, r() * .3, size, size, size,
+      ['#5d4630', '#4a3a2a', '#394047', '#5a4a33'][i % 4]]);
+  }
   scene.add(inst(BOX(1, 1, 1), crateM, crates));
-  const bagM = STD({ color: '#8a7656', roughness: .95 }), bags = [];
-  for (let p = 0; p < 3; p++) for (let i = 0; i < 9; i++) bags.push([-25 + p * 3.2 + (i % 3) * .75, .55 + Math.floor(i / 3) * .05 + (i % 2) * .1, -13 + Math.floor(i / 3) * .75, r() * 3, .5, .42, .5]);
-  scene.add(inst(new THREE.SphereGeometry(1, 12, 8), bagM, bags));
-  scene.add(inst(BOX(2.6, .18, 2.6), STD({ color: '#5a4630', roughness: .9 }), [[-24.2, .09, -12.25], [-21, .09, -12.25], [-17.8, .09, -12.25]]));
   const cylM = STD({ color: '#ffffff', roughness: .4, metalness: .5 }), gas = [];
   for (let i = 0; i < 7; i++) gas.push([27.6 - (i % 2) * .5, .8, 10 + i * .55, 0, 1, 1, 1, ['#2c5e3a', '#7b1f1f', '#2b3c66'][i % 3]]);
   scene.add(inst(new THREE.CylinderGeometry(.22, .22, 1.6, 12), cylM, gas));
@@ -326,6 +325,36 @@ export function buildHall(scene) {
   R.mats = { darkSteel, yellow, wornMetal };
   R.shadow = key;
   return R;
+}
+
+// 高窗的冷色补光与渐隐光柱共用入射方向。光柱不写入深度。
+export function addWindowLight(scene) {
+  const sky = new THREE.DirectionalLight('#b3d3ff', .95);
+  sky.position.set(-29, 13, -6);
+  sky.target.position.set(-7, 1, 0);
+  scene.add(sky, sky.target);
+  const { texture } = canvasTexture(64, 128, (ctx, w, h) => {
+    const fade = ctx.createRadialGradient(w / 2, h / 4, 0, w / 2, h / 4, w / 2);
+    fade.addColorStop(0, 'rgba(255,255,255,.9)');
+    fade.addColorStop(.58, 'rgba(255,255,255,.32)');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.scale(1, 2);
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h / 2);
+  });
+  const material = new THREE.MeshBasicMaterial({
+    map: texture, color: '#8bbcff', blending: THREE.AdditiveBlending,
+    opacity: .13, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const beams = [-12, -5, 2].map(z => {
+    const geometry = new THREE.PlaneGeometry();
+    geometry.attributes.position.setXYZ(0, -29.6, 13.9, z);
+    geometry.attributes.position.setXYZ(1, -29.6, 11.5, z);
+    geometry.attributes.position.setXYZ(2, -11.5, 5.5, z + 2.8);
+    geometry.attributes.position.setXYZ(3, -11.5, .3, z + 2.8);
+    return geometry;
+  });
+  scene.add(mesh(merge(beams), material, 0, 0, 0, false));
 }
 
 // ---------- 机器：冲压机、熔炉、EURC 小炉、传送带、净发行表、黑板、灯箱、LED ----------

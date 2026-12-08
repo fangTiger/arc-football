@@ -32,7 +32,7 @@ export async function loadVenue(id, city, feedStatus) {
   let venue;
   if (id === 'mint') {
     const { configureMint } = await loadMint();
-    const { createInterior, rules, period, backfill, hud, animationStats } = configureMint(pickNet(location.search));
+    const { createInterior, rules, period, backfill, hud, animationStats, interiorStats } = configureMint(pickNet(location.search));
     venue = await defineVenue({ id, load: async () => ({ createInterior }), rules, period, backfill, hud,
       history: { kinds: ['mint', 'burn', 'supply.reason'], minutes: 60 } })();
     const debug = (window.__debug ??= {});
@@ -46,7 +46,7 @@ export async function loadVenue(id, city, feedStatus) {
         actions: recentActions.length, reasons: recentActions.reduce((counts, { supplyReason }) => {
           counts[supplyReason] = (counts[supplyReason] ?? 0) + 1;
           return counts;
-        }, {}), backfill, replayed, animation: animationStats(), render: debug.place?.().render,
+        }, {}), backfill, replayed, animation: animationStats(), ...interiorStats(), render: debug.place?.().render,
       };
     };
   } else if (id === 'bridge') {

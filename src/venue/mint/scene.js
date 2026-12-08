@@ -10,9 +10,10 @@ import { VENUE_GRADE } from '../scene-kit.js';
 import { advanceCoinBelt, createActionQueue } from './animation.js';
 import { MINT_SHIFT_MS } from './config.js';
 import { cameraFollow, shiftNumber } from './hud.js';
+import { addMintProps } from './props.js';
 import { buildShiftReport, summarizeMintShift } from './report.js';
 import {
-  BACK, BELT_V, BELT_Y, CHUTE, CROSS, EURC, FURN, HOLES, PRESS, buildHall, buildMachines,
+  BACK, BELT_V, BELT_Y, CHUTE, CROSS, EURC, FURN, HOLES, PRESS, addWindowLight, buildHall, buildMachines,
   buildParticles, coinFace, drawBoard, drawLed, milled, paintDial, readout,
 } from './workshop.js';
 
@@ -29,6 +30,34 @@ const at = action => action.symbol === 'EURC' ? EURC : action.type === 'press' ?
 const laneFor = reason => reason.startsWith('cctp-') ? 'bridge' : reason.startsWith('gateway-') ? 'vault' : 'other';
 const exits = Object.fromEntries(Object.entries(HOLES).map(([lane, x]) => [lane, x - .55]));
 const impact = .24;
+
+export function isMintPropOccluded(scene, eye, center) {
+  scene.updateMatrixWorld(true);
+  const direction = center.clone().sub(eye);
+  const ray = new THREE.Raycaster(eye, direction.clone().normalize(), 0, direction.length());
+  const solids = [];
+  scene.traverseVisible(object => {
+    if (object.isMesh && object.material.depthWrite) solids.push(object);
+  });
+  const first = ray.intersectObjects(solids, false)[0];
+  for (let object = first?.object; object; object = object.parent) {
+    if (object.name === 'mint-props') return true;
+  }
+  return false;
+}
+
+function checkPropOcclusion(scene) {
+  const centers = {
+    press: PRESS.clone().setY(2.38),
+    furnace: FURN.clone().setY(4.4),
+    EURC: EURC.clone().setY(2.1),
+  };
+  return {
+    overview: Object.values(centers).some(center => isMintPropOccluded(scene, overview.position, center)),
+    ...Object.fromEntries(Object.entries(shots).map(([name, shot]) =>
+      [name, isMintPropOccluded(scene, shot.position, centers[name])])),
+  };
+}
 
 function coinBatch(scene, symbol) {
   const geometry = new THREE.CylinderGeometry(.31, .31, .09, 20);
@@ -61,9 +90,11 @@ function clearResources(scene) {
 export function createInterior({ markTransaction, engine, showReport, showDetail, net, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#111318');
-  scene.fog = new THREE.FogExp2('#211913', .009);
+  scene.fog = new THREE.FogExp2('#1a222e', .009);
   // 灯具、屋架和高窗都进入反射预滤波，环境贴图只在挂载时生成。
   const hall = buildHall(scene), machines = buildMachines(scene, hall);
+  addMintProps(scene, BACK);
+  const propOcclusion = checkPropOcclusion(scene);
   const renderer = engine.renderer;
   const camera = new THREE.PerspectiveCamera(overview.fov, innerWidth / innerHeight, .12, 125);
   const previousShadow = hall.shadow.castShadow;
@@ -78,6 +109,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   const cool = new THREE.DirectionalLight('#9ab5d3', 1.2);
   cool.position.set(8, 11, 17);
   scene.add(cool);
+  addWindowLight(scene);
   const pressDesk = [-16.9, .01, .28], pickup = [-11.05, .01, .87];
   const cartPath = [[-14, .01, 5.4], [-7.4, .01, 5.4], [1.3, .01, 5.4]];
   const record = [-18, .01, 6.3];
@@ -442,10 +474,13 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   }
 
   cameraUpdate(0, performance.now());
+  const stats = () => ({ propOcclusion });
+  runtime.interiorStats = stats;
   return {
-    scene, camera, ambient, grade: VENUE_GRADE, apply, resume, suspend, localize, update, snapshot, roll,
+    scene, camera, ambient, stats, grade: { ...VENUE_GRADE, exposure: 1.13 }, apply, resume, suspend, localize, update, snapshot, roll,
     dispose() {
       suspend();
+      runtime.interiorStats = undefined;
       scene.environment = null;
       environment.dispose();
       clearResources(scene);

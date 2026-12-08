@@ -29,5 +29,6 @@ export function configureMint(net) {
     backfill: (_, _retained, options) => readBackfill({ net, ...options }),
     hud: data => mintHud(data, { ...runtime, roles, reasonFor: action => reasonForAction(action, data.state), merged: action => merges.get(reasonKey(action))?.actions }),
     animationStats: () => runtime.animation?.(),
+    interiorStats: () => runtime.interiorStats?.(),
   };
 }
