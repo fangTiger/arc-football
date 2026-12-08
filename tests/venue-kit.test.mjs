@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { NETS, USDC, USDC_NATIVE_LOG } from '../src/config.js';
+import { createRpcPool, MAINNET_RPC_URLS } from '../src/chain/rpc-pool.js';
 import { lang, setLang } from '../src/i18n.js';
 import { exampleVenueReducer } from './fixtures/city/venue-example.mjs';
 
@@ -137,6 +138,36 @@ test('回填经令牌桶逐页串行读取，每段最多 2000 块，响应超�
   assert.deepEqual(result.logs.map(log => Number(log.blockNumber)), [6000, 8000, 10_000]);
   assert.equal(result.bytes, 62_000);
   assert.equal(result.truncated, true);
+});
+
+test('主网回填链头查询和链头页先领令牌，历史页走备用节点时直接发出', async () => {
+  const { createBackfill } = await import('../src/venue/backfill.js');
+  const pool = createRpcPool(() => 0);
+  const [official, , blockdaemon] = MAINNET_RPC_URLS;
+  const seen = [];
+  const signal = new AbortController().signal;
+  const backfill = createBackfill({
+    bucket: () => ({ async acquire(priority, requestSignal) {
+      assert.equal(priority, 'backfill');
+      assert.equal(requestSignal, signal);
+      seen.push('令牌');
+    } }),
+    rpc: (url, method, params, _timeout, _onBytes, _limit, requestSignal, routing) =>
+      pool.request(url, method, params, endpoint => {
+        seen.push([endpoint, method, params[0]?.toBlock]);
+        return method === 'eth_blockNumber' ? '0x64' : [];
+      }, { ...routing, signal: requestSignal }),
+  });
+  const result = await backfill({
+    net: NETS.mainnet, address: USDC, minutes: 1, blockSeconds: 1, pageBlocks: 20,
+    maxBytes: 1000, maxRequests: 3, strictMaxRequests: true, signal,
+  });
+  assert.deepEqual(seen, [
+    '令牌', [official, 'eth_blockNumber', undefined],
+    '令牌', [official, 'eth_getLogs', '0x64'],
+    [blockdaemon, 'eth_getLogs', '0x50'],
+  ]);
+  assert.equal(result.requests, 3);
 });
 
 test('同一场所跨并发调用及重新进场只回填一次，从同一 Promise 取结果', async () => {

@@ -1,7 +1,7 @@
 import { rpc as readRpc, RPC_RESPONSE_LIMIT } from '../chain/rpc.js';
 import { isHistoricalRange } from '../chain/rpc-pool.js';
 import { getNetworkBucket } from '../city/budget.js';
-import { USDC_NATIVE_LOG } from '../config.js';
+import { NETS, USDC_NATIVE_LOG } from '../config.js';
 
 const PAGE_BLOCKS = 2000;
 const ESTIMATED_BLOCK_SECONDS = .55;
@@ -28,8 +28,9 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
       throw new RangeError('回填最大分页块数必须为正整数');
     }
     const tokens = bucket(net.key);
+    const acquire = () => tokens.acquire('backfill', signal);
     async function request(method, params, onBytes, maxBytes, routing) {
-      await tokens.acquire('backfill', signal);
+      if (!routing?.gate) await acquire();
       signal?.throwIfAborted();
       result.requests++;
       return rpc(net.rpc, method, params, undefined, onBytes, maxBytes, signal, routing);
@@ -60,7 +61,8 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     let width = Math.min(pageBlocks, maxPageBlocks);
     for (let to = end; to >= start && !result.truncated;) {
       const from = Math.max(start, to - width + 1), beforeBytes = result.bytes;
-      const routing = isHistoricalRange(from, to, head) ? { immutable: true, head } : undefined;
+      const routing = isHistoricalRange(from, to, head)
+        ? { immutable: true, head, ...(net.rpc === NETS.mainnet.rpc && { gate: acquire }) } : undefined;
       const requestRouting = strictMaxRequests ? { ...routing, singleAttempt: true } : routing;
       const page = [];
       for (const filter of filters) {

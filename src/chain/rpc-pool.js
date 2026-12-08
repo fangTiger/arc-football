@@ -82,22 +82,23 @@ export function createRpcPool(now = Date.now) {
   }
 
   return {
-    async request(url, method, params, read, { immutable, head, signal, singleAttempt } = {}) {
+    async request(url, method, params, read, { immutable, head, signal, singleAttempt, gate } = {}) {
       const node = url === official.url ? official : url === testnet.url ? testnet : null;
       signal?.throwIfAborted();
       if (!node) return read(url);
       const preferAlternates = node === official && immutable && isImmutableRpc(method, params, head);
       const historical = node === official && isHistoricalRpc(method, params, head);
       // 硬请求预算按实际发送次数计量，单次调用仍可使用轮转节点。
-      if (singleAttempt) {
-        const first = preferAlternates || historical && official.cooldownUntil > now()
+      if (singleAttempt || !preferAlternates && !historical) {
+        const first = singleAttempt && (preferAlternates || historical && official.cooldownUntil > now())
           ? takeAlternate(method) ?? official : node;
+        if (first === official && gate) await gate();
         return send(first, read, signal);
       }
-      // 轮询和测试网沿用各自的官方节点和调用方退避。
-      if (!preferAlternates && !historical) return send(node, read, signal);
       let failure = official.lastError;
       if (!preferAlternates && official.cooldownUntil <= now()) {
+        // 在节点错误处理之外领令牌，取消或领令牌失败时直接向上抛。
+        if (gate) await gate();
         try {
           return await send(official, read, signal);
         } catch (error) {
@@ -119,7 +120,10 @@ export function createRpcPool(now = Date.now) {
           failure = error;
         }
       }
-      if (preferAlternates && official.cooldownUntil <= now()) return send(official, read, signal);
+      if (preferAlternates && official.cooldownUntil <= now()) {
+        if (gate) await gate();
+        return send(official, read, signal);
+      }
       throw failure;
     },
     snapshot(url) {

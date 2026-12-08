@@ -3,19 +3,23 @@ import assert from 'node:assert/strict';
 import { encodeFunctionData } from 'viem';
 import { aggregateAbi, multicallItems, multicallResult, mockMulticall } from './helpers/multicall.mjs';
 import { createCallBatcher, decodeAggregate3, encodeAggregate3, MULTICALL3 } from '../src/chain/multicall.js';
+import { NETS } from '../src/config.js';
+import { createRpcPool, MAINNET_RPC_URLS } from '../src/chain/rpc-pool.js';
 
+const net = NETS.mainnet;
 const target = '0x' + 'ab'.repeat(20);
 const value = '0x' + 'ff'.repeat(32);
-const net = { rpc: 'https://example.test' };
 const data = index => '0x' + index.toString(16).padStart(8, '0');
 
-function setup(read = call => mockMulticall(call, () => value)) {
+function setup(read = call => mockMulticall(call, () => value), pool) {
   const batches = [], charges = [];
   const batcher = createCallBatcher({ net, bucket: { async acquire(priority) { charges.push(priority); } },
-    async rpc(url, method, [call, tag]) {
+    async rpc(url, method, [call, tag], _timeout, _onBytes, _limit, signal, routing) {
       assert.deepEqual([url, method, tag], [net.rpc, 'eth_call', 'latest']);
-      batches.push(call);
-      return read(call);
+      const send = endpoint => { batches.push(call); return read(call, endpoint); };
+      if (pool) return pool.request(url, method, [call, tag], send, { ...routing, signal });
+      await routing.gate();
+      return send(url);
     },
   });
   return { batcher, batches, charges };
@@ -45,8 +49,10 @@ test('未满的批次在 30 毫秒窗口结束时才发出', t => {
   assert.deepEqual(charges, []);
   assert.deepEqual(batches, []);
   t.mock.timers.tick(1);
-  assert.deepEqual(charges, ['receipt']);
-  return result.then(output => assert.equal(output, value));
+  return result.then(output => {
+    assert.equal(output, value);
+    assert.deepEqual(charges, ['receipt']);
+  });
 });
 
 test('窗口合并、同批去重，每批最多 40 项且只申请一次额度', async () => {
@@ -115,4 +121,22 @@ test('批次只余一项时，V3 的两项读数一起进入下一批', async ()
   await Promise.all(queued);
   assert.deepEqual(batches.map(call => multicallItems(call.data).length), [39, 2]);
   assert.deepEqual(multicallItems(batches[1].data).map(call => call.data), pairCalls);
+});
+
+test('批量和退回单项的查询走备用节点时不领令牌，回官方时才领', async () => {
+  const pool = createRpcPool(() => 0);
+  const endpoints = [];
+  const { batcher, charges } = setup((call, endpoint) => {
+    endpoints.push(endpoint);
+    return call.to === MULTICALL3 ? '0x' : value;
+  }, pool);
+  assert.equal(await batcher.call(target, data(0)), value);
+  assert.deepEqual(endpoints, MAINNET_RPC_URLS.slice(1, 3));
+  assert.deepEqual(charges, []);
+  for (let i = 0; i < 16; i++) {
+    await pool.request(net.rpc, 'eth_call', [], url => url, { immutable: true });
+  }
+  assert.equal(await batcher.call(target, data(1)), value);
+  assert.equal(endpoints.at(-1), net.rpc);
+  assert.deepEqual(charges, ['receipt']);
 });

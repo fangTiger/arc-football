@@ -14,7 +14,8 @@ const mockPairs = ({ createPairCache }, response, calls, options = {}) => create
   net: NETS.mainnet,
   bucket: { async acquire(priority) { assert.equal(priority, 'receipt'); } },
   async rpc(url, method, params, _timeout, _bytes, _limit, _signal, routing) {
-    assert.deepEqual(routing, { immutable: true });
+    assert.equal(routing.immutable, true);
+    await routing.gate();
     calls.push([method, params]);
     if (method === 'eth_call' && isMulticall(params[0])) {
       if (options.fallback) return '0x';

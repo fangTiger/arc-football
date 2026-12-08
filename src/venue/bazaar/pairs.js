@@ -1,7 +1,7 @@
 import { createCallBatcher, MulticallBatchError } from '../../chain/multicall.js';
 import { rpc as readRpc } from '../../chain/rpc.js';
 import { getNetworkBucket } from '../../city/budget.js';
-import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../../config.js';
+import { NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../../config.js';
 import { address, topicAddress, words } from '../log-fields.js';
 import { parseLiquidity } from '../dock/filters.js';
 import { SWAP_V4, V4_MANAGER } from './filters.js';
@@ -106,7 +106,7 @@ export function createPairCache({
   }
 
   const batcher = createCallBatcher({ net, rpc, bucket, async acquireBatch(signal) {
-    // 等额度时保留整批，取得全局令牌后才按实际发出时间记账。
+    // 等额度时保留整批。若官方节点需要等待令牌，按领到令牌的时间更新本批记录。
     for (;;) {
       signal.throwIfAborted();
       const at = now();
@@ -114,9 +114,8 @@ export function createPairCache({
       if (batches.length < 8) break;
       await waitForBatch(batches[0] + LOOKUP_WINDOW - at, signal);
     }
-    await bucket.acquire('receipt', signal);
-    signal.throwIfAborted();
     batches.push(now());
+    return () => { batches[batches.length - 1] = now(); };
   } });
 
   function singleQuota(cost, calls, limit) {
@@ -159,10 +158,13 @@ export function createPairCache({
         });
       const key = poolKeyPair(data);
       if (key) return key;
-      await bucket.acquire('receipt', signal);
+      const acquire = () => bucket.acquire('receipt', signal);
+      const routing = { immutable: true };
+      if (net.rpc === NETS.mainnet.rpc) routing.gate = acquire;
+      else await acquire();
       signal?.throwIfAborted();
       const receipt = await rpc(net.rpc, 'eth_getTransactionReceipt', [event.ref.tx], undefined, undefined, undefined, signal,
-        { immutable: true });
+        routing);
       const pair = receiptPair(receipt, event);
       if (!pair && lookupError) throw lookupError;
       return pair;

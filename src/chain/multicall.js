@@ -1,3 +1,5 @@
+import { NETS } from '../config.js';
+
 export const MULTICALL3 = '0xca11bde05977b3631167028862be2a173976ca11';
 const AGGREGATE3 = '0x82ad56cb';
 const word = value => BigInt(value).toString(16).padStart(64, '0');
@@ -51,19 +53,26 @@ export class MulticallBatchError extends Error {
 }
 
 export function createCallBatcher({
-  net, rpc, bucket, acquireBatch = signal => bucket.acquire('receipt', signal), windowMs = 30, maxCalls = 40, maxBytes = 64_000,
+  net, rpc, bucket, acquireBatch, windowMs = 30, maxCalls = 40, maxBytes = 64_000,
 }) {
   const queue = new Map();
   let timer, ready = false, running = false, unavailable = false;
 
-  const read = (target, data, bytes, signal) =>
-    rpc(net.rpc, 'eth_call', [{ to: target, data }, 'latest'], undefined, undefined, bytes, signal, { immutable: true });
+  async function read(target, data, bytes, signal, markBatchSent) {
+    const gate = async () => {
+      await bucket.acquire('receipt', signal);
+      signal?.throwIfAborted();
+      markBatchSent?.();
+    };
+    const routing = { immutable: true };
+    if (net.rpc === NETS.mainnet.rpc) routing.gate = gate;
+    else await gate();
+    return rpc(net.rpc, 'eth_call', [{ to: target, data }, 'latest'], undefined, undefined, bytes, signal, routing);
+  }
 
   async function single(target, data, signal, beforeSingle) {
     signal?.throwIfAborted();
     beforeSingle?.();
-    await bucket.acquire('receipt', signal);
-    signal?.throwIfAborted();
     const result = await read(target, data, 2048, signal);
     signal?.throwIfAborted();
     return typeof result === 'string' && result.length >= 66 ? result : null;
@@ -105,11 +114,11 @@ export function createCallBatcher({
     };
     try {
       if (!unavailable) {
-        await acquireBatch(active.signal);
+        const markBatchSent = await acquireBatch?.(active.signal);
         active.signal.throwIfAborted();
         const sent = entries.filter(entry => entry.listeners.size);
-        // 发出后由 RPC 自行超时，某个调用方离场不影响同批其他调用方。
-        const data = await read(MULTICALL3, encodeAggregate3(sent), maxBytes);
+        // 同批所有调用方都离场时才取消共同请求。
+        const data = await read(MULTICALL3, encodeAggregate3(sent), maxBytes, active.signal, markBatchSent);
         if (data === '0x') unavailable = true;
         else {
           const results = decodeAggregate3(data, sent.length);

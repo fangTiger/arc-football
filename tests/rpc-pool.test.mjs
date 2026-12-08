@@ -161,3 +161,70 @@ test('硬请求预算下历史日志只向一个节点发出请求', async () =>
   }, { immutable: true, head, singleAttempt: true }), /限流/);
   assert.deepEqual(seen, [blockdaemon]);
 });
+
+test('历史页发往备用节点时不调用 gate', async () => {
+  const pool = createRpcPool(() => 0);
+  const routing = { immutable: true, head, gate: async () => assert.fail('备用节点不领令牌') };
+  assert.equal(await pool.request(official, 'eth_getLogs', logs('0x50'), url => url, routing), blockdaemon);
+});
+
+for (const singleAttempt of [false, true]) {
+  test('备用节点用尽时先等 gate 再发往官方节点，单次模式：' + singleAttempt, async () => {
+    const pool = createRpcPool(() => 0);
+    const routing = { immutable: true, head, singleAttempt };
+    for (let i = 0; i < 12; i++) {
+      await pool.request(official, 'eth_getLogs', logs('0x50'), url => url, routing);
+    }
+    const seen = [];
+    const { promise, resolve } = Promise.withResolvers();
+    const result = pool.request(official, 'eth_getLogs', logs('0x50'), url => seen.push(url), {
+      ...routing, gate: () => { seen.push('gate'); return promise; },
+    });
+    try {
+      assert.deepEqual(seen, ['gate']);
+    } finally {
+      resolve();
+    }
+    await result;
+    assert.deepEqual(seen, ['gate', official]);
+  });
+}
+
+test('测试网和未知 URL 忽略 gate', async () => {
+  const pool = createRpcPool(() => 0);
+  const gate = async () => assert.fail('只有主网官方节点执行 gate');
+  for (const url of [NETS.testnet.rpc, 'https://example.test']) {
+    assert.equal(await pool.request(url, 'eth_call', [], endpoint => endpoint, { immutable: true, gate }), url);
+  }
+});
+
+test('历史页先试官方时，gate 领到令牌后才发送，节点限流再转备用', async () => {
+  const pool = createRpcPool(() => 0);
+  const seen = [];
+  const result = await pool.request(official, 'eth_getLogs', logs('0x50'), url => {
+    seen.push(url);
+    if (url === official) throw limited();
+    return url;
+  }, { head, gate: async () => { seen.push('gate'); } });
+  assert.equal(result, blockdaemon);
+  assert.deepEqual(seen, ['gate', official, blockdaemon]);
+});
+
+test('gate 拒绝时原样抛出，历史页不会转发或计入节点失败', async () => {
+  const pool = createRpcPool(() => 0);
+  const error = limited();
+  await assert.rejects(pool.request(official, 'eth_getLogs', logs('0x50'), () => assert.fail('不应发送'), {
+    head, gate: async () => { throw error; },
+  }), received => received === error);
+  assert.ok(pool.snapshot().every(node => !node.requests && !node.failures));
+});
+
+test('等待 gate 期间取消，gate 完成后不发送请求', async () => {
+  const pool = createRpcPool(() => 0);
+  const controller = new AbortController();
+  const task = pool.request(official, 'eth_blockNumber', [], () => assert.fail('不应发送'), {
+    signal: controller.signal, gate: async () => { controller.abort(); },
+  });
+  await assert.rejects(task, error => error === controller.signal.reason);
+  assert.equal(pool.snapshot()[0].requests, 0);
+});
