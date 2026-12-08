@@ -1,6 +1,10 @@
 import { MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Ray, RingGeometry, Vector3 } from 'three';
 import { DISTRICTS } from './catalog.js';
+import { PORT } from './world.js';
 import { aimPointerRay, createNavigation } from './navigation.js';
+
+// 悬停城区时光环圈住的实体范围；没写的城区按成员场所外扩。
+const DISTRICT_AREA = { harbor: PORT };
 
 export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov: 47 };
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
@@ -96,11 +100,19 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     pointer = null;
     clearHover();
     if (!id) return;
-    const members = Object.values(places).filter(place => place.district === id).map(place => place.base);
-    const xs = members.map(point => point.x), zs = members.map(point => point.z);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    ring.position.set((x0 + x1) / 2, 2, (z0 + z1) / 2);
-    ring.scale.set((x1 - x0) * .65 + 120, 1, (z1 - z0) * .65 + 120);
+    const area = DISTRICT_AREA[id];
+    if (area) {
+      // 有实体范围的城区只圈自身：港口区的成员（跨链桥、灯塔）一东一西相距很远，按成员外扩会罩住整片海湾。
+      const { x0, x1, z0, z1 } = area;
+      ring.position.set((x0 + x1) / 2, 2, (z0 + z1) / 2);
+      ring.scale.set((x1 - x0) * .55 + 30, 1, (z1 - z0) * .55 + 30);
+    } else {
+      const members = Object.values(places).filter(place => place.district === id).map(place => place.base);
+      const xs = members.map(point => point.x), zs = members.map(point => point.z);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      ring.position.set((x0 + x1) / 2, 2, (z0 + z1) / 2);
+      ring.scale.set((x1 - x0) * .65 + 120, 1, (z1 - z0) * .65 + 120);
+    }
     ring.material.color.set(DISTRICTS[id].color);
     ring.material.opacity = .42;
     ring.visible = true;
