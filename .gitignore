@@ -12,3 +12,6 @@ media
 output/
 .claude/
 HANDOFF-PROMPT.md
+
+# 本地临时验收脚本
+tests/.*.tmp.mjs
