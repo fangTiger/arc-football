@@ -176,8 +176,8 @@ function portYard(scene, lights) {
   const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0).scale(12, 2.6, 2.9), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .3, emissive: '#3a2410', emissiveIntensity: .55 }), boxes.length);
   const m4 = new THREE.Matrix4(); boxes.forEach(([x, k, z], i) => { mesh.setMatrixAt(i, m4.makeScale(1, k, 1).setPosition(x, 0, z)); mesh.setColorAt(i, pal[Math.floor(r() * pal.length)]); });
   scene.add(mesh);
-  // 地面暖光：钠灯照亮的整片堆场（v8：减半，港口不再是一大团橙色光晕）
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(PORT.x1 - PORT.x0 + 160, PORT.z1 - PORT.z0 + 120), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color('#ff9440').multiplyScalar(.275), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  // 地面暖光：钠灯照亮的堆场。光池只铺在堆场范围内，不再向四周外扩到水面上。
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(PORT.x1 - PORT.x0, PORT.z1 - PORT.z0), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color('#ff9440').multiplyScalar(.24), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   pool.name = 'portPool'; // live 模式镜头贴近港口时把这层暖光调淡（近看会变成一整片橙色）
   pool.rotation.x = -Math.PI / 2; pool.position.set((PORT.x0 + PORT.x1) / 2, .7, (PORT.z0 + PORT.z1) / 2); scene.add(pool);
   // 高杆灯：每 52 米一根，钠灯橙
