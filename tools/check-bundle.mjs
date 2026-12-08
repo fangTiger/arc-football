@@ -186,6 +186,12 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
+const newsstand = 'src/venue/newsstand/index.js';
+assert.ok(interiors.includes(newsstand) && !initial.includes(manifest[newsstand].file), '报刊亭分块应按需加载');
+assert.ok(!related('src/scenes/city.js', initial).includes(manifest[newsstand].file), '地图不得预加载报刊亭内景');
+budget('报刊亭入口与样式', [manifest[newsstand].file, ...(manifest[newsstand].css ?? [])], 80_000);
+budget('报刊亭及所需分块', venueFiles(newsstand), 80_000);
+
 // 阶段 A 开始前，同一工具链构建 HEAD 实测 207,964 B gzip。
 const beforePostGzip = 207_964;
 const post = 'src/venue/post/index.js';

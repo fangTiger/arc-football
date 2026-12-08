@@ -1,7 +1,7 @@
 import { arcadeCounts } from '../venue/arcade/catalog.js';
 import { formatSummaryAmount } from '../venue/amount.js';
 import { STATS_WINDOW_MS } from '../config.js';
-import { lang, t } from './i18n-city-common.js';
+import { lang, newsTime, t } from './i18n-city-common.js';
 import { districtHeat, hoverNumbers } from './data.js';
 
 export const stats = () => t('cityStats');
@@ -15,6 +15,8 @@ export function placeSummary(place, data, now = Date.now()) {
   const key = 'cityNow_' + id;
   if (id === 'arcade') { const { n, booths } = arcadeCounts(); return t(key, { n: count(n), booths: count(booths) }); }
   const sample = data.samples?.[id];
+  if (id === 'newsstand') return sample?.time != null
+    ? t(key, { time: newsTime(sample.time) }) : t('cityFirstSample');
   if (id === 'exchange') return sample?.perMinute != null
     ? t(key, { n: count(sample.perMinute) }) : t('cityFirstSample');
   if (sample) return t(key, { n: count(sample.count), blocks: count(sample.blocks) });

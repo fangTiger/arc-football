@@ -327,7 +327,7 @@ function extraLights(L, net, lots, quality) {
   for (const b of lots) if (b.h > 190) push(b.x, b.h + 1, b.z, '#ff3b30', .8, 1.2);
 }
 
-export function buildCity(scene, { quality = 'high' } = {}) {
+export function buildCity(scene, { quality = 'high', buildNewsstand } = {}) {
   const SK = SKY;
   scene.background = null;
   // 指数高度雾：雾色 = 天空在地平线处的颜色；贴地 8 km 外约 60% 被吞没（atmos.js installHeightFog）
@@ -370,8 +370,9 @@ export function buildCity(scene, { quality = 'high' } = {}) {
   bake(harbor);
   scene.add(harbor);
   const places = {};
+  const builders = { ...BUILDERS, stadium: buildStadium, newsstand: buildNewsstand };
   for (const p of LAYOUT) {
-    const built = p.id === 'stadium' ? buildStadium() : BUILDERS[p.id]();
+    const built = builders[p.id]();
     built.group.position.set(p.pos[0], 0, p.pos[1]);
     bake(built.group); // 静态部件按材质合批
     if (quality === 'low') built.group.traverse(object => { if (object.userData.groundGlow) object.visible = false; });

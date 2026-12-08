@@ -63,7 +63,7 @@ function showWebglNotice(city) {
 }
 
 function preload() {
-  return mapModule ??= import('./scenes/city.js').catch(error => {
+  return mapModule ??= Promise.all([import('./scenes/city.js'), import('./venue/newsstand/map-sample.js')]).catch(error => {
     mapModule = null;
     throw error;
   });
@@ -77,8 +77,10 @@ async function loadScene(id) {
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
   }
   if (id === 'map') {
-    const module = await preload();
-    return map ??= module.createCityScene(engine, { openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium });
+    const [{ createCityScene }, { buildNewsstand, createNewsMapSample }] = await preload();
+    return map ??= createCityScene(engine, {
+      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, buildNewsstand, createNewsMapSample,
+    });
   }
   const { loadVenue } = await import('./venue/registry.js');
   return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : undefined, feedStatus);

@@ -9,6 +9,8 @@ const places = [...LAYOUT, BRIDGE];
 const samples = Object.fromEntries(['gold', 'dock', 'apartments', 'bazaar', 'keys', 'post']
   .map(id => [id, { count: 18, blocks: 20 }]));
 samples.exchange = { count: 18, blocks: 20, perMinute: 108 };
+samples.newsstand = { time: 0 };
+const newsTime = locale => new Date(0).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 const mock = {
   samples, feed: { lastBlock: 256, head: 256, window: { count: 42 } },
   status: { counts: { vault: 7 } },
@@ -38,7 +40,7 @@ for (const locale of ['zh', 'en']) {
       bazaar: '近 20 块 18 笔成交（抽样）', keys: '近 20 块 18 次授权（抽样）',
       dock: '近 20 块 18 笔流动性变动（抽样）', exchange: '成交 108 笔/分（抽样）',
       gold: '近 20 块 18 笔（抽样）', apartments: '近 20 块 18 次操作（抽样）',
-      clock: '区块高度 256', post: '近 20 块 18 封信（抽样）', arcade: '4 台街机 · 1 个占卜亭在营业',
+      newsstand: '最新快讯 ' + newsTime(locale), clock: '区块高度 256', post: '近 20 块 18 封信（抽样）', arcade: '4 台街机 · 1 个占卜亭在营业',
     } : {
       stadium: '42 transfers in the last 10 min', mint: '0.4 mints/min · 0.1 burns/min',
       bridge: '0.0 crossings/min', fx: '1 EURC ≈ 1.0803 USDC · 2 min ago',
@@ -46,7 +48,7 @@ for (const locale of ['zh', 'en']) {
       bazaar: '18 swaps in 20 blocks (sampled)', keys: '18 approvals in 20 blocks (sampled)',
       dock: '18 liquidity changes in 20 blocks (sampled)', exchange: '108 trades/min (sampled)',
       gold: '18 in 20 blocks (sampled)', apartments: '18 actions in 20 blocks (sampled)',
-      clock: 'Block height 256', post: '18 letters in 20 blocks (sampled)', arcade: 'Games 4 · Fortune booth 1',
+      newsstand: 'Latest headline ' + newsTime(locale), clock: 'Block height 256', post: '18 letters in 20 blocks (sampled)', arcade: 'Games 4 · Fortune booth 1',
     };
     for (const place of places) {
       const text = placeSummary(place, mock, 120_000);
@@ -55,7 +57,7 @@ for (const locale of ['zh', 'en']) {
       const empty = placeSummary(place, {});
       assert.doesNotMatch(empty, banned, place.id);
       const hasStaticSummary = place.status === 'planned' || place.id === 'arcade';
-      const fallback = ['bazaar', 'keys', 'gold', 'dock', 'exchange', 'apartments', 'post'].includes(place.id) ? 'cityFirstSample' : 'cityStats';
+      const fallback = ['bazaar', 'keys', 'gold', 'dock', 'exchange', 'apartments', 'post', 'newsstand'].includes(place.id) ? 'cityFirstSample' : 'cityStats';
       assert.equal(empty, hasStaticSummary ? expected[place.id] : DICT[locale][fallback], place.id);
     }
     assert.equal(placeSummary(places.find(p => p.id === 'fx'), { feed: mock.feed }), DICT[locale].cityStats);

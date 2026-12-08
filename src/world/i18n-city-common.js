@@ -1,6 +1,13 @@
 // 城市总览与 2D 列表共享文案。
-import { registerTranslations } from '../i18n.js';
+import { lang, registerTranslations } from '../i18n.js';
 export { DICT, lang, t } from '../i18n.js';
+
+const clocks = new Map();
+export function newsTime(time) {
+  const language = lang();
+  if (!clocks.has(language)) clocks.set(language, new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }));
+  return clocks.get(language).format(time);
+}
 
 registerTranslations({
   en: {
@@ -62,6 +69,9 @@ registerTranslations({
     cityMeterFees: "Base fee {base} / Tips p50 {p50} · p90 {p90} gwei",
     cityMeterCost: "At current fees, 100,000 gas ≈ {cost} USDC",
     cityMeterRange: "Blocks #{oldest} – #{newest}",
+    cityWhat_newsstand: "A corner kiosk for the latest from Equation News.",
+    citySee_newsstand: "Read the headlines and watch the vendor hang a fresh edition.",
+    cityNow_newsstand: "Latest headline {time}",
     cityWhat_post: "A post office for card payments and transfers — card spending from around the world is logged here.",
     citySee_post: "Outgoing letters get a currency stamp and go into mailbags. Incoming letters go into mail slots, and each new account adds a mailbox to the wall.",
     cityNow_post: "{n} letters in {blocks} blocks (sampled)",
@@ -128,6 +138,7 @@ registerTranslations({
     "cityPlace_keys": "Key Cutter",
     "cityPlace_clock": "Clock Tower",
     "cityPlace_post": "Post Office",
+    "cityPlace_newsstand": "Newsstand",
     cityWhat_arcade: "The city arcade — small games and apps made by the author.",
     citySee_arcade: "A row of arcade cabinets — click one for details, then ‘Play’ opens it in a new tab.",
     cityNow_arcade: "Games {n} · Fortune booth {booths}",
@@ -195,6 +206,9 @@ registerTranslations({
     cityMeterFees: "基础费 {base} / 小费 p50 {p50} · p90 {p90} gwei",
     cityMeterCost: "按当前价格，10 万 gas ≈ {cost} USDC",
     cityMeterRange: "区块范围 #{oldest} – #{newest}",
+    cityWhat_newsstand: "一座街角报刊亭，刊载方程式新闻快讯。",
+    citySee_newsstand: "读最新头条，看摊主把新号外挂上报架。",
+    cityNow_newsstand: "最新快讯 {time}",
     cityWhat_post: "一座处理刷卡与汇款的邮局：世界各地的银行卡消费在这里记账。",
     citySee_post: "寄出的信盖上币种邮戳投进邮袋，收到的信送进信格，新开户时墙上多一个信箱。",
     cityNow_post: "近 {blocks} 块 {n} 封信（抽样）",
@@ -261,6 +275,7 @@ registerTranslations({
     "cityPlace_keys": "钥匙铺",
     "cityPlace_clock": "钟楼",
     "cityPlace_post": "邮局",
+    "cityPlace_newsstand": "报刊亭",
     cityWhat_arcade: "城里的游戏厅：作者做的小游戏和小应用都摆在这里。",
     citySee_arcade: "一排街机，点一台看介绍，再点“去玩”在新标签页打开。",
     cityNow_arcade: "{n} 台街机 · {booths} 个占卜亭在营业",

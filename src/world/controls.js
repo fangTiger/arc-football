@@ -10,9 +10,20 @@ export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov:
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
   blur: .27, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
-const FRAME = { stadium: [30, 500], gold: [40, 480],
-  bazaar: [20, 620], vending: [15, 330], keys: [15, 420],
-  clock: [40, 560], apartments: [30, 450] };
+const FRAME = { stadium: [30, 500], vending: [15, 330], clock: [40, 560], newsstand: [5, 52] };
+const APPROACH = {
+  arcade: [[14, 23, 65], [1, 8, 3], 42],
+  dock: [[126, 166, 235], [0, 0, -28], 43],
+  fx: [[24, 35, 64], [0, 17, 11], 42],
+  bazaar: [[39, 61, 122], [0, 11, 7], 43],
+  keys: [[15, 23, 53], [0, 8, 3], 43],
+  post: [[17, 36, 45], [1, 8, 1], 42],
+  gold: [[12, 15, 52], [0, 8, 4], 42],
+  apartments: [[12, 31, 74], [0, 24, 5], 42],
+  exchange: [[-62, 215, 97], [0, 78, 0], 47],
+  vault: [[7, 33, 54], [0, 12, 11], 42],
+  mint: [[29, 38, 56], [0, 18, 1], 47],
+};
 const TOUR = [
   ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
   ['finance', { pos: [-380, 300, 60], target: [-860, 110, -440], fov: 36 }],
@@ -154,57 +165,14 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function pose(id) {
     if (!places[id] || hud.tv()) return overview;
     if (id === 'bridge') return TOUR[2][1];
-    if (id === 'arcade') {
-      const base = places.arcade.base;
-      return { pos: base.clone().add(vector([14, 23, 65])).toArray(),
-        target: base.clone().add(vector([1, 8, 3])).toArray(), fov: 42 };
-    }
-    if (id === 'dock') {
-      const base = places.dock.base;
-      return { pos: base.clone().add(vector([126, 166, 235])).toArray(),
-        target: base.clone().add(vector([0, 0, -28])).toArray(), fov: 43 };
-    }
     if (id === 'lighthouse') {
       // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
       return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
     }
-    if (id === 'fx') {
-      const base = places.fx.base;
-      return { pos: base.clone().add(vector([24, 35, 64])).toArray(),
-        target: base.clone().add(vector([0, 17, 11])).toArray(), fov: 42 };
-    }
-    if (id === 'bazaar' || id === 'keys') {
-      const base = places[id].base;
-      const market = id === 'bazaar';
-      return { pos: base.clone().add(vector(market ? [39, 61, 122] : [15, 23, 53])).toArray(),
-        target: base.clone().add(vector(market ? [0, 11, 7] : [0, 8, 3])).toArray(), fov: 43 };
-    }
-    if (id === 'post') {
-      const base = places.post.base;
-      return { pos: base.clone().add(vector([17, 36, 45])).toArray(),
-        target: base.clone().add(vector([1, 8, 1])).toArray(), fov: 42 };
-    }
-    if (id === 'gold' || id === 'apartments') {
-      const base = places[id].base;
-      const shop = id === 'gold';
-      return { pos: base.clone().add(vector(shop ? [12, 15, 52] : [12, 31, 74])).toArray(),
-        target: base.clone().add(vector(shop ? [0, 8, 4] : [0, 24, 5])).toArray(), fov: 42 };
-    }
-    if (id === 'exchange') {
-      const base = places.exchange.base;
-      return { pos: base.clone().add(vector([-62, 215, 97])).toArray(),
-        target: base.clone().add(vector([0, 78, 0])).toArray(), fov: 47 };
-    }
-    if (id === 'vault') {
-      const base = places.vault.base;
-      return { pos: base.clone().add(vector([7, 33, 54])).toArray(),
-        target: base.clone().add(vector([0, 12, 11])).toArray(), fov: 42 };
-    }
-    if (id === 'mint') {
-      const base = places.mint.base;
-      const pos = base.clone().add(vector([29, 38, 56]));
-      const target = base.clone().add(vector([0, 18, 1]));
-      return { pos: pos.toArray(), target: target.toArray(), fov: 47 };
+    if (APPROACH[id]) {
+      const [from, aim, fov] = APPROACH[id];
+      const { base } = places[id];
+      return { pos: base.clone().add(vector(from)).toArray(), target: base.clone().add(vector(aim)).toArray(), fov };
     }
     const [height, distance] = FRAME[id];
     const target = places[id].base.clone().setY(height);
@@ -236,7 +204,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     const enter = flight?.id === id && flight?.enter;
     flight = null;
     focus = places[id] ?? null;
-    controls.minDistance = ({ exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
+    controls.minDistance = ({ newsstand: 23, exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

@@ -28,7 +28,7 @@ const signBrightness = [.42, .62, .83, 1.02, 1.22];
 const pointLife = 2100;
 const fogInterval = 60_000;
 
-export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stadiumScene }) {
+export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stadiumScene, buildNewsstand, createNewsMapSample }) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, innerWidth / innerHeight, 3, 30_000);
   const net = pickNet(location.search);
@@ -45,6 +45,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let world, controls, hud, travel, active = false, switching = false, idle;
   let places, points, signMeshes, dust, sampler;
   const samples = {};
+  const newsSample = createNewsMapSample(publishSample);
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
   let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind, haloTier;
   let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
@@ -226,6 +227,17 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world.places.clock.setHead(height, t('cityHead'), blockSeconds(feed), beat);
   }
 
+  function publishSample(id, sample) {
+    if (id === 'exchange') {
+      const perMinute = 60 * sample.count / (sample.blocks * (feed?.blockTime || .55));
+      sample = { ...sample, perMinute };
+      world.places.exchange.setTicker(Math.round(perMinute));
+    }
+    samples[id] = sample;
+    if (sample.count) hud.broadcast.sample(id, sample);
+    panelDirty = true;
+  }
+
   function prioritizeSample() {
     const id = visit?.focus;
     if (active && id) sampler?.prioritize(id, samples[id]);
@@ -283,7 +295,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const flash = hint => hint ? (1 - (wallTime - hint.at) / 10_000) * (.48 + .52 * Math.abs(Math.cos(now / 260))) : 0;
     world.places.fx.approvalHint(fxHint ? t('cityHintFx') : '', flash(fxHint));
     for (const [id, signs] of Object.entries(signMeshes)) {
-      const ratio = samples[id] ? Math.log2(1 + samples[id].count) : heatMap.places[id] ?? 0;
+      const count = samples[id]?.count;
+      const ratio = count == null ? heatMap.places[id] ?? 0 : Math.log2(1 + count);
       const glow = signBrightness[signLevel(ratio)] * (ratio > 2 && !reduced ? 1 + .14 * Math.sin(now / 350) : 1)
         + (id === 'bazaar' ? flash(bazaarHint) * 1.35 : 0);
       world.places[id].activity?.(glow);
@@ -342,7 +355,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function prepare(ctx) {
     if (world) return;
     builtLow = low();
-    world = buildCity(scene, { quality: builtLow ? 'low' : 'high' });
+    world = buildCity(scene, { quality: builtLow ? 'low' : 'high', buildNewsstand });
     places = {};
     signMeshes = {};
     const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange']);
@@ -389,16 +402,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         if (world !== mounted) return;
         sampler = createCitySampler({
           net, head: () => feed?.head,
-          publish(id, sample) {
-            if (id === 'exchange') {
-              const perMinute = 60 * sample.count / (sample.blocks * (feed?.blockTime || .55));
-              sample = { ...sample, perMinute };
-              world.places.exchange.setTicker(Math.round(perMinute));
-            }
-            samples[id] = sample;
-            if (sample.count) hud.broadcast.sample(id, sample);
-            panelDirty = true;
-          },
+          publish: publishSample,
         });
         if (active) sampler.start();
         prioritizeSample();
@@ -481,6 +485,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       epoch++;
       showMap();
       sampler?.start();
+      newsSample.start();
       prioritizeSample();
       if (!restore) controls.route(route, true);
       recentPlace = !phone && !route.focus && places[from] ? from : null;
@@ -494,6 +499,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       epoch++;
       pendingFog?.abort();
       sampler?.stop();
+      newsSample.stop();
       recentPlace = null;
       parkMap(to === 'lighthouse');
       if (parked) return;

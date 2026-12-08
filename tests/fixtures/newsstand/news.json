@@ -1,0 +1,11 @@
+{
+  "items": [
+    {"no": 931, "time": "2026-12-08T14:10:00Z", "channels": ["main", "tradfi"], "source": "示例资讯台", "zh": "Circle 发布 USDC 储备更新\n新一版数据现已公开。", "en": "Circle publishes its USDC reserve update\nThe latest figures are now available.", "coins": ["USDC"], "url": "https://eqn.news/main/931", "source_url": "https://example.org/reserves", "ai": {"summary": {"points": [{"zh": "更新涉及储备披露。", "en": "The update covers reserve disclosures."}]}}},
+    {"no": 930, "time": "2026-12-08T14:02:00Z", "channels": ["major"], "source": "<b>示例</b>", "zh": "市场观察：USDC.e 报价", "en": "Market watch: USDC.e quotes", "coins": [], "url": "javascript:alert(1)"},
+    {"no": 929, "time": "2026-12-08T13:55:00Z", "channels": ["alpha"], "source": "Research desk", "zh": "研究团队更新路线图", "en": "Research team revises its roadmap", "coins": ["ARC"]},
+    {"no": 928, "time": "2026-12-08T13:36:00Z", "channels": ["hl"], "source": "Market desk", "zh": "生态观察：流动性与支付", "en": "Ecosystem watch: liquidity and payments", "coins": []},
+    {"no": 927, "time": "2026-12-08T13:28:00Z", "channels": ["pricechange"], "source": "Market desk", "zh": "主要交易平台成交量回升", "en": "Volume picks up across major venues", "coins": []},
+    {"no": 926, "time": "2026-12-08T13:15:00Z", "channels": ["binance"], "source": "Announcements", "zh": "交易平台更新例行维护计划", "en": "Trading venue updates maintenance schedule", "coins": []}
+  ],
+  "next_cursor": "next"
+}

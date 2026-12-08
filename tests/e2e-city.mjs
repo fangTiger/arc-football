@@ -55,6 +55,18 @@ function log(message, data) {
 }
 
 const desktop = { width: 1440, height: 900 };
+const eqnFixture = name => JSON.parse(readFileSync(new URL('./fixtures/newsstand/' + name + '.json', import.meta.url)));
+const newsFixture = eqnFixture('news');
+const newsChannels = eqnFixture('channels');
+function newsResponse(url) {
+  if (url.pathname.endsWith('/channels')) return newsChannels;
+  const { items } = newsFixture;
+  const query = url.searchParams.get('query');
+  const limit = Number(url.searchParams.get('limit'));
+  if (query === 'USDC') return { items: items.filter(item => [931, 930, 928].includes(item.no)) };
+  if (url.searchParams.has('before')) return { items: [], next_cursor: null };
+  return { items: items.slice(0, limit), next_cursor: limit === 1 ? null : newsFixture.next_cursor };
+}
 const phone = { width: 390, height: 844 };
 const rpcOrigins = new Set(Object.values(NETS).map(net => new URL(net.rpc).origin));
 const mock = {
@@ -81,7 +93,7 @@ async function open(page, query = '') {
   await page.goto(base + '/' + query, { waitUntil: 'load' });
 }
 
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -91,6 +103,10 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      if (url.origin === 'https://api.eqn.news' && request.method() === 'GET' &&
+          ['/public/v1/news', '/public/v1/channels'].includes(url.pathname)) {
+        return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: respondNews(url) });
+      }
       if (rpcOrigins.has(url.origin) && request.method() === 'POST') {
         const { id, method, params } = request.postDataJSON();
         rpcCalls[method] = (rpcCalls[method] ?? 0) + 1;
@@ -383,7 +399,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 16);
+      assert.equal(ids.length, 17);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -407,6 +423,110 @@ try {
     }
   }, { reducedMotion: 'reduce' });
 
+  const newsRequests = [];
+  let extra = false;
+  await test('报刊亭：地图入口、列表、搜索、号外和高档预算', async (page, chunks) => {
+    const dir = process.env.CITY_NEWSSTAND_SHOTS ?? root + 'output/venue-newsstand';
+    mkdirSync(dir, { recursive: true });
+    const shot = name => page.screenshot({ path: dir + '/newsstand-' + name + '.png' });
+    const venue = page.locator('[data-venue=newsstand]');
+    const debug = () => marketDebug(page, 'newsstand');
+    await page.clock.install();
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const pin = page.locator('.city-pin[data-place=newsstand]');
+    await pin.waitFor();
+    await page.waitForFunction(() => window.__debug.marketMap().samples.newsstand?.time);
+    assert.deepEqual(newsRequests.map(url => url.searchParams.get('limit')), ['1']);
+    assert.ok(![...chunks].some(path => /\/assets\/newsstand-.*\.js$/.test(path)), '地图不预载报刊亭');
+    const verifyPins = async () => {
+      const boxes = await page.locator('.city-labels button:visible').evaluateAll(labels =>
+        labels.map(label => ({ id: label.dataset.place, ...label.getBoundingClientRect().toJSON() })));
+      const kiosk = boxes.find(box => box.id === 'newsstand');
+      assert.ok(kiosk, '报刊亭名牌可见');
+      for (const box of boxes.filter(box => box !== kiosk)) {
+        assert.ok(box.right <= kiosk.left || box.left >= kiosk.right ||
+          box.bottom <= kiosk.top || box.top >= kiosk.bottom, '报刊亭名牌与 ' + box.id + ' 重叠');
+      }
+    };
+    await verifyPins();
+    await page.getByRole('button', { name: '市政区', exact: true }).click();
+    await page.waitForFunction(() => {
+      const camera = window.__debug.place().camera;
+      return Math.hypot(camera[0] - 50, camera[1] - 510, camera[2] - 1540) < 1;
+    });
+    await page.locator('.city-flying').waitFor({ state: 'hidden' });
+    await pin.waitFor();
+    await verifyPins();
+    await shot('map');
+    await pin.click();
+    await page.locator('.city-panel').getByText(/最新快讯 /).waitFor();
+    await shot('map-entry');
+    await mintEntry(page);
+    await settled(page, 'newsstand');
+    assert.equal(new URL(page.url()).searchParams.get('place'), 'newsstand');
+    await venue.getByRole('button', { name: /Circle 发布 USDC 储备更新/ }).waitFor();
+    await venue.getByRole('combobox', { name: '频道' }).locator('option[value=hl]').waitFor({ state: 'attached' });
+    assert.equal(await venue.getByRole('combobox', { name: '频道' }).locator('option').count(), newsChannels.channels.length + 1);
+    const initial = await debug();
+    assert.equal(initial.items, newsFixture.items.length);
+    assert.equal(initial.request, 'ready');
+    assert.equal(initial.ambient.actors, 4);
+    budget(initial.render, 'high', 220, 200_000, '报刊亭高档预算');
+    await shot('zh');
+    const collapse = venue.locator('.venue-hud-toggle');
+    await collapse.click();
+    assert.equal(await collapse.getAttribute('aria-expanded'), 'false');
+    assert.equal(await venue.locator('.newsstand-list').isVisible(), false);
+    await collapse.click();
+    await venue.getByRole('button', { name: /Circle 发布 USDC 储备更新/ }).click();
+    const detail = venue.getByRole('dialog');
+    await detail.getByText(/新一版数据现已公开/).waitFor();
+    await detail.getByText('AI 生成，仅供参考').waitFor();
+    assert.equal(await detail.getByRole('link', { name: '查看原文' }).getAttribute('href'), newsFixture.items[0].source_url);
+    await escape(page);
+    await detail.waitFor({ state: 'hidden' });
+    extra = true;
+    await page.clock.fastForward(30_001);
+    await page.waitForFunction(() => window.__debug.venue('newsstand').extras === 1);
+    await venue.locator('.newsstand-new').getByText('街角号外：新公告已到').waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    budget((await debug()).render, 'high', 220, 200_000, '报刊亭挂号外高档预算');
+    await venue.getByRole('button', { name: 'USDC', exact: true }).click();
+    await venue.getByText('接口返回 3 条，精确匹配 2 条').waitFor();
+    assert.equal(await venue.locator('.newsstand-row').count(), 2);
+    await venue.getByRole('checkbox', { name: '显示全部接口结果' }).check();
+    assert.equal(await venue.locator('.newsstand-row').count(), 3);
+    await page.locator('#langBtn').click();
+    await venue.getByText('API returned 3 · 2 exact matches').waitFor();
+    await venue.getByText('Circle publishes its USDC reserve update', { exact: true }).waitFor();
+    await shot('en');
+    const search = venue.getByRole('searchbox', { name: 'Search news' });
+    await search.fill('Arc');
+    await search.press('Enter');
+    await venue.getByText('API returned 6 · 0 exact matches').waitFor();
+    await venue.getByText('No related news in the past 30 days').waitFor();
+    await venue.getByRole('button', { name: 'Official Links', exact: true }).click();
+    const links = venue.locator('.newsstand-official a');
+    assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => [a.href, a.target, a.rel])), [
+      'https://www.circle.com/pressroom', 'https://www.circle.com/blog', 'https://www.arc.io/blog',
+      'https://developers.circle.com/', 'https://docs.arc.io/',
+    ].map(url => [url, '_blank', 'noopener noreferrer']));
+    await escape(page);
+    await settled(page, 'map');
+    await page.clock.fastForward(120_001);
+    await page.waitForFunction(() => Date.now() - window.__debug.marketMap().samples.newsstand?.at < 10_000);
+    assert.equal(newsRequests.filter(url => url.searchParams.get('limit') === '1').length, 2);
+    assert.equal(newsRequests.filter(url => url.searchParams.get('limit') === '20').length, 2);
+  }, { respondNews(url) {
+    newsRequests.push(url);
+    if (extra && url.searchParams.get('limit') === '20') return {
+      items: [{ ...newsFixture.items[0], no: 932, time: '2026-12-08T14:15:00Z',
+        zh: '街角号外：新公告已到', en: 'Extra edition: a new notice arrives' }, ...newsFixture.items],
+    };
+    return newsResponse(url);
+  }, timezoneId: 'UTC' });
+
   const exchange = exchangeMock();
   await test('交易所：地图入口、行情动作、链上详情和高档预算', (page, chunks) => checkExchange(page, chunks, exchange),
     { respond: exchange.respond, timezoneId: 'UTC' });
@@ -427,12 +547,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 16);
+    assert.equal(await page.locator('.city-pin').count(), 17);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 16);
+    assert.equal(await page.locator('.city-pin:visible').count(), 17);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -4591,7 +4711,7 @@ async function checkExchange(page, chunks, rpc) {
   await page.clock.install({ time: rpc.start + 1000 });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
-  assert.equal(await page.locator('.city-pin').count(), 16);
+  assert.equal(await page.locator('.city-pin').count(), 17);
   assert.ok(![...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)), '地图不预载大厅');
   await page.getByRole('button', { name: '金融区', exact: true }).click();
   await page.waitForFunction(() => {

@@ -265,6 +265,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           overlay.append(display.root);
           if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
         }
+        interior.mountHud?.(overlay);
         document.body.append(overlay);
         if (rules && history && retainedCycle?.cursor == null) {
           const now = Date.now();
@@ -285,7 +286,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           if (e.key !== 'Escape' || e.defaultPrevented) return;
           e.preventDefault();
           if (document.querySelector('#report[data-venue-report]:not([hidden])')) closeReport?.();
-          else if (!display?.close?.()) exit();
+          else if (!interior.closeDetail?.() && !display?.close?.()) exit();
         }, { signal: handlers.signal });
         overlay.hidden = false;
         document.body.classList.add('venue-active');

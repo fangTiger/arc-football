@@ -7,12 +7,12 @@ const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v =
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange'];
+const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange', 'newsstand'];
 const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -62,6 +62,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     postMix = ctx.createGain(); postMix.gain.value = Number(place === 'post'); postMix.connect(master);
     arcadeMix = ctx.createGain(); arcadeMix.gain.value = Number(place === 'arcade'); arcadeMix.connect(master);
     exchangeMix = ctx.createGain(); exchangeMix.gain.value = Number(place === 'exchange'); exchangeMix.connect(master);
+    newsstandMix = ctx.createGain(); newsstandMix.gain.value = Number(place === 'newsstand'); newsstandMix.connect(master);
     dockMix = ctx.createGain(); dockMix.gain.value = Number(place === 'dock'); dockMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
     const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
@@ -259,6 +260,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       tone(at, { f: 620, peak: .075, d: .12, out: dockMix });
       noiseHit(at + .08, { f: 1200, q: 1.3, peak: .07, d: .22, out: dockMix });
     }
+    if (kind === 'paper' && id === 'newsstand') noiseHit(at, { f: 1850, q: .9, peak: .085, d: .16, out: newsstandMix });
     if (kind === 'exchangeBell') {
       tone(at, { f: 466, peak: .16, d: 1.45, out: exchangeMix });
       tone(at + .02, { f: 933, peak: .095, d: 1.03, out: exchangeMix });
@@ -363,7 +365,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, postMix, arcadeMix, dockMix, exchangeMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, postMix, arcadeMix, dockMix, exchangeMix, newsstandMix].forEach(({ gain }, i) => {
         if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);
