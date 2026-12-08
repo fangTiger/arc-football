@@ -4,7 +4,7 @@ import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { C, rng, canvas, tex, neon, glowTex, signTex, lightPool, box, cyl, boxOutline, fbox, prism, torus, disk } from './kit.js';
+import { C, rng, canvas, tex, neon, glowTex, glowBillboards, signTex, lightPool, box, cyl, boxOutline, fbox, prism, torus, disk } from './kit.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
 const stone = new THREE.MeshStandardMaterial({ color: '#1d2333', roughness: .55, metalness: .2 });
@@ -282,7 +282,7 @@ function vault() {
 }
 // ---------------- 港口区 ----------------
 export function buildHarbor() {
-  const g = new THREE.Group(), r = rng(5);
+  const g = new THREE.Group(), r = rng(5), lights = [];
   g.add(box(220, 3, 34, stone, 0, -1, 0));
   g.add(box(220, .25, .4, neon('#8fe3ff', 1.2), 0, 2, -17));
   // 集装箱堆（实例化）
@@ -313,10 +313,15 @@ export function buildHarbor() {
     for (const dx of [-1.6, 1.6]) g.add(box(.08, 16, .08, craneM, cx + dx, 18.6, -40));
     g.add(box(6.6, .7, 2.8, new THREE.MeshStandardMaterial({ color: '#b8862e', roughness: .5, metalness: .6, emissive: '#3a2608', emissiveIntensity: .4 }), cx, 17.9, -40));
     { const hc = new THREE.Mesh(boxGeo(6, 2.6, 2.4), boxMat()); hc.material.color.set(BOX_PAL[(cx / 32 | 0) % 4]); hc.position.set(cx, 16.5, -40); g.add(hc); }
-    g.add(sprite('#ffcf6b', 4, cx, 39, -52, 1.3)); g.add(sprite('#ff4a3a', 2.5, cx, 40, 10, 1.6));
+    lights.push(['#ffcf6b', 4, cx, 39, -52, 1.3], ['#ff4a3a', 2.5, cx, 40, 10, 1.6]);
   }
   // 泊位灯桩
-  for (let i = 0; i < 7; i++) { g.add(cyl(.5, .5, 6, metal, -100 + i * 32, 2, -16, 8)); g.add(sprite('#8fe3ff', 2.4, -100 + i * 32, 8.5, -16, 1.4)); }
+  for (let i = 0; i < 7; i++) {
+    const x = -100 + i * 32;
+    g.add(cyl(.5, .5, 6, metal, x, 2, -16, 8));
+    lights.push(['#8fe3ff', 2.4, x, 8.5, -16, 1.4]);
+  }
+  if (!LOW) g.add(glowBillboards(lights));
   g.add(lightPool('#5fa8e8', 80, .18).translateZ(-10));
   return { group: g };
 }
@@ -372,7 +377,7 @@ function vending() {
   g.add(fbox(70, 12, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .21 }, 0, 0, -10)); g.add(fbox(70, 9, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .77 }, 0, 0, 12));
   const cols = [C.market, '#8fe3ff', '#f2f5fb', C.market, '#8fe3ff', C.market, '#f2f5fb', '#8fe3ff'];
   // 8 台售货机的正面画在一张图集上，正面合成一个网格（一次绘制），机身走静态合批
-  const [c, x] = canvas(256 * 8, 512), fronts = [];
+  const [c, x] = canvas(256 * 8, 512), fronts = [], lights = [];
   cols.forEach((col, i) => {
     x.save(); x.translate(i * 256, 0);
     x.fillStyle = '#0a0d16'; x.fillRect(0, 0, 256, 512); x.fillStyle = col; x.globalAlpha = .9; x.fillRect(16, 16, 224, 300); x.globalAlpha = 1;
@@ -383,8 +388,9 @@ function vending() {
     const pg = new THREE.PlaneGeometry(3.6, 7), uv = pg.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / 8);
     pg.translate(-28 + i * 8, 3.5, -5.6 + 1.31); fronts.push(pg);
-    g.add(sprite(col, 5, -28 + i * 8, 3.5, -3, .35));
+    lights.push([col, 5, -28 + i * 8, 3.5, -3, .35]);
   });
+  if (!LOW) g.add(glowBillboards(lights));
   const fm = new THREE.Mesh(mergeGeometries(fronts), new THREE.MeshBasicMaterial({ map: tex(c), color: new THREE.Color(1, 1, 1).multiplyScalar(1.05) }));
   fm.userData.dynamic = true; g.add(fm);
   g.add(box(54, 7.2, 1.2, dark, 0, 10.8, 16));

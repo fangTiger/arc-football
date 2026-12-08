@@ -293,6 +293,29 @@ export function glowTex() {
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return (glowT = tex(c, false));
 }
+
+/** 在一次绘制中提交一组静态光晕。每张贴图仍面向相机，并按世界尺寸透视缩放。 */
+export function glowBillboards(lights) {
+  const material = new THREE.MeshBasicMaterial({
+    map: glowTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+      mat3 basis = mat3(modelMatrix * instanceMatrix);
+      mvPosition.xy += position.xy * vec2(length(basis[0]), length(basis[1]));
+      gl_Position = projectionMatrix * mvPosition;
+    `);
+  };
+  const batch = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, lights.length);
+  const matrix = new THREE.Matrix4(), color = new THREE.Color();
+  lights.forEach(([tint, size, x, y, z, strength], i) => {
+    batch.setMatrixAt(i, matrix.makeScale(size, size, size).setPosition(x, y, z));
+    batch.setColorAt(i, color.set(tint).multiplyScalar(strength));
+  });
+  return batch;
+}
+
 /** 地面光池：加色混合的贴地圆片，模拟场所灯光洒在地面 */
 export function lightPool(color, r, k = 0.9) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(color).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));

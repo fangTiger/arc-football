@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY_GRADE } from '../../place/transition.js';
 import { lang, t } from '../../world/i18n-city.js';
+import { bake } from '../../world/kit.js';
 import { canvasTexture } from '../scene-kit.js';
 import { lighthouseFollow } from '../camera-follow.js';
 import { formatSummaryAmount as formatAmount } from '../amount.js';
@@ -43,6 +44,7 @@ function buildRoom(renderer, high) {
   const group = new THREE.Group(), rotor = new THREE.Group();
   group.position.y = floor;
   rotor.position.y = lampY;
+  rotor.userData.dynamic = true;
   group.add(rotor);
   const environment = artisanEnvironment(renderer);
   const reflective = { envMap: environment.texture, envMapIntensity: 1.15, fog: false };
@@ -68,7 +70,7 @@ function buildRoom(renderer, high) {
   cylinder(5.13, .19, iron, .02);
   cylinder(5.11, .45, iron, 5.18, group, 3.5);
   cylinder(3.55, .61, brass, 5.68, group, .25);
-  mesh(group, new THREE.CylinderGeometry(4.93, 4.93, 3.65, 40, 1, true), glass, 0, 2.99, 0);
+  mesh(group, new THREE.CylinderGeometry(4.93, 4.93, 3.65, 40, 1, true), glass, 0, 2.99, 0).userData.dynamic = true;
   for (const [radius, y, thickness] of [[4.94, 1.12, .065], [4.94, 4.85, .09], [5.04, .42, .055], [5.04, .85, .07]]) {
     ring(radius, thickness, brass, y);
   }
@@ -95,7 +97,7 @@ function buildRoom(renderer, high) {
     gears.setMatrixAt(i, matrix);
   }
   rotor.add(gears);
-  mesh(rotor, new THREE.SphereGeometry(.29, 20, 12), flame, 0, 0, 0);
+  mesh(rotor, new THREE.SphereGeometry(.29, 20, 12), flame, 0, 0, 0).userData.dynamic = true;
   const prisms = [];
   for (let i = 0; i < bands; i++) {
     const y = (i - (bands - 1) / 2) * .235;
@@ -108,6 +110,7 @@ function buildRoom(renderer, high) {
     metalness: .02, transmission: .86, thickness: .42, ior: 1.49, attenuationColor: '#82c8b6', attenuationDistance: 2 })
     : new THREE.MeshStandardMaterial({ ...reflective, color: '#bdebdf', roughness: .18, transparent: true, opacity: .47, depthWrite: false });
   const lensMesh = mesh(rotor, mergeGeometries(prisms), lens, 0, 0, 0);
+  lensMesh.userData.dynamic = true;
   prisms.forEach(geometry => geometry.dispose());
   for (const y of [-1.11, 1.11]) ring(.98, .065, brass, y, rotor);
   for (const x of [-1.31, 1.31]) mesh(rotor, new THREE.BoxGeometry(.07, 2.23, .07), brass, x, 0, 0);
@@ -141,6 +144,10 @@ function buildRoom(renderer, high) {
   const fill = new THREE.PointLight('#fbdabb', 36, 11, 1.6);
   fill.position.set(2.8, 4.3, -1.8);
   group.add(fill);
+  // 分别合并灯室固定件和转台上的铜件，保留转轴运动和透镜的独立渲染层。
+  group.updateMatrixWorld(true);
+  bake(rotor);
+  bake(group);
   const transmission = high ? createLensTransmission(lensMesh, [light, fill]) : null;
 
   function dispose() {

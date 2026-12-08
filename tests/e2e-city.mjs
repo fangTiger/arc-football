@@ -101,6 +101,8 @@ async function open(page, query = '') {
   await page.goto(base + '/' + query, { waitUntil: 'load' });
 }
 
+// 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
+const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
 async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
@@ -1536,7 +1538,7 @@ async function verifyBridge(page, rpc) {
   await page.waitForResponse(response => response.request().method() === 'POST' &&
     response.request().postDataJSON()?.method === 'eth_blockNumber');
   const requests = [];
-  const record = request => requests.push(request.url());
+  const record = request => { if (!isReportChunk(request.url())) requests.push(request.url()); };
   page.on('request', record);
   try {
     await page.locator('.venue-shift-report').evaluate(button => button.click());
@@ -1758,7 +1760,7 @@ async function verifyLighthouseLive(page, rpc) {
   assert.equal(shifted.watch.count, 0);
   assert.deepEqual(shifted.totals, { blue: 0, white: 0, gold: 0, amountUsd: 0 });
   const reportRequests = [];
-  const record = request => reportRequests.push(request.url());
+  const record = request => { if (!isReportChunk(request.url())) reportRequests.push(request.url()); };
   page.on('request', record);
   try {
     await reportButton.evaluate(button => button.click());
@@ -2417,7 +2419,7 @@ async function verifyFx(page, rpc) {
   });
   await page.waitForFunction(() => window.__debug.feed()?.inFlight === false);
   const requests = [];
-  const record = request => requests.push(request.url());
+  const record = request => { if (!isReportChunk(request.url())) requests.push(request.url()); };
   page.on('request', record);
   try {
     await page.evaluate(at => window.__cityE2E.fxTime(at), fxBoundary);
@@ -2717,7 +2719,7 @@ async function verifyVault(page, rpc) {
   });
   async function report(at) {
     const requests = [];
-    const record = request => requests.push(request.url());
+    const record = request => { if (!isReportChunk(request.url())) requests.push(request.url()); };
     // 在刚完成一轮轮询时跨整点，期间记录所有请求，包括本地资源。
     const head = rpc.advance();
     await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head, head);
@@ -3961,7 +3963,7 @@ async function verifyPost(page, rpc) {
 
   const noNetwork = [];
   const capture = request => {
-    if (!['blob:', 'data:'].includes(new URL(request.url()).protocol)) noNetwork.push(request.url());
+    if (!['blob:', 'data:'].includes(new URL(request.url()).protocol) && !isReportChunk(request.url())) noNetwork.push(request.url());
   };
   await page.clock.setSystemTime(settledPost.period.end + 100);
   const report = shell.getByRole('button', { name: '邮戳统计', exact: true });
