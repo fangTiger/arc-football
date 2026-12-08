@@ -53,15 +53,14 @@ export function configureExchange(net, {
       entry.count++;
       queue.set(trade.pool, entry);
     }
-    for (const { trade } of [...queue.values()].sort((a, b) => b.count - a.count)) {
+    await Promise.all([...queue.values()].sort((a, b) => b.count - a.count).map(async ({ trade }) => {
       signal.throwIfAborted();
       const { pool } = trade;
       const cached = lookupPair(pool);
-      if (!cached && pairs.has?.(pool)) continue;
+      if (!cached && pairs.has?.(pool)) return;
       const pair = cached ?? await pairs.resolve(trade, { signal });
       if (pair && !signal.aborted) apply([{ kind: 'details', pool, pair, decimals: knownDecimals(pair), events: [] }]);
-      else if (!pairs.has?.(pool)) break;
-    }
+    }));
   }
 
   async function identifyDecimals(state, signal, apply) {
@@ -76,13 +75,14 @@ export function configureExchange(net, {
       if (!queue.has(trade.base)) queue.set(trade.base, []);
       queue.get(trade.base).push(trade);
     }
-    for (const [token, trades] of queue) {
-      if (!trades.length) continue;
+    await Promise.all([...queue].map(async ([token, trades]) => {
+      if (!trades.length) return;
       signal.throwIfAborted();
       const decimals = await pairs.resolveDecimals(token, { signal });
-      if (decimals === undefined) break;
-      if (!signal.aborted) apply([{ kind: 'details', events: trades.map(trade => ({ ...trade, decimals })) }]);
-    }
+      if (decimals !== undefined && !signal.aborted) {
+        apply([{ kind: 'details', events: trades.map(trade => ({ ...trade, decimals })) }]);
+      }
+    }));
   }
 
   return {
@@ -106,7 +106,7 @@ export function configureExchange(net, {
       })).filter(Boolean);
       return { ...coverage, events };
     } : undefined,
-    // 两种查询独立推进，各自用完额度后留待下一轮。
+    // 回填入账后按优先级同时提交两种补查，同一窗口的请求可共用一批。
     enrich: mainnet ? (state, signal, apply) => Promise.all([
       identifyPools(state, signal, apply), identifyDecimals(state, signal, apply),
     ]) : undefined,

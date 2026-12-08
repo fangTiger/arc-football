@@ -1,3 +1,4 @@
+import { isMulticall, mockMulticall, multicallItems } from './helpers/multicall.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { USDC, USDC_NATIVE_LOG, NETS } from '../src/config.js';
@@ -152,6 +153,7 @@ test('池键额度耗尽后仍可查询 12 个代币位数，同一代币并发�
   const pairs = createPairCache({ net: NETS.mainnet, lookupLimit: 2, now: () => clock,
     bucket: { acquire: async () => {} }, rpc: async (_, method, [call]) => {
       calls.push([method, call]);
+      if (isMulticall(call)) return '0x';
       return call.data === '0x313ce567' ? '0x' + '8'.padStart(64, '0') : '0x' + '0'.repeat(64);
     },
   });
@@ -164,7 +166,7 @@ test('池键额度耗尽后仍可查询 12 个代币位数，同一代币并发�
   const token = i => '0x' + (i + 1).toString(16).padStart(40, '0');
   for (let i = 0; i < 11; i++) assert.equal(await pairs.resolveDecimals(token(i)), 8);
   assert.equal(await pairs.resolveDecimals(token(11)), undefined);
-  assert.equal(calls.length, 14);
+  assert.equal(calls.length, 15);
   clock += 30_000;
   assert.equal(await pairs.resolveDecimals(token(11)), 8);
 });
@@ -197,19 +199,19 @@ test('交易所的金融区留空范围与四座既有场所分离', async () =>
 });
 
 
-test('回填池按成交笔数逐个补查，额度恢复后无需新成交即可更新历史', async () => {
+test('未知池按成交笔数、已知池的未知位数按成交额一次提交', async () => {
   const { configureExchange } = await config();
   const { createPairCache, V4_POSITION_MANAGER } = await import('../src/venue/bazaar/pairs.js');
   const { reduceExchange, exchangeSummary, rankQuotes } = await exchange();
   const quiet = '0x' + '24'.repeat(32);
-  let clock = now;
   const calls = [];
-  const pairs = createPairCache({ net: NETS.mainnet, lookupLimit: 1, now: () => clock,
+  const pairs = createPairCache({ net: NETS.mainnet,
     bucket: { acquire: async () => {} }, rpc: async (_, method, [call]) => {
       assert.equal(method, 'eth_call');
-      assert.equal(call.to, V4_POSITION_MANAGER);
-      calls.push(call.data.slice(10, 60));
-      return '0x' + '0'.repeat(64) + TOKEN.slice(2).padStart(64, '0');
+      calls.push(multicallItems(call.data));
+      return mockMulticall(call, item => item.to === V4_POSITION_MANAGER
+        ? '0x' + '0'.repeat(64) + TOKEN.slice(2).padStart(64, '0')
+        : '0x' + '8'.padStart(64, '0'));
     },
   });
   const venue = configureExchange(NETS.mainnet, { pairs, fill: async () => ({
@@ -218,22 +220,20 @@ test('回填池按成交笔数逐个补查，额度恢复后无需新成交即�
   }) });
   const signal = new AbortController().signal;
   const { events } = await venue.backfill(null, [], { now, signal });
-  let { state } = reduceExchange(undefined, { now, events });
+  const { parseExchange } = await filters();
+  const known = swap(parseExchange, 8, { pool: '0x' + '51'.repeat(32) }, { ...pair, token1: UNKNOWN });
+  let { state } = reduceExchange(undefined, { now, events: [...events, { ...known, animate: false }] });
   const summary = () => exchangeSummary(state);
   const apply = batch => { state = reduceExchange(state, { now, events: batch }).state; };
-  assert.deepEqual([summary().count, summary().other, summary().identifying], [3, 0, 3]);
+  assert.deepEqual([summary().count, summary().other, summary().identifying], [4, 0, 3]);
   assert.deepEqual(calls, []);
   await venue.enrich(state, signal, apply);
-  assert.deepEqual(calls, [POOL.slice(2, 52)]);
-  assert.equal(rankQuotes(state)[0].volume, 2);
-  assert.equal(summary().identifying, 1);
-  await venue.enrich(state, signal, apply);
   assert.equal(calls.length, 1);
-  clock += 30_000;
-  await venue.enrich(state, signal, apply);
-  assert.deepEqual(calls, [POOL.slice(2, 52), quiet.slice(2, 52)]);
+  assert.deepEqual(calls[0].map(({ data }) => data === '0x313ce567' ? data : data.slice(10, 60)),
+    [POOL.slice(2, 52), quiet.slice(2, 52), '0x313ce567']);
+  assert.equal(calls[0][2].to, UNKNOWN);
   assert.equal(rankQuotes(state)[0].volume, 3);
-  assert.equal(summary().count, 3);
+  assert.equal(summary().count, 4);
   assert.equal(summary().identifying, 0);
   assert.ok(state.recent.every(trade => trade.animate === false));
 });

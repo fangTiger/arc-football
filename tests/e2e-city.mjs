@@ -5,6 +5,8 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { MULTICALL3 } from '../src/chain/multicall.js';
+import { isMulticall, mockMulticall, multicallItems } from './helpers/multicall.mjs';
 import { MATCH_SECONDS, NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../src/config.js';
 import { BRIDGE, REGISTRY, ROLES } from '../src/city/registry.js';
 import { SWAP_V3, SWAP_V4, V4_MANAGER } from '../src/venue/bazaar/filters.js';
@@ -15,7 +17,7 @@ import { windowHash } from '../src/venue/apartments/rules.js';
 import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/venue/post/filters.js';
 import { EXCHANGE_FILTERS, INITIALIZE_V4 } from '../src/venue/exchange/filters.js';
 import { hex as exchangeHex, listingLog, swapLog, POOL as EXCHANGE_POOL, TOKEN as EXCHANGE_TOKEN } from './fixtures/exchange/logs.mjs';
-import { dockMapSample } from '../src/venue/dock/filters.js';
+import { dockMapSample, MINT_V3 } from '../src/venue/dock/filters.js';
 import { testBeat } from './e2e-city-beat.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
@@ -115,7 +117,9 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
           unexpected.push('缺少 RPC 模拟响应 ' + method);
           return route.abort();
         }
-        const result = await respond(method, params);
+        const result = method === 'eth_call' && params[0]?.to?.toLowerCase() === MULTICALL3 && isMulticall(params[0])
+          ? await respond(method, params) ?? await mockMulticall(params[0], arg => respond(method, [arg, params[1]]))
+          : await respond(method, params);
         return route.fulfill({ json: { jsonrpc: '2.0', id, ...(result?.error
           ? { error: result.error } : { result: result ?? mock[method] }) } });
       }
@@ -526,6 +530,19 @@ try {
     };
     return newsResponse(url);
   }, timezoneId: 'UTC' });
+
+  const dock = dockMock();
+  await test('码头：回填 V3 流动性后批量补全币对', async page => {
+    await page.clock.install({ time: dock.time });
+    await open(page, '?place=dock&lang=zh');
+    await settled(page, 'dock');
+    const row = marketRows(page, 'dock').filter({ hasText: 'USDC / cirBTC' });
+    await row.waitFor();
+    assert.equal((await marketDebug(page, 'dock')).backfill.events, 1);
+    assert.deepEqual(dock.batches, [[
+      { to: dock.pool, data: '0x0dfe1681' }, { to: dock.pool, data: '0xd21220a7' },
+    ]]);
+  }, { respond: dock.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
 
   const exchange = exchangeMock();
   await test('交易所：地图入口、行情动作、链上详情和高档预算', (page, chunks) => checkExchange(page, chunks, exchange),
@@ -2883,6 +2900,7 @@ function marketMock() {
       }
       if (method === 'eth_getTransactionReceipt') return receipts.get(arg);
       if (method === 'eth_call') {
+        if (arg.to === MULTICALL3) return;
         const pair = pairs.get(arg.to);
         if (pairGate && arg.to === v3Pool) return pairGate.then(() => topic(pair[arg.data === '0x0dfe1681' ? 0 : 1]));
         return pair ? topic(pair[arg.data === '0x0dfe1681' ? 0 : 1]) : '0x';
@@ -2943,7 +2961,10 @@ async function openMarketReport(page, id, title, rpc) {
   const { period } = await marketDebug(page, id);
   const network = [];
   const listen = request => {
-    if (!['blob:', 'data:'].includes(new URL(request.url()).protocol)) network.push(request.url());
+    const url = new URL(request.url());
+    // 首次打开报告会按需加载绘图代码，报告数据仍由场所状态提供。
+    if (url.origin === base && request.method() === 'GET' && /^\/assets\/report-card-[\w-]+\.js$/.test(url.pathname)) return;
+    if (!['blob:', 'data:'].includes(url.protocol)) network.push(request.url());
   };
   page.on('request', listen);
   try {
@@ -3520,13 +3541,16 @@ async function verifyGoldApartments(page, rpc) {
 async function captureTransaction(page, id, transaction) {
   const marker = page.locator('.venue-transaction-marker:visible').first();
   await marker.waitFor({ timeout: 6500 });
-  await batchBShot(page, id + '-transaction');
-  if (!transaction) return;
-  // 演员仍在动画中，点击场景光圈应打开同一笔过户。
+  if (!transaction) {
+    await batchBShot(page, id + '-transaction');
+    return;
+  }
+  // 先点短暂出现的光圈，再保存这一笔过户的截图。
   await marker.click({ force: true });
   const detail = page.locator('.venue-detail:visible');
   await detail.waitFor();
   assert.ok(await detail.locator('a[href*="' + transaction + '"]').count());
+  await batchBShot(page, id + '-transaction');
   await escape(page);
 }
 
@@ -4658,6 +4682,30 @@ async function verifyRound2Map(page) {
   await round2BShot(page, 'map-tour-stadium-zh');
 }
 
+function dockMock() {
+  const [log] = JSON.parse(readFileSync(new URL('./fixtures/dock/logs.json', import.meta.url)))
+    .filter(entry => entry.topics[0] === MINT_V3);
+  const block = Number(log.blockNumber), batches = [];
+  return {
+    time: Number(log.blockTimestamp) * 1000 + 1000,
+    pool: log.address,
+    batches,
+    respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return log.blockNumber;
+      if (method === 'eth_getBlockByNumber') return { timestamp: log.blockTimestamp };
+      if (method === 'eth_getLogs' && arg.topics?.[0]?.includes(MINT_V3)) {
+        return Number(arg.fromBlock) <= block && Number(arg.toBlock) >= block ? [log] : [];
+      }
+      if (method !== 'eth_call') return;
+      if (arg.to === MULTICALL3) batches.push(multicallItems(arg.data));
+      if (arg.to === log.address) {
+        const token = arg.data === '0x0dfe1681' ? USDC : CIRBTC;
+        return '0x' + token.slice(2).padStart(64, '0');
+      }
+    },
+  };
+}
+
 function exchangeMock() {
   const start = Date.UTC(2026, 11, 8, 13, 16), word = value => BigInt(value).toString(16).padStart(64, '0');
   let head = 921_000;
@@ -4737,7 +4785,15 @@ async function checkExchange(page, chunks, rpc) {
   await page.waitForFunction(() => window.__debug.marketMap().samples.exchange?.count > 0);
   await page.locator('.city-panel').getByText(/成交 .* 笔\/分（抽样）/).waitFor();
   await page.screenshot({ path: dir + '/exchange-map-entry.png' });
-  await mintEntry(page);
+  const [batchRequest] = await Promise.all([
+    page.waitForRequest(request => {
+      if (!rpcOrigins.has(new URL(request.url()).origin) || request.method() !== 'POST') return false;
+      const { method, params } = request.postDataJSON();
+      return method === 'eth_call' && params[0]?.to?.toLowerCase() === MULTICALL3;
+    }),
+    mintEntry(page),
+  ]);
+  assert.equal(multicallItems(batchRequest.postDataJSON().params[0].data).length, 8);
   await settled(page, 'exchange');
   assert.equal(new URL(page.url()).searchParams.get('place'), 'exchange');
   await page.waitForFunction(() => {

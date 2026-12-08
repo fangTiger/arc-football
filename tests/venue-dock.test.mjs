@@ -1,3 +1,4 @@
+import { isMulticall, mockMulticall } from './helpers/multicall.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -184,16 +185,19 @@ test('V4 补查保留超限事件，下轮先查当前分区，再查最近流�
   const ref = dock.parseLiquidity(logs[0]);
   let time = 0;
   const requests = [];
+  const poolAt = index => '0x' + index.toString(16).padStart(64, '0');
   const cfg = config.configureDock(net, {
-    pairs: pairs.createPairCache({ net }),
+    pairs: pairs.createPairCache({ net, bucket: { acquire: async () => {} },
+      rpc: async (_, method, [arg]) => method === 'eth_call' ? mockMulticall(arg, () => '0x') : null,
+    }),
     receipt: config.createDockReceiptReader(async tx => { requests.push(tx); return null; }, () => time),
   });
   const events = Array.from({ length: 9 }, (_, i) => ({
-    ...ref, block: ref.block + i, pool: 'pool-' + i, ref: { ...ref.ref, tx: 'tx-' + i },
+    ...ref, block: ref.block + i, pool: poolAt(i), ref: { ...ref.ref, tx: 'tx-' + i },
   }));
   let { state } = rules.reduceDock(undefined, { events, now });
   const signal = new AbortController().signal;
-  const zones = [{ pool: 'pool-0', members: [state.pools.get('pool-0')] }];
+  const zones = [{ pool: poolAt(0), members: [state.pools.get(poolAt(0))] }];
   const first = await cfg.enrich(state, zones, signal);
   assert.deepEqual(requests, ['tx-0', 'tx-8', 'tx-7', 'tx-6', 'tx-5', 'tx-4']);
   state = rules.reduceDock(state, { events: first, now }).state;
@@ -201,7 +205,7 @@ test('V4 补查保留超限事件，下轮先查当前分区，再查最近流�
   await cfg.enrich(state, zones, signal);
   assert.equal(requests.length, 6);
   time += 30_000;
-  await cfg.enrich(state, [{ pool: 'pool-1', members: [state.pools.get('pool-1')] }], signal);
+  await cfg.enrich(state, [{ pool: poolAt(1), members: [state.pools.get(poolAt(1))] }], signal);
   assert.deepEqual(requests.slice(6), ['tx-1', 'tx-3', 'tx-2']);
 });
 
@@ -212,6 +216,7 @@ test('V3 查询额度恢复后补全所有同池事件及已选详情', async ()
   const cache = pairs.createPairCache({
     net, lookupLimit: 2, now: () => time, bucket: { acquire: async () => {} },
     rpc: async (_url, _method, [{ data }]) => {
+      if (isMulticall({ data })) return '0x';
       requests++;
       return '0x' + '0'.repeat(24) + (data === '0x0dfe1681' ? '01' : '02').repeat(20);
     },
@@ -237,7 +242,9 @@ test('V4 一张回执更新同池交易对，金额仍归属原始事件', async
   const event = dock.parseLiquidity(logs[0]);
   const other = { ...event, block: event.block + 1, ref: { ...event.ref, tx: '0x' + '34'.repeat(32) } };
   const cfg = config.configureDock(net, {
-    pairs: pairs.createPairCache({ net }),
+    pairs: pairs.createPairCache({ net, bucket: { acquire: async () => {} },
+      rpc: async (_, method, [arg]) => method === 'eth_call' ? mockMulticall(arg, () => '0x') : null,
+    }),
     receipt: async tx => tx === event.ref.tx ? receipt : null,
   });
   let { state } = rules.reduceDock(undefined, { events: [event, other], now });
@@ -256,7 +263,7 @@ test('V3 乱序回补保留最新的待查事件，额度退回时使用刚写�
   state = rules.reduceDock(state, { events: [older], now }).state;
   assert.equal(state.unresolved.get(event.pool), event);
   const pair = { token0: USDC, token1: '0x' + 'ab'.repeat(20) };
-  const cache = pairs.createPairCache({ net, lookupLimit: 0 });
+  const cache = pairs.createPairCache({ net, lookupLimit: 0, bucket: { acquire: async () => {} }, rpc: async () => '0x' });
   const cfg = config.configureDock(net, { pairs: cache });
   const update = cfg.enrich(state, rules.dockZones(state.pools.values()), new AbortController().signal);
   cache.addVerifiedV3(event.pool, pair);

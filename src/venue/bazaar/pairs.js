@@ -1,3 +1,4 @@
+import { createCallBatcher, MulticallBatchError } from '../../chain/multicall.js';
 import { rpc as readRpc } from '../../chain/rpc.js';
 import { getNetworkBucket } from '../../city/budget.js';
 import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../../config.js';
@@ -65,18 +66,66 @@ export function receiptLiquidity(receipt, event) {
   return { pair: { token0, token1, nativeUsdc: flows.has(USDC_NATIVE_LOG) }, amount0, amount1 };
 }
 
-export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Date.now, rpc = readRpc, bucket = getNetworkBucket(net.key) }) {
+const LOOKUP_WINDOW = 30_000;
+const SINGLE_LOOKUP_LIMIT = new Error('单项查询额度不足');
+
+function waitForQuota(ms, signal) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+export function createPairCache({
+  net, capacity = 500, lookupLimit = 8, now = Date.now, rpc = readRpc, bucket = getNetworkBucket(net.key),
+  waitForBatch = waitForQuota,
+}) {
   const cache = new Map(), pending = new Map();
   const verified = new Map();
-  const lookups = [], decimalLookups = [];
+  const lookups = [], decimalLookups = [], batches = [];
   const decimals = new Map(), decimalsPending = new Map();
+
+  function expire(calls, at) {
+    while (calls.length && at - calls[0] >= LOOKUP_WINDOW) calls.shift();
+  }
 
   function reserve(cost, calls = lookups, limit = lookupLimit) {
     const at = now();
-    while (calls.length && at - calls[0] >= 30_000) calls.shift();
+    expire(calls, at);
     if (calls.length + cost > limit) return false;
     for (let i = 0; i < cost; i++) calls.push(at);
     return true;
+  }
+
+  const batcher = createCallBatcher({ net, rpc, bucket, async acquireBatch(signal) {
+    // 等额度时保留整批，取得全局令牌后才按实际发出时间记账。
+    for (;;) {
+      signal.throwIfAborted();
+      const at = now();
+      expire(batches, at);
+      if (batches.length < 8) break;
+      await waitForBatch(batches[0] + LOOKUP_WINDOW - at, signal);
+    }
+    await bucket.acquire('receipt', signal);
+    signal.throwIfAborted();
+    batches.push(now());
+  } });
+
+  function singleQuota(cost, calls, limit) {
+    let reserved = false;
+    return () => {
+      if (reserved) return;
+      if (!reserve(cost, calls, limit)) throw SINGLE_LOOKUP_LIMIT;
+      reserved = true;
+    };
   }
 
   function get(pool) {
@@ -96,23 +145,30 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
   }
 
   async function identify(event, signal) {
-    const request = async (method, params) => {
+    const isV4 = event.version === 'v4';
+    const options = { signal, beforeSingle: singleQuota(isV4 ? 1 : 2) };
+    if (isV4) {
+      // 池键缺失时沿用成交回执兜底。暂时失败且回执无有效币对时，留待下一轮重试。
+      let lookupError;
+      const data = await batcher.call(V4_POSITION_MANAGER, POOL_KEYS + event.pool.slice(2, 52).padEnd(64, '0'), options)
+        .catch(error => {
+          // 整批限流时逐池读回执会放大 RPC 请求，留待之后重试。
+          if (signal?.aborted || error === SINGLE_LOOKUP_LIMIT || error instanceof MulticallBatchError) throw error;
+          lookupError = error;
+          return null;
+        });
+      const key = poolKeyPair(data);
+      if (key) return key;
       await bucket.acquire('receipt', signal);
       signal?.throwIfAborted();
-      return rpc(net.rpc, method, params, undefined, undefined, undefined, signal);
-    };
-    if (event.version === 'v4') {
-      // 先按池编号向头寸管理合约查池键：一次 eth_call 约 0.4 KB，比读回执便宜。
-      // 调仓交易里两种代币的进出常会抵消，从回执推不出交易对，池键仍然可用。
-      const key = await request('eth_call', [{ to: V4_POSITION_MANAGER, data: POOL_KEYS + event.pool.slice(2, 52).padEnd(64, '0') }, 'latest'])
-        .then(data => poolKeyPair(data), () => null);
-      if (key) return key;
-      return receiptPair(await request('eth_getTransactionReceipt', [event.ref.tx]), event);
+      const receipt = await rpc(net.rpc, 'eth_getTransactionReceipt', [event.ref.tx], undefined, undefined, undefined, signal);
+      const pair = receiptPair(receipt, event);
+      if (!pair && lookupError) throw lookupError;
+      return pair;
     }
     if (!address(event.pool) || event.pool === USDC_NATIVE_LOG) return null;
-    const call = async data => topicAddress(await request('eth_call', [{ to: event.pool, data }, 'latest']));
-    const token0 = await call('0x0dfe1681');
-    const token1 = await call('0xd21220a7');
+    const data = await batcher.callTogether(event.pool, ['0x0dfe1681', '0xd21220a7'], options);
+    const [token0, token1] = data.map(topicAddress);
     return token0 && token1 && token0 !== token1 && token0 !== ZERO && token1 !== ZERO ? { token0, token1 } : null;
   }
 
@@ -133,13 +189,10 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
       if (decimals.has(token)) return decimals.get(token);
       const ongoing = decimalsPending.get(token);
       if (ongoing && !ongoing.signal?.aborted) return ongoing.task;
-      if (!reserve(1, decimalLookups, 12)) return undefined;
       const task = (async () => {
         try {
-          await bucket.acquire('receipt', signal);
+          const result = await batcher.call(token, '0x313ce567', { signal, beforeSingle: singleQuota(1, decimalLookups, 12) });
           signal?.throwIfAborted();
-          const result = await rpc(net.rpc, 'eth_call', [{ to: token, data: '0x313ce567' }, 'latest'],
-            undefined, undefined, 2048, signal);
           const raw = words(result, 1)?.[0];
           const value = raw != null && raw <= 255n ? Number(raw) : null;
           decimals.set(token, value);
@@ -162,15 +215,13 @@ export function createPairCache({ net, capacity = 500, lookupLimit = 8, now = Da
       if (pair !== undefined) return pair;
       const outstanding = pending.get(pool);
       if (outstanding && !outstanding.signal?.aborted) return outstanding.task;
-      // 本轮额度不足时先用池编号展示，之后的成交仍可触发识别。
-      if (!reserve(event.version === 'v4' ? 1 : 2)) return null;
-      const task = identify(event, signal).catch(error => {
-        if (signal?.aborted) throw error;
-        return null;
-      }).then(pair => {
+      const task = identify(event, signal).then(pair => {
         signal?.throwIfAborted();
         if (verified.has(pool)) return verified.get(pool);
         return remember(pool, event.version, get(pool) ?? pair);
+      }).catch(() => {
+        signal?.throwIfAborted();
+        return get(pool);
       }).finally(() => {
         if (pending.get(pool)?.task === task) pending.delete(pool);
       });
