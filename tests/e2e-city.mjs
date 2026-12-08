@@ -13,6 +13,7 @@ import { CIRBTC, GOLD_FILTERS, GOLD_POOLS } from '../src/venue/gold/filters.js';
 import { ACCOUNT_DEPLOYED, APARTMENT_FILTERS, ENTRY_POINT, USER_OPERATION } from '../src/venue/apartments/filters.js';
 import { windowHash } from '../src/venue/apartments/rules.js';
 import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/venue/post/filters.js';
+import { testBeat } from './e2e-city-beat.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -812,6 +813,9 @@ try {
   const sorterCacheRpc = postMock();
   await test('分拣邮差复用邮局缓存并立即追链', page => checkSorterCache(page, sorterCacheRpc),
     { respond: sorterCacheRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
+  await testBeat({ test, open, settled, budget, log,
+    shot: (page, name) => page.screenshot({ path: root + 'log/screens/beat-' + name + '.png' }),
+  });
   await test('地图标注避让与体育场导览', verifyRound2Map);
 
   await test('未知场所提示', async page => {
@@ -3888,15 +3892,15 @@ async function checkArcade(page, chunks) {
   const pin = page.locator('.city-pin[data-place=arcade]');
   await pin.waitFor();
   await pin.hover();
-  await page.locator('.city-hover').getByText('3 台街机 · 1 个占卜亭在营业').waitFor();
+  await page.locator('.city-hover').getByText('4 台街机 · 1 个占卜亭在营业').waitFor();
   await page.screenshot({ path: root + 'output/venue-arcade/01-map-overview-zh.png', animations: 'disabled' });
   await pin.click();
   const panel = page.locator('.city-panel');
-  await panel.getByText('3 台街机 · 1 个占卜亭在营业').waitFor();
+  await panel.getByText('4 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await page.screenshot({ path: root + 'output/venue-arcade/02-map-intro-zh.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
-  await panel.getByText('Games 3 · Fortune booth 1').waitFor();
+  await panel.getByText('Games 4 · Fortune booth 1').waitFor();
   await page.screenshot({ path: root + 'output/venue-arcade/03-map-intro-en.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
@@ -3908,15 +3912,15 @@ async function checkArcade(page, chunks) {
   const snapshot = await debug();
   budget(snapshot.render, 'high', 200, 200_000, '游戏厅渲染预算');
   assert.ok(snapshot.render.triangles >= 60_000);
-  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 3, comingSoon: 3 });
+  assert.deepEqual(snapshot.cabinets, { total: 6, playable: 4, comingSoon: 2 });
   assert.deepEqual(snapshot.fortune, ['yarrow']);
   const shell = page.locator('[data-venue=arcade]');
   const point = (id, part) => arcadePoint(page, id, part);
-  const screenIds = ['mars-roadster', 'niuma', 'sorter', 'coming-3', 'coming-4', 'coming-5', 'yarrow'];
+  const screenIds = ['mars-roadster', 'niuma', 'sorter', 'chain-beat', 'coming-4', 'coming-5', 'yarrow'];
   const positions = await Promise.all(screenIds.map(id => point(id)));
   assert.ok(positions.at(-1)[0] > Math.max(...positions.slice(0, -1).map(([x]) => x)), '占卜亭屏幕应在最右侧');
   assert.equal(await shell.locator('.arcade-direct-play').count(), 0, '不再使用浮动 PLAY 按钮');
-  assert.equal(await shell.locator('.venue-feed-row').count(), 4);
+  assert.equal(await shell.locator('.venue-feed-row').count(), 5);
   assert.equal(await shell.locator('.venue-ticker,.venue-shift-report').count(), 0);
   await shell.getByRole('button', { name: '街机列表', exact: true }).waitFor();
   await shell.getByRole('heading', { name: '小游戏', exact: true }).waitFor();
@@ -3924,7 +3928,7 @@ async function checkArcade(page, chunks) {
   await fortune.getByRole('button', { name: /Yarrow/ }).first().waitFor();
   assert.deepEqual(await shell.locator('.venue-feed h3').allTextContents(), ['小游戏', '占卜']);
   await fortune.getByText('0.05 USDC', { exact: false }).waitFor();
-  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 4);
+  assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 5);
   await arcadePlayLit(page);
   await shot('overview-zh');
   await round2BShot(page, 'arcade-overview-zh');

@@ -10,7 +10,7 @@ test('游戏厅可作为室内深链和地图聚焦目标', () => {
 test('街机列表过滤无效外链，并按街机位顺序列出项目', async () => {
   const { ARCADE, playableCabinets } = await import('../src/venue/arcade/catalog.js');
   const unsafe = ['http://example.test', 'javascript:alert(1)', '//example.test', '/game', 'https:'].map(url => ({ url }));
-  assert.deepEqual(playableCabinets([...unsafe, ...ARCADE]).map(({ id }) => id), ['mars-roadster', 'niuma', 'sorter', 'yarrow']);
+  assert.deepEqual(playableCabinets([...unsafe, ...ARCADE]).map(({ id }) => id), ['mars-roadster', 'niuma', 'sorter', 'chain-beat', 'yarrow']);
 });
 
 test('内嵌街机只接受 games 下的同源文件，并计入可玩街机', async () => {
@@ -26,7 +26,7 @@ test('内嵌街机只接受 games 下的同源文件，并计入可玩街机', a
   assert.deepEqual(playableCabinets(embeds), [embeds[0]]);
   assert.equal(niuma?.embed, embeds[0].embed);
   assert.equal(niuma.url, undefined);
-  assert.deepEqual(arcadeCounts(), { n: 3, booths: 1 });
+  assert.deepEqual(arcadeCounts(), { n: 4, booths: 1 });
   assert.deepEqual(arcadeCounts(embeds), { n: 1, booths: 0 });
 });
 
@@ -37,6 +37,7 @@ test('外部游戏通过隔离 opener 的新标签页打开', async () => {
   const browser = { open: (...args) => calls.push(args) };
   openCabinet(yarrow, browser);
   openCabinet({ url: 'http://example.test' }, browser);
+  openCabinet({ ...ARCADE.find(entry => entry.id === 'chain-beat'), url: 'https://example.test' }, browser);
   assert.deepEqual(calls, [[yarrow.url, '_blank', 'noopener,noreferrer']]);
 });
 

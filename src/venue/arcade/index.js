@@ -3,6 +3,7 @@ import { defineVenue } from '../define.js';
 import { node } from '../hud/nodes.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { miniGameStatus, openMiniGame } from '../../minigames/host.js';
+import { soundControls } from '../../ui/sound.js';
 import { arcadeCounts, openCabinet, playableCabinets } from './catalog.js';
 import { createInterior } from './scene.js';
 import './style.css';
@@ -11,9 +12,9 @@ const id = 'arcade';
 const entries = playableCabinets();
 const copy = {
   zh: { list: '街机列表', game: '小游戏', fortune: '占卜', details: '看介绍 →', soon: '即将上架，敬请期待', play: '去玩 →', reading: '去起卦 →', kind: '类型', pitch: '简介', wallet: '钱包与付费', author: '作者',
-    external: '外部网站，将在新标签页打开', embed: '开始玩 →' },
+    external: '外部网站，将在新标签页打开', embed: '开始玩 →', controls: '操作' },
   en: { list: 'Cabinet list', game: 'Games', fortune: 'Fortune', details: 'See details →', soon: 'Coming soon. Stay tuned!', play: 'Play →', reading: 'Get a reading →', kind: 'Type', pitch: 'Description', wallet: 'Wallet & payment', author: 'Author',
-    external: 'External website, opens in a new tab', embed: 'Start playing →' },
+    external: 'External website, opens in a new tab', embed: 'Start playing →', controls: 'Controls' },
 };
 
 const inApp = entry => entry.embed || typeof entry.inline === 'function';
@@ -41,6 +42,7 @@ function lineup(interior) {
         { label: words.pitch, value: entry.pitch[language] },
         { label: words.wallet, value: entry.wallet[language] },
         { label: words.author, value: entry.author },
+        ...(entry.controls ? [{ label: words.controls, value: entry.controls[language] }] : []),
       ],
       footer: inApp(entry) ? [
         { ...node('button', words.embed), className: 'arcade-play', onClick: () => interior.play(entry) },
@@ -77,14 +79,18 @@ export async function loadArcade() {
           clearNotice();
           context.refreshHud();
         }
+        // 玩游戏时收起游戏厅环境声，免得和游戏自己的音乐叠在一起。
+        soundControls?.setPlace('minigame');
         exit = openMiniGame(entry, {
           lang: lang(), net: context.net, bus, place: context.place,
           onExit(message) {
             exit = undefined;
+            soundControls?.setPlace('arcade');
             if (entry.embed) context.closeDetail();
             if (message) showNotice(message);
           },
         });
+        if (!exit) soundControls?.setPlace('arcade');
       }
       const mounted = createInterior(context, entries, entry => {
         // 屏幕直达：站内游戏（embed、inline）先收起介绍卡再开弹层，外链在新标签页打开。

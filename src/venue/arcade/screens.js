@@ -1,4 +1,5 @@
 import { LinearFilter, NearestFilter } from 'three';
+import { BEAT, CENTER_LANE, LANES } from '../../minigames/beat/chart.js';
 import { canvasTexture } from '../scene-kit.js';
 
 function rect(ctx, color, x, y, w, h) {
@@ -232,6 +233,49 @@ function sorter(ctx, t, language, title) {
   type(ctx, language === 'zh' ? '邮局分拣台' : 'POST OFFICE', 240, 255, 15, '#d5e9da');
 }
 
+function beat(ctx, t, language) {
+  const pulse = t / BEAT;
+  const sky = ctx.createLinearGradient(0, 0, 0, 164);
+  sky.addColorStop(0, '#10203b');
+  sky.addColorStop(1, '#52355d');
+  rect(ctx, sky, 0, 0, 480, 320);
+  for (let i = 0; i < 27; i++) {
+    const x = i * 18, y = 133 - (i * 37 % 44);
+    rect(ctx, '#15182e', x, y, 15, 150 - y);
+    ctx.globalAlpha = .38 + .26 * (1 - (pulse + i / 5) % 1);
+    rect(ctx, '#e7b0b3', x + 4, y + 6, 2, 14);
+    ctx.globalAlpha = 1;
+  }
+  const colors = ['#9ee6ee', '#baa1f1', '#fff1cc', '#f3a9bb', '#ffa951'];
+  const point = (lane, depth) => {
+    const offset = lane - CENTER_LANE;
+    return 240 + (offset + Math.sign(offset) * .175) * (12 + 45 * depth);
+  };
+  for (let lane = 0; lane < LANES; lane++) {
+    const center = lane === CENTER_LANE;
+    const scale = center ? 1.35 : 1;
+    const near = point(lane, 1), far = point(lane, 0);
+    const nearWidth = 26 * scale, farWidth = 5.5 * scale;
+    polygon(ctx, center ? '#43354a' : '#222740',
+      [[far - farWidth, 129], [far + farWidth, 129], [near + nearWidth, 250], [near - nearWidth, 250]]);
+    if (center) {
+      polygon(ctx, '#b68c57', [[far - 1, 129], [far + 2, 129], [near + 5, 250], [near - 4, 250]]);
+    }
+    polygon(ctx, colors[lane], [[far, 129], [far + 1, 129], [near + 2, 250], [near, 250]]);
+    const fall = pulse / 2.5 + lane / 8;
+    for (let i = 0; i < 3; i++) {
+      const travel = ((fall + i / 3) % 1) ** 1.6;
+      const whale = center && i === 0 && Math.floor(fall) % 3 === 0;
+      const w = ((whale ? 14 : 8) + 30 * travel) * scale;
+      rect(ctx, whale ? '#ffd286' : colors[lane], point(lane, travel) - w / 2, 127 + 107 * travel, w, whale ? 12 : 5);
+    }
+    ctx.globalAlpha = .35 + .65 * (1 - (pulse + lane / LANES) % 1) ** 2;
+    rect(ctx, colors[lane], near - nearWidth + 2, 244, nearWidth * 2 - 4, 6);
+    ctx.globalAlpha = 1;
+  }
+  type(ctx, language === 'zh' ? '链上节拍' : 'CHAIN BEAT', 240, 46, 44, '#fce4ef');
+}
+
 function comingSoon(ctx, language) {
   rect(ctx, '#222939', 0, 0, 480, 320);
   ctx.strokeStyle = '#72818d';
@@ -255,6 +299,7 @@ export function createScreen(entry, color) {
       else if (entry?.screen === 'niuma') niuma(ctx, t, language, entry.name[language]);
       else if (entry?.screen === 'sorter') sorter(ctx, t, language, entry.name[language]);
       else if (entry?.screen === 'yarrow') yarrow(ctx, t, language);
+      else if (entry?.screen === 'beat') beat(ctx, t, language);
       else if (entry) {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);

@@ -7,12 +7,13 @@ import { readVenueRecent } from '../venue/session.js';
 import { isMiniGameEmbed } from './embed.js';
 import './style.css';
 
-let active;
+let active, closed;
 const bestScores = new Map();
 
 export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit }) {
   const inline = typeof entry.inline === 'function';
   if (active || (!inline && !isMiniGameEmbed(entry.embed))) return;
+  closed = undefined;
   const zh = lang === 'zh';
   const controller = new AbortController();
   const { signal } = controller;
@@ -98,6 +99,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
         frame.remove();
       }
     } finally {
+      closed = mounted?.closedDebug;
       dialog.close();
       dialog.remove();
       active = undefined;
@@ -137,5 +139,6 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
 }
 
 export function miniGameStatus() {
-  return active ? { open: true, id: active.id, ...active.debug() } : { open: false, id: null };
+  // 游戏可提供关闭后的资源快照（如音频节点是否释放），其余情况只报告已关闭。
+  return active ? { open: true, id: active.id, ...active.debug() } : { id: null, ...closed?.(), open: false };
 }
