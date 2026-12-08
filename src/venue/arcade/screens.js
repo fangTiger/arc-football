@@ -276,12 +276,19 @@ function beat(ctx, t, language) {
   type(ctx, language === 'zh' ? '链上节拍' : 'CHAIN BEAT', 240, 46, 44, '#fce4ef');
 }
 
-function comingSoon(ctx, language) {
-  rect(ctx, '#222939', 0, 0, 480, 320);
-  ctx.strokeStyle = '#72818d';
+function standby(ctx, color) {
+  rect(ctx, '#101624', 0, 0, 480, 320);
+  ctx.strokeStyle = '#415166';
   ctx.lineWidth = 2;
   ctx.strokeRect(22, 22, 436, 276);
-  type(ctx, language === 'zh' ? '即将上架' : 'COMING SOON', 240, 179, 52, '#e8e2d4');
+  ctx.beginPath();
+  ctx.arc(240, 112, 20, 0, Math.PI * 2);
+  ctx.moveTo(240, 99);
+  ctx.lineTo(240, 125);
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  type(ctx, 'INSERT COIN', 240, 193, 48, color);
+  for (let y = 0; y < 320; y += 4) rect(ctx, '#070a16a0', 0, y, 480, 1);
 }
 
 export function createScreen(entry, color) {
@@ -290,27 +297,26 @@ export function createScreen(entry, color) {
   screen.texture.minFilter = LinearFilter;
   screen.texture.generateMipmaps = false;
 
-  let lastLanguage;
+  if (!entry) {
+    screen.redraw(ctx => standby(ctx, color));
+    return { texture: screen.texture, entry, paint() {} };
+  }
   return { texture: screen.texture, entry, paint(t, language, showPlay) {
-    if (!entry && language === lastLanguage) return;
-    lastLanguage = language;
     screen.redraw(ctx => {
-      if (entry?.screen === 'roadster') roadster(ctx, t);
-      else if (entry?.screen === 'niuma') niuma(ctx, t, language, entry.name[language]);
-      else if (entry?.screen === 'sorter') sorter(ctx, t, language, entry.name[language]);
-      else if (entry?.screen === 'yarrow') yarrow(ctx, t, language);
-      else if (entry?.screen === 'beat') beat(ctx, t, language);
-      else if (entry) {
+      if (entry.screen === 'roadster') roadster(ctx, t);
+      else if (entry.screen === 'niuma') niuma(ctx, t, language, entry.name[language]);
+      else if (entry.screen === 'sorter') sorter(ctx, t, language, entry.name[language]);
+      else if (entry.screen === 'yarrow') yarrow(ctx, t, language);
+      else if (entry.screen === 'beat') beat(ctx, t, language);
+      else {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);
-      } else comingSoon(ctx, language);
-      if (entry) {
-        // 可玩时底栏只放 PLAY，不再叠字幕，避免文字挤在一起。
-        rect(ctx, '#161426', 0, showPlay ? 258 : 262, 480, showPlay ? 62 : 37);
-        if (showPlay) {
-          if (t % 1 < .6) playPrompt(ctx, color);
-        } else type(ctx, entry.subtitle?.[language] ?? entry.kind[language], 240, 289, 24, '#fff1dd');
       }
+      // 可玩时底栏只放 PLAY，避免与字幕挤在一起。
+      rect(ctx, '#161426', 0, showPlay ? 258 : 262, 480, showPlay ? 62 : 37);
+      if (showPlay) {
+        if (t % 1 < .6) playPrompt(ctx, color);
+      } else type(ctx, entry.subtitle?.[language] ?? entry.kind[language], 240, 289, 24, '#fff1dd');
       for (let y = 1; y < 320; y += 4) rect(ctx, '#08051928', 0, y, 480, 1);
     });
   } };

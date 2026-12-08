@@ -49,3 +49,62 @@ test('页面内游戏以动态导入函数作为入口，并计入可玩街机',
   assert.deepEqual(playableCabinets(entries), [sorter]);
   assert.deepEqual(arcadeCounts(entries), { n: 1, booths: 0 });
 });
+
+test('游戏厅近景射线首先命中对应屏幕，并能发现新增遮挡', async t => {
+  const THREE = await import('three');
+  const { createInterior } = await import('../src/venue/arcade/scene.js');
+  const { playableCabinets } = await import('../src/venue/arcade/catalog.js');
+  stubArcadeCanvas(t);
+  globalThis.matchMedia = () => ({ matches: true });
+  globalThis.innerWidth = 1440;
+  globalThis.innerHeight = 900;
+  t.after(() => {
+    delete globalThis.matchMedia;
+    delete globalThis.innerWidth;
+    delete globalThis.innerHeight;
+  });
+  const interior = createInterior({ engine: { renderer: { domElement: {} } } }, playableCabinets());
+  t.after(() => interior.dispose());
+  const results = interior.stats().occlusionCheck;
+  assert.ok(Array.isArray(results), '应提供近景射线检查结果');
+  assert.deepEqual(results.map(({ id, clear }) => [id, clear]), [
+    ['mars-roadster', true], ['niuma', true], ['sorter', true], ['chain-beat', true],
+    ['coming-4', true], ['coming-5', true], ['yarrow', true],
+  ]);
+  interior.focus('niuma');
+  const blocker = new THREE.Mesh(new THREE.BoxGeometry(3, 3, .2), new THREE.MeshBasicMaterial());
+  blocker.name = '测试遮挡物';
+  blocker.position.set(-3.6, 2.3, -1.5);
+  interior.scene.getObjectByName('arcade-hall').add(blocker);
+  assert.deepEqual(interior.stats().occlusionCheck.find(({ id }) => id === 'niuma'), {
+    id: 'niuma', clear: false, firstHit: '测试遮挡物',
+  });
+});
+
+test('待机画面含投币提示和扫描线，动画计时不重绘纹理', async t => {
+  const canvas = stubArcadeCanvas(t);
+  const { createScreen } = await import('../src/venue/arcade/screens.js');
+  const screen = createScreen(undefined, '#7bece7');
+  screen.paint(0, 'zh', true);
+  assert.ok(canvas.text.includes('INSERT COIN'));
+  assert.ok(canvas.rects.filter(([x, , w, h]) => x === 0 && w === 480 && h === 1).length > 40);
+  const version = screen.texture.version;
+  screen.paint(1, 'zh', true);
+  screen.paint(2, 'en', true);
+  assert.equal(screen.texture.version, version);
+});
+
+function stubArcadeCanvas(t) {
+  const original = globalThis.document;
+  const text = [], rects = [];
+  const gradient = { addColorStop() {} };
+  const context = new Proxy({
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    fillText: value => text.push(value),
+    fillRect: (...values) => rects.push(values),
+  }, { get: (object, key) => object[key] ?? (() => {}) });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  t.after(() => { globalThis.document = original; });
+  return { text, rects };
+}

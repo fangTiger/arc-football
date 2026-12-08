@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, createGlow } from '../scene-kit.js';
+import { addArcadeProps } from './props.js';
 
-const floor = '#32243d';
+const floor = '#2b2035';
 const cabinetPaint = ['#f48779', '#eab671', '#68cdd8', '#b78bee', '#74d4ad', '#df719d'];
 
 function carpet() {
@@ -19,12 +20,12 @@ function carpet() {
       ctx.save();
       ctx.translate(dx, dy);
       ctx.rotate(Math.PI / 4);
-      ctx.strokeStyle = (x + y) % 160 ? '#855370' : '#5c7382';
+      ctx.strokeStyle = (x + y) % 160 ? '#724661' : '#506774';
       ctx.lineWidth = 3;
       ctx.strokeRect(-11, -11, 22, 22);
       ctx.strokeRect(-16, -16, 32, 32);
       ctx.restore();
-      ctx.fillStyle = '#bb7592';
+      ctx.fillStyle = '#9f637e';
       ctx.fillRect(dx - 2, dy - 2, 4, 4);
       ctx.fillStyle = '#8982a6';
       ctx.fillRect(x + 5, y + 5, 2, 2);
@@ -59,6 +60,62 @@ function sideDecal() {
     ctx.fillRect(19, 213, 88, 4);
     ctx.fillRect(26, 224, 74, 3);
   }).texture;
+}
+
+function backWallNeon(root, limits) {
+  const { texture } = canvasTexture(768, 128, (ctx, w, h) => {
+    ctx.font = '650 91px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = ctx.shadowColor = '#ef78b7';
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 5;
+    ctx.strokeText('HIGH SCORE', w / 2, h / 2, w - 56);
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fbb6d3';
+    ctx.strokeText('HIGH SCORE', w / 2, h / 2, w - 56);
+  });
+  mesh(root, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({
+    map: texture, transparent: true, depthWrite: false,
+  }), -.7, 4.015, -5.60, 5.55, .92);
+
+  // 左侧叠放菱形，右侧用一段折线呼应。
+  const paths = [
+    [-4.75, '#db8bbe', [[-.95, 0], [-.39, .32], [.17, 0], [-.39, -.32], [-.95, 0]]],
+    [-4.75, '#7dcddc', [[-.18, 0], [.38, .32], [.94, 0], [.38, -.32], [-.18, 0]]],
+    [limits - 4.72, '#e4ae86', [[-.87, -.19], [-.51, .20], [-.15, -.19], [.21, .20], [.57, -.19], [.93, .20]]],
+  ];
+  const segments = batch(root, new THREE.CylinderGeometry(.5, .5, 1, 8), lit('#fff'),
+    paths.reduce((sum, [, , points]) => sum + points.length - 1, 0));
+  segments.name = '后墙霓虹灯管';
+  for (const [offset, color, points] of paths) {
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i - 1], [nx, ny] = points[i];
+      instance(segments, segments.count, offset + (x + nx) / 2, 4.04 + (y + ny) / 2, -5.54,
+        .034, Math.hypot(nx - x, ny - y) + .025, .034, color, 0, Math.atan2(ny - y, nx - x) - Math.PI / 2);
+    }
+  }
+}
+
+function floorLights(root, points) {
+  const { texture } = canvasTexture(96, 96, (ctx, w, h) => {
+    const fade = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    fade.addColorStop(0, '#ffffffc0');
+    fade.addColorStop(.40, '#ffffff70');
+    fade.addColorStop(.73, '#ffffff25');
+    fade.addColorStop(1, '#ffffff00');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const pools = batch(root, new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      map: texture, transparent: true, opacity: .27, depthWrite: false, blending: THREE.AdditiveBlending,
+    }), points.length);
+  pools.name = '街机地面光斑';
+  points.forEach(({ x, z }, i) => instance(pools, i, x, .012, z + 1.39,
+    2.30, 1, 2.88, cabinetPaint[i % cabinetPaint.length]));
 }
 
 function profileShape(points, width) {
@@ -176,6 +233,7 @@ function fortuneBooth(root, x, z, { texture, entry }) {
 
 export function buildHall(scene, width, screens, fortuneScreens) {
   const root = new THREE.Group();
+  root.name = 'arcade-hall';
   scene.add(root);
   const plane = new THREE.PlaneGeometry();
   const pink = lit('#ff669d'), cyan = lit('#7de9f3'), ivory = lit('#ffe0a8');
@@ -188,51 +246,50 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     boxes.get(material).push(positionAndScale);
   }
   const limits = width / 2;
-  mesh(root, plane, surface('#fff', { map: carpet(), roughness: 1 }), 0, 0, 1.1, width, 14.5).rotateX(-Math.PI / 2);
+  mesh(root, plane, surface('#fff', { map: carpet(), roughness: 1 }), 0, 0, 1.5, width, 15.3).rotateX(-Math.PI / 2);
   put(wall, 0, 2.45, -5.8, width, 4.9, .24);
   put(wall, -limits, 2.45, 1.2, .26, 4.9, 14.2);
   put(wall, limits, 2.45, 1.2, .26, 4.9, 14.2);
-  put(lit('#1f172a'), 0, 4.82, 4.11, width, .12, 19.9);
+  const ceilingDepth = width + 2;
+  put(lit('#1f172a'), 0, 4.82, ceilingDepth / 2 - 5.92, width, .12, ceilingDepth);
   put(tile, 0, .56, -5.64, width, 1.12, .12);
   put(trim, 0, 3.55, -5.63, width, .25, .12);
   put(cyan, 0, 3.49, -5.54, width - .4, .034, .05);
-  put(pink, 0, 4.49, -5.53, width - .4, .056, .05);
+  put(pink, 0, 4.49, -5.53, width - .4, .024, .04);
   for (const side of [-1, 1]) {
     const x = side * (limits - .19);
     put(tile, x, .56, 1.15, .13, 1.12, 13.8);
     put(trim, x, 3.55, 1.15, .14, .25, 13.8);
     put(cyan, x - side * .10, 3.49, 1.15, .04, .034, 13.7);
-    put(pink, x - side * .10, 4.49, 1.15, .04, .056, 13.7);
+    put(pink, x - side * .10, 4.49, 1.15, .04, .024, 13.7);
   }
-  for (const z of [-4.4, -2.2, .25, 2.7, 5.15]) {
-    put(dark, 0, 4.68, z, width, .18, .31);
-    put(cyan, 0, 4.56, z, width - .8, .034, .058);
-    put(pink, 0, 4.57, z + .18, width - .8, .038, .04);
+  const ceilingTile = [lit('#2d253b'), lit('#342b42')];
+  const ceilingLamp = [lit('#84c7d6'), lit('#bc8bad')];
+  const panelWidth = (width - .4) / 9;
+  for (let row = 0; row < 9; row++) {
+    const z = -4.53 + row * 2.18;
+    for (let col = 0; col < 9; col++) {
+      const x = (col - 4) * panelWidth;
+      put(ceilingTile[(row + col) % 2], x, 4.72, z, panelWidth - .10, .14, 2.02);
+      if (col % 3 !== 1) {
+        put(ceilingLamp[(col + row) % 2], x, 4.626, z + 1.07, panelWidth - .28, .023, .028);
+      }
+    }
   }
-  const title = sign(root, 5.2, .91, 0, 4.03, -5.61,
-    { fill: '#242238', ink: '#fef2ce', border: '#e9779f', size: 117 });
-  title.paint('游戏厅 / ARCADE');
-  poster(root, -4.30, 4.02, -5.58, 'MARS', '#fd896c', false);
-  poster(root, limits - 3.25, 4.02, -5.58, 'YARROW', '#efb269', true);
+  backWallNeon(root, limits);
   for (const z of [-3.2, -.5, 2.3]) poster(root, -limits + .16, 2.46, z, z < 0 ? 'HIGH SCORE' : 'BONUS', '#c577a4', z > 0, Math.PI / 2);
 
-  const legs = batch(root, new THREE.CylinderGeometry(.5, .6, 1, 20), chrome, 16);
-  const stools = batch(root, new RoundedBoxGeometry(1, 1, 1, 3, .10), trim, 4);
-  const rail = batch(root, new THREE.TorusGeometry(.24, .018, 10, 32).rotateX(Math.PI / 2), chrome, 4);
-  for (const [i, [x, z]] of [[-limits + 1.37, .2], [-limits + 1.37, 1.34], [-3.7, 2.68], [-3.7, 3.75]].entries()) {
-    instance(stools, i, x, .66, z, .62, .14, .62);
-    instance(rail, i, x, .24, z);
-    for (let j = 0; j < 4; j++) instance(legs, i * 4 + j, x + (j < 2 ? -.19 : .19), .31,
-      z + (j % 2 ? -.19 : .19), .05, .62, .05);
-  }
-
-  // 兑币机留在左侧，门口到街机之间留出通道。
-  const tokenX = -limits + .85, tokenZ = 1.19;
+  // 兑币机靠左墙，给柜台前的等候人物留出空间。
+  const tokenX = -limits + 1.29, tokenZ = .02;
   put(dark, tokenX, 1.26, tokenZ, 1.23, 2.52, 1.20);
   put(trim, tokenX, 1.29, tokenZ + .618, 1.01, 2.31, .09);
   put(inset, tokenX, 1.27, tokenZ + .675, .70, .29, .06);
   put(cyan, tokenX, 1.27, tokenZ + .711, .40, .046, .02);
   put(inset, tokenX, .64, tokenZ + .71, .51, .24, .06);
+  put(chrome, tokenX + .26, 1.58, tokenZ + .674, .17, .13, .04);
+  put(inset, tokenX + .26, 1.58, tokenZ + .700, .026, .087, .017);
+  put(ivory, tokenX - .25, 1.58, tokenZ + .689, .103, .043, .025);
+  put(chrome, tokenX, .529, tokenZ + .742, .56, .040, .054);
   sign(root, .98, .36, tokenX, 2.12, tokenZ + .68,
     { fill: '#28354b', border: '#70d8dc', ink: '#b6f2ea', size: 112 }).paint('兑币 / CHANGE');
 
@@ -312,6 +369,8 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     }
     points.push({ x, z, screen, body: deck, entry });
   }
+  floorLights(root, points);
+  addArcadeProps(root, limits);
 
   // 精灵与点光分别勾勒灯带和柜体边缘。
   for (const [x, color] of [[-limits + 2, '#fa75ab'], [0, '#8bbffa'], [limits - 2, '#cf76f8']]) {
@@ -335,5 +394,5 @@ export function buildHall(scene, width, screens, fortuneScreens) {
   const targets = root.children.filter(part => part.userData.cabinet !== undefined)
     .concat(controls, collars, fortune.flatMap(booth => booth.targets));
   for (const part of [controls, collars]) part.userData.instancesPerCabinet = 6;
-  return { points, fortune, targets };
+  return { root, points, fortune, targets };
 }

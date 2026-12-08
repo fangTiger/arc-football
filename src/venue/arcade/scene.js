@@ -60,13 +60,13 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
   const cabinets = Array.from({ length: total }, (_, i) => createScreen(games[i], colors[i % colors.length]));
   const fortuneScreens = fortuneEntries.map(entry => createScreen(entry, '#efb269'));
   const screens = cabinets.concat(fortuneScreens);
-  const { points, fortune, targets } = buildHall(scene, width, cabinets, fortuneScreens);
+  const { root, points, fortune, targets } = buildHall(scene, width, cabinets, fortuneScreens);
   const picked = new Map(points.map((point, i) => [games[i]?.id ?? 'coming-' + i, point]));
   for (const booth of fortune) picked.set(booth.entry.id, booth);
   let language = lang();
   let stopPicking, suspended = true, elapsed = 0, frame = 0, focused = null, framed = null, previewUntil = 0, closeup = null;
   const camera = new THREE.PerspectiveCamera(46, 1, .08, 38);
-  const home = new THREE.Vector3(.05, 3.76, 12.18 + (total - 6) * 1.35);
+  const home = new THREE.Vector3(.05, 3.76, 15.42 + (total - 6) * 1.35);
   const homeLook = new THREE.Vector3(.05, 1.98, -3.2);
   const goal = home.clone(), aim = homeLook.clone(), look = homeLook.clone();
   camera.position.copy(home);
@@ -139,6 +139,28 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
     for (const screen of screens) screen.paint(frame / rate, language, desktop.matches);
   }
 
+  function closeupPosition({ x, z, entry }, position) {
+    const booth = entry?.group === 'fortune';
+    return position.set(x + (booth ? .45 : 1.04), 2.62, z + (booth ? 5.45 : 4.25));
+  }
+
+  function occlusionCheck() {
+    // 只检查静态室内，活动人物由近景淡出逻辑处理。
+    root.updateWorldMatrix(true, true);
+    const probe = new THREE.Raycaster();
+    const origin = new THREE.Vector3(), center = new THREE.Vector3(), direction = new THREE.Vector3();
+    return [...picked].map(([id, target]) => {
+      closeupPosition(target, origin);
+      target.screen.getWorldPosition(center);
+      direction.subVectors(center, origin);
+      probe.far = direction.length() + .001;
+      probe.set(origin, direction.normalize());
+      const hit = probe.intersectObject(root, true)[0]?.object;
+      const clear = hit === target.screen;
+      return { id, clear, firstHit: clear ? 'screen' : hit ? hit.name || hit.type : null };
+    });
+  }
+
   function focus(id) {
     previewUntil = 0;
     focused = id;
@@ -149,9 +171,10 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
       return;
     }
     closeup = id;
-    const { x, z, entry } = picked.get(id);
+    const target = picked.get(id);
+    const { x, z, entry } = target;
     const booth = entry?.group === 'fortune';
-    goal.set(x + (booth ? .45 : 1.04), 2.62, z + (booth ? 5.45 : 4.25));
+    closeupPosition(target, goal);
     aim.set(x + (booth ? .32 : .66), booth ? 1.81 : 2.10, z + .39);
     bus.emit('arcade:coin');
   }
@@ -185,6 +208,9 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
       if (frame !== next) {
         frame = next;
         paint();
+        for (const { entry, screen } of points) {
+          if (!entry) screen.material.color.setScalar(.46 + .15 * Math.cos(elapsed * Math.PI / 1.6));
+        }
       }
       if (previewUntil && elapsed >= previewUntil) {
         focus(null);
@@ -261,7 +287,8 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
       disposeMarket(scene);
     },
     stats: () => ({ cabinets: { total, playable: games.length, comingSoon: total - games.length },
-      fortune: fortune.map(booth => booth.entry.id), occlusion: ambient.occlusion(), focused, framed, screenFrame: frame }),
+      fortune: fortune.map(booth => booth.entry.id), occlusion: ambient.occlusion(), focused, framed, screenFrame: frame,
+      occlusionCheck: occlusionCheck() }),
     screenPoint(id, part = 'screen') {
       const cabinet = picked.get(id);
       const mesh = part === 'body' ? cabinet?.body : cabinet?.screen;
