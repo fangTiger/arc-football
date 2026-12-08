@@ -10,6 +10,7 @@ const names = {
   bridge: ['跨链桥', 'Cross-chain Bridge'], fx: ['汇兑所', 'Night Exchange'],
   vending: ['售货机巷', 'Vending Alley'], vault: ['金库', 'The Vault'],
   bazaar: ['夜市', 'Night Bazaar'], keys: ['钥匙铺', 'Key Cutter'],
+  dock: ['流动性码头', 'Liquidity Dock'],
   gold: ['金店', 'Gold Counter'], apartments: ['公寓楼', 'Apartments'], post: ['邮局', 'Post Office'],
 };
 
@@ -32,6 +33,7 @@ export function broadcastText(entry, language, connected) {
   const prefix = names[place][zh ? 0 : 1] + ' · ';
   if (sample) {
     const n = number(sample.count), blocks = number(sample.blocks);
+    if (place === 'dock') return prefix + pick(`近 ${blocks} 块 ${n} 笔流动性变动（抽样）`, `${n} liquidity changes in ${blocks} blocks (sampled)`);
     if (place === 'post') return prefix + pick(`近 ${blocks} 块 ${n} 封信（抽样）`, `${n} letters in ${blocks} blocks (sampled)`);
     return prefix + pick(`近 ${blocks} 块 ${n} 笔成交（抽样）`, `${n} events in the last ${blocks} blocks (sample)`);
   }

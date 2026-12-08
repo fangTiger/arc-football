@@ -8,7 +8,7 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
   const venue = await defineVenue({
     id, ...config, period: { ...config.period, paintOnRefresh: false },
     load: async () => ({ createInterior(context) {
-      runtime.open = () => context.showReport(report(runtime.report, context.net));
+      if (report) runtime.open = () => context.showReport(report(runtime.report, context.net));
       const interior = build({ ...context, runtime });
       runtime.stats = interior.stats;
       return {
@@ -21,22 +21,25 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
         dispose() { interior.dispose(); runtime.stats = undefined; },
       };
     } }),
-    hud: data => ({
-      ...hud(data, runtime),
-      ...(data.periodSkippedBlocks && { feedNotice: t('marketSkippedBlocks', { n: data.periodSkippedBlocks }) }),
-      title: t(periodTitle, {
-        place: t('cityPlace_' + id),
-        n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),
-      }),
-      countdown: {
-        label: t('marketRemaining'),
-        read() {
-          const seconds = Math.max(0, Math.ceil((data.period.end - Date.now()) / 1000));
-          return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    hud: data => {
+      const model = hud(data, runtime);
+      return {
+        ...model,
+        ...(data.periodSkippedBlocks && { feedNotice: [model.feedNotice, t('marketSkippedBlocks', { n: data.periodSkippedBlocks })].filter(Boolean).join(' ') }),
+        title: t(periodTitle, {
+          place: t('cityPlace_' + id),
+          n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),
+        }),
+        countdown: {
+          label: t('marketRemaining'),
+          read() {
+            const seconds = Math.max(0, Math.ceil((data.period.end - Date.now()) / 1000));
+            return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+          },
         },
-      },
-      shiftReport: runtime.report && { label: t(id + 'Report'), open: runtime.open },
-    }),
+        shiftReport: runtime.open && runtime.report && { label: t(id + 'Report'), open: runtime.open },
+      };
+    },
   })();
   const debug = window.__debug ??= {};
   const previous = debug.venue;

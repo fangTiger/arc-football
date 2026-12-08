@@ -67,7 +67,9 @@ test('v4 只读取一次成交收据，识别原生 USDC，未知代币只显示
   const [pair, repeat] = await Promise.all([cache.resolve(event), cache.resolve(event)]);
   assert.equal(pair, repeat);
   assert.deepEqual(pair, { token0: USDC, token1: '0xba5e653f7cc971856d7fe637ff46fd76f3db7777', nativeUsdc: true });
-  assert.deepEqual(calls, [['eth_getTransactionReceipt', [event.ref.tx]]]);
+  // 池键查询拿不到结果时才读成交收据。
+  assert.deepEqual(calls.map(([method]) => method), ['eth_call', 'eth_getTransactionReceipt']);
+  assert.deepEqual(calls.at(-1), ['eth_getTransactionReceipt', [event.ref.tx]]);
   const sign = api.describeSwap({ ...event, pair });
   assert.equal(sign.label, '池 #d2ea');
   assert.equal(sign.unit, null);
@@ -231,4 +233,21 @@ test('夜市每轮最多安排八个新池子的后台识别', async () => {
   } finally {
     live.stop();
   }
+});
+
+test('v4 先按池编号查池键，调仓交易的回执推不出时也能认出交易对', async () => {
+  const api = await import('../src/venue/bazaar/pairs.js'), calls = [];
+  const pool = '0x74a865613b93f362d7cc09d338dfce0043ed2af45756e7e5e22eea17f46ed04c';
+  // 12-08 主网 poolKeys 实测返回：currency0 某代币、currency1 USDC、费率 9000、tickSpacing 90、无 hook。
+  const key = '0x' + ['10dedcbc9601aec2a941edbb4d13fca7fc820f38', '3600000000000000000000000000000000000000']
+    .map(word => word.padStart(64, '0')).join('') + '2328'.padStart(64, '0') + '5a'.padStart(64, '0') + '0'.repeat(64);
+  const cache = mockPairs(api, method => method === 'eth_call' ? key : null, calls);
+  const pair = await cache.resolve({ version: 'v4', pool, ref: { tx: '0x1', logIndex: 1 } });
+  assert.deepEqual(pair, { token0: '0x10dedcbc9601aec2a941edbb4d13fca7fc820f38', token1: USDC, nativeUsdc: false });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1][0].to, api.V4_POSITION_MANAGER);
+  assert.equal(calls[0][1][0].data, '0x86b6be7d' + pool.slice(2, 52) + '0'.repeat(14));
+  assert.equal(api.poolKeyPair('0x' + '0'.repeat(320)), null);
+  assert.deepEqual(api.poolKeyPair('0x' + '0'.repeat(64) + 'ab'.repeat(20).padStart(64, '0')),
+    { token0: USDC, token1: '0x' + 'ab'.repeat(20), nativeUsdc: true });
 });

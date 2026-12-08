@@ -115,7 +115,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         backfillStatus = { status: 'ready', events: 0 };
         return query?.start({ cursor });
       }
-      const options = { head, blockSeconds, now, signal: active.signal, fromBlock: cursor == null ? undefined : cursor + 1 };
+      const deferred = new Map();
+      const visitSignal = handlers.signal;
+      const options = { head, blockSeconds, now, signal: active.signal, fromBlock: cursor == null ? undefined : cursor + 1,
+        defer(key, resolve) { if (!deferred.has(key)) deferred.set(key, resolve); } };
       const read = typeof backfill === 'function'
         ? () => backfill(ctx, options.fromBlock == null ? retained : [], options)
         : async () => (await import('./backfill.js')).backfill({ ...backfill, id, ...options });
@@ -131,6 +134,16 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         };
         backfillStatus = { status: 'ready', ...status, events: batch.length };
         apply(batch, finished, false, range);
+        for (const resolve of deferred.values()) {
+          void Promise.resolve().then(() => {
+            visitSignal.throwIfAborted();
+            return resolve(visitSignal);
+          }).then(event => {
+            if (event && !visitSignal.aborted) apply([event], Date.now(), false);
+          }).catch(error => {
+            if (!visitSignal.aborted) console.warn('场所回填补充数据失败：', error);
+          });
+        }
         // 即使一页都没读到，也让实时查询接过当前 head，保留不完整的口径。
         if (!range && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
           retainedCycle?.skip(to, now);
@@ -214,6 +227,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         interior = createInterior({
           id, sign, engine, showReport, net, place: ctx.place,
           go: (...args) => ctx.go(...args), refreshHud: paintHud,
+          applyDetails: events => { if (handlers && events.length) apply(events, Date.now(), false); },
           showDetail: action => display?.select(action),
           closeDetail: () => display?.close(),
           showTab: index => display?.showTab(index),

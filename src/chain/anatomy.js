@@ -5,8 +5,9 @@ import { TOKENS } from '../venue/venue-tokens.js';
 import { address, topicAddress, words } from '../venue/log-fields.js';
 import { parseApartment } from '../venue/apartments/rules.js';
 import { matchesSwap } from '../venue/bazaar/filters.js';
-import { receiptPair } from '../venue/bazaar/pairs.js';
+import { receiptLiquidity, receiptPair } from '../venue/bazaar/pairs.js';
 import { describeSwap, parseSwap } from '../venue/bazaar/swap.js';
+import { decodeLiquidity } from '../venue/dock/filters.js';
 import { BURN, CIRBTC, GOLD_PAIR, GOLD_POOLS, MINT } from '../venue/gold/filters.js';
 import { parseGold } from '../venue/gold/rules.js';
 import { parseApproval } from '../venue/keys/approval.js';
@@ -79,7 +80,7 @@ function bridgeStep(log, registry, name) {
     ...(amount != null && { amount: formatAmount(amount, 6), token: 'USDC' }) };
 }
 
-function decodeStep(log, receipt, registry) {
+function decodeStep(log, receipt, registry, rawLogs) {
   const [topic] = log.topics;
   const emitter = log.address;
   const name = registry?.events[topic];
@@ -104,6 +105,16 @@ function decodeStep(log, receipt, registry) {
     const event = classify(log, registry);
     if (event) return { kind: 'fx', venue: 'fx', event: name, tradeId: event.payload.tradeId.toString(),
       from: event.payload.taker ?? event.payload.maker, to: event.payload.delegate };
+  }
+
+  const liquidity = decodeLiquidity(log, clock.now);
+  if (liquidity) {
+    if (liquidity.liquidityDelta === 0n) return { kind: 'skip' };
+    const { pool, version, owner, sender } = liquidity;
+    const details = version === 'v4' ? receiptLiquidity({ ...receipt, logs: rawLogs }, liquidity) : liquidity;
+    return { kind: liquidity.type === 'add' ? 'liquidityAdd' : 'liquidityRemove', venue: 'dock',
+      pool, version, from: owner ?? sender,
+      ...(details?.amount0 != null && { amountsRaw: [String(details.amount0), String(details.amount1)] }) };
   }
 
   if (matchesSwap(log)) {
@@ -173,7 +184,7 @@ export function decodeReceipt(receipt, net) {
   let unknown = 0;
 
   for (const log of logs) {
-    const step = decodeStep(log, filteredReceipt, registry);
+    const step = decodeStep(log, filteredReceipt, registry, rawLogs);
     if (step?.kind === 'skip') continue;
     const entry = { ...step, address: log.address, logIndex: Number(log.logIndex) };
     if (!step) {

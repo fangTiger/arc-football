@@ -15,10 +15,10 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
   const visits = new Map();
 
   async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion,
-    includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity, keepPartialOnError = false }) {
+    topicsOnly = false, includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxRequests = Infinity, keepPartialOnError = false }) {
     const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
-    if (!addresses.length || minutes === 0) return result;
+    if ((!addresses.length && !(topicsOnly && address == null && topics?.length)) || minutes === 0) return result;
     if (!Number.isFinite(minutes) || minutes < 0 || !Number.isFinite(maxBytes) || maxBytes <= 0) {
       throw new RangeError('回填时长和字节上限必须有效');
     }
@@ -42,7 +42,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     const end = Math.min(head, beforeBlock - 1);
     if (signal) Object.assign(result, { head, endBlock: end, blockSeconds: seconds, requestedFromBlock: start });
     const pages = [];
-    const filters = [{ address: addresses, ...(topics == null ? {} : { topics }) }];
+    const filters = [{ ...(addresses.length && { address: addresses }), ...(topics == null ? {} : { topics }) }];
     const extra = companion && { address: safeAddresses(companion.address), ...(companion.topics ? { topics: companion.topics } : {}) };
     if (extra?.address.length) filters.push(extra);
     // 未配置请求上限的场所，补空档时也最多读取首次回填所需的页数。

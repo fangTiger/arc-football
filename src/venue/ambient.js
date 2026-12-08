@@ -55,6 +55,8 @@ function addProp(root, shape, x, y, z, w, h, d, color, roll = false) {
   return { node, mesh, shape, color: shape === 'lamp' ? new THREE.Color(color) : muted(new THREE.Color(color)), roll };
 }
 
+const vehicle = prop => ['car', 'truck', 'straddle'].includes(prop);
+
 function propsFor(root, type, color) {
   const add = (...args) => addProp(root, ...args);
   const wheels = (x, z, r, w) => [-1, 1].map(side =>
@@ -67,6 +69,33 @@ function propsFor(root, type, color) {
       add('lamp', -1.65, .63, side * .57, .10, .20, .26, '#db4c3c'),
     ]),
     ...wheels(-1.04, .73, .58, .24), ...wheels(1.04, .73, .58, .24),
+  ];
+  if (type === 'truck') return [
+    add('box', 0, .52, 0, 4.5, .37, 1.5, '#3e4753'),
+    add('box', 1.53, 1.1, 0, 1.42, 1.15, 1.48, '#b58b4c'),
+    add('box', 1.69, 1.38, 0, 1.16, .43, 1.5, '#374958'),
+    add('box', -.75, .84, 0, 2.56, .28, 1.53, '#697f89'),
+    ...[-1, 1].flatMap(side => [
+      add('lamp', 2.25, .73, side * .51, .08, .17, .26, '#ffe8b7'),
+      add('lamp', -2.24, .53, side * .58, .08, .16, .21, '#c44b34'),
+    ]),
+    ...wheels(1.41, .74, .66, .23), ...wheels(-1.34, .74, .66, .23), ...wheels(-1.96, .74, .66, .23),
+  ];
+  if (type === 'straddle') return [
+    add('box', 0, 3.02, 0, 3.48, .22, 2.32, '#a88751'),
+    add('box', -.72, 3.22, 0, 1.31, .24, 1.73, '#655a4a'),
+    add('lamp', -.93, 3.4, .56, .13, .12, .13, '#c58e49'),
+    add('box', 1.12, 2.48, -.67, .99, .81, .83, '#97784c'),
+    add('box', 1.63, 2.59, -.67, .042, .38, .72, '#415b65'),
+    add('box', -.17, 2.76, 0, 2.16, .13, 1.18, '#666257'),
+    ...[-1, 1].flatMap(side => [
+      add('box', 0, .69, side * .97, 3.68, .39, .37, '#564f41'),
+      add('box', -1.36, 1.87, side * .97, .24, 2.14, .25, '#af8b57'),
+      add('box', 1.36, 1.87, side * .97, .24, 2.14, .25, '#af8b57'),
+      add('lamp', 1.58, 2.92, side * .93, .12, .14, .15, '#f0c98e'),
+      add('lamp', -1.85, .72, side * .97, .10, .14, .16, '#c06545'),
+    ]),
+    ...wheels(-1.36, .99, .82, .33), ...wheels(1.36, .99, .82, .33),
   ];
   if (type === 'cart') return [
     add('box', 1.04, .39, 0, .83, .09, .62, '#5e625f'),
@@ -100,7 +129,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   const batches = new Map(), faded = new Map();
   const fadedActors = [];
   const material = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .86 });
-  const lights = actors.some(actor => actor.prop === 'car') ? new THREE.MeshBasicMaterial({ color: '#fff' }) : null;
+  const lights = actors.some(actor => vehicle(actor.prop)) ? new THREE.MeshBasicMaterial({ color: '#fff' }) : null;
   const position = new THREE.Vector3(), projected = new THREE.Vector3();
   let mounted = true, suspended = false, clock = 0, checkedAt = -Infinity, intensity = .6, moving = 0, visible = 0;
   const assistance = new Map();
@@ -132,7 +161,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   const people = actors.map((actor, index) => {
     const actorSeed = Math.floor(random() * 0xffffffff);
     const choice = outfits[Math.floor(random() * outfits.length)];
-    const car = actor.prop === 'car';
+    const car = vehicle(actor.prop);
     const worker = car ? null : createWorker({
       clothing: choice, helmet: '#a8966e', seed: actorSeed, casual: !actor.uniform, lowPoly: true,
       ...actor.appearance,

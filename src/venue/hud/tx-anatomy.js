@@ -49,6 +49,10 @@ function renderStep(step, t) {
         parts.push(text(' · '), name('txAnatomy_swap_' + step.direction), text(' · '), amount(price + ' ' + step.unit));
       }
       break;
+    case 'liquidityAdd':
+    case 'liquidityRemove':
+      parts.push(name('txAnatomy_' + kind), text(' · ' + step.version.toUpperCase() + ' · '), address(step.pool));
+      break;
     case 'approval':
       parts.push(name('txAnatomy_approval'), text(' '), money);
       if (!token) parts.push(text(' · '), address(step.tokenAddress));

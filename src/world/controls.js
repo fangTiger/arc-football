@@ -159,6 +159,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       return { pos: base.clone().add(vector([14, 23, 65])).toArray(),
         target: base.clone().add(vector([1, 8, 3])).toArray(), fov: 42 };
     }
+    if (id === 'dock') {
+      const base = places.dock.base;
+      return { pos: base.clone().add(vector([126, 166, 235])).toArray(),
+        target: base.clone().add(vector([0, 0, -28])).toArray(), fov: 43 };
+    }
     if (id === 'lighthouse') {
       // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
       return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
