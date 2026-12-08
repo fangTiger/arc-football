@@ -177,7 +177,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       ...step, route: step.path ? compile(step.path) : null, anchor: step.at ? point(step.at) : null,
     }));
     const person = { actor, root, props, slots, worker, mail, steps, index, car,
-      random: rng(actorSeed), speed: actor.pace ?? (actor.speed ?? 1.54) * (.87 + random() * .26),
+      random: rng(actorSeed), clothing: outfits.indexOf(choice), speed: actor.pace ?? (actor.speed ?? 1.54) * (.87 + random() * .26),
       offset: random() * 20, step: 0, elapsed: 0, distance: 0, rolling: 0, visible: false,
     };
     if (steps.length) {
@@ -239,7 +239,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     const { root, actor, worker, car } = person;
     const speed = person.speed * (car ? 1 : intensity);
     const step = person.steps[person.step];
-    let stride = false, walkSpeed, reach, action = step?.action ?? 'wait', paused = false;
+    let stride = false, walkSpeed, reach, recast, action = step?.action ?? 'wait', paused = false;
     const job = assistance.get(person);
     if (job) {
       const goal = job.returning ? job.original : job.goal;
@@ -263,12 +263,10 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       reach = target.reach;
       stride = action === 'walk';
       walkSpeed = target.speed;
+      recast = target.recast;
     } else if (actor.track) {
       const target = actor.track(root.position, dt, speed);
-      if (target.recast) {
-        const clothing = outfits[Math.floor(person.random() * outfits.length)];
-        for (const slot of person.slots) if (slot.shirt) muted(slot.color.set(clothing));
-      }
+      recast = target.recast;
       position.set(...target.at);
       stride = move(person, position, dt, speed);
       action = stride ? 'walk' : target.action ?? 'wait';
@@ -295,6 +293,10 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         person.elapsed += dt;
         if (person.elapsed >= person.hold) nextStep(person);
       }
+    }
+    if (recast) {
+      person.clothing = (person.clothing + 1 + Math.floor(person.random() * (outfits.length - 1))) % outfits.length;
+      for (const slot of person.slots) if (slot.shirt) muted(slot.color.set(outfits[person.clothing]));
     }
     const poseTime = clock + person.offset;
     if (worker) {

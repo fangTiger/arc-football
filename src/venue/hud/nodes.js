@@ -10,7 +10,10 @@ export function renderNode(document, description) {
   if (description.className) element.className = description.className;
   if (description.href) element.href = description.href;
   if (description.external) { element.target = '_blank'; element.rel = 'noopener noreferrer'; }
-  if (description.onClick) { element.type = 'button'; element.addEventListener('click', description.onClick); }
+  if (description.onClick) {
+    if (description.tag === 'button') element.type = 'button';
+    element.addEventListener('click', description.onClick);
+  }
   if (description.onToggle) element.addEventListener('toggle', () => description.onToggle(element));
   if (description.label) element.setAttribute('aria-label', description.label);
   if (description.title) element.title = description.title;

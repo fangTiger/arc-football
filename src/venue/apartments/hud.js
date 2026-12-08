@@ -1,3 +1,4 @@
+import { cameraFollow } from '../camera-follow.js';
 import { ZERO } from '../../config.js';
 import { t } from '../../world/i18n-city.js';
 import { formatAmount, formatTokenAmount } from '../amount.js';
@@ -26,13 +27,13 @@ export function apartmentRow(action) {
   };
 }
 
-export function apartmentHud({ state }, runtime) {
+export function apartmentHud({ state }) {
   const score = apartmentSummary(state), rows = getRows(state.recent, apartmentRow);
   return {
     metrics: [field('aptOperations', score.operations), field('aptActive', score.active), field('aptNew', score.newResidents),
       field('aptSponsored', score.operations ? percent(score.sponsoredRate) : '— · ' + t('venueNoSamples')), field('aptFailure', score.operations ? percent(score.failureRate) : '— · ' + t('venueNoSamples'))],
     actions: rows, ticker: rows.slice(0, 6).map(row => row.label),
-    follow: { get: () => runtime.follow ?? true, set: value => { runtime.follow = value; }, label: t('aptFollow') },
+    follow: { ...cameraFollow, label: t('aptFollow') },
   };
 }
 

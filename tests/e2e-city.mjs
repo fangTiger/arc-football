@@ -3427,7 +3427,7 @@ async function verifyAmbient(page, id, people, cars, calls, triangles) {
   const activityHint = page.locator('.venue-ambient-hint');
   assert.equal(await page.evaluate(() => localStorage.getItem('arc-venue-ambient-hint')), 'seen');
   assert.equal(await activityHint.count(), 0, '六秒后应移除布景提示');
-  if (id === 'lighthouse') assert.equal(await page.locator('.venue-follow input').isChecked(), false);
+  if (id === 'lighthouse') assert.equal(await page.locator('.venue-follow input').isChecked(), true);
   const framing = await page.evaluate(id => new Promise(resolve => {
     const people = [], cars = [];
     const until = performance.now() + 3000;
@@ -3859,14 +3859,12 @@ async function checkHudHide(page) {
   await page.locator('.city-pin[data-place=arcade]').click();
   await mintEntry(page);
   await settled(page, 'arcade');
-  await toggle('arcade', 'scoreboard', '展开').waitFor();
-  await toggle('arcade', 'drawer', '展开').waitFor();
-  await panel('arcade', 'scoreboard').locator('dl').waitFor({ state: 'hidden' });
-  await panel('arcade', 'drawer').locator('.venue-feed').first().waitFor({ state: 'hidden' });
-  await capture('arcade', 'collapsed', true);
-  await toggle('arcade', 'drawer', '展开').click();
-  await panel('arcade', 'drawer').getByRole('heading', { name: '小游戏', exact: true }).waitFor();
-  await toggle('arcade', 'scoreboard', '展开').click();
+  assert.equal(await toggle('arcade', 'scoreboard', '收起').getAttribute('aria-expanded'), 'true');
+  assert.equal(await toggle('arcade', 'drawer', '收起').getAttribute('aria-expanded'), 'true');
+  // 游戏厅记分牌没有数值行，按面板状态判断已展开。
+  assert.equal(await panel('arcade', 'scoreboard').getAttribute('data-collapsed'), 'false');
+  // 进场后列表默认展开，标题在首帧绘制后出现。
+  await panel('arcade', 'drawer').getByRole('heading', { name: '小游戏', exact: true }).waitFor({ timeout: 5000 });
   await capture('arcade', 'expanded', false);
 
   await toggle('arcade', 'drawer', '收起').click();

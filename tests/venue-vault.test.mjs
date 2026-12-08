@@ -162,3 +162,47 @@ test('金库忽略另一接收人的等额铸造，晚到的 Gateway 原因可�
   assert.equal(second.actions.length, 0);
   assert.deepEqual(pairVault(second.state, vaultRows(second.state))[0].supplyRef, ref);
 });
+
+test('金库客户匀速进出并依次办理，换装点在默认机位画外', async () => {
+  const { createCustomerPose } = await import('../src/venue/vault/scene.js');
+  assert.equal(typeof createCustomerPose, 'function');
+  const camera = new PerspectiveCamera(48, 1440 / 900, .12, 66);
+  camera.position.set(0, 4.55, 14.05);
+  camera.lookAt(2.30, 2.85, -2.7);
+  camera.updateMatrixWorld();
+  const sample = [createCustomerPose(0), createCustomerPose(10.5)];
+  const writes = [0, 0], changes = [0, 0];
+  let waitingWhileServed = 0;
+  let previous = sample.map(pose => pose(0));
+  for (let frame = 1; frame <= 42 * 60; frame++) {
+    const poses = sample.map(pose => pose(frame / 60));
+    const writing = poses.filter(({ action }) => action === 'write').length;
+    assert.ok(writing <= 1);
+    if (writing && poses.some(({ action, at }) => action === 'wait' && at[2] > 0)) waitingWhileServed++;
+    const [a, b] = poses.map(({ at }) => new Vector3(...at));
+    assert.ok(a.distanceTo(b) > .95);
+    poses.forEach(({ at: [x, y, z], action, yaw, recast }, index) => {
+      if (action === 'write') writes[index]++;
+      if (recast) {
+        changes[index]++;
+        // 留出人物体宽和头顶余量，验证整个人都在画外。
+        for (const dx of [-.4, .4]) for (const dz of [-.4, .4]) {
+          const point = new Vector3(x + dx, y + 2.1, z + dz).project(camera);
+          assert.ok(point.x > 1 || point.y < -1);
+        }
+      }
+      if (action !== 'walk') assert.equal(yaw, Math.PI / 2);
+      const last = previous[index];
+      if (action === 'walk' && last.action === action && last.yaw === yaw) {
+        const dx = x - last.at[0], dz = z - last.at[2];
+        assert.ok(Math.hypot(dx, dz) > .01);
+        assert.ok(Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) < 1e-9);
+        assert.ok(dx * Math.cos(yaw) - dz * Math.sin(yaw) > 0);
+      }
+    });
+    previous = poses;
+  }
+  assert.ok(waitingWhileServed >= 60, '两名客户在窗口前排出前后队列');
+  assert.deepEqual(writes, [360, 360]);
+  assert.deepEqual(changes, [2, 2]);
+});

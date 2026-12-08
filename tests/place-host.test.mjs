@@ -233,3 +233,17 @@ test('地址面板改成无参数地址后，从地图后退仍回到原先的�
   pop('', entry);
   assert.equal(host.stats().current, 'stadium');
 });
+
+test('从场所查地址将目标和地址一同写入历史，离开后前进可恢复', () => {
+  const { host, log, pop } = fixture({ search: '?focus=vault&lang=zh&net=testnet' });
+  const addr = '0x' + 'a'.repeat(40);
+  host.go('stadium', { addr });
+  const target = '?lang=zh&net=testnet&place=stadium&addr=' + addr;
+  assert.equal(log.find(([type]) => type === 'push')[2], '/play' + target + '#page');
+  assert.equal(host.stats().route.params.get('addr'), addr);
+  host.go('map', { focus: 'vault' });
+  assert.equal(host.stats().route.params.get('addr'), null);
+  pop(target);
+  assert.equal(host.stats().current, 'stadium');
+  assert.equal(host.stats().route.params.get('addr'), addr);
+});

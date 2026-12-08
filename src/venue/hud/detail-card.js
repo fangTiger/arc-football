@@ -33,14 +33,20 @@ function details(title, content) {
   return node('section', null, [node('h3', title), content]);
 }
 
-export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy } = {}) {
+export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy, openLookup } = {}) {
   const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy }) => {
-    const href = address === false ? null : lookupHref(address ?? value, search);
-    const copied = copy ?? (href ? address ?? value : null);
+    const addr = address ?? value;
+    const href = address === false ? null : lookupHref(addr, search);
+    const copied = copy ?? (href ? addr : null);
+    const lookup = href && { ...node('a', t('venueLookup')), href, onClick: openLookup && (event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openLookup(addr);
+    }) };
     const full = href && address && !String(value).includes(address) ? [value, address].filter(Boolean).join(' · ') : value;
     return [node('dt', label), node('dd', null, content?.(net) ?? [
       node(copied ? 'code' : 'span', display(full)),
-      ...(copied ? [{ ...node('span', null, [copyValue(copied), ...(href ? [{ ...node('a', t('venueLookup')), href }] : [])]),
+      ...(copied ? [{ ...node('span', null, [copyValue(copied), ...(lookup ? [lookup] : [])]),
         className: 'venue-detail-actions' }] : []),
     ])];
   }));

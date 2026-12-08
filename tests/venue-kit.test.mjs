@@ -249,3 +249,27 @@ test('没有显式请求上限时，重进沿用首次回填的分页预算', as
   assert.equal(result.coveredFromBlock, 241);
   assert.equal(result.truncated, true);
 });
+
+test('查地址普通左键在页面内切换，修饰键和中键保留链接行为', async () => {
+  const { describeDetailCard } = await import('../src/venue/hud/detail-card.js');
+  const { renderNode } = await import('../src/venue/hud/nodes.js');
+  const { find, installDom } = await import('./helpers/dom.mjs');
+  installDom();
+  const addr = '0x' + 'a'.repeat(40);
+  const opened = [];
+  const root = renderNode(document, describeDetailCard({ fields: [{ label: '账户', value: addr }] }, {
+    search: '?place=vault&lang=zh&net=testnet', openLookup: address => opened.push(address),
+  }));
+  const link = find(root, node => node.href?.includes('addr='));
+  assert.equal(link.href, '?net=testnet&lang=zh&addr=' + addr);
+  assert.equal(link.type, undefined);
+  let prevented = 0;
+  for (const props of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    link.fire('click', { button: 0, preventDefault: () => prevented++, ...props });
+  }
+  assert.equal(prevented, 0);
+  assert.deepEqual(opened, []);
+  link.fire('click', { button: 0, preventDefault: () => prevented++ });
+  assert.equal(prevented, 1);
+  assert.deepEqual(opened, [addr]);
+});

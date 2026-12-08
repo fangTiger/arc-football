@@ -2,6 +2,8 @@ import { bus } from '../bus.js';
 import { lang, t } from '../world/i18n-city.js';
 import { latestCityQueryState } from '../city/query-state.js';
 import { pickNet } from '../config.js';
+import { resetCameraFollow } from './camera-follow.js';
+import { resetHudCollapse } from './hud/collapse.js';
 import { createPeriod } from './period.js';
 import { openVenueReport } from './report-card.js';
 import { runRules } from './rules.js';
@@ -249,7 +251,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         overlay.append(back, panel);
         // hud 从规则状态生成通用组件所需的展示数据。
         if (hud) {
-          display = createVenueHud({ net, goToPlace: focus => ctx.go('map', { focus }) });
+          display = createVenueHud({
+            net, goToPlace: focus => ctx.go('map', { focus }),
+            openLookup: addr => ctx.go('stadium', { addr }),
+          });
           overlay.append(display.root);
           if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
         }
@@ -264,6 +269,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         venue.resume(ctx);
       },
       resume(ctx) {
+        resetHudCollapse();
+        resetCameraFollow();
         handlers = new AbortController();
         const exit = () => ctx.go('map');
         overlay.querySelector('button').onclick = exit;

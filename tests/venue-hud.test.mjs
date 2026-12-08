@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { setLang } from '../src/i18n.js';
+import * as collapse from '../src/venue/hud/collapse.js';
+import * as preferences from '../src/venue/camera-follow.js';
 import { find, installDom } from './helpers/dom.mjs';
 
 const styles = registerHooks({
@@ -20,6 +22,8 @@ function mount() {
   const create = document.createElement;
   document.createElement = tag => {
     const element = create(tag);
+    Object.defineProperty(element, 'firstElementChild', { get: () => element.children[0] });
+    Object.defineProperty(element, 'lastElementChild', { get: () => element.children.at(-1) });
     element.querySelector = selector => find(element, child => child !== element && child.className === selector.slice(1));
     element.remove = () => { element.parentNode.children = element.parentNode.children.filter(child => child !== element); };
     return element;
@@ -32,7 +36,7 @@ function mount() {
   return { hud, update, panel, toggle };
 }
 
-test('三个面板的收起状态保留到新挂载的场所', () => {
+test('再次进场时，新面板和已挂载面板全部恢复展开', () => {
   const first = mount();
   for (const kind of ['scoreboard', 'drawer', 'ticker']) {
     assert.equal(first.toggle(kind)?.getAttribute('aria-label'), '收起');
@@ -40,11 +44,13 @@ test('三个面板的收起状态保留到新挂载的场所', () => {
   }
   first.hud.suspend(true);
   const second = mount();
+  collapse.resetHudCollapse();
   for (const kind of ['scoreboard', 'drawer', 'ticker']) {
-    assert.equal(second.panel(kind).dataset.collapsed, 'true');
-    assert.equal(second.toggle(kind).getAttribute('aria-label'), '展开');
-    second.toggle(kind).fire('click');
-    assert.equal(second.toggle(kind).getAttribute('aria-expanded'), 'true');
+    for (const { panel, toggle } of [first, second]) {
+      assert.equal(panel(kind).dataset.collapsed, 'false');
+      assert.equal(toggle(kind).getAttribute('aria-label'), '收起');
+      assert.equal(toggle(kind).getAttribute('aria-expanded'), 'true');
+    }
   }
 });
 
@@ -61,4 +67,28 @@ test('选中详情会展开抽屉，后续重绘与切换语言保留手动收�
   assert.equal(toggle('drawer').getAttribute('aria-label'), 'Show');
   assert.equal(toggle('drawer').textContent, 'List ◂');
   toggle('drawer').fire('click');
+});
+
+test('进场恢复镜头跟随，忽略旧存储且停留期间只修改内存', context => {
+  const view = mount();
+  let reads = 0, writes = 0;
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem() { reads++; return '0'; },
+    setItem() { writes++; },
+  } });
+  context.after(() => oldStorage ? Object.defineProperty(globalThis, 'localStorage', oldStorage) : delete globalThis.localStorage);
+  const settings = [preferences.cameraFollow, preferences.lighthouseFollow, preferences.postFollow];
+  for (const follow of settings) {
+    assert.equal(follow.get(), true);
+    view.hud.update({ title: '场所', metrics: [], follow });
+    const input = view.hud.root.querySelector('.venue-follow').children[0];
+    assert.equal(input.checked, true);
+    follow.set(false);
+    assert.equal(follow.get(), false);
+    preferences.resetCameraFollow();
+    view.hud.update({ title: '场所', metrics: [], follow });
+    assert.equal(input.checked, true);
+  }
+  assert.deepEqual([reads, writes], [0, 0]);
 });

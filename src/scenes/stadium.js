@@ -6,10 +6,6 @@ import '../ui/hud.css';
 import '../venue/hud/collapse.css';
 import { CITY_ENABLED, pickNet, TEAM } from '../config.js';
 import { bus } from '../bus.js';
-import { createHistory } from '../chain/history.js';
-import { createIndexSource } from '../chain/index-source.js';
-import { createScanner } from '../chain/scan.js';
-import { createLookup } from '../ui/lookup.js';
 import { getReceipt, _receiptCacheSize } from '../chain/receipt.js';
 import { createMatch } from '../match/engine.js';
 import { buildStadiumInSteps } from '../render/stadium.js';
@@ -22,6 +18,7 @@ import { createTifo } from '../render/tifo.js';
 import { loadSite, loadImage } from '../site.js';
 import { createCard } from '../ui/card.js';
 import { fmtUsd, shortA } from '../ui/format.js';
+import { resetHudCollapse } from '../venue/hud/collapse.js';
 import { createHud, teamName, kindName } from '../ui/hud.js';
 import { createBadge } from '../ui/badge.js';
 import { t, lang } from '../i18n.js';
@@ -67,11 +64,11 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
     mount(ctx) {
       routeBack(ctx);
       while (!prepareStep()) { /* 直达链接同步完成剩余建场步骤。 */ }
-      if (runtime) runtime.resume();
+      if (runtime) runtime.resume(ctx.route);
       else runtime = setupStadium(gfx, camera, returnToMap, { audio, report, site, getFeed, startFeed }, visuals);
     },
     suspend() { runtime.suspend(); },
-    resume(ctx) { routeBack(ctx); runtime.resume(); },
+    resume(ctx) { routeBack(ctx); runtime.resume(ctx.route); },
     dispose() {
       // 回收显存，保留连续比赛需要的 CPU 状态及可重新上传的资源。
       scene.environment = null;
@@ -113,6 +110,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   let lastAction = null, flash = 0, flashColor = '#ffffff';
 
   // ---------- 界面 ----------
+  resetHudCollapse();
   const hud = createHud({ net, onSelect: select });
   let badge = { state: () => null };
   // 站点配置（可选标识、整张拼图、自备音乐）：异步读取，不阻塞首帧
@@ -122,17 +120,31 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     if (partner || custom) tifo.setImages({ partner, custom });
   });
   const getBlockSeconds = () => getFeed()?.status().blockTime;
-  const scanner = createScanner({ net, getHead, getBlockSeconds });
-  const addrHistory = createHistory({ net, queue: scanner.queue }); // 邻居近期展开共用扫描队列。
-  const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
-  const lookup = createLookup({ net, scanner: indexSource, history: addrHistory, getRegistry: () => registry, onOpenTx: select, goToPlace: CITY_ENABLED ? returnToCity : undefined });
-  const card = createCard({ net, getReceipt, goToPlace: CITY_ENABLED ? returnToCity : undefined, onLookup: addr => lookup.open(addr), getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
+  let lookup, pendingLookup, visit = 0;
+  function openLookup(addr) {
+    if (lookup) return lookup.open(addr);
+    const requestedVisit = visit;
+    pendingLookup ??= import('../ui/lookup.js').catch(error => {
+      pendingLookup = undefined;
+      console.warn('查地址模块加载失败：', error);
+    });
+    return pendingLookup.then(module => {
+      if (!module || visit !== requestedVisit) return;
+      lookup ??= module.createStadiumLookup({
+        net, getHead, getBlockSeconds, getRegistry: () => registry,
+        onOpenTx: select, goToPlace: CITY_ENABLED ? returnToCity : undefined,
+      });
+      return lookup.open(addr);
+    });
+  }
+  const card = createCard({ net, getReceipt, goToPlace: CITY_ENABLED ? returnToCity : undefined, onLookup: openLookup, getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
+  bus.on('lookup:open', () => { if (active) openLookup(); });
 
   // Esc 由此统一分派，一次只关闭最上层战报、详情卡或地址面板。
   addEventListener('keydown', e => {
     if (!active || e.key !== 'Escape') return;
-    if (report.isOpen()) report.close(); else if (card.current) card.hide(); else if (lookup.collapse()) return;
-    else if (!document.getElementById('lookup').hidden) lookup.close();
+    if (report.isOpen()) report.close(); else if (card.current) card.hide(); else if (lookup?.collapse()) return;
+    else if (!document.getElementById('lookup').hidden) lookup?.close();
     else if (!document.getElementById('help').hidden) document.getElementById('help').hidden = true;
     else if (document.getElementById('feed').classList.contains('open')) document.getElementById('feed').classList.remove('open');
     else returnToCity();
@@ -151,8 +163,8 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
 
   const TRAIL = { pass: '#ffffff', shot: '#ffd166', throw: '#ffe9a8', out: '#9fb4ff' };
 
-  bus.on('transfers', (evs) => { lookup.append(evs); const t = elapsed; for (const e of evs) { lights.add(e, t); if (!e.onPitch) remember(e); } });
-  bus.on('picked', (evs) => { evs.forEach(remember); lookup.append(evs); });
+  bus.on('transfers', (evs) => { lookup?.append(evs); const t = elapsed; for (const e of evs) { lights.add(e, t); if (!e.onPitch) remember(e); } });
+  bus.on('picked', (evs) => { evs.forEach(remember); lookup?.append(evs); });
   bus.on('feed:status', (st) => hud.setFeed(st));
 
   bus.on('action:start', ({ ev, kind, cls, target, dur }) => {
@@ -211,6 +223,10 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   document.addEventListener('visibilitychange', () => { if (!document.hidden) match.trimQueue(3); });
 
   // 比赛和姿态共用真实时钟，挂起后按宿主的 4 Hz 节奏推进。
+  function openRouteLookup(params) {
+    const addr = params.get('addr');
+    if (/^0x[0-9a-fA-F]{40}$/.test(addr || '')) openLookup(addr);
+  }
   let active = true, startedAt, lastStep, elapsed = 0, lightsT = 0, hoverT = 0, fps = 0;
   function advance(dt, now) {
     if (startedAt === undefined) {
@@ -218,8 +234,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
       // 等首帧着色器编译和贴图上传完成，避免首个请求被主线程阻塞到超时。
       setTimeout(() => {
         void startFeed().then(() => {
-          const addr = new URLSearchParams(location.search).get('addr');
-          if (active && /^0x[0-9a-fA-F]{40}$/.test(addr || '')) lookup.open(addr);
+          if (!visit) openRouteLookup(new URLSearchParams(location.search));
         });
       }, 0);
     }
@@ -252,8 +267,8 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     endMatch: () => match.endMatch(),
     reports: () => report.list(),
     openReport: i => report.open(i),
-    lookup: () => lookup.state(),
-    openLookup: a => lookup.open(a),
+    lookup: () => lookup?.state() ?? { open: false, expanded: false, scan: null },
+    openLookup,
     // 仅供自动化测试：注入构造的转账以验证进球流程（正常页面不会调用；页面展示的始终是真实链上数据）
     inject: (evs) => { const now = Date.now(); const list = evs.map((e, i) => ({ id: `${e.hash}:${i}`, idx: i, block: getHead(), seenAt: now, amountRaw: BigInt(Math.round(e.amount * 1e6)), ...e })); bus.emit('picked', list); return list.length; },
     hide: (what) => { const m = { trail: [ball.trail], halos: stadium.halos, crowd: [stadium.crowd], tifo: tifo.meshes }[what] ?? []; m.forEach((o) => { o.visible = !o.visible; }); return m.length; },
@@ -273,11 +288,18 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     update, tick: advance,
     suspend() {
       active = false;
+      visit++;
+      lookup?.close();
       hoverXY = null;
       tip.hidden = true;
       renderer.domElement.style.cursor = '';
       gfx.grade.uniforms.flash.value = 0;
     },
-    resume() { gfx.setGrade(STADIUM_GRADE); hud.refreshPanels(); },
+    resume(route) {
+      gfx.setGrade(STADIUM_GRADE);
+      resetHudCollapse();
+      hud.refreshPanels();
+      openRouteLookup(route.params);
+    },
   };
 }

@@ -82,6 +82,40 @@ function disposeScene(scene) {
   scene.clear();
 }
 
+// 在一号窗前纵向排队，从右侧通道出场和返回。
+const customerCycle = 21;
+const recastAt = 9.3;
+const queueFront = [5.55, -.55], queueTail = [5.55, 1.40], serviceWindow = [5.55, -2.19];
+const offscreen = [9.30, 6.50];
+const customerRoute = [
+  [0, queueFront], [1, serviceWindow, 'walk'], [4, serviceWindow, 'write'],
+  [5, [7.15, -2.19], 'walk'], [recastAt, offscreen, 'walk'],
+  [12.7, queueTail, 'walk'], [15.5, queueTail, 'wait'],
+  [16.8, queueFront, 'walk'], [customerCycle, queueFront, 'wait'],
+];
+
+export function createCustomerPose(phase) {
+  let lastCast = Math.floor((phase - recastAt) / customerCycle);
+  return clock => {
+    const elapsed = clock + phase;
+    const time = elapsed % customerCycle;
+    const index = customerRoute.findIndex(([end]) => time < end);
+    const [from, [x0, z0]] = customerRoute[index - 1];
+    const [to, [x1, z1], action] = customerRoute[index];
+    const weight = (time - from) / (to - from);
+    const dx = x1 - x0, dz = z1 - z0;
+    const cast = Math.floor((elapsed - recastAt) / customerCycle);
+    const recast = cast !== lastCast;
+    lastCast = cast;
+    return {
+      at: [x0 + dx * weight, .01, z0 + dz * weight],
+      yaw: action === 'walk' ? Math.atan2(-dz, dx) : Math.PI / 2,
+      speed: 2.7 + Math.hypot(dx, dz) / (to - from),
+      action, recast,
+    };
+  };
+}
+
 export function createInterior({ markTransaction, engine, net, showReport, showDetail, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#182226');
@@ -100,35 +134,24 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
   let current, state, handlers, elapsed = 0, time = 0, played = 0, rotation = 0, frame = 0;
   let capsuleOn = false, vanOn = false, netRaw = 0n, activeStage = null;
 
-  // 队首在一号窗办理，沿外侧离开，再从队尾补位。
-  const queueRoute = [
-    [0, 5.55, 2.55], [2.3, 5.55, 2.55], [6.7, 5.55, -2.19], [9.7, 5.55, -2.19],
-    [11.2, 7.6, -2.19], [14.7, 7.6, 2.72], [16.3, 5.55, 2.55],
-  ];
-  const queueCycle = queueRoute.at(-1)[0];
-  function customerAt(time) {
-    const index = queueRoute.findIndex(([end]) => time < end);
-    const [from, x0, z0] = queueRoute[index - 1], [to, x1, z1] = queueRoute[index];
-    const weight = MathUtils.smoothstep(time, from, to);
-    return { at: [MathUtils.lerp(x0, x1, weight), .01, MathUtils.lerp(z0, z1, weight)], yaw: Math.PI / 2,
-      action: index === 3 ? 'write' : 'wait' };
-  }
-
-  const ambient = createAmbient({ scene, seed: 248, minimum: 4, baseline: 10, recent: () => state?.rows.values() ?? [],
+  const customers = [];
+  const ambient = createAmbient({ scene, seed: 248, minimum: 5, baseline: 10, recent: () => state?.rows.values() ?? [],
     actors: [
       { scale: 1.33, loop: [work('write', [5.38, .01, -4.58], -1.57),
         work('operate', [5.38, .01, -4.58], -1.57)] },
       { uniform: true, scale: 1.14, loop: patrol([.45, .01, -.6], [-.8, .01, 1.6], [.45, .01, 4.2]) },
-      ...[.46, .96].map(phase => {
-        let elapsed = phase * queueCycle;
-        const start = customerAt(elapsed);
-        return { scale: 1.12, pace: 3.6, loop: [work(start.action, start.at, start.yaw)],
-          track(_position, dt) {
-            elapsed = (elapsed + dt) % queueCycle;
-            return customerAt(elapsed);
-          },
-        };
+      ...[0, customerCycle / 2].map((phase, index) => {
+        const pose = createCustomerPose(phase);
+        return { scale: 1.12, pose(clock) {
+          const frame = pose(clock);
+          const [x, , z] = frame.at;
+          customers[index] = { x, z, action: frame.action, recast: frame.recast };
+          return frame;
+        } };
       }),
+      // 一名大厅职员在侧边整理单据，队伍换班时大厅仍有人工作。
+      { scale: 1.15, loop: [work('write', [2.52, .01, -1.6], .95),
+        work('wait', [2.52, .01, -1.6], .95)] },
     ],
   });
 
@@ -257,7 +280,7 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
       hall.updateGauge(netRaw, state?.lastAt);
     },
     stats: () => ({ phase: activeStage, progress: current ? elapsed / duration[current.type] : 0,
-      played, queued: queue.length, capsule: capsuleOn, vehicle: vanOn, frameMs: Number(frame.toFixed(2)) }),
+      customers: customers.slice(), played, queued: queue.length, capsule: capsuleOn, vehicle: vanOn, frameMs: Number(frame.toFixed(2)) }),
     dispose() {
       suspend();
       hall.mirror.dispose();

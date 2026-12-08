@@ -209,6 +209,6 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
         recent: state?.recent.map(({ type, teeth, permit2, hourglassEmpty, hint }) => ({ type, teeth, permit2, hourglassEmpty, hint })) ?? [],
         phase, animation: showing?.type ?? null, sparks: sparks.total, sand: permit ? sandRatio(permit, Date.now()) : null };
     },
-    dispose() { disposeMarket(scene); },
+    dispose() { safetyToggle.detach(); disposeMarket(scene); },
   };
 }

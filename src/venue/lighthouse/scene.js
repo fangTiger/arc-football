@@ -164,7 +164,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
   const grade = { ...CITY_GRADE, exposure: 1.23, vig: .66 };
   const view = new THREE.Vector3(-.86, -.17, .51).normalize();
   const highlight = new THREE.Vector3();
-  const at = new THREE.Vector3(), horizon = new THREE.Vector3(), heading = new THREE.Vector3();
+  const at = new THREE.Vector3(), horizon = new THREE.Vector3(), heading = new THREE.Vector3(), followView = new THREE.Vector3();
   const desired = new THREE.Quaternion(), look = new THREE.Matrix4();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let loan, room, lastPage, state;
@@ -181,12 +181,15 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
     const time = motion.matches ? 0 : now / 1000;
     const { group, beam } = loan.landmark;
     const follows = lighthouseFollow.get() && beam.tier;
-    const direction = follows ? beam.direction : view;
+    let direction = view;
     const k = dt ? 1 - Math.exp(-dt * 3.9) : 1;
     if (follows) {
-      heading.copy(direction).setY(0).normalize();
-      // 沿光束取景时，移到透镜侧后方，让落点露在透镜旁边。
-      at.set(-3.2 * heading.x - 2.52 * heading.z, 0, -3.2 * heading.z + 2.52 * heading.x);
+      heading.copy(beam.direction).setY(0).normalize();
+      // 顺着光束朝向落点，以守夜人的工作区为取景中心，留出脚下的平台。
+      at.set(1.65 - 4.15 * heading.x - 1.05 * heading.z, 0, 2.6 - 4.15 * heading.z + 1.05 * heading.x);
+      direction = followView.copy(beam.direction);
+      direction.y -= .12;
+      direction.normalize();
     } else at.set(4.07, 0, -.82);
     at.x += Math.sin(time * .38) * .035;
     at.y = floor + 2.57 + Math.sin(time * .54) * .045;

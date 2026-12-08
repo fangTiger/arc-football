@@ -20,7 +20,7 @@ function focusKey(element, drawer) {
   return [row?.dataset.action, section.className, [...section.querySelectorAll(controlsSelector)].indexOf(element)].join(':');
 }
 
-export function createVenueHud({ net, goToPlace, document = globalThis.document } = {}) {
+export function createVenueHud({ net, goToPlace, openLookup, document = globalThis.document } = {}) {
   const root = document.createElement('section');
   root.className = 'venue-hud';
   const drawer = document.createElement('aside');
@@ -70,7 +70,7 @@ export function createVenueHud({ net, goToPlace, document = globalThis.document 
     }
     let content;
     if (resolved) {
-      content = render(describeDetailCard(resolved, { net, close, select, anatomy }));
+      content = render(describeDetailCard(resolved, { net, close, select, anatomy, openLookup }));
       const key = actionKey(resolved);
       if (key && drawerContent.firstElementChild?.dataset.action === key) {
         const previous = drawerContent.querySelectorAll('details:not(.tx-anatomy)');
@@ -144,8 +144,9 @@ export function createVenueHud({ net, goToPlace, document = globalThis.document 
       ticker = message === null ? null : render(describeTicker(entries, tickerSeparator));
       if (ticker) {
         root.append(ticker);
-        if (entries.length) tickerToggle.attach(ticker);
       }
+      if (ticker && entries.length) tickerToggle.attach(ticker);
+      else tickerToggle.detach();
       previousTicker?.remove();
       lastTicker = message;
     } else if (entries.length) tickerToggle.refresh();
@@ -184,5 +185,11 @@ export function createVenueHud({ net, goToPlace, document = globalThis.document 
     cleanupChart = null;
   }
 
-  return { root, update, tick, select, close, suspend, showTab(index) { selected = null; chart = index; paintDrawer(); }, dispose() { suspend(); root.remove(); } };
+  function dispose() {
+    suspend();
+    for (const toggle of [drawerToggle, scoreToggle, tickerToggle]) toggle.detach();
+    root.remove();
+  }
+
+  return { root, update, tick, select, close, suspend, dispose, showTab(index) { selected = null; chart = index; paintDrawer(); } };
 }

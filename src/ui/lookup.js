@@ -1,6 +1,8 @@
 // 地址抽屉：查询生命周期与比赛独立；链上内容只通过文本和经过校验的属性写入。
 import { createLedger, toCsv, filterRows, sortRows, pageRows } from './ledger.js';
-import { xkey } from '../chain/index-source.js';
+import { createHistory } from '../chain/history.js';
+import { createIndexSource, xkey } from '../chain/index-source.js';
+import { createScanner } from '../chain/scan.js';
 import { ZERO, HISTORY_BLOCKS, SCAN_REDRAW_MS, SCAN_KEEP } from '../config.js';
 import { seat, roleOf } from '../match/rules.js';
 import { aggregateTotals, mergeExpansion } from '../graph/aggregate.js';
@@ -26,6 +28,14 @@ function syncUrl(addr, expanded = false) {
   if (!addr) url.searchParams.delete('at');
   if (addr && expanded) url.searchParams.set('view', 'full'); else url.searchParams.delete('view');
   globalThis.history.replaceState(globalThis.history.state, '', url);
+}
+
+export function createStadiumLookup({ net, getHead, getBlockSeconds, ...options }) {
+  const scanner = createScanner({ net, getHead, getBlockSeconds });
+  // 邻居近期展开和地址扫描共用队列。
+  const history = createHistory({ net, queue: scanner.queue });
+  const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
+  return createLookup({ net, scanner: indexSource, history, ...options });
 }
 
 export function createLookup({ net, scanner, history, getRegistry = () => new Map(), onOpenTx, goToPlace }) {
@@ -499,7 +509,6 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   bus.on('action:start', () => { if (opened) renderRecords(); });
   bus.on('tv', value => { tv = value; autoVisibility(); });
   document.addEventListener('visibilitychange', autoVisibility);
-  bus.on('lookup:open', () => open());
   texts();
   return {
     open, close, append, collapse,

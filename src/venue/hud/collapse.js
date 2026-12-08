@@ -1,7 +1,13 @@
 import { t } from '../../i18n.js';
 
-// 按面板类型记住本次页面会话的状态，场所卸载时保留。
+// 按面板类型记住本次停留的状态。
 const collapsedPanels = new Set();
+const mountedPanels = new Set();
+
+export function resetHudCollapse() {
+  collapsedPanels.clear();
+  for (const refresh of mountedPanels) refresh();
+}
 
 export function createHudCollapse(kind, document, key = kind) {
   const button = document.createElement('button');
@@ -32,11 +38,13 @@ export function createHudCollapse(kind, document, key = kind) {
     attach(element) {
       const focused = document.activeElement === button;
       panel = element;
+      mountedPanels.add(refresh);
       panel.prepend(button);
       refresh();
       if (focused) button.focus({ preventScroll: true });
     },
     refresh,
+    detach() { mountedPanels.delete(refresh); },
     expand() {
       collapsedPanels.delete(key);
       refresh();

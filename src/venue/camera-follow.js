@@ -1,21 +1,15 @@
-function followPreference(pref, initial) {
-  let follow;
+function followPreference() {
+  let follow = true;
   return {
-    get() {
-      if (follow !== undefined) return follow;
-      try {
-        const saved = localStorage.getItem(pref);
-        return follow = saved == null ? initial : saved !== '0';
-      } catch { return follow = initial; }
-    },
-    set(on) {
-      follow = on;
-      try { localStorage.setItem(pref, on ? '1' : '0'); } catch { /* 禁用存储时沿用本页偏好 */ }
-    },
+    get: () => follow,
+    set(on) { follow = on; },
   };
 }
 
-export const cameraFollow = followPreference('arc-mint-camera-follow', true);
-export const lighthouseFollow = followPreference('arc-lighthouse-camera-follow', false);
+export const cameraFollow = followPreference();
+export const lighthouseFollow = followPreference();
+export const postFollow = followPreference();
 
-export const postFollow = followPreference('arc-post-camera-follow', false);
+export function resetCameraFollow() {
+  for (const preference of [cameraFollow, lighthouseFollow, postFollow]) preference.set(true);
+}

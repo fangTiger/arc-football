@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createIndexSource } from '../src/chain/index-source.js';
+import { createScanner } from '../src/chain/scan.js';
 import { createLookup } from '../src/ui/lookup.js';
 import { createAccumulator } from '../src/graph/accumulate.js';
 import { installDom, find } from './helpers/dom.mjs';
-import { NETS, ZERO } from '../src/config.js';
+import { NETS, TRANSFER_TOPIC, USDC_NATIVE_LOG, ZERO } from '../src/config.js';
 import { setLang } from '../src/i18n.js';
 import { bus } from '../src/bus.js';
 const a = '0x' + 'a'.repeat(40), b = '0x' + 'b'.repeat(40), c = '0x' + 'c'.repeat(40);
@@ -53,6 +54,51 @@ test('关闭、隐藏、TV 自动暂停恢复；用户手动暂停不自动恢�
   t.action('pause').fire('click'); t.lookup.close(); await t.lookup.open(a); bus.emit('tv', true); bus.emit('tv', false);
   assert.equal(t.lookup.state().scan.status, 'paused'); t.action('resume').fire('click'); assert.equal(t.lookup.state().scan.status, 'scanning');
   t.lookup.close();
+});
+test('从场所详情再次查同一地址时立即显示缓存，只补扫新区块', async () => {
+  const { describeDetailCard } = await import('../src/venue/hud/detail-card.js');
+  const { renderNode } = await import('../src/venue/hud/nodes.js');
+  const net = NETS.testnet, ranges = [];
+  const topic = address => '0x' + address.slice(2).padStart(64, '0');
+  const log = {
+    address: USDC_NATIVE_LOG, topics: [TRANSFER_TOPIC, topic(a), topic(b)],
+    transactionHash: transfer().hash, blockNumber: '0x4e20', logIndex: '0x0',
+    data: '0xde0b6b3a7640000', blockTimestamp: '0x6553f100',
+  };
+  let head = 20000;
+  const getHead = () => head, sleep = async () => {};
+  const fallback = createScanner({ net, getHead, sleep, rpc: async (_url, method, [filter]) => {
+    if (method !== 'eth_getLogs') return '0x0';
+    const range = [Number(filter.fromBlock), Number(filter.toBlock)];
+    ranges.push(range);
+    return range[0] <= 20000 && range[1] >= 20000 && filter.topics[1] === topic(a) ? [log] : [];
+  } });
+  const scanner = createIndexSource({ net, getHead, sleep, fallback });
+  const { lookup } = setup({ net, scanner });
+  let pending;
+  const detail = renderNode(document, describeDetailCard({ fields: [{ label: '账户', value: a }] }, {
+    search: '?place=vault&net=testnet', openLookup: addr => { pending = lookup.open(addr); },
+  }));
+  const link = find(detail, node => node.href?.includes('addr='));
+  const settle = async () => {
+    await pending;
+    for (let n = 0; n < 1000 && lookup.state().scan?.status !== 'done'; n++) await Promise.resolve();
+    assert.equal(lookup.state().scan?.status, 'done');
+  };
+  try {
+    link.fire('click', { button: 0 });
+    await settle();
+    assert.equal(lookup.state().scan.transfers, 1);
+    lookup.close();
+    head += 10;
+    const previous = ranges.length;
+    link.fire('click', { button: 0 });
+    assert.equal(lookup.state().scan.transfers, 1);
+    await settle();
+    assert.deepEqual(ranges.slice(previous), [[20001, 20010], [20001, 20010]]);
+  } finally {
+    lookup.close();
+  }
 });
 test('展开读取近期段，渐进重绘保留展开；语言不请求、布局保留；居中暂停原扫描', async () => {
   const t = setup(); await t.lookup.open(a); t.ready();

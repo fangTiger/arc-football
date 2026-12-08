@@ -46,7 +46,11 @@ export function serialize(state, search, options = {}) {
   else params.set('place', place);
   if (place === 'map' && PLACES.has(state.focus)) params.set('focus', state.focus);
   else params.delete('focus');
-  if ((previous ?? route.place) === 'stadium' && place !== 'stadium') {
+  if (place === 'stadium' && state.addr) {
+    params.set('addr', state.addr);
+    params.delete('at');
+    params.delete('view');
+  } else if ((previous ?? route.place) === 'stadium' && place !== 'stadium') {
     for (const key of ['addr', 'view', 'at']) params.delete(key);
   }
   const query = params.toString();
