@@ -210,7 +210,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     const { root, actor, worker, car } = person;
     const speed = person.speed * (car ? 1 : intensity);
     const step = person.steps[person.step];
-    let stride = false, walkSpeed, action = step?.action ?? 'wait', paused = false;
+    let stride = false, walkSpeed, reach, action = step?.action ?? 'wait', paused = false;
     const job = assistance.get(person);
     if (job) {
       const goal = job.returning ? job.original : job.goal;
@@ -231,6 +231,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       root.position.set(...target.at);
       root.rotation.y = target.yaw;
       action = target.action;
+      reach = target.reach;
       stride = action === 'walk';
       walkSpeed = target.speed;
     } else if (actor.track) {
@@ -271,6 +272,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       worker.update(dt, poseTime, stride ? walkSpeed ?? 2.7 + speed : 0,
         { ballYaw: Math.sin(poseTime * .79) * (action === 'wait' ? .52 : .19) });
       worker.ambientPose(paused ? 'wait' : action === 'walk' && actor.carrying?.() ? 'carry' : action, poseTime, dt);
+      if (reach) worker.reach(reach, 1);
       // 分拣员伸到格口时放下封套，收手后再从托盘取一封。
       if (person.mail && actor.mail === 'sort') {
         person.mail.mesh.visible = Math.sin(poseTime * 4.8 - .30) < .66;

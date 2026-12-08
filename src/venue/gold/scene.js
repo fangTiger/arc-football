@@ -6,7 +6,9 @@ import { bus } from '../../bus.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { canvasTexture, createGlow, createWorker, VENUE_GRADE } from '../scene-kit.js';
 import { createGoldBoard } from './board.js';
+import { addGoldProps, addStoneFloor } from './props.js';
 import { goldSummary } from './rules.js';
+import { createGoldScale } from './scale.js';
 
 function oak() {
   const { texture } = canvasTexture(512, 256, (ctx, w, h) => {
@@ -28,12 +30,7 @@ function oak() {
 
 function room(scene, wood, brass) {
   const plaster = surface('#665143'), edge = surface('#201a16');
-  const floor = batch(scene, cube, surface('#544639'), 396);
-  for (let i = 0; i < 396; i++) {
-    instance(floor, i, (i % 22 - 10.5) * 1.14, -.145, Math.floor(i / 22) * 1.13 - 6.3,
-      1.128, .24, 1.118, (i % 2 + Math.floor(i / 22)) % 2 ? '#c8a886' : '#806853');
-  }
-  mesh(scene, cube, edge, 0, -.27, 3.3, 26, .26, 21);
+  addStoneFloor(scene);
   mesh(scene, cube, plaster, 0, 4.25, -6.3, 26, 8.5, .35);
   for (const x of [-12.6, 12.6]) mesh(scene, cube, plaster, x, 4.25, 2.9, .4, 8.5, 18);
   const panels = batch(scene, cube, wood, 24);
@@ -162,10 +159,12 @@ export function createInterior({ markTransaction, engine }) {
   const updateClock = clock(scene, brass);
   for (const x of [-7.7, 7.7]) counter(scene, x, 1.9, 4.75, wood, brass, velvet, glass);
   counter(scene, 0, 1.7, 5.6, wood, brass, velvet);
+  addGoldProps(scene, { brass, velvet, black });
+  const scale = createGoldScale(scene, brass, barGeo, gold);
   const ingots = batch(scene, barGeo, gold, 400);
   for (let i = 0; i < 396; i++) {
     const local = i % 198, x = i < 198 ? -7.7 : 7.7;
-    instance(ingots, i, x + (local % 11 - 5) * .373, 1.36 + Math.floor(local / 66) * .108,
+    instance(ingots, i, x + (local % 11 - 5) * .373, 1.405 + Math.floor(local / 66) * .108,
       1.9 + (Math.floor(local / 11) % 6 - 2.5) * .246, .375, .59, .41, i % 4 ? '#fff2bd' : '#ba822b');
   }
 
@@ -201,23 +200,22 @@ export function createInterior({ markTransaction, engine }) {
   const sparks = sparkField(scene, 256);
   const tray = mesh(scene, cube, brass, 0, 1.47, 1.25, 1.15, .074, .6);
   tray.visible = false;
-  const title = sign(scene, 4.85, .83, 0, .87, 2.69, { fill: '#2e1a14', ink: '#fbd78d', size: 91 });
+  const title = sign(scene, 4.85, .59, 0, .65, 2.62, { fill: '#2e1a14', ink: '#fbd78d', size: 96 });
   title.paint(() => t('citySignGold'));
 
   const ambient = createAmbient({ scene, seed: 591, baseline: 8, minimum: 3,
     recent: () => recent,
     actors: [
-      { scale: 1.11, loop: [
-        work('wipe', [-.9, .02, .27], -Math.PI / 2), walk([-.9, .02, .27], [1.05, .02, .27]),
-        work('operate', [1.05, .02, .27], -Math.PI / 2), walk([1.05, .02, .27], [-.9, .02, .27]),
-      ] },
+      { scale: 1.11, pose: () => {
+        const reach = scale.reach(now);
+        return { at: [-.19, .02, .28], yaw: -Math.PI / 2, action: reach ? 'wait' : 'wipe', reach };
+      } },
       ...[-1, 1].map(side => ({ scale: 1.11, loop: [
         walk([side * 5.05, .02, 5.2], [side * 6.05, .02, 3.25]),
         work('wait', [side * 6.05, .02, 3.25], Math.PI / 2, [1.5, 2.7]),
         walk([side * 6.05, .02, 3.25], [side * 5.45, .02, 4.4], [side * 5.05, .02, 5.2]),
       ] })),
     ],
-    blocked: point => animation?.action.type === 'transfer' && Math.abs(point.x) < 2 && point.z < 1,
   });
   let recent = [];
   let customers = [], appearance = [];
@@ -279,7 +277,7 @@ export function createInterior({ markTransaction, engine }) {
           [Math.sin(i * 2 + now) * 1.5, 1.5 + i * .21, Math.cos(i) * .55], i % 2 ? '#ff722a' : '#ffd483', now / 1000);
       }
     } else {
-      tray.position.set(THREE.MathUtils.lerp(-2.45, 2.45, ease), 1.49 + .43 * Math.sin(p * Math.PI), 1.84);
+      tray.position.set(THREE.MathUtils.lerp(-2.45, 2.45, ease), 1.49 + .43 * Math.sin(p * Math.PI), 2.17);
       movingBar.position.copy(tray.position).y += .08;
       movingBar.rotation.set(0, .13, 0);
       customers.forEach((person, i) => person.reach(Math.sin(p * Math.PI) * .75 + (i ? ease : 1 - ease) * .24, 1));
@@ -301,9 +299,11 @@ export function createInterior({ markTransaction, engine }) {
     scene, camera, ambient, grade: { ...VENUE_GRADE, exposure: 1.06, vig: .68 },
     apply(actions, state, { active }) {
       recent = state.recent;
-      if (board.set(goldSummary(state), performance.now(), active && actions.some(action => action.type === 'price' && action.animate !== false))) {
+      const at = performance.now();
+      if (board.set(goldSummary(state), at, active && actions.some(action => action.type === 'price' && action.animate !== false))) {
         bus.emit('market:sound', { place: 'gold', kind: 'flip' });
       }
+      for (const action of actions) scale.apply(action, active, at);
       if (active) queue.push(...actions.filter(action => action.type !== 'price' && action.animate !== false));
     },
     update(dt, time) {
@@ -312,14 +312,15 @@ export function createInterior({ markTransaction, engine }) {
       updateClock();
       customers.forEach(person => person.update(dt, time / 1000, 0));
       updateAnimation();
+      scale.update(now);
       sparks.update(now);
       camera.position.x = .15 + Math.sin(time * .00041) * .25;
       camera.lookAt(0, 2.9, .1);
     },
     localize: board.localize,
-    suspend() { animation = null; queue.length = 0; },
+    suspend() { animation = null; queue.length = 0; scale.suspend(); },
     stats: () => ({ priceBoard: board.display, animation: animation && { kind: animation.action.type, progress: animation.progress },
-      queued: queue.length, stacked: stockIndex - 18, sparks: sparks.total }),
+      queued: queue.length, stacked: stockIndex - 18, sparks: sparks.total, scale: scale.stats() }),
     dispose() { scene.environment = null; environment?.dispose(); disposeMarket(scene, [barGeo]); },
   };
 }
