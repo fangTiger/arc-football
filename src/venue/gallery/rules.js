@@ -2,6 +2,7 @@ import { coverBlock, eventKey, eventOrder, HOUR_MS, hourStart, inHour } from '..
 import { seriesStyle } from './paint.js';
 
 export const ROOM_LIMIT = 8;
+export const SOLO_MIN = 3;
 const empty = (start, firstSeen = new Map()) => ({
   start, firstSeen, series: new Map(), seen: new Set(), count: 0, blocks: null, recent: [], older: [],
 });
@@ -21,33 +22,46 @@ export function galleryRooms(state) {
       if (!state.series.has(series)) candidates.push({ series, count: 0, works: [] });
     }
   }
-  const top = [], styles = new Set();
-  while (candidates.length && top.length < 4) {
-    // 同分时先选墙上尚未出现的构图，铸造数仍决定展厅排名。
-    const bestCount = candidates[0].count;
-    const next = candidates.findIndex(row => row.count === bestCount && !styles.has(seriesStyle(row.series).composition));
-    const [row] = candidates.splice(Math.max(0, next), 1);
-    top.push(row);
-    styles.add(seriesStyle(row.series).composition);
+  const solo = [], small = [];
+  for (const row of candidates) {
+    const count = row.works.length + (earlier.get(row.series)?.length ?? 0);
+    (count >= SOLO_MIN ? solo : small).push(row);
   }
-  const rooms = Array.from({ length: 4 }, (_, i) => {
-    const row = top[i];
-    const series = row?.series;
-    const works = row ? [...row.works, ...(earlier.get(series) ?? [])].sort(newest).slice(0, ROOM_LIMIT) : [];
-    return { series, works };
-  });
-  const featured = new Set(top.map(row => row.series));
+
+  const rooms = [], styles = new Set(), remaining = [];
+  function openRooms(rows) {
+    while (rows.length && rooms.length < 4) {
+      // 同分时先选墙上尚未出现的构图，铸造数仍决定展厅排名。
+      const bestCount = rows[0].count;
+      const next = rows.findIndex(row => row.count === bestCount && !styles.has(seriesStyle(row.series).composition));
+      const [{ series, works }] = rows.splice(Math.max(0, next), 1);
+      const ordered = [...works, ...(earlier.get(series) ?? [])].sort(newest);
+      rooms.push({ series, works: ordered.slice(0, ROOM_LIMIT), continued: false });
+      styles.add(seriesStyle(series).composition);
+      if (ordered.length > ROOM_LIMIT) remaining.push({ series, works: ordered.slice(ROOM_LIMIT) });
+    }
+  }
+
+  openRooms(solo);
+  while (rooms.length < 4 && remaining.length) {
+    // 每个系列每轮只开一间续展厅，挂完后再排到队尾。
+    const { series, works } = remaining.shift();
+    rooms.push({ series, works: works.slice(0, ROOM_LIMIT), continued: true });
+    if (works.length > ROOM_LIMIT) remaining.push({ series, works: works.slice(ROOM_LIMIT) });
+  }
+  openRooms(small);
+  while (rooms.length < 4) rooms.push({ series: undefined, works: [], continued: false });
+
+  const featured = new Set(rooms.map(room => room.series));
   const other = [...state.older.filter(work => !featured.has(work.series)),
     ...[...state.series.values()].filter(row => !featured.has(row.series)).flatMap(row => row.works)];
   other.sort(newest);
   if (other.length < ROOM_LIMIT) {
     // 主网铸造常集中在一两个系列：前四厅放不下的作品续挂到第 5 厅，避免墙面空着。
-    const shown = new Set(rooms.flatMap(room => room.works));
-    const overflow = top.flatMap(row => [...row.works, ...(earlier.get(row.series) ?? [])])
-      .filter(work => !shown.has(work)).sort(newest);
+    const overflow = remaining.flatMap(row => row.works).sort(newest);
     other.push(...overflow.slice(0, ROOM_LIMIT - other.length));
   }
-  return [...rooms, { series: null, works: other.slice(0, ROOM_LIMIT) }];
+  return [...rooms, { series: null, works: other.slice(0, ROOM_LIMIT), continued: false }];
 }
 
 export function reduceGallery(previous = galleryInitial, { now, events }) {
@@ -64,8 +78,7 @@ export function reduceGallery(previous = galleryInitial, { now, events }) {
     accepted.push(event);
     if (!inHour(event, start)) { older.push(event); continue; }
     const row = state.series.get(event.series) ?? { series: event.series, count: 0, works: [] };
-    // 每个系列多留一厅的作品，系列集中时可续挂到第 5 厅。
-    state.series.set(event.series, { ...row, count: row.count + 1, works: [event, ...row.works].sort(newest).slice(0, ROOM_LIMIT * 2) });
+    state.series.set(event.series, { ...row, count: row.count + 1, works: [event, ...row.works].sort(newest).slice(0, ROOM_LIMIT * 4) });
     state.count++;
     state.blocks = coverBlock(state.blocks, event.block);
     actions.push({ ...event, reason: '零地址转出一件 ERC-721 藏品' });

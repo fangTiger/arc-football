@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
-import { t } from '../../world/i18n-city.js';
 import { createAmbient } from '../ambient.js';
 import { eventKey } from '../hourly.js';
-import { shortAddress } from '../log-fields.js';
 import { batch, cube, disposeMarket, instance, lit, mesh, pickMesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { createArtCache } from './art.js';
-import { galleryRow, roomTitle } from './hud.js';
+import { galleryRow, roomSeriesLabel, roomTitle } from './hud.js';
 import { galleryInitial, galleryRooms, ROOM_LIMIT } from './rules.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.11, bloom: [.36, .42, .87], vig: .44, contrast: 1.03 };
@@ -178,16 +176,18 @@ export function createInterior({ engine, showDetail, markTransaction }) {
     setMap(carriedArt, active?.work);
     frames.count = mattes.count = emptyBacks.count = 0;
     rooms.forEach(({ room, nameplate, slots }, index) => {
-      const { series, works } = exhibits[index];
-      nameplate.paint(roomTitle(index) + (series ? '  /  ' + shortAddress(series) : ''));
-      const show = active?.index === index
+      const exhibit = exhibits[index];
+      const { series, works, continued } = exhibit;
+      nameplate.paint(roomTitle(index) + (series ? ' / ' + roomSeriesLabel(exhibit) : ''));
+      const hangingHere = active?.index === index && !continued;
+      const show = hangingHere
         ? [phase === 'lit' ? active.work : undefined, ...works.filter(work => eventKey(work) !== eventKey(active.work))]
         : works;
       slots.forEach((art, slot) => {
         const work = show[slot];
         art.visible = Boolean(work);
         art.userData.work = work;
-        art.material.color.set(0xfff8ec).multiplyScalar(active?.index === index && phase === 'lit' && slot === 0 ? 1.26 : 1);
+        art.material.color.set(0xfff8ec).multiplyScalar(hangingHere && phase === 'lit' && slot === 0 ? 1.26 : 1);
         setMap(art, work);
         const { x, y } = art.position, yaw = room.rotation.y;
         room.localToWorld(world.set(x, y, .080));
@@ -205,7 +205,7 @@ export function createInterior({ engine, showDetail, markTransaction }) {
   function next(now) {
     const work = queue.shift();
     if (!work) return;
-    let index = exhibits.findIndex(room => room.series === work.series);
+    let index = exhibits.findIndex(room => room.series === work.series && !room.continued);
     if (index < 0) index = 4;
     const { room, slots } = rooms[index];
     const wall = slots[0].position;

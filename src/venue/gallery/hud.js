@@ -25,11 +25,15 @@ export function roomTitle(index) {
   return index === 4 ? t('galleryOther') : t('galleryRoom', { n: index + 1 });
 }
 
+export function roomSeriesLabel({ series, continued }) {
+  return label(series) + (continued ? ' · ' + t('galleryContinued') : '');
+}
+
 function drawRooms(document, state, select) {
-  return renderNode(document, node('div', null, galleryRooms(state).map(({ series, works }, index) =>
+  return renderNode(document, node('div', null, galleryRooms(state).map((room, index) =>
     node('section', null, [
-      node('h4', [roomTitle(index), label(series)].join(' · ')),
-      ...(works.length ? works.map(work => ({
+      node('h4', [roomTitle(index), roomSeriesLabel(room)].join(' · ')),
+      ...(room.works.length ? room.works.map(work => ({
         ...node('button', galleryRow(work).label), className: 'gallery-work', onClick: () => select(galleryRow(work)),
       })) : [node('p', t('galleryEmpty'))]),
     ]))));

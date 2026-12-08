@@ -7,6 +7,8 @@ import { collection, mintLog, word } from './fixtures/gallery/logs.mjs';
 
 const now = 5 * 3_600_000 + 120_000;
 const sample = mintLog(100, 0, now, collection(1), (1n << 256n) - 1n);
+const seriesMints = (series, count, at = now, firstBlock = 100) => Array.from({ length: count }, (_, index) =>
+  mintLog(firstBlock + index, series, at, collection(series), BigInt(firstBlock + index)));
 
 test('画廊只查询零地址铸造，识别四 topic 并排除专用合约', async () => {
   const { GALLERY_FILTERS, galleryMapSample, parseMint } = await import('../src/venue/gallery/filters.js');
@@ -84,17 +86,115 @@ test('展厅按时段排名，前四系列各一厅，其他合并，每厅最�
   assert.ok(rooms[4].works.every(work => [collection(5), collection(6)].includes(work.series)));
 });
 
-test('系列集中时，前四厅放不下的作品续挂到更多藏品厅', async () => {
+test('不足三件的小系列在续展分配后填厅', async () => {
   const { parseMint } = await import('../src/venue/gallery/filters.js');
   const { galleryRooms, reduceGallery } = await import('../src/venue/gallery/rules.js');
   const events = Array.from({ length: 14 }, (_, j) => parseMint(mintLog(100 + j, j, now, collection(1))))
     .concat(parseMint(mintLog(120, 30, now, collection(2))));
   const { state } = reduceGallery(undefined, { now, events });
   const rooms = galleryRooms(state);
-  assert.deepEqual(rooms.map(room => room.works.length), [8, 1, 0, 0, 6]);
-  assert.ok(rooms[4].works.every(work => work.series === collection(1)));
+  assert.deepEqual(rooms.map(room => room.works.length), [8, 6, 1, 0, 0]);
+  assert.ok(rooms[1].works.every(work => work.series === collection(1)));
   const shown = rooms.flatMap(room => room.works.map(work => work.block));
   assert.equal(new Set(shown).size, shown.length);
+});
+
+test('两个大系列按排名轮流续展，更多藏品先挂其余系列，再挂剩余作品', async () => {
+  const { parseMint } = await import('../src/venue/gallery/filters.js');
+  const { galleryRooms, reduceGallery } = await import('../src/venue/gallery/rules.js');
+  const events = [...seriesMints(1, 30), ...seriesMints(2, 2), ...seriesMints(2, 10, now - 180_000, 70),
+    ...seriesMints(3, 1, now, 102), ...seriesMints(4, 1)].map(parseMint);
+  const { state } = reduceGallery(undefined, { now, events });
+  const rooms = galleryRooms(state);
+  assert.deepEqual(rooms.map(room => room.series), [1, 2, 1, 2].map(collection).concat(null));
+  assert.deepEqual(rooms.map(room => room.continued), [false, false, true, true, false]);
+  assert.deepEqual(rooms.map(room => room.works.length), [8, 8, 8, 4, 8]);
+  assert.deepEqual(rooms[1].works.slice(0, 2).map(work => work.block), [101, 100]);
+  assert.deepEqual(rooms[2].works.map(work => work.block), [121, 120, 119, 118, 117, 116, 115, 114]);
+  assert.deepEqual(rooms[3].works.map(work => work.block), [73, 72, 71, 70]);
+  assert.deepEqual(rooms[4].works.map(work => work.series), [3, 4, 1, 1, 1, 1, 1, 1].map(collection));
+  assert.deepEqual(rooms[4].works.slice(2).map(work => work.block), [113, 112, 111, 110, 109, 108]);
+});
+
+test('全部是小系列时按时段铸造数各占一厅', async () => {
+  const { parseMint } = await import('../src/venue/gallery/filters.js');
+  const { galleryRooms, reduceGallery } = await import('../src/venue/gallery/rules.js');
+  const events = [...seriesMints(1, 1), ...seriesMints(2, 2), ...seriesMints(3, 1), ...seriesMints(4, 2)].map(parseMint);
+  const { state } = reduceGallery(undefined, { now, events });
+  const rooms = galleryRooms(state);
+  assert.deepEqual(rooms.map(room => room.series), [2, 4, 1, 3].map(collection).concat(null));
+  assert.deepEqual(rooms.map(room => room.works.length), [2, 2, 1, 1, 0]);
+  assert.ok(rooms.every(room => room.continued === false));
+});
+
+test('同一系列可以多次续展，每个续展厅只挂本系列作品', async () => {
+  const { parseMint } = await import('../src/venue/gallery/filters.js');
+  const { galleryRooms, reduceGallery } = await import('../src/venue/gallery/rules.js');
+  const events = [...seriesMints(1, 34), ...seriesMints(2, 1)].map(parseMint);
+  const { state } = reduceGallery(undefined, { now, events });
+  assert.equal(state.series.get(collection(1)).works.length, 32);
+  const rooms = galleryRooms(state);
+  assert.deepEqual(rooms.map(room => room.continued), [false, true, true, true, false]);
+  const shown = rooms.slice(0, 4).flatMap(room => room.works);
+  assert.ok(shown.every(work => work.series === collection(1)));
+  assert.deepEqual(shown.map(work => work.block), Array.from({ length: 32 }, (_, index) => 133 - index));
+  assert.deepEqual(rooms[4].works.map(work => work.series), [collection(2)]);
+});
+
+test('实时新作挂到该系列第一个展厅的最前位置', async t => {
+  const { parseMint } = await import('../src/venue/gallery/filters.js');
+  const { galleryRooms, reduceGallery } = await import('../src/venue/gallery/rules.js');
+  const { galleryHud } = await import('../src/venue/gallery/hud.js');
+  const { createInterior } = await import('../src/venue/gallery/scene.js');
+  await import('../src/venue/gallery/copy.js');
+  const nameplates = [];
+  const gradient = { addColorStop() {} };
+  const context = new Proxy({
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    fillText: text => nameplates.push(text),
+  }, {
+    get: (target, key) => target[key] ?? (key.startsWith('create') ? () => gradient : () => {}),
+  });
+  const globals = { document: { createElement: () => ({ getContext: () => context }) },
+    matchMedia: () => ({ matches: true }) };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const interior = createInterior({ engine: {} });
+  t.after(() => interior.dispose());
+  const initial = reduceGallery(undefined, { now, events: seriesMints(1, 12).map(parseMint) }).state;
+  interior.apply([], initial);
+  const [firstSlot, continuationSlot] = interior.scene.children.flatMap(room => room.children
+    .filter(art => art.userData.work?.series === collection(1)).slice(0, 1));
+  assert.ok(continuationSlot);
+
+  const work = parseMint(mintLog(120, 0, now, collection(1), 999n));
+  const live = reduceGallery(initial, { now, events: [work] });
+  interior.apply(live.actions, live.state, { active: true });
+  assert.equal(firstSlot.visible, false);
+  assert.equal(continuationSlot.userData.work, galleryRooms(live.state)[1].works[0]);
+  for (const tick of [70, 140, 210]) {
+    clock = tick;
+    interior.update();
+  }
+  assert.equal(interior.stats().phase, 'lit');
+  assert.equal(firstSlot.userData.work.tokenId, work.tokenId);
+  assert.equal(firstSlot.visible, true);
+  assert.equal(continuationSlot.userData.work, galleryRooms(live.state)[1].works[0]);
+
+  const document = { createElement: () => ({
+    children: [],
+    append(...children) { this.children.push(...children); },
+    addEventListener() {},
+  }) };
+  const [tab] = galleryHud({ state: live.state }).tabs;
+  const [, continuation] = tab.draw(document).children;
+  assert.equal(continuation.children[0].textContent, 'Room 2 · 0x0101…0101 · cont.');
+  assert.ok(nameplates.includes('Room 2 / 0x0101…0101 · cont.'));
 });
 
 test('展厅同分时优先选择未出现的构图', async () => {
