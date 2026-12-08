@@ -773,7 +773,7 @@ try {
     await visible(page, '.city-panel');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     assert.match(await page.locator('.city-panel h2').textContent(), /Night Exchange/);
-    assert.match(await page.locator('.city-brand h1').textContent(), /Arc Night City/);
+    assert.match(await page.locator('.city-brand h1').textContent(), /Night City/);
     const districts = await page.locator('.city-district').allTextContents();
     assert.deepEqual(districts.sort(), ['Civic', 'Financial', 'Harbor', 'Market'].map(name => name + ' District'));
     assert.match(await page.locator('.city-pulse').innerText(), /Block time/);

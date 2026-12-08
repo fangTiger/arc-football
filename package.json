@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Arc 夜场：把 Arc 链上实时 USDC 转账演成一场 3D 足球赛（个人实验，只读公开数据）",
+  "description": "不夜城 · Night City（built on Arc）：把 Arc 链上实时 USDC 转账演成一座 3D 夜城（个人实验，只读公开数据）",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8941",
     "build": "vite build",

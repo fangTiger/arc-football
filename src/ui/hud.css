@@ -1,4 +1,4 @@
-/* Arc 夜场 HUD：磨砂玻璃面板（参考 Mars Roadster），所有链上文字用等宽字体 */
+/* 夜场 HUD：磨砂玻璃面板（参考 Mars Roadster），所有链上文字用等宽字体 */
 :root{--glass:rgba(12,15,24,.5);--glass-2:rgba(12,15,24,.72);--line:rgba(255,255,255,.12);--line-2:rgba(255,255,255,.22);--txt:#f2f5fb;--dim:rgba(242,245,251,.62);--faint:rgba(242,245,251,.4);--cy:#7fe3ff;--t0:#2fb7a8;--t1:#f08a24;--gold:#ffd166;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--r:16px}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#050913;color:var(--txt);font:14px/1.5 -apple-system,"SF Pro Display","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}

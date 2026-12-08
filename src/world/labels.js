@@ -4,6 +4,7 @@ import { lang, t } from './i18n-city.js';
 import { DISTRICTS } from './catalog.js';
 import { name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
+import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
 const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], post: [-36, 0] };
@@ -34,11 +35,18 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
   root.hidden = true;
   const glass = 'city-glass';
   const brand = element('header', 'city-brand ' + glass);
-  const title = element('h1');
+  // 城图标识取自本城真实海岸线、跨链桥和体育场的位置，不含任何 Arc 元素。
+  const mark = element('img', 'city-mark');
+  mark.src = brandMark; mark.alt = ''; mark.width = mark.height = 40;
+  const title = element('h1'), builtOn = element('small', 'city-built-on');
+  const nameplate = element('div', 'city-nameplate');
+  const names = element('div');
+  names.append(title, builtOn);
+  nameplate.append(mark, names);
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
   const watch = button('', () => actions.enter('stadium'), 'city-watch city-primary');
-  brand.append(title, watch, overview);
+  brand.append(nameplate, watch, overview);
   const tour = button('', () => actions.tour(), 'city-tour ' + glass);
   const hint = element('p', 'city-controls-hint');
   const broadcast = createBroadcast({ element, button, select: id => actions.select(id), reduced });
@@ -204,6 +212,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
 
   function localize() {
     title.textContent = t('cityName');
+    builtOn.textContent = t('cityBuiltOn');
     hint.textContent = t(low ? 'cityTouch' : 'cityControls');
     overview.textContent = t('cityHome');
     watch.textContent = t('cityWatch');

@@ -198,7 +198,7 @@ try {
   await page.keyboard.press('Escape'); await wait(300);
   await moveTo([VW - 40, VH - 30], 400);
   await page.keyboard.press('t'); await wait(800);
-  await cap('<b>Arc Night Match</b> · live USDC, played as football');
+  await cap('<b>Night Match</b> · built on Arc · live USDC, played as football');
   await wait(4300); await cap(''); await wait(900);
   mark('结束');
 

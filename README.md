@@ -1,6 +1,6 @@
 <div align="center">
 
-# Arc Night Match
+# Night Match — built on Arc
 
 **Live USDC transfers on Arc, played out as a 3D night football match that never stops.**
 
@@ -15,7 +15,7 @@
 
 **English** · [中文](README.zh-CN.md)
 
-<img src="docs/screenshots/01-match.jpg" alt="Arc Night Match: the live pitch" width="100%" />
+<img src="docs/screenshots/01-match.jpg" alt="Night Match: the live pitch" width="100%" />
 
 </div>
 
@@ -23,7 +23,7 @@
 
 ## What it is
 
-Arc produces a block about every half second, and USDC moves in almost every one of them. Arc Night Match reads those transfers from the public RPC every 6 seconds and turns them into a match:
+Arc produces a block about every half second, and USDC moves in almost every one of them. Night Match reads those transfers from the public RPC every 6 seconds and turns them into a match:
 
 - **On the pitch:** the 6 largest transfers of each round become passes, steals, shots, throw-ins and balls out of play.
 - **In the stands:** every other transfer lights up a seat. Click a light to see that transfer.
@@ -32,7 +32,7 @@ Arc produces a block about every half second, and USDC moves in almost every one
 
 The football is just the stage. The transfers are the story.
 
-> **Personal experiment, not an official Arc or Circle product.** It only reads public chain data. No wallet connection, no signing, no transactions, no betting. API keys live in server-side environment variables only.
+> **Personal experiment, not an official Arc or Circle product.** It only reads public chain data. No wallet connection, no signing, no transactions, no betting. API keys live in server-side environment variables only. Arc is a trademark of Circle Internet Group, Inc. and/or its affiliates.
 
 <table>
 <tr>

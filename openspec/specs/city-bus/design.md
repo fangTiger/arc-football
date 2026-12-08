@@ -1,7 +1,7 @@
 ## Context
 
 - 现状：`src/chain/feed.js` 每 3 秒发两个请求，先 `eth_blockNumber`，再对 USDC（`0x3600…0000`）的 Transfer 做一次 `eth_getLogs`，范围是最近最多 30 个区块。结果经 `bus` 广播三个事件：`transfers`（全部合法转账，带 `onPitch`）、`picked`（上场的 3 笔）、`feed:status`。实测每轮约 5 条、3.1 KB。
-- 目标：「Arc 不夜城」首批场所需要 EURC、StableFX（FxEscrow）、USDC 铸造与销毁、EIP-3009 授权代付和大额转账的数据。设计文档 §8.3 给出 L0 首批查询：3 个地址、9 个 topic0。12-04 实测每轮 5.6 条、3.4 KB，最多 13 条、8 KB。
+- 目标：「不夜城」首批场所需要 EURC、StableFX（FxEscrow）、USDC 铸造与销毁、EIP-3009 授权代付和大额转账的数据。设计文档 §8.3 给出 L0 首批查询：3 个地址、9 个 topic0。12-04 实测每轮 5.6 条、3.4 KB，最多 13 条、8 KB。
 - 约束：
   - 只读公共 RPC，不存数据，不加付费组件，不新增依赖。
   - Arc 公共 RPC 单次 `eth_getLogs` 最多 20 个地址、10 个 topic0，超出时报 `-32012`（报错信息会误导人）；限流时返回 `-32005` 或 HTTP 429。

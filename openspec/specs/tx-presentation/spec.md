@@ -157,9 +157,9 @@ TBD - created by archiving change arc-night-stadium. Update Purpose after archiv
 - **THEN** 画面停留在体育场，不离开
 
 ### Requirement: 城市入口
-`CITY_ENABLED` 为 true 时，系统 SHALL 在体育场品牌区显示“Arc 不夜城 →”入口（中英双语）。点击后倒放进场过渡，回到城市地图总览。TV 模式和 `?capture` 下隐藏入口。
+`CITY_ENABLED` 为 true 时，系统 SHALL 在体育场品牌区显示“← 城市地图”入口（中英双语）。点击后倒放进场过渡，回到城市地图总览。TV 模式和 `?capture` 下隐藏入口。
 
 #### Scenario: 从体育场进城
-- **WHEN** 用户在体育场点击“Arc 不夜城 →”
+- **WHEN** 用户在体育场点击“← 城市地图”
 - **THEN** 地址栏变为 `?place=map`，画面过渡到城市地图，比赛在后台继续
 

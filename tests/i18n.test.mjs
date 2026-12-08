@@ -30,10 +30,10 @@ test('球场入口先提供双语，地图和场所字典加载后跟随当前�
     setLang('zh');
     assert.equal(t('cityEntry'), '← 城市地图');
     await import('../src/world/i18n-city.js');
-    assert.equal(t('cityName'), 'Arc 不夜城');
+    assert.equal(t('cityName'), '不夜城');
     assert.equal(t('venueEvidence'), '证据日志');
     setLang('en');
-    assert.equal(t('cityName'), 'Arc Night City');
+    assert.equal(t('cityName'), 'Night City');
     assert.equal(t('venueEvidence'), 'Evidence logs');
     assert.deepEqual(Object.keys(DICT.en).sort(), Object.keys(DICT.zh).sort());
   } finally {
