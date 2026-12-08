@@ -215,7 +215,7 @@ test('收据与同网络主轮询共用预算，失败重试并缓存进行中�
     const result = method === 'eth_getTransactionReceipt'
       ? (++receiptCount === 1 ? null : { gasUsed: '0x5208', effectiveGasPrice: '0x1', status: '0x1' })
       : (method === 'eth_blockNumber' ? '0x100' : []);
-    return { ok: true, text: async () => JSON.stringify({ result }) };
+    return Response.json({ result });
   });
   const city = createCityBus(net, clock);
   await city.poll();

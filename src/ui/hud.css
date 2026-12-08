@@ -351,3 +351,11 @@ body.tv :is(#langBtn,#aboutBtn){display:none}
   #card[data-collapsed=true]{width:auto;padding:3px}
   #card[data-collapsed=true] > .venue-hud-toggle{position:static}
 }
+
+#card .tx-anatomy{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#card .tx-anatomy summary{cursor:pointer;font-weight:600}
+#card .tx-anatomy p{margin:6px 0}
+#card .tx-anatomy ol{padding-left:22px;margin:6px 0}
+#card .tx-anatomy li+li{margin-top:3px}
+#card .tx-anatomy :is(code,.tx-anatomy-number){font-family:var(--mono);font-variant-numeric:tabular-nums}
+#card .tx-anatomy button{font-size:inherit;padding:1px 6px;vertical-align:baseline}

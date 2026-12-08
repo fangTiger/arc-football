@@ -5,6 +5,8 @@ import { describeFeedList } from './feed-list.js';
 import { node, renderNode } from './nodes.js';
 import { describeScoreboard } from './scoreboard.js';
 import { describeTicker } from './ticker.js';
+import { createTxAnatomy } from './tx-anatomy.js';
+import { isTxHash } from '../rules.js';
 import { t } from '../../world/i18n-city.js';
 import './hud.css';
 import './collapse.css';
@@ -18,7 +20,7 @@ function focusKey(element, drawer) {
   return [row?.dataset.action, section.className, [...section.querySelectorAll(controlsSelector)].indexOf(element)].join(':');
 }
 
-export function createVenueHud({ net, document = globalThis.document } = {}) {
+export function createVenueHud({ net, goToPlace, document = globalThis.document } = {}) {
   const root = document.createElement('section');
   root.className = 'venue-hud';
   const drawer = document.createElement('aside');
@@ -30,7 +32,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
   drawerToggle.attach(drawer);
   const scoreToggle = createHudCollapse('scoreboard', document);
   const tickerToggle = createHudCollapse('ticker', document);
-  let cleanupChart;
+  let cleanupChart, anatomy, anatomyTx;
   let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status;
   const render = description => renderNode(document, description);
 
@@ -61,13 +63,20 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
     const resolved = selected && ((!selected.member && selectedKey && state.actions?.find(action => actionKey(action) === selectedKey)) ||
       state.describeAction?.(selected) || selected);
     const focus = drawerContent.contains(document.activeElement) ? focusKey(document.activeElement, drawerContent) : null;
+    const tx = resolved?.ref?.tx;
+    if (tx !== anatomyTx) {
+      anatomyTx = tx;
+      anatomy = net && isTxHash(tx) ? createTxAnatomy({ net, hash: tx, t, goToPlace, venue: true }) : null;
+    }
     let content;
     if (resolved) {
-      content = render(describeDetailCard(resolved, { net, close, select }));
+      content = render(describeDetailCard(resolved, { net, close, select, anatomy }));
       const key = actionKey(resolved);
       if (key && drawerContent.firstElementChild?.dataset.action === key) {
-        const previous = drawerContent.querySelectorAll('details');
-        content.querySelectorAll('details').forEach((detail, index) => { detail.open = previous[index]?.open ?? false; });
+        const previous = drawerContent.querySelectorAll('details:not(.tx-anatomy)');
+        content.querySelectorAll('details:not(.tx-anatomy)').forEach((detail, index) => { detail.open = previous[index]?.open ?? false; });
+        const transaction = content.querySelector('.tx-anatomy');
+        if (transaction) transaction.open = drawerContent.querySelector('.tx-anatomy')?.open ?? false;
       }
       if (key) content.dataset.action = key;
     }
@@ -170,7 +179,7 @@ export function createVenueHud({ net, document = globalThis.document } = {}) {
 
   root.append(drawer);
   function suspend(reset) {
-    if (reset) { selected = null; chart = 0; }
+    if (reset) { selected = null; chart = 0; anatomy = null; anatomyTx = undefined; }
     cleanupChart?.();
     cleanupChart = null;
   }

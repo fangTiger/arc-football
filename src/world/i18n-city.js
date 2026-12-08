@@ -5,6 +5,11 @@ export { DICT, lang, t } from '../i18n.js';
 
 registerTranslations({
   en: {
+    venueTxTitle: "Whole transaction",
+    venueTxLoading: "Loading…",
+    venueTxTooLarge: "Transaction too large. View it in the block explorer.",
+    venueTxError: "Could not read the transaction receipt",
+    venueTxRetry: "Retry",
     "cityExitVenue": "← Back to the city",
     "venueOpens": "Planned for phase {n}",
     "venueDataFx": "Will show EURC / USDC exchange settlements",
@@ -36,6 +41,11 @@ registerTranslations({
     "cityFog2": "Dense fog",
   },
   zh: {
+    venueTxTitle: "整笔交易",
+    venueTxLoading: "读取中…",
+    venueTxTooLarge: "交易过大，请在区块浏览器查看",
+    venueTxError: "无法读取交易收据",
+    venueTxRetry: "重试",
     "cityExitVenue": "← 返回城市",
     "venueOpens": "预计第 {n} 期开放",
     "venueDataFx": "将展示 EURC / USDC 兑换结算",

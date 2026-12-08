@@ -2,6 +2,7 @@ import { t } from '../../world/i18n-city.js';
 import { fmtInt } from '../../ui/format.js';
 import { isTxHash } from '../rules.js';
 import { node } from './nodes.js';
+import { createTxAnatomy } from './tx-anatomy.js';
 
 function display(value) {
   if (value == null) return '—';
@@ -32,7 +33,7 @@ function details(title, content) {
   return node('section', null, [node('h3', title), content]);
 }
 
-export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select } = {}) {
+export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy } = {}) {
   const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy }) => {
     const href = address === false ? null : lookupHref(address ?? value, search);
     const copied = copy ?? (href ? address ?? value : null);
@@ -49,6 +50,8 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
   const evidence = action.evidence?.map(value => node('li', display(value))) ?? [];
   const related = action.related?.();
   const tx = action.ref?.tx;
+  const txAnatomy = net && isTxHash(tx)
+    ? anatomy ?? createTxAnatomy({ net, hash: tx, t, goToPlace, venue: true }) : null;
   const transaction = isTxHash(tx) && net?.tx
     ? { ...node('a', action.transactionLabel ?? t('venueTransaction')), href: net.tx + tx, external: true } : node('span', '—');
   const block = Number.isSafeInteger(action.block) && action.block >= 0 && net?.tx
@@ -72,6 +75,7 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
         ]))),
         label: related.label,
       })] : []),
+      ...(txAnatomy ? [txAnatomy.describe()] : []),
     ]),
     className: 'venue-detail',
   };

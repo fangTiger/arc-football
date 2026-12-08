@@ -62,3 +62,11 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
   }
   .venue-hud .venue-ticker[data-collapsed=true]{padding:3px}
 }
+
+.venue-detail .tx-anatomy{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;line-height:1.45}
+.venue-detail .tx-anatomy summary{cursor:pointer;font-weight:600}
+.venue-detail .tx-anatomy p{margin:6px 0}
+.venue-detail .tx-anatomy ol{padding-left:22px;margin:6px 0}
+.venue-detail .tx-anatomy li+li{margin-top:3px}
+.venue-detail .tx-anatomy :is(code,.tx-anatomy-number){font-family:var(--mono);font-variant-numeric:tabular-nums}
+.venue-detail .tx-anatomy button{font-size:inherit;padding:1px 6px;vertical-align:baseline}

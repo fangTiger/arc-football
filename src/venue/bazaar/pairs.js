@@ -4,7 +4,7 @@ import { TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../../config.js';
 import { address, topicAddress, words } from '../log-fields.js';
 import { SWAP_V4, V4_MANAGER } from './filters.js';
 
-function receiptPair(receipt, event) {
+export function receiptPair(receipt, event) {
   if (receipt?.transactionHash?.toLowerCase() !== event.ref.tx || !Array.isArray(receipt.logs)) return null;
   const swaps = receipt.logs.filter(log => address(log.address) === V4_MANAGER && log.topics?.[0]?.toLowerCase() === SWAP_V4);
   // 多池交易的结算日志可能净额抵销，无法稳妥归到单个池子。

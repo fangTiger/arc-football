@@ -235,7 +235,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         overlay.append(back, panel);
         // hud 从规则状态生成通用组件所需的展示数据。
         if (hud) {
-          display = createVenueHud({ net });
+          display = createVenueHud({ net, goToPlace: focus => ctx.go('map', { focus }) });
           overlay.append(display.root);
           if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
         }

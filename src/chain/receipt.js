@@ -1,22 +1,48 @@
-// 手续费按需读取：只有打开详情卡时才查一次收据，结果按交易哈希缓存
-import { rpc } from './rpc.js';
+// 详情卡共用完整收据和在途请求，收据只保留在内存中。
+import { rpc, RPC_RESPONSE_LIMIT } from './rpc.js';
+import { HASH_RE } from './parse.js';
 import { getNetworkBucket } from '../city/budget.js';
 
 const cache = new Map();
-/** 返回手续费（USDC，number）；Arc 的 gas 用原生 USDC（18 位小数）支付 */
-export function getFee(net, hash) {
-  if (!/^0x[0-9a-f]{64}$/.test(hash)) return Promise.reject(new Error('交易哈希不合法'));
-  if (!cache.has(hash)) {
-    const p = getNetworkBucket(net.key).acquire('receipt')
-      .then(() => rpc(net.rpc, 'eth_getTransactionReceipt', [hash]))
-      .then((r) => {
-        if (!r) throw new Error('收据尚不可用');
-        const wei = BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice ?? '0x0');
-        return { fee: Number(wei) / 1e18, gasUsed: parseInt(r.gasUsed, 16), status: r.status === '0x1' };
-      });
-    p.catch(() => cache.delete(hash)); // 失败不缓存，下次再试
-    cache.set(hash, p);
-  }
-  return cache.get(hash);
+const pending = new Map();
+const fees = new WeakMap();
+
+export function getReceipt(net, hash) {
+  if (!HASH_RE.test(hash)) return Promise.reject(new Error('交易哈希不合法'));
+  hash = hash.toLowerCase();
+  const key = net.key + ':' + hash;
+  const hit = cache.get(key) ?? pending.get(key);
+  if (hit) return hit;
+
+  const request = getNetworkBucket(net.key).acquire('receipt')
+    .then(() => rpc(net.rpc, 'eth_getTransactionReceipt', [hash], undefined, undefined, 200_000))
+    .then(receipt => {
+      if (!receipt) throw new Error('收据尚不可用');
+      cache.set(key, request);
+      if (cache.size > 200) cache.delete(cache.keys().next().value);
+      return receipt;
+    })
+    .catch(error => {
+      if (error.code === RPC_RESPONSE_LIMIT) {
+        throw Object.assign(new RangeError('交易过大，请在区块浏览器查看', { cause: error }), { code: RPC_RESPONSE_LIMIT });
+      }
+      throw error;
+    })
+    .finally(() => pending.delete(key));
+  pending.set(key, request);
+  return request;
 }
+
+/** Arc 的 gas 以 18 位原生 USDC 计量。 */
+export function receiptFee(receipt) {
+  const wei = BigInt(receipt.gasUsed ?? '0x0') * BigInt(receipt.effectiveGasPrice ?? '0x0');
+  return { fee: Number(wei) / 1e18, gasUsed: parseInt(receipt.gasUsed, 16), status: receipt.status === '0x1' };
+}
+
+export function getFee(net, hash) {
+  const receipt = getReceipt(net, hash);
+  if (!fees.has(receipt)) fees.set(receipt, receipt.then(receiptFee));
+  return fees.get(receipt);
+}
+
 export const _receiptCacheSize = () => cache.size;

@@ -10,7 +10,7 @@ import { createHistory } from '../chain/history.js';
 import { createIndexSource } from '../chain/index-source.js';
 import { createScanner } from '../chain/scan.js';
 import { createLookup } from '../ui/lookup.js';
-import { getFee, _receiptCacheSize } from '../chain/receipt.js';
+import { getReceipt, _receiptCacheSize } from '../chain/receipt.js';
 import { createMatch } from '../match/engine.js';
 import { buildStadiumInSteps } from '../render/stadium.js';
 import { createPlayers } from '../render/players.js';
@@ -59,8 +59,8 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
     return (build ??= prepare()).next().done;
   }
 
-  const returnToMap = () => returnToCity?.();
-  const routeBack = ctx => { returnToCity = CITY_ENABLED ? () => ctx.go('map') : null; };
+  const returnToMap = focus => returnToCity?.(focus);
+  const routeBack = ctx => { returnToCity = CITY_ENABLED ? focus => ctx.go('map', { focus }) : null; };
   return {
     id: 'stadium', scene, camera, keepTicking: true, prepareStep, returnToMap,
     get mounted() { return !!runtime; },
@@ -126,7 +126,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   const addrHistory = createHistory({ net, queue: scanner.queue }); // 邻居近期展开共用扫描队列。
   const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
   const lookup = createLookup({ net, scanner: indexSource, history: addrHistory, getRegistry: () => registry, onOpenTx: select });
-  const card = createCard({ net, getFee, onLookup: addr => lookup.open(addr), getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
+  const card = createCard({ net, getReceipt, goToPlace: CITY_ENABLED ? returnToCity : undefined, onLookup: addr => lookup.open(addr), getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
 
   // Esc 由此统一分派，一次只关闭最上层战报、详情卡或地址面板。
   addEventListener('keydown', e => {
