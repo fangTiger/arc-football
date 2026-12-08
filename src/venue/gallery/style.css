@@ -1,0 +1,45 @@
+.venue-shell[data-venue=gallery] {
+  --paper: #f4e2c8;
+  --line: #a8896864;
+}
+[data-venue=gallery] :is(.venue-scoreboard h2, .venue-drawer h3) { color: #ffddb3 }
+[data-venue=gallery] .venue-feed-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 9px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+[data-venue=gallery] .venue-feed-row time {
+  grid-column: 1 / -1;
+  color: #c5a88d;
+  font-size: 11px;
+}
+[data-venue=gallery] .gallery-work {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+[data-venue=gallery] .venue-detail dl { clear: both; grid-template-columns: 92px minmax(0, 1fr) }
+[data-venue=gallery] .venue-detail code { font-size: 11px }
+[data-venue=gallery] .venue-shift-report {
+  position: absolute;
+  top: 23px;
+  left: 150px;
+  pointer-events: auto;
+}
+@media (min-width: 821px) {
+  [data-venue=gallery] .venue-hud .venue-drawer {
+    top: auto;
+    bottom: 22px;
+    width: 278px;
+    max-height: 27vh;
+  }
+  [data-venue=gallery] .venue-hud .venue-drawer:has(.venue-detail) {
+    width: 308px;
+    max-height: min(38vh, calc(100dvh - 140px));
+  }
+}

@@ -1,3 +1,4 @@
+import { collection as gallerySeries, mintLog as galleryLog, word as galleryWord } from './fixtures/gallery/logs.mjs';
 // 离线验收。主网、测试网和本地地址代理均在浏览器里拦截。
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -406,7 +407,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 17);
+      assert.equal(ids.length, 18);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -567,12 +568,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 17);
+    assert.equal(await page.locator('.city-pin').count(), 18);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 17);
+    assert.equal(await page.locator('.city-pin:visible').count(), 18);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -984,6 +985,9 @@ try {
     shot: (page, name) => page.screenshot({ path: root + 'log/screens/beat-' + name + '.png' }),
   });
   await test('地图标注避让与体育场导览', verifyRound2Map);
+  const gallery = galleryMock();
+  await test('画廊：市集入口、回填、实时挂画、详情和高档预算',
+    (page, chunks) => checkGallery(page, chunks, gallery), { respond: gallery.respond, timezoneId: 'UTC' });
 
   await test('未知场所提示', async page => {
     await open(page, '?place=nowhere&lang=zh');
@@ -3247,6 +3251,8 @@ async function verifyMarketCadence(page, rpc) {
     assert.deepEqual({ address, topics }, { address: filter.address, topics: filter.topics });
   }
   assert.equal(samples().length, 6, '地图每轮只查询一个场所');
+  await page.clock.fastForward(121_000);
+  await sampled('gallery');
   const firstSample = await page.evaluate(() => window.__debug.marketMap().samples.bazaar.at);
   await visibility(true);
   await page.clock.fastForward(240_000);
@@ -4775,7 +4781,7 @@ async function checkExchange(page, chunks, rpc) {
   await page.clock.install({ time: rpc.start + 1000 });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
-  assert.equal(await page.locator('.city-pin').count(), 17);
+  assert.equal(await page.locator('.city-pin').count(), 18);
   assert.ok(![...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)), '地图不预载大厅');
   await page.getByRole('button', { name: '金融区', exact: true }).click();
   await page.waitForFunction(() => {
@@ -4872,4 +4878,129 @@ async function checkExchange(page, chunks, rpc) {
   await settled(page, 'map');
   assert.equal((await marketDebug(page, 'exchange')).liveQuery.running, false);
   log('交易所离线回填与实时', { backfill: replay.backfill, trades: live.score.count, listings: live.newListings, render: live.render });
+}
+
+function galleryMock() {
+  const start = Date.UTC(2026, 11, 9, 1, 20);
+  let head = 921_000;
+  const logs = [12, 11, 10, 9, 8, 7].flatMap((size, series) => Array.from({ length: size }, (_, i) =>
+    galleryLog(head - size + i + 1, series, start - (size - i - 1) * 1000, gallerySeries(series + 1), BigInt(i + 1))));
+  logs.push({ ...galleryLog(head, 7, start), topics: logs[0].topics.slice(0, 3) });
+  logs.push(galleryLog(head, 8, start, '0x6049c9a0e26405c0985f9e3685c87d0ae917f82b'));
+  logs.push(galleryLog(head - 2900, 0, start - 25 * 60_000, gallerySeries(1)));
+  logs.push(galleryLog(head - 2901, 0, start - 25 * 60_000, gallerySeries(30)));
+  const queries = [];
+  return {
+    start, queries,
+    publish(count = 1) {
+      head++;
+      logs.push(...Array.from({ length: count }, (_, i) => galleryLog(head, i, start + 15_000, gallerySeries(1), BigInt(999 + i))));
+      return head;
+    },
+    respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return exchangeHex(head);
+      if (method === 'eth_getBlockByNumber') return { timestamp: exchangeHex(start / 1000 + Number(arg) - 921_000) };
+      if (method === 'eth_getLogs' && arg.topics?.[0] === TRANSFER_TOPIC && arg.topics[1] === galleryWord(0)) {
+        queries.push(arg);
+        return logs.filter(log => (!arg.address || arg.address.includes(log.address)) &&
+          Number(log.blockNumber) >= Number(arg.fromBlock) && Number(log.blockNumber) <= Number(arg.toBlock));
+      }
+    },
+  };
+}
+
+async function checkGallery(page, chunks, rpc) {
+  const dir = process.env.CITY_GALLERY_SHOTS ?? root + 'output/venue-gallery';
+  mkdirSync(dir, { recursive: true });
+  const shot = name => page.screenshot({ path: dir + '/gallery-' + name + '.png' });
+  await page.clock.install({ time: rpc.start + 1000 });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  assert.ok(![...chunks].some(path => /\/assets\/gallery-.*\.js$/.test(path)));
+  await page.getByRole('button', { name: '市集区', exact: true }).click();
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  const pin = page.locator('.city-pin[data-place=gallery]');
+  await pin.waitFor();
+  const boxes = await page.locator('.city-labels button:visible').evaluateAll(labels => labels.map(label => {
+    const { left, top, right, bottom } = label.getBoundingClientRect();
+    return { id: label.dataset.place, left, top, right, bottom };
+  }));
+  const gallery = boxes.find(({ id }) => id === 'gallery');
+  assert.ok(gallery);
+  for (const other of boxes.filter(box => box !== gallery)) {
+    assert.ok(other.left >= gallery.right || other.right <= gallery.left || other.top >= gallery.bottom ||
+      other.bottom <= gallery.top, '画廊名牌与 ' + other.id + ' 重叠');
+  }
+  await shot('map');
+  await pin.click();
+  await page.locator('.city-panel h2').getByText('链上画廊').waitFor();
+  await page.waitForFunction(() => window.__debug.marketMap().samples.gallery?.count > 0);
+  await page.locator('.city-panel').getByText(/近 .* 块铸造/).waitFor();
+  await shot('map-entry');
+  await mintEntry(page);
+  await settled(page, 'gallery');
+  assert.equal(new URL(page.url()).searchParams.get('place'), 'gallery');
+  await page.waitForFunction(() => ['ready', 'error'].includes(window.__debug.venue('gallery')?.backfill?.status));
+  const replay = await marketDebug(page, 'gallery');
+  assert.equal(replay.backfill.status, 'ready');
+  const { discovery, targeted } = replay.backfill.stages;
+  assert.equal(discovery.events, 57);
+  assert.equal(targeted.events, 1);
+  assert.ok(discovery.bytes <= 120_000 && discovery.requests <= 6);
+  assert.ok(targeted.bytes <= 80_000 && targeted.requests <= 4);
+  assert.equal(replay.emptyFrames, 0);
+  assert.deepEqual(replay.rooms, [8, 8, 8, 8, 8]);
+  assert.equal(replay.hung, 0);
+  assert.equal(replay.phase, 'idle');
+  assert.ok(replay.textures <= 48);
+  budget(replay.render, 'high', 220, 200_000, '画廊回填高档');
+  const venue = page.locator('[data-venue=gallery]');
+  await venue.getByText('画作由本页根据藏品编号生成，不是藏品本身的图片。').first().waitFor();
+  await shot('interior');
+  const detail = venue.locator('.venue-detail');
+  // 固定机位下，中央展厅的第一幅画位于此处；直接点击画布验证拾取。
+  await page.mouse.click(642, 393);
+  await detail.getByText('0x0303…0303', { exact: true }).waitFor();
+  await detail.locator('.venue-detail-close').click();
+  await venue.getByRole('button', { name: '展厅', exact: true }).click();
+  const art = venue.locator('.gallery-work').first();
+  await art.click();
+  await detail.waitFor();
+  await detail.getByText('编号（tokenId）').waitFor();
+  await detail.getByText('接收地址').waitFor();
+  assert.match(await detail.innerText(), /0x0101…0101/);
+  const firstTx = galleryLog(921_000, 0, rpc.start).transactionHash;
+  assert.equal(await detail.locator('a[href="' + NETS.mainnet.tx + firstTx + '"]').count(), 1);
+  await shot('detail');
+  await venue.locator('.venue-detail-close').click();
+  await venue.locator('.venue-drawer > .venue-hud-toggle').click();
+
+  const accepted = rpc.publish(9);
+  await page.waitForFunction(head => window.__debug.venue('gallery')?.liveQuery.cursor === head, accepted);
+  assert.equal((await marketDebug(page, 'gallery')).score.count, 66);
+  await page.waitForFunction(() => window.__debug.venue('gallery').phase === 'walk');
+  const carried = await marketDebug(page, 'gallery');
+  assert.equal(carried.queued, 6);
+  assert.equal(carried.hung, 0);
+  await page.waitForTimeout(620);
+  await shot('hanging');
+  await page.waitForFunction(() => window.__debug.venue('gallery').phase === 'hang');
+  await page.waitForFunction(() => window.__debug.venue('gallery').phase === 'lit');
+  const installed = await marketDebug(page, 'gallery');
+  assert.equal(installed.hung, 1);
+  assert.ok(installed.textures <= 48);
+  budget(installed.render, 'high', 220, 200_000, '画廊实时高档');
+  await shot('lit');
+  await page.clock.setSystemTime(rpc.start + 3_600_000);
+  await visible(page, '#report[data-venue-report] img');
+  await shot('report');
+  await escape(page);
+  await venue.getByRole('button', { name: /返回城市/ }).click();
+  await settled(page, 'map');
+  assert.equal((await marketDebug(page, 'gallery')).liveQuery.running, false);
+  const targetedQueries = rpc.queries.filter(arg => arg.address);
+  assert.equal(targetedQueries.length, targeted.requests);
+  assert.ok(targetedQueries.every(arg => arg.address.length === 6 && Number(arg.toBlock) < discovery.coveredFromBlock));
+  assert.ok(rpc.queries.every(arg => arg.topics.length === 2));
+  log('画廊回填与实时', { backfill: replay.backfill, live: installed.score.count - replay.score.count, render: installed.render });
 }

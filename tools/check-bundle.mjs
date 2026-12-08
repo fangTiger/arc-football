@@ -73,7 +73,8 @@ export const beforeBazaarKeysGzip = 206_300;
 log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzip');
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
-budget('3D 城市分块', [city], 60000);
+// 画廊外墙、灯箱和市集区入场机位随地图加载，室内仍走独立分块。
+budget('3D 城市分块', [city], 60_500);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -185,6 +186,13 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
     [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
+
+const gallery = 'src/venue/gallery/index.js';
+assert.ok(interiors.includes(gallery) && manifest[gallery]?.isDynamicEntry, '画廊应按需加载');
+assert.ok(!initial.includes(manifest[gallery].file) && !related('src/scenes/city.js').includes(manifest[gallery].file),
+  '首包和地图不得预载画廊内景');
+budget('画廊入口与样式', [manifest[gallery].file, ...(manifest[gallery].css ?? [])], 20_000);
+budget('画廊及所需分块', [...new Set([...venueFiles(gallery), ...related(liveQuery, initial)])], 80_000);
 
 const newsstand = 'src/venue/newsstand/index.js';
 assert.ok(interiors.includes(newsstand) && !initial.includes(manifest[newsstand].file), '报刊亭分块应按需加载');

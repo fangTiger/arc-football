@@ -82,12 +82,18 @@ export function createRpcPool(now = Date.now) {
   }
 
   return {
-    async request(url, method, params, read, { immutable, head, signal } = {}) {
+    async request(url, method, params, read, { immutable, head, signal, singleAttempt } = {}) {
       const node = url === official.url ? official : url === testnet.url ? testnet : null;
       signal?.throwIfAborted();
       if (!node) return read(url);
       const preferAlternates = node === official && immutable && isImmutableRpc(method, params, head);
       const historical = node === official && isHistoricalRpc(method, params, head);
+      // 硬请求预算按实际发送次数计量，单次调用仍可使用轮转节点。
+      if (singleAttempt) {
+        const first = preferAlternates || historical && official.cooldownUntil > now()
+          ? takeAlternate(method) ?? official : node;
+        return send(first, read, signal);
+      }
       // 轮询和测试网沿用各自的官方节点和调用方退避。
       if (!preferAlternates && !historical) return send(node, read, signal);
       let failure = official.lastError;

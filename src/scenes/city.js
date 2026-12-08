@@ -358,7 +358,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world = buildCity(scene, { quality: builtLow ? 'low' : 'high', buildNewsstand });
     places = {};
     signMeshes = {};
-    const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange']);
+    const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange', 'gallery']);
     for (const item of LAYOUT) {
       const model = world.places[item.id];
       places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };

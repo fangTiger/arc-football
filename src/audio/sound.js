@@ -7,12 +7,12 @@ const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v =
 const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
-const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange', 'newsstand'];
+const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange', 'newsstand', 'gallery'];
 const placeLevels = id => places.map(place => Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, blend;
+  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, galleryMix, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
@@ -63,6 +63,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     postMix = ctx.createGain(); postMix.gain.value = Number(place === 'post'); postMix.connect(master);
     arcadeMix = ctx.createGain(); arcadeMix.gain.value = Number(place === 'arcade'); arcadeMix.connect(master);
     exchangeMix = ctx.createGain(); exchangeMix.gain.value = Number(place === 'exchange'); exchangeMix.connect(master);
+    galleryMix = ctx.createGain(); galleryMix.gain.value = Number(place === 'gallery'); galleryMix.connect(master);
     newsstandMix = ctx.createGain(); newsstandMix.gain.value = Number(place === 'newsstand'); newsstandMix.connect(master);
     dockMix = ctx.createGain(); dockMix.gain.value = Number(place === 'dock'); dockMix.connect(master);
     const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
@@ -262,6 +263,10 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       noiseHit(at + .08, { f: 1200, q: 1.3, peak: .07, d: .22, out: dockMix });
     }
     if (kind === 'paper' && id === 'newsstand') noiseHit(at, { f: 1850, q: .9, peak: .085, d: .16, out: newsstandMix });
+    if (kind === 'galleryHang' && id === 'gallery') {
+      noiseHit(at, { f: 890, f2: 290, q: 1.6, peak: .075, a: .002, d: .13, out: galleryMix });
+      noiseHit(at + .046, { f: 640, q: 1.5, peak: .012, d: .19, out: galleryMix });
+    }
     if (kind === 'exchangeBell') {
       tone(at, { f: 466, peak: .16, d: 1.45, out: exchangeMix });
       tone(at + .02, { f: 933, peak: .095, d: 1.03, out: exchangeMix });
@@ -296,17 +301,17 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   });
 
   function buildVenueBed(id, mix) {
-    const hall = id === 'exchange';
+    const hall = id === 'exchange', gallery = id === 'gallery';
     const source = ctx.createBufferSource();
     source.buffer = pinkBuf;
     source.loop = true;
     const lfo = ctx.createOscillator(), depth = ctx.createGain();
     lfo.frequency.value = hall ? .17 : .09;
-    depth.gain.value = hall ? .065 : .072;
+    depth.gain.value = hall ? .065 : gallery ? .014 : .072;
     lfo.connect(depth);
     const nodes = [source, lfo, depth];
-    // 大厅的低语叠着低频通风声，街角只留下缓慢起伏的远处车流。
-    const bands = hall ? [['bandpass', 540, .18, true], ['lowpass', 105, .055]] : [['lowpass', 170, .17, true]];
+    // 画廊的通风低噪叠着空室的窄频混响底声。
+    const bands = hall ? [['bandpass', 540, .18, true], ['lowpass', 105, .055]] : gallery ? [['lowpass', 132, .085], ['bandpass', 430, .045, true]] : [['lowpass', 170, .17, true]];
     for (const [type, frequency, volume, modulated] of bands) {
       const filter = ctx.createBiquadFilter(), level = ctx.createGain();
       filter.type = type; filter.frequency.value = frequency; filter.Q.value = .65;
@@ -336,7 +341,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       playing = active;
       if (active) {
         clearTimeout(fadeTimer);
-        schedule();
+        if (!gallery) schedule();
       } else {
         clearTimeout(randomTimer);
         // 让场所混音完成淡出，期间重进可继续用同一组节点。
@@ -351,7 +356,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
 
   function syncVenueBeds() {
     if (running && !venueBeds.has(place)) {
-      const mix = place === 'exchange' ? exchangeMix : place === 'newsstand' ? newsstandMix : null;
+      const mix = { exchange: exchangeMix, newsstand: newsstandMix, gallery: galleryMix }[place];
       if (mix) venueBeds.set(place, buildVenueBed(place, mix));
     }
     for (const [id, bed] of venueBeds) bed(running && place === id);
@@ -441,7 +446,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       const progress = blend ? Math.min(1, (now - blend.start) / PLACE_FADE) : 1;
       const from = blend ? blend.from.map((value, i) => value + (blend.to[i] - value) * progress) : placeLevels(previous);
       const to = placeLevels(place);
-      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, postMix, arcadeMix, dockMix, exchangeMix, newsstandMix].forEach(({ gain }, i) => {
+      [stadiumMix, cityMix, mintMix, bridgeMix, lighthouseMix, vendingMix, fxMix, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, postMix, arcadeMix, dockMix, exchangeMix, newsstandMix, galleryMix].forEach(({ gain }, i) => {
         if (i >= 2 && from[i] === 0 && to[i] === 0) return;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(from[i], now);

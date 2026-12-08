@@ -271,7 +271,7 @@ test('交易所与报刊亭环境声按需创建，快速重进复用，离场�
     sources.push(source);
     return source;
   });
-  for (const [index, place] of ['exchange', 'newsstand'].entries()) {
+  for (const [index, place] of ['exchange', 'newsstand', 'gallery'].entries()) {
     audio.setPlace(place);
     const bed = sources.at(-1);
     assert.equal(bed?.loop, true);
@@ -288,7 +288,7 @@ test('交易所与报刊亭环境声按需创建，快速重进复用，离场�
     assert.equal(sources.length, index + 1);
   }
   audio.enable(false);
-  audio.setPlace('newsstand');
+  audio.setPlace('gallery');
   t.mock.timers.tick(10_000);
-  assert.equal(sources.length, 2);
+  assert.equal(sources.length, 3);
 });

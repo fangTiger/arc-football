@@ -150,3 +150,14 @@ test('备用节点的 HTTP 层拒绝不冷却，改用下一个节点', async ()
   assert.equal(node.failures, 1);
   assert.equal(node.cooldownUntil, 0);
 });
+
+test('硬请求预算下历史日志只向一个节点发出请求', async () => {
+  const pool = createRpcPool(() => 0);
+  const seen = [];
+  await assert.rejects(pool.request(official, 'eth_getLogs', logs('0x50'), url => {
+    seen.push(url);
+    if (url === blockdaemon) throw limited();
+    return [];
+  }, { immutable: true, head, singleAttempt: true }), /限流/);
+  assert.deepEqual(seen, [blockdaemon]);
+});

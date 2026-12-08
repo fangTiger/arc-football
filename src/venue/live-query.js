@@ -68,7 +68,8 @@ export function createLiveQuery({
     }
     return { ...log, blockTimestamp: timestamps.get(block) };
   }
-  let windowBlocks = MAX_BLOCKS, cleanRounds = 0;
+  const maxWindowBlocks = query.maxWindowBlocks ?? MAX_BLOCKS;
+  let windowBlocks = maxWindowBlocks, cleanRounds = 0;
   const metrics = { rounds: 0, requests: 0, bytes: 0, maxRequestBytes: 0, skippedBlocks: 0, busyRounds: 0 };
 
   async function poll(active) {
@@ -140,8 +141,8 @@ export function createLiveQuery({
       active.signal.throwIfAborted();
       if (coveredFrom <= end) {
         apply(events, now(), { from: coveredFrom, to: end }, context.animate);
-        if (coveredFrom === first && windowBlocks < MAX_BLOCKS && ++cleanRounds === 3) {
-          windowBlocks = Math.min(MAX_BLOCKS, windowBlocks * 2);
+        if (coveredFrom === first && windowBlocks < maxWindowBlocks && ++cleanRounds === 3) {
+          windowBlocks = Math.min(maxWindowBlocks, windowBlocks * 2);
           cleanRounds = 0;
         }
       }
