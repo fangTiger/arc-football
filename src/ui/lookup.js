@@ -5,9 +5,11 @@ import { ZERO, HISTORY_BLOCKS, SCAN_REDRAW_MS, SCAN_KEEP } from '../config.js';
 import { seat, roleOf } from '../match/rules.js';
 import { aggregateTotals, mergeExpansion } from '../graph/aggregate.js';
 import { buildTimeline, cutoffState } from '../graph/timeline.js';
+import { footprint } from '../city/footprint.js';
 import { createTimeline } from './timeline.js';
 import { bus } from '../bus.js';
 import { t } from '../i18n.js';
+import '../world/i18n-city-common.js';
 import { fmtUsd, fmtInt, fmtDate, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
 
 const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
@@ -28,11 +30,12 @@ function syncUrl(addr, expanded = false) {
   globalThis.history.replaceState(globalThis.history.state, '', url);
 }
 
-export function createLookup({ net, scanner, history, getRegistry = () => new Map(), onOpenTx }) {
+export function createLookup({ net, scanner, history, getRegistry = () => new Map(), onOpenTx, goToPlace }) {
   const root = document.getElementById('lookup');
   let expanded = false, opened = false, addr = '', status = 'idle', result = null, graph = null, revision = 0, selected = null;
   let entry = null, timer = null, lastDraw = 0, drawnSegments = -1, drawnExpansions = -1, drawnTransfers = -1, tv = document.body.classList.contains('tv');
   let timelineData = null, timelineKey = '', lastTimeline = -Infinity, pendingAt = null, timelineBefore = false, followLedger = true, settingTimeline = false;
+  let places = [];
   const entries = new Map(), rendered = new Map();
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   const attr = (node, key, value) => { if (node.getAttribute(key) !== String(value)) node.setAttribute(key, value); };
@@ -52,7 +55,8 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   progress.append(sourceLine, fallbackNotice);
   progressBar.setAttribute('role', 'progressbar'); progressBar.setAttribute('aria-valuemin', '0'); progressBar.setAttribute('aria-valuemax', '100');
   progressBar.append(progressFill); progress.append(progressStatus, progressBar, progressNumbers, scanActions);
-  const summary = el('div', 'lookup-summary'), controls = el('div', 'lookup-layout'), graphBox = el('div', 'lookup-graph');
+  const summary = el('div', 'lookup-summary'), footprintBox = el('section', 'lookup-footprint');
+  const controls = el('div', 'lookup-layout'), graphBox = el('div', 'lookup-graph');
   const graphTitle = el('h3'); controls.append(graphTitle);
   for (const layout of ['graph', 'pitch']) {
     const b = button('layout_' + layout, () => { map?.setLayout(layout); layoutTexts(); }); b.setAttribute('data-layout', layout); controls.append(b);
@@ -60,7 +64,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   const selection = el('div', 'lookup-selection'), records = el('section', 'lookup-records'), recent = el('section', 'lookup-recent'), disclaimer = el('p', 'lookup-disclaimer');
   const body = el('div', 'lookup-body'), visual = el('div', 'lookup-visual'), details = el('div', 'lookup-details');
   const timelineBox = el('section', 'lookup-timeline');
-  visual.append(controls, graphBox, timelineBox); details.append(progress, summary, selection, records, recent, disclaimer); body.append(visual, details);
+  visual.append(controls, graphBox, timelineBox); details.append(progress, summary, footprintBox, selection, records, recent, disclaimer); body.append(visual, details);
   root.replaceChildren(top, form, addressHead, notice, body);
   let ledgerCenter = '';
   const openTransfer = (ev, center = addr) => onOpenTx?.(ev, { source: 'lookup', center });
@@ -101,14 +105,24 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (block == null) url.searchParams.delete('at'); else url.searchParams.set('at', String(block));
     globalThis.history.replaceState(globalThis.history.state, '', url);
   } });
-  function timelineTime(block) {
-    const s = entry?.handle?.state(), range = result?.range;
+  function blockTime(block, s = entry?.handle?.state()) {
+    const range = result?.range;
     const anchorBlock = range?.toTimeBlock ?? s?.head, anchorTime = range?.toTime ?? s?.toTime;
     // 复用已读范围的区块与日期锚点，保持与扫描器的估算速度一致。
     const span = (range?.toTimeBlock ?? 0) - (range?.fromTimeBlock ?? 0);
     const interval = span > 0 ? (range.toTime - range.fromTime) / span : 500;
-    const ms = Number.isFinite(anchorTime) ? anchorTime - (anchorBlock - block) * (interval > 0 ? interval : 500) : null;
+    return Number.isFinite(anchorTime) ? anchorTime - (anchorBlock - block) * (interval > 0 ? interval : 500) : null;
+  }
+  function timelineTime(block, s) {
+    const ms = blockTime(block, s);
     return Number.isFinite(ms) ? new Date(ms).toLocaleString() : '—';
+  }
+  // 足迹里的最近时间沿用面板的日期写法（YYYY-MM-DD HH:mm），不随浏览器区域设置变化。
+  function footprintTime(block, s) {
+    const ms = blockTime(block, s);
+    if (!Number.isFinite(ms)) return '';
+    const d = new Date(ms), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return t('timeApprox') + fmtDate(ms) + ' ' + hm;
   }
   function applyTimeline({ block, latest, stepBlocks }) {
     if (!timelineData || !graph) return;
@@ -179,6 +193,36 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     const counterparties = result.counterparties.filter(p => p.addr !== addr).length;
     for (const [key, val] of [['lookupSent', t('lookupCountAmount', { n: fmtInt(s.sent.count), amount: fmtUsd(s.sent.amount) })], ['lookupReceived', t('lookupCountAmount', { n: fmtInt(s.received.count), amount: fmtUsd(s.received.amount) })], ['lookupCounterparties', fmtInt(counterparties)], ['stPassesLookup', fmtInt(s.passes)], ['stSteals', fmtInt(s.steals)]]) dl.append(el('dt', null, t(key)), el('dd', 'num', val));
     summary.append(dl);
+  }
+  function renderFootprint(state = entry?.handle?.state()) {
+    const title = t('lookupFootprint'), note = t('lookupFootprintNote');
+    const countAmount = ({ count, amount }) => t('lookupCountAmount', { n: fmtInt(count), amount: fmtUsd(amount) });
+    const rows = places.map(({ id, received, sent, lastBlock }) => {
+      return { id, name: t('cityPlace_' + id), received: `${t('lookupReceived')} ${countAmount(received)}`,
+        sent: `${t('lookupSent')} ${countAmount(sent)}`, time: footprintTime(lastBlock, state) };
+    });
+    if (!changed('footprint', [title, rows, note])) return;
+    const focusedId = document.activeElement?.dataset.footprintPlace;
+    let focusedButton;
+    footprintBox.hidden = !rows.length;
+    footprintBox.replaceChildren();
+    if (!rows.length) return;
+    const list = el('ul', 'lookup-footprint-list');
+    for (const { id, name, received, sent, time } of rows) {
+      const row = el('li', 'lookup-footprint-row');
+      const place = goToPlace ? button('cityPlace_' + id, () => { close(); goToPlace(id); }) : el('span', null, name);
+      if (goToPlace) {
+        place.dataset.footprintPlace = id;
+        if (id === focusedId) focusedButton = place;
+      }
+      row.append(place);
+      if (time) row.append(el('span', 'lookup-footprint-time mono', time));
+      const amounts = el('div', 'lookup-footprint-amounts num');
+      amounts.append(el('span', null, received), el('span', null, sent));
+      row.append(amounts); list.append(row);
+    }
+    footprintBox.append(el('h3', null, title), list, el('p', 'lookup-muted', note));
+    focusedButton?.focus({ preventScroll: true });
   }
   function ledgerView(query) {
     ledgerCenter = query.pair?.[0] ?? addr;
@@ -278,7 +322,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   }
   function texts() {
     heading.textContent = t('lookupTitle'); input.placeholder = t('lookupPlaceholder'); input.setAttribute('aria-label', t('lookupAddress')); submit.textContent = t('lookupSearch'); closeBtn.textContent = t('close');
-    renderAddress(); renderStatus(); renderSummary(); layoutTexts(); map?.texts(); renderSelection(); renderRecords();
+    renderAddress(); renderStatus(); renderSummary(); renderFootprint(); layoutTexts(); map?.texts(); renderSelection(); renderRecords();
     renderRecent(); timeline.texts(); fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull');
     disclaimer.textContent = t('lookupDisclaimer');
     controls.hidden = graphBox.hidden = !graph;
@@ -292,6 +336,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (drawnSegments !== s.segments || drawnExpansions !== entry.expansions.length || drawnTransfers !== s.transfers) {
       const rootScroll = root.scrollTop, detailScroll = details.scrollTop;
       result = entry.handle.snapshot();
+      places = footprint(result.counterparties, net, addr);
       let next = aggregateTotals(result, addr);
       for (const { neighbor, transfers } of entry.expansions) next = mergeExpansion(next, neighbor, transfers);
       const incremental = !!graph; graph = next;
@@ -301,12 +346,12 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       drawnSegments = s.segments; drawnTransfers = s.transfers; drawnExpansions = entry.expansions.length;
       refreshTimeline();
       if (selected?.node) selected = { node: graph.nodes.find(n => n.id === selected.node.id) ?? selected.node };
-      renderSelection(); renderSummary(); renderRecent(); renderStatus();
+      renderSelection(); renderSummary(); renderFootprint(s); renderRecent(); renderStatus();
       controls.hidden = graphBox.hidden = false;
       map?.setVisible(opened && !document.hidden && !tv);
       if (rootScroll != null) root.scrollTop = rootScroll;
       if (detailScroll != null) details.scrollTop = detailScroll;
-    }
+    } else renderFootprint(s);
     refreshTimeline();
   }
   function schedule() {
@@ -371,7 +416,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       pendingAt = url.searchParams.get('addr')?.toLowerCase() === normalized && /^\d+$/.test(at ?? '') && Number.isSafeInteger(Number(at)) ? Number(at) : null;
       if (pendingAt == null) { url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url); }
       timeline.setData(null); map?.setCutoff(null);
-      revision++; result = null; graph = null; selected = null; entry = null;
+      revision++; result = null; graph = null; selected = null; entry = null; places = [];
       drawnSegments = drawnExpansions = drawnTransfers = -1; rendered.clear(); map?.setVisible(false); ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
     }
     input.value = normalized;

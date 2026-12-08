@@ -125,7 +125,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   const scanner = createScanner({ net, getHead, getBlockSeconds });
   const addrHistory = createHistory({ net, queue: scanner.queue }); // 邻居近期展开共用扫描队列。
   const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
-  const lookup = createLookup({ net, scanner: indexSource, history: addrHistory, getRegistry: () => registry, onOpenTx: select });
+  const lookup = createLookup({ net, scanner: indexSource, history: addrHistory, getRegistry: () => registry, onOpenTx: select, goToPlace: CITY_ENABLED ? returnToCity : undefined });
   const card = createCard({ net, getReceipt, goToPlace: CITY_ENABLED ? returnToCity : undefined, onLookup: addr => lookup.open(addr), getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
 
   // Esc 由此统一分派，一次只关闭最上层战报、详情卡或地址面板。

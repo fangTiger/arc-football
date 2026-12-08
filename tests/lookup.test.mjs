@@ -83,17 +83,51 @@ test('每 1.5 秒重绘累计图、汇总与最近列表，重复状态不重写
   const e = t.entries.get(a), root = t.dom.get('lookup');
   const summary = find(root, n => n.className === 'lookup-summary');
   const summaryNode = summary.children[0];
+  const footprint = find(root, n => n.className === 'lookup-footprint');
+  assert.equal(summary.parentNode.children[summary.parentNode.children.indexOf(summary) + 1], footprint);
+  const place = find(footprint, n => n.textContent === 'Central Stadium');
+  assert.equal(place.tagName, 'span');
+  assert.match(footprint.textContent, /Sent 1 transfer/);
   const numbers = find(root, n => n.className === 'lookup-scan-numbers mono');
   let writes = 0;
   const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(numbers), 'textContent');
   Object.defineProperty(numbers, 'textContent', { get() { return descriptor.get.call(this); }, set(v) { writes++; descriptor.set.call(this, v); } });
   e.emit({ status: 'confirm' }); assert.equal(writes, 0); assert.equal(summary.children[0], summaryNode);
+  assert.equal(find(footprint, n => n.textContent === 'Central Stadium'), place);
   e.acc.add([transfer(a, c, 10000)]); e.emit({ status: 'scanning', segments: 2, transfers: 2 });
   assert.equal(t.lookup.state().nodes, 2);
   context.mock.timers.tick(1500); assert.equal(t.lookup.state().nodes, 3);
   assert.notEqual(summary.children[0], summaryNode);
+  assert.match(footprint.textContent, /Sent 2 transfers · 6 USDC/);
   const recent = find(root, n => n.className === 'lookup-recent');
   assert.equal(find(recent, n => n.className === 'ledger-rows').children.length, 2); t.lookup.close();
+});
+
+test('城市足迹复用双语场所名和区块时间，点击先关闭面板再聚焦且不增发请求', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 });
+  const visits = [];
+  const t = setup({ goToPlace: id => visits.push([id, t.dom.get('lookup').hidden, t.lookup.state().scan.status]) });
+  setLang('zh');
+  try {
+    await t.lookup.open(a);
+    const e = t.entries.get(a), root = t.dom.get('lookup');
+    e.acc.add([{ ...transfer(ZERO, a), blockTime: undefined }]);
+    e.emit({ status: 'scanning', segments: 1, transfers: 1, toTime: null });
+    const footprint = find(root, n => n.className === 'lookup-footprint');
+    assert.match(footprint.textContent, /城市足迹.*转入 1 笔 · 3 USDC.*转出 0 笔 · 0 USDC.*只按 USDC 转账对手方识别/);
+    assert.equal(find(footprint, n => n.className === 'lookup-footprint-time mono'), undefined);
+    find(footprint, n => n.tagName === 'button' && n.textContent === '造币厂').focus();
+    e.emit({ toTime: 1700000000000 }); context.mock.timers.tick(1500);
+    assert.match(find(footprint, n => n.className === 'lookup-footprint-time mono').textContent, /2023/);
+    assert.equal(document.activeElement === find(footprint, n => n.tagName === 'button' && n.textContent === '造币厂'), true);
+    setLang('en');
+    assert.ok(find(footprint, n => n.tagName === 'button' && n.textContent === 'The Mint'));
+    setLang('zh');
+    const mint = find(footprint, n => n.tagName === 'button' && n.textContent === '造币厂');
+    mint.fire('click');
+    assert.deepEqual(visits, [['mint', true, 'paused']]);
+    assert.deepEqual(t.calls, [a]);
+  } finally { t.lookup.close(); setLang('en'); }
 });
 
 test('首段在途时关闭，旧地址回调不会污染新地址；错误和手动暂停跨地址保留', async () => {

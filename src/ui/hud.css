@@ -168,6 +168,13 @@ body.lookup-open #feed{display:none}
 .lookup-range{font-size:10.5px;color:var(--dim);overflow-wrap:anywhere;margin:14px 0 8px}
 .lookup-summary dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;border-top:1px solid var(--line);padding:10px 0;margin:0;font-size:12px}
 .lookup-summary dt{color:var(--dim)}.lookup-summary dd{margin:0;text-align:right;overflow-wrap:anywhere;min-width:0}
+.lookup-footprint{border-top:1px solid var(--line);padding-top:10px}
+.lookup-footprint-list{list-style:none;margin:3px 0 0;padding:0}
+.lookup-footprint-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;gap:3px 8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:11px;overflow-wrap:anywhere}
+.lookup-footprint-row button{justify-self:start;padding:3px 8px;font-size:inherit;color:var(--cy);min-width:0;text-align:left}
+.lookup-footprint-time{grid-column:2;color:var(--dim);text-align:right;font-size:10px}
+.lookup-footprint-amounts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 12px}
+.lookup-footprint .lookup-muted{margin:6px 0 0;line-height:1.45}
 .lookup-layout{display:flex;align-items:center;gap:5px;margin:14px 0 8px}.lookup-layout h3{margin-right:auto!important}.lookup-layout button{font-size:11px;padding:4px 9px}
 .lookup-layout button[aria-pressed=true]{color:var(--cy);border-color:var(--cy);background:rgba(127,227,255,.08)}
 .lookup-graph{min-width:0;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.2);overflow:hidden}
