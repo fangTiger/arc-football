@@ -57,8 +57,9 @@ body.city-active #gl{touch-action:none}
 body.tv .city-hud :is(.city-tour,.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse){display:none}
 @media(max-width:650px){
   .city-hud .city-tour{right:12px;top:12px}
-  .city-hud .city-broadcast{top:58px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
-  .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:98px}
+  /* 品牌牌加了 built on Arc 一行后高约 60px，带返回按钮时约 103px，广播条放在它下方 */
+  .city-hud .city-broadcast{top:80px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
+  .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
   .city-onboard{left:10px;bottom:125px}
   .city-controls-hint{display:none}

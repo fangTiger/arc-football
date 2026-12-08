@@ -4,6 +4,9 @@ import { RPC_RESPONSE_LIMIT } from '../../chain/rpc.js';
 import { ZERO } from '../../config.js';
 import { shortAddress } from '../log-fields.js';
 import { node, renderNode } from './nodes.js';
+// 场所名（cityPlace_*）随交易解剖一起按需加载，不进首包。
+import '../../world/i18n-city-common.js';
+import './tx-anatomy-copy.js';
 
 const amount = text => ({ ...node('span', text), className: 'tx-anatomy-number' });
 const address = value => ({ ...node('code', shortAddress(value)), title: value });

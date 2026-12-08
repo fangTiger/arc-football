@@ -128,12 +128,20 @@ function entrance(scene, brass, velvet) {
   const posts = batch(scene, new THREE.CylinderGeometry(1, 1, 1, 16), brass, 12);
   const finials = batch(scene, new THREE.SphereGeometry(1, 12, 8), brass, 4);
   const length = 1.53;
-  const curve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(-length / 2, .96, 0), new THREE.Vector3(0, .46, 0), new THREE.Vector3(length / 2, .96, 0));
-  const ropes = batch(scene, new THREE.TubeGeometry(curve, 20, .038, 8, false), velvet, 2);
+  // 下垂的丝绒绳用十段短圆柱沿二次贝塞尔曲线排出。不用 TubeGeometry 和曲线类，
+  // 因为 three 整体打在首包里，场所里新用到的几何类也会被带进首包。
+  const segments = 10;
+  const ropes = batch(scene, new THREE.CylinderGeometry(1, 1, 1, 8), velvet, segments * 2);
+  const bend = u => [(u - .5) * length, .96 * (1 - u) ** 2 + .46 * 2 * (1 - u) * u + .96 * u * u];
   for (const [i, side] of [-1, 1].entries()) {
     const x = side * 4.85, z = 6.35;
-    instance(ropes, i, x, 0, z);
+    for (let k = 0; k < segments; k++) {
+      const [x0, y0] = bend(k / segments), [x1, y1] = bend((k + 1) / segments);
+      const span = Math.hypot(x1 - x0, y1 - y0);
+      // 圆柱沿 y 轴，绕 z 轴转到线段方向；两端略加长，避免分段处露缝。
+      instance(ropes, i * segments + k, x + (x0 + x1) / 2, (y0 + y1) / 2, z, .038, span + .02, .038,
+        undefined, 0, Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2);
+    }
     for (const [j, end] of [-1, 1].entries()) {
       const n = i * 2 + j, px = x + end * length / 2;
       instance(posts, n * 3, px, .039, z, .183, .095, .183);

@@ -5,11 +5,9 @@ import { ZERO, HISTORY_BLOCKS, SCAN_REDRAW_MS, SCAN_KEEP } from '../config.js';
 import { seat, roleOf } from '../match/rules.js';
 import { aggregateTotals, mergeExpansion } from '../graph/aggregate.js';
 import { buildTimeline, cutoffState } from '../graph/timeline.js';
-import { footprint } from '../city/footprint.js';
 import { createTimeline } from './timeline.js';
 import { bus } from '../bus.js';
 import { t } from '../i18n.js';
-import '../world/i18n-city-common.js';
 import { fmtUsd, fmtInt, fmtDate, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
 
 const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
@@ -36,6 +34,19 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   let entry = null, timer = null, lastDraw = 0, drawnSegments = -1, drawnExpansions = -1, drawnTransfers = -1, tv = document.body.classList.contains('tv');
   let timelineData = null, timelineKey = '', lastTimeline = -Infinity, pendingAt = null, timelineBefore = false, followLedger = true, settingTimeline = false;
   let places = [];
+  // 城市足迹和场所名文案只在打开查地址面板后加载，不进首包；加载完成后用当前结果补算一次。
+  let footprintModule, footprintLoading;
+  const footprintFor = snapshot => footprintModule && snapshot ? footprintModule.footprint(snapshot.counterparties, net, addr) : [];
+  function loadFootprint() {
+    footprintLoading ??= Promise.all([import('../city/footprint.js'), import('../world/i18n-city-common.js'), import('./lookup-footprint-copy.js')])
+      .then(([module]) => {
+        footprintModule = module;
+        if (!opened || !result) return;
+        places = footprintFor(result);
+        renderFootprint();
+      })
+      .catch(() => { footprintLoading = null; });
+  }
   const entries = new Map(), rendered = new Map();
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   const attr = (node, key, value) => { if (node.getAttribute(key) !== String(value)) node.setAttribute(key, value); };
@@ -336,7 +347,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (drawnSegments !== s.segments || drawnExpansions !== entry.expansions.length || drawnTransfers !== s.transfers) {
       const rootScroll = root.scrollTop, detailScroll = details.scrollTop;
       result = entry.handle.snapshot();
-      places = footprint(result.counterparties, net, addr);
+      places = footprintFor(result);
       let next = aggregateTotals(result, addr);
       for (const { neighbor, transfers } of entry.expansions) next = mergeExpansion(next, neighbor, transfers);
       const incremental = !!graph; graph = next;
@@ -406,6 +417,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     const fullLink = !opened && new URL(location.href).searchParams.get('view') === 'full';
     if (!opened) focusBefore = document.activeElement;
     opened = true; root.hidden = false; document.body.classList.add('lookup-open');
+    loadFootprint();
     const normalized = typeof value === 'string' ? value.trim().toLowerCase() : addr;
     if (typeof value !== 'string' && !normalized) { input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }
     if (entry && normalized !== addr) { autoPause(); }

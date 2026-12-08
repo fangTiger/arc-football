@@ -7,7 +7,8 @@ import { createBroadcast } from './broadcast.js';
 import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
-const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], post: [-36, 0] };
+// 港口区标签原位与流动性码头的名字重叠，总览时下移到码头下方。
+const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], post: [-36, 0], harbor: [40, 70] };
 const NO_OFFSET = [0, 0];
 
 function element(tag, cls, value) {

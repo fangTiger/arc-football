@@ -121,7 +121,9 @@ try {
     if (remaining > 0) await page.waitForTimeout(remaining);
     const requestCount = pollRequests.filter(at => at < deadline).length;
     const city = await page.evaluate(() => window.__debug.city());
-    check(requestCount > 0 && requestCount <= 13, `主网首 30 秒轮询请求 ${requestCount} 次（上限 13）`);
+    // 12-07 起主轮询每 3 秒一轮（eth_blockNumber + 合并 eth_getLogs），跨链查询约每 12 秒一次：
+    // 30 秒内最多 11 轮 × 2 + 3 次跨链 = 25 次。
+    check(requestCount > 0 && requestCount <= 25, `主网首 30 秒轮询请求 ${requestCount} 次（上限 25）`);
     // 每轮字节随链上繁忙程度变化（12-05 实测平时约 2 KB、忙时约 10 KB），所以按每条日志的字节判定是否多读了数据，每轮只设宽松上限。
     check(city.bytesPerLog > 0 && city.bytesPerLog <= 1024 && city.avgBytes <= 32768,
       `城市总线平均每轮响应 ${Math.round(city.avgBytes)} 字节，每条日志 ${Math.round(city.bytesPerLog)} 字节`);
@@ -131,7 +133,7 @@ try {
     check(rows.length > 0, `动作列表 ${rows.length} 条`);
     if (rows.length) {
       const scoreBefore = (await state(page)).score?.join(':');
-      await page.locator('#feed button').first().click();
+      await page.locator('#rows .row').first().click();
       await page.waitForTimeout(3500);
       await page.screenshot({ path: shots + 'visual-close.png' });
       const close = await state(page);

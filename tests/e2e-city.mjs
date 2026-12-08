@@ -13,6 +13,7 @@ import { CIRBTC, GOLD_FILTERS, GOLD_POOLS } from '../src/venue/gold/filters.js';
 import { ACCOUNT_DEPLOYED, APARTMENT_FILTERS, ENTRY_POINT, USER_OPERATION } from '../src/venue/apartments/filters.js';
 import { windowHash } from '../src/venue/apartments/rules.js';
 import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/venue/post/filters.js';
+import { dockMapSample } from '../src/venue/dock/filters.js';
 import { testBeat } from './e2e-city-beat.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
@@ -229,7 +230,7 @@ try {
   const marketRpc = marketMock();
   await test('夜市和钥匙铺离线验收', page => traceMarket(page, marketRpc, verifyMarket), { respond: marketRpc.respond, timezoneId: 'UTC' });
   const samplingRpc = marketMock();
-  await test('五个场所地图抽样与降级节流', page => traceMarket(page, samplingRpc, verifyMarketCadence),
+  await test('六个场所地图抽样与降级节流', page => traceMarket(page, samplingRpc, verifyMarketCadence),
     { respond: samplingRpc.respond, reducedMotion: 'reduce' });
   const vaultRpc = vaultMock();
   await test('金库离线验收', page => verifyVault(page, vaultRpc),
@@ -380,7 +381,7 @@ try {
       await settled(page, 'map');
       await visible(page, '.city-pin[data-place=stadium]');
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
-      assert.equal(ids.length, 14);
+      assert.equal(ids.length, 15);
       if (lang === 'zh') {
         for (const id of ['mint', 'vending', 'post']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
@@ -413,12 +414,12 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), 14);
+    assert.equal(await page.locator('.city-pin').count(), 15);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), 14);
+    assert.equal(await page.locator('.city-pin:visible').count(), 15);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -705,7 +706,7 @@ try {
       from: '0x' + '7'.repeat(39) + '1', to: '0x' + '7'.repeat(39) + '3',
       amount: 25, hash: '0x' + 'a'.repeat(64),
     }]));
-    await page.locator('#feed button').first().click();
+    await page.locator('#rows .row').first().click();
     await visible(page, '#card');
     await escape(page);
     assert.equal(await page.locator('#card').isVisible(), false);
@@ -2741,7 +2742,8 @@ function marketMock() {
       const topic0 = [arg?.topics?.[0]].flat();
       const market = method === 'eth_getLogs' && (
         topic0.length === 2 && (topic0.includes(SWAP_V4) && topic0.includes(SWAP_V3) || topic0.includes(APPROVAL) && topic0.includes(PERMIT2_APPROVAL)) ||
-        [arg?.address].flat().includes(CIRBTC) || arg?.address === ENTRY_POINT || arg?.address === postMapSample.filters[0].address
+        [arg?.address].flat().includes(CIRBTC) || arg?.address === ENTRY_POINT || arg?.address === postMapSample.filters[0].address ||
+        topic0.includes(dockMapSample.filters[0].topics[0][0])
       );
       if (market || method === 'eth_call' || method === 'eth_getTransactionReceipt') {
         requests.push({ method, arg, market, at: performance.now() });
@@ -2947,6 +2949,8 @@ async function verifyMarket(page, rpc) {
   await marketShot(page, '10-keys-recycle');
   await waitAnimation('grind', 4);
   await marketShot(page, '11-keys-permit2');
+  // 磨好的钥匙要飞上墙后才挂出沙漏，等这一笔播完再核对墙面。
+  await page.waitForFunction(() => window.__debug.venue('keys').hourglasses === 1);
   const keys = await marketDebug(page, 'keys');
   assert.equal(keys.liveQuery.requests, keys.liveQuery.rounds);
   assert.deepEqual(keys.recent.map(({ type, teeth, permit2, hourglassEmpty }) => [type, teeth, permit2, hourglassEmpty]),
@@ -3066,21 +3070,21 @@ async function verifyMarketCadence(page, rpc) {
   await page.clock.fastForward(1000);
   await sampled('keys');
   assert.equal(samples().length, 2, '地图先抽样夜市与钥匙铺');
-  for (const [id, [filter]] of [['gold', GOLD_FILTERS], ['apartments', APARTMENT_FILTERS], ['post', postMapSample.filters]]) {
+  for (const [id, [filter]] of [['gold', GOLD_FILTERS], ['apartments', APARTMENT_FILTERS], ['post', postMapSample.filters], ['dock', dockMapSample.filters]]) {
     await page.clock.fastForward(121_000);
     await sampled(id);
     const { address, topics } = samples().at(-1).arg;
     assert.deepEqual({ address, topics }, { address: filter.address, topics: filter.topics });
   }
-  assert.equal(samples().length, 5, '地图每轮只查询一个场所');
+  assert.equal(samples().length, 6, '地图每轮只查询一个场所');
   const firstSample = await page.evaluate(() => window.__debug.marketMap().samples.bazaar.at);
   await visibility(true);
   await page.clock.fastForward(240_000);
-  assert.equal(samples().length, 5, '地图在后台四分钟期间没有专属抽样');
+  assert.equal(samples().length, 6, '地图在后台四分钟期间没有专属抽样');
   await visibility(false);
   await page.clock.fastForward(121_000);
   await page.waitForFunction(at => window.__debug.marketMap().samples.bazaar.at > at, firstSample);
-  assert.equal(samples().length, 6, '回到前台后恢复抽样');
+  assert.equal(samples().length, 7, '回到前台后恢复抽样');
 
   await enterMarket(page, 'bazaar');
   await cursor('bazaar', rpc.head);
@@ -3739,9 +3743,11 @@ async function verifyPost(page, rpc) {
   assert.match(await detail.innerText(), /数据来自 Wirex 公开的合约，本项目与其无关联/);
   await assertPrivacy();
   await shot('05-detail-expanded');
-  await detail.locator('summary').focus();
+  // 详情里还有“整笔交易”折叠框，这里只看技术细节那一个。
+  const technical = detail.locator('summary').filter({ hasText: '技术细节' });
+  await technical.focus();
   await page.locator('#langBtn').evaluate(button => button.click());
-  assert.equal(await detail.locator('summary').evaluate(summary => document.activeElement === summary && summary.parentElement.open), true);
+  assert.equal(await detail.locator('details:not(.tx-anatomy) > summary').evaluate(summary => document.activeElement === summary && summary.parentElement.open), true);
   await page.locator('#langBtn').evaluate(button => button.click());
   await escape(page);
 
@@ -4076,7 +4082,7 @@ async function checkNiuma(page) {
     await settled(page, 'arcade');
     const shell = page.locator('[data-venue=arcade]');
     const detail = shell.locator('.venue-detail');
-    const counter = lang === 'zh' ? '3 台街机 · 1 个占卜亭在营业' : 'Games 3 · Fortune booth 1';
+    const counter = lang === 'zh' ? '4 台街机 · 1 个占卜亭在营业' : 'Games 4 · Fortune booth 1';
     await shell.locator('.venue-scoreboard').getByText(counter, { exact: false }).waitFor();
     await page.mouse.click(...await arcadePoint(page, 'niuma', 'body'));
     await detail.getByRole('heading', { name, exact: true }).waitFor();

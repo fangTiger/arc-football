@@ -59,8 +59,13 @@ const beforeGoldApartmentsGzip = 206_703;
 const hudHideJsBudget = 750;
 const hudHideTotalBudget = 1_200;
 const hudHideVenueBudget = 300;
-export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget);
-budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget);
+// 12-08 链上扩展常驻首包的部分：交易解剖的折叠外壳与共享回执缓存、查地址面板“城市足迹”的渲染与按需加载入口。
+// 解码规则、场所名、步骤与足迹文案、足迹计算都已按需加载，这里只给外壳留额度（以 da781b7 复测 209,745 B 为基线实测）。
+const onchainShellJsBudget = 2_000;
+export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget);
+// 同一批外壳加上它们的样式。
+const onchainShellTotalBudget = 2_200;
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget);
 const about = manifest['src/world/about.js'];
 assert.ok(about?.isDynamicEntry && !initial.includes(about.file), '简介文案应按需加载');
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
@@ -97,7 +102,10 @@ assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
 const vendingFiles = related(vending, initial, { followDynamic: key => key === vending });
 budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
-budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000 + hudHideVenueBudget);
+// 城市共享文案（i18n-city-common，约 5.9 kB gzip）原先被体育场详情卡静态引用而算在首包里，
+// 12-08 改为按需加载后计入场所注册依赖；另含流动性码头登记进目录、场所名的增量。
+const cityCopyMovedBudget = 2_500;
+budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000 + hudHideVenueBudget + cityCopyMovedBudget);
 // 阶段 B 的首包基线，见阶段 C 的验收记录。
 log('售货机巷阶段 C 首包对比增加 ' + (initialGzip - 207_170) + ' B gzip');
 const fx = 'src/venue/fx/index.js';
@@ -200,7 +208,9 @@ assert.ok(interiors.includes(arcade) && !initial.includes(manifest[arcade].file)
 log('游戏厅首包增量 ' + (initialGzip - beforeArcadeGzip) + ' B gzip');
 // 第 2 轮 A 批增加共享的覆盖状态和抽样入口，单独约束本轮增量。
 const beforeReviewRound2Gzip = 208_461;
-assert.ok(initialGzip - beforeReviewRound2Gzip <= 500 + hudHideJsBudget, '第 2 轮 A 批至 HUD 折叠的首包增量超出 1.25 KB gzip');
+// 链上扩展的常驻外壳另记在 onchainShellJsBudget；da781b7 用当前工具链复测已是 1,284 B，比原上限多出 34 B 的工具链漂移一并计入。
+assert.ok(initialGzip - beforeReviewRound2Gzip <= 500 + hudHideJsBudget + 34 + onchainShellJsBudget,
+  '第 2 轮 A 批至 HUD 折叠及链上扩展外壳的首包增量超出预算');
 log('第 2 轮 A 批至 HUD 折叠的首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' B gzip');
 budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
 budget('游戏厅进入时新增分块', venueFiles(arcade).filter(file => !registryFiles.includes(file)), 60_000);

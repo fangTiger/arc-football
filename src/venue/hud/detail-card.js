@@ -2,7 +2,7 @@ import { t } from '../../world/i18n-city.js';
 import { fmtInt } from '../../ui/format.js';
 import { isTxHash } from '../rules.js';
 import { node } from './nodes.js';
-import { createTxAnatomy } from './tx-anatomy.js';
+import { createLazyTxAnatomy as createTxAnatomy } from './tx-anatomy-lazy.js';
 
 function display(value) {
   if (value == null) return '—';

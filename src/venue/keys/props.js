@@ -105,18 +105,19 @@ function toolCabinet(scene, bevel, steel, brass, dark) {
 }
 
 function hangingSign(scene, brass) {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, .26, .375, 2 * Math.PI - .375, false);
-  for (const [x, y] of [[.46, -.095], [.46, -.21], [.59, -.21], [.59, -.15], [.70, -.15], [.70, -.25],
-    [.84, -.25], [.84, .095]]) shape.lineTo(x, y);
-  shape.closePath();
-  // 钥匙环留出镂空，齿形与杆体共用一块剪影。
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, .127, 0, Math.PI * 2, true);
-  shape.holes.push(hole);
-  const silhouette = new THREE.ExtrudeGeometry(shape, { depth: .045, bevelEnabled: false, curveSegments: 12 });
+  // 钥匙形吊牌：环用压扁的圆环，杆和齿用方块拼。不用 Shape/ExtrudeGeometry，
+  // 因为 three 整体打在首包里，场所里新用到的几何类也会被带进首包。
+  const metal = surface('#8f937c', { metalness: .31 });
+  const sign = new THREE.Group();
+  const depth = .045;
+  mesh(sign, new THREE.TorusGeometry(.1935, .0665, 10, 32), metal, 0, 0, depth / 2, 1, 1, depth / .133);
+  // 杆体从环的右缘一直到末端，下方三段齿与剪影原稿一致。
+  for (const [x0, x1, y0, y1] of [[.22, .84, -.095, .095], [.46, .59, -.21, -.095], [.59, .70, -.15, -.095], [.70, .84, -.25, -.095]]) {
+    mesh(sign, cube, metal, (x0 + x1) / 2, (y0 + y1) / 2, depth / 2, x1 - x0, y1 - y0, depth);
+  }
   const x = .73, y = 5.43, z = -.70, ceiling = 6.14;
-  mesh(scene, silhouette, surface('#8f937c', { metalness: .31 }), x, y, z);
+  sign.position.set(x, y, z);
+  scene.add(sign);
   for (const [dx, top] of [[0, .258], [.76, .095]]) {
     const height = ceiling - y - top;
     mesh(scene, cube, brass, x + dx, ceiling - height / 2, z + .022, .023, height, .023);

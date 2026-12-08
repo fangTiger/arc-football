@@ -5,7 +5,7 @@ import { describeFeedList } from './feed-list.js';
 import { node, renderNode } from './nodes.js';
 import { describeScoreboard } from './scoreboard.js';
 import { describeTicker } from './ticker.js';
-import { createTxAnatomy } from './tx-anatomy.js';
+import { createLazyTxAnatomy as createTxAnatomy } from './tx-anatomy-lazy.js';
 import { isTxHash } from '../rules.js';
 import { t } from '../../world/i18n-city.js';
 import './hud.css';

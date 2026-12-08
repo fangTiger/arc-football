@@ -102,11 +102,39 @@ function shipOutline(scale = 1) {
     [3.9, 9.6], [3.9, -11.2], [3.35, -14.1], [-3.35, -14.1]].map(([x, z]) => [x * scale, z * scale]);
 }
 
+// 凸多边形轮廓直接拉成棱柱：顶面、底面扇形三角化，侧面每条边一个四边形。
+// 不用 Shape/ExtrudeGeometry，因为 three 整体打在首包里，场所里新用到的几何类也会被带进首包。
+export function prismGeometry(outline, height) {
+  const positions = [];
+  const cx = outline.reduce((sum, [x]) => sum + x, 0) / outline.length;
+  const cz = outline.reduce((sum, [, z]) => sum + z, 0) / outline.length;
+  // 按给定朝向补三角形：法线与 outward 反向时交换顶点顺序，保证正面朝外。
+  const face = (a, b, c, outward) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const flip = nx * outward[0] + ny * outward[1] + nz * outward[2] < 0;
+    positions.push(...a, ...(flip ? c : b), ...(flip ? b : c));
+  };
+  for (let i = 1; i < outline.length - 1; i++) {
+    const [p0, p1, p2] = [outline[0], outline[i], outline[i + 1]];
+    face([p0[0], height, p0[1]], [p1[0], height, p1[1]], [p2[0], height, p2[1]], [0, 1, 0]);
+    face([p0[0], 0, p0[1]], [p1[0], 0, p1[1]], [p2[0], 0, p2[1]], [0, -1, 0]);
+  }
+  for (let i = 0; i < outline.length; i++) {
+    const [ax, az] = outline[i], [bx, bz] = outline[(i + 1) % outline.length];
+    const outward = [(ax + bx) / 2 - cx, 0, (az + bz) / 2 - cz];
+    face([ax, 0, az], [bx, 0, bz], [bx, height, bz], outward);
+    face([ax, 0, az], [bx, height, bz], [ax, height, az], outward);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function hull(scene, outline, material, y, height) {
-  const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, steps: 1 });
-  const part = mesh(scene, geometry, material, -11.2, y, -2.5);
-  part.rotation.x = -Math.PI / 2;
+  mesh(scene, prismGeometry(outline, height), material, -11.2, y, -2.5);
 }
 
 function addShip(scene, cargo, container) {
@@ -319,7 +347,7 @@ function addHorizon(scene) {
   mesh(scene, cube, island, -31, -1, -49, 23, 1.6, 9.2);
   mesh(scene, new THREE.CylinderGeometry(.54, 1, 1, 12), concrete, -32, 2.4, -47, 2.5, 5.4, 2.5);
   mesh(scene, cylinder, lit('#ffdfaa'), -32, 5.53, -47, 1.36, .55, 1.36);
-  mesh(scene, new THREE.ConeGeometry(.5, 1, 10), island, -32, 6.08, -47, 1.96, .96, 1.96);
+  mesh(scene, new THREE.CylinderGeometry(0, .5, 1, 10), island, -32, 6.08, -47, 1.96, .96, 1.96);
   const buoys = batch(scene, cylinder, concrete, 12);
   const beacons = batch(scene, cube, lit('#ffffff'), 6);
   for (const [x, z, color] of [[-24, -23, '#83bcaa'], [-39, -38, '#d17b60'], [-16, -43, '#91ac8e']]) {

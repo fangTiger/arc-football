@@ -1,9 +1,8 @@
 import { createHudCollapse } from '../venue/hud/collapse.js';
 import { renderNode } from '../venue/hud/nodes.js';
-import { createTxAnatomy } from '../venue/hud/tx-anatomy.js';
+import { createLazyTxAnatomy } from '../venue/hud/tx-anatomy-lazy.js';
 import { receiptFee } from '../chain/receipt.js';
 import { HASH_RE } from '../chain/parse.js';
-import '../world/i18n-city-common.js';
 // 转账详情卡：金额（完整 6 位小数）、动作、区块、距今、From/To（可复制）、映射原因、手续费（按需读取）、浏览器链接
 import { TEAM, ZERO } from '../config.js';
 import { bus } from '../bus.js';
@@ -43,7 +42,7 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
     current = ev;
     currentOptions = options;
     receipt = HASH_RE.test(ev.hash) ? getReceipt(net, ev.hash) : null;
-    anatomy = receipt ? createTxAnatomy({ net, hash: ev.hash, t, goToPlace, read: () => receipt }) : null;
+    anatomy = receipt ? createLazyTxAnatomy({ net, hash: ev.hash, t, goToPlace, read: () => receipt }) : null;
     detail = null;
     collapse.expand();
     paint(ev, options).focus({ preventScroll: true });
