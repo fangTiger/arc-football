@@ -16,6 +16,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
+  const venueBeds = new Map(), tradeBeeps = [];
   const notify = () => onChange?.(api.state());
 
   // ---------- 信号链 ----------
@@ -251,7 +252,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     apartmentStreet.start();
   }
 
-  events.on('market:sound', ({ place: id, kind, heat }) => {
+  events.on('market:sound', ({ place: id, kind, heat, direction }) => {
     if (place !== id || !ctx) return;
     const at = ctx.currentTime;
     if (kind === 'crowd') marketCrowd?.gain.setTargetAtTime(.035 + .033 * Math.log2(1 + heat), at, .32);
@@ -265,6 +266,19 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       tone(at, { f: 466, peak: .16, d: 1.45, out: exchangeMix });
       tone(at + .02, { f: 933, peak: .095, d: 1.03, out: exchangeMix });
       tone(at + .025, { f: 1522, peak: .042, d: .62, out: exchangeMix });
+    }
+    if (kind === 'exchangeTrade') {
+      // 保留最近两次实际发声的时间，限制任意一秒内的提示数量。
+      if (tradeBeeps.length === 2) {
+        if (at - tradeBeeps[0] < 1) return;
+        tradeBeeps.shift();
+      }
+      tradeBeeps.push(at);
+      tone(at, { f: direction === 'buy' ? 980 : direction === 'sell' ? 820 : 900, peak: .023, d: .05, out: exchangeMix });
+    }
+    if (kind === 'exchangeBlock') {
+      tone(at, { f: 660, peak: .054, d: .14, out: exchangeMix });
+      tone(at + .085, { f: 990, peak: .048, d: .22, out: exchangeMix });
     }
     if (kind === 'flip') noiseHit(at, { f: 2400, q: 1.45, peak: .13, d: .085, out: goldMix });
     if (kind === 'switch') noiseHit(at, { f: 3050, q: 1.2, peak: .12, d: .065, out: apartmentsMix });
@@ -280,6 +294,68 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       tone(at + .037, { f: 2590, peak: .08, d: .26, out: keysMix });
     }
   });
+
+  function buildVenueBed(id, mix) {
+    const hall = id === 'exchange';
+    const source = ctx.createBufferSource();
+    source.buffer = pinkBuf;
+    source.loop = true;
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.frequency.value = hall ? .17 : .09;
+    depth.gain.value = hall ? .065 : .072;
+    lfo.connect(depth);
+    const nodes = [source, lfo, depth];
+    // 大厅的低语叠着低频通风声，街角只留下缓慢起伏的远处车流。
+    const bands = hall ? [['bandpass', 540, .18, true], ['lowpass', 105, .055]] : [['lowpass', 170, .17, true]];
+    for (const [type, frequency, volume, modulated] of bands) {
+      const filter = ctx.createBiquadFilter(), level = ctx.createGain();
+      filter.type = type; filter.frequency.value = frequency; filter.Q.value = .65;
+      level.gain.value = volume;
+      source.connect(filter); filter.connect(level); level.connect(mix);
+      if (modulated) depth.connect(level.gain);
+      nodes.push(filter, level);
+    }
+    lfo.start(); source.start();
+
+    let playing = false, randomTimer, fadeTimer;
+    function schedule() {
+      randomTimer = setTimeout(() => {
+        if (ctx.state === 'running') {
+          const at = ctx.currentTime;
+          if (hall) noiseHit(at, { f: 2600 + Math.random() * 1200, q: 1.7, peak: .034, a: .002, d: .027, out: mix });
+          else if (Math.random() < .5) {
+            noiseHit(at, { f: 260, f2: 135, peak: .055, d: .11, out: mix });
+            noiseHit(at + .28, { f: 240, f2: 120, peak: .036, d: .11, out: mix });
+          } else noiseHit(at, { f: 3100, f2: 1300, q: .7, peak: .043, a: .05, d: .28, out: mix });
+        }
+        schedule();
+      }, hall ? 1400 + Math.random() * 3400 : 3600 + Math.random() * 6200);
+    }
+    return active => {
+      if (playing === active) return;
+      playing = active;
+      if (active) {
+        clearTimeout(fadeTimer);
+        schedule();
+      } else {
+        clearTimeout(randomTimer);
+        // 让场所混音完成淡出，期间重进可继续用同一组节点。
+        fadeTimer = setTimeout(() => {
+          source.stop(); lfo.stop();
+          nodes.forEach(node => node.disconnect());
+          venueBeds.delete(id);
+        }, PLACE_FADE * 1000);
+      }
+    };
+  }
+
+  function syncVenueBeds() {
+    if (running && !venueBeds.has(place)) {
+      const mix = place === 'exchange' ? exchangeMix : place === 'newsstand' ? newsstandMix : null;
+      if (mix) venueBeds.set(place, buildVenueBed(place, mix));
+    }
+    for (const [id, bed] of venueBeds) bed(running && place === id);
+  }
 
   function startBed(source, mix, filters = []) {
     const output = ctx.createGain();
@@ -372,6 +448,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
         gain.linearRampToValueAtTime(to[i], now + PLACE_FADE);
       });
       blend = { start: now, from, to };
+      syncVenueBeds();
       if (place === 'stadium' || previous === 'stadium') applyMusic(place !== 'stadium' && running && !document.hidden);
     }
     notify();
@@ -567,6 +644,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
       setTimeout(() => { if (!running) ctx.suspend(); }, 400);
     }
+    syncVenueBeds();
     notify();
   }
   function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); applyMusic(); notify(); }

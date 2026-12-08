@@ -102,6 +102,7 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
           continue;
         }
         if (action.key) screens.flash(action.key, now);
+        if (!action.detailUpdate) bus.emit('market:sound', { place: 'exchange', kind: 'exchangeTrade', direction: action.direction });
         if (!action.previouslyLarge) blocks.add(action, now);
         animateCounter = true;
         if (!action.detailUpdate && now - lastLift >= 1000 / 3) {
@@ -144,7 +145,9 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
     update() {
       const now = performance.now();
       blocks.tick(now);
-      screens.update(now, blocks.current, animateCounter, reduced.matches);
+      if (screens.update(now, blocks.current, animateCounter, reduced.matches)) {
+        bus.emit('market:sound', { place: 'exchange', kind: 'exchangeBlock' });
+      }
       animateCounter = false;
       const elapsed = (now - bellAt) / 1500;
       bell.rotation.z = elapsed < 1 && !reduced.matches ? .35 * (1 - elapsed) * Math.sin(elapsed * 21) : 0;

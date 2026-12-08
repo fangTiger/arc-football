@@ -214,7 +214,8 @@ export function createScreens(scene) {
     update(now, nextBanner, animate, reduced) {
       if (!state) return;
       belt.texture.offset.x = reduced ? 0 : now * .000037 % 1;
-      if (nextBanner !== banner) { banner = nextBanner; boardDirty = true; }
+      const bannerChanged = nextBanner !== banner;
+      if (bannerChanged) { banner = nextBanner; boardDirty = true; }
       for (const [key, end] of flashes) if (now >= end) { flashes.delete(key); boardDirty = true; }
       if (boardDirty) { drawBoard(state, supplies, now); boardDirty = false; }
       if (beltDirty) { drawBelt(); beltDirty = false; }
@@ -227,6 +228,7 @@ export function createScreens(scene) {
         counterDirty = false;
         drawCounter(label, now);
       } else if (now - flipAt < 390) drawCounter(label, now);
+      return bannerChanged && Boolean(banner);
     },
     column(key) {
       const index = quotes.findIndex(quote => quote.key === key);
