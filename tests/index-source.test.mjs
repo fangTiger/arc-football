@@ -29,11 +29,53 @@ test('首屏两页、两个方向交替、串行间隔、完成与估算时间',
   assert.equal(t.progress.find(s => s.pages === 2).transfers, 2); assert.deepEqual(t.waits, [200, 200, 200]);
   assert.equal(h.state().source, 'index'); assert.equal(h.state().quota, 96); assert.equal(h.snapshot().range.fromTime, 996800);
 });
-test('20 页确认，确认后到 200 页自动从最旧区块降级，累计保留', async () => {
+test('索引每批读取 5 页，确认一次后停在第 10 页', async () => {
   const t = setup((q, n) => ({ items: [item(1000 - n)], cursor: `p-${n}` })), h = t.start();
-  await until(() => h.state().status === 'confirm'); assert.equal(t.calls.length, 20);
-  h.confirm(); await until(() => h.state().source === 'rpc');
-  assert.equal(t.calls.length, 200); assert.equal(t.fallbackCalls[0].options.startFrom, 801); assert.equal(h.state().transfers, 200);
+  for (const pages of [5, 10]) {
+    await until(() => h.state().status === 'confirm');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(t.calls.length, pages);
+    if (pages === 5) h.confirm();
+  }
+  h.stop();
+});
+
+test('索引重开先补新页，再回到原批次等待状态和游标', async () => {
+  let fresh = false;
+  const t = setup((q, n) => {
+    if (!fresh) return { items: [item(1000 - n)], cursor: `p-${n}` };
+    if (!q.cursor) return { items: [item(q.dir === 'out' ? 1004 : 1003)], cursor: 'refresh-1' };
+    if (q.cursor === 'refresh-1') return { items: [item(q.dir === 'out' ? 1002 : 1001)], cursor: 'refresh-2' };
+    if (q.cursor === 'refresh-2') return { items: [item(q.dir === 'out' ? 999 : 998)], cursor: 'unused' };
+    return { items: [], cursor: `p-${n}` };
+  }), h = t.start();
+  await until(() => h.state().status === 'confirm');
+  fresh = true; assert.equal(t.start(), h);
+  await until(() => h.state().status === 'confirm');
+  assert.deepEqual(t.calls.slice(5).map(q => q.cursor), [undefined, undefined, 'refresh-1', 'refresh-1', 'refresh-2', 'refresh-2']);
+  assert.equal(h.state().transfers, 9);
+  h.confirm(); await until(() => h.state().status === 'confirm');
+  assert.equal(t.calls[11].cursor, 'p-4'); assert.equal(t.calls.length, 16); h.stop();
+});
+
+test('索引到 50 页结束，重开只补新页且保持上限状态', async () => {
+  let fresh = false;
+  const t = setup((q, n) => fresh
+    ? { items: [item(q.dir === 'out' ? 1002 : 1001), item(q.dir === 'out' ? 999 : 998)], cursor: 'unused' }
+    : { items: [item(1000 - n)], cursor: `p-${n}` }), h = t.start();
+  for (let pages = 5; pages < 50; pages += 5) {
+    await until(() => h.state().status === 'confirm');
+    assert.equal(t.calls.length, pages); h.confirm();
+  }
+  await until(() => h.state().status === 'done');
+  assert.equal(h.state().limited, true); assert.equal(h.state().transfers, 50);
+  h.confirm(); h.toGenesis(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(t.calls.length, 50); assert.equal(t.fallbackCalls.length, 0);
+  fresh = true; assert.equal(t.start(), h);
+  await until(() => h.state().status === 'done');
+  assert.equal(h.state().limited, true); assert.equal(h.state().transfers, 52);
+  assert.deepEqual(t.calls.slice(50).map(q => q.cursor), [undefined, undefined]);
+  assert.equal(t.fallbackCalls.length, 0);
 });
 for (const status of [429, 503]) test(`首页 ${status} 整体交给 RPC，包括第二方向失败`, async () => {
   for (const failedPage of [1, 2]) {
@@ -139,9 +181,14 @@ test('完成、暂停与停止后重开，先刷新首页再继续旧游标，�
 });
 
 test('同一事件循环连续重开只运行最新一次读取', async () => {
-  const t = setup(), first = t.start(); const second = t.source.start(A(1));
+  let heads = 0, pages = 0;
+  const source = createIndexSource({ sleep: async () => {},
+    rpc: async () => { heads++; return '0x100'; },
+    fetchPage: async () => { pages++; return { items: [], cursor: null }; },
+  });
+  const first = source.start(A(1)), second = source.start(A(1));
   assert.equal(first, second); await until(() => second.state().status === 'done');
-  assert.equal(t.calls.length, 2);
+  assert.equal(heads, 1); assert.equal(pages, 2);
 });
 
 // RPC 与索引刻意使用不同 id；同一 xkey 的多条日志必须保留出现次数。

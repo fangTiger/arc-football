@@ -39,7 +39,8 @@ test('非法和零地址零请求；第一段立即出图，真实日期和累�
   await t.lookup.open(ZERO); assert.equal(t.calls.length, 0);
   await t.lookup.open(a); assert.equal(t.lookup.state().scan.status, 'first');
   t.ready(); const s = t.lookup.state(); assert.equal(s.nodes, 2); assert.equal(s.segments, 1); assert.equal(s.scan.requests, 28);
-  assert.match(t.dom.get('lookup').textContent, /这个地址很活跃/);
+  assert.match(t.dom.get('lookup').textContent, /已显示最近 1 笔（.+ 起）/);
+  assert.equal(t.action('confirm').textContent, '加载更早');
   assert.match(find(t.dom.get('lookup'), e => e.className?.includes('lookup-range')).textContent, /2023/);
   assert.equal(t.action('extend'), undefined); assert.equal(new URL(location.href).searchParams.get('addr'), a);
   t.action('confirm').fire('click'); assert.equal(t.lookup.state().scan.status, 'scanning'); t.lookup.close(); setLang('en');
@@ -194,15 +195,33 @@ test('自动暂停后在途请求报错，重开只展示错误，不自动重�
 
 test('索引来源、额度、确认与完成文案和估算日期，调试字段完整', async () => {
   const t = setup(); setLang('zh'); await t.lookup.open(a); t.ready();
-  const e = t.entries.get(a); e.emit({ source: 'index', quota: 72, pages: 20, timeEstimated: true });
+  const e = t.entries.get(a); e.emit({ source: 'index', quota: 72, pages: 5, timeEstimated: true });
   const root = t.dom.get('lookup');
   assert.match(root.textContent, /数据源：索引/); assert.match(root.textContent, /今日共享额度剩余 72%/);
-  assert.match(root.textContent, /已读 1 笔，继续读取会使用共享额度/); assert.match(root.textContent, /约/);
-  assert.equal(t.lookup.state().scan.source, 'index'); assert.equal(t.lookup.state().scan.quota, 72); assert.equal(t.lookup.state().scan.pages, 20);
+  assert.match(root.textContent, /已显示最近 1 笔（约.+ 起）/); assert.match(root.textContent, /约/);
+  assert.equal(t.lookup.state().scan.source, 'index'); assert.equal(t.lookup.state().scan.quota, 72); assert.equal(t.lookup.state().scan.pages, 5);
   e.emit({ status: 'done' }); assert.match(root.textContent, /已读到最早的一笔转账/); assert.equal(t.action('genesis'), undefined);
   e.emit({ source: 'rpc', fallbackReason: 'unavailable' }); assert.match(root.textContent, /改用公共 RPC 扫描/);
   assert.match(root.textContent, /已追溯到首次活动/); assert.equal(t.lookup.state().scan.fallbackReason, 'unavailable');
   t.lookup.close(); setLang('en');
+});
+test('双语索引和 RPC 共用加载更早与上限状态，达到上限时隐藏创世按钮', async () => {
+  const t = setup(); setLang('en'); await t.lookup.open(a); t.ready();
+  const e = t.entries.get(a), root = t.dom.get('lookup');
+  for (const source of ['index', 'rpc']) {
+    e.emit({ source, status: 'confirm', limited: false });
+    assert.match(root.textContent, /Showing the latest 1 transfers \(.+ onward\)/);
+    assert.equal(t.action('confirm').textContent, 'Load earlier');
+    e.emit({ status: 'done', bound: 10000 });
+    assert.equal(Boolean(t.action('genesis')), source === 'rpc');
+    e.emit({ limited: true });
+    assert.match(root.textContent, /Only the latest 50,000 transfers are counted \(.+ onward\)/);
+    assert.equal(t.action('genesis'), undefined);
+    setLang('zh');
+    assert.match(root.textContent, /只统计最近 5 万笔（.+ 起）/);
+    setLang('en');
+  }
+  t.lookup.close();
 });
 test('实时追加按 1.5 秒更新汇总和列表，高亮 3 秒，关闭后不追加', async context => {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 });

@@ -4,7 +4,7 @@ import { normalize, readHistoryLogs } from './history.js';
 import { getRpcQueue } from './rpc-queue.js';
 import { createAccumulator } from '../graph/accumulate.js';
 import { NETS, USDC_NATIVE_LOG, TRANSFER_TOPIC, HISTORY_BLOCKS, SCAN_GAP_MS, SCAN_GAP_MAX_MS, SCAN_BACKOFF_MAX_MS,
-  SCAN_FAIL_MAX, SCAN_CONFIRM_MB, SCAN_CONFIRM_MIN, SCAN_KEEP } from '../config.js';
+  SCAN_FAIL_MAX, SCAN_BATCH_MB, SCAN_BATCH_MS, LOOKUP_MAX_TRANSFERS, SCAN_KEEP } from '../config.js';
 const hex = n => '0x' + n.toString(16);
 const STOP = Symbol('停止'), YIELD = Symbol('让出');
 /**
@@ -33,7 +33,7 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
     const toTime = e.newestTime ? e.newestTime.time + (e.head - e.newestTime.block) * blockMs : e.headTime;
     return { status: e.status, addr: e.addr, head: e.head, frontier: e.frontier, bound: e.bound,
       fromTime, toTime, requests: e.requests, bytes: e.bytes, transfers: e.acc.stats().count,
-      segments: e.segments, etaMs: remaining == null ? null : remaining * (e.scanMs / (e.segments || 1)),
+      segments: e.segments, limited: e.limited, etaMs: remaining == null ? null : remaining * (e.scanMs / (e.segments || 1)),
       estimatedBytes: remaining == null ? null : remaining * (e.scanBytes / (e.segments || 1)),
       gapMs: e.gapMs, error: e.error ? { message: e.error.message, code: e.error.code ?? null } : null };
   }
@@ -50,7 +50,12 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
   }
   async function checkpoint(e) {
     await ready(e);
-    if (e.refresh && !e.refreshing) await refresh(e);
+    if (e.refresh && !e.refreshing) {
+      await refresh(e);
+      if (e.phase === 'confirm' && e.acc.stats().count >= LOOKUP_MAX_TRANSFERS) {
+        e.limited = true; phase(e, 'done');
+      }
+    }
     await ready(e);
   }
   async function request(e, method, params, meter) {
@@ -84,11 +89,22 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
       }
     }
   }
-  function addEvents(e, events) {
-    e.acc.add(events.filter(event => {
+  function addEvents(e, events, historical = false) {
+    const accepted = events.filter(event => {
       if (event.from !== e.addr && event.to !== e.addr || e.seen.has(event.id)) return false;
       e.seen.add(event.id); return !e.accept || e.accept(event);
-    }));
+    });
+    let remaining = historical ? LOOKUP_MAX_TRANSFERS - e.acc.stats().count : accepted.length;
+    if (accepted.length <= remaining) { e.acc.add(accepted); return; }
+
+    // 最后一段只累计剩余额度内最新的笔数，共享累计器去重后可接着收录。
+    accepted.sort((a, b) => b.block - a.block || b.idx - a.idx);
+    for (let offset = 0; remaining > 0 && offset < accepted.length;) {
+      const end = offset + remaining;
+      e.acc.add(accepted.slice(offset, end));
+      remaining = LOOKUP_MAX_TRANSFERS - e.acc.stats().count;
+      offset = end;
+    }
   }
   async function segment(e, from, to) {
     const topic = '0x' + e.addr.slice(2).padStart(64, '0'), meter = { bytes: 0, ms: 0 };
@@ -101,10 +117,11 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
       if (!e.oldestTime || event.block < e.oldestTime.block) e.oldestTime = anchor;
       if (!e.newestTime || event.block > e.newestTime.block) e.newestTime = anchor;
     }
-    addEvents(e, events); e.segments++; e.scanMs += meter.ms; e.scanBytes += meter.bytes; return meter;
+    addEvents(e, events, !e.refreshing); e.segments++; e.scanMs += meter.ms; e.scanBytes += meter.bytes;
   }
   async function refresh(e) {
     e.refresh = false; e.refreshing = true;
+    const { batch, bytes, scanMs } = e;
     try {
       let head = await getHead();
       if (!Number.isSafeInteger(head) || head <= 0) head = Number(await request(e, 'eth_blockNumber', []));
@@ -118,7 +135,15 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
     } catch (error) {
       if (e.status !== 'stopped') e.refresh = true;
       throw error;
-    } finally { e.refreshing = false; }
+    } finally {
+      // 补扫新区块不占用旧历史批次的额度。
+      if (e.batch === batch) {
+        batch.bytes += e.bytes - bytes; batch.ms += e.scanMs - scanMs;
+      } else {
+        e.batch = { bytes: e.bytes, ms: e.scanMs };
+      }
+      e.refreshing = false;
+    }
   }
   async function activity(e, block) {
     const nonce = await request(e, 'eth_getTransactionCount', [e.addr, hex(block)]);
@@ -140,21 +165,28 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
     while (e.status !== 'stopped') {
       try {
         await checkpoint(e);
+        if (e.acc.stats().count >= LOOKUP_MAX_TRANSFERS) e.limited = true;
+        if (e.limited || (e.bound != null && e.frontier <= e.bound)) {
+          phase(e, 'done');
+          if (e.phase === 'done' && !e.refresh) return;
+          continue;
+        }
         if (!e.first) {
           const to = e.startFrom ?? e.head, from = Math.max(0, to - HISTORY_BLOCKS + 1);
-          const meter = await segment(e, from, to);
-          e.first = { from, to }; e.frontier = from; e.firstBytes = meter.bytes;
-          e.firstMs = meter.ms; emit(e); phase(e, 'bound');
+          await segment(e, from, to);
+          e.first = { from, to }; e.frontier = from; phase(e, 'bound');
+          continue;
         }
         if (e.bound == null) {
           const bound = await findBound(e);
           e.bound = e.genesis ? 0 : bound;
-          const remaining = Math.ceil(Math.max(0, e.frontier - e.bound) / HISTORY_BLOCKS);
-          phase(e, !e.confirmed && (remaining * e.firstBytes > SCAN_CONFIRM_MB * 1e6 || remaining * e.firstMs > SCAN_CONFIRM_MIN * 60000) ? 'confirm' : 'scanning');
+          continue;
         }
-        await checkpoint(e);
-        if (e.frontier <= e.bound) { phase(e, 'done'); if (e.phase === 'done' && !e.refresh) return; continue; }
-        phase(e, 'scanning');
+        if (e.bytes - e.batch.bytes > SCAN_BATCH_MB * 1e6 || e.scanMs - e.batch.ms > SCAN_BATCH_MS) {
+          phase(e, 'confirm');
+          continue;
+        }
+        if (e.phase !== 'scanning') phase(e, 'scanning');
         const to = e.frontier - 1, from = Math.max(e.bound, to - HISTORY_BLOCKS + 1);
         await segment(e, from, to); e.frontier = from; emit(e);
       } catch (error) {
@@ -180,7 +212,7 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
     let e = cache.get(key);
     if (!e) {
       e = { addr, accept, startFrom, acc: accumulator ?? createAccumulator(addr), seen: new Set(), head: null, headTime: null, frontier: null, bound: null, first: null,
-        phase: 'first', status: 'first', requests: 0, bytes: 0, segments: 0, scanMs: 0, scanBytes: 0, firstBytes: 0,
+        phase: 'first', status: 'first', requests: 0, bytes: 0, segments: 0, scanMs: 0, scanBytes: 0, batch: { bytes: 0, ms: 0 }, limited: false,
         gapMs: SCAN_GAP_MS, successes: 0, error: null, worker: false };
       e.handle = {
         pause() { if (!['paused', 'stopped', 'done'].includes(e.status)) { e.status = 'paused'; emit(e); } },
@@ -190,14 +222,19 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
         },
         stop() { e.status = 'stopped'; e.refresh = false; emit(e); wake(e); },
         confirm() {
-          if (e.phase !== 'confirm') return;
-          e.confirmed = true; phase(e, 'scanning'); wake(e); run(e);
+          if (e.phase !== 'confirm' || e.status === 'stopped') return;
+          e.batch = { bytes: e.bytes, ms: e.scanMs };
+          phase(e, 'scanning'); wake(e); run(e);
         },
         toGenesis() {
-          if (e.status === 'stopped') return;
-          e.genesis = true; e.confirmed = true;
+          if (e.status === 'stopped' || e.limited) return;
+          e.genesis = true;
           if (e.first) e.bound = 0;
-          if (e.phase === 'done' || e.phase === 'confirm') phase(e, 'scanning');
+          if (e.phase === 'confirm') { e.handle.confirm(); return; }
+          if (e.phase === 'done') {
+            e.batch = { bytes: e.bytes, ms: e.scanMs };
+            phase(e, 'scanning');
+          }
           wake(e); run(e);
         },
         append(events) { if (e.status !== 'stopped') { addEvents(e, events); emit(e); } },

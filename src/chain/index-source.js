@@ -4,7 +4,7 @@ import { createRpcQueue } from './rpc-queue.js';
 import { normalize, readHistoryLogs } from './history.js';
 import { createAccumulator } from '../graph/accumulate.js';
 import { rpcText } from './rpc.js';
-import { NETS, SCAN_KEEP, USDC_NATIVE_LOG, TRANSFER_TOPIC } from '../config.js';
+import { NETS, SCAN_KEEP, USDC_NATIVE_LOG, TRANSFER_TOPIC, LOOKUP_BATCH_PAGES, LOOKUP_MAX_PAGES, LOOKUP_MAX_TRANSFERS } from '../config.js';
 // 金额统一成 6 位精度整数；跨来源标识绝不使用日志 id。
 export const xkey = event => `${event.hash.toLowerCase()}|${event.from.toLowerCase()}|${event.to.toLowerCase()}|${BigInt(event.amountRaw ?? Math.round(event.amount * 1e6))}`;
 const increment = (bag, key) => bag.set(key, (bag.get(key) ?? 0) + 1);
@@ -46,8 +46,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
             originalBoundary: new Map(d.original ? d.originalBoundary : e.boundary[d.dir]) } : { dir: d.dir });
           // 刷新未接回旧首页之前，只能把本轮确实读到的新区间视为覆盖。
           e.edge = { out: null, in: null }; e.boundary = { out: new Map(), in: new Map() };
-          e.confirmAfterRefresh = e.phase === 'confirm';
-          e.status = e.phase = 'first'; e.next = 0; e.pages = 0; e.anchor = now();
+          e.status = e.phase = 'first'; e.refreshNext = 0; e.pages = 0; e.anchor = now();
           run(e);
         }
       }
@@ -58,14 +57,14 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
     e = { addr, base, acc: accumulator, indexSeen: seen, sequence: 0, recent: new Map(), livePending: new Map(),
       edge: { out: null, in: null }, boundary: { out: new Map(), in: new Map() },
       onProgress, head: null, initialHead: null, highest: null, anchor: now(), status: resume ? 'first' : 'paused', phase: 'first',
-      pages: 0, requests: 0, bytes: 0, quota: null, directions: [{ dir: 'out' }, { dir: 'in' }], next: 0, confirmed: false,
+      pages: 0, requests: 0, bytes: 0, quota: null, directions: [{ dir: 'out' }, { dir: 'in' }], next: 0, refreshNext: 0, historyPages: 0, batchEnd: LOOKUP_BATCH_PAGES, limited: false,
       generation: 0, rpc: null, fallbackReason: null, wake: null, gap: null };
     const wake = () => { const fn = e.wake; e.wake = null; fn?.(); };
     e.handle = {
       pause() { if (e.rpc) { e.rpc.pause(); return; } if (!['done', 'stopped', 'paused'].includes(e.status)) { e.status = 'paused'; emit(e); } },
       resume() { if (e.rpc) { e.rpc.resume(); return; } if (e.status === 'paused') { e.status = e.phase; wake(); emit(e); } },
       stop() { e.status = 'stopped'; e.rpc?.stop(); wake(); emit(e); },
-      confirm() { if (e.status === 'stopped') return; if (e.rpc) { e.rpc.confirm(); return; } if (e.phase === 'confirm') { e.confirmed = true; e.confirmAfterRefresh = false; e.phase = 'scanning'; if (e.status !== 'paused') e.status = e.phase; wake(); emit(e); } },
+      confirm() { if (e.status === 'stopped') return; if (e.rpc) { e.rpc.confirm(); return; } if (e.phase === 'confirm') { e.batchEnd += LOOKUP_BATCH_PAGES; e.phase = 'scanning'; if (e.status !== 'paused') e.status = e.phase; wake(); emit(e); } },
       toGenesis() { if (e.rpc) e.rpc.toGenesis(); else e.handle.confirm(); },
       append(events) {
         if (e.status === 'stopped') return [];
@@ -96,7 +95,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       segments: (e.pages >= 2 || rpc ? e.pages : 0) + (rpc?.segments ?? 0),
       requests: e.requests + (rpc?.requests ?? 0), bytes: e.bytes + (rpc?.bytes ?? 0),
       transfers: e.acc.stats().count, source: e.rpc || e.fallingBack ? 'rpc' : 'index', quota: e.quota, pages: e.pages,
-      fallbackReason: e.fallbackReason, timeEstimated: true, highestBlock: e.highest, edge: { ...e.edge } };
+      limited: rpc ? Boolean(rpc.limited) : e.limited, fallbackReason: e.fallbackReason, timeEstimated: true, highestBlock: e.highest, edge: { ...e.edge } };
   }
   function emit(e) { e.onProgress?.(view(e)); }
   async function ready(e, generation = e.generation) {
@@ -114,7 +113,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       e.recent.delete(oldest); e.livePending.delete(oldest);
     }
   }
-  function ingest(e, events, live = false) {
+  function ingest(e, events, live = false, historical = false) {
     const seconds = getBlockSeconds(), blockMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 500;
     const accepted = [];
     for (const event of events) {
@@ -127,9 +126,14 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
         idx: event.idx ?? (Number(event.id?.split(':').at(-1)) || 0), seenAt: now(),
         blockTime: event.blockTime ?? e.anchor - ((e.head ?? event.block) - event.block) * blockMs });
     }
+    const remaining = historical ? LOOKUP_MAX_TRANSFERS - e.base.stats().count : accepted.length;
+    if (accepted.length > remaining) {
+      accepted.sort((a, b) => b.block - a.block || b.idx - a.idx);
+      accepted.length = Math.max(0, remaining);
+    }
     e.base.add(accepted);
   }
-  function addPage(e, page, direction) {
+  function addPage(e, page, direction, historical) {
     const dir = direction.dir;
     for (const event of page.items) {
       if (e.edge[dir] == null || event.block < e.edge[dir]) { e.edge[dir] = event.block; e.boundary[dir].clear(); }
@@ -141,7 +145,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       e.indexSeen.set(event.id, xkey(event));
       return true;
     });
-    ingest(e, fresh);
+    ingest(e, fresh, false, historical);
   }
   async function fillGap(e, from, to) {
     if (e.gap) return e.gap;
@@ -205,19 +209,33 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       let head = await getHead();
       // 深链打开时比赛轮询可能还没拿到链头；索引结果没有区块时间，必须有链头才能估算日期，补读一次 eth_blockNumber
       if (!(Number.isSafeInteger(head) && head > 0)) {
-        try { head = parseInt(await rpc(net.rpc, 'eth_blockNumber', []), 16); } catch { head = null; }
-        e.anchor = now();
+        while (await ready(e, generation)) {
+          const block = await queue.run(async () => {
+            if (generation !== e.generation || ['paused', 'stopped'].includes(e.status)) return skip;
+            try { return await rpc(net.rpc, 'eth_blockNumber', []); } catch { return null; }
+          });
+          if (block === skip) continue;
+          head = parseInt(block, 16); e.anchor = now();
+          break;
+        }
       }
       if (generation !== e.generation) return;
       e.head = Number.isSafeInteger(head) && head > 0 ? head : null; e.initialHead ??= e.head; e.highest = Math.max(e.highest ?? 0, head ?? 0);
       while (await ready(e, generation)) {
         if (net.key !== 'mainnet') { await degrade(e, 'network'); return; }
-        const available = e.directions.filter(d => !d.done);
-        if (!available.length) { e.status = e.phase = 'done'; emit(e); return; }
-        if (e.pages >= 200) { await degrade(e, 'limit'); return; }
-        if ((e.pages >= 20 && !e.confirmed) || (e.confirmAfterRefresh && e.directions.every(d => !d.original))) { e.status = e.phase = 'confirm'; emit(e); continue; }
-        if (!await ready(e, generation)) return;
-        let direction = e.directions[e.next]; if (direction.done) direction = available[0];
+        const pendingRefresh = e.directions.filter(d => d.original);
+        const refreshing = pendingRefresh.length > 0;
+        const available = refreshing ? pendingRefresh : e.directions.filter(d => !d.done);
+        const pageLimit = e.pages >= LOOKUP_MAX_PAGES;
+        if (pageLimit || (!refreshing && (e.historyPages >= LOOKUP_MAX_PAGES || e.acc.stats().count >= LOOKUP_MAX_TRANSFERS))) e.limited = true;
+        if (pageLimit || (!refreshing && (e.limited || !available.length))) {
+          e.status = e.phase = 'done'; emit(e); return;
+        }
+        if (!refreshing && e.historyPages >= e.batchEnd) {
+          e.status = e.phase = 'confirm'; emit(e); continue;
+        }
+        const preferred = e.directions[refreshing ? e.refreshNext : e.next];
+        const direction = available.includes(preferred) ? preferred : available[0];
         const page = await queue.run(async () => {
           if (requested) await sleep(200);
           if (generation !== e.generation || ['paused', 'confirm', 'stopped'].includes(e.status)) return skip;
@@ -227,8 +245,10 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
         if (page === skip) continue;
         if (e.status === 'stopped' || generation !== e.generation) return;
         if (!Array.isArray(page.items)) throw new Error('索引响应无效');
-        addPage(e, page, direction); e.bytes += JSON.stringify(page).length; e.pages++;
-        e.next = direction.dir === 'out' ? 1 : 0;
+        addPage(e, page, direction, !refreshing); e.bytes += JSON.stringify(page).length; e.pages++;
+        const next = direction.dir === 'out' ? 1 : 0;
+        if (refreshing) e.refreshNext = next;
+        else { e.historyPages++; e.next = next; }
         direction.newestId ??= page.items[0]?.id;
         direction.started = true; direction.cursor = page.cursor; direction.done = !page.cursor;
         if (direction.original && (!page.cursor || page.items.some(item => item.id === direction.original.newestId))) {
@@ -240,7 +260,11 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
         e.phase = 'scanning'; if (e.status !== 'paused') e.status = e.phase;
         emit(e);
       }
-    } catch { if (e.status !== 'stopped' && generation === e.generation) await degrade(e, 'unavailable'); }
+    } catch {
+      if (e.status === 'stopped' || generation !== e.generation) return;
+      if (e.limited) { e.status = e.phase = 'done'; emit(e); return; }
+      await degrade(e, 'unavailable');
+    }
   }
   return { start, queue, runExclusive: fn => fallback.runExclusive(fn) };
 }

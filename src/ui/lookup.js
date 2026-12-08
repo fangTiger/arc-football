@@ -318,9 +318,15 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     progress.hidden = !entry;
     if (!entry?.handle) return;
     const s = entry.handle.state();
-    const date = (s.timeEstimated ? t('timeApprox') : '') + fmtDate(s.fromTime);
-    const statusKey = s.source === 'index' && ['confirm', 'done'].includes(s.status) ? 'index_' + s.status : 'scan_' + s.status;
-    text(progressStatus, t(statusKey, { date, n: fmtInt(s.transfers), m: fmtMinutes(s.etaMs), mb: fmtMB(s.estimatedBytes) }));
+    const approx = s.timeEstimated ? t('timeApprox') : '';
+    const date = approx + fmtDate(s.fromTime);
+    let statusKey = 'scan_' + s.status;
+    if (s.status === 'done') {
+      if (s.limited) statusKey = 'scan_limited';
+      else if (s.source === 'index') statusKey = 'index_done';
+    }
+    const fromTime = (s.status === 'confirm' || s.limited) && drawnTransfers === s.transfers ? result?.range.fromTime : null;
+    text(progressStatus, t(statusKey, { date: fromTime == null ? date : approx + fmtDate(fromTime), n: fmtInt(s.transfers) }));
     text(sourceLine, t('lookupSource', { source: t(s.source === 'index' ? 'sourceIndex' : 'sourceRpc') }) + (s.quota != null ? ' · ' + t('lookupQuota', { n: s.quota }) : ''));
     fallbackNotice.hidden = !s.fallbackReason; text(fallbackNotice, s.fallbackReason ? t('indexFallback') : '');
     const known = s.bound != null && s.frontier != null;
@@ -333,12 +339,12 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       progressFill.style.width = known ? `${fraction * 100}%` : '35%';
     }
     text(progressNumbers, t('scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
-    if (!changed('scanActions', [s.status, s.bound, s.source, t('scanPause')])) return;
+    if (!changed('scanActions', [s.status, s.bound, s.source, s.limited, t('scanPause')])) return;
     scanActions.replaceChildren();
     if (['first', 'bound', 'scanning', 'confirm'].includes(s.status)) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
     if (['paused', 'error'].includes(s.status)) scanActions.append(button('scanResume', resume, 'resume'));
     if (s.status === 'confirm') scanActions.append(button('scanConfirm', () => { entry.handle.confirm(); update(true); }, 'confirm'));
-    if (s.status === 'done' && s.source !== 'index' && s.bound > 0) scanActions.append(button('scanGenesis', () => { entry.handle.toGenesis(); update(true); }, 'genesis'));
+    if (s.status === 'done' && !s.limited && s.source !== 'index' && s.bound > 0) scanActions.append(button('scanGenesis', () => { entry.handle.toGenesis(); update(true); }, 'genesis'));
     if (!['done', 'stopped'].includes(s.status)) scanActions.append(button('scanStop', () => { entry.autoPaused = false; entry.manualPaused = false; entry.handle.stop(); update(true); }, 'stop'));
   }
   function texts() {
@@ -512,6 +518,6 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   texts();
   return {
     open, close, append, collapse,
-    state: () => ({ open: opened, expanded, timeline: timeline.state(), ledger: ledger.state(), addr, status, layout: (map?.state().layout ?? 'graph'), nodes: graph?.nodes.length ?? 0, edges: graph?.edges.length ?? 0, segments: entry?.handle?.state().segments ?? 0, truncated: false, scan: entry?.handle ? Object.fromEntries(['status', 'segments', 'requests', 'bytes', 'transfers', 'frontier', 'bound', 'head', 'error', 'gapMs', 'source', 'quota', 'pages', 'fallbackReason'].map(key => [key, entry.handle.state()[key]])) : null }),
+    state: () => ({ open: opened, expanded, timeline: timeline.state(), ledger: ledger.state(), addr, status, layout: (map?.state().layout ?? 'graph'), nodes: graph?.nodes.length ?? 0, edges: graph?.edges.length ?? 0, segments: entry?.handle?.state().segments ?? 0, truncated: false, scan: entry?.handle ? Object.fromEntries(['status', 'segments', 'requests', 'bytes', 'transfers', 'frontier', 'bound', 'head', 'error', 'gapMs', 'source', 'quota', 'pages', 'fallbackReason', 'limited'].map(key => [key, entry.handle.state()[key]])) : null }),
   };
 }

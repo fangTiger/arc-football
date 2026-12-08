@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as scanning from '../src/chain/scan.js';
+import { createAccumulator } from '../src/graph/accumulate.js';
 import { createHistory } from '../src/chain/history.js';
 import { NETS, USDC_NATIVE_LOG, TRANSFER_TOPIC } from '../src/config.js';
 const A = i => '0x' + i.toString(16).padStart(40, '0'), hex = n => '0x' + n.toString(16);
@@ -20,7 +21,7 @@ function setup({ head = 99999, first = 25001, reply, bytes = 100, duration = 1 }
     rpc: async (url, method, params, onBytes) => {
       const c = { method, params }; calls.push(c); active++; maximum = Math.max(maximum, active);
       try {
-        time += duration; onBytes?.(bytes);
+        time += duration; onBytes?.(method === 'eth_getLogs' ? bytes : 100);
         if (reply) return await reply(method, params, calls.length);
         if (method === 'eth_getLogs') return [log(Number(params[0].toBlock))];
         return Number(params[1]) >= first ? (method === 'eth_getBalance' ? '0x1' : '0x0') : '0x0';
@@ -102,14 +103,41 @@ test('限流指数退避、间隔翻倍，连续二十次成功后减半，五�
   assert.match(k.state().error.message, /RPC 繁忙/); fail = false; k.resume(); await until(() => k.state().status === 'done');
 });
 
-test('大地址按首段数据量或耗时等待确认，暂停恢复不绕过确认', async () => {
-  for (const options of [{ bytes: 1000000, head: 999999 }, { duration: 40000, head: 999999 }]) {
-    const t = setup({ ...options, first: 0 }), h = t.start(); await until(() => h.state().status === 'confirm');
+test('RPC 本批超过 5 MB 或 60 秒后停在段末，确认只放行下一批', async () => {
+  for (const [options, segments] of [[{ bytes: 900000 }, 3], [{ duration: 16000 }, 2]]) {
+    const t = setup({ ...options, first: 0 }), h = t.start();
+    await until(() => h.state().status === 'confirm');
+    assert.equal(h.state().segments, segments);
     const n = t.calls.length; h.pause(); h.resume();
-    for (let i = 0; i < 100; i++) await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(t.calls.length, n); assert.equal(h.state().status, 'confirm');
-    h.confirm(); await until(() => h.state().status === 'done');
+    h.confirm(); await until(() => h.state().status === 'confirm');
+    assert.equal(h.state().segments, segments * 2);
+    assert.equal(t.calls.length, n + segments * 2); h.stop();
   }
+});
+
+test('RPC 按共享累计器的 5 万笔上限结束，重开只补扫新增区块', async () => {
+  const addr = A(1), acc = createAccumulator(addr);
+  acc.add(Array.from({ length: 49998 }, (_, idx) => ({
+    id: `index:${idx}`, hash: '0x123', from: addr, to: A(2), block: 110000, idx: 49998 - idx, amountRaw: 1n,
+  })));
+  const t = setup({ reply: (method, params) => {
+    if (method !== 'eth_getLogs') return '0x1';
+    const to = Number(params[0].toBlock);
+    return to === 89999 ? [log(to - 1), log(to)] : [log(to)];
+  } }), h = t.scanner.start(addr, { accumulator: acc });
+  await until(() => h.state().status === 'done');
+  assert.equal(h.state().limited, true); assert.equal(acc.stats().count, 50000);
+  assert.equal(h.snapshot().range.fromBlock, 89999);
+  assert.equal(t.calls.filter(c => c.method === 'eth_getLogs').length, 4);
+  const n = t.calls.length; h.toGenesis(); h.confirm();
+  await new Promise(resolve => setImmediate(resolve)); assert.equal(t.calls.length, n);
+  t.head(100009); assert.equal(t.start(), h);
+  await until(() => h.state().status === 'done' && h.state().head === 100009);
+  assert.equal(h.state().limited, true); assert.equal(acc.stats().count, 50001);
+  assert.equal(t.calls.length, n + 2);
+  assert.ok(t.calls.slice(n).every(c => Number(c.params[0].fromBlock) === 100000));
 });
 
 for (const problem of [Object.assign(new Error('过大'), { code: -32012 }), new Error('请求超时')]) test(`${problem.message} 二分两层，不丢失结果`, async () => {
