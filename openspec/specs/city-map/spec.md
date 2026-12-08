@@ -236,3 +236,18 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 用户打开地图
 - **THEN** 左下角没有“个人实验 · 只读公开链上数据”这行文字
 
+### Requirement: 钟楼区块电表
+钟楼面板 SHALL 显示“区块电表”：最近 120 个块的 gasUsedRatio 条形图（每块一根；以本窗口最满的一块为图顶、至少 1%，高度取平方根，并标出最满一块的占用率）、空块占比、平均占用率、基础费、小费中位数与 90 分位（gwei，只统计非空块），以及“按当前价格，10 万 gas ≈ X USDC”（X 按基础费加小费中位数、18 位小数换算，显示 6 位小数）。系统 SHALL 只在钟楼面板打开、页面在前台且降级等级为 0 时，每 15 秒经令牌桶 `ambient` 优先级读一次 `eth_feeHistory(120, latest, [50, 90])`；面板打开期间，城市雾 SHALL 取同一结果的最近 10 个块，原有 60 秒的雾请求暂停。面板关闭后 MUST 停止读取电表。汇总 MUST 是纯函数，数据只存于内存，链上数值 MUST NOT 写入 innerHTML。中英文案齐全。
+
+#### Scenario: 打开钟楼面板
+- **WHEN** 用户点击钟楼，面板保持打开 30 秒
+- **THEN** 电表显示 120 根用量条和各项数字，期间 `eth_feeHistory` 请求不超过 3 次，且没有额外的 60 秒雾请求
+
+#### Scenario: 关闭面板
+- **WHEN** 用户关闭钟楼面板并在地图停留 60 秒
+- **THEN** 不再发电表请求，雾恢复每 60 秒一次的原有读取
+
+#### Scenario: 空块与费用换算
+- **WHEN** 结果中 120 个块有 30 个 gasUsedRatio 为 0，基础费 20 gwei，小费中位数 5 gwei
+- **THEN** 显示空块 25%，10 万 gas ≈ 0.002500 USDC
+

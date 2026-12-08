@@ -13,6 +13,7 @@ import { buildCity, LAYOUT } from '../world/city.js';
 import { BRIDGE } from '../world/catalog.js';
 import { createCityControls } from '../world/controls.js';
 import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
+import { FEE_METER_INTERVAL, isFeeMeterActive, shouldPollFeeMeter, summarizeFeeHistory } from '../world/fee-meter.js';
 import { DISTRICT_INDEX, FACADE_U, LAMP_U, glowTex } from '../world/kit.js';
 import { createCityHud } from '../world/labels.js';
 import { blockSeconds } from '../world/readouts.js';
@@ -47,7 +48,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
   let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind, haloTier;
   let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
-  let nextFog = 0, pendingFog = false, epoch = 0, navigation = 0;
+  let nextFog = 0, pendingFog, epoch = 0, navigation = 0;
+  let nextMeter = 0, pendingMeter, meterActive = false;
+  const meterStats = { requests: 0, bytes: 0, last: null };
 
   function setHeat(next, now = performance.now()) {
     heat = next;
@@ -68,6 +71,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function setStatus(next) {
     status = next;
+    syncFeeMeter();
     if (next.lastSettle) {
       settle = next.lastSettle;
       settleAt = next.heat?.['fx.settle']?.lastAt ?? settleAt;
@@ -125,6 +129,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('city:heat', setHeat);
   bus.on('city:status', setStatus);
   bus.on('city:events', addEvents);
+  bus.on('tv', syncFeeMeter);
   bus.on('goal', () => {
     if (running() && !document.hidden) {
       haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
@@ -139,26 +144,78 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     panelDirty = true;
   });
 
+  function updateFog(ratios) {
+    fog = fogLevel(ratios);
+    const density = FOG_A * fogFactors[fog ?? 0];
+    scene.fog.density = fogDensity.value = density;
+    panelDirty = true;
+  }
+
+  const meterState = () => ({
+    open: hud?.panelFocus() === 'clock',
+    hidden: document.hidden,
+    level: status?.level,
+    running: running() && !switching,
+  });
+
+  function syncFeeMeter() {
+    const enabled = isFeeMeterActive(meterState());
+    if (enabled === meterActive) return;
+    meterActive = enabled;
+    nextFog = performance.now() + fogInterval;
+    if (enabled) pendingFog?.abort();
+    else pendingMeter?.abort();
+  }
+
+  async function pollFeeMeter(now) {
+    if (!shouldPollFeeMeter({ ...meterState(), now, next: nextMeter, pending: Boolean(pendingMeter) })) return;
+    const mapEpoch = epoch;
+    pendingMeter = new AbortController();
+    const { signal } = pendingMeter;
+    const allowed = () => !signal.aborted && epoch === mapEpoch && isFeeMeterActive(meterState());
+    nextMeter = now + FEE_METER_INTERVAL;
+    try {
+      await getNetworkBucket(net.key).acquire('ambient', signal);
+      if (!allowed()) return;
+      nextMeter = performance.now() + FEE_METER_INTERVAL;
+      meterStats.requests++;
+      const result = await rpc(net.rpc, 'eth_feeHistory', ['0x78', 'latest', [50, 90]], undefined,
+        bytes => { meterStats.bytes += bytes; }, undefined, signal);
+      if (!allowed()) return;
+      const summary = summarizeFeeHistory(result);
+      if (!summary) return;
+      meterStats.last = Date.now();
+      hud.meter(summary);
+      if (summary.bars.length >= 10) updateFog(summary.bars.slice(-10));
+    } catch {
+      // 电表请求失败时保留上次结果，等下一轮再读。
+    } finally {
+      pendingMeter = null;
+    }
+  }
+
   async function pollFog(now) {
+    if (meterActive) {
+      nextFog = now + fogInterval;
+      return;
+    }
     if (pendingFog || !running() || document.hidden || status?.level > 0 || !feed?.lastBlock || now < nextFog) return;
-    const visit = epoch;
-    pendingFog = true;
+    const mapEpoch = epoch;
+    pendingFog = new AbortController();
+    const { signal } = pendingFog;
+    const allowed = () => !signal.aborted && !meterActive && running() && epoch === mapEpoch &&
+      !document.hidden && !(status?.level > 0);
     nextFog = now + fogInterval;
     try {
-      await getNetworkBucket(net.key).acquire('ambient');
-      if (!running() || epoch !== visit || document.hidden || status?.level > 0) return;
+      await getNetworkBucket(net.key).acquire('ambient', signal);
+      if (!allowed()) return;
       nextFog = performance.now() + fogInterval;
-      const result = await rpc(net.rpc, 'eth_feeHistory', ['0xa', 'latest', []]);
-      if (running() && epoch === visit) {
-        fog = fogLevel(result?.gasUsedRatio);
-        const density = FOG_A * fogFactors[fog ?? 0];
-        scene.fog.density = fogDensity.value = density;
-        panelDirty = true;
-      }
+      const result = await rpc(net.rpc, 'eth_feeHistory', ['0xa', 'latest', []], undefined, undefined, undefined, signal);
+      if (allowed()) updateFog(result?.gasUsedRatio);
     } catch {
       // 氛围请求失败时沿用上一轮雾量，避免干扰主轮询。
     } finally {
-      pendingFog = false;
+      pendingFog = null;
     }
   }
 
@@ -302,7 +359,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const bridge = world.bridgeTops[0];
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
-    hud = createCityHud({ places, contracts, low: phone, reduced, openedAt });
+    hud = createCityHud({ places, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter });
+    document.addEventListener('visibilitychange', syncFeeMeter);
     function go(id, opts) {
       const request = ++navigation;
       if (id !== 'stadium' || (warmed && !stadiumScene().mounted)) return ctx.go(id, opts);
@@ -318,6 +376,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     window.__debug.marketMap = () => ({
       samples: { ...samples }, fxHint: activeKeyHint('fx'), bazaarHint: activeKeyHint('bazaar'),
     });
+    window.__debug.meter = () => ({ active: isFeeMeterActive(meterState()), ...meterStats });
     const initialStatus = cityStatus();
     setHeat(initialStatus.heat);
     setStatus(initialStatus);
@@ -351,7 +410,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (towerClock.height !== previousHeight || (panelDirty && !switching)) updateTower(beat);
     if (panelDirty && !switching) updateReadouts();
     updateLights(dt, now, viewCamera);
-    if (!switching) void pollFog(now);
+    syncFeeMeter();
+    if (!switching) {
+      if (meterActive) void pollFeeMeter(now);
+      void pollFog(now);
+    }
   }
 
   function parkMap(preserve) {
@@ -423,6 +486,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       navigation++;
       active = false;
       epoch++;
+      pendingFog?.abort();
       sampler?.stop();
       recentPlace = null;
       parkMap(to === 'lighthouse');
@@ -432,6 +496,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       points.geometry.setDrawRange(0, 0);
     },
     dispose() {
+      document.removeEventListener('visibilitychange', syncFeeMeter);
+      pendingMeter?.abort();
+      pendingFog?.abort();
       sampler?.stop();
       sampler = null;
       controls.dispose();
@@ -454,6 +521,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       parked = false;
       engine.renderer.renderLists.dispose();
       world = controls = hud = travel = places = points = signMeshes = null;
+      syncFeeMeter();
     },
     update(dt, now) {
       if (loan) return;
@@ -478,6 +546,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     aimCamera(camera) { world.updateReflections(camera); },
     setTransition(value) {
       switching = value;
+      syncFeeMeter();
       controls.lock(value);
       document.body.classList.toggle('city-transition', value);
       if (!value && active) warmSoon();

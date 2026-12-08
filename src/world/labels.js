@@ -30,7 +30,7 @@ function introRow(list, label, value, cls) {
   return body;
 }
 
-export function createCityHud({ places, contracts, low, reduced, openedAt }) {
+export function createCityHud({ places, contracts, low, reduced, openedAt, onPanelChange }) {
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
@@ -102,6 +102,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
   }
 
   let actions, data = {}, focused, hovering, panelMetric, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
+  let meterSummary, meterBody;
   let step = 0, hoverPointer, hoverData, recentLabel, recentTimer, flightLabel;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
 
@@ -135,7 +136,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     focused = p;
     panel.hidden = !p;
     panelMetric = aboutStatus = clockStatus = clockUpdated = null;
-    if (!p) return;
+    meterBody = null;
+    if (!p) {
+      onPanelChange?.();
+      return;
+    }
     const district = p.district === 'center' ? t('cityDistrictCenter') : name(p.district);
     const status = element('small', 'city-kicker', district + ' · ' + t('cityStatus_' + p.status));
     const heading = element('h2', '', name(p.id));
@@ -148,6 +153,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
       introRow(intro, p.id === 'clock' ? 'SeeClock' : 'See', t('citySee_' + p.id));
       panelMetric = introRow(intro, 'Now', '', 'city-metric');
       if (p.id === 'clock') {
+        const meter = element('section', 'city-meter');
+        meterBody = element('div');
+        meter.append(element('h3', '', t('cityMeterTitle')), meterBody);
+        paintMeter();
+        content.push(meter);
         clockStatus = element('p');
         clockUpdated = element('p');
         const details = element('details', 'city-about');
@@ -178,6 +188,38 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     }
     panel.replaceChildren(...content);
     updateDetails();
+    onPanelChange?.();
+  }
+
+  function paintMeter() {
+    if (!meterBody) return;
+    if (!meterSummary) {
+      meterBody.textContent = t('cityMeterLoading');
+      return;
+    }
+    const { bars, emptyShare, avgUsed, baseGwei, tipP50Gwei, tipP90Gwei, per100k, oldestBlock, newestBlock } = meterSummary;
+    const percent = new Intl.NumberFormat(lang(), { style: 'percent', maximumFractionDigits: 2 });
+    const fee = new Intl.NumberFormat(lang(), { maximumFractionDigits: 9 });
+    const cost = new Intl.NumberFormat(lang(), { useGrouping: false, minimumFractionDigits: 6, maximumFractionDigits: 6 });
+    const blocks = new Intl.NumberFormat(lang());
+    const chart = element('div', 'city-meter-chart');
+    chart.setAttribute('role', 'img');
+    chart.setAttribute('aria-label', t('cityMeterChart', { count: bars.length }));
+    // Arc 的区块通常只用到上限的 1% 左右，按 0–100% 画会贴底：改按本窗口最满的一块（至少 1%）做图顶，
+    // 再取平方根，避免一个特别满的块把其余的压平。
+    const peak = Math.max(...bars, .01);
+    for (const ratio of bars) {
+      const bar = element('div', ratio === 0 ? 'city-meter-empty' : '');
+      bar.style.height = (Math.sqrt(ratio / peak) * 100) + '%';
+      chart.append(bar);
+    }
+    meterBody.replaceChildren(chart,
+      element('p', '', t('cityMeterUsage', { empty: percent.format(emptyShare), average: percent.format(avgUsed), peak: percent.format(Math.max(...bars)) })),
+      element('p', '', t('cityMeterFees', {
+        base: fee.format(baseGwei), p50: fee.format(tipP50Gwei), p90: fee.format(tipP90Gwei),
+      })),
+      element('p', 'city-meter-cost', t('cityMeterCost', { cost: cost.format(per100k) })),
+      element('p', '', t('cityMeterRange', { oldest: blocks.format(oldestBlock), newest: blocks.format(newestBlock) })));
   }
 
   function updateDetails() {
@@ -254,7 +296,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
   return {
     tv: isTv,
     interact(value) { actions = value; },
-    show(value) { root.hidden = !value; if (!value) recent(null); },
+    show(value) {
+      root.hidden = !value;
+      if (!value) recent(null);
+      onPanelChange?.();
+    },
     dispose() { recent(null); root.remove(); },
     recent,
     localize,
@@ -265,6 +311,8 @@ export function createCityHud({ places, contracts, low, reduced, openedAt }) {
     overview(value) { overview.hidden = !value; },
     clock: updateClock,
     panel: paintPanel,
+    panelFocus: () => root.hidden || panel.hidden || isTv() ? null : focused?.id,
+    meter(summary) { meterSummary = summary; paintMeter(); },
     notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? t('cityUnknown') : ''; },
     flying(value) {
       // 飞行中隐藏全部标注（含城区名），飞行中再点建筑仍可排队进入。
