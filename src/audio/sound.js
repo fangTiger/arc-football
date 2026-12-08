@@ -280,9 +280,10 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       noiseHit(at + .046, { f: 640, q: 1.5, peak: .012, d: .19, out: galleryMix });
     }
     if (kind === 'exchangeBell') {
-      tone(at, { f: 466, peak: .16, d: 1.45, out: exchangeMix });
-      tone(at + .02, { f: 933, peak: .095, d: 1.03, out: exchangeMix });
-      tone(at + .025, { f: 1522, peak: .042, d: .62, out: exchangeMix });
+      // 12-09 实测开市钟峰值约 -11.6 dBFS，高于所有旧场所提示音（最响约 -13 dBFS），整体压低约 3 dB。
+      tone(at, { f: 466, peak: .112, d: 1.45, out: exchangeMix });
+      tone(at + .02, { f: 933, peak: .067, d: 1.03, out: exchangeMix });
+      tone(at + .025, { f: 1522, peak: .03, d: .62, out: exchangeMix });
     }
     if (kind === 'exchangeTrade') {
       // 保留最近两次实际发声的时间，限制任意一秒内的提示数量。
