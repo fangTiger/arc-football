@@ -7,6 +7,7 @@ import { batch, cube, disposeMarket, instance, lit, mesh, sign, surface } from '
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { createArtCache } from './art.js';
 import { galleryRow, roomSeriesLabel, roomTitle } from './hud.js';
+import { dressGallery, workLabels } from './props.js';
 import { galleryInitial, galleryRooms, ROOM_LIMIT } from './rules.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.11, bloom: [.36, .42, .87], vig: .44, contrast: 1.03 };
@@ -42,31 +43,10 @@ function buildRooms(scene) {
     ctx.fillRect(0, h - 6, w, 6);
   }).texture;
   const wash = new THREE.MeshBasicMaterial({ map: wallWash, transparent: true, depthWrite: false });
-  const floorArt = canvasTexture(768, 640, (ctx, w, h) => {
-    ctx.fillStyle = '#25242c';
-    ctx.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 38) for (let y = 0; y < h; y += 64) {
-      const tint = ((x * 17 + y * 19) % 19) + 27;
-      ctx.fillStyle = `rgb(${tint},${tint - 1},${tint + 4})`;
-      ctx.fillRect(x, y, 37, 63);
-    }
-    // 用地面贴图绘制灯带的柔和反光。
-    for (let i = 0; i < 5; i++) pool(ctx, 123 + i * 130, 166 + (i - 2) ** 2 * 26, 82, 124, '#a16a4f94');
-    pool(ctx, 388, 399, 147, 107, '#74627648');
-    ctx.strokeStyle = '#8c65504d';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(42, 53, w - 84, h - 106);
-  }).texture;
-  const floor = mesh(scene, panel, new THREE.MeshBasicMaterial({ map: floorArt }), 0, 0, 1.8, 38, 30);
-  floor.rotation.x = -Math.PI / 2;
-  const upper = surface('#292738', { emissive: '#332938', emissiveIntensity: .23 });
+  const upper = surface('#514750', { emissive: '#4d3033', emissiveIntensity: .24 });
   mesh(scene, cube, upper, 0, 4.8, -9.8, 36.7, 9.6, .3);
-  mesh(scene, cube, dark, 0, 8.9, -6.4, 36.7, .24, 7.2);
-  for (const y of [6.72, 8.09]) mesh(scene, cube, trim, 0, y, -9.53, 36.7, .055, .12);
-  for (const x of [-17.7, 17.7]) {
-    mesh(scene, cube, dark, x, 2.65, 1.6, .34, 5.3, 22);
-    mesh(scene, cube, gold, x * .998, .16, 1.6, .04, .034, 22);
-  }
+  mesh(scene, cube, dark, -17.7, 2.65, 1.6, .34, 5.3, 22);
+  mesh(scene, cube, gold, -17.66, .16, 1.6, .04, .034, 22);
 
   function easel(root, x, z, width, height) {
     mesh(root, cube, trim, x, height - .09, z, width, .19, .56);
@@ -105,7 +85,7 @@ function buildRooms(scene) {
       }
       return mesh(room, panel, lit('#fff8ec'), x, y, .163, .89, 1.1125);
     });
-    return { room, nameplate, slots };
+    return { room, nameplate, slots, paintLabels: workLabels(room, panel, slots) };
   });
 
   // 射灯在挂妥时打亮新作，平时由各厅固定暖光照明。
@@ -120,6 +100,7 @@ function buildRooms(scene) {
   const carriedArt = mesh(carrier, panel, lit('#fff4e3'), 0, 0, .083, .89, 1.1125);
   const step = mesh(scene, cube, walnut, 0, 0, 0, .88, stepHeight, .74);
   step.visible = carrier.visible = false;
+  dressGallery(scene, rooms);
   scene.updateMatrixWorld(true);
   return { rooms, spot, rim, step, carrier, carriedArt, frames, mattes, emptyBacks };
 }
@@ -196,7 +177,7 @@ export function createInterior({ engine, showDetail, markTransaction }) {
     cache.retain([...exhibits.flatMap(room => room.works), ...(active ? [active.work] : [])]);
     setMap(carriedArt, active?.work);
     frames.count = mattes.count = emptyBacks.count = 0;
-    rooms.forEach(({ room, nameplate, slots }, index) => {
+    rooms.forEach(({ room, nameplate, slots, paintLabels }, index) => {
       const exhibit = exhibits[index];
       const { series, works, continued } = exhibit;
       nameplate.paint(roomTitle(index) + (series ? ' / ' + roomSeriesLabel(exhibit) : ''));
@@ -220,6 +201,7 @@ export function createInterior({ engine, showDetail, markTransaction }) {
           instance(emptyBacks, emptyBacks.count, world.x, world.y, world.z, .89, 1.1125, 1, undefined, yaw);
         }
       });
+      paintLabels();
     });
   }
 

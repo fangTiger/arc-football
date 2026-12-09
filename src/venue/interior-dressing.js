@@ -62,11 +62,12 @@ export function dressing(scene, build) {
     if (!retained.has(geometry)) geometry.dispose();
   }
   scene.add(set);
+  return set;
 }
 
 export function skyline(district) {
   return (ctx, w, h) => {
-    const random = rng({ hangar: 16, harbor: 88, finance: 376, civic: 91 }[district]);
+    const random = rng({ hangar: 16, harbor: 88, finance: 376, civic: 91, market: 149 }[district]);
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, '#101c34');
     sky.addColorStop(.69, district === 'civic' ? '#564350' : '#34506a');

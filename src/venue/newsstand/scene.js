@@ -3,9 +3,10 @@ import { bus } from '../../bus.js';
 import { t } from '../../world/i18n-city.js';
 import { rng } from '../../render/textures.js';
 import { createAmbient, walk, work } from '../ambient.js';
-import { disposeMarket } from '../market-scene.js';
-import { canvasTexture, createGlow, VENUE_GRADE } from '../scene-kit.js';
+import { batch, cube, disposeMarket, instance, surface } from '../market-scene.js';
+import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { headline, newsCopy } from './copy.js';
+import { dressNewsstand } from './props.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.12, bloom: [.32, .36, .88], vig: .57, contrast: 1.06 };
 const ink = '#213b3b';
@@ -32,12 +33,13 @@ const plane = (parent, material, w, h, x, y, z) => put(parent, new THREE.PlaneGe
 function sidewalkTexture() {
   return canvasTexture(512, 512, (ctx, w, h) => {
     const random = rng(42);
-    ctx.fillStyle = '#2c363c';
+    ctx.fillStyle = '#393b3d';
     ctx.fillRect(0, 0, w, h);
     for (let row = 0; row < 8; row++) for (let col = -1; col < 8; col++) {
       const x = col * 64 + (row % 2) * 32, y = row * 64;
-      const gray = 68 + random() * 14;
-      ctx.fillStyle = `rgb(${gray},${gray + 6},${gray + 7})`;
+      const gray = 76 + random() * 20;
+      const warm = (row + col * 3) % 5 === 0;
+      ctx.fillStyle = warm ? `rgb(${gray + 12},${gray + 5},${gray})` : `rgb(${gray},${gray + 6},${gray + 8})`;
       ctx.fillRect(x + 1, y + 1, 62, 62);
       ctx.fillStyle = '#b4b0a02c';
       ctx.fillRect(x + 2, y + 1, 60, 1);
@@ -52,7 +54,7 @@ function sidewalkTexture() {
 function street(scene) {
   const pavement = sidewalkTexture();
   pavement.wrapS = pavement.wrapT = THREE.RepeatWrapping;
-  pavement.repeat.set(8, 3);
+  pavement.repeat.set(12, 2.6);
   const tiles = new THREE.MeshStandardMaterial({ map: pavement, roughness: .54, metalness: .14 });
   const asphalt = standard('#233340', .34, .32);
   const curb = standard('#677774');
@@ -88,18 +90,6 @@ function street(scene) {
   for (let x = -24; x < 25; x += 4) {
     box(scene, paint, 2.35, .012, .07, x, -.168, 9);
   }
-  const iron = standard('#2b413f', .4, .5);
-  const white = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe1aa').multiplyScalar(2) });
-  for (const [x, z] of [[-4.35, 1.4], [6.2, 1.65], [-19, -3.5], [16, -4]]) {
-    put(scene, new THREE.CylinderGeometry(.052, .098, 4.8, 10), iron, x, 2.42, z);
-    put(scene, new THREE.CylinderGeometry(.15, .19, .3, 10), iron, x, .15, z);
-    box(scene, iron, .64, .085, .10, x + .24, 4.75, z);
-    box(scene, iron, .48, .18, .33, x + .53, 4.68, z);
-    box(scene, white, .36, .037, .25, x + .53, 4.58, z);
-    const glow = createGlow('#ffca86', { size: 1.15, opacity: .6 });
-    glow.position.set(x + .53, 4.57, z + .03);
-    scene.add(glow);
-  }
 }
 
 function background(scene) {
@@ -124,7 +114,7 @@ function background(scene) {
   const facade = basic(windows, { color: '#bcc2c8' });
   const slate = standard('#334453');
   const trim = standard('#54616b');
-  for (const [x, z, w, h] of [[-13, -11, 10, 12], [0, -14, 13, 13], [12, -16, 9, 15], [24, -23, 12, 19], [-23, -21, 10, 22]]) {
+  for (const [x, z, w, h] of [[-13, -17, 9, 9], [-1.2, -19, 10.6, 7.2], [11, -21, 9, 11], [24, -26, 12, 14], [-23, -23, 10, 14]]) {
     box(scene, slate, w, h, 5, x, h / 2, z);
     plane(scene, facade, w - .25, h - 1.75, x, h / 2 + .1, z + 2.52);
     box(scene, trim, w + .16, .16, 5.2, x, h - .16, z);
@@ -248,7 +238,7 @@ function kiosk(scene) {
       box(scene, frame, 1.91, .033, .035, x, y - .22, 1.78);
     }
   }
-  const interior = new THREE.PointLight('#ffd3a0', 22, 8, 1.7);
+  const interior = new THREE.PointLight('#ffd3a0', 14, 7, 1.7);
   interior.position.set(0, 2.95, 1.2);
   scene.add(interior);
 
@@ -314,7 +304,10 @@ export function createNewsScene() {
   street(scene);
   background(scene);
   const { mast, ticker } = kiosk(scene);
+  dressNewsstand(scene);
   const papers = Array.from({ length: 6 }, (_, i) => makeExtra(scene, i));
+  const clips = batch(scene, cube, surface('#bc9567', { metalness: .24 }), papers.length);
+  clips.raycast = () => {};
   let extras = [], hanging, lastHang = -Infinity;
   let latest = [], line = '', offset = 0, lastPaint = -Infinity;
   const handAt = new THREE.Vector3(.85, 1.6, 1.06);
@@ -339,6 +332,15 @@ export function createNewsScene() {
           walk([4.8, .02, 4.7], [2, .02, 4.55], [-1.1, .02, 4.55], [-4.25, .02, 4.25])] },
     ],
   });
+
+  function syncClips() {
+    clips.count = 0;
+    // 头一张翻飞时不带夹子，等它抵达绳索再显示。
+    for (let slot = Number(Boolean(hanging)); slot < extras.length; slot++) {
+      const { x, y, z } = papers[slot].target;
+      instance(clips, clips.count, x, y + .376, z + .035, .086, .118, .051);
+    }
+  }
 
   function paintTicker(dt = 0) {
     ticker.redraw((ctx, w, h) => {
@@ -394,11 +396,14 @@ export function createNewsScene() {
       paper.mesh.position.copy(paper.target);
       paper.mesh.visible = true;
     });
+    hanging = undefined;
+    papers[0].mesh.rotation.set(0, 0, 0);
     if (moving) {
       paperFrom.copy(handAt);
       hanging = { start: now, phase: 0 };
       papers[0].mesh.position.copy(paperFrom);
     }
+    syncClips();
     bus.emit('market:sound', { place: 'newsstand', kind: 'paper' });
   }
 
@@ -426,7 +431,10 @@ export function createNewsScene() {
         mesh.position.lerpVectors(paperFrom, target, phase);
         mesh.position.y += arc * .31;
         mesh.rotation.set(-arc * .38, arc * .72, arc * .16);
-        if (phase === 1) hanging = null;
+        if (phase === 1) {
+          hanging = null;
+          syncClips();
+        }
       }
     },
     stats: () => ({ extras: extras.length }),
