@@ -15,3 +15,7 @@ HANDOFF-PROMPT.md
 
 # 本地临时验收脚本
 tests/.*.tmp.mjs
+
+# 视频制作：素材与渲染结果不入库
+video/**/assets/
+video/**/out/
