@@ -47,10 +47,12 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
   let state = dockInitial, queue = [], current, fixedPools, elapsed = 0;
   let visit, enriching, retryAt = 0;
   const ambient = createAmbient({
-    scene, seed: 924, minimumTraffic: 2, recent: () => state.recent,
+    scene, seed: 924, minimum: 2, minimumTraffic: 2, recent: () => state.recent,
     actors: [
-      { prop: 'straddle', pace: 2.4, phase: .25, loop: patrol([1.0, .025, 13.65], [19.65, .025, 13.65]) },
-      { prop: 'truck', pace: 1.75, phase: .72, scale: .81, loop: patrol([-3.2, .025, -15], [-3.2, .025, 9.65]) },
+      { prop: 'truck', pace: 2.4, phase: .25, loop: patrol([1, .025, 14.2], [19.35, .025, 14.2]) },
+      { prop: 'truck', pace: 1.75, phase: .72, scale: .81, loop: patrol([-2.6, .025, -12.5], [-2.6, .025, 9.65]) },
+      { uniform: true, scale: 1.55, pace: 1.15, phase: .45, loop: patrol([2.1, .025, 15.7], [9.7, .025, 15.7]) },
+      { uniform: true, scale: 1.62, pace: 1.04, phase: .35, loop: patrol([16.1, .025, 10.45], [21.1, .025, 10.45]) },
     ],
   });
 

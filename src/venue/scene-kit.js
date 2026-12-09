@@ -174,10 +174,23 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
       const mix = Math.min(1, dt * 12);
       const wave = Math.sin(time * 4.8);
       if (action === 'wait' || action === 'walk') return;
-      if (action === 'sit') {
-        actor.body.position.y = -.39;
+      if (action === 'sit' || action === 'deliberate') {
+        actor.body.position.y = action === 'deliberate' ? -.55 : -.39;
         actor.hpL.rotation.z = actor.hpR.rotation.z = 1.48;
         actor.knL.rotation.z = actor.knR.rotation.z = -1.48;
+        if (action === 'deliberate') {
+          const reading = .5 + .5 * Math.sin(time * 1.45);
+          actor.chest.rotation.y += .16 * Math.sin(time * 1.15);
+          actor.neck.rotation.z = -.32 * reading;
+          actor.shR.rotation.z = .32 + .52 * reading;
+          actor.elR.rotation.z = .63 + .55 * reading;
+          return;
+        }
+      }
+      if (action === 'gavel') {
+        actor.shR.rotation.z = .72;
+        actor.elR.rotation.z = 1.08;
+        return;
       }
       if (action === 'read' || action === 'sip' || action === 'lookout') {
         const lookout = action === 'lookout';

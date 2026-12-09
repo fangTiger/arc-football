@@ -162,13 +162,14 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     const actorSeed = Math.floor(random() * 0xffffffff);
     const choice = outfits[Math.floor(random() * outfits.length)];
     const car = vehicle(actor.prop);
-    const worker = car ? null : createWorker({
+    const worker = car || actor.model ? null : createWorker({
       clothing: choice, helmet: '#a8966e', seed: actorSeed, casual: !actor.uniform, lowPoly: true,
       ...actor.appearance,
     });
     const root = worker?.root ?? new THREE.Group();
     root.scale.setScalar(actor.scale ?? (car ? 1 : .92 + random() * .16));
-    const props = propsFor(root, actor.prop, bodyColors[index % bodyColors.length]);
+    const props = actor.model?.((...args) => addProp(root, ...args)) ??
+      propsFor(root, actor.prop, bodyColors[index % bodyColors.length]);
     const mail = worker && actor.mail && addProp(worker.hand, 'box', .09, -.022, 0, .23, .015, .15, '#d2b68f');
     if (mail) props.push(mail);
     const held = worker ? (actor.held ?? []).map(([action, shape, size, color]) => {
@@ -354,7 +355,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         const obstructing = !person.car && translucent?.opacity < 1 && occlusion.test(person.root.position);
         const collection = obstructing ? faded : batches;
         if (obstructing) fadedActors.push(person.index);
-        person.actor.onPose?.(person.worker?.hand, person.root.rotation.y);
+        person.actor.onPose?.(person.worker?.hand, person.root.rotation.y, person.root);
         if (person.car) person.actor.onCarPose?.(person.root.position, person.root.rotation.y, person.root.scale.x);
         for (const { mesh, shape, color } of person.slots) {
           if (!mesh.visible) continue;
@@ -432,7 +433,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       camera.updateMatrixWorld();
       let best, score = Infinity;
       for (const person of humans) {
-        if (!person.visible || person.yielding) continue;
+        if (!person.visible || person.yielding || person.actor.seat) continue;
         for (const { mesh } of person.slots) {
           if (mesh.name !== 'torso' && mesh.name !== 'head') continue;
           projected.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(group.matrixWorld).project(camera);

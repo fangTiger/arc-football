@@ -1,7 +1,7 @@
 import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
-import { createAmbient } from '../ambient.js';
+import { createAmbient, walk, work } from '../ambient.js';
 import { eventKey } from '../hourly.js';
 import { batch, cube, disposeMarket, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
@@ -37,7 +37,7 @@ function buildRooms(scene) {
   const gold = lit('#b68a66');
   const lamp = lit('#ffdfab');
   const wallWash = canvasTexture(320, 256, (ctx, w, h) => {
-    for (let i = 0; i < 4; i++) pool(ctx, 49 + i * 74, 80, 56, 152, '#eea16f92');
+    for (let i = 0; i < 4; i++) pool(ctx, 49 + i * 74, 80, 56, 152, '#f1b089b3');
     ctx.fillStyle = '#161522';
     ctx.fillRect(0, h - 6, w, 6);
   }).texture;
@@ -132,8 +132,8 @@ export function createInterior({ engine, showDetail, markTransaction }) {
   const camera = new THREE.PerspectiveCamera(55, 1, .1, 90);
   camera.position.set(6.7, 7.9, 27);
   camera.lookAt(6.7, 2.6, -2.5);
-  scene.add(new THREE.HemisphereLight('#ffe0c8', '#564653', 1.55));
-  const fill = new THREE.DirectionalLight('#c6d6f6', 1.15);
+  scene.add(new THREE.HemisphereLight('#ffe0c8', '#564653', 1.76));
+  const fill = new THREE.DirectionalLight('#c6d6f6', 1.25);
   fill.position.set(-3, 9, 7);
   scene.add(fill);
 
@@ -156,23 +156,27 @@ export function createInterior({ engine, showDetail, markTransaction }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let state = galleryInitial, exhibits = galleryRooms(state), current, phase = 'idle', hung = 0;
   let pose = { at: benchAt, yaw: Math.PI / 2, action: 'wait' };
+  const visitors = rooms.flatMap(({ room }, index) => {
+    // 长凳两侧各留一条通道。观众由前廊入内，在低排画框前停留。
+    const worldAt = (x, z) => room.localToWorld(new THREE.Vector3(x, 0, z)).toArray();
+    return [-1, 1].map((side, lane) => {
+      const edge = side < 0 ? -2.0 : 2.32;
+      const front = worldAt(edge, 5.65 + lane * .52);
+      const promenade = lane ? [[front[0] - 1.8, 0, 3.6]] : [];
+      const aisle = worldAt(edge, 2.12);
+      const exhibit = worldAt(edge * .69, 1.45);
+      return { scale: 1.23, phase: (index * .33 + lane * .47) % 1, pace: 1.02 + lane * .14,
+        appearance: { hairStyle: (index + lane) % 5 },
+        loop: [walk(...promenade, front, aisle, exhibit), work('wait', exhibit, Math.PI / 2 + room.rotation.y, [2.4, 4.2]),
+          walk(exhibit, aisle, front, ...promenade), work('wait', promenade[0] ?? front, room.rotation.y - side * 1.2, [1.2, 2.2])],
+      };
+    });
+  });
   const ambient = createAmbient({
-    scene, seed: 219, minimum: 6, recent: () => state.recent,
+    scene, seed: 219, minimum: visitors.length + 1, recent: () => state.recent,
     actors: [
       { pose: () => pose, carrying: () => phase === 'walk', appearance: { clothing: '#a2583c', faceDetails: true }, scale: 1.07 },
-      ...rooms.map(({ room }, index) => {
-        const from = room.localToWorld(new THREE.Vector3(-1.45, 0, 3.9)).toArray();
-        const to = room.localToWorld(new THREE.Vector3(1.52, 0, 1.78)).toArray();
-        return { pose(clock) {
-          const cycle = (clock + 3.7 * index) % 21;
-          const progress = cycle < 8 ? cycle / 8 : cycle < 14 ? 1 : 1 - (cycle - 14) / 7;
-          const walk = cycle < 8 || cycle >= 14;
-          return { at: blendAt(from, to, reduced.matches ? .75 : progress),
-            action: walk && !reduced.matches ? 'walk' : 'wait', speed: .72,
-            yaw: walk && !reduced.matches ? Math.atan2(from[2] - to[2], to[0] - from[0]) + (cycle >= 14 ? Math.PI : 0)
-              : Math.PI / 2 + room.rotation.y };
-        } };
-      }),
+      ...visitors,
     ],
   });
 
@@ -201,7 +205,7 @@ export function createInterior({ engine, showDetail, markTransaction }) {
         const work = show[slot];
         art.visible = Boolean(work);
         art.userData.work = work;
-        art.material.color.set(0xfff8ec).multiplyScalar(hangingHere && phase === 'lit' && slot === 0 ? 1.26 : 1);
+        art.material.color.set(0xfff8ec).multiplyScalar(hangingHere && phase === 'lit' && slot === 0 ? 1.26 : 1.10);
         setMap(art, work);
         const { x, y } = art.position, yaw = room.rotation.y;
         room.localToWorld(world.set(x, y, .080));

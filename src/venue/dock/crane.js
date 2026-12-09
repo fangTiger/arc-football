@@ -118,6 +118,7 @@ export function createDockCrane(scene, cargo, container) {
   }
 
   set(SHIP_LIFT.x, -5.2, CLEAR, false);
+  let idleTime = 0;
   return {
     box,
     setColor(color) { box.material.color.copy(color); },
@@ -132,10 +133,13 @@ export function createDockCrane(scene, cargo, container) {
       set(SHIP_LIFT.x, -5.2, CLEAR, false);
     },
     park(dt) {
+      idleTime += dt;
       const speed = 1 - Math.exp(-dt * 2.8);
-      const x = lerp(trolley.position.x, SHIP_LIFT.x, speed);
+      const swing = .5 - .5 * Math.cos(idleTime * Math.PI / 7);
+      const x = lerp(trolley.position.x, lerp(SHIP_LIFT.x, 15.2, swing), speed);
       const z = lerp(gantry.position.z, -5.2, speed);
-      set(x, z, CLEAR, false);
+      const y = lerp(spreader.position.y, CLEAR - 2.9 * swing ** 3, speed);
+      set(x, z, y, false);
     },
     update(move) {
       const u = Math.min(1, move.elapsed / move.duration);

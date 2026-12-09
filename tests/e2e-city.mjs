@@ -1,6 +1,6 @@
 import { WORKSHOP_FILTER } from '../src/venue/workshop/filters.js';
 import { LENDING_CONTRACT, MARKET_PARAMS, MARKET_STATE, parseLending } from '../src/venue/lending/filters.js';
-import { LAYOUT } from '../src/world/catalog.js';
+import { BRIDGE as BRIDGE_PLACE, LAYOUT } from '../src/world/catalog.js';
 import { AGENT_FILTERS, AGENT_REGISTRIES, AGENT_TOPICS } from '../src/venue/agents/filters.js';
 import { collection as gallerySeries, mintLog as galleryLog, word as galleryWord } from './fixtures/gallery/logs.mjs';
 // 离线验收。主网、测试网和本地地址代理均在浏览器里拦截。
@@ -287,6 +287,12 @@ try {
     ['bazaar', 16, 0, 280, 300_000], ['keys', 2, 0, 220, 200_000], ['gold', 3, 0, 220, 200_000],
     ['apartments', 5, 3, 200, 200_000],
   ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, cars, calls, triangles));
+  await test('场所静止画面巡检', verifyQuietVenues, {
+    respondNews: () => ({ items: [], next_cursor: null }),
+    respond: (method, params) => method === 'eth_getBlockByNumber' ? {
+      number: params[0], timestamp: mock.eth_getBlockByNumber.timestamp, transactions: [],
+    } : undefined,
+  });
   const postSceneRpc = postMock({ empty: true });
   await test('邮局大厅阶段 B', page => verifyPostScene(page, postSceneRpc),
     { respond: postSceneRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
@@ -3772,6 +3778,62 @@ async function verifyAmbient(page, id, people, cars, calls, triangles) {
   }
 }
 
+async function verifyQuietVenues(page) {
+  const minimums = { agents: [9, 8], council: [28, 28], dock: [2, 2], gallery: [8, 8] };
+  const failures = [];
+  const still = [];
+  const canvas = page.locator('#gl');
+  const directory = process.env.CITY_QUIET_SHOTS;
+  for (const { id } of [...LAYOUT, BRIDGE_PLACE].filter(place => place.status === 'live')) {
+    if (id === 'clock') {
+      // 钟楼的默认机位在地图上，通过聚焦访问。
+      await open(page, '?place=map&focus=clock&lang=zh');
+      await settled(page, 'map');
+      await page.locator('.city-panel h2').getByText('钟楼').waitFor();
+      await page.locator('.city-flying').waitFor({ state: 'hidden' });
+    } else {
+      await open(page, '?place=' + id + '&lang=zh');
+      await settled(page, id);
+    }
+    await page.waitForFunction(() => window.__debug.place().render?.calls > 0);
+    // 保留默认镜头和画布尺寸，只比较 WebGL 画面。
+    const hideHud = await page.addStyleTag({
+      content: 'body *:not(:has(#gl)):not(#gl) { visibility: hidden !important; }',
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const first = await page.screenshot();
+    await page.waitForTimeout(3000);
+    const second = await page.screenshot();
+    await hideHud.evaluate(style => style.remove());
+    const diff = await screenshotDifference(page, first, second);
+    const report = await page.evaluate(id => ({
+      render: window.__debug.place().render,
+      ambient: window.__debug.venue?.(id)?.ambient,
+      framing: window.__debug.ambientFraming?.(id),
+      point: window.__debug.ambientPoint?.(id),
+    }), id);
+    log('静止画面 ' + id, { diff, ...report });
+    if (diff < .005) still.push(id);
+    if (!minimums[id]) continue;
+    const [people, tallEnough] = minimums[id];
+    if (directory) await page.screenshot({ path: directory + '/' + id + '.png' });
+    if (!(report.ambient?.actors >= people)) failures.push(id + ' 背景人数不足');
+    if (!(report.framing?.humans >= tallEnough)) failures.push(id + ' 默认机位中达到 60 像素的人物不足');
+    if (id === 'dock' && !(report.framing?.cars >= 2)) failures.push(id + ' 可见行驶集卡不足');
+    if (!report.point) {
+      failures.push(id + ' 找不到可用于悬停检查的背景人物');
+      continue;
+    }
+    await page.mouse.move(...report.point);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (await canvas.evaluate(element => getComputedStyle(element).cursor) === 'pointer') {
+      failures.push(id + ' 背景人物显示了手形光标');
+    }
+    await page.mouse.move(0, 0);
+  }
+  assert.deepEqual([...still.map(id => id + ' 画面变化低于 0.5%'), ...failures], []);
+}
+
 function screenshotDifference(page, first, second) {
   return page.evaluate(async images => {
     const canvas = document.createElement('canvas');
@@ -4937,8 +4999,16 @@ async function verifyVenuePicking(page, cases, useFixture) {
       await tip.waitFor({ state: 'hidden' });
       await page.screenshot({ path: screenshotDir + '/click.png' });
     }
+    const blockLink = id === 'council' ? await detail.locator('a[href*="/block/"]').getAttribute('href') : undefined;
     await detail.locator('.venue-detail-close').click();
     await detail.waitFor({ state: 'hidden' });
+    if (blockLink) {
+      const { representativePoints } = await marketDebug(page, id);
+      const [headX, headY] = representativePoints[targetIndex];
+      await page.mouse.click(headX, headY);
+      await detail.locator('a[href="' + blockLink + '"]').waitFor();
+      await detail.locator('.venue-detail-close').click();
+    }
   }
 }
 

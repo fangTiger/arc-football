@@ -470,8 +470,15 @@ function clock() {
   for (const dx of [-4, 4]) head.add(box(.5, 10, .5, metal, dx, -S / 2 - 11, 0));
   head.add(cyl(.12, .12, 14, neon('#eaf7ef', 1.5), 0, S / 2 + 1, 0, 6));
   head.add(sprite('#ff3b30', 3, 0, S / 2 + 15.4, 0, 1.6));
-  g.add(lightPool(civ, 56, .16));
-  return { group: g, anchor: V(0, y + 15 + S / 2 + 22, 0), hub: V(0, y + 15, 0), setHead };
+  // 广场洗地灯缓慢扫过铺地。链头读数与钟面刻度仍只响应真实区块。
+  const wash = lightPool('#a4bdb2', 43, .42);
+  g.add(wash);
+  return { group: g, anchor: V(0, y + 15 + S / 2 + 22, 0), hub: V(0, y + 15, 0), setHead,
+    update(time, { reduced }) {
+      const angle = reduced ? 0 : time * .54;
+      wash.position.set(21 * Math.cos(angle), .66, 21 * Math.sin(angle));
+    },
+  };
 }
 function gold() {
   const group = new THREE.Group(), brass = neon('#e6bb6c', .63);

@@ -1,7 +1,8 @@
 import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
-import { t } from '../../world/i18n-city.js';
+import { lang, t } from '../../world/i18n-city.js';
+import { createAmbient, work } from '../ambient.js';
 import { eventKey } from '../hourly.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
@@ -12,7 +13,7 @@ const WINDOWS = [-1.5, 4.4, 10.3];
 const CAPACITY = 8;
 const WINDOW_FOR = { agentRegistration: 0, agentMetadata: 1, agentFeedback: 2, agentValidation: 2 };
 const PALETTE = ['#f9aa66', '#79cbd4', '#db8d88', '#83c5a5', '#c9a7d5', '#e5c77e'];
-const GRADE = { ...VENUE_GRADE, exposure: 1.10, bloom: [.28, .39, .94], vig: .38 };
+const GRADE = { ...VENUE_GRADE, exposure: 1.14, bloom: [.28, .39, .94], vig: .38 };
 const QUEUE_AT = [-5.3, 2.8];
 const clamp = THREE.MathUtils.clamp;
 const ease = value => value * value * (3 - 2 * value);
@@ -66,6 +67,11 @@ function buildHall(scene) {
     place(pale, x, 3.8, -6.54, .041, 7.3, .043);
   }
   for (const x of [-14.7, 14.7]) place(dark, x, 3.8, -2.9, .35, 7.6, 9.2);
+  // 左侧前厅的进门通道在取号机与墙之间。
+  place(metal, -14.7, 1.88, 4.55, .46, 3.76, .25);
+  place(metal, -14.7, 3.82, 3.16, .46, .21, 2.98);
+  place(pale, -14.44, 3.68, 3.16, .055, .062, 2.56);
+  place(metal, -14.7, .027, 3.16, .65, .051, 2.62);
 
   for (const x of [-9.5, -.6, 8.4]) {
     place(dark, x, 8.02, -2.9, 5.65, .21, 2.36);
@@ -150,6 +156,72 @@ function robotFactory(scene) {
   };
 }
 
+const CALL_INTERVAL = 8;
+const VISITORS = 7;
+const LOBBY_CYCLE = VISITORS * CALL_INTERVAL;
+const ENTRY = [-15.5, 0, 3.15];
+const QUEUE_TAIL = [-7.75, 0, 6.6];
+const QUEUE_FRONT = [-7.75, 0, -.28];
+const EXIT = [-3, 0, 14.3];
+
+function lobbyVisitors() {
+  return Array.from({ length: VISITORS }, (_, index) => {
+    const robot = index % 2 === 1;
+    const feet = [];
+    const actor = {
+      scale: robot ? 1.45 : 1.25,
+      pose(clock) {
+        const pose = visitorPose(clock, index);
+        if (robot) {
+          const step = pose.action === 'walk' ? Math.sin(clock * 9 + index) * .12 : 0;
+          pose.at = [pose.at[0], Math.abs(step) * .28, pose.at[2]];
+          feet.forEach(({ node }, side) => { node.position.z = .035 + (side ? step : -step); });
+        } else {
+          pose.yaw -= Math.PI / 2;
+        }
+        return pose;
+      },
+    };
+    if (robot) actor.model = add => {
+      const torso = add('round', 0, .62, 0, .69, .83, .59, '#80938c');
+      const head = add('box', 0, 1.33, 0, .68, .44, .53, '#8b9b94');
+      torso.mesh.name = 'torso';
+      head.mesh.name = 'head';
+      feet.push(...[-1, 1].map(side => add('box', side * .22, .14, .035, .21, .26, .43, '#435253')));
+      return [torso, head, add('box', 0, 1.34, .27, .55, .25, .04, '#394b4e'), ...feet,
+        ...[-1, 1].flatMap(side => [
+          add('box', side * .13, 1.35, .298, .09, .071, .026, '#afd0c8'),
+          add('ball', side * .38, .69, 0, .22, .36, .22, '#546664'),
+        ])];
+    };
+    return actor;
+  });
+}
+
+function visitorPose(clock, index) {
+  const elapsed = clock + index * CALL_INTERVAL + 1.5;
+  const age = elapsed % LOBBY_CYCLE;
+  const window = (Math.floor(elapsed / LOBBY_CYCLE) + index) % WINDOWS.length;
+  const counter = [WINDOWS[window] + 1.15, 0, -1.85];
+  const aisle = [counter[0] + .45, 0, 4.2];
+  const move = (from, to, progress, speed) => ({
+    at: from.map((value, axis) => THREE.MathUtils.lerp(value, to[axis], progress)),
+    yaw: Math.atan2(to[0] - from[0], to[2] - from[2]), action: 'walk', speed,
+  });
+  if (age < 4) return move(ENTRY, QUEUE_TAIL, age / 4, 2.1);
+  if (age < 36) {
+    const tick = (age - 4) % CALL_INTERVAL;
+    const progress = (Math.floor((age - 4) / CALL_INTERVAL) + ease(clamp(tick / 2.3, 0, 1))) / 4;
+    const pose = move(QUEUE_TAIL, QUEUE_FRONT, progress, 1.5);
+    if (tick >= 2.3) pose.action = 'wait';
+    return pose;
+  }
+  if (age < 40) return move(QUEUE_FRONT, counter, (age - 36) / 4, 2.7);
+  if (age < 43) return { at: counter, yaw: Math.PI, action: 'inspect' };
+  if (age < 46) return move(counter, aisle, (age - 43) / 3, 2.7);
+  return move(aisle, EXIT, (age - 46) / (LOBBY_CYCLE - 46), 2.6);
+}
+
 export function createInterior({ engine, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#13232a');
@@ -157,8 +229,8 @@ export function createInterior({ engine, showDetail }) {
   const camera = new THREE.PerspectiveCamera(52, 1, .1, 80);
   camera.position.set(10.2, 6.65, 24.8);
   camera.lookAt(5.5, 3.25, -4.2);
-  scene.add(new THREE.HemisphereLight('#def8ff', '#46534d', 2.0));
-  const fill = new THREE.DirectionalLight('#d9ebff', 1.75);
+  scene.add(new THREE.HemisphereLight('#def8ff', '#46534d', 2.18));
+  const fill = new THREE.DirectionalLight('#d9ebff', 1.93);
   fill.position.set(1, 7, 5);
   scene.add(fill);
   const { board, drawers, indicators, stars } = buildHall(scene);
@@ -178,14 +250,23 @@ export function createInterior({ engine, showDetail }) {
     return { left: Math.min(...xs), right: Math.max(...xs) };
   }
   const makeRobot = robotFactory(scene);
-  const clerk = makeRobot(), robots = Array.from({ length: CAPACITY }, makeRobot);
-  clerk.root.visible = true;
-  clerk.root.position.set(WINDOWS[0] + .52, .89, -4.85);
-  clerk.enamel.color.set('#e3e1c7');
+  const robots = Array.from({ length: CAPACITY }, makeRobot);
+  const archiveAt = [-10.5, 0, -5.16];
+  const ambient = createAmbient({ scene, seed: 64, minimum: WINDOWS.length + 1 + VISITORS,
+    actors: [
+      ...WINDOWS.map((x, index) => ({
+        scale: 1.24, appearance: { clothing: '#617a78', hairStyle: index },
+        loop: [work('operate', [x + .16, 0, -4.73], -Math.PI / 2), work('stamp', [x + .16, 0, -4.73], -1.83)],
+      })),
+      { scale: 1.22, loop: [work('sort', archiveAt, Math.PI / 2, [3, 4]), work('read', archiveAt, 1.05)],
+        held: [['sort', 'box', [.25, .045, .32], '#a99d83'], ['read', 'box', [.25, .045, .32], '#a99d83']] },
+      ...lobbyVisitors(),
+    ],
+  });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const jobs = [];
   let state, current, called, phase = 'idle', installed = 0, flashes = 0, flashUntil = 0;
-  let notice;
+  let notice, lobbyClock = 0, lobbyCall = 0;
   const waiting = new Map();
 
   function paintWall() {
@@ -201,7 +282,9 @@ export function createInterior({ engine, showDetail }) {
   }
 
   function localize() {
-    board.paint(called ? t('agentCall', { id: called.event.agentId, window: called.window + 1 }) : t('agentStandby'));
+    const ticket = 21 + lobbyCall % 68;
+    board.paint(current ? t('agentCall', { id: current.event.agentId, window: current.window + 1 })
+      : lang() === 'zh' ? '请 ' + ticket + ' 号' : 'Ticket ' + ticket + ', please');
     if (notice) notice.textContent = t('agentNotice');
   }
 
@@ -224,7 +307,13 @@ export function createInterior({ engine, showDetail }) {
       to[0] - from[0], to[1] - from[1], progress < 1 ? 1 : 0, now);
   }
 
-  function update(_dt, now) {
+  function update(dt, now) {
+    lobbyClock += Math.min(.1, dt);
+    const nextCall = Math.floor((lobbyClock + 5.5) / CALL_INTERVAL);
+    if (lobbyCall !== nextCall) {
+      lobbyCall = nextCall;
+      if (!current) localize();
+    }
     stars.face.material.color.setScalar(now < flashUntil ? 2.0 : .39);
     jobs.forEach((job, index) => {
       const [x, z] = QUEUE_AT;
@@ -261,6 +350,7 @@ export function createInterior({ engine, showDetail }) {
     current.robot.root.visible = false;
     current = undefined;
     phase = 'idle';
+    localize();
   }
 
   function suspend() {
@@ -275,7 +365,7 @@ export function createInterior({ engine, showDetail }) {
   }
 
   return {
-    scene, camera, grade: GRADE, update,
+    scene, camera, ambient, grade: GRADE, update,
     apply(actions, nextState, { active } = {}) {
       if (state === nextState) return;
       state = nextState;
@@ -307,8 +397,6 @@ export function createInterior({ engine, showDetail }) {
       localize();
     },
     localize,
-    resume() {
-    },
     interaction: {
       targets: () => drawers.count ? [drawers] : [],
       resolve: hit => pickTarget(hit, state?.drawers[hit.instanceId]),

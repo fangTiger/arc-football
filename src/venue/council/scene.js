@@ -1,6 +1,7 @@
 import { pickPoint, pickTarget } from '../interact.js';
 import { blockRow } from './hud.js';
 import * as THREE from 'three';
+import { createAmbient, work } from '../ambient.js';
 import { t } from '../../world/i18n-city.js';
 import { batch, cube, disposeMarket, instance, lit, mesh, surface } from '../market-scene.js';
 import { canvasTexture, createGlow, VENUE_GRADE } from '../scene-kit.js';
@@ -120,6 +121,7 @@ export function createInterior({ engine, showDetail } = {}) {
     panel.rotation.set(-.12, Math.PI - angle, 0, 'YXZ');
   }
 
+  const chairs = batch(scene, cube, walnut, SEAT_LIMIT * 3 + 12);
   const seats = Array.from({ length: SEAT_LIMIT }, (_, i) => {
     const angle = (i - 6) * TAU / SEAT_LIMIT;
     const at = polar(angle, 8.63, .28);
@@ -139,18 +141,60 @@ export function createInterior({ engine, showDetail } = {}) {
       color: GOLD, transparent: true, opacity: .23, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     }), at.x, 1.93, at.z, .26, 1, .26);
     beam.visible = false;
-    return { desk, face, lamp, tag, beam, at: at.clone().setY(1.86), height: 0, impulse: -Infinity, label: '' };
+    const chair = polar(angle, 10.12, .28);
+    const rear = chair.z < -4.5;
+    instance(chairs, chairs.count, chair.x, rear ? 1.03 : .94, chair.z, 1.02, .13, .92, undefined, -angle);
+    instance(chairs, chairs.count, chair.x, .61, chair.z, .41, .67, .43, undefined, -angle);
+    const back = polar(angle, 10.53, .28);
+    instance(chairs, chairs.count, back.x, 1.34, back.z, 1.02, 1.18, .16, undefined, -angle);
+    const seat = { desk, face, lamp, tag, beam, chair, at: at.clone().setY(1.86),
+      scale: rear ? 1.35 : 1.22, hand: new THREE.Vector3(), height: 0, impulse: -Infinity, label: '' };
+    // 人物共用三批实例，只把这位代表的模型命中映射到本席的桌子。
+    desk.raycast = (raycaster, hits) => {
+      const start = hits.length;
+      seat.actor?.traverse(part => { if (part.isMesh && part.visible) part.raycast(raycaster, hits); });
+      for (let j = start; j < hits.length; j++) hits[j].object = desk;
+    };
+    return seat;
   });
 
   const orb = new THREE.Group();
   const globe = new THREE.SphereGeometry(.18, 16, 12);
-  mesh(orb, globe, lit('#fff1c8'), 0, 0, 0, 1.6, 1.6, 1.6);
-  orb.add(createGlow(GOLD, { size: 1.8, opacity: .86 }));
+  const handle = new THREE.CylinderGeometry(.07, .052, .63, 10);
+  const head = new THREE.CylinderGeometry(.19, .19, .34, 12);
+  mesh(orb, handle, walnut, 0, .16, 0);
+  mesh(orb, head, brass, 0, .49, 0).rotation.z = Math.PI / 2;
+  const gavelGlow = createGlow(GOLD, { size: 1.8, opacity: .76 });
+  orb.add(gavelGlow);
+  orb.rotation.z = -.65;
   scene.add(orb);
   const trail = Array.from({ length: 5 }, (_, i) =>
     mesh(scene, globe, bright, 0, 0, 0, .6 - i * .09, .6 - i * .09, .6 - i * .09));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let destination = null, flight, progress, focused, blockNumber, paintedBlock, language;
+
+  const audience = [-4.8, -1.6, 1.6, 4.8].map(x => {
+    const z = Math.sqrt(12.1 ** 2 - x ** 2);
+    instance(chairs, chairs.count, x, .75, z, 1.15, .14, .96);
+    instance(chairs, chairs.count, x, .35, z, .43, .70, .43);
+    instance(chairs, chairs.count, x, 1.21, z + .43, 1.15, .96, .12);
+    return { scale: 1.34, loop: [work('deliberate', [x, 0, z], Math.PI / 2)] };
+  });
+  const representatives = seats.map((seat, index) => ({
+    seat: true, scale: seat.scale, appearance: { hairStyle: index % 5 },
+    pose: () => ({ at: seat.chair.toArray(), yaw: seat.desk.rotation.y - Math.PI / 2,
+      action: index === focused ? 'gavel' : 'deliberate' }),
+    onPose(hand, yaw, actor) {
+      seat.actor = actor;
+      seat.hand.setFromMatrixPosition(hand.matrixWorld);
+      if (index === focused && !flight) {
+        orb.position.copy(seat.hand);
+        orb.rotation.y = yaw;
+      }
+    },
+  }));
+  const ambient = createAmbient({ scene, seed: 207, minimum: SEAT_LIMIT + audience.length,
+    actors: [...representatives, ...audience] });
 
   const seatBlocks = new Map();
   function paint(state) {
@@ -209,10 +253,9 @@ export function createInterior({ engine, showDetail } = {}) {
     const seat = seats[next];
     if (focused != null) seats[focused].lamp.material = dim;
     focused = destination = next ?? null;
-    const from = assignments.get(previous?.proposer);
-    const target = seat?.at ?? new THREE.Vector3(0, 3.42, 0);
-    flight = live && !reduced.matches && orb.visible
-      ? { at: now, from: flight ? orb.position.clone() : seats[from]?.at ?? orb.position.clone(), target } : undefined;
+    const target = (seat?.actor ? seat.hand : seat?.at) ?? new THREE.Vector3(0, 3.42, 0);
+    flight = live && previous?.proposer !== block.proposer && !reduced.matches && orb.visible
+      ? { at: now, from: orb.position.clone(), target } : undefined;
     orb.visible = true;
     progress = flight ? 0 : 1;
     if (!flight) orb.position.copy(target);
@@ -231,6 +274,7 @@ export function createInterior({ engine, showDetail } = {}) {
 
   function update() {
     const now = performance.now();
+    gavelGlow.visible = Boolean(flight);
     if (flight) {
       progress = Math.min(1, (now - flight.at) / FLIGHT_MS);
       fly(orb.position, progress);
@@ -252,7 +296,7 @@ export function createInterior({ engine, showDetail } = {}) {
   }
 
   return {
-    scene, camera, grade, paint, move, reset, update,
+    scene, camera, ambient, grade, paint, move, reset, update,
     interaction: {
       targets: () => [...seatBlocks.keys()].flatMap(({ desk, face }) => [desk, face]),
       resolve(hit) {
@@ -260,14 +304,19 @@ export function createInterior({ engine, showDetail } = {}) {
           const seat = seats.find(({ desk, face }) => object === desk || object === face);
           if (seat) {
             const block = seatBlocks.get(seat);
-            return pickTarget(hit, block, object, block?.proposer);
+            return pickTarget(hit, block, seat.desk, block?.proposer);
           }
         }
       },
       onSelect: ({ value }) => showDetail(blockRow(value)),
     },
-    stats: () => ({ blockNumber, pickPoints: [...seatBlocks.keys()]
-      .map(({ face }) => pickPoint(face, camera, engine?.renderer.domElement)), gavel: { seat: destination, moving: Boolean(flight), progress, position: orb.position.toArray() } }),
+    stats: () => ({
+      blockNumber,
+      pickPoints: [...seatBlocks.keys()].map(({ face }) => pickPoint(face, camera, engine?.renderer.domElement)),
+      representativePoints: [...seatBlocks.keys()].map(({ actor }) =>
+        pickPoint(actor?.getObjectByName('head'), camera, engine?.renderer.domElement)),
+      gavel: { seat: destination, moving: Boolean(flight), progress, position: orb.position.toArray() },
+    }),
     dispose: () => disposeMarket(scene),
   };
 }
