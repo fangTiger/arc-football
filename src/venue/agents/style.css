@@ -28,7 +28,3 @@
   font-size: 13px;
   line-height: 1.45;
 }
-@media (min-width: 821px) {
-  [data-venue=agents] .venue-hud .venue-drawer { top: auto; bottom: 22px; width: 288px; max-height: 25vh }
-  [data-venue=agents] .venue-hud .venue-drawer:has(.venue-detail) { width: 308px; max-height: 36vh }
-}

@@ -127,15 +127,28 @@ function blendAt(from, to, x) {
 export function createInterior({ engine, showDetail, markTransaction }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#171622');
-  const camera = new THREE.PerspectiveCamera(38, 1, .1, 90);
-  camera.position.set(0, 7.9, 27);
-  camera.lookAt(0, 2.6, -2.5);
+  // 将主体对准抽屉左侧的可用区域。
+  const camera = new THREE.PerspectiveCamera(55, 1, .1, 90);
+  camera.position.set(6.7, 7.9, 27);
+  camera.lookAt(6.7, 2.6, -2.5);
   scene.add(new THREE.HemisphereLight('#ffe0c8', '#564653', 1.55));
   const fill = new THREE.DirectionalLight('#c6d6f6', 1.15);
   fill.position.set(-3, 9, 7);
   scene.add(fill);
 
   const { rooms, carrier, carriedArt, spot, rim, step, frames, mattes, emptyBacks } = buildRooms(scene);
+  // 五面展墙的外角先从各展厅的局部坐标转到世界坐标。
+  const focusPoints = rooms.flatMap(({ room }) => [-3.14, 3.14].flatMap(x =>
+    [0, 6.365].flatMap(y => [-.53, .99].map(z => room.localToWorld(new THREE.Vector3(x, y, z))))));
+  const projected = new THREE.Vector3();
+  function focusBounds() {
+    const canvas = engine.renderer?.domElement;
+    if (!canvas) return null;
+    const { left, width } = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const xs = focusPoints.map(point => left + (projected.copy(point).project(camera).x + 1) * width / 2);
+    return { left: Math.min(...xs), right: Math.max(...xs) };
+  }
   const cache = createArtCache();
   const queue = [];
   const world = new THREE.Vector3(), marker = new THREE.Vector3();
@@ -322,7 +335,7 @@ export function createInterior({ engine, showDetail, markTransaction }) {
       clear();
       paint();
     },
-    stats: () => ({ rooms: exhibits.map(room => room.works.length), emptyFrames: emptyBacks.count,
+    stats: () => ({ focusBounds: focusBounds(), rooms: exhibits.map(room => room.works.length), emptyFrames: emptyBacks.count,
       queued: queue.length, phase, hung, textures: cache.size,
       activeTokenId: current?.work.tokenId }),
     dispose() {

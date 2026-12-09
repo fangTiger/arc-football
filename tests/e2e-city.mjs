@@ -233,6 +233,34 @@ const vaultField = (dialog, name) => dialog.getByText(name, { exact: true }).and
   .locator('xpath=following-sibling::dd[1]');
 
 const marketDebug = (page, id) => page.evaluate(id => window.__debug.venue(id), id);
+async function checkDrawerFraming(page, id) {
+  const drawer = page.locator(`[data-venue=${id}] .venue-drawer`);
+  const original = page.viewportSize();
+  async function check() {
+    await drawer.waitFor({ state: 'visible' });
+    assert.equal(await drawer.getAttribute('data-collapsed'), 'false');
+    const { x: drawerX } = await drawer.boundingBox();
+    const { focusBounds } = await marketDebug(page, id);
+    const size = page.viewportSize();
+    log(`${id} 抽屉构图 ${size.width}×${size.height}`, { focusBounds, drawerX });
+    assert.ok(focusBounds?.left > 8 && focusBounds.right < drawerX - 8, '场景主体两侧须留出至少 8 CSS 像素');
+  }
+  async function resize(size) {
+    await page.setViewportSize(size);
+    // 渲染器在 resize 事件中更新画布和镜头，等画布尺寸同步后再取投影。
+    await page.waitForFunction(({ width, height }) => {
+      const canvas = document.querySelector('#gl').getBoundingClientRect();
+      return canvas.width === width && canvas.height === height;
+    }, size);
+  }
+  await check();
+  try {
+    await resize({ width: 1280, height: 800 });
+    await check();
+  } finally {
+    await resize(original);
+  }
+}
 const marketRows = (page, id) => page.locator('[data-venue=' + id + '] .venue-feed-row');
 const marketShot = (page, name) => page.screenshot({ path: marketShots + name + '.png', animations: 'disabled' });
 
@@ -4860,6 +4888,8 @@ async function checkExchange(page, chunks, rpc) {
   assert.equal(replay.ambient.actors, 32);
   budget(replay.render, 'high', 220, 200_000, '交易所回填高档');
   const venue = page.locator('[data-venue=exchange]');
+  await checkDrawerFraming(page, 'exchange');
+  await page.screenshot({ path: dir + '/exchange-drawer.png' });
   await venue.getByRole('button', { name: '行情', exact: true }).click();
   await venue.getByRole('button', { name: '按涨跌幅' }).click();
   assert.equal(await venue.getByRole('button', { name: '按涨跌幅' }).getAttribute('aria-pressed'), 'true');
@@ -4981,11 +5011,12 @@ async function checkGallery(page, chunks, rpc) {
   assert.ok(replay.textures <= 48);
   budget(replay.render, 'high', 220, 200_000, '画廊回填高档');
   const venue = page.locator('[data-venue=gallery]');
+  await checkDrawerFraming(page, 'gallery');
   await venue.getByText('画作由本页根据藏品编号生成，不是藏品本身的图片。').first().waitFor();
   await shot('interior');
   const detail = venue.locator('.venue-detail');
   // 固定机位下，中央展厅的第一幅画位于此处；直接点击画布验证拾取。
-  await page.mouse.click(642, 393);
+  await page.mouse.click(504, 412);
   await detail.getByText('0x0303…0303', { exact: true }).waitFor();
   await detail.locator('.venue-detail-close').click();
   await venue.getByRole('button', { name: '展厅', exact: true }).click();
@@ -5080,7 +5111,7 @@ function agentsMock() {
 }
 
 async function checkAgents(page, chunks, rpc) {
-  const dir = process.env.CITY_AGENTS_SHOTS ?? '/tmp';
+  const dir = process.env.CITY_AGENTS_SHOTS ?? root + 'output/venue-agents';
   mkdirSync(dir, { recursive: true });
   const shot = name => page.screenshot({ path: dir + '/agents-' + name + '.png' });
   await page.clock.install({ time: rpc.start + 1000 });
@@ -5119,6 +5150,7 @@ async function checkAgents(page, chunks, rpc) {
   assert.ok(replay.backfill.bytes <= 80_000 && replay.backfill.requests <= 4);
   budget(replay.render, 'high', 220, 200_000, '事务所回填高档');
   const venue = page.locator('[data-venue=agents]');
+  await checkDrawerFraming(page, 'agents');
   const notice = venue.getByText('登记只说明链上发生了这件事，不代表这个代理真实在运营。', { exact: false });
   await notice.waitFor();
   await shot('interior');
@@ -5180,7 +5212,7 @@ function councilMock() {
 }
 
 async function checkCouncil(page, chunks, rpc) {
-  const dir = '/tmp';
+  const dir = process.env.CITY_COUNCIL_SHOTS ?? root + 'output/venue-council';
   mkdirSync(dir, { recursive: true });
   const shot = name => page.screenshot({ path: dir + '/council-' + name + '.png' });
   const latest = [];
@@ -5369,6 +5401,7 @@ async function checkLending(page, chunks, rpc) {
   assert.equal(initial.queued, 0);
   budget(initial.render, 'high', 220, 200_000, '借贷行高档内景');
   const venue = page.locator('[data-venue=lending]');
+  await checkDrawerFraming(page, 'lending');
   await venue.getByText('借贷行只展示链上数据，不构成任何借贷建议。', { exact: true }).last().waitFor();
   await lendingShot(page, 'interior');
   await venue.getByRole('button', { name: '市场', exact: true }).click();

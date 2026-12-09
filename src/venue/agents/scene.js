@@ -152,14 +152,30 @@ function robotFactory(scene) {
 export function createInterior({ engine, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#13232a');
-  const camera = new THREE.PerspectiveCamera(37, 1, .1, 80);
-  camera.position.set(4.1, 6.65, 24.8);
-  camera.lookAt(-.6, 3.25, -4.2);
+  // 将主体对准抽屉左侧的可用区域。
+  const camera = new THREE.PerspectiveCamera(52, 1, .1, 80);
+  camera.position.set(10.2, 6.65, 24.8);
+  camera.lookAt(5.5, 3.25, -4.2);
   scene.add(new THREE.HemisphereLight('#def8ff', '#46534d', 2.0));
   const fill = new THREE.DirectionalLight('#d9ebff', 1.75);
   fill.position.set(1, 7, 5);
   scene.add(fill);
   const { board, drawers, indicators, stars } = buildHall(scene);
+  // 档案墙、取号机以及三个窗口（含向前伸出的台面）的外角。
+  const focusPoints = [
+    [[-12.895, -4.345], [1.1, 6.415], [-7.39, -6.41]],
+    [[-10.14, -8.86], [0, 1.74], [3.575, 4.678]],
+    ...WINDOWS.map(x => [[x - 2.475, x + 2.475], [0, 4.81], [-6.2, -2.79]]),
+  ].flatMap(([xs, ys, zs]) => xs.flatMap(x => ys.flatMap(y => zs.map(z => new THREE.Vector3(x, y, z)))));
+  const projected = new THREE.Vector3();
+  function focusBounds() {
+    const canvas = engine.renderer?.domElement;
+    if (!canvas) return null;
+    const { left, width } = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const xs = focusPoints.map(point => left + (projected.copy(point).project(camera).x + 1) * width / 2);
+    return { left: Math.min(...xs), right: Math.max(...xs) };
+  }
   const makeRobot = robotFactory(scene);
   const clerk = makeRobot(), robots = Array.from({ length: CAPACITY }, makeRobot);
   clerk.root.visible = true;
@@ -300,7 +316,7 @@ export function createInterior({ engine, showDetail }) {
         });
     },
     suspend,
-    stats: () => ({ drawers: state?.drawers.length ?? 0, grayDrawers: state?.drawers.filter(event => event.batch).length ?? 0,
+    stats: () => ({ focusBounds: focusBounds(), drawers: state?.drawers.length ?? 0, grayDrawers: state?.drawers.filter(event => event.batch).length ?? 0,
       queued: jobs.length, robots: jobs.length + Number(Boolean(current)), phase, installed, flashes, called: called?.event.agentId }),
     dispose() { disposeMarket(scene); },
   };

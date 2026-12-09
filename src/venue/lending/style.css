@@ -34,10 +34,6 @@
   font-size: 12px;
   line-height: 1.5;
 }
-@media (min-width: 821px) {
-  [data-venue=lending] .venue-hud .venue-drawer { top: auto; bottom: 22px; width: 314px; max-height: 26vh }
-  [data-venue=lending] .venue-hud .venue-drawer:has(.venue-detail, .lending-markets) { max-height: 48vh }
-}
 @media (max-width: 820px) {
   .lending-notice { bottom: 74px; left: 12px; max-width: min(300px, 72vw); font-size: 11px }
 }

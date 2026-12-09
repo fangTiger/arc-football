@@ -31,15 +31,3 @@
   left: 150px;
   pointer-events: auto;
 }
-@media (min-width: 821px) {
-  [data-venue=gallery] .venue-hud .venue-drawer {
-    top: auto;
-    bottom: 22px;
-    width: 278px;
-    max-height: 27vh;
-  }
-  [data-venue=gallery] .venue-hud .venue-drawer:has(.venue-detail) {
-    width: 308px;
-    max-height: min(38vh, calc(100dvh - 140px));
-  }
-}

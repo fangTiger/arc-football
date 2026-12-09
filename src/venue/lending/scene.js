@@ -284,12 +284,13 @@ function animate(counter, now, reduced) {
   packet.rotation.set(move.target === 'tank' && move.inward ? -lift * 1.2 : 0, lift * .32, 0);
 }
 
-export function createInterior() {
+export function createInterior({ engine }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#24302e');
-  const camera = new THREE.PerspectiveCamera(39, 1, .1, 90);
-  camera.position.set(2.4, 6.4, 25.8);
-  camera.lookAt(-.25, 3.32, -3.45);
+  // 将主体对准抽屉左侧的可用区域。
+  const camera = new THREE.PerspectiveCamera(45, 1, .1, 90);
+  camera.position.set(8.2, 6.4, 25.8);
+  camera.lookAt(5.55, 3.32, -3.45);
   scene.add(new THREE.HemisphereLight('#e3eee5', '#776354', 1.75));
   const fill = new THREE.DirectionalLight('#ffe6c8', 1.38);
   fill.position.set(-3, 8, 7);
@@ -298,6 +299,22 @@ export function createInterior() {
   sign(scene, 10.28, 1.05, 0, 7.10, -7.01,
     { aspectCorrect: true, fill: '#202e2d', border: '#b5915a', ink: '#ffe6b4', size: 145 }).paint(() => t('cityPlace_lending'));
   const counters = WINDOWS.map((x, index) => createCounter(scene, x, index, materials));
+  // 每个柜台分别取背景与招牌、前台面、水箱和保险柜的包围角点。
+  const focusPoints = WINDOWS.flatMap(center => [
+    [[-3.66, 3.66], [.355, 6.33], [-7.60, -7.08]],
+    [[-2.81, 2.81], [0, 1.425], [-2.88, -1.277]],
+    [[-2.46, 2.84], [0, 5.61], [-5.98, -4.16]],
+  ].flatMap(([xs, ys, zs]) => xs.flatMap(x =>
+    ys.flatMap(y => zs.map(z => new THREE.Vector3(center + x, y, z))))));
+  const projected = new THREE.Vector3();
+  function focusBounds() {
+    const canvas = engine.renderer?.domElement;
+    if (!canvas) return null;
+    const { left, width } = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const xs = focusPoints.map(point => left + (projected.copy(point).project(camera).x + 1) * width / 2);
+    return { left: Math.min(...xs), right: Math.max(...xs) };
+  }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let markets = [], displayed = [], notice, started = 0;
   const actors = counters.flatMap(counter => [
@@ -366,7 +383,7 @@ export function createInterior() {
         counter.packet.visible = false;
       }
     },
-    stats: () => ({
+    stats: () => ({ focusBounds: focusBounds(),
       counters: displayed.length, markets: Object.fromEntries(markets.map(({ id, status }) => [id, utilization(status)])),
       queued: counters.reduce((sum, counter) => sum + counter.queue.length, 0),
       activeKinds: counters.flatMap(counter => counter.job ? [counter.job.kind] : []),

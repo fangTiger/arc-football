@@ -14,9 +14,10 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#14283e');
   scene.fog = new THREE.FogExp2('#162a40', .014);
-  const camera = new THREE.PerspectiveCamera(43, 1, .1, 160);
-  camera.position.set(1.65, 11.08, 27.2);
-  camera.lookAt(0, 6.52, -5.8);
+  // 将主体对准抽屉左侧的可用区域。
+  const camera = new THREE.PerspectiveCamera(46, 1, .1, 160);
+  camera.position.set(8.75, 11.08, 27.2);
+  camera.lookAt(7.1, 10.75, -5.8);
 
   scene.add(new THREE.HemisphereLight('#c0ddef', '#84715e', 1.55));
   const screenLight = new THREE.DirectionalLight('#94cee9', 1.37);
@@ -27,6 +28,20 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
 
   const { bell, desks } = buildHall(scene);
   const screens = createScreens(scene);
+  // 取弧屏外框最靠前的两端和敲钟台的外角，包含大屏右侧的两块面板。
+  const focusPoints = [
+    [[-15.8, 15.8], [4.175, 14.825], [-10.89]],
+    [[-6.3, 6.3], [0, 4.53], [-11.495, -7.865]],
+  ].flatMap(([xs, ys, zs]) => xs.flatMap(x => ys.flatMap(y => zs.map(z => new THREE.Vector3(x, y, z)))));
+  const projected = new THREE.Vector3();
+  function focusBounds() {
+    const canvas = engine.renderer?.domElement;
+    if (!canvas) return null;
+    const { left, width } = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const xs = focusPoints.map(point => left + (projected.copy(point).project(camera).x + 1) * width / 2);
+    return { left: Math.min(...xs), right: Math.max(...xs) };
+  }
   const blocks = createBlockTrades();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let state = exchangeInitial, assets = {};
@@ -159,7 +174,7 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
       readDetails(now);
       if (!engine.transitioning) readSupplies();
     },
-    stats: () => ({
+    stats: () => ({ focusBounds: focusBounds(),
       ...screens.stats(), newListings: state.newListings, listingRows: state.listings.length,
       largeTradeActive: Boolean(blocks.current), largeTradeQueue: blocks.queued,
       bellState: performance.now() - bellAt < 1500 ? 'ringing' : 'idle', bellRings, traderLifts: plays,

@@ -38,20 +38,6 @@
 .exchange-down { color: #ffb075 }
 .exchange-listing { display: grid; gap: 4px; margin-bottom: 9px; font-size: 12px }
 .exchange-listing button { text-align: left; overflow-wrap: anywhere }
-@media (min-width: 821px) {
-  .venue-shell[data-venue="exchange"] .venue-drawer {
-    top: auto;
-    bottom: 65px;
-    max-height: 34vh;
-  }
-  .venue-shell[data-venue="exchange"] .venue-drawer:has(.venue-detail) {
-    max-height: min(62vh, calc(100dvh - 140px));
-  }
-  .venue-shell[data-venue="exchange"] .venue-hud .venue-drawer[data-collapsed="true"] {
-    top: 73px;
-    bottom: auto;
-  }
-}
 .venue-shell[data-venue="exchange"] .venue-shift-report {
   position: absolute;
   left: 22px;
