@@ -1,0 +1,260 @@
+{
+ "_说明": "第 16 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep16-cards",
+ "lesson": 16,
+ "label": "LESSON 16 · CARDS ON-CHAIN",
+ "title": "Your card, settled on-chain",
+ "zhTitle": "链上支付进入现实：卡组织",
+ "cover": {
+  "teacher": "explain",
+  "bot": "happy"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：你刷卡背后的那张对账单。",
+  "开头 3 秒公布第 15 集答案 B（代理人身份证也是 NFT）。",
+  "只讲链上公开事实和总数比例，不涉及任何个人；画面不出现钱包地址、交易哈希、单笔金额。",
+  "邮局固定说明：数据来自 Wirex 公开的合约，本项目与其无关联。",
+  "最后一集：没有小测验，改成“毕业”收尾。"
+ ],
+ "must": [
+  [
+   "1. 卡组织 Wirex 用 Arc 记录出入账，公开合约地址、主合约源码已验证（片中不提牌照，见 changes）",
+   "U5–U6"
+  ],
+  [
+   "2. 每笔记录带交易类型",
+   "U7"
+  ],
+  [
+   "3. 带法币币种",
+   "U8"
+  ],
+  [
+   "4. 全球作息：欧洲深夜，亚太币种占比上升",
+   "U14–U17"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. An agent's ID is an NFT too.",
+     "zh": "上节课答案：B。|代理人身份证也是 NFT。",
+     "say": "Answer from last class: B. An agent's I D is an N F T too."
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "402 端着一杯咖啡，头顶一个大问号。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.4,
+     "text": "On-chain payments are far from everyday life. Right?",
+     "zh": "链上支付，|离日常生活还远着呢吧？"
+    },
+    {
+     "text": "Closer than you think. Somewhere, a card tap is being recorded on Arc right now.",
+     "zh": "比你想的近。|此刻就有一笔刷卡，正记录在 Arc 上。"
+    }
+   ]
+  },
+  {
+   "id": "statement",
+   "name": "刷卡背后的对账单",
+   "visual": "一张卡轻触读卡器，背后的对账单多出一行；对账单滑进一个写着 Arc 的信封。",
+   "lines": [
+    {
+     "text": "Think of the statement behind your card.",
+     "zh": "想想你那张卡背后的对账单。"
+    },
+    {
+     "text": "Every tap adds a line: what kind of payment, which currency, how much.",
+     "zh": "每刷一次，就多一行：|什么类型、什么币种、多少钱。"
+    },
+    {
+     "text": "A card company called Wirex records lines like these on Arc.",
+     "zh": "有一家叫 Wirex 的卡公司，|在 Arc 上记录这样的流水。"
+    },
+    {
+     "text": "It published its contract addresses, and the main contract's code is verified.",
+     "zh": "它公开了合约地址，|主合约的源码经过验证。"
+    }
+   ]
+  },
+  {
+   "id": "record",
+   "name": "一行记录里有什么",
+   "visual": "一行放大的记录：类型邮票（刷卡、网购、ATM、SEPA）、币种邮戳（EUR、USD、GBP、SGD、AUD）。",
+   "lines": [
+    {
+     "text": "Each record says what kind of payment it was. In a shop, online, at a cash machine, a bank transfer, and more.",
+     "zh": "每条记录写着付款类型：|线下刷卡、网购、ATM 取现、银行转账，等等。"
+    },
+    {
+     "text": "It names the currency too: euros, dollars, pounds, Singapore and Australian dollars, and more.",
+     "zh": "也写着币种：欧元、美元、英镑、|新加坡元、澳元，等等。"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.0,
+     "text": "So my coffee is on-chain?",
+     "zh": "那我的咖啡也上链了？"
+    },
+    {
+     "text": "Only if your card runs on a setup like this. Names aren't on-chain. Wallet addresses are, and they can be linked.",
+     "zh": "只有用这类卡才会上链。|链上没有名字，但有钱包地址，地址可能被关联到人。"
+    },
+    {
+     "text": "In this video, we only look at totals.",
+     "zh": "这节课，|我们只看总数。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "数据框：24 小时 28,800 条、约 9,500 个钱包、欧元 84%；一条 24 小时的时钟环，欧洲夜里亚太币种升到约五分之一。",
+   "boxes": [
+    "≈ 28,800 records in 24 h · ≈ 20 / min · ≈ 9,500 wallets · Arc mainnet · 24 h to Dec 10, 2026",
+    "EUR 84% · mostly card payments, in shops and online · Arc mainnet · 24 h to Dec 10, 2026",
+    "1 a.m. UTC: Asia-Pacific currencies ≈ 21% · European daytime: 1–3% · Arc mainnet · 24 h to Dec 10, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet, over 24 hours.",
+     "zh": "来看主网实测，|24 小时的数据。",
+     "say": "Now some real numbers from Arc mainnet, over twenty-four hours."
+    },
+    {
+     "text": "About 28,800 records. That's roughly 20 a minute, from about 9,500 wallets.",
+     "zh": "约 28,800 条记录，约每分钟 20 条，|来自约 9,500 个钱包。",
+     "say": "About twenty-eight thousand eight hundred records. That's roughly twenty a minute, from about nine thousand five hundred wallets."
+    },
+    {
+     "text": "Euros make up 84 percent. About three in four records are card payments, in shops and online.",
+     "zh": "欧元占 84%；|约四分之三是线下刷卡和网购。",
+     "say": "Euros make up eighty-four percent. About three in four records are card payments, in shops and online."
+    },
+    {
+     "text": "Now watch the clock. At one in the morning UTC, Europe is asleep.",
+     "zh": "再看时钟：|世界时凌晨 1 点，欧洲睡了。"
+    },
+    {
+     "text": "Asia-Pacific currencies jump to about a fifth of the records.",
+     "zh": "亚太币种的占比，|涨到约五分之一。"
+    },
+    {
+     "text": "In European daytime, they're only one to three percent.",
+     "zh": "欧洲白天，|它们只占 1% 到 3%。",
+     "say": "In European daytime, they're only one to three percent."
+    },
+    {
+     "text": "Europe sleeps. Asia-Pacific currencies are already busy.",
+     "zh": "欧洲睡了，|亚太币种已经忙起来了。"
+    },
+    {
+     "bot": "happy",
+     "dur": 1.8,
+     "text": "Night City never sleeps!",
+     "zh": "不夜城果然不睡！"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "邮局录屏：出账是一封盖着币种邮戳的信投进邮袋，入账是邮递员把信送回信格墙。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Post Office.",
+     "zh": "在不夜城，这里是邮局。"
+    },
+    {
+     "text": "Each payment is a letter, stamped with its currency and dropped in a mailbag.",
+     "zh": "每一笔付款是一封信，|盖上币种邮戳，投进邮袋。"
+    },
+    {
+     "text": "The data comes from Wirex's public contracts. This project isn't affiliated with Wirex.",
+     "zh": "数据来自 Wirex 公开的合约，|本项目与其无关联。"
+    },
+    {
+     "text": "Not a recommendation of any card or company.",
+     "zh": "不构成对任何卡或公司的推荐。"
+    }
+   ]
+  },
+  {
+   "id": "finale",
+   "name": "毕业",
+   "visual": "16 张课程小卡依次点亮；最后一次下课铃；老师和 402 挥手；片尾字幕。 402 举起毕业证闪光（只是动画，不真铸造）。片尾小字：Unofficial explainer · Not affiliated with Circle · Not investment advice。",
+   "lines": [
+    {
+     "text": "Sixteen classes. Dollars for gas. Half-second blocks. Agents that pay. And now, card payments.",
+     "zh": "十六节课：用美元付 gas、半秒一块、|会付钱的代理，现在还有刷卡支付。"
+    },
+    {
+     "text": "That's the bell. The last one.",
+     "zh": "下课铃响了。|最后一次。",
+     "sfx": "bell"
+    },
+    {
+     "text": "Thanks for coming to Night School.",
+     "zh": "谢谢你来上夜校。"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.2,
+     "text": "Do I get an NFT diploma?",
+     "zh": "我能拿一张 NFT 毕业证吗？"
+    },
+    {
+     "text": "Here's yours. Number 402. One of a kind. Class dismissed, for good.",
+     "zh": "给你，编号 402，独一无二。|这回是真的下课了。",
+     "say": "Here's yours. Number four oh two. One of a kind. Class dismissed, for good."
+    }
+   ]
+  }
+ ],
+ "sources": [
+  [
+   "Wirex 公开 Arc 主网 ContractRegistry；FundsManagement 为 OZ 透明代理，实现在 Sourcify 验证；事件含类型、ISO 币种、法币金额",
+   "docs/plans/2026-12-07-post-courier-verification.md；docs.wirexapp.com",
+   "2026-12-07 核实"
+  ],
+  [
+   "24 小时 28,800 条（出 23,858、入 4,942），约 9,500 个钱包；EUR 84%；刷卡 11,778、网购 9,107；UTC 1 点亚太约 21%，欧洲白天 1–3%",
+   "主网 RPC 只读探测（只统计，不保存地址）",
+   "截至 2026-12-10 的 24 小时"
+  ],
+  [
+   "邮局固定说明：数据来自 Wirex 公开的合约，本项目与其无关联；场景不出现发卡机构名称、logo、配色",
+   "openspec/specs/venue-post",
+   "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "U7 拆句；时钟段加欧洲白天 1–3% 的对照和 402“不夜城果然不睡”；毕业梗改为编号 402 的独一无二毕业证（回扣第 15 课）；U19 改全系列回顾。未采纳：“The settling happens on Arc”（与产品“结算改记录”冲突）、“We never store addresses”（网站详情卡会显示地址）"
+  ],
+  [
+   "产品",
+   "settled 改 recorded；主合约源码已验证；隐私说法改为“只有用这类卡才上链，链上有地址、可能被关联，本片只看总数”；三分之四是刷卡和网购；“亚太币种已经忙起来”；加“不构成推荐”"
+  ],
+  [
+   "牌照分歧",
+   "导演要求补“持牌”或作者确认；产品认为不提牌照合适。我们没有独立核实 Wirex 的具体牌照，按事实从严，片中不提牌照，设计文档注明"
+  ],
+  [
+   "两方复核",
+   "U9 拆句；U22 “your card” 改 “card payments”；牌照分歧导演接受产品意见"
+  ]
+ ]
+}

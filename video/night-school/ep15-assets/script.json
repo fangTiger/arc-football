@@ -1,0 +1,321 @@
+{
+ "_说明": "第 15 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep15-assets",
+ "lesson": 15,
+ "label": "LESSON 15 · ASSETS & NFTS",
+ "title": "Bitcoin on Arc, and NFTs beyond pictures",
+ "zhTitle": "资产上链和 NFT",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：cirBTC 是比特币的提货单；NFT 是每张号码都不同的门票。",
+  "开头 3 秒公布第 14 集答案 A（可升级代理升级后地址不变）。",
+  "cirBTC 储备说法只用 Circle 公开材料，并说明“提货单的价值取决于托管”。",
+  "城里两段：金店（cirBTC）、画廊（NFT，画是本地生成的）。只展示链上数据，不构成投资建议。",
+  "小测验答案 B（代理人身份证也是 NFT），放进第 16 集开头。"
+ ],
+ "must": [
+  [
+   "1. cirBTC：Arc 上代表比特币的代币",
+   "U3–U10"
+  ],
+  [
+   "2. 价格来自交易池，还能作借贷抵押物",
+   "U11–U13"
+  ],
+  [
+   "3. NFT：每一个都独一无二（ERC-721）",
+   "U14–U17"
+  ],
+  [
+   "4. 不只是图片：代理人身份证、做市头寸也是 NFT",
+   "U18–U19、U23"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，A 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: A. An upgraded proxy keeps its address.",
+     "zh": "上节课答案：A。|代理合约升级后，地址不变。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "402 一手抱着比特币、一手举着一幅画框。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.8,
+     "text": "Bitcoin can only live on the Bitcoin chain. And an NFT is just a picture. Right?",
+     "zh": "比特币只能待在比特币链上；|NFT 就是一张图。对吧？"
+    },
+    {
+     "text": "Two myths in one breath. One at a time.",
+     "zh": "一口气两个误会。|一个一个来。"
+    }
+   ]
+  },
+  {
+   "id": "ticket",
+   "name": "比特币的提货单",
+   "visual": "金库里锁着真比特币；柜台递出一张写着 cirBTC 的提货单，提货单在 Arc 上飞来飞去。",
+   "lines": [
+    {
+     "text": "First, bitcoin on Arc. cirBTC is a token on Arc that stands for bitcoin, one for one.",
+     "zh": "先说 Arc 上的比特币：|cirBTC 是 Arc 上代表比特币的代币，一比一。",
+     "say": "First, bitcoin on Arc. Sir B T C is a token on Arc that stands for bitcoin, one for one."
+    },
+    {
+     "text": "Think of a claim ticket. The real bitcoin sits in custody. The ticket moves on Arc.",
+     "zh": "把它想成提货单：|真比特币锁在托管处，提货单在 Arc 上流转。"
+    },
+    {
+     "text": "Just like the claim ticket from lesson four. That's why custody matters.",
+     "zh": "就是第 4 课说的那种提货单，|所以托管才要紧。"
+    },
+    {
+     "text": "Only approved institutions can trade the ticket back for bitcoin with Circle.",
+     "zh": "只有获批的机构，|才能拿提货单找 Circle 换回比特币。"
+    },
+    {
+     "text": "It's issued by Circle's Bermuda company, and the bitcoin is held by Circle National Trust.",
+     "zh": "它由 Circle 在百慕大的公司发行，|比特币由 Circle National Trust 托管。"
+    },
+    {
+     "text": "Reserve data is published on-chain, so anyone can check it.",
+     "zh": "储备数据公开在链上，|谁都能查。"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.0,
+     "text": "So the ticket is only as good as the vault?",
+     "zh": "那提货单好不好使，|全看金库？"
+    },
+    {
+     "text": "Exactly. That's the trust you take on.",
+     "zh": "没错，|这就是你要承担的信任。"
+    },
+    {
+     "text": "Proof of reserves helps, but it isn't the whole picture.",
+     "zh": "储备证明有帮助，|但不是全部。"
+    }
+   ]
+  },
+  {
+   "id": "use",
+   "name": "提货单怎么用",
+   "visual": "提货单走进第 9 集的夜市摊位（池子定价），又被锁进第 12 集的当铺柜台（抵押）。",
+   "lines": [
+    {
+     "text": "Meanwhile, the ticket gets put to work.",
+     "zh": "与此同时，|提货单在链上是能干活的。"
+    },
+    {
+     "text": "On Arc, its market price shows up in pool trades, like the stalls from lesson nine.",
+     "zh": "在 Arc 上，它的市场价体现在池子成交里，|就像第 9 课的摊位。"
+    },
+    {
+     "text": "And it can be locked up as collateral, like the pawnshop from lesson twelve.",
+     "zh": "它还能锁进去当抵押物，|就像第 12 课的当铺。"
+    }
+   ]
+  },
+  {
+   "id": "nft",
+   "name": "号码各不相同的门票",
+   "visual": "一排门票，每张号码不同；画只是印在票面上的图案。旁边两张特殊门票：代理人身份证、做市头寸。",
+   "lines": [
+    {
+     "text": "Now NFTs. Think of tickets where every number is different.",
+     "zh": "再说 NFT：|想象一叠门票，每张号码都不同。"
+    },
+    {
+     "text": "Every cirBTC ticket is the same. NFTs are not.",
+     "zh": "每张 cirBTC 提货单都一样，|NFT 不是。",
+     "say": "Every sir B T C ticket is the same. N F Ts are not."
+    },
+    {
+     "text": "An NFT is a token where each one is unique. The common standard is ERC-721.",
+     "zh": "NFT 是每一个都独一无二的代币，|常见标准是 ERC-721。",
+     "say": "An N F T is a token where each one is unique. The common standard is E R C seven twenty-one."
+    },
+    {
+     "text": "The picture is often stored elsewhere, and the ticket just points to it.",
+     "zh": "图片往往存在别处，|门票只是指向它。"
+    },
+    {
+     "text": "On Arc, an agent's ID card from lesson seven is an NFT.",
+     "zh": "在 Arc 上，第 7 课讲的代理人身份证|就是 NFT。",
+     "say": "On Arc, an agent's ID card from lesson seven is an N F T."
+    },
+    {
+     "text": "In the pools from lesson nine, a liquidity position is an NFT too. Your share of a stall gets its own ticket.",
+     "zh": "第 9 课那种池子里，做市头寸也是 NFT：|你在摊位里的那一份，有自己的一张票。",
+     "say": "In the pools from lesson nine, a liquidity position is an N F T too. Your share of a stall gets its own ticket."
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "数据框：cirBTC 每分钟约 51 笔；2 小时 234 个 NFT 铸造的拆分（身份 60、头寸 42、其他 132）；一个系列占大头。",
+   "boxes": [
+    "cirBTC · ≈ 51 transfer records / min (incl. pool trades & routing hops) · Arc mainnet · 1 h on Dec 10, 2026",
+    "234 ERC-721 mints in 2 h · 60 agent IDs · 42 pool positions · 132 other · Arc mainnet · Dec 10, 2026",
+    "other mints ≈ 1 / min · 11 collections · one made 115 · Arc mainnet · Dec 10, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看主网实测。"
+    },
+    {
+     "text": "In the hour we measured, cirBTC logged about 51 transfers a minute. That counts pool trades and routing hops.",
+     "zh": "我们测的那一小时里，cirBTC 约每分钟 51 条转账记录，|含池子成交和中转。",
+     "say": "In the hour we measured, sir B T C logged about fifty-one transfers a minute. That counts pool trades and routing hops."
+    },
+    {
+     "text": "In two hours, 234 NFTs were minted.",
+     "zh": "两小时里，|铸造了 234 个 NFT。",
+     "say": "In two hours, two hundred thirty-four N F Ts were minted."
+    },
+    {
+     "text": "60 were agent IDs, and 42 were pool positions.",
+     "zh": "其中 60 个是代理人身份证，|42 个是做市头寸。",
+     "say": "Sixty were agent IDs, and forty-two were pool positions."
+    },
+    {
+     "text": "That leaves about one a minute for everything else. One collection made most of those.",
+     "zh": "剩下的约每分钟一个，|大部分出自同一个系列。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "先金店录屏：铸造码金条、销毁熔金条、金价牌翻页；再画廊录屏：策展人挂新画。",
+   "lines": [
+    {
+     "text": "In Night City, cirBTC lives at the Gold Counter.",
+     "zh": "在不夜城，cirBTC 住在金店。",
+     "say": "In Night City, sir B T C lives at the Gold Counter."
+    },
+    {
+     "text": "Each mint stacks a gold bar. Each burn melts one. Pool trades move the gold price.",
+     "zh": "每次铸造码一根金条，每次销毁熔掉一根，|池子里的成交推动金价。"
+    },
+    {
+     "text": "Other NFTs go to the Gallery. Each new mint gets hung on the wall.",
+     "zh": "其他 NFT 去画廊：|每铸一个，就挂一幅新画。",
+     "say": "Other N F Ts go to the Gallery. Each new mint gets hung on the wall."
+    },
+    {
+     "text": "The city paints its own pictures, not the real NFT images. None of this is investment advice.",
+     "zh": "画是城里自己画的，不是 NFT 的真实图片。|这里不构成任何投资建议。",
+     "say": "The city paints its own pictures, not the real N F T images. None of this is investment advice."
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想铸一张写着“正确”的门票，被拒。",
+   "lines": [
+    {
+     "text": "cirBTC is a claim ticket for bitcoin. NFTs are tickets with unique numbers.",
+     "zh": "cirBTC 是比特币的提货单；|NFT 是号码各不相同的门票。",
+     "say": "Sir B T C is a claim ticket for bitcoin. N F Ts are tickets with unique numbers."
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "On Arc, which of these is also an NFT?",
+     "zh": "在 Arc 上，|下面哪个也是 NFT？",
+     "say": "On Arc, which of these is also an N F T?"
+    },
+    {
+     "text": "A USDC payment, an agent's ID, or a gas fee?",
+     "zh": "一笔 USDC 付款、代理人身份证，|还是一笔手续费？",
+     "say": "A U S D C payment, an agent's I D, or a gas fee?"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "Mint me a ticket that says Correct!",
+     "zh": "给我铸一张写着“正确”的票！"
+    },
+    {
+     "text": "Numbered, yes. Correct, not yet. Answer next class.",
+     "zh": "号码可以有，正确还不一定。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "On Arc, which of these is also an NFT?",
+  "options": [
+   "A USDC payment",
+   "An agent's ID",
+   "A gas fee"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "cirBTC 由 Circle International Bermuda Limited 发行，1:1 原生 BTC 支持，Circle National Trust 托管，Chainlink Proof of Reserve 上链公开",
+   "circle.com/cirbtc；Circle 博客 cirBTC: a clearer reserve standard for wrapped BTC",
+   "2026-12-10 核实"
+  ],
+  [
+   "金价来自 cirBTC/USDC 池子最近成交；铸造码金条、销毁熔金条",
+   "openspec/specs/venue-gold",
+   "—"
+  ],
+  [
+   "cirBTC 是借贷市场抵押物",
+   "第 12 集；circle.com/blog Digital asset-backed borrowing",
+   "2026-12-10"
+  ],
+  [
+   "NFT（ERC-721）；ERC-8004 身份为 NFT；v4 做市头寸为 NFT",
+   "ERC-721；第 7 集核实；v4 头寸管理器 0x6049…",
+   "—"
+  ],
+  [
+   "cirBTC 1 小时 3,060 笔转账（约 51/分钟）；2 小时 ERC-721 铸造 234（身份 60、头寸 42、其他 132，11 个系列，最大一个 115）",
+   "主网 RPC 只读探测",
+   "2026-12-10"
+  ],
+  [
+   "画廊画作为本地生成，非真实图片",
+   "openspec/specs/venue-gallery",
+   "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "回扣第 4 课提货单、点出托管；U20、U22 拆句；画廊说明改“不是 NFT 的真实图片”；加同质/非同质对比句；“我们测的那一小时”；U2 缩短"
+  ],
+  [
+   "产品",
+   "加“只有获批机构能找 Circle 换回比特币”；价格改“市场价体现在池子成交里”；51 改“转账记录，含池子成交和中转”；加“储备证明不是全部”；画廊改“其他 NFT”；图片存在别处；头寸限定第 9 课那种池子"
+  ],
+  [
+   "两方复核",
+   "U21 拆句；U15 缩短为“NFT 不是”；U5 去掉开头的 Yes"
+  ]
+ ]
+}
