@@ -37,6 +37,7 @@ const metrics = score => [
 export function councilHud(state, source, period, report, open) {
   const score = state.summary();
   return {
+    quietPeriod: period,
     metrics: metrics(score), actions: state.recent.map(blockRow),
     feedTitle: t('councilFeed'), ticker: false, preserveDrawerScroll: true,
     feedNotice: source.error ? t('councilRetry') : ['idle', 'loading', undefined].includes(source.backfill.status)

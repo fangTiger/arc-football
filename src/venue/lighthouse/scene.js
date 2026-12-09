@@ -185,13 +185,19 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
   const desired = new THREE.Quaternion(), look = new THREE.Matrix4();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let loan, room, lastPage, state;
+  let idle = true, quietText = '';
 
   const desk = [1.30, .115, 2.88], aisle = [1.56, .115, 3.47], lens = [1.64, .115, 1.76], window = [2.23, .115, 2.66];
   const ambient = createAmbient({ seed: 21, baseline: 3, recent: () => state?.recentActions ?? [],
-    actors: [{ uniform: true, loop: [
-      work('write', desk, Math.PI + .19), walk(desk, aisle, lens),
-      work('wipe', lens, 2.63), walk(lens, window), work('wait', window, -1.32, [1, 1.6]), walk(window, desk),
-    ] }],
+    actors: [{
+      uniform: true,
+      chooseAction: action => idle || action === 'walk' ? action : 'wait',
+      held: [['lookout', 'box', [.29, .10, .14], '#786b4d']],
+      loop: [
+        work('write', desk, Math.PI + .19), walk(desk, aisle, lens),
+        work('wipe', lens, 2.63), walk(lens, window), work('lookout', window, -1.32, [2.3, 3.2]), walk(window, desk),
+      ],
+    }],
   });
 
   function updateCamera(dt, now) {
@@ -227,7 +233,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
     const actions = state?.recentActions ?? [];
     const last = actions.at(-1);
     const minutes = last ? Math.max(0, Math.floor((Date.now() - last.at) / 60_000)) : null;
-    const key = [last, actions.length, minutes, lang()];
+    const key = [last, actions.length, minutes, quietText, lang()];
     if (lastPage?.every((value, i) => value === key[i])) return;
     lastPage = key;
     room.readout.redraw((ctx, w, h) => {
@@ -236,7 +242,8 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
       ctx.font = 'bold 72px sans-serif';
       ctx.fillText(t('lhFeed'), 51, 100, 920);
       ctx.font = '46px sans-serif';
-      ctx.fillText(last ? t('lhSince', { n: minutes }) : t('lhQuiet'), 51, 177, 920);
+      ctx.fillText(last ? t('lhSince', { n: minutes }) : quietText, 51, 177, 920);
+      if (!last) ctx.fillText(t('lhLogThreshold'), 51, 252, 920);
       actions.slice(-3).reverse().forEach((action, i) => {
         const y = 275 + 79 * i;
         ctx.fillStyle = ['#375075', '#403525', '#8a5119'][['blue', 'white', 'gold'].indexOf(action.tier)];
@@ -258,6 +265,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
   return {
     get scene() { return loan?.scene; },
     camera, ambient, grade,
+    setQuiet(value) { idle = value.idle; quietText = value.text; },
     apply(_actions, value) { state = value; },
     snapshot({ start }, value) {
       if (start === value.watch.start && value.watch.actions.length) return value.watch;

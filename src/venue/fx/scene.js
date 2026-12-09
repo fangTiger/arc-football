@@ -166,6 +166,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   const slots = Array.from({ length: 5 }, (_, i) => [2.87, .03, 2.25 + i * 1.08]);
   const door = [DOOR_X, .03, -5.52];
   const line = slots.map((at, i) => ({ position: at, slot: i, route: [], yaw: Math.PI / 2 }));
+  let idle = false, idleSeconds = 0;
   let serving, counter = 2, rest = 1.6, activeCounter = -1;
   const matches = (position, at) => position.distanceToSquared(queuePoint.set(...at)) < .0016;
   const queuePoint = new Vector3();
@@ -212,16 +213,41 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     return { at: person.route[0] ?? (person === serving ? [COUNTERS[counter], .03, 1.2] : slots[person.slot]),
       action: person.dwell > 0 ? 'write' : 'wait', yaw: person.yaw, recast };
   }
+  function trackLine(person, index, position, dt) {
+    if (person.reset) {
+      person.reset = false;
+      return { at: slots[index], action: 'wait', yaw: person.yaw, snap: true };
+    }
+    if (!idle) return lineStep(person, position, dt);
+    if (index < 2) return { at: slots[index], action: 'wait', yaw: person.yaw };
+    if (!person.route.length && idleSeconds >= (line.length - 1 - index) * 1.3) {
+      person.route = [[3.50, .03, position.z], [3.50, .03, 1.54], [5.37, .03, 1.54],
+        [DOOR_X, .03, .32], door];
+    }
+    if (person.route.length && matches(position, person.route[0])) {
+      person.hidden = person.route.shift() === door;
+    }
+    return { at: person.route[0] ?? person.position, action: 'wait', yaw: person.yaw };
+  }
+
   const ambient = createAmbient({ scene, seed: 351, baseline: 16, minimum: 9,
     recent: () => state?.settlements ?? [],
     actors: [
-      ...COUNTERS.map((x, i) => ({ scale: 1.27, loop: [
+      ...COUNTERS.map((x, i) => ({ scale: 1.27,
+        chooseAction: (action, clock) => idle ? ['read', 'sip', 'sort'][(Math.floor(clock / 5) + i) % 3] : action,
+        held: [
+          ['read', 'box', [.32, .016, .26], '#c6bba3'],
+          ['sip', 'round', [.11, .13, .11], '#a09d80'],
+          ['sort', 'box', [.19, .014, .12], '#ad9f88'],
+        ],
+        loop: [
         work('write', [x + .08, .22, -1.28], -Math.PI / 2),
         work('operate', [x + .08, .22, -1.28], -Math.PI / 2, [1.65 + i * .12, 2.7]),
       ] })),
-      ...line.map(person => ({
+      ...line.map((person, index) => ({
         speed: 1.92, loop: [work('wait', person.position, person.yaw)],
-        track: (position, dt) => lineStep(person, position, dt),
+        visible: () => !person.hidden,
+        track: (position, dt) => trackLine(person, index, position, dt),
       })),
       { scale: .95, loop: [work('sit', [-10.23, .02, 9.32], 0)] },
     ],
@@ -269,6 +295,22 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
 
   return {
     scene, camera, ambient, grade,
+    setQuiet({ idle: value }) {
+      if (idle === value) return;
+      idle = value;
+      idleSeconds = 0;
+      serving = null;
+      rest = 1.5;
+      line.forEach((person, index) => {
+        person.slot = index;
+        person.dwell = 0;
+        person.leaving = false;
+        person.route = [];
+        // 回填也会更新空闲判定，恢复队位时不播放进场动作。
+        person.reset = !idle;
+        person.hidden = false;
+      });
+    },
     apply(actions, next, { active: running }) {
       state = next;
       const now = Date.now(), ms = performance.now();
@@ -300,6 +342,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
       if (currentSeat !== printedSeat || actions.some(action => action.kind === 'counter')) paintSeats();
     },
     update(dt, ms) {
+      if (idle) idleSeconds += Math.min(.1, dt);
       const time = ms / 1000, now = Date.now();
       approvalSign.mesh.visible = Boolean(activeKeyHint('fx', now));
       // 同一柜台逐笔出票，后到的结算不打断已在吐出的凭条。

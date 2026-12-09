@@ -390,7 +390,7 @@ export function buildPlaza(scene) {
     scene.add(mesh);
   }
 
-  let lastLayout, lastRoutes, lastTrips, flip = 1, drawn = false;
+  let lastLayout, lastRoutes, lastTrips, lastWaiting, flip = 1, drawn = false;
   function redrawSigns() {
     redrawTitle();
     signs.forEach(([sign, key, color]) => sign.redraw((g, w, h) => {
@@ -401,12 +401,16 @@ export function buildPlaza(scene) {
   }
   redrawSigns();
 
-  function updateSigns(state, dt) {
+  function updateSigns(state, dt, waiting) {
     const lanes = state?.lanes ?? [], key = lanes.join(',');
-    if (lastLayout !== key) { flip = lastLayout == null ? 1 : 0; lastLayout = key; drawn = false; }
+    if (lastLayout !== key) {
+      flip = lastLayout == null || (lastWaiting && !waiting) ? 1 : 0;
+      lastLayout = key;
+      drawn = false;
+    }
     flip = Math.min(1, flip + dt * 2.4);
     const changedTrips = lastTrips !== state?.laneTrips;
-    if (flip >= .5 && (!drawn || changedTrips)) {
+    if (flip >= .5 && (!drawn || changedTrips || lastWaiting !== waiting)) {
       boards.forEach(({ redraw }, index) => redraw((ctx, w, h) => {
         const domain = index === 6 ? SAME_CHAIN : index === 5 ? 'other' : lanes[index];
         const name = domain === 'other' ? t('bridgeOther') : domain == null ? '—' : chainName(domain);
@@ -417,9 +421,10 @@ export function buildPlaza(scene) {
         ctx.font = '750 91px system-ui'; ctx.fillStyle = color;
         ctx.fillText(name + '  ↔', w / 2, 57, w - 40);
         ctx.font = '600 55px system-ui'; ctx.fillStyle = '#d2dbce';
-        ctx.fillText(t('bridgeTrips') + ' ' + (state?.laneTrips?.[domain] ?? 0), w / 2, 132, w - 40);
+        ctx.fillText(waiting || t('bridgeTrips') + ' ' + (state?.laneTrips?.[domain] ?? 0), w / 2, 132, w - 40);
       }));
       lastTrips = state?.laneTrips;
+      lastWaiting = waiting;
       drawn = true;
     }
     for (const { mesh } of boards) {

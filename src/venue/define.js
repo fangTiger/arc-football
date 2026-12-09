@@ -7,8 +7,9 @@ import { resetHudCollapse } from './hud/collapse.js';
 import { createPeriod } from './period.js';
 import { runRules } from './rules.js';
 import { createAmbientCues } from './hud/ambient-cues.js';
+import { elapsedMinutes, quietLine, venueIdle } from './hud/quiet.js';
 import { createVenueHud } from './hud/index.js';
-import { blockTimeAt, coverageLabel, getVenueSession } from './session.js';
+import { blockRangeTimes, coverageLabel, getVenueSession } from './session.js';
 import './venue.css';
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
@@ -19,6 +20,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     let engine, interior, panel, overlay, handlers, display, closeReport, cues;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController;
     const reportCoverage = new Map();
+    let activity, quietPeriod, refreshQuietAt = -Infinity;
     let state = rules?.initialState;
     const cycle = period && createPeriod({
       ...period,
@@ -31,9 +33,24 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     function reduce(events, now, animate) {
       const result = runRules(rules.reduce, state, { events, now, ...rules.context?.() });
       state = result.state;
+      if (events.length) activity?.record(result.activity ?? result.actions, now, animate);
       if (retainedCycle) retainedCycle.state = state;
       actions = animate ? result.actions : result.actions.map(action => ({ ...action, animate: false }));
       interior?.apply?.(actions, state, { active: !!handlers });
+    }
+
+    function quietState(now) {
+      refreshQuietAt = now + 30_000;
+      const bounds = cycle?.current ?? quietPeriod;
+      if (!activity || !bounds) return '';
+      const data = { now, ...activity.read(bounds) };
+      const text = quietLine({ ...data, knownWindow: data.periodCount ? undefined : activity.window(session?.coverage) })
+        .map(({ key, params }) => t(key, params)).join(' · ');
+      interior.setQuiet?.({
+        idle: venueIdle(id, data), text,
+        minutes: Number.isFinite(data.lastEventAt) ? elapsedMinutes(now, data.lastEventAt) : undefined,
+      });
+      return text;
     }
 
     function paintHud() {
@@ -41,7 +58,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       const data = { state, actions, period: cycle?.current, backfill: backfillStatus, periodSkippedBlocks };
       const loading = backfillStatus.status === 'loading';
       const partialSince = coverageStart();
-      display.update({ title: t('cityPlace_' + id), actions, ...hud(data), loading,
+      const model = hud(data);
+      quietPeriod = model.quietPeriod;
+      display.update({ title: t('cityPlace_' + id), actions, ...model, quiet: quietState(Date.now()), loading,
         coverage: !loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined });
     }
 
@@ -60,8 +79,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     function cover(range, now) {
       if (!retainedCycle || !range) return;
       const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
-      const since = range.since ?? (range.from === 0 ? cycle.current.start : blockTimeAt(range.from, head ?? range.to, now, blockSeconds));
-      retainedCycle.cover({ ...range, since, until: now });
+      const times = blockRangeTimes({ ...range, since: range.since ?? (range.from === 0 ? cycle.current.start : undefined) },
+        { head, now, blockSeconds });
+      retainedCycle.cover({ ...range, ...times });
     }
 
     function roll(now) {
@@ -130,9 +150,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         const finished = Date.now();
         const from = status.coveredFromBlock;
         const to = status.endBlock ?? status.head;
-        const range = from == null ? undefined : {
-          from, to, since: from === 0 ? cycle?.current.start : blockTimeAt(from, status.head ?? to, now, status.blockSeconds ?? blockSeconds),
-        };
+        let range;
+        if (from != null && Number.isSafeInteger(to)) {
+          range = { from, to, since: from === 0 ? cycle?.current.start : undefined };
+          Object.assign(range, blockRangeTimes(range, { head: status.head, now, blockSeconds: status.blockSeconds ?? blockSeconds }));
+        }
         backfillStatus = { status: 'ready', ...status, events: batch.length };
         apply(batch, finished, false, range);
         for (const resolve of deferred.values()) {
@@ -201,8 +223,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           });
         }
         net = (hud || liveQuery || backfill) && pickNet(globalThis.location?.search);
-        if (cycle && net && (backfill || liveQuery?.filters.length)) {
-          session = getVenueSession(net.key, id);
+        if (net && (cycle || hud)) {
+          const venueSession = getVenueSession(net.key, id);
+          if (cycle && (backfill || liveQuery?.filters.length)) session = venueSession;
+          if (hud) activity = venueSession.activity;
         }
         if (live && rules) query = live.createLiveQuery({
           net, query: liveQuery,
@@ -237,6 +261,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           id, sign, engine, showReport, net, place: ctx.place,
           go: (...args) => ctx.go(...args), refreshHud: paintHud,
           applyDetails: (events, animate = false) => { if (handlers && events.length) apply(events, Date.now(), animate); },
+          recordActivity: rows => activity?.record(rows, Date.now(), false),
           showDetail: action => display?.select(action),
           closeDetail: () => display?.close(),
           showTab: index => display?.showTab(index),
@@ -280,6 +305,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         resetHudCollapse();
         resetCameraFollow();
         handlers = new AbortController();
+        activity?.observe(Date.now());
         const exit = () => ctx.go('map');
         overlay.querySelector('button').onclick = exit;
         addEventListener('keydown', e => {
@@ -335,10 +361,12 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         interior = panel = overlay = display = cues = null;
       },
       update(dt, now) {
-        if (cycle) roll(Date.now());
+        const wallTime = Date.now();
+        if (cycle) roll(wallTime);
+        if (handlers && activity && (cycle || quietPeriod) && wallTime >= refreshQuietAt) display?.updateQuiet(quietState(wallTime));
 
         interior.update?.(dt, now);
-        interior.ambient?.update(dt, Date.now());
+        interior.ambient?.update(dt, wallTime);
         display?.tick();
         cues?.paint(interior.camera, engine.renderer.domElement, engine.transitioning);
       },

@@ -85,7 +85,7 @@ export function reduceGallery(previous = galleryInitial, { now, events }) {
   }
   state.older = [...state.older, ...older].sort(newest).slice(0, 40);
   state.recent = [...accepted, ...state.recent].sort(newest).slice(0, 40).reverse();
-  return { state, actions };
+  return { state, actions, activity: accepted };
 }
 
 export function gallerySummary(state) {

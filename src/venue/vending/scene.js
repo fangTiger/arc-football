@@ -62,6 +62,8 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     blocked: point => visible.some(visitor => Math.abs(visitor.x - point.x) < .65 && Math.abs(visitor.z - point.z) < .8),
   });
 
+  let idle = false;
+
   function apply(actions, next, { active: foreground } = {}) {
     if (state && state.assignment.join() !== next.assignment.join()) flip = time;
     state = next;
@@ -268,16 +270,21 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     if (!motion.matches) spinFan(time);
     for (const [index, machine] of machines.entries()) {
       const impact = dispenseGlow(time - flashed[index]);
-      const breathing = 1.65 + .31 * Math.sin(time * 1.65 + index);
+      const breathing = idle && !motion.matches ? 1.08 + .22 * Math.sin(time * 1.2 + index) : 1.65;
       machine.lamp.color.set(machine.color).multiplyScalar(breathing + 2 * impact);
       machine.flash.material.color.set('#26313d').lerp(outletTint.set(machine.color).multiplyScalar(1.28), impact);
       machine.reflection.opacity = .47 + .047 * Math.sin(time * 1.65 + index) + .35 * impact;
-      if (state) machine.redraw(state.machines[index], real, time - flip < .25);
+      const standby = idle ? Math.floor(time / 4 + index / 3) : undefined;
+      if (state) machine.redraw(state.machines[index], real, time - flip < .25, standby);
     }
   }
 
   aim(0, 0);
   return { scene, camera, ambient, grade, apply, update, resume, suspend, roll, snapshot,
+    setQuiet(value) {
+      if (idle && !value.idle) flip = -Infinity;
+      idle = value.idle;
+    },
     localize() {
       machines.forEach(machine => machine.invalidate());
       customers.localize();

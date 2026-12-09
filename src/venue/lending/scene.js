@@ -317,8 +317,12 @@ export function createInterior({ engine }) {
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let markets = [], displayed = [], notice, started = 0;
+  let idle = false;
   const actors = counters.flatMap(counter => [
-    { pose: () => pose(counter, true), appearance: { clothing: '#526d67', tie: '#b18d5b' }, scale: 1.08 },
+    { pose: () => pose(counter, true),
+      chooseAction: (action, clock) => idle && !counter.job ?
+        ['sort', 'stamp'][(Math.floor(clock / 5) + counter.index) % 2] : action,
+      appearance: { clothing: '#526d67', tie: '#b18d5b' }, scale: 1.08 },
     { pose: () => pose(counter, false), appearance: { clothing: COLORS[counter.index + 1] }, scale: 1.02 },
     { loop: [work('wait', [counter.x + .20, 0, 3.20], Math.PI / 2)], scale: .99 },
   ]);
@@ -334,6 +338,7 @@ export function createInterior({ engine }) {
 
   return {
     scene, camera, grade: GRADE, ambient,
+    setQuiet(value) { idle = value.idle; },
     apply(actions, state, { active } = {}) {
       markets = rankedMarkets(state);
       displayed = markets.slice(0, counters.length);
@@ -366,6 +371,14 @@ export function createInterior({ engine }) {
         }
         if (counter.job) counter.job.progress = clamp((now - counter.job.start) / 2600, 0, 1);
         animate(counter, now, reduced.matches);
+        const wave = idle && !reduced.matches ? Math.sin(now / 1400 + counter.index) : 0;
+        const { available, borrowed, reflections, height } = counter;
+        const surface = available.visible ? available : borrowed;
+        // 让水面在原水位附近轻摆，保留水量及比例读数。
+        available.rotation.z = available.visible ? wave * .012 : 0;
+        borrowed.rotation.z = surface === borrowed && borrowed.visible ? wave * .012 : 0;
+        reflections[0].position.y = TANK_BASE + height * .52 + wave * .045;
+        reflections[1].position.y = TANK_BASE + height * .58 - wave * .031;
       }
     },
     mountHud(overlay) {

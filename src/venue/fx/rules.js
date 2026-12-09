@@ -186,7 +186,7 @@ export function createFxRules({ blockSeconds = FX_BLOCK_SECONDS } = {}) {
           actions.push({ ...state.replay, kind: 'replay', reason: 'idle-replay', at: now });
         }
       }
-      return { state, actions };
+      return { state, actions, activity: actions.filter(action => action.kind === 'settlement') };
     },
   };
 }

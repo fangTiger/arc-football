@@ -10,10 +10,52 @@ export function readVenueRecent(net, id) {
   return sessions.get(net + ':' + id)?.recent();
 }
 
+const ACTIVITY_LIMIT = 3000;
+
+function createVenueActivity() {
+  const records = new Map();
+  let observedSince, lastEventAt, lastLiveAt;
+  return {
+    observe(now) { observedSince ??= now; },
+    record(actions, now, live) {
+      for (const { key: sourceKey, ref, at, block, animate, backfilled } of actions) {
+        const key = ref ? ref.tx + ':' + ref.logIndex : sourceKey;
+        if (!key || !Number.isFinite(at)) continue;
+        if (records.has(key)) continue;
+        records.set(key, { at, block });
+        // 热闹场所（夜市、邮局）每秒都有事件，只保留最近 ACTIVITY_LIMIT 条，按插入顺序淘汰最早的；
+        // 安静提示只在本时段为 0 时才用到窗口笔数，冷清场所远到不了这个上限。
+        if (records.size > ACTIVITY_LIMIT) records.delete(records.keys().next().value);
+        lastEventAt = Math.max(lastEventAt ?? at, at);
+        if (live && animate !== false && !backfilled) lastLiveAt = now;
+      }
+    },
+    read(period) {
+      let periodCount = 0;
+      if (lastEventAt >= period.start) {
+        for (const { at } of records.values()) {
+          if (at >= period.start && at < period.end) periodCount++;
+        }
+      }
+      return { observedSince, lastEventAt, lastLiveAt, periodCount };
+    },
+    window(range) {
+      if (!Number.isFinite(range?.since) || !Number.isFinite(range.until)) return;
+      let count = 0;
+      for (const { at, block } of records.values()) {
+        if (block >= range.from && block <= range.to && at >= range.since && at <= range.until) count++;
+      }
+      return { since: range.since, until: range.until, count };
+    },
+  };
+}
+
 // reducer 的状态含各场所自己的去重集合和事件关联索引，随周期一起保留。
 export function createVenueSession() {
   let cycle, latestRange;
   return {
+    activity: createVenueActivity(),
+    get coverage() { return latestRange?.to === cycle?.cursor ? latestRange : undefined; },
     recent() {
       if (!Array.isArray(cycle?.state?.recent)) return;
       const range = latestRange?.to === cycle.cursor ? latestRange : undefined;
@@ -63,6 +105,14 @@ export function createVenueSession() {
 
 export function blockTimeAt(block, head, now, blockSeconds = .55) {
   return now - (head - block) * blockSeconds * 1000;
+}
+
+export function blockRangeTimes(range, { head, now, blockSeconds }) {
+  const anchor = Math.max(head ?? range.to, range.to);
+  return {
+    since: range.since ?? blockTimeAt(range.from, anchor, now, blockSeconds),
+    until: range.until ?? blockTimeAt(range.to, anchor, now, blockSeconds),
+  };
 }
 
 export function coverageLabel(since, language) {

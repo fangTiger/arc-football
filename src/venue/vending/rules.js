@@ -116,7 +116,7 @@ export function createVendingRules() {
         sale.queueSize = queueSize(machines[sale.machine].recent.filter(row => order(row, sale) <= 0), sale.at);
         sale.queue = sale.queueSize > 0;
       }
-      return { state: { start, epoch, sales, recent, assignment, machines, seen, visits, lastByPayee }, actions };
+      return { state: { start, epoch, sales, recent, assignment, machines, seen, visits, lastByPayee }, actions, activity: [...added.values()] };
     },
   };
 }

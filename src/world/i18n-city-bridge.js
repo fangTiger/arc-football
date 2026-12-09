@@ -3,6 +3,7 @@ import { registerTranslations } from '../i18n.js';
 registerTranslations({
   zh: {
     bridgePeriod: '第 {n} 时段', bridgeRemaining: '时段剩余', bridgeIn: '进城', bridgeOut: '出城',
+    bridgeLastTrip: '距上一车 {n} 分钟',
     bridgeInTotal: '进城额', bridgeOutTotal: '出城额', bridgeNet: '净流入', bridgeTrips: '车次',
     bridgeFast: '快速占比', bridgeBusy: '最忙车道', bridgeRoutes: '航线图', bridgeDetail: '跨链详情',
     bridgeDirection: '方向', bridgeProtocol: '协议与车型', bridgeFrom: '来源链', bridgeTo: '去向链',
@@ -20,6 +21,7 @@ registerTranslations({
   },
   en: {
     bridgePeriod: 'Period {n}', bridgeRemaining: 'Time left', bridgeIn: 'Inbound', bridgeOut: 'Outbound',
+    bridgeLastTrip: 'Last trip {n} min ago',
     bridgeInTotal: 'Inbound total', bridgeOutTotal: 'Outbound total', bridgeNet: 'Net inflow', bridgeTrips: 'Trips',
     bridgeFast: 'Express share', bridgeBusy: 'Busiest lane', bridgeRoutes: 'Route map', bridgeDetail: 'Bridge detail',
     bridgeDirection: 'Direction', bridgeProtocol: 'Protocol and vehicle', bridgeFrom: 'Origin chain', bridgeTo: 'Destination chain',

@@ -69,7 +69,7 @@ export function reduceLending(previous = lendingInitial, { now, events }) {
   state.recent = [...current.recent, ...accepted].sort(eventOrder).slice(-40);
   const peak = peakOf(state.markets);
   if (peak != null) state.peak = Math.max(state.peak ?? 0, peak);
-  return { state, actions: accepted.filter(event => inHour(event, start)).map(event => ({
+  return { state, activity: accepted, actions: accepted.filter(event => inHour(event, start)).map(event => ({
     ...event, reason: '借贷市场事件对应柜台动作',
   })) };
 }

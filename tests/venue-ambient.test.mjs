@@ -77,3 +77,20 @@ test('低模工人每人不超过 1500 三角面', () => {
   });
   assert.ok(triangles > 0 && triangles <= 1500, String(triangles));
 });
+
+test('退出队列的背景顾客从可见人数中移除，恢复后重新计入', () => {
+  let inLine = true;
+  const layer = createAmbient({
+    actors: [{ loop: [{ at: [0, 0, 0], action: 'wait' }], visible: () => inLine }],
+    minimum: 1,
+  });
+  layer.update(.05, 1000);
+  assert.equal(layer.stats().actors, 1);
+  inLine = false;
+  layer.update(.05, 1050);
+  assert.equal(layer.stats().actors, 0);
+  inLine = true;
+  layer.update(.05, 1100);
+  assert.equal(layer.stats().actors, 1);
+  layer.dispose();
+});

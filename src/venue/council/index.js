@@ -16,7 +16,7 @@ export async function loadCouncil(net) {
   const venue = await defineVenue({
     id: 'council',
     hud: () => councilHud(state, source.status(), period.current, report, open),
-    load: async () => ({ createInterior({ refreshHud, showReport }) {
+    load: async () => ({ createInterior({ refreshHud, showReport, recordActivity }) {
       scene = createInterior();
       let notice;
       function roll() {
@@ -38,6 +38,7 @@ export async function loadCouncil(net) {
           roll();
           const previous = state.recent[0];
           state.add(blocks, period.current.start);
+          recordActivity(blocks.map(({ height, at }) => ({ key: 'block:' + height, block: height, at })));
           const block = state.recent[0];
           scene.paint(state);
           scene.move(previous, block, state.seats, live);

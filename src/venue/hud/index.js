@@ -33,7 +33,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
   const scoreToggle = createHudCollapse('scoreboard', document);
   const tickerToggle = createHudCollapse('ticker', document);
   let cleanupChart, anatomy, anatomyTx;
-  let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status;
+  let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status, quietScore, quietFeed;
   const render = description => renderNode(document, description);
 
   function close() {
@@ -57,7 +57,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
 
   function paintDrawer(preserveScroll = false) {
     cleanupChart?.();
-    cleanupChart = null;
+    cleanupChart = quietFeed = null;
     const charts = state.tabs ?? (state.drawChart ? [{ label: state.chartTitle, draw: state.drawChart }] : []);
     const selectedKey = selected && actionKey(selected);
     const resolved = selected && ((!selected.member && selectedKey && state.actions?.find(action => actionKey(action) === selectedKey)) ||
@@ -87,7 +87,8 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
     } else {
       content = state.feedGroups
         ? render(node('div', null, state.feedGroups.map(({ title, actions }) => describeFeedList(actions, select, title))))
-        : render(describeFeedList(state.actions ?? [], select, state.feedTitle, state.loading ? t('venueLoadingRecent') : undefined));
+        : render(describeFeedList(state.actions ?? [], select, state.feedTitle, state.quietEmpty && state.quiet ? state.quiet : state.loading ? t('venueLoadingRecent') : undefined));
+      if (state.quietEmpty && !state.actions?.length) quietFeed = content.lastElementChild;
       if (state.feedNotice) {
         const notice = render({ ...node('p', state.feedNotice), className: 'venue-feed-notice', live: 'polite' });
         const heading = content.querySelector('h3');
@@ -122,18 +123,25 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
     if (value !== lastTimer) timer.textContent = lastTimer = value;
   }
 
+  function updateQuiet(text) {
+    state.quiet = text;
+    if (quietScore && quietScore.textContent !== text) quietScore.textContent = text;
+    if (quietFeed && text && quietFeed.textContent !== text) quietFeed.textContent = text;
+  }
+
   function update(next) {
     state = next;
     const { title, metrics, loading, coverage, ticker: entries = [], tickerSeparator, countdown, follow, shiftReport } = state;
     const previousScore = root.querySelector('.venue-scoreboard');
     const values = loading ? [] : metrics;
     const score = render(describeScoreboard(title, countdown ? [...values, { label: countdown.label, value: '' }] : values, {
-      coverage, loading: loading && t('venueLoadingRecent'),
+      coverage, quiet: state.quiet, loading: loading && t('venueLoadingRecent'),
     }));
     root.prepend(score);
     scoreToggle.attach(score);
     previousScore?.remove();
     drawerToggle.refresh();
+    quietScore = score.querySelector('.venue-score-quiet');
     timer = countdown ? score.querySelector('dd:last-child') : null;
     lastTimer = undefined;
     tick();
@@ -191,5 +199,5 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
     root.remove();
   }
 
-  return { root, update, tick, select, close, suspend, dispose, showTab(index) { selected = null; chart = index; paintDrawer(); } };
+  return { root, update, updateQuiet, tick, select, close, suspend, dispose, showTab(index) { selected = null; chart = index; paintDrawer(); } };
 }

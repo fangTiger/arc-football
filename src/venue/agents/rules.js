@@ -61,7 +61,7 @@ export function reduceAgents(previous = agentInitial, { now, events }) {
   state.registrations = ordered.filter(event => !event.archiveOnly && inHour(event, start));
   state.drawers = ordered.slice(-DRAWER_LIMIT);
   state.recent = [...current.recent, ...accepted].sort(eventOrder).slice(-40).map(decorate);
-  return { state, actions: accepted.filter(event => inHour(event, start)).map(event => ({
+  return { state, activity: accepted, actions: accepted.filter(event => inHour(event, start)).map(event => ({
     ...decorate(event), reason: '注册表事件对应大厅窗口',
   })) };
 }

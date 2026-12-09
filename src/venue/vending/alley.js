@@ -211,16 +211,26 @@ function buildMachine(scene, index) {
   const at = (x, y, z) => shell.localToWorld(new THREE.Vector3(x, y, z));
   const slot = at(.60, 1.62, .64), front = at(-.31, 0, 1.18), runner = at(.60, 0, .98);
   let signature;
-  return { front, runner, slot, color, lamp, flash, product, index, redraw(data, now, flip) {
+  return { front, runner, slot, color, lamp, flash, product, index, redraw(data, now, flip, standby) {
     const { last, sales } = data;
     const minutes = last ? idleMinutes(last, now) : null;
-    const price = last ? formatAmountDetail(last.amount).replace(/0+$/, '').replace(/\.$/, '') : '—';
-    const key = [sales.length, last?.ref.tx, last?.ref.logIndex, minutes, flip].join(':');
+    const idle = standby != null;
+    const key = [sales.length, last?.ref.tx, last?.ref.logIndex, minutes, flip, standby].join(':');
     if (signature === key) return;
     signature = key;
+    const priceText = amount => formatAmountDetail(amount).replace(/0+$/, '').replace(/\.$/, '');
+    const price = last ? priceText(last.amount) : '—';
     display.redraw((g, w, h) => {
       g.fillStyle = '#08111b'; g.fillRect(0, 0, w, h);
       g.fillStyle = color; g.fillRect(0, 0, 8, h);
+      if (idle) {
+        const prices = [...new Set([last?.amount, ...data.recent.slice(-8).map(sale => sale.amount)])]
+          .filter(Number.isFinite).slice(0, 3).map(amount => priceText(amount) + ' USDC');
+        const tags = [t('vdStandby'), machineName(index), ...(prices.length ? prices : [t('vdWaiting')])];
+        g.font = 'bold 47px ' + mono; g.fillStyle = '#bed0cf';
+        g.fillText(tags[standby % tags.length], 26, 86, w - 52);
+        return;
+      }
       if (flip) { g.fillRect(0, 69, w, 4); return; }
       g.font = 'bold 51px ' + mono; g.fillStyle = '#fff3dc';
       g.fillText(t('vdSold', { n: sales.length }), 26, 61, 472);

@@ -130,7 +130,7 @@ export function lighthouseHud({ state, period }, { net, report }) {
   const most = Object.entries(destinations).sort((a, b) => b[1] - a[1])[0]?.[0];
   return {
     title: t('venuePeriodTitle', { place: t('cityPlace_lighthouse'), n: watchNumber(period.start) }),
-    feedTitle: t('lhFeed'), actions, describeAction,
+    feedTitle: t('lhFeed'), quietEmpty: true, feedNotice: t('lhLogThreshold'), actions, describeAction,
     metrics: [
       ...Object.entries(tierKeys).map(([tier, key]) => ({ label: t(key), value: totals[tier] })),
       { label: t('lhTotal'), value: dollars(totals.amountUsd) },

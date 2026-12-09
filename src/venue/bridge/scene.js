@@ -1,5 +1,6 @@
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
+import { t } from '../../world/i18n-city.js';
 import { bus } from '../../bus.js';
 import { cameraFollow } from '../camera-follow.js';
 import { VENUE_GRADE } from '../scene-kit.js';
@@ -88,6 +89,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   let listeners, pointer, director, state, signsState, time = 0, intake = -Infinity, shift = -Infinity;
   let yaw = 0, pitch = 0, played = 0, visible = 0, lastNoise = -1, ramping = 0, lastHorn = -Infinity;
   const atGate = {};
+  let idle = false, waiting;
   runtime.vehicles = () => ({
     active: visible, queued: queue.queued + queue.active.length - visible, played, ramping, atGate: { ...atGate },
     crossing: queue.active.filter(entry => entry.pose).map(({ lane, action, cleared }) => ({
@@ -112,6 +114,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     actors: [
       ...[-9.6, -3.2, 3.2, 9.6].map((x, i) => ({
         uniform: true, scale: .84,
+        chooseAction: (action, clock) => idle ? ['sort', 'stamp'][(Math.floor(clock / 5) + i) % 2] : action,
         loop: [work(i % 2 ? 'write' : 'operate', [x, .24, -.02], -1.58)],
       })),
       ...traffic,
@@ -281,6 +284,10 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   aim(0, 0);
   return {
     scene, camera, grade, apply, snapshot, roll, resume, suspend,
+    setQuiet(value) {
+      idle = value.idle;
+      waiting = idle ? (value.minutes == null ? value.text : t('bridgeLastTrip', { n: value.minutes })) : undefined;
+    },
     ambient: { ...ambient, update(dt, now) {
       ambient.update(dt, now);
       display.end();
@@ -294,7 +301,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
       for (const { pose, action } of queue.active) {
         if (pose && pose.z > -41 && pose.z < 33) markTransaction(action, highlight.set(pose.x, 1.12, pose.z), 62);
       }
-      plaza.updateSigns(signsState, dt);
+      plaza.updateSigns(signsState, dt, waiting);
       plaza.updateNight(camera, time, now);
       const age = time - shift;
       plaza.canopy.color.setScalar(1.3 + (age < 2 ? .75 * (1 - age / 2) * (.5 + .5 * Math.sin(age * 15)) : 0));

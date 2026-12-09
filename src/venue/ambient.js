@@ -171,12 +171,18 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     const props = propsFor(root, actor.prop, bodyColors[index % bodyColors.length]);
     const mail = worker && actor.mail && addProp(worker.hand, 'box', .09, -.022, 0, .23, .015, .15, '#d2b68f');
     if (mail) props.push(mail);
+    const held = worker ? (actor.held ?? []).map(([action, shape, size, color]) => {
+      const item = addProp(worker.hand, shape, .11, -.025, 0, ...size, color);
+      item.mesh.visible = false;
+      props.push(item);
+      return { action, mesh: item.mesh };
+    }) : [];
     const slots = [...(worker ? slotsFor(worker) : []), ...props];
     const sequence = typeof actor.loop === 'string' ? loops[actor.loop] : actor.loop;
     const steps = (sequence ?? []).map(step => ({
       ...step, route: step.path ? compile(step.path) : null, anchor: step.at ? point(step.at) : null,
     }));
-    const person = { actor, root, props, slots, worker, mail, steps, index, car,
+    const person = { actor, root, props, slots, worker, mail, held, steps, index, car,
       random: rng(actorSeed), clothing: outfits.indexOf(choice), speed: actor.pace ?? (actor.speed ?? 1.54) * (.87 + random() * .26),
       offset: random() * 20, step: 0, elapsed: 0, distance: 0, rolling: 0, visible: false,
     };
@@ -268,7 +274,8 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       const target = actor.track(root.position, dt, speed);
       recast = target.recast;
       position.set(...target.at);
-      stride = move(person, position, dt, speed);
+      if (target.snap) root.position.copy(position);
+      else stride = move(person, position, dt, speed);
       action = stride ? 'walk' : target.action ?? 'wait';
       if (!stride) root.rotation.y = target.yaw ?? root.rotation.y;
     } else if (step.route) {
@@ -294,6 +301,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         if (person.elapsed >= person.hold) nextStep(person);
       }
     }
+    action = actor.chooseAction?.(action, clock) ?? action;
     if (recast) {
       person.clothing = (person.clothing + 1 + Math.floor(person.random() * (outfits.length - 1))) % outfits.length;
       for (const slot of person.slots) if (slot.shirt) muted(slot.color.set(outfits[person.clothing]));
@@ -302,7 +310,9 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     if (worker) {
       worker.update(dt, poseTime, stride ? walkSpeed ?? 2.7 + speed : 0,
         { ballYaw: Math.sin(poseTime * .79) * (action === 'wait' ? .52 : .19) });
-      worker.ambientPose(paused ? 'wait' : action === 'walk' && actor.carrying?.() ? 'carry' : action, poseTime, dt);
+      const pose = paused ? 'wait' : action === 'walk' && actor.carrying?.() ? 'carry' : action;
+      worker.ambientPose(pose, poseTime, dt);
+      for (const item of person.held) item.mesh.visible = item.action === pose;
       if (reach) worker.reach(reach, 1);
       // 分拣员伸到格口时放下封套，收手后再从托盘取一封。
       if (person.mail && actor.mail === 'sort') {
@@ -325,20 +335,21 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       checkedAt = now;
     }
     clock += dt;
-    visible = Math.min(humans.length, Math.max(minimum, Math.ceil(humans.length * intensity)));
+    const humanLimit = Math.min(humans.length, Math.max(minimum, Math.ceil(humans.length * intensity)));
     const traffic = Math.min(props.length, Math.max(minimumTraffic, Math.ceil(props.length * intensity)));
     if (translucent) translucent.opacity = occlusion.opacity();
     for (const target of batches.values()) target.count = 0;
     for (const target of faded.values()) target.count = 0;
     fadedActors.length = 0;
-    moving = 0;
+    moving = visible = 0;
     function render(list, limit) {
       for (let i = 0; i < list.length; i++) {
         const person = list[i];
-        person.visible = i < limit;
+        person.visible = i < limit && (person.actor.visible?.() ?? true);
         if (!person.visible) continue;
         moving += Number(advance(person, dt));
         if (person.yielding) continue;
+        if (!person.car) visible++;
         person.root.updateMatrixWorld(true);
         const obstructing = !person.car && translucent?.opacity < 1 && occlusion.test(person.root.position);
         const collection = obstructing ? faded : batches;
@@ -353,7 +364,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         }
       }
     }
-    render(humans, visible);
+    render(humans, humanLimit);
     render(props, traffic);
     for (const collection of [batches, faded]) for (const mesh of collection.values()) {
       if (!mesh.count) continue;

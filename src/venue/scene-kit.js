@@ -179,6 +179,22 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
         actor.hpL.rotation.z = actor.hpR.rotation.z = 1.48;
         actor.knL.rotation.z = actor.knR.rotation.z = -1.48;
       }
+      if (action === 'read' || action === 'sip' || action === 'lookout') {
+        const lookout = action === 'lookout';
+        const sip = action === 'sip';
+        const lift = sip ? .67 + .43 * Math.max(0, Math.sin(time * 1.5)) : lookout ? 1.23 : .60;
+        actor.shR.rotation.z = lift;
+        actor.elR.rotation.z = sip || lookout ? 1.62 : 1.02;
+        actor.shL.rotation.z = sip ? .15 : lift - .12;
+        actor.elL.rotation.z = sip ? .3 : actor.elR.rotation.z;
+        actor.neck.rotation.z = action === 'read' ? -.30 : lookout ? .13 : .04;
+        return;
+      }
+      if (action === 'stamp') {
+        actor.shR.rotation.z = .82 + .28 * Math.max(0, Math.sin(time * 2.8)) ** 4;
+        actor.elR.rotation.z = .65;
+        return;
+      }
       if (action === 'sort') {
         actor.shR.rotation.z = .94 + .65 * wave;
         actor.elR.rotation.z = .78 - .34 * wave;
