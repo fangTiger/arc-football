@@ -28,6 +28,27 @@ test('严格上游参数、精简字段、游标与缓存', async () => {
   const next = await t.run({ query: { addr, dir: 'in', cursor: 'opaque+/=', net: 'mainnet' } });
   const p = JSON.parse(t.calls[1].body).params[0]; assert.equal(p.toAddress, addr); assert.equal(p.pageKey, 'opaque+/='); assert.equal(p.fromAddress, undefined);
   assert.equal(next.headers['Cache-Control'], 'public, s-maxage=300');
+  assert.equal(p.maxCount, '0x3e8');
+});
+test('limit 合法值与缺省值映射到十六进制页大小', async () => {
+  const t = setup();
+  for (const query of [{ addr, dir: 'out' }, { addr, dir: 'out', limit: '500' }, { addr, dir: 'out', limit: '1000' }]) {
+    const r = await t.run({ query });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['Cache-Control'], 'public, s-maxage=15');
+  }
+  assert.deepEqual(t.calls.map(call => JSON.parse(call.body).params[0].maxCount), ['0x3e8', '0x1f4', '0x3e8']);
+});
+test('limit 必须严格匹配允许的字符串，无效请求不消耗额度', async () => {
+  const t = setup();
+  for (const limit of ['', '499', '1001', '0500', '500 ', '1e3', '0x1f4', 500, null, ['500'], ['500', '1000']]) {
+    const r = await t.run({ query: { addr, dir: 'out', limit } });
+    assert.equal(r.status, 400, `limit=${JSON.stringify(limit)}`);
+    assert.deepEqual(r.body, { error: 'limit' });
+    assert.equal(r.headers['Cache-Control'], 'no-store');
+  }
+  assert.equal(t.calls.length, 0);
+  assert.equal(t.quota.total, 0);
 });
 test('原生与内部转账按原始整数截断为六位，保留稳定序号', async () => {
   const t = setup(), r = await t.run({ fetch: async () => ({ ok: true, json: async () => ({ result: { transfers: [

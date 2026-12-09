@@ -16,6 +16,8 @@ test('Node 适配器兼容 URL/query，优先取转发 IP 第一项并保留错�
   const b = response(); await serveTransfers({ ...req, query: { addr, dir: 'in' } }, b, settings); assert.equal(b.body.scope, 'ip');
   const c = response(); await serveTransfers({ ...req, method: 'POST' }, c, settings); assert.equal(c.statusCode, 405); assert.equal(c.headers.Allow, 'GET');
   const d = response(); await serveTransfers({ ...req, url: `/api/transfers?addr=${addr}&addr=${addr}&dir=out` }, d, settings); assert.equal(d.statusCode, 400);
+  const e = response(); await serveTransfers({ ...req, url: req.url + '&limit=500&limit=1000' }, e, settings);
+  assert.equal(e.statusCode, 400); assert.deepEqual(e.body, { error: 'limit' });
 });
 test('开发和预览都挂载精确路径，其他路径继续下一个中间件', async () => {
   for (const hook of ['configureServer', 'configurePreviewServer']) {

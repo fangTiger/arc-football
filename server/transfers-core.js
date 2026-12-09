@@ -32,7 +32,8 @@ export async function handleTransfers({ query = {}, ip = '', env = process.env, 
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache,
       'x-index-quota': String(limit ? Math.max(0, Math.floor((limit - quota.total) * 100 / limit)) : 0), ...extra } });
   if (method !== 'GET') return reply(405, { error: 'method' }, 'no-store', { Allow: 'GET' });
-  const { addr, dir, cursor, net } = query;
+  const { addr, dir, cursor, net, limit: pageLimit = '1000' } = query;
+  if (pageLimit !== '500' && pageLimit !== '1000') return reply(400, { error: 'limit' });
   if (typeof addr !== 'string' || !address.test(addr) || addr.toLowerCase() === ZERO || !['out', 'in'].includes(dir)
     || (net !== undefined && net !== 'mainnet') || (cursor !== undefined && (typeof cursor !== 'string' || cursor.length > 512))) return reply(400, { error: 'params' });
   if (!env.ALCHEMY_API_KEY) return reply(503, { error: 'disabled' });
@@ -44,7 +45,8 @@ export async function handleTransfers({ query = {}, ip = '', env = process.env, 
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
   try {
     const params = { fromBlock: '0x0', toBlock: 'latest', [dir === 'out' ? 'fromAddress' : 'toAddress']: addr.toLowerCase(),
-      category: ['erc20', 'external', 'internal'], contractAddresses: [USDC], excludeZeroValue: true, maxCount: '0x3e8', order: 'desc',
+      category: ['erc20', 'external', 'internal'], contractAddresses: [USDC], excludeZeroValue: true,
+      maxCount: `0x${Number(pageLimit).toString(16)}`, order: 'desc',
       ...(cursor ? { pageKey: cursor } : {}) };
     const response = await fetch(`https://arc-mainnet.g.alchemy.com/v2/${env.ALCHEMY_API_KEY}`, { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, signal: controller.signal,

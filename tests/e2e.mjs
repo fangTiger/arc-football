@@ -56,9 +56,10 @@ function lookupFixture() {
   const rpcRows = transfers(fallback, 8, head - 20);
   return {
     freq: new Map([[active, 5], [ordinary, 1], [fallback, 2]]),
-    page(addr, dir, cursor) {
+    page(addr, dir, cursor, limit) {
       const items = (indexed.get(addr) ?? []).filter(row => row[dir === 'out' ? 'from' : 'to'] === addr);
-      return { items: cursor ? items.slice(1000) : items.slice(0, 1000), cursor: !cursor && items.length > 1000 ? 'older' : null, remaining: 80 };
+      const start = Number(cursor ?? 0), end = start + Number(limit ?? 1000);
+      return { items: items.slice(start, end), cursor: end < items.length ? String(end) : null, remaining: 80 };
     },
     rpc(method, [filter]) {
       if (method === 'eth_blockNumber') return hex(head);
@@ -87,7 +88,7 @@ async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRe
     const request = route.request(), url = new URL(request.url());
     if (url.origin === new URL(BASE).origin && url.pathname === '/api/transfers') {
       const query = url.searchParams;
-      const { remaining, ...body } = lookupMock.page(query.get('addr'), query.get('dir'), query.get('cursor'));
+      const { remaining, ...body } = lookupMock.page(query.get('addr'), query.get('dir'), query.get('cursor'), query.get('limit'));
       return route.fulfill({ json: body, headers: { 'x-index-quota': String(remaining) } });
     }
     if (url.origin === new URL(BASE).origin && ['GET', 'HEAD'].includes(request.method()) && !url.pathname.startsWith('/api/')) return route.continue();
@@ -327,8 +328,9 @@ try {
     const pad = addr.slice(2).padStart(64, '0'), dataRequests = [], nativeLogs = [];
     let scanReqs = 0, firstRequests = null;
     const onRequest = r => {
-      if (new URL(r.url()).pathname === '/api/transfers') {
-        scanReqs++; dataRequests.push({ type: 'index', dir: new URL(r.url()).searchParams.get('dir') }); return;
+      const url = new URL(r.url());
+      if (url.pathname === '/api/transfers') {
+        scanReqs++; dataRequests.push({ type: 'index', dir: url.searchParams.get('dir'), limit: url.searchParams.get('limit') }); return;
       }
       let body; try { body = r.postDataJSON(); } catch { return; }
       if (!body || Array.isArray(body)) return;
@@ -356,7 +358,8 @@ try {
       && await page.evaluate(() => window.__debug.place().current === 'stadium'), '仅带 addr 的深链默认展开，进入体育场并同步 view=full');
     for (let i = 0; i < 20 && firstRequests == null; i++) await page.waitForTimeout(50);
     check(firstRequests?.[0]?.type === 'index' && firstRequests?.[0]?.dir === 'out' && firstRequests?.[1]?.type === 'index' && firstRequests?.[1]?.dir === 'in'
-      && firstRequests.every(r => r.type !== 'logs'), '前两个数据请求为索引 out/in 首页，首屏无该地址 getLogs');
+      && firstRequests.slice(0, 2).every(r => r.limit === '500')
+      && firstRequests.every(r => r.type !== 'logs'), '前两个数据请求为索引 out/in 首页，各取 500 笔，首屏无该地址 getLogs');
     check(first.scan.quota != null && /quota remaining/.test(await page.textContent('#lookup .lookup-source')), '索引共享额度已显示');
     if (LOOKUP_ONLY) {
       await page.waitForFunction(() => window.__debug.lookup().scan.status === 'confirm');
@@ -398,8 +401,8 @@ try {
     for (const [candidate] of [...freq].sort((a, b) => a[1] - b[1]).slice(0, 20)) {
       const pages = [];
       for (const dir of ['out', 'in']) {
-        if (lookupMock) { pages.push(lookupMock.page(candidate, dir)); continue; }
-        const response = await fetch(BASE + `api/transfers?addr=${candidate}&dir=${dir}`);
+        if (lookupMock) { pages.push(lookupMock.page(candidate, dir, null, '500')); continue; }
+        const response = await fetch(BASE + `api/transfers?addr=${candidate}&dir=${dir}&limit=500`);
         if (!response.ok) throw new Error('普通地址探测索引不可用');
         pages.push(await response.json());
       }
@@ -796,7 +799,7 @@ try {
       onRequest(request) {
         const url = new URL(request.url());
         if (url.origin === new URL(BASE).origin && url.pathname === '/api/transfers') {
-          indexPages.push({ dir: url.searchParams.get('dir'), cursor: url.searchParams.has('cursor') });
+          indexPages.push({ dir: url.searchParams.get('dir'), cursor: url.searchParams.has('cursor'), limit: url.searchParams.get('limit') });
           return;
         }
         if (url.origin !== mainnetOrigin || request.method() !== 'POST') return;
@@ -816,7 +819,7 @@ try {
       check(lookup?.expanded && new URL(address.page.url()).searchParams.get('view') === 'full', '旧地址深链默认展开并同步 view=full');
       check(lookup?.scan?.source === 'index' && indexPages.length === 2 &&
         indexPages.some(page => page.dir === 'out') && indexPages.some(page => page.dir === 'in') &&
-        indexPages.every(page => !page.cursor) && !historyReads.length,
+        indexPages.every(page => !page.cursor && page.limit === '500') && !historyReads.length,
         `地址深链 30 秒内只查询两个索引首页，无历史扫描：${JSON.stringify({ indexPages, historyReads })}`);
       check(address.errs.length === 0, '旧地址深链无页面错误 ' + address.errs.join(' | '));
     } finally {

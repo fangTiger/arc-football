@@ -240,7 +240,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
           if (requested) await sleep(200);
           if (generation !== e.generation || ['paused', 'confirm', 'stopped'].includes(e.status)) return skip;
           requested = true; e.requests++;
-          return fetchPage({ addr: e.addr, dir: direction.dir, ...(direction.cursor ? { cursor: direction.cursor } : {}), net: net.key });
+          return fetchPage({ addr: e.addr, dir: direction.dir, ...(direction.cursor ? { cursor: direction.cursor } : { limit: '500' }), net: net.key });
         });
         if (page === skip) continue;
         if (e.status === 'stopped' || generation !== e.generation) return;

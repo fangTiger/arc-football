@@ -37,13 +37,14 @@ test('索引首批只读转出和转入首页，确认后每批读取 5 页', as
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(t.calls.length, pages);
     assert.equal(h.state().requests, pages);
-    if (pages === 2) assert.deepEqual(t.calls.map(q => [q.dir, q.cursor]), [['out', undefined], ['in', undefined]]);
+    if (pages === 2) assert.deepEqual(t.calls.map(q => [q.dir, q.cursor, q.limit]), [['out', undefined, '500'], ['in', undefined, '500']]);
+    assert.ok(t.calls.slice(2).every(q => q.cursor && !Object.hasOwn(q, 'limit')));
     if (pages < 12) h.confirm();
   }
   h.stop();
 });
 
-test('转出和转入均不足 1,000 笔时两页读完，不需要确认', async () => {
+test('转出和转入均不足 500 笔时两页读完，不需要确认', async () => {
   const t = setup(q => ({
     items: q.dir === 'out'
       ? Array.from({ length: 150 }, (_, i) => item(1000 - i))
@@ -51,7 +52,8 @@ test('转出和转入均不足 1,000 笔时两页读完，不需要确认', asyn
     cursor: null,
   })), h = t.start();
   await until(() => h.state().status === 'done');
-  assert.deepEqual(t.calls.map(q => q.dir), ['out', 'in']);
+  assert.deepEqual(t.calls.map(q => [q.dir, q.limit]), [['out', '500'], ['in', '500']]);
+  assert.equal(h.state().requests, 2);
   assert.equal(h.state().transfers, 300);
   assert.ok(t.progress.every(s => s.status !== 'confirm'));
 });
@@ -69,6 +71,8 @@ test('索引重开先补新页，再回到原批次等待状态和游标', async
   fresh = true; assert.equal(t.start(), h);
   await until(() => h.state().status === 'confirm');
   assert.deepEqual(t.calls.slice(2).map(q => q.cursor), [undefined, undefined, 'refresh-1', 'refresh-1', 'refresh-2', 'refresh-2']);
+  assert.deepEqual(t.calls.slice(2, 4).map(q => q.limit), ['500', '500']);
+  assert.ok(t.calls.slice(4).every(q => !Object.hasOwn(q, 'limit')));
   assert.equal(h.state().transfers, 6);
   h.confirm(); await until(() => h.state().status === 'confirm');
   assert.equal(t.calls[8].cursor, 'p-1'); assert.equal(t.calls.length, 13); h.stop();
