@@ -11,8 +11,66 @@ const config = () => import('../src/venue/exchange/config.js');
 const now = 3_600_000 * 5 + 120_000;
 const eurc = Object.keys(TOKENS).find(id => TOKENS[id].symbol === 'EURC');
 const pair = { token0: USDC, token1: TOKEN, nativeUsdc: true };
+const bot = '0x5064f75c4507ce3cc93fffe5b30c2362d56e163b';
+const router = '0x4fca4a51ab4f23a7447b3284fbd7d73289a89fb1';
+const aggregator = '0x09ad820aac5779683b481c4674208a4e1b024afa';
 const swap = (parse, index, props, tokens = pair) => ({
   ...parse(swapLog(100, index, now, props), { now }), pair: tokens,
+});
+
+test('按地址表归类入口，忽略大小写并提供中英文依据', async () => {
+  const { channelOf } = await import('../src/venue/exchange/channels.js');
+  for (const [sender, type] of [[router, 'router'], [aggregator, 'aggregator'], [bot, 'bot'], [UNKNOWN, 'other']]) {
+    const result = channelOf(sender);
+    assert.equal(result.type, type);
+    assert.ok(result.basis.zh && result.basis.en);
+    assert.deepEqual(channelOf(sender.toUpperCase()), result);
+  }
+  assert.equal(channelOf().type, 'other');
+});
+
+test('渠道以全部本时段成交为分母，分别累计计价币，补查与重放不重复入账', async () => {
+  const { reduceExchange, exchangeSummary } = await exchange();
+  const { parseExchange } = await filters();
+  const unknown = swap(parseExchange, 1, { sender: bot }, null);
+  const events = [
+    swap(parseExchange, 0, { sender: bot }),
+    unknown,
+    swap(parseExchange, 2, { sender: bot }, { token0: TOKEN, token1: UNKNOWN }),
+    swap(parseExchange, 3, { version: 'v3', sender: bot, amount1: 5_000_000n }, { token0: TOKEN, token1: eurc }),
+    ...Array.from({ length: 6 }, (_, i) => swap(parseExchange, i + 4, { sender: router })),
+  ];
+  const first = reduceExchange(undefined, { now, events }).state;
+  assert.deepEqual(first.channels.bot, { count: 4, usdc: 1, eurc: 5 });
+  const details = { kind: 'details', pool: unknown.pool, pair, events: [] };
+  const next = reduceExchange(first, { now, events: [unknown, details, details] }).state;
+  assert.deepEqual(next.channels.bot, { count: 4, usdc: 2, eurc: 5 });
+  assert.equal(exchangeSummary(next).autoShare, .4);
+  assert.equal(exchangeSummary(reduceExchange(next, { now: now + 3_600_000, events: [] }).state).autoShare, null);
+});
+
+test('回填成交按兑换事件的 sender 归类，报告和记分牌显示自动交易占比', async () => {
+  const { configureExchange } = await config();
+  const { reduceExchange, exchangeSummary } = await exchange();
+  await import('../src/venue/exchange/copy.js');
+  const { exchangeHud, exchangeReport } = await import('../src/venue/exchange/hud.js');
+  const signal = new AbortController().signal;
+  const priorHour = now - 121_000;
+  const venue = configureExchange(NETS.mainnet, { pairs: { get: () => pair }, fill: async () => ({
+    logs: [swapLog(99, 0, priorHour, { sender: bot }), ...Array.from({ length: 10 }, (_, i) =>
+      swapLog(100, i, now, { version: i % 2 ? 'v4' : 'v3', sender: i < 3 ? bot : UNKNOWN }))],
+    head: 100, blockSeconds: 121,
+  }) });
+  const { events } = await venue.backfill(null, [], { now, signal });
+  const { state } = reduceExchange(undefined, { now, events });
+  assert.ok(state.recent.every(trade => trade.animate === false));
+  assert.deepEqual(state.recent.map(trade => trade.channel.type), [...Array(3).fill('bot'), ...Array(7).fill('other')]);
+  const metric = metrics => metrics.find(({ label }) => label === 'Automated trade share');
+  assert.equal(metric(exchangeHud({ state }, {}, NETS.mainnet).metrics)?.value, '30%');
+  assert.equal(metric(exchangeReport({ data: exchangeSummary(state) }, NETS.mainnet).metrics)?.value, '30%');
+  const empty = reduceExchange(undefined, { now, events: [] }).state;
+  assert.equal(metric(exchangeHud({ state: empty }, {}, NETS.mainnet).metrics)?.value, '—');
+  assert.equal(metric(exchangeReport({ data: exchangeSummary(empty) }, NETS.mainnet).metrics)?.emptyValue, '—');
 });
 
 test('交易所解析上线日志并映射原生 USDC，专属过滤器不查询其日志地址', async () => {

@@ -14,6 +14,9 @@ export const quotePrice = trade => trade.price == null ? t('exchangePricing') : 
 export const tradeAmount = (amount, unit) => amount == null ? '—' : amount.toLocaleString(lang(), { maximumFractionDigits: 2 }) + ' ' + unit;
 export const quoteChange = value => (value > 0 ? '▲ ' : value < 0 ? '▼ ' : '') + percent(value, true);
 const trend = value => value > 0 ? 'exchange-up' : value < 0 ? 'exchange-down' : '';
+const channelLabel = type => t(({ router: 'exchangeRouter', aggregator: 'exchangeAggregator',
+  bot: 'exchangeBot', other: 'exchangeOtherEntry' })[type]);
+const tradeShare = rate => rate == null ? '—' : rate.toLocaleString(lang(), { style: 'percent', maximumFractionDigits: 1 });
 
 export function exchangeRow(event) {
   const pair = tradePair(event), version = event.version.toUpperCase();
@@ -21,11 +24,17 @@ export function exchangeRow(event) {
   const direction = tradeDirection(event), price = tradePrice(event), amount = tradeAmount(event.amount, event.unit);
   const equation = event.price == null ? price : '1 ' + name(event.base) + ' = ' + price;
   const columns = listing ? [time(event.at), pair, shortAddress(event.pool)] : [time(event.at), pair, direction, price, amount];
+  const cells = columns.map((value, index) => ({ tag: index ? 'span' : 'time', value }));
+  const channel = event.channel;
+  if (channel?.type === 'bot') {
+    cells.splice(1, 0, { tag: 'span', value: t('exchangeAutoBadge'), className: 'exchange-auto-badge' });
+  }
   return {
     ...event, label: columns.slice(1).join(' · '), detailTitle: listing ? t('exchangeListing') : pair,
-    columns: columns.map((value, index) => ({ tag: index ? 'span' : 'time', value })),
+    columns: cells,
     fields: [field('exchangePair', pair), field('exchangeVersion', version), ...(!listing ?
-      [field('exchangeDirection', direction), field('exchangePrice', equation), field('exchangeAmount', amount)] : [])],
+      [field('exchangeDirection', direction), field('exchangePrice', equation), field('exchangeAmount', amount),
+        field('exchangeEntry', [channelLabel(channel.type), channel.basis[lang()]].join(' · '))] : [])],
     sections: [section('marketChain', [
       copyField('exchangePool', event.pool), copyField('exchangeTrader', event.sender),
       ...(event.recipient ? [copyField('exchangeRecipient', event.recipient)] : []), transaction(event.ref.tx),
@@ -76,18 +85,40 @@ function drawListings(document, state, select, net) {
   return renderNode(document, rows.length ? node('ul', null, rows) : node('p', t('exchangeAwaitListing')));
 }
 
+function drawChannels(document, { channels, count }) {
+  const headings = ['exchangeEntry', 'exchangeCount', 'exchangeChannelVolume', 'exchangeShare'];
+  const rows = Object.entries(channels).sort(([, a], [, b]) => b.count - a.count).map(([type, channel]) => {
+    const amounts = ['USDC', 'EURC'].filter(unit => channel[unit.toLowerCase()])
+      .map(unit => tradeAmount(channel[unit.toLowerCase()], unit));
+    return node('tr', null, [
+      node('th', channelLabel(type)), node('td', channel.count),
+      node('td', amounts.length ? null : '—', amounts.map(amount => node('span', amount))),
+      node('td', tradeShare(count ? channel.count / count : null)),
+    ]);
+  });
+  return renderNode(document, { ...node('section', null, [
+    node('p', t('exchangeChannelNotice')),
+    { ...node('table', null, [
+      node('thead', null, [node('tr', null, headings.map(key => node('th', t(key))))]),
+      node('tbody', null, rows),
+    ]), label: t('exchangeChannels') },
+  ]), className: 'exchange-channels' });
+}
+
 export function exchangeHud({ state }, runtime, net) {
-  const { count, other, identifying, usdc, eurc, active, newListings } = exchangeSummary(state);
+  const { count, other, identifying, usdc, eurc, active, newListings, autoShare } = exchangeSummary(state);
   const rows = getRows(state.recent, exchangeRow);
   return {
     metrics: [field('exchangeCount', count), field('exchangeVolume', tradeAmount(usdc, 'USDC')),
       ...(eurc ? [{ label: 'EURC', value: tradeAmount(eurc, 'EURC') }] : []),
+      field('exchangeAutoShare', tradeShare(autoShare)),
       field('exchangeActive', active), field('exchangeListings', newListings), field('exchangeOther', other),
       field('exchangeIdentifying', t('exchangeTradeCount', { n: identifying }))],
     actions: rows, feedNotice: t('exchangeNotice'), ticker: getRows(state.quotedRecent.slice(-6), exchangeRow).map(row => row.label),
     tabs: [
       { label: t('exchangeQuotes'), draw: (document, select) => drawQuotes(document, state, select, runtime) },
       { label: t('exchangeListings'), draw: (document, select) => drawListings(document, state, select, net) },
+      { label: t('exchangeChannels'), draw: document => drawChannels(document, state) },
     ],
   };
 }
@@ -103,6 +134,7 @@ export function exchangeReport(snapshot, net) {
       field('exchangeTopRise', data?.topRise ? summary(data.topRise, quoteChange(data.topRise.change)) : '—'),
       field('exchangeTopFall', data?.topFall ? summary(data.topFall, quoteChange(data.topFall.change)) : '—'),
       field('exchangeListings', data?.newListings ?? 0),
+      { ...field('exchangeAutoShare', tradeShare(data?.autoShare)), emptyValue: '—' },
     ],
     hero(ctx, box) {
       const values = [field('exchangeCount', data.count), field('exchangeVolume', tradeAmount(data.usdc, 'USDC')),

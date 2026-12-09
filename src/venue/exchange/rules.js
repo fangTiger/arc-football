@@ -3,6 +3,7 @@ import { describeSwap } from '../bazaar/swap.js';
 import { coverBlock, eventKey, eventOrder, hourStart, inHour } from '../hourly.js';
 import { shortAddress } from '../log-fields.js';
 import { TOKENS } from '../venue-tokens.js';
+import { channelOf } from './channels.js';
 
 export const exchangeTokenLabel = (id, unknown = '代币') => TOKENS[id]?.symbol ?? unknown + ' ' + shortAddress(id);
 
@@ -13,9 +14,10 @@ export function exchangeQuote(pair) {
 
 export function exchangeTrade(event) {
   const { pair } = event;
+  const channel = channelOf(event.sender);
   const quote = exchangeQuote(pair);
   const reason = '交易池 Swap 记录一笔成交';
-  if (!quote || pair.token0 === pair.token1) return { ...event, reason };
+  if (!quote || pair.token0 === pair.token1) return { ...event, channel, reason };
   const quoteIndex = Number(pair.token1 === quote);
   const base = quoteIndex ? pair.token0 : pair.token1;
   const unit = TOKENS[quote].symbol;
@@ -30,12 +32,13 @@ export function exchangeTrade(event) {
       { symbol: exchangeTokenLabel(base), decimals: baseDecimals }),
   });
   const large = quote === USDC && absolute >= 10_000n * 10n ** BigInt(decimals);
-  return { ...event, key: base + ':' + quote, base, unit, amount, large, direction, reason,
+  return { ...event, channel, key: base + ':' + quote, base, unit, amount, large, direction, reason,
     price: baseDecimals != null && Number.isFinite(price) && price > 0 ? price : null };
 }
 
 const empty = (start, basis = new Map(), visitPrices = new Map()) => ({
   start, basis, visitPrices, count: 0, other: 0, identifying: 0, usdc: 0, eurc: 0, newListings: 0, blocks: null,
+  channels: Object.fromEntries(['router', 'aggregator', 'bot', 'other'].map(type => [type, { count: 0, usdc: 0, eurc: 0 }])),
   pairs: new Map(), seen: new Set(), pending: new Map(), recent: [], quotedRecent: [], listings: [],
 });
 export const exchangeInitial = empty(null);
@@ -57,10 +60,15 @@ function recordPrice(state, trade, now) {
 }
 
 function recordTrade(state, trade, now, previous) {
+  const { type } = trade.channel;
+  const channel = { ...state.channels[type] };
+  channel.count += Number(!previous);
+  state.channels[type] = channel;
   if (!trade.key) return;
   const { key, unit } = trade;
   const extra = trade.amount - (previous?.amount ?? 0);
   state[unit.toLowerCase()] += extra;
+  channel[unit.toLowerCase()] += extra;
   const current = state.pairs.get(key) ?? { key, unit, count: 0, volume: 0, points: [] };
   const row = { ...current, count: current.count + Number(!previous?.key), volume: current.volume + extra };
   if (!row.latest || row.latest.price == null && eventOrder(trade, row.latest) > 0) row.latest = trade;
@@ -81,7 +89,8 @@ export function reduceExchange(previous = exchangeInitial, { now, events }) {
   const current = previous.start === start ? previous : empty(start, previous.basis, previous.visitPrices);
   if (!events.length) return { state: current, actions: [] };
   const state = { ...current, basis: new Map(current.basis), pairs: new Map(current.pairs),
-    visitPrices: new Map(current.visitPrices), seen: new Set(current.seen), pending: new Map(current.pending) };
+    visitPrices: new Map(current.visitPrices), seen: new Set(current.seen), pending: new Map(current.pending),
+    channels: { ...current.channels } };
   for (const [key, points] of state.visitPrices) {
     if (points.at(-1).at < now - 300_000) state.visitPrices.delete(key);
   }
@@ -166,6 +175,7 @@ export function exchangeSummary(state) {
   const byChange = rankQuotes(state, 'change');
   const reportRow = row => row && ({ key: row.key, base: row.latest.base, unit: row.unit, amount: row.volume, change: row.change });
   return { count, other, identifying, usdc, eurc, newListings, blocks, active: state.pairs.size,
+    autoShare: count ? state.channels.bot.count / count : null,
     topVolume: reportRow(rankQuotes(state)[0]), topRise: reportRow(byChange.find(row => row.change > 0)),
     topFall: reportRow(byChange.findLast(row => row.change < 0)) };
 }

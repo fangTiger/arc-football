@@ -21,11 +21,12 @@ export function listingLog(block, index, at, token0 = ZERO, token1 = TOKEN, pool
   };
 }
 
-export function swapLog(block, index, at, { version = 'v4', pool = POOL, amount0 = -(10n ** 18n), amount1 = 100n, sqrt = 2n ** 96n } = {}) {
-  const v4 = version === 'v4', account = topic(USDC);
+export function swapLog(block, index, at, { version = 'v4', pool = POOL, sender = USDC,
+  amount0 = -(10n ** 18n), amount1 = 100n, sqrt = 2n ** 96n } = {}) {
+  const v4 = version === 'v4';
   return {
     ...base(block, index, at), address: v4 ? V4_MANAGER : V3_POOL,
-    topics: v4 ? [SWAP_V4, pool, account] : [SWAP_V3, account, account],
+    topics: v4 ? [SWAP_V4, pool, topic(sender)] : [SWAP_V3, topic(sender), topic(USDC)],
     data: '0x' + [amount0, amount1, sqrt, 10000, 0, ...(v4 ? [3000] : [])].map(word).join(''),
   };
 }

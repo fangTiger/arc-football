@@ -18,6 +18,38 @@
   grid-column: 1 / -1;
   color: #93bcbd;
 }
+.venue-shell[data-venue="exchange"] .venue-feed-row:has(.exchange-auto-badge) time {
+  grid-column: 1;
+}
+.exchange-auto-badge {
+  justify-self: end;
+  align-self: center;
+  padding: 0 5px;
+  border: 1px solid #60979664;
+  border-radius: 4px;
+  color: #a3c9cf;
+  font-size: 10px;
+}
+.exchange-channels p {
+  margin: 0 0 10px;
+  color: #a3c9cf;
+  line-height: 1.5;
+}
+.exchange-channels table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.exchange-channels :is(th, td) {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.exchange-channels th:first-child { text-align: left }
+.exchange-channels thead { color: #a3c9cf }
+.exchange-channels tbody th { font-weight: 500 }
+.exchange-channels td span { display: block }
 .exchange-sort { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px }
 .exchange-sort button[aria-pressed="true"] { border-color: #6cd8cf }
 .exchange-quote {

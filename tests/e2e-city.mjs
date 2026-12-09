@@ -593,6 +593,10 @@ try {
     await open(page, '?place=exchange&lang=en&net=testnet');
     await settled(page, 'exchange');
     await visible(page, '[data-venue=exchange] .venue-scoreboard');
+    const venue = page.locator('[data-venue=exchange]');
+    await venue.getByRole('button', { name: 'Channels', exact: true }).waitFor();
+    assert.equal(await venue.locator('.venue-scoreboard dt').filter({ hasText: 'Automated trade share' })
+      .locator('+ dd').textContent(), '—');
     assert.ok([...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)));
     assert.equal((await marketDebug(page, 'exchange')).cells, 12);
   }, { reducedMotion: 'reduce' });
@@ -4799,6 +4803,7 @@ function exchangeMock() {
     return [
       listingLog(head - 38 + i % 3, i * 5, start, ZERO, token, market),
       ...Array.from({ length: 4 }, (_, j) => swapLog(head - (i < 2 ? 5 : 35) + j, i * 5 + 1 + j, start, {
+        ...(i === 0 && j === 3 ? { sender: '0x5064f75c4507ce3cc93fffe5b30c2362d56e163b' } : {}),
         pool: market, amount0: -BigInt((12 - i) * 310 + j * 245) * 10n ** 18n,
         sqrt: BigInt(Math.floor(2 ** 96 * Math.sqrt(10 ** (base - 18) / ((12 - i) * 3.43 * (1 + j * (i % 2 ? -.007 : .004)))))),
       })),
@@ -4896,6 +4901,24 @@ async function checkExchange(page, chunks, rpc) {
   const venue = page.locator('[data-venue=exchange]');
   await checkDrawerFraming(page, 'exchange');
   await page.screenshot({ path: dir + '/exchange-drawer.png' });
+  assert.equal(await venue.locator('.venue-scoreboard dt').filter({ hasText: '自动交易占比' })
+    .locator('+ dd').textContent(), '2.1%');
+  await venue.getByRole('button', { name: '渠道', exact: true }).click();
+  await venue.getByText('入口类型来自人工核实的地址表，表外入口归为其他', { exact: false }).waitFor();
+  const channelRows = venue.getByRole('table').locator('tbody tr');
+  assert.equal(await channelRows.count(), 4);
+  assert.match(await channelRows.first().innerText(), /其他入口\s+47\s+/);
+  assert.match(await channelRows.nth(1).innerText(), /自动交易账户\s+1\s+4,455 USDC\s+2.1%/);
+  await page.screenshot({ path: dir + '/channels.png', animations: 'disabled' });
+  await venue.getByRole('button', { name: '流水记录', exact: true }).click();
+  const botTrade = venue.locator('.venue-feed-row').filter({ has: page.getByText('自动', { exact: true }) });
+  assert.equal(await botTrade.count(), 1);
+  await botTrade.click();
+  const entry = venue.locator('.venue-detail dt').filter({ hasText: /^入口$/ }).locator('+ dd');
+  assert.match(await entry.innerText(), /自动交易账户.*同一个地址发起/s);
+  assert.equal(new URL(await venue.locator('.venue-detail a[href*="addr=0x5064"]').getAttribute('href'), page.url())
+    .searchParams.get('addr'), '0x5064f75c4507ce3cc93fffe5b30c2362d56e163b');
+  await venue.locator('.venue-detail-close').click();
   await venue.getByRole('button', { name: '行情', exact: true }).click();
   await venue.getByRole('button', { name: '按涨跌幅' }).click();
   assert.equal(await venue.getByRole('button', { name: '按涨跌幅' }).getAttribute('aria-pressed'), 'true');
