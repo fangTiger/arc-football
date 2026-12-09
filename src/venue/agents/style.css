@@ -28,3 +28,5 @@
   font-size: 13px;
   line-height: 1.45;
 }
+/* 事务所左下角说明是两行，首次进场的“带光圈”提示上移，避免叠在说明上。 */
+.venue-shell[data-venue=agents] > .venue-ambient-hint { bottom: 96px }
