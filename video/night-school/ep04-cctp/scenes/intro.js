@@ -17,7 +17,7 @@ export function build(root, { U, B }) {
   s.add(L, s.word(1, 'bridges', -.2), { anim: 'left' })
   s.fx(l1, s.word(1, 'lock', -.2), { anim: 'left' })
   s.fx(l2, s.word(1, 'wrapped', -.2), { anim: 'left' })
-  s.add(pill(620, 470, 'like a claim ticket = an IOU', 'ghost'), s.word(2, 'claim', -.2), { anim: 'pop' })
+  s.add(pill(620, 418, 'like a claim ticket = an IOU', 'ghost'), s.word(2, 'claim', -.2), { anim: 'pop' })
   s.add(R, s.word(3, 'differently', -.3), { anim: 'right' })
   s.fx(r1, s.word(3, 'cancels', -.2), { anim: 'left' })
   s.fx(r2, s.word(3, 'fresh', -.3), { anim: 'left' })

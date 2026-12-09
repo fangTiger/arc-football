@@ -200,6 +200,11 @@
 - **离谱真数据**：每天约 3,400 笔、约 150 个付款人；金额中位数 0.006 USDC，不到一分钱；抽样 30 笔由约 5 个代发方提交（2026-11-19）。
 - **对应场所**：售货机巷；游戏厅作为例子。
 - **制作前核实**：x402 由谁提出；Circle Facilitator 对 Arc 的支持情况；游戏厅占卜的实际付款方式是否走 x402。
+- **核实结果（2026-12-10）**：
+  - 由谁提出：x402 是 Coinbase 于 2025 年 5 月推出的开放标准，参考实现在 github.com/coinbase/x402；2025-09 Coinbase 与 Cloudflare 宣布成立 x402 Foundation，2026-04 由 Linux Foundation 托管。片中说“最早由 Coinbase 推出的开放标准”。
+  - Circle 对 Arc 的支持：Circle 运营两个 x402 facilitator。Facilitator Service 用 EIP-3009 `exact` 方案在 Arc、Base、Polygon PoS 上逐笔结算 USDC；Gateway Nanopayments 把很多签名授权打包成一笔结算，支持 Arc（developers.circle.com：x402-facilitators/x402、facilitator-service、gateway/references/supported-blockchains）。片中不点任何服务商名，只说“代为上链的一方（facilitator）”。
+  - 游戏厅占卜（Yarrow）：前端用普通钱包转账（wallet_sendTransaction）付 0.05 USDC，**不走 x402**。必讲要点 4 保留这个例子，但改为对照：同样按次付费，Yarrow 由人点钱包确认；x402 让机器自动完成。
+  - 售货机巷只能看到逐笔上链的 EIP-3009 授权代付；Gateway 批量结算的小额支付看不到单笔（venue-vending spec）。
 
 ### 第 7 集 · AI 代理人的身份证：ERC-8004（约 150 秒）
 
@@ -212,6 +217,12 @@
   4. 登记不代表真实运营。
 - **离谱真数据**：累计约 42.7 万个登记，其中 41 万是 10-28 至 11-11 两周内冒出来的，抽样拥有者全是空账户，“办了工牌但从没上过班”；声誉反馈约每周 2,800 次，验证为 0（2026-11-19）。约 18 分钟内登记 9 次、设置资料 17 次、更新资料 9 次（2026-12-09）。
 - **对应场所**：代理人事务所。
+- **核实结果（2026-12-10）**：
+  - 三个注册表（Identity、Reputation、Validation）都已部署在 Arc 主网（docs.arc.io/arc/references/contract-addresses，与 `src/venue/agents/filters.js` 一致）。
+  - 身份注册表基于 ERC-721：`register(agentURI)` 铸一个身份 NFT，`setAgentURI` 可随时更新资料，NFT 可以转让（eips.ethereum.org/EIPS/eip-8004，状态 Draft）。
+  - ERC-8004 规定代理所有者不能给自己的代理打分（docs.arc.io 教程原文 “to prevent self-dealing”）；规范也提醒不按评价人过滤的结果容易被刷（Sybil/spam），复杂的信誉汇总在链下。
+  - Arc 官方把 ERC-8004 身份、声誉和 x402 / Nanopayments 一起放在 “Agentic Economy” 页（docs.arc.io/build/agentic-economy）。片中说 “Arc calls this the agentic economy”。
+  - 场所文案已写明“登记只说明链上发生了这件事，不代表这个代理真实在运营”（`src/venue/agents/copy.js`）。
 
 ### 第 8 集 · 链上换外汇：StableFX（约 150 秒）
 

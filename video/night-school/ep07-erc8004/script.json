@@ -1,0 +1,294 @@
+{
+ "_说明": "第 7 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep07-erc8004",
+ "lesson": 7,
+ "label": "LESSON 7 · AN ID CARD FOR AI AGENTS",
+ "title": "An ID card for AI agents: ERC-8004",
+ "zhTitle": "AI 代理人的身份证：ERC-8004",
+ "cover": {
+  "teacher": "explain",
+  "bot": "happy"
+ },
+ "version": "第 1 版",
+ "notes": [
+  "统一比喻：工牌（身份）、点评（声誉）、质检报告（验证）。",
+  "开头 3 秒公布第 6 集答案 B（通常由 facilitator 代为上链）。",
+  "第 4 个要点“登记不代表真实运营”是这集的笑点和落点：办了工牌但从没上过班。",
+  "不点任何代理或项目名；不评价任何地址；抽样结论只说“抽样”。",
+  "小测验答案 B（身份是一个 NFT），放进第 8 集开头。"
+ ],
+ "must": [
+  [
+   "1. 三个注册表：身份、声誉、验证",
+   "U3–U7"
+  ],
+  [
+   "2. 登记身份就是领一个 NFT，资料可以随时更新",
+   "U8–U9"
+  ],
+  [
+   "3. 和 x402 合起来就是 Arc 主推的“代理经济”",
+   "U11–U12"
+  ],
+  [
+   "4. 登记不代表真实运营",
+   "U2、U16–U18、U22"
+  ],
+  [
+   "（加）所有者不能给自己的代理打分",
+   "U10"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. Usually a facilitator.",
+     "zh": "上节课答案：B。|通常是 facilitator。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 举着一张崭新的工牌，得意地转圈；老师举起一张空白点评卡和一张空白质检单。",
+   "lines": [
+    {
+     "bot": "happy",
+     "dur": 2.2,
+     "text": "I registered an ID on-chain!",
+     "zh": "我在链上登记身份了！"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "So now everyone trusts me, right?",
+     "zh": "这下大家都信任我了吧？"
+    },
+    {
+     "text": "Not so fast. An ID says who you are, not how good you are.",
+     "zh": "别急。|身份只说明你是谁，不说明你干得好不好。"
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "name": "三个注册表",
+   "visual": "三张卡依次立起：工牌（Identity · who am I）、点评星星（Reputation · what others say）、质检章（Validation · was the work checked）。",
+   "lines": [
+    {
+     "text": "ERC-8004 is a standard that gives AI agents an on-chain identity.",
+     "zh": "ERC-8004 是一个标准，|给 AI 代理一个链上身份。",
+     "say": "E R C eighty oh oh four is a standard that gives A I agents an on-chain identity."
+    },
+    {
+     "text": "It has three registries.",
+     "zh": "它有三个注册表。"
+    },
+    {
+     "text": "Identity is your work badge. Who are you?",
+     "zh": "身份，是你的工牌：|你是谁？"
+    },
+    {
+     "text": "Reputation is like a review site. What do others say about you?",
+     "zh": "声誉，像点评网站：|别人怎么评价你？"
+    },
+    {
+     "text": "Validation is an inspection report. Did someone check your work?",
+     "zh": "验证，是一份质检报告：|有没有人核验过你的活？"
+    }
+   ]
+  },
+  {
+   "id": "badge",
+   "name": "工牌就是一个 NFT",
+   "visual": "工牌翻过来是一枚 NFT 徽章 #8004；资料卡换了两次内容（update）；一个代理想给自己打五星，被红叉拦下。",
+   "lines": [
+    {
+     "text": "Registering an identity mints you an NFT.",
+     "zh": "登记身份，就是给你铸一个 NFT。"
+    },
+    {
+     "text": "It points to a profile, and the owner can update that profile any time.",
+     "zh": "它指向一份资料，|所有者随时可以更新。"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "Then I'll give myself five stars!",
+     "zh": "那我给自己打五星！"
+    },
+    {
+     "text": "Nope. The standard says owners can't rate their own agents.",
+     "zh": "不行。|标准规定，所有者不能给自己的代理打分。"
+    }
+   ]
+  },
+  {
+   "id": "economy",
+   "name": "代理经济",
+   "visual": "左边工牌（ERC-8004 · who），右边售货机硬币（x402 · pay），中间合成一张“代理经济”卡。",
+   "lines": [
+    {
+     "text": "Now add last class. x402 lets agents pay and get paid.",
+     "zh": "再加上上节课的 x402，|代理能收钱，也能付钱。",
+     "say": "Now add last class. X four oh two lets agents pay and get paid."
+    },
+    {
+     "text": "Put an ID and a wallet together, and Arc calls it the agentic economy.",
+     "zh": "有身份，又能收付钱，|Arc 管这个叫“代理经济”。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "数据框依次：累计约 42.7 万个登记；其中 41 万在两周里冒出来（10-28 至 11-11）；抽样拥有者全是空账户；评价约每周 2,800 次，验证 0。一排工牌挂在墙上落灰。",
+   "boxes": [
+    "≈ 427,000 registered · Arc mainnet · Nov 19, 2026",
+    "≈ 410,000 in two weeks · Oct 28 – Nov 11, 2026",
+    "sampled owners: empty accounts",
+    "≈ 2,800 reviews / week · 0 validations · Nov 19, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now the wild part, from Arc mainnet.",
+     "zh": "来看离谱的部分，主网实测。"
+    },
+    {
+     "text": "About 427,000 agents have registered.",
+     "zh": "累计大约 42.7 万个代理登记过。",
+     "say": "About four hundred twenty-seven thousand agents have registered."
+    },
+    {
+     "text": "About 410,000 of them showed up in just two weeks.",
+     "zh": "其中约 41 万个，|是在短短两周里冒出来的。",
+     "say": "About four hundred ten thousand of them showed up in just two weeks."
+    },
+    {
+     "text": "We sampled their owners. Every one was an empty account.",
+     "zh": "我们抽查了它们的所有者，|全是空账户。"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.2,
+     "text": "Badges, but nobody ever came to work?",
+     "zh": "办了工牌，却从没上过班？"
+    },
+    {
+     "text": "Pretty much. Reviews run about 2,800 a week. Validations? Zero.",
+     "zh": "差不多。|评价每周约 2,800 次，验证是零。",
+     "say": "Pretty much. Reviews run about twenty-eight hundred a week. Validations? Zero."
+    },
+    {
+     "text": "So registering doesn't mean an agent is really running.",
+     "zh": "所以，登记了不代表这个代理真在干活。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "代理人事务所录屏：办事大厅、窗口、档案墙，新的登记和资料变更在流水里出现。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Agent Office.",
+     "zh": "在不夜城，这里是代理人事务所。"
+    },
+    {
+     "text": "Each new badge, profile change, review, or check shows up as someone at a window.",
+     "zh": "每一次登记、改资料、评价或验证，|都是窗口前的一位访客。"
+    },
+    {
+     "text": "In one 18-minute stretch, we saw 9 sign-ups and 9 profile updates.",
+     "zh": "某一段 18 分钟里，|我们看到 9 次登记、9 次资料更新。",
+     "say": "In one eighteen minute stretch, we saw nine sign-ups and nine profile updates."
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 拿工牌当答题卡，被拒。",
+   "lines": [
+    {
+     "text": "Badge, reviews, inspection. And an ID isn't trust.",
+     "zh": "工牌、点评、质检。|有身份不等于被信任。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "On Arc, what is an ERC-8004 agent identity?",
+     "zh": "在 Arc 上，|ERC-8004 的代理身份是什么？",
+     "say": "On Arc, what is an E R C eighty oh oh four agent identity?"
+    },
+    {
+     "text": "A password, an NFT, or a bank account?",
+     "zh": "一个密码、一个 NFT，|还是一个银行账户？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "My badge says I know the answer!",
+     "zh": "我的工牌说我知道答案！"
+    },
+    {
+     "text": "Badges don't prove that. Answer next class.",
+     "zh": "工牌可证明不了这个。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "On Arc, what is an ERC-8004 agent identity?",
+  "options": [
+   "A password",
+   "An NFT",
+   "A bank account"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "三个注册表 Identity / Reputation / Validation 已部署在 Arc 主网",
+   "docs.arc.io/arc/references/contract-addresses、src/venue/agents/filters.js",
+   "2026-12-10 核实"
+  ],
+  [
+   "身份 = ERC-721 NFT，register 铸造，setAgentURI 可更新",
+   "eips.ethereum.org/EIPS/eip-8004（Draft）",
+   "2026-12-10 核实"
+  ],
+  [
+   "所有者不能给自己的代理打分",
+   "docs.arc.io/arc/tutorials/register-your-first-ai-agent",
+   "2026-12-10 核实"
+  ],
+  [
+   "ERC-8004 + x402 = Arc 说的 agentic economy",
+   "docs.arc.io/build/agentic-economy",
+   "2026-12-10 核实"
+  ],
+  [
+   "累计约 42.7 万登记；41 万在 10-28 至 11-11；抽样拥有者全是空账户；评价约每周 2,800、验证 0",
+   "设计文档 §4 第 7 集",
+   "2026-11-19 实测"
+  ],
+  [
+   "约 18 分钟内登记 9 次、设置资料 17 次、更新资料 9 次",
+   "设计文档 §4 第 7 集",
+   "2026-12-09 实测"
+  ],
+  [
+   "登记不代表真实运营",
+   "src/venue/agents/copy.js 场所说明",
+   "—"
+  ]
+ ]
+}

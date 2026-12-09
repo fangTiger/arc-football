@@ -1,0 +1,344 @@
+{
+ "_说明": "第 6 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep06-x402",
+ "lesson": 6,
+ "label": "LESSON 6 · HOW MACHINES PAY: x402",
+ "title": "How do machines pay? x402",
+ "zhTitle": "机器之间怎么付钱：x402",
+ "cover": {
+  "teacher": "explain",
+  "bot": "happy"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "小 402 的身世集：它的名字就来自 HTTP 402。",
+  "统一比喻：投币自动售货机。投一次币，拿走一次结果。",
+  "开头 3 秒公布第 5 集答案 B，要说全“转账费为零，gas 照付”。",
+  "核实：游戏厅占卜（Yarrow）是普通钱包转账，不走 x402，片中只做对照。",
+  "不点任何服务商名；不说付款方是 AI（售货机巷规定）。",
+  "小测验答案 B（facilitator 代为上链），放进第 7 集开头。"
+ ],
+ "must": [
+  [
+   "1. HTTP 402 本义“需要付款”，x402 让接口直接回“付钱再给你”",
+   "U3–U6、U8–U9"
+  ],
+  [
+   "2. 付款人只签一个授权（EIP-3009），由别人代为上链，付款人不用自己付手续费",
+   "U10–U11"
+  ],
+  [
+   "3. 金额可以小到不到一分钱，按次收费",
+   "U13–U14、U20"
+  ],
+  [
+   "4. 例子：游戏厅占卜每次 0.05 USDC（核实后改为对照：它是普通钱包转账）",
+   "U15–U17"
+  ],
+  [
+   "（加）x402 最早由 Coinbase 推出的开放标准",
+   "U6"
+  ],
+  [
+   "（加）看不出付款方是人、脚本还是 AI",
+   "U26"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾，小字 gas still applies。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. Zero transfer fee. Gas still applies.",
+     "zh": "上节课答案：B。|转账费为零，gas 照付。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 翻遍口袋，只翻出一张空白卡片；老师笑着指了指它胸前的 #402 工牌。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.4,
+     "text": "I'm an AI. I don't even have a bank card.",
+     "zh": "我是 AI，连银行卡都没有。"
+    },
+    {
+     "bot": "confused",
+     "dur": 1.8,
+     "text": "So how do I buy anything?",
+     "zh": "那我怎么买东西？"
+    },
+    {
+     "text": "Funny you should ask. You're named after the answer.",
+     "zh": "问得好。|你的名字就是答案。"
+    }
+   ]
+  },
+  {
+   "id": "origin",
+   "name": "402 的来历",
+   "visual": "浏览器小窗依次弹出状态码：200 OK（绿）、404 Not Found（灰）、402 Payment Required（粉，落灰的旧牌子被擦亮）；402 工牌发光。",
+   "lines": [
+    {
+     "text": "Every reply on the web comes with a status code.",
+     "zh": "网页的每一次回复，|都带着一个状态码。"
+    },
+    {
+     "text": "200 means OK. 404 means not found.",
+     "zh": "200 是正常，|404 是找不到。",
+     "say": "Two hundred means OK. Four oh four means not found."
+    },
+    {
+     "bot": "idle",
+     "dur": 1.4,
+     "text": "And 402?",
+     "zh": "那 402 呢？"
+    },
+    {
+     "text": "402 means Payment Required. For decades, almost nobody used it.",
+     "zh": "402 的意思是“需要付款”。|几十年来，几乎没人用它。",
+     "say": "Four oh two means Payment Required. For decades, almost nobody used it."
+    },
+    {
+     "text": "x402 is an open standard that puts it to work. Coinbase launched it first.",
+     "zh": "x402 是一个开放标准，|让它派上了用场。最早由 Coinbase 推出。",
+     "say": "X four oh two is an open standard that puts it to work. Coinbase launched it first."
+    },
+    {
+     "text": "Think of a vending machine. Coin in, snack out.",
+     "zh": "想象一台自动售货机：|投一次币，出一次货。"
+    }
+   ]
+  },
+  {
+   "id": "how",
+   "name": "怎么运作",
+   "visual": "四格对话：代理问天气 → 服务器回 402 · 先付一点 USDC → 代理签一张授权（签名，不是交易）→ facilitator 代为上链，代理不用自备 gas → 服务器交货。",
+   "lines": [
+    {
+     "text": "An agent asks a server for something, like a weather report.",
+     "zh": "一个代理向服务器要东西，|比如一份天气预报。"
+    },
+    {
+     "text": "The server replies with 402: pay a little USDC first.",
+     "zh": "服务器回一个 402：|先付一点 USDC。",
+     "say": "The server replies with four oh two: pay a little U S D C first."
+    },
+    {
+     "text": "The agent signs a payment authorization. A signature, not a transaction.",
+     "zh": "代理签一份付款授权。|是签名，不是交易。"
+    },
+    {
+     "text": "Usually a facilitator drops the coin in for it. So the agent needs no gas of its own.",
+     "zh": "通常由 facilitator 替它投币上链，|代理自己不用备 gas。"
+    },
+    {
+     "text": "The server sees the payment and hands over the weather.",
+     "zh": "服务器确认收款，|交出天气预报。"
+    },
+    {
+     "bot": "happy",
+     "dur": 1.8,
+     "text": "Coin in, answer out!",
+     "zh": "投币，出答案！"
+    }
+   ]
+  },
+  {
+   "id": "tiny",
+   "name": "按次付、小到不到一分钱",
+   "visual": "一枚很小很小的硬币放大镜下才看得见：< $0.01 per request；划掉“账户”“订阅”两张卡。",
+   "lines": [
+    {
+     "text": "The amounts can be tiny, even less than a cent.",
+     "zh": "金额可以很小，|甚至不到一分钱。"
+    },
+    {
+     "text": "No accounts, no subscriptions. Pay for exactly what you use.",
+     "zh": "不用开账户，不用订阅，|用多少付多少。"
+    }
+   ]
+  },
+  {
+   "id": "arcade",
+   "name": "对照：游戏厅占卜",
+   "visual": "游戏厅占卜亭小卡：0.05 USDC / reading · a person taps “confirm” in a wallet；旁边售货机图标：x402 · the machine pays on its own。",
+   "lines": [
+    {
+     "text": "In Night City, the Arcade's fortune booth charges 0.05 USDC a reading.",
+     "zh": "在不夜城，游戏厅的占卜亭|每次起卦收 0.05 USDC。",
+     "say": "In Night City, the Arcade's fortune booth charges five cents of U S D C per reading."
+    },
+    {
+     "text": "But there, a person confirms the payment in a wallet.",
+     "zh": "不过在那里，|是人在钱包里点确认。"
+    },
+    {
+     "text": "x402 lets a program do the same thing on its own.",
+     "zh": "x402 让程序自己完成同样的事。",
+     "say": "X four oh two lets a program do the same thing on its own."
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "三个数据框依次：每天约 3,400 笔 · 约 150 个付款人；中位数 0.006 USDC；抽样 30 笔由约 5 个代发方提交。",
+   "boxes": [
+    "≈ 3,400 / day · ≈ 150 payers · Arc mainnet · Nov 19, 2026（EIP-3009, settled one by one; batched payments not counted）",
+    "median 0.006 USDC · < 1 cent · Arc mainnet · Nov 19, 2026",
+    "30-payment sample · ≈ 5 senders · Arc mainnet · Nov 19, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看主网实测数字。"
+    },
+    {
+     "text": "About 3,400 payments like this a day, from about 150 payers.",
+     "zh": "每天约 3,400 笔这样的付款，|来自约 150 个付款人。",
+     "say": "About three thousand four hundred payments like this a day, from about a hundred fifty payers."
+    },
+    {
+     "text": "The median payment: 0.006 USDC.",
+     "zh": "金额中位数 0.006 USDC。",
+     "say": "The median payment was about six tenths of a cent."
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "Hey, that's my joke price!",
+     "zh": "嘿，那是我买笑话的价钱！"
+    },
+    {
+     "text": "Now you know where you got it.",
+     "zh": "现在知道你那个价钱是哪来的了。"
+    },
+    {
+     "text": "In a sample of 30, only about 5 senders put all of them on-chain.",
+     "zh": "抽样 30 笔，|只由大约 5 个代发方送上链。",
+     "say": "In a sample of thirty, only about five senders put all of them on-chain."
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "售货机巷录屏：顾客走到售货机前，跑腿员投币，机器出货。",
+   "lines": [
+    {
+     "text": "In Night City, this is Vending Alley.",
+     "zh": "在不夜城，这里是售货机巷。"
+    },
+    {
+     "text": "Each payment is a customer at a machine, and a runner drops the coin in.",
+     "zh": "每一笔付款，是一位顾客站在机器前，|由跑腿员替他投币。"
+    },
+    {
+     "text": "The busiest sellers get machines of their own.",
+     "zh": "最忙的几家卖家，|各有自己的一台机器。"
+    },
+    {
+     "text": "And we can't tell if a payer is a person, a script, or an AI.",
+     "zh": "至于付款的是人、脚本还是 AI，|我们看不出来。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想签个名换答案，被拒。",
+   "lines": [
+    {
+     "text": "Code 402. Coin in, answer out. Often under a cent.",
+     "zh": "402 状态码，投币出答案，|常常不到一分钱。",
+     "say": "Code four oh two. Coin in, answer out. Often under a cent."
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "In x402, who usually puts the payment on-chain?",
+     "zh": "在 x402 里，|通常由谁把付款送上链？",
+     "say": "In X four oh two, who usually puts the payment on-chain?"
+    },
+    {
+     "text": "The payer, a facilitator, or nobody at all?",
+     "zh": "付款人、facilitator，|还是谁都不用？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "I'll sign for the answer. Deal?",
+     "zh": "我签个名换答案，成交？"
+    },
+    {
+     "text": "Not today. Answer next class.",
+     "zh": "今天不行。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "In x402, who usually puts the payment on-chain?",
+  "options": [
+   "The payer",
+   "A facilitator",
+   "Nobody at all"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "HTTP 402 Payment Required，长期保留、很少使用",
+   "HTTP 规范（RFC 9110 §15.5.3 “reserved for future use”）",
+   "2026-12-10 核实"
+  ],
+  [
+   "x402 是开放标准，最早由 Coinbase 推出（2025-05）",
+   "developers.circle.com/x402-facilitators/x402（参考实现 github.com/coinbase/x402）、Cloudflare 2025-09-23 新闻稿",
+   "2026-12-10 核实"
+  ],
+  [
+   "付款人签 EIP-3009 授权，facilitator 代为上链；Circle Facilitator Service 支持 Arc",
+   "developers.circle.com/facilitator-service",
+   "2026-12-10 核实"
+  ],
+  [
+   "游戏厅占卜每次 0.05 USDC，普通钱包转账，不走 x402",
+   "src/venue/arcade/catalog.js、Yarrow 前端代码",
+   "2026-12-10 核实"
+  ],
+  [
+   "每天约 3,400 笔、约 150 个付款人；中位数 0.006 USDC；抽样 30 笔约 5 个代发方",
+   "设计文档 §4 第 6 集",
+   "2026-11-19 实测"
+  ],
+  [
+   "售货机巷：顾客、跑腿员投币；前 3 名收款方各一台；看不出付款方是人、脚本还是 AI",
+   "openspec/specs/venue-vending",
+   "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "U12 接上售货机比喻（facilitator 替它投币）；删 “Here's how it works.”；0.006 改读“约六厘”；加“现在知道你那个价钱是哪来的了”；回顾句改为“402 状态码，投币出答案，不到一分钱”；数据框补出处日期"
+  ],
+  [
+   "产品",
+   "U20 改为“签名、代发式的 USDC 付款”（不全是 x402，批量结算不计）；U12 加 usually；U14 改为“甚至不到一分钱”；U22 明确只说抽样的 30 笔；不提 facilitator 收费"
+  ],
+  [
+   "两方复核",
+   "中位数读法去重复；“sign-and-relay”改为“payments like this”，定义留在数据框；回顾句改为“常常不到一分钱”（占卜亭 5 美分）"
+  ]
+ ]
+}

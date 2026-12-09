@@ -8,11 +8,11 @@ export function build(root, { U, B }) {
   const bag = place(h('div', { html: suitcase(260) }), 900, 760)
   s.add(bag, s.start + .3, { anim: 'pop' })
   const T1 = s.word(1, 'locks', -.2), T2 = s.word(1, 'IOU', -.3), TN = s.word(2, 'Nothing', -.2)
-  const lock = place(h('div', {}, ic('lock', 120, C.yellow, 2.4)), 900, 560)
+  const lock = place(h('div', {}, ic('lock', 120, C.yellow, 2.4)), 900, 720)
   s.add(lock, T1, { anim: 'pop' })
   const tag = place(h('div', { html: iou(240) }), 600, 470)
   s.add(tag, T2, { anim: 'pop' })
-  s.add(place(h('div', {}, ic('cross', 170, C.pink, 3)), 900, 560), TN, { anim: 'pop' })
+  s.add(place(h('div', {}, ic('cross', 170, C.pink, 3)), 900, 720), TN, { anim: 'pop' })
   s.add(place(h('div', {}, ic('cross', 200, C.pink, 3)), 600, 470), TN + .2, { anim: 'pop' })
   s.add(pill(760, 300, 'CCTP: no lock, no IOU', '', [ic('check', 30, '#fff', 3)]), s.word(2, 'locked', -.2), { anim: 'pop' })
 
