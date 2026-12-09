@@ -5,6 +5,7 @@ import { cameraFollow } from '../camera-follow.js';
 import { VENUE_GRADE } from '../scene-kit.js';
 import { buildAlley } from './alley.js';
 import { createCustomers, CUSTOMER_LIMIT } from './customers.js';
+import { dispenseGlow } from './effects.js';
 import { summarizeSales, vendingReport } from './report.js';
 import { machineFor, QUEUE_MS, queueSize } from './rules.js';
 
@@ -21,7 +22,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
   scene.background = new THREE.Color('#1c2435');
   scene.fog = new THREE.FogExp2('#222a3b', .023);
   const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, .10, 85);
-  const { machines, rain } = buildAlley(scene);
+  const { machines, rain, spinFan } = buildAlley(scene);
   const customers = createCustomers(scene);
   const canvas = engine.renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,6 +36,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
   let pending = [];
   const active = [], visible = [];
   const highlight = new THREE.Vector3();
+  const outletTint = new THREE.Color();
   const lastStart = Array(4).fill(-Infinity), flashed = Array(4).fill(-Infinity);
   let state, time = 0, intake = -Infinity, flip = -Infinity, director, playing = false, played = 0;
   let listeners, pointer, yaw = 0, pitch = 0;
@@ -263,12 +265,12 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
       if (!line) markTransaction(action, highlight.set(x, 1.26, z), 70);
     }
     rain(time);
+    if (!motion.matches) spinFan(time);
     for (const [index, machine] of machines.entries()) {
-      const load = time - flashed[index];
-      const impact = load < .72 ? (1 - load / .72) ** 2 : 0;
+      const impact = dispenseGlow(time - flashed[index]);
       const breathing = 1.65 + .31 * Math.sin(time * 1.65 + index);
       machine.lamp.color.set(machine.color).multiplyScalar(breathing + 2 * impact);
-      machine.flash.material.color.set('#11171e').lerp(machine.lamp.color, impact);
+      machine.flash.material.color.set('#26313d').lerp(outletTint.set(machine.color).multiplyScalar(1.28), impact);
       machine.reflection.opacity = .47 + .047 * Math.sin(time * 1.65 + index) + .35 * impact;
       if (state) machine.redraw(state.machines[index], real, time - flip < .25);
     }

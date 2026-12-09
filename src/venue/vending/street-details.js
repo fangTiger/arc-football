@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
 import { canvasTexture } from '../scene-kit.js';
+import { batch, cube, instance, surface } from '../market-scene.js';
 
 export const AC_UNITS = [[-1, -16], [-1, -7.5], [-1, 4.8], [1, -19], [1, -9], [1, 2.5]];
 
@@ -61,6 +62,8 @@ export function buildStreetDetails(scene) {
     box: new THREE.BoxGeometry(),
     tube: new THREE.CylinderGeometry(1, 1, 1, 8),
     wheel: new THREE.TorusGeometry(1, .069, 7, 32),
+    oval: new THREE.SphereGeometry(1, 12, 8),
+    cone: new THREE.ConeGeometry(1, 1, 6),
     litPane: new THREE.BoxGeometry(),
     glow: new THREE.SphereGeometry(1, 10, 7),
   };
@@ -182,6 +185,11 @@ export function buildStreetDetails(scene) {
       add('glow', '#ffbd6c', x, y - .18, bz, .064, .087, .064);
     }
   }
+  // 斜跨巷口的电缆与现有横向灯串交错，保持入口顶棚下方的净空。
+  for (const [z, reach, height] of [[6.85, -9.3, 5.86], [-4.4, 9.8, 5.98], [-8.5, -8.8, 6.5]]) {
+    const at = t => [-3.95 + 7.90 * t, height - 4.4 * t * (1 - t) + .32 * t, z + reach * t];
+    for (let i = 0; i < 16; i++) tube('#282d39', at(i / 16), at((i + 1) / 16), .024);
+  }
 
   for (const [x, z] of [[-3.46, 2.6], [3.43, -11.7]]) {
     const color = x < 0 ? '#506663' : '#5e6267';
@@ -224,6 +232,81 @@ export function buildStreetDetails(scene) {
   for (let i = -5; i <= 5; i++) box(rubber, -1.63 + i * .063, .039, .71, .028, .006,
     2 * Math.sqrt(.41 ** 2 - (i * .063) ** 2));
 
+  // 消防梯接入左墙最低的平台。
+  for (const z of [.73, 1.31]) {
+    box(trim, -3.46, 2.24, z, .054, 2.48, .054);
+    for (const y of [1.19, 2.18, 3.22]) box(steel, -3.72, y, z, .53, .048, .055);
+  }
+  for (let i = 0; i < 9; i++) box(trim, -3.46, 1.11 + i * .265, 1.02, .05, .034, .57);
+
+  // 无品牌的纸片和短横线沿电箱正面排列。
+  box('#707e80', -3.79, 1.47, 3.36, .32, .91, .85);
+  box('#414f56', -3.61, 1.47, 3.36, .054, .83, .75);
+  box(trim, -3.59, 1.94, 3.36, .40, .059, .92);
+  const notices = [
+    [1.68, 3.15, .26, .16, '#bfaa7f', -.15], [1.70, 3.54, .22, .19, '#a78386', .09],
+    [1.41, 3.24, .20, .20, '#9baca4', .08], [1.36, 3.54, .22, .14, '#c49b76', -.12],
+    [1.22, 3.39, .19, .12, '#b6aaaa', .04],
+  ];
+  for (const [y, z, w, h, paper, tilt] of notices) {
+    box(paper, -3.578, y, z, w, h, .009, Math.PI / 2, tilt);
+    for (const offset of [-.024, .022]) box('#4e5057', -3.571, y + offset, z, w * .56, .011, .003, Math.PI / 2, tilt);
+  }
+  box(trim, -3.572, 1.48, 3.69, .035, .10, .036);
+
+  const fanX = 3.68, fanY = 2.55, fanZ = 6.60;
+  box(steel, 3.86, fanY, fanZ, .24, .80, .82);
+  add('tube', rubber, fanX + .049, fanY, fanZ, .38, .03, .38, 0, Math.PI / 2);
+  add('wheel', trim, fanX - .035, fanY, fanZ, .377, .377, .32, Math.PI / 2);
+  add('tube', trim, fanX - .025, fanY, fanZ, .082, .054, .082, 0, Math.PI / 2);
+
+  // 窨井盖略高于路面，盖沿和防滑筋留出可辨识的明暗层次。
+  const coverX = -.84, coverZ = 4.13;
+  add('tube', '#4d515a', coverX, .023, coverZ, .41, .036, .41);
+  add('tube', '#303746', coverX, .042, coverZ, .36, .013, .36);
+  for (let i = -2; i <= 2; i++) {
+    for (let j = -2; j <= 2; j++) {
+      if (i * i + j * j > 6) continue;
+      box('#636371', coverX + i * .115, .051, coverZ + j * .115, .075, .009, .023, (i + j) % 2 * Math.PI / 2);
+    }
+  }
+
+  // 趴卧的猫靠墙留在顾客动线之外。
+  const catX = -2.83, catZ = 3.54, fur = '#a77961', muzzle = '#c6a48d';
+  add('oval', '#302a31', catX, .034, catZ, .47, .033, .26);
+  add('oval', fur, catX, .17, catZ, .36, .155, .205, -.20);
+  add('oval', fur, catX + .29, .22, catZ + .10, .16, .147, .142);
+  for (const z of [.018, .176]) {
+    add('cone', fur, catX + .30, .353, catZ + z, .073, .15, .061, -.3);
+    add('cone', '#cb907f', catX + .326, .362, catZ + z + .014, .042, .091, .035, -.3);
+  }
+  for (const z of [.10, .24]) add('oval', muzzle, catX + .28, .067, catZ + z, .166, .058, .062);
+  add('oval', muzzle, catX + .409, .171, catZ + .15, .068, .057, .077);
+  add('oval', '#483035', catX + .458, .193, catZ + .175, .023, .016, .024);
+  for (const [x, z] of [[.315, .231], [.43, .129]]) {
+    tube('#463036', [catX + x - .022, .234, catZ + z], [catX + x + .022, .23, catZ + z + .009], .008);
+  }
+  const tail = [[-.29, .12, -.05], [-.44, .08, .035], [-.45, .062, .196], [-.32, .061, .273], [-.14, .064, .257]];
+  for (let i = 1; i < tail.length; i++) {
+    const points = tail.slice(i - 1, i + 1).map(([x, y, z]) => [catX + x, y, catZ + z]);
+    tube(fur, ...points, .039 - .004 * i);
+  }
+
+  // 巷尾停着四轮推车，握把与车板共用街道的金属和橡胶批次。
+  const cartX = -.71, cartZ = -15.6, cartPaint = '#7d958b';
+  box(cartPaint, cartX, .30, cartZ, 1.56, .13, .88);
+  box(trim, cartX, .38, cartZ, 1.43, .032, .79);
+  for (const side of [-1, 1]) {
+    const x = cartX + side * .60;
+    for (const z of [-.31, .31]) {
+      add('tube', rubber, x, .14, cartZ + z, .14, .078, .14, 0, Math.PI / 2);
+      add('tube', trim, x + .045, .14, cartZ + z, .078, .025, .078, 0, Math.PI / 2);
+      box(steel, x, .235, cartZ + z, .055, .12, .066);
+    }
+    tube(cartPaint, [cartX + .67, .35, cartZ + side * .34], [cartX + .87, 1.13, cartZ + side * .34], .038);
+  }
+  tube(rubber, [cartX + .87, 1.13, cartZ - .34], [cartX + .87, 1.13, cartZ + .34], .045);
+
   const solid = new THREE.MeshStandardMaterial({ roughness: .74, metalness: .23 });
   const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(1.42) });
   for (const [name, parts] of Object.entries(rows)) {
@@ -234,6 +317,18 @@ export function buildStreetDetails(scene) {
     }
     scene.add(mesh);
   }
+
+  const rotor = new THREE.Group();
+  rotor.position.set(fanX, fanY, fanZ);
+  rotor.rotation.y = -Math.PI / 2;
+  scene.add(rotor);
+  const blades = batch(rotor, cube.clone(), surface('#8c949d', { metalness: .36 }), 5);
+  for (let i = 0; i < 5; i++) {
+    const angle = i * Math.PI * 2 / 5;
+    instance(blades, i, -.17 * Math.sin(angle), .17 * Math.cos(angle), 0, .118, .30, .034,
+      undefined, 0, angle + .23);
+  }
+  return time => { rotor.rotation.z = time * .82; };
 }
 
 export function addStreetMist(scene) {

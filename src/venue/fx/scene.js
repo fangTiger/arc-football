@@ -8,6 +8,7 @@ import { cameraFollow } from '../camera-follow.js';
 import { canvasTexture, createGlow, VENUE_GRADE } from '../scene-kit.js';
 import { buildHall, COUNTERS, DOOR_X, placard } from './hall.js';
 import { buildBoard } from './board.js';
+import { EQUIPMENT_MS, settlementCounter } from './settlement-props.js';
 import { counterLabels } from './hud.js';
 import { fxReport, seatText } from './report.js';
 import { summarize, PERIOD_MS, LANTERN_MS, visibleLanterns } from './rules.js';
@@ -157,6 +158,9 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   let state, summary, bounds, minute, animation, actionAt = -Infinity, pushedAt = -Infinity, currentSeat;
   let cardQueue = [], lastCard, renderedLanterns = [], active = false, handlers, printedSeat, visibleStage;
   const canvas = engine.renderer.domElement;
+  const equipmentStarted = COUNTERS.map(() => -Infinity);
+  const equipmentPending = COUNTERS.map(() => 0);
+  let displayedRate;
 
   // 各队位沿现有隔离栏排开。柜台前横向通道和右侧门廊留空。
   const slots = Array.from({ length: 5 }, (_, i) => [2.87, .03, 2.25 + i * 1.08]);
@@ -224,10 +228,14 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   });
 
   function timePaint(now, force = false) {
-    if (force || minute !== Math.floor(now / 60_000)) {
-      hall.paintClock(now);
-      minute = Math.floor(now / 60_000);
+    const tick = Math.floor(now / 60_000);
+    const rate = state?.latest?.rate;
+    if (force || tick !== minute) hall.paintClock(now);
+    if (force || tick !== minute || rate !== displayedRate) {
+      hall.paintWallDisplays(now, rate);
+      displayedRate = rate;
     }
+    minute = tick;
     board.paint(summary, !!state?.replay, state?.latest && Math.max(0, Math.floor((now - state.latest.at) / 60_000)), force);
   }
 
@@ -273,6 +281,10 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
       const settlements = real.filter(action => action.kind === 'settlement');
       const observed = settlements.at(-1);
       if (running && observed) {
+        for (const settlement of settlements) {
+          const index = settlementCounter(settlement);
+          if (index !== null) equipmentPending[index]++;
+        }
         pushedAt = ms;
         currentSeat = next.trades.get(observed.tradeId)?.seat;
         sound('settle');
@@ -290,6 +302,14 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     update(dt, ms) {
       const time = ms / 1000, now = Date.now();
       approvalSign.mesh.visible = Boolean(activeKeyHint('fx', now));
+      // 同一柜台逐笔出票，后到的结算不打断已在吐出的凭条。
+      equipmentPending.forEach((pending, i) => {
+        if (pending > 0 && ms - equipmentStarted[i] >= EQUIPMENT_MS) {
+          equipmentStarted[i] = ms;
+          equipmentPending[i]--;
+        }
+      });
+      hall.frameEquipment(ms, equipmentStarted);
       const sinceAction = ms - actionAt;
       if (cardQueue.length && (!animation || sinceAction > 1070)) captureCard(cardQueue.shift(), ms);
       activeCounter = animation && sinceAction < 1070 ? animation.counter - 1 : -1;
@@ -340,7 +360,13 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
         if (ray.intersectObject(card.mesh).length) showDetail(lastCard);
       }, { signal: handlers.signal });
     },
-    suspend() { active = false; handlers?.abort(); cardQueue = []; },
+    suspend() {
+      active = false;
+      handlers?.abort();
+      cardQueue = [];
+      equipmentStarted.fill(-Infinity);
+      equipmentPending.fill(0);
+    },
     dispose() { handlers?.abort(); environment?.dispose(); disposeScene(scene); },
     stats: () => ({ counter: visibleStage, card: lastCard?.tradeId, flipping: board.turning, replayLabel: board.replayLabel, lanterns: renderedLanterns.length,
       lanternDetails: renderedLanterns, seat: currentSeat }),

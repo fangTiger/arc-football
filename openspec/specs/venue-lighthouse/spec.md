@@ -53,3 +53,19 @@ TBD - created by archiving change add-venue-lighthouse. Update Purpose after arc
 - **WHEN** 测试脚本在灯塔内调用 `window.__debug.venue('lighthouse')`
 - **THEN** 返回包含 `watch`、`totals`、`whales`、`replayed`、`render` 字段的对象
 
+### Requirement: 灯室陈设第二轮
+灯塔的灯室 SHALL 按本次变更补齐陈设：
+- 地面换成铸铁格栅地板，中间是通往下层的螺旋楼梯口（栏杆围起）。
+- 写字桌旁加海图桌（摊开的海图、圆规、三角尺）、无线电台（带小指示灯）、墙上气压计和航海钟、挂着的油布雨衣。
+- 窗边加一架三脚望远镜，指向海面。
+- 灯座加黄铜铭牌和检修小梯；守夜人的桌上加暖水壶和搪瓷杯。
+陈设 MUST 是程序化几何体，MUST NOT 出现真实品牌。由陈设触发的小动作 MUST 只对应真实链上事件，背景陈设和背景角色 MUST NOT 可点击、MUST NOT 进入流水或统计。
+
+#### Scenario: 默认机位可读
+- **WHEN** 桌面 1440×900 高档进入 `?place=lighthouse`，面板展开
+- **THEN** 新增陈设在默认机位可见，标牌文字完整可读，主体不被右侧面板遮挡
+
+#### Scenario: 背景陈设不可点击
+- **WHEN** 用户点击新增的背景陈设或背景角色
+- **THEN** 不打开详情卡，流水和记分牌没有变化
+

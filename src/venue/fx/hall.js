@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
 import { canvasTexture, createGlow } from '../scene-kit.js';
+import { addCarpet, addCounterEquipment, addEntryProps, addWallDisplays } from './props.js';
 
 export const COUNTERS = [-7.2, -3.85, -.5, 2.85];
 export const BOARD_X = -2.2;
@@ -197,19 +198,7 @@ export function buildHall(scene) {
     add(glass, x, 2.93, -.46, 2.81, .73, .038);
     add(brass, x, 3.3, -.46, 2.9, .062, .085);
     add(brass, x, .62, .582, 2.19, .39, .09);
-    add(brass, x - 1.02, 1.39, -.74, .29, .09, .26, column);
-    add(brass, x - 1.02, 1.59, -.74, .045, .35, .045, column);
-    add(enamel, x - 1.02, 1.79, -.74, .43, .17, .28, knot);
-    add(lamp, x - 1.02, 1.73, -.74, .35, .065, .23, knot);
-    add(ebony, x + .93, 1.34, -.44, .48, .07, .38, box, -.1);
-    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
-      add(ivory, x + .79 + a * .078, 1.39, -.54 + b * .065, .047, .019, .042);
-    }
-    add(ebony, x + .92, 1.35, -.98, .57, .09, .34);
-    add(ivory, x + .92, 1.41, -.98, .47, .028, .27);
     add(ivory, x - .45, 1.327, -.27, .46, .024, .32, box, 0, .15);
-    add(brass, x + .48, 1.33, -.55, .19, .06, .21);
-    add(ebony, x + .48, 1.42, -.55, .12, .16, .13, column);
   }
 
   // 侧门的铜框和蓝绿玻璃。
@@ -260,6 +249,11 @@ export function buildHall(scene) {
   add(brass, DOOR_X, 5.95, -4.08, 1.19, 1.19, 1.19, bead);
   add(ebony, DOOR_X, 5.95, -4.18, 1.2, .24, 1.2, column, Math.PI / 2);
 
+  addCarpet(scene);
+  addEntryProps(add, { ebony, brass, limestone, ivory, green, column, box });
+  const paintWallDisplays = addWallDisplays(scene, add, brass, ebony);
+  const frameEquipment = addCounterEquipment(scene, add, COUNTERS, { ebony, brass, enamel, ivory, column, box });
+
   for (const [geometry, materials] of batch) {
     for (const [material, rows] of materials) {
       const mesh = new THREE.InstancedMesh(geometry, material, rows.length);
@@ -292,5 +286,5 @@ export function buildHall(scene) {
       }
     });
   }
-  return { paintClock };
+  return { paintClock, paintWallDisplays, frameEquipment };
 }

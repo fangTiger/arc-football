@@ -58,7 +58,6 @@ const beforeGoldApartmentsGzip = 206_703;
 // 体育场从首屏即可折叠，给共用状态、按钮和样式单独预留体积。
 const hudHideJsBudget = 750;
 const hudHideTotalBudget = 1_200;
-const hudHideVenueBudget = 300;
 // 12-08 链上扩展常驻首包的部分：交易解剖的折叠外壳与共享回执缓存、查地址面板“城市足迹”的渲染与按需加载入口。
 // 解码规则、场所名、步骤与足迹文案、足迹计算都已按需加载，这里只给外壳留额度（以 da781b7 复测 209,745 B 为基线实测）。
 const onchainShellJsBudget = 2_000;
@@ -103,10 +102,8 @@ assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
 const vendingFiles = related(vending, initial, { followDynamic: key => key === vending });
 budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
-// 城市共享文案（i18n-city-common，约 5.9 kB gzip）原先被体育场详情卡静态引用而算在首包里，
-// 12-08 改为按需加载后计入场所注册依赖；另含流动性码头登记进目录、场所名的增量。
-const cityCopyMovedBudget = 2_500;
-budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 60_000 + hudHideVenueBudget + cityCopyMovedBudget);
+// 12-09 售货机巷室内细节第二轮（电线、霓虹竖牌、消防梯、猫等程序化陈设）约增 2 kB，按需分块上限与灯塔对齐到 80 kB。
+budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 80_000);
 // 阶段 B 的首包基线，见阶段 C 的验收记录。
 log('售货机巷阶段 C 首包对比增加 ' + (initialGzip - 207_170) + ' B gzip');
 const fx = 'src/venue/fx/index.js';

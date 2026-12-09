@@ -6,10 +6,15 @@ import { formatAmountDetail } from '../amount.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { idleMinutes } from './rules.js';
 import { machineName } from './report.js';
+import { sign as label } from '../market-scene.js';
 import { AC_UNITS, addStreetMist, buildStreetDetails } from './street-details.js';
 
 const PALETTE = ['#ff679e', '#6ae6fb', '#f9c57b', '#a0efbb'];
 const mono = 'ui-monospace, "PingFang SC", monospace';
+const VERTICAL_SIGNS = [
+  { zh: ['24H'], en: ['24H'], color: '#f5a879', x: -1.92, y: 3.48, z: 4.56, yaw: .24 },
+  { zh: ['饮', '料'], en: ['SODA'], color: '#8bddda', x: 3.15, y: 3.65, z: 3.96, yaw: -.24 },
+];
 
 function box(parent, material, x, y, z, w, h, d) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -116,6 +121,20 @@ function neonSign(group, zh, en, color, x, y, z, w, h, yaw = 0) {
   return plane(group, new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setScalar(1.5) }), x, y, z, w, h, yaw);
 }
 
+function verticalSign(group, { zh, en, color, x, y, z, yaw }) {
+  const texture = localizedCanvasTexture(192, 376, (g, w, h) => {
+    g.fillStyle = '#1b1725'; g.fillRect(0, 0, w, h);
+    g.fillStyle = g.strokeStyle = g.shadowColor = color;
+    g.shadowBlur = 9; g.lineWidth = 3;
+    g.strokeRect(12, 12, w - 24, h - 24);
+    const lines = lang() === 'zh' ? zh : en;
+    g.font = `bold ${lines.length === 1 ? 76 : 120}px ${mono}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((line, i) => g.fillText(line, w / 2, h * (i + 1) / (lines.length + 1), w - 40));
+  });
+  plane(group, new THREE.MeshBasicMaterial({ map: texture }), x, y, z, .78, 1.53, yaw);
+}
+
 function buildMachine(scene, index) {
   const color = PALETTE[index], shell = new THREE.Group();
   shell.position.set(2.85 - index * .33, 0, 4.85 - index * 3.24);
@@ -170,10 +189,20 @@ function buildMachine(scene, index) {
   box(shell, lamp, .60, 1.77, .581, .122, .036, .018);
   box(shell, silver, .60, 1.62, .586, .13, .032, .028);
   box(shell, frame, .60, 1.62, .602, .082, .012, .009);
+  box(shell, lamp, .731, 1.62, .585, .039, .022, .016);
   box(shell, frame, -.13, .47, .514, 1.24, .34, .082);
+  box(shell, frame, -.13, .47, .560, 1.11, .23, .024);
+  box(shell, silver, .930, 1.85, .18, .022, .29, .44);
+  const number = label(shell, .40, .25, .943, 1.85, .18, {
+    fill: '#202531', ink: color, border: '#596674', size: 142, aspectCorrect: true,
+  });
+  number.face.rotation.y = Math.PI / 2;
+  number.paint(String(index + 1).padStart(2, '0'));
+  // 正面同步印上编号，斜视或排成一列时仍能辨认。
+  plane(shell, number.face.material, .60, 1.414, .604, .22, .13);
   batch(shell);
 
-  const flash = box(shell, new THREE.MeshBasicMaterial({ color: '#141b23' }), -.13, .47, .560, 1.11, .23, .024);
+  const flash = box(shell, new THREE.MeshBasicMaterial({ color: '#26313d' }), -.13, .552, .574, 1.04, .024, .010);
   const product = box(shell, new THREE.MeshBasicMaterial({ color }), -.22, .47, .59, .16, .10, .088);
   product.visible = false;
   const display = canvasTexture(768, 144);
@@ -240,9 +269,14 @@ export function buildAlley(scene) {
     box(structure, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe3b1').multiplyScalar(2) }),
       x + 2 * reach, 4.17, z, .33, .031, .30);
   }
+  for (const { x, y, z, yaw } of VERTICAL_SIGNS) {
+    const wall = Math.sign(x) * 3.96;
+    box(structure, iron, x - .033 * Math.sin(yaw), y, z - .033 * Math.cos(yaw), .78, 1.53, .06).rotation.y = yaw;
+    for (const offset of [-.49, .49]) box(structure, iron, (x + wall) / 2, y + offset, z - .068, Math.abs(wall - x), .047, .066);
+  }
   batch(structure);
 
-  buildStreetDetails(scene);
+  const spinFan = buildStreetDetails(scene);
   const mist = addStreetMist(scene);
 
   const sign = new THREE.Group();
@@ -252,6 +286,7 @@ export function buildAlley(scene) {
   neonSign(sign, '零食', 'SNACKS', '#ffc779', -3.77, 2.46, 1.4, 2, .63, Math.PI / 2);
   neonSign(sign, '出口', 'EXIT', '#a0efbb', -.07, 3.42, -28.73, 2.7, .55);
   neonSign(sign, '24H', '24H', '#6ad9f7', -3.72, 2.63, -10.1, 1.08, .49, Math.PI / 2);
+  for (const board of VERTICAL_SIGNS) verticalSign(sign, board);
 
   const reflect = reflectionTexture();
   function reflection(color, x, z, w, length) {
@@ -336,5 +371,5 @@ export function buildAlley(scene) {
     }
     drops.setDrawRange(0, count * 2); drops.attributes.position.needsUpdate = true;
   }
-  return { machines, rain };
+  return { machines, rain, spinFan };
 }

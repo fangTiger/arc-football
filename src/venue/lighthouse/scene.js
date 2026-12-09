@@ -10,8 +10,10 @@ import { formatSummaryAmount as formatAmount } from '../amount.js';
 import { beamColors, lampHeight } from './beam.js';
 import { createLensTransmission } from './transmission.js';
 import { buildWatchReportView } from './watch-view.js';
+import { addLighthouseProps, radioSignalColor } from './props.js';
 
-const floor = 46.8;
+// 格栅上移，为下方楼梯留出空间，透镜与光束原点仍等高。
+const floor = 47.25;
 const lampY = lampHeight - floor;
 const bands = 9;
 
@@ -55,6 +57,7 @@ function buildRoom(renderer, high) {
     metalness: .55, roughness: .16, transparent: true, opacity: .09, depthWrite: false });
   const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe3a3').multiplyScalar(1.75), fog: false });
   const flame = bulb.clone();
+  bulb.color.multiplyScalar(.68);
 
   function mesh(parent, geometry, material, x, y, z) {
     const object = new THREE.Mesh(geometry, material);
@@ -67,7 +70,6 @@ function buildRoom(renderer, high) {
   const ring = (r, tube, material, y, parent = group) =>
     mesh(parent, new THREE.TorusGeometry(r, tube, 8, 48).rotateX(-Math.PI / 2), material, 0, y, 0);
 
-  cylinder(5.13, .19, iron, .02);
   cylinder(5.11, .45, iron, 5.18, group, 3.5);
   cylinder(3.55, .61, brass, 5.68, group, .25);
   mesh(group, new THREE.CylinderGeometry(4.93, 4.93, 3.65, 40, 1, true), glass, 0, 2.99, 0).userData.dynamic = true;
@@ -86,8 +88,8 @@ function buildRoom(renderer, high) {
     group.add(batch);
   }
 
-  cylinder(.76, 1.3, iron, .67);
-  cylinder(1.16, .2, brass, 1.41);
+  cylinder(.76, .88, iron, .54);
+  cylinder(1.16, .2, brass, .96);
   cylinder(.64, 1.48, brass, -1.12, rotor, .37);
   ring(.88, .12, brass, -.95, rotor);
   const gears = new THREE.InstancedMesh(new THREE.BoxGeometry(.22, .12, .11), brass, 28);
@@ -138,24 +140,32 @@ function buildRoom(renderer, high) {
   cover.quaternion.copy(page.quaternion);
   mesh(desk, new THREE.CylinderGeometry(.032, .062, .62, 10), brass, -.95, 1.67, -.51);
   mesh(desk, new THREE.SphereGeometry(.14, 12, 6), bulb, -.95, 1.99, -.51);
-  const light = new THREE.PointLight('#ffca7b', 29, 12, 1.65);
+  const light = new THREE.PointLight('#ffca7b', 17, 12, 1.65);
   light.position.set(-.95, 1.91, -.51);
   desk.add(light);
   const fill = new THREE.PointLight('#fbdabb', 36, 11, 1.6);
   fill.position.set(2.8, 4.3, -1.8);
   group.add(fill);
+  const radioSignal = addLighthouseProps(group, desk, { iron, brass, wood });
   // 分别合并灯室固定件和转台上的铜件，保留转轴运动和透镜的独立渲染层。
-  group.updateMatrixWorld(true);
+  const staticGeometries = new Set();
+  group.traverse(object => {
+    if (object.isMesh && !object.isInstancedMesh && !object.userData.dynamic) staticGeometries.add(object.geometry);
+  });
   bake(rotor);
   bake(group);
+  staticGeometries.forEach(geometry => geometry.dispose());
   const transmission = high ? createLensTransmission(lensMesh, [light, fill]) : null;
 
   function dispose() {
     group.removeFromParent();
-    const resources = new Set([readout.texture]);
+    const resources = new Set();
     group.traverse(object => {
       if (object.geometry) resources.add(object.geometry);
-      if (object.material) resources.add(object.material);
+      if (object.material) {
+        resources.add(object.material);
+        if (object.material.map) resources.add(object.material.map);
+      }
       if (object.isInstancedMesh) resources.add(object);
     });
     for (const resource of resources) resource.dispose();
@@ -163,13 +173,13 @@ function buildRoom(renderer, high) {
     environment.dispose();
   }
 
-  return { group, rotor, flame, readout, transmission, dispose };
+  return { group, rotor, flame, radioSignal, readout, transmission, dispose };
 }
 
 export function createInterior({ markTransaction, city, engine, go, showReport, net, runtime }) {
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .15, 24_000);
-  const grade = { ...CITY_GRADE, exposure: 1.23, vig: .66 };
-  const view = new THREE.Vector3(-.86, -.17, .51).normalize();
+  const camera = new THREE.PerspectiveCamera(77, innerWidth / innerHeight, .15, 24_000);
+  const grade = { ...CITY_GRADE, exposure: 1.17, vig: .66 };
+  const view = new THREE.Vector3(-.94, -.23, .35).normalize();
   const highlight = new THREE.Vector3();
   const at = new THREE.Vector3(), horizon = new THREE.Vector3(), heading = new THREE.Vector3(), followView = new THREE.Vector3();
   const desired = new THREE.Quaternion(), look = new THREE.Matrix4();
@@ -197,9 +207,9 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
       direction = followView.copy(beam.direction);
       direction.y -= .12;
       direction.normalize();
-    } else at.set(4.07, 0, -.82);
+    } else at.set(4.69, 0, -.88);
     at.x += Math.sin(time * .38) * .035;
-    at.y = floor + 2.57 + Math.sin(time * .54) * .045;
+    at.y = floor + 2.64 + Math.sin(time * .54) * .045;
     at.z += Math.sin(time * .29) * .04;
     camera.position.lerp(at.add(group.position), k);
     horizon.copy(camera.position).add(direction);
@@ -278,6 +288,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
         markTransaction(beam.active, highlight.copy(group.position).addScaledVector(beam.direction, 1.8), 82,
           lampHeight);
       }
+      room.radioSignal.color.set(radioSignalColor(beam.active));
       room.flame.color.set(beamColors[beam.tier] ?? '#ffe3a3').multiplyScalar(1.75);
       room.rotor.rotation.y = Math.atan2(beam.direction.x, beam.direction.z);
       updatePage();
