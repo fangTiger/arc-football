@@ -4979,7 +4979,12 @@ async function verifyRound2Map(page) {
   await card.evaluate((element, { x, y }) => {
     Object.assign(element.style, { left: x + 'px', top: y + 'px', right: 'auto', animation: 'none' });
   }, bounds);
-  await pin.waitFor({ state: 'hidden', timeout: 1500 });
+  // 标注被介绍卡盖住锚点时，要么挪到附近空位、要么隐藏，但不能和介绍卡重叠。
+  await page.waitForFunction(name => {
+    const pin = [...document.querySelectorAll('.city-labels button')].find(element => element.textContent === name);
+    const box = document.querySelector('.city-panel').getBoundingClientRect(), rect = pin.getBoundingClientRect();
+    return pin.hidden || !(rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top);
+  }, text, { timeout: 1500 });
   await card.evaluate(element => element.removeAttribute('style'));
   await pin.waitFor({ state: 'visible', timeout: 1500 });
   await round2BShot(page, 'map-tour-stadium-zh');

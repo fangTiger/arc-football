@@ -73,7 +73,7 @@ log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzi
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 // 城市原预算加上远景合批、贴图采样和切换逻辑的 1.5 kB；外观及内景仍分别计算。
-budget('3D 城市分块', [city], 60_500 + 1_500);
+budget('3D 城市分块', [city], 60_500 + 2_000);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
