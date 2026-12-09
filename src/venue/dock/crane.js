@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { batch, cube, instance, lit, mesh, surface } from '../market-scene.js';
+import { dressing } from '../interior-dressing.js';
 import { beam, LAND_RAIL, SHIP_LIFT } from './props.js';
 
 const HEIGHT = 10.4;
@@ -81,6 +82,20 @@ export function createDockCrane(scene, cargo, container) {
   mesh(gantry, cube, dark, land - 1.33, HEIGHT + .41, 0, 2.37, 1.56, 1.89);
   mesh(gantry, cube, steel, land - 1.33, HEIGHT + .41, 1.01, 2.13, 1.34, .11);
   for (const x of [startX + .28, endX - .28]) mesh(gantry, cube, red, x, HEIGHT + 1.72, 1.32, .25, .18, .25);
+
+  // 工作灯和双端警示灯随门架移动，静态灯具在门架局部坐标合批。
+  const fixtures = dressing(gantry, ({ box }) => {
+    for (const x of [startX + 3.5, shore + 2.55, land - 3.55]) {
+      box(dark, x, HEIGHT - .24, 1.10, .44, .27, .38);
+      box(edges, x, HEIGHT - .40, 1.16, .57, .23, .43).rotation.x = -.32;
+      box(light, x, HEIGHT - .49, 1.30, .45, .072, .22).rotation.x = -.32;
+    }
+    for (const x of [startX + .55, endX - .55]) {
+      box(dark, x, HEIGHT + .14, 1.55, .75, .20, .095);
+      for (const offset of [-.23, .23]) box(red, x + offset, HEIGHT + .14, 1.606, .15, .096, .04);
+    }
+  });
+  fixtures.name = 'dock-crane-dressing';
 
   const trolley = new THREE.Group();
   gantry.add(trolley);

@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
 import { t } from '../../world/i18n-city.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
+import { dressExchange } from './props.js';
 import { canvasTexture } from '../scene-kit.js';
 
 const gold = '#c49359';
 
 export function buildHall(scene) {
-  const frame = surface('#263944', { metalness: .52, roughness: .42 });
+  const frame = surface('#32454c', { metalness: .27, roughness: .58, emissive: '#22313a', emissiveIntensity: .36 });
   const blue = surface('#385f70', { metalness: .44 });
   const brass = surface(gold, { metalness: .55, roughness: .31, emissive: '#6e3612', emissiveIntensity: .32 });
   const glow = lit('#9fdee7'), warm = lit('#ffd3a0');
@@ -26,6 +27,24 @@ export function buildHall(scene) {
     for (let i = 0; i < 690; i++) {
       ctx.fillStyle = rand() > .5 ? '#97c2c619' : '#0a20284c';
       ctx.fillRect(rand() * w, rand() * h, 3 + rand() * 55, .3 + rand() * 1.8);
+    }
+    // 中轴拼花与两侧边带共用石材贴图，保留地面接缝。
+    for (const x of [w * .429, w * .571]) {
+      ctx.fillStyle = '#a9895b84';
+      ctx.fillRect(x - 3, 0, 6, h);
+      ctx.fillRect(x + 8, 0, 1, h);
+    }
+    for (let y = 90; y < h; y += 120) {
+      ctx.save();
+      ctx.translate(w / 2, y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#293b45';
+      ctx.fillRect(-24, -24, 48, 48);
+      ctx.strokeStyle = '#b3916289';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-24, -24, 48, 48);
+      ctx.strokeRect(-17, -17, 34, 34);
+      ctx.restore();
     }
     // 石材上保留幕墙与灯格栅的低频反光，避开逐帧镜面渲染。
     for (const [x, y, rx, ry, color] of [[w * .5, h * .82, 405, 190, '#73bacc70'],
@@ -69,7 +88,7 @@ export function buildHall(scene) {
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, w, h);
   }).texture;
-  const glass = new THREE.MeshBasicMaterial({ map: glassArt, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const glass = new THREE.MeshBasicMaterial({ map: glassArt, transparent: true, opacity: .52, side: THREE.DoubleSide, depthWrite: false });
   for (const side of [-1, 1]) {
     const x = side * 17.54;
     const pane = mesh(scene, plane, glass, x, 7.75, .9, 32, 14.9);
@@ -79,7 +98,6 @@ export function buildHall(scene) {
     for (const y of [3.15, 8.5, 13.8]) piece(frame, x, y, .9, .29, .095, 32.6);
     piece(warm, side * 17.25, .62, .9, .05, .075, 32.5);
   }
-  addSkyline(scene);
 
   // 开市钟置于大屏下方的二层阳台中央，从后排可越过席位看到悬钟。
   const z = -9.68;
@@ -100,7 +118,7 @@ export function buildHall(scene) {
   mesh(bell, new THREE.SphereGeometry(.112, 12, 8), brass, 0, -.98, 0);
   const lip = mesh(bell, new THREE.TorusGeometry(.572, .035, 8, 32), brass, 0, -.89, 0);
   lip.rotation.x = Math.PI / 2;
-  sign(scene, 3.5, .49, 0, 2.35, z + 1.77, { fill: '#17303c', ink: '#f9d9a3', border: '#a88057', size: 77 })
+  sign(scene, 4.1, .65, 0, 2.39, z + 1.77, { fill: '#17303c', ink: '#f9d9a3', border: '#a88057', size: 130, aspectCorrect: true })
     .paint(() => t('exchangeBalcony'));
   piece(warm, 0, 2.12, z + 1.78, 11.9, .055, .07);
 
@@ -110,23 +128,9 @@ export function buildHall(scene) {
   piece(blue, 0, 2.66, 4.04, 4.63, 1.44, .4);
   piece(warm, 0, 1.91, 4.22, 4.6, .035, .055);
 
-  return { bell, desks: addDesks(scene) };
-}
-
-function addSkyline(scene) {
-  const random = rng(39498);
-  const mass = batch(scene, cube, lit('#fff'), 54);
-  const windows = batch(scene, cube, lit('#fff'), 2400);
-  for (const side of [-1, 1]) for (let i = 0; i < 27; i++) {
-    const rise = 6 + random() * 19, x = side * (26 + 17 * (i % 3) + random() * 7);
-    const z = -37 + i * 3.1, w = 2.7 + random() * 3.1, d = 2.3 + random() * 3.9;
-    instance(mass, mass.count, x, rise / 2 - 5, z, w, rise, d, ['#1b3246', '#233e50', '#152a40'][i % 3]);
-    for (let y = -2; y < rise - 6; y += 1.32) for (const dz of [-.26, .04, .34]) {
-      if (random() < .34) continue;
-      const color = random() < .26 ? '#b79a67' : '#638f9f';
-      instance(windows, windows.count, x - side * (w / 2 + .03), y, z + dz * d, .06, .38, Math.min(.63, d * .19), color);
-    }
-  }
+  const desks = addDesks(scene);
+  dressExchange(scene, desks);
+  return { bell, desks };
 }
 
 function addDesks(scene) {
@@ -172,7 +176,7 @@ function addDesks(scene) {
       place(monitors, i * 2 + k, dx, 1.5, -.137, .89, .45, 1);
     }
     const [ax, az] = point(0, 1.13);
-    anchors.push({ at: [ax, row % 2 ? .02 : .08, az], yaw: Math.PI / 2 + yaw, sitting: (row + j) % 3 !== 0 });
+    anchors.push({ at: [ax, row % 2 ? .02 : .08, az], yaw: Math.PI / 2 + yaw, point, turn: yaw, sitting: (row + j) % 3 !== 0 });
   }
   return anchors;
 }

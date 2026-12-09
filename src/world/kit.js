@@ -1,6 +1,7 @@
 // 共享工具：画布贴图、霓虹材质、程序化窗户立面、静态合批（正式实现可直接复用到 src/city/kit.js）
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { staticNeon } from './static-batch.js';
+export { bake, keepsExteriorDetail } from './static-batch.js';
 
 export const C = {
   teal: '#2fb7a8', orange: '#f08a24', cyan: '#7fe3ff', gold: '#ffd166', euro: '#3d7bff',
@@ -12,7 +13,6 @@ export function tex(c, srgb = true) { const t = new THREE.CanvasTexture(c); if (
 
 /** 发光材质：颜色乘以强度（>1 才会被泛光拾取） */
 const neonCache = new Map();
-const staticNeon = new WeakSet();
 export function neon(color, k = 2.2, opts = {}) {
   const key = color + k + JSON.stringify(opts);
   if (!neonCache.has(key)) {
@@ -332,44 +332,6 @@ export function glowBillboards(lights) {
 export function lightPool(color, r, k = 0.9) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(color).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.15; m.renderOrder = 1; m.userData.dynamic = true; m.userData.groundGlow = true; return m;
-}
-
-export function keepsExteriorDetail({ userData }) {
-  return userData.groundGlow || userData.bigGlow || userData.lodKeep;
-}
-
-/** 静态合批：按材质合并，场所的纯色霓虹用顶点色保留各自的亮度。 */
-export function bake(group, neonMaterial) {
-  group.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const buckets = new Map(), drop = [];
-  group.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o.userData.dynamic || o.userData.sign || keepsExteriorDetail(o) ||
-        !o.visible || Array.isArray(o.material)) return;
-    for (let p = o.parent; p && p !== group; p = p.parent) {
-      if (p.userData.dynamic || keepsExteriorDetail(p) || !p.visible) return;
-    }
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    let material = o.material;
-    if (neonMaterial && staticNeon.has(material)) {
-      const colors = new Float32Array(g.attributes.position.count * 3);
-      for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i);
-      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      material = neonMaterial;
-    }
-    if (!buckets.has(material)) buckets.set(material, []);
-    buckets.get(material).push(g); drop.push(o);
-  });
-  for (const o of drop) o.parent.remove(o);
-  for (const [mat, geos] of buckets) {
-    const m = new THREE.Mesh(mergeGeometries(geos), mat);
-    m.userData.baked = true;
-    group.add(m);
-  }
-  return group;
 }
 
 /** 便捷构件 */

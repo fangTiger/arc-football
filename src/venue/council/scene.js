@@ -6,6 +6,7 @@ import { t } from '../../world/i18n-city.js';
 import { batch, cube, disposeMarket, instance, lit, mesh, surface } from '../market-scene.js';
 import { canvasTexture, createGlow, VENUE_GRADE } from '../scene-kit.js';
 import { intervalText } from './hud.js';
+import { dressCouncil } from './props.js';
 import { proposerLabel, SEAT_LIMIT } from './rules.js';
 
 const TAU = Math.PI * 2;
@@ -18,12 +19,22 @@ function floorArt() {
   return canvasTexture(768, 768, (ctx, size) => {
     const middle = size / 2;
     const fade = ctx.createRadialGradient(middle, middle, 30, middle, middle, middle);
-    fade.addColorStop(0, '#352b25');
-    fade.addColorStop(.68, '#27262c');
-    fade.addColorStop(1, '#151819');
+    fade.addColorStop(0, '#6b3e48');
+    fade.addColorStop(.32, '#51313a');
+    fade.addColorStop(.36, '#342d33');
+    fade.addColorStop(.72, '#3a3038');
+    fade.addColorStop(.76, '#2d3438');
+    fade.addColorStop(1, '#24272e');
     ctx.fillStyle = fade;
     ctx.fillRect(0, 0, size, size);
     ctx.translate(middle, middle);
+    for (const radius of [middle * .31, middle * .35, middle * .73, middle * .77, middle * .98]) {
+      ctx.strokeStyle = '#c09b64a1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, TAU);
+      ctx.stroke();
+    }
     ctx.lineWidth = 1;
     for (let radius = 30; radius < middle; radius += 25) {
       ctx.strokeStyle = radius % 50 === 5 ? '#ba93545e' : '#b19a7b34';
@@ -61,7 +72,7 @@ function writeBoard(ctx, w, h, block) {
 
 export function createInterior({ engine, showDetail } = {}) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#121214');
+  scene.background = new THREE.Color('#21202a');
   const camera = new THREE.PerspectiveCamera(39, 1, .1, 110);
   camera.position.set(0, 23.5, 30);
   camera.lookAt(0, 1.5, -1.15);
@@ -161,6 +172,8 @@ export function createInterior({ engine, showDetail } = {}) {
     return seat;
   });
 
+  dressCouncil(scene, seats);
+
   const orb = new THREE.Group();
   const globe = new THREE.SphereGeometry(.18, 16, 12);
   const handle = new THREE.CylinderGeometry(.07, .052, .63, 10);
@@ -218,7 +231,7 @@ export function createInterior({ engine, showDetail } = {}) {
     const labels = new Map([...state.seats].map(([proposer, index]) =>
       [index, [proposerLabel(proposer), rows.get(proposer) ?? 0]]));
     seats.forEach(({ tag }, index) => {
-      const lines = labels.get(index) ?? ['—', ''];
+      const lines = labels.get(index) ?? [String(index + 1).padStart(2, '0'), ''];
       const text = lines.join(' ');
       if (text === seats[index].label) return;
       seats[index].label = text;
@@ -228,7 +241,7 @@ export function createInterior({ engine, showDetail } = {}) {
         ctx.strokeStyle = '#886741';
         ctx.strokeRect(3, 3, w - 6, h - 6);
         ctx.textAlign = 'center';
-        ctx.fillStyle = labels.has(index) ? '#f2d7a2' : '#8c7766';
+        ctx.fillStyle = labels.has(index) ? '#f2d7a2' : '#bea38a';
         ctx.font = 'bold 60px monospace';
         ctx.fillText(lines[0], w / 2, lines[1] === '' ? 88 : 62, w - 24);
         ctx.font = 'bold 42px monospace';

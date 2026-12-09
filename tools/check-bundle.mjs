@@ -180,8 +180,9 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   assert.ok(interiors.includes(entry), label + '应按需加载');
   assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
+  // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_000 : 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 

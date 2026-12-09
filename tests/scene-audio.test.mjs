@@ -205,7 +205,7 @@ function exchangeFixture(t) {
   const gradient = () => ({ addColorStop: noop });
   const canvas = { createLinearGradient: gradient, createRadialGradient: gradient,
     fillRect: noop, fillText: noop, strokeRect: noop, beginPath: noop, lineTo: noop, moveTo: noop, stroke: noop,
-    save: noop, restore: noop, scale: noop, translate: noop };
+    save: noop, restore: noop, scale: noop, translate: noop, rotate: noop, arc: noop, fill: noop };
   document.createElement = () => ({ getContext: () => canvas });
   const matchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
   Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: () => ({ matches: false }) });

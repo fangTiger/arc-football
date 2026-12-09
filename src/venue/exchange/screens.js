@@ -76,7 +76,8 @@ export function createScreens(scene) {
     return target;
   });
   const back = new THREE.Mesh(curvedPanel(31.6, 10.65, 3.33), new THREE.MeshStandardMaterial({
-    color: '#294653', roughness: .4, metalness: .55,
+    color: '#bc9262', roughness: .49, metalness: .36,
+    emissive: '#674628', emissiveIntensity: .38,
   }));
   back.position.set(0, 9.5, -14.22);
   scene.add(back);

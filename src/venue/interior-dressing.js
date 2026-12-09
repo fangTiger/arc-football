@@ -1,7 +1,7 @@
 // 室内静态陈设共用几何与贴图工具，所有渲染资源由场所场景持有。
 import * as THREE from 'three';
 import { rng } from '../render/textures.js';
-import { bake } from '../world/kit.js';
+import { bake } from '../world/static-batch.js';
 import { lang } from '../world/i18n-city.js';
 import { cube, mesh, sign } from './market-scene.js';
 import { canvasTexture } from './scene-kit.js';

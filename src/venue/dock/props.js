@@ -50,6 +50,11 @@ export function containerMaterial() {
     ctx.strokeRect(3, 4, w - 6, h - 8);
     ctx.fillStyle = '#dfe4e4';
     ctx.fillRect(19, 18, 43, 12);
+    ctx.fillStyle = '#c9d3d3';
+    ctx.fillRect(157, 84, 78, 29);
+    ctx.fillStyle = '#414c50';
+    ctx.font = 'bold 21px monospace';
+    ctx.fillText('P-07', 164, 106);
     ctx.fillStyle = '#383e43';
     for (let i = 0; i < 8; i++) ctx.fillRect(22 + 4.7 * i, 21, 1 + i % 2, 5);
   });

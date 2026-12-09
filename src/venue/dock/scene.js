@@ -6,6 +6,7 @@ import { createAmbient, patrol } from '../ambient.js';
 import { disposeMarket, sign } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { createDockCrane } from './crane.js';
+import { dressDock } from './dressing.js';
 import { dockRow } from './hud.js';
 import { addDockProps, containerMaterial, createContainerGeometry, SHIP_LIFT } from './props.js';
 import { dockDuration, dockInitial, dockStack, dockZones, queueDock } from './rules.js';
@@ -40,6 +41,7 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
   const cargo = containerMaterial();
   const container = createContainerGeometry();
   const water = addDockProps(scene, cargo, container);
+  dressDock(scene);
   sign(scene, 8.4, 1.5, 8, 4.35, -27.08, { fill: '#172d36', ink: '#cee9df', border: '#6fa7a3', size: 101 })
     .paint(() => t('dockShed'));
   const yard = createDockYard(scene, cargo, container);
