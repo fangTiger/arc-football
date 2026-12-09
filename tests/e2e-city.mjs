@@ -2717,7 +2717,7 @@ async function verifyVault(page, rpc) {
   assert.deepEqual(await pairs.locator('td:last-child').allTextContents(), ['未配对', '已配对']);
   assert.match(await pairs.last().locator('td:nth-child(2)').innerText(), /铸造/);
   await shot('08-pairs');
-  await shell.getByRole('button', { name: '流水记录', exact: true }).click();
+  await shell.getByRole('button', { name: '流水', exact: true }).click();
 
   await page.evaluate(() => {
     const fillText = CanvasRenderingContext2D.prototype.fillText;
