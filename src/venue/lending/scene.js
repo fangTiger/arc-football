@@ -8,6 +8,7 @@ import { createAmbient, patrol, work } from '../ambient.js';
 import { cube, disposeMarket, hash, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { lendingApr, lendingDeposit, lendingLabel, lendingPercent, lendingQuote } from './hud.js';
+import { dressLendingHall } from './props.js';
 import { marketSupply, rankedMarkets, tankHeight, utilization } from './rules.js';
 
 const WINDOWS = [-8, 0, 8];
@@ -27,13 +28,13 @@ function marble() {
       ctx.beginPath();
       ctx.rect(x + 1, y + 1, 83, 94);
       ctx.clip();
-      const shade = 82 + 24 * random();
+      const shade = ((x / 85 + y / 96) % 2 ? 81 : 100) + 13 * random();
       ctx.fillStyle = 'rgb(' + shade + ',' + (shade + 3) + ',' + shade + ')';
       ctx.fillRect(x, y, 85, 96);
       const direction = random() < .5 ? 1 : -1;
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < 9; i++) {
         const offset = x + random() * 117 - 22, height = y + random() * 36 - 28;
-        ctx.strokeStyle = i % 3 === 0 ? '#d8d4bc41' : '#273c3a26';
+        ctx.strokeStyle = i % 3 === 0 ? '#d8d4bc2f' : '#273c3a36';
         ctx.lineWidth = .55 + random() * 1.4;
         ctx.beginPath();
         ctx.moveTo(offset, height);
@@ -54,9 +55,19 @@ function marble() {
       ctx.fillRect(-1, -1, 2, 2);
       ctx.restore();
     }
-    ctx.strokeStyle = '#b1996a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(47, 49, width - 94, height - 98);
+    for (const inset of [47, 56]) {
+      ctx.strokeStyle = inset === 47 ? '#382f29' : '#c1a879';
+      ctx.lineWidth = inset === 47 ? 11 : 2;
+      ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+    }
+    for (let x = 149; x <= width - 149; x += 121) for (const y of [47, height - 47]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#aa936e';
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.restore();
+    }
   }).texture;
 }
 
@@ -101,15 +112,12 @@ function hall(scene) {
       place(stone, side * 15.49, 4.5, z, .19, 6.8, .31);
       place(warm, side * 15.33, 4.62, z, .09, .66, .15);
     }
-    place(timber, 10.8 * side, .35, 7.1, 3.25, .21, .74);
-    for (const x of [-1.27, 1.27]) place(dark, 10.8 * side + x, .13, 7.1, .18, .26, .63);
   }
 
   const cylinder = new THREE.CylinderGeometry(.26, .31, 1, 12);
   const base = new THREE.CylinderGeometry(.16, .23, 1, 10);
   const desks = WINDOWS.map((x, index) => {
     place(dark, x, 3.03, -7.48, 7.32, 5.35, .24);
-    for (let i = -7; i <= 7; i++) place(timber, x + i * .44, 3.43, -7.28, .06, 3.82, .13);
     place(teal, x, .66, -7.28, 6.60, .03, .05);
     const desk = new THREE.Group();
     desk.position.set(x, .64, -2.08);
@@ -304,6 +312,7 @@ export function createInterior({ engine, showDetail }) {
   fill.position.set(-3, 8, 7);
   scene.add(fill);
   const materials = hall(scene);
+  dressLendingHall(scene, materials, WINDOWS);
   sign(scene, 10.28, 1.05, 0, 7.10, -7.01,
     { aspectCorrect: true, fill: '#202e2d', border: '#b5915a', ink: '#ffe6b4', size: 145 }).paint(() => t('cityPlace_lending'));
   const counters = WINDOWS.map((x, index) => createCounter(scene, x, index, materials));

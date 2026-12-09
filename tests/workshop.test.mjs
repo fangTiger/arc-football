@@ -7,6 +7,7 @@ import { configureWorkshop, localMidnight } from '../src/venue/workshop/config.j
 import { WORKSHOP_FILTER, WORKSHOP_TOPICS, parseWorkshop } from '../src/venue/workshop/filters.js';
 import { reduceWorkshop, workshopSummary } from '../src/venue/workshop/rules.js';
 import { createNameReader } from '../src/venue/workshop/names.js';
+import { createInterior } from '../src/venue/workshop/scene.js';
 
 const logs = JSON.parse(readFileSync(new URL('./fixtures/workshop/logs.json', import.meta.url)));
 const hex = value => '0x' + value.toString(16);
@@ -128,4 +129,55 @@ test('详情按小写地址合并并缓存 Sourcify 成功和未验证结果', a
   assert.equal(await read(b), null);
   assert.equal(await read(b), null);
   assert.deepEqual(calls, [a, b].map(address => 'https://sourcify.dev/server/v2/contract/5042/' + address + '?fields=metadata'));
+});
+
+function openWorkshopInterior(t) {
+  const context = new Proxy({}, {
+    get(target, key) {
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return target[key] ?? (() => {});
+    },
+  });
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => context }) },
+  });
+  t.after(() => {
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  });
+  return createInterior({ engine: { renderer: { domElement: {} } } });
+}
+
+test('工坊离场时释放场景和其中的纹理', t => {
+  const interior = openWorkshopInterior(t);
+  const textures = new Set();
+  interior.scene.traverse(object => {
+    if (object.material?.map) textures.add(object.material.map);
+  });
+  assert.ok(textures.size > 0);
+  const released = new Set();
+  for (const texture of textures) texture.addEventListener('dispose', () => released.add(texture));
+  interior.ambient.dispose();
+  interior.dispose();
+  assert.equal(interior.scene.children.length, 0);
+  assert.deepEqual(released, textures);
+});
+
+test('工坊装配员在台前操作并绕开工作台移向上线架', t => {
+  const interior = openWorkshopInterior(t);
+  t.after(() => { interior.ambient.dispose(); interior.dispose(); });
+  interior.resume();
+  interior.apply([{ kind: 'workshopLaunch', ref: { tx: '装配夹具' } }], { rack: [] }, { active: true });
+  const worker = interior.scene.children.find(node => node.isGroup && node.scale.x === 1.27);
+  assert.ok(worker);
+  for (let frame = 0; frame < 63; frame++) {
+    interior.update(.1);
+    assert.equal(worker.visible, true);
+    const { x, z } = worker.position;
+    assert.ok(Math.abs(x + 1.9) >= 2.65 || Math.abs(z - 1.3) >= 1.49,
+      '装配员与工作台之间须留出人物的站立空间');
+  }
+  assert.ok(worker.position.x > 1 && worker.position.z < -1, '装配员沿过道移向上线架');
 });

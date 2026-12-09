@@ -7,6 +7,7 @@ import { eventKey } from '../hourly.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { agentRow } from './hud.js';
+import { dressAgency } from './props.js';
 import { DRAWER_LIMIT } from './rules.js';
 
 const WINDOWS = [-1.5, 4.4, 10.3];
@@ -22,11 +23,11 @@ const drawerY = i => 5.38 - Math.floor(i / 12) * .47;
 
 function floorTexture() {
   return canvasTexture(768, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#222d35';
+    ctx.fillStyle = '#34312d';
     ctx.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 64) for (let y = 0; y < h; y += 51) {
       const shade = (x + y * 3) % 9 + 27;
-      ctx.fillStyle = 'rgb(' + shade + ',' + (shade + 8) + ',' + (shade + 13) + ')';
+      ctx.fillStyle = 'rgb(' + (shade + 18) + ',' + (shade + 13) + ',' + (shade + 8) + ')';
       ctx.fillRect(x + 1, y + 1, 63, 50);
     }
     // 贴图里的柔光模拟磨光石地面上的冷白和琥珀倒影。
@@ -50,14 +51,14 @@ function floorTexture() {
 
 function buildHall(scene) {
   const plane = new THREE.PlaneGeometry();
-  const wall = surface('#3f565d'), dark = surface('#1a252d'), metal = surface('#536873', { metalness: .33, roughness: .33 });
+  const wall = surface('#5b5751'), dark = surface('#292d2c'), metal = surface('#536873', { metalness: .33, roughness: .33 });
   const ivory = surface('#a8c0ba'), desk = surface('#725345', { roughness: .42 });
-  const ice = lit('#b9edf4'), warm = lit('#ffca8a'), pale = lit('#88c0c2'), unlit = lit('#ffffff');
+  const ice = lit('#c8c5af'), warm = lit('#ffca8a'), pale = lit('#9cae9b'), unlit = lit('#ffffff');
   const place = (mat, x, y, z, w, h, d) => mesh(scene, cube, mat, x, y, z, w, h, d);
   const floor = mesh(scene, plane, new THREE.MeshBasicMaterial({ map: floorTexture() }), 0, -.02, 1.5, 32, 26);
   floor.rotation.x = -Math.PI / 2;
   place(wall, 0, 4.05, -7.6, 31, 8.1, .35);
-  place(dark, 0, 8.30, -.6, 31, .34, 14.2);
+  place(dark, 0, 8.30, 2.6, 31, .34, 20.5);
   place(metal, 0, 8.07, -6.98, 30.6, .15, .73);
   place(dark, 0, .30, -7.35, 31, .60, .28);
   place(dark, 0, 7.41, -6.86, 31, 1.2, 1.15);
@@ -224,16 +225,22 @@ function visitorPose(clock, index) {
 
 export function createInterior({ engine, showDetail }) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#13232a');
+  scene.background = new THREE.Color('#262624');
   // 将主体对准抽屉左侧的可用区域。
   const camera = new THREE.PerspectiveCamera(52, 1, .1, 80);
   camera.position.set(10.2, 6.65, 24.8);
   camera.lookAt(5.5, 3.25, -4.2);
-  scene.add(new THREE.HemisphereLight('#def8ff', '#46534d', 2.18));
-  const fill = new THREE.DirectionalLight('#d9ebff', 1.93);
+  scene.add(new THREE.HemisphereLight('#ffead1', '#61554b', 1.73));
+  const fill = new THREE.DirectionalLight('#ffe6cc', 1.36);
   fill.position.set(1, 7, 5);
   scene.add(fill);
+  for (const [x, z] of [[-8.8, -1.3], [-1.8, 2.25], [3.1, .05], [9.55, .15]]) {
+    const lamp = new THREE.PointLight('#ffca93', 32, 11, 2);
+    lamp.position.set(x, x === -1.8 ? 6.37 : 5.97, z);
+    scene.add(lamp);
+  }
   const { board, drawers, indicators, stars } = buildHall(scene);
+  dressAgency(scene, WINDOWS, { drawerX, drawerY, drawerLimit: DRAWER_LIMIT });
   // 档案墙、取号机以及三个窗口（含向前伸出的台面）的外角。
   const focusPoints = [
     [[-12.895, -4.345], [1.1, 6.415], [-7.39, -6.41]],

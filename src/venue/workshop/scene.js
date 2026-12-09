@@ -5,9 +5,12 @@ import { bake } from '../../world/kit.js';
 import { createAmbient } from '../ambient.js';
 import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { addInteriorLights, createGlow, createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { dressWorkshop } from './props.js';
 import { RACK_CAPACITY } from './rules.js';
 
 const BENCH = new THREE.Vector3(-1.9, 1.22, 1.3);
+const BENCH_FRONT = BENCH.z + 1.60;
+const BENCH_AISLE_X = BENCH.x + 2.85;
 const RACK_X = 2.1;
 const RACK_Z = -3.95;
 const RACK_STEP = 2.06;
@@ -136,11 +139,11 @@ function buildShop(scene, materials) {
     ['workshopRack', 3.4, 5.2, 4.45, -2.55],
     ['workshopBench', 2.45, BENCH.x, .79, BENCH.z + 1.17],
   ]) {
-    sign(scene, width, .43, x, y, z, { fill: '#15272a', border: '#608a83', ink: '#d7f3e7', size: 127 })
+    sign(scene, width, .43, x, y, z, { fill: '#15272a', border: '#608a83', ink: '#d7f3e7', size: 145, aspectCorrect: true })
       .paint(() => t(name));
   }
   return sign(scene, 4.35, .61, -1.9, 4.57, -1.92,
-    { fill: '#201c16', border: '#9a7955', ink: '#f9c988', size: 122 });
+    { fill: '#201c16', border: '#9a7955', ink: '#f9c988', size: 135, aspectCorrect: true });
 }
 
 function machine(scene, materials, outlineGeometry) {
@@ -198,8 +201,8 @@ export function createInterior({ engine, showDetail }) {
   scene.background = new THREE.Color('#192b31');
   scene.fog = new THREE.Fog('#263940', 22, 60);
   addInteriorLights(scene);
-  scene.add(point('#ffc18c', 86, [-2.0, 5.25, 1.1]), point('#aee7df', 91, [5.5, 5.45, -2.1]),
-    point('#ffd0a1', 53, [-9.5, 3.55, -3.45]), point('#ccf4ef', 28, [6.9, 4.45, 6.5]));
+  scene.add(point('#ffc18c', 67, [-1.8, 4.95, .15]), point('#b8dbd6', 63, [4.4, 4.95, -2.0]),
+    point('#ffd0a1', 48, [-6.0, 4.95, -1.6]), point('#e0dfc2', 32, [8.8, 4.95, 3.75]));
   const camera = new THREE.PerspectiveCamera(49, 1, .12, 85);
   camera.position.set(5.6, 7.4, 19.1);
   camera.lookAt(4.42, 2.43, -1);
@@ -210,6 +213,7 @@ export function createInterior({ engine, showDetail }) {
     brass: surface('#c18c44'), rust: surface('#986347'), pale: lit('#a6e6d9'), warm: lit('#ffcc8a'),
   };
   const board = buildShop(scene, materials);
+  dressWorkshop(scene, materials);
   const gantry = crane(scene, materials);
   const outline = new THREE.EdgesGeometry(cube);
   const racks = Array.from({ length: RACK_CAPACITY }, () => machine(scene, materials, outline));
@@ -312,10 +316,11 @@ export function createInterior({ engine, showDetail }) {
     }
     bench.lid.position.y = 1.06 + (powered ? 0 : .15 + .25 * (1 - attach));
     bench.lamp.material.color.set(powered ? '#bcffdc' : upgrade ? '#ffbd68' : '#467475');
+    let target, transfer;
     if (moving) {
       const destination = racks.findIndex(item => !item.event || !state.rack.some(event => event.ref.tx === item.event.ref.tx));
-      const target = rackPosition(Math.max(0, destination));
-      const transfer = (age - 4.1) / (duration - 4.1);
+      target = rackPosition(Math.max(0, destination));
+      transfer = (age - 4.1) / (duration - 4.1);
       if (transfer < .70) {
         bench.root.position.copy(BENCH).lerp(new THREE.Vector3(target.x, BENCH.y, target.z + 1.63), ease(transfer, 0, .70));
       } else {
@@ -328,10 +333,14 @@ export function createInterior({ engine, showDetail }) {
       root.visible = i === 0 || (!launch && !upgrade);
       if (!root.visible) continue;
       const side = i === 0 ? -1 : 1;
-      root.position.copy(bench.root.position);
-      root.position.y = 0;
-      root.position.x += side * 1.1;
-      root.position.z += .62;
+      root.position.set(BENCH.x + side * 1.1, 0, BENCH_FRONT);
+      if (target) {
+        // 先沿台前走到右端，留出肩宽，再转入上线架前的过道。
+        const around = ease(transfer, .39, 1);
+        const aisle = THREE.MathUtils.lerp(root.position.x, BENCH_AISLE_X, ease(transfer, 0, .39));
+        root.position.x = THREE.MathUtils.lerp(aisle, target.x - .58, around);
+        root.position.z = THREE.MathUtils.lerp(BENCH_FRONT, target.z + 1.55, around);
+      }
       root.rotation.y = i === 0 ? 2.08 : -2.08;
       worker.update(dt, clock, moving ? 3.2 : 0);
       worker.ambientPose(moving ? 'push' : 'operate', clock + i * .2, dt);
@@ -423,7 +432,6 @@ export function createInterior({ engine, showDetail }) {
     stats: () => ({ activeKind: current?.kind, phase, quiet: idle && !current, queued: jobs.length, installed,
       rack: racks.filter(item => item.root.visible).length, focusBounds: focusBounds(), welding, machinePoint: machinePoint(), hovering: !!hover, sparks: sparks.total }),
     dispose() {
-      listening?.();
       disposeMarket(scene);
     },
   };

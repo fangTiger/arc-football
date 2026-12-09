@@ -5,6 +5,7 @@ import { createAmbient } from '../ambient.js';
 import { pickPoint, pickTarget } from '../interact.js';
 import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { addInteriorLights, canvasTexture, VENUE_GRADE } from '../scene-kit.js';
+import { dressHangar } from './props.js';
 import { PAGE_SIZE } from './hud.js';
 import { tokenLabel } from './names.js';
 import { launchpadInitial, launchpadSummary } from './rules.js';
@@ -134,8 +135,8 @@ function buildHangar(scene, palette) {
   const label = (key, w, h, x, y, z, color = '#d6f6ec') => sign(scene, w, h, x, y, z,
     { fill: '#172833', border: '#567477', ink: color, size: 128, aspectCorrect: true }).paint(() => t(key));
   label('launchpadRack', 2.28, .39, -.43, .27, -1.88);
-  label('launchpadControl', 2.5, .40, -9.31, 2.05, -1.78, '#ffd09c');
-  label('launchpadStand', 2.4, .4, 4.55, .78, 7.09);
+  label('launchpadControl', 2.50, .40, -10.85, 3.16, -2.75, '#ffd09c');
+  label('launchpadStand', 2.4, .4, 5.02, .82, 7.13);
   return sign(scene, 3.05, .46, platform[0], 4.89, platform[2] - .81,
     { fill: '#312621', border: '#ac7656', ink: '#ffcb94', size: 126, aspectCorrect: true });
 }
@@ -173,7 +174,7 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
   camera.lookAt(-.56, 2.49, -2.7);
   addInteriorLights(scene);
   for (const [color, intensity, x, y, z] of [
-    ['#83d6ee', 125, 2.7, 5, -3], ['#ffb67b', 110, -6.8, 4.2, 2.5], ['#f1ead7', 84, 2.4, 4.3, 6.1],
+    ['#9ec7dc', 74, 4.9, 5.65, -2.1], ['#ffc18c', 83, -7.3, 5.65, -.45], ['#ffe2ba', 59, 5.25, 5.65, 3.3],
   ]) {
     const light = new THREE.PointLight(color, intensity, 20, 1.8);
     light.position.set(x, y, z);
@@ -186,6 +187,7 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     rail: lit('#6cb6ac'), light: lit('#c3f1e9'),
   };
   const board = buildHangar(scene, palette);
+  dressHangar(scene, palette, platform);
   const paintLeaderboard = buildLeaderboard(scene);
   const racks = Array.from({ length: PAGE_SIZE }, () => rocket(scene, palette));
   let moving = rocket(scene, palette);
