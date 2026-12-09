@@ -14,7 +14,7 @@ export function build(root, { U, B }) {
   L.style.left = '620px'; L.style.top = '480px'; R.style.left = '1300px'; R.style.top = '480px'
   s.add(L, s.word(1, 'CCTP', -.2), { out: O, anim: 'left' })
   s.add(R, s.word(2, 'Gateway', -.2), { out: O, anim: 'right' })
-  const box = dataBox(960, 480, 1000, { n: '0', d: 'Gateway transfer fee, to or from Arc', x: 'gas still applies', s: 'developers.circle.com · checked Dec 10, 2026' })
+  const box = dataBox(900, 480, 1000, { n: '0', d: 'Gateway transfer fee, to or from Arc', x: 'gas still applies', s: 'developers.circle.com · checked Dec 10, 2026' })
   s.add(box, s.cue(3, -.1))
   s.fx(box.querySelector('.x'), s.word(3, 'gas', -.2), { anim: 'left' })
   s.add(pill(960, 820, 'no more bridge marathons', 'cyan', [ic('check', 30, '#0f2b2a', 3)]), s.cue(4, .2), { anim: 'pop' })

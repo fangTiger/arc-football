@@ -18,7 +18,7 @@ export function build(root, { U, B }) {
   const door = svgLayer(300, 300, `<circle cx="150" cy="150" r="120" fill="none" stroke="#3ad6ff" stroke-width="6" opacity=".6"/><g class="w"><rect x="146" y="40" width="8" height="220" rx="4" fill="#f2efe6"/><rect x="40" y="146" width="220" height="8" rx="4" fill="#f2efe6"/></g>`)
   door.style.left = '810px'; door.style.top = '600px'
   s.add(door, s.cue(3, -.1), { anim: 'pop' })
-  s.add(pill(960, 640, 'almost as much out as in', 'cyan'), s.word(4, 'Almost', -.2), { anim: 'pop' })
+  s.add(pill(1330, 750, 'almost as much out as in', 'cyan'), s.word(4, 'Almost', -.2), { anim: 'pop' })
   const w = door.querySelector('.w')
 
   U.key(s.start, 200, 930, { mood: 'explain' })

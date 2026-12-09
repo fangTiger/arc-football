@@ -20,8 +20,8 @@ export function build(root, { U, B }) {
   s.fx(c404, s.word(1, '404', -.1), { anim: 'left' })
   const T402 = s.cue(2, -.1)
   s.fx(c402, T402, { anim: 'left' })
-  s.add(pill(1300, 700, 'reserved for decades', 'ghost', [ic('clock', 28, '#4a4558', 2.4)]), s.word(3, 'decades', -.2), { out: O, anim: 'pop' })
-  s.add(pill(960, 800, 'x402 · an open standard · first launched by Coinbase', 'dark', [ic('bolt', 30, C.cyan, 2.4)]), s.word(4, 'open', -.2), { out: O, anim: 'pop' })
+  s.add(pill(1250, 722, 'reserved for decades', 'ghost', [ic('clock', 28, '#4a4558', 2.4)]), s.word(3, 'decades', -.2), { out: O, anim: 'pop' })
+  s.add(pill(960, 810, 'x402 · an open standard · first launched by Coinbase', 'dark', [ic('bolt', 30, C.cyan, 2.4)]), s.word(4, 'open', -.2), { out: O, anim: 'pop' })
   // 售货机比喻
   const vm = place(h('div', { html: `<svg width="300" height="420" viewBox="0 0 300 420"><rect x="10" y="10" width="280" height="400" rx="24" fill="#2a3266" stroke="${C.pink}" stroke-width="6"/>
     <rect x="34" y="40" width="160" height="250" rx="10" fill="#1d2444"/>${[0, 1, 2, 3].map(r => [0, 1, 2].map(c => `<rect x="${46 + c * 50}" y="${54 + r * 58}" width="36" height="40" rx="6" fill="${['#ffd23f', '#3ef2e0', '#ff4fa3', '#4f95f5'][(r + c) % 4]}"/>`).join('')).join('')}

@@ -9,7 +9,7 @@
   "teacher": "explain",
   "bot": "happy"
  },
- "version": "第 1 版",
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
  "notes": [
   "统一比喻：工牌（身份）、点评（声誉）、质检报告（验证）。",
   "开头 3 秒公布第 6 集答案 B（通常由 facilitator 代为上链）。",
@@ -20,23 +20,23 @@
  "must": [
   [
    "1. 三个注册表：身份、声誉、验证",
-   "U3–U7"
+   "U4–U9"
   ],
   [
    "2. 登记身份就是领一个 NFT，资料可以随时更新",
-   "U8–U9"
+   "U10–U11"
   ],
   [
    "3. 和 x402 合起来就是 Arc 主推的“代理经济”",
-   "U11–U12"
+   "U13–U14"
   ],
   [
    "4. 登记不代表真实运营",
-   "U2、U16–U18、U22"
+   "U2、U19–U22"
   ],
   [
-   "（加）所有者不能给自己的代理打分",
-   "U10"
+   "（加）所有者不能给自己的代理打分；看是谁在评价",
+   "U12、U23"
   ]
  ],
  "scenes": [
@@ -71,6 +71,11 @@
     {
      "text": "Not so fast. An ID says who you are, not how good you are.",
      "zh": "别急。|身份只说明你是谁，不说明你干得好不好。"
+    },
+    {
+     "text": "Besides, 402, you ARE a badge.",
+     "zh": "再说了 402，|你本身就是一张工牌。",
+     "say": "Besides, four oh two, you are a badge."
     }
    ]
   },
@@ -82,23 +87,27 @@
     {
      "text": "ERC-8004 is a standard that gives AI agents an on-chain identity.",
      "zh": "ERC-8004 是一个标准，|给 AI 代理一个链上身份。",
-     "say": "E R C eighty oh oh four is a standard that gives A I agents an on-chain identity."
+     "say": "E R C eighty-oh-four is a standard that gives A I agents an on-chain identity."
     },
     {
      "text": "It has three registries.",
      "zh": "它有三个注册表。"
     },
     {
-     "text": "Identity is your work badge. Who are you?",
-     "zh": "身份，是你的工牌：|你是谁？"
+     "text": "Identity is your work badge: who you are.",
+     "zh": "身份，是你的工牌：|你是谁。"
     },
     {
-     "text": "Reputation is like a review site. What do others say about you?",
-     "zh": "声誉，像点评网站：|别人怎么评价你？"
+     "text": "Reputation is like a review site: what others say about you.",
+     "zh": "声誉，像点评网站：|别人怎么评价你。"
     },
     {
-     "text": "Validation is an inspection report. Did someone check your work?",
-     "zh": "验证，是一份质检报告：|有没有人核验过你的活？"
+     "text": "Validation is an inspection report: whether someone checked your work.",
+     "zh": "验证，是一份质检报告：|有没有人核验过你的活。"
+    },
+    {
+     "text": "A validator might re-run the work, or check a proof.",
+     "zh": "验证者可能把活重跑一遍，|或者核对一份证明。"
     }
    ]
   },
@@ -122,8 +131,8 @@
      "zh": "那我给自己打五星！"
     },
     {
-     "text": "Nope. The standard says owners can't rate their own agents.",
-     "zh": "不行。|标准规定，所有者不能给自己的代理打分。"
+     "text": "Nope. Owners can't rate their own agents, at least not from the same wallet.",
+     "zh": "不行。所有者不能给自己的代理打分，|至少不能用同一个钱包。"
     }
    ]
   },
@@ -138,8 +147,8 @@
      "say": "Now add last class. X four oh two lets agents pay and get paid."
     },
     {
-     "text": "Put an ID and a wallet together, and Arc calls it the agentic economy.",
-     "zh": "有身份，又能收付钱，|Arc 管这个叫“代理经济”。"
+     "text": "An ID plus a wallet: Arc's docs call this the agentic economy.",
+     "zh": "有身份，又能收付钱，|Arc 文档管这个叫“代理经济”。"
     }
    ]
   },
@@ -149,9 +158,9 @@
    "visual": "数据框依次：累计约 42.7 万个登记；其中 41 万在两周里冒出来（10-28 至 11-11）；抽样拥有者全是空账户；评价约每周 2,800 次，验证 0。一排工牌挂在墙上落灰。",
    "boxes": [
     "≈ 427,000 registered · Arc mainnet · Nov 19, 2026",
-    "≈ 410,000 in two weeks · Oct 28 – Nov 11, 2026",
-    "sampled owners: empty accounts",
-    "≈ 2,800 reviews / week · 0 validations · Nov 19, 2026"
+    "≈ 410,000 in two weeks · ≈ 29,000/day (calculated) · Arc mainnet · Oct 28 – Nov 11, 2026",
+    "sampled owners · zero balance when checked · Arc mainnet · Nov 19, 2026",
+    "≈ 2,800 reviews / week · 0 validations in our window · Arc mainnet · Nov 19, 2026"
    ],
    "lines": [
     {
@@ -169,23 +178,36 @@
      "say": "About four hundred ten thousand of them showed up in just two weeks."
     },
     {
-     "text": "We sampled their owners. Every one was an empty account.",
-     "zh": "我们抽查了它们的所有者，|全是空账户。"
+     "text": "That's about 29,000 a day, on average.",
+     "zh": "平均每天约 2.9 万个。",
+     "say": "That's about twenty-nine thousand a day, on average."
+    },
+    {
+     "text": "Every owner in our sample had a zero balance when we checked.",
+     "zh": "我们抽查的所有者，|查的时候余额都是零。"
     },
     {
      "bot": "confused",
-     "dur": 2.2,
-     "text": "Badges, but nobody ever came to work?",
-     "zh": "办了工牌，却从没上过班？"
+     "dur": 2.4,
+     "text": "So… badges, but nobody ever came to work?",
+     "zh": "所以……办了工牌，却从没上过班？"
     },
     {
-     "text": "Pretty much. Reviews run about 2,800 a week. Validations? Zero.",
-     "zh": "差不多。|评价每周约 2,800 次，验证是零。",
-     "say": "Pretty much. Reviews run about twenty-eight hundred a week. Validations? Zero."
+     "text": "Pretty much. A wall of badges, and a nearly empty office.",
+     "zh": "差不多。|一墙工牌，办公室几乎没人。"
+    },
+    {
+     "text": "Reviews run about 2,800 a week. Validations: none in our window.",
+     "zh": "评价每周约 2,800 次，|验证：统计期内一次都没有。",
+     "say": "Reviews run about twenty-eight hundred a week. Validations: none in our window."
     },
     {
      "text": "So registering doesn't mean an agent is really running.",
      "zh": "所以，登记了不代表这个代理真在干活。"
+    },
+    {
+     "text": "Before you trust an agent, check who's reviewing it, not just its badge.",
+     "zh": "信任一个代理之前，|先看是谁在给它评价，别只看工牌。"
     }
    ]
   },
@@ -195,7 +217,7 @@
    "visual": "代理人事务所录屏：办事大厅、窗口、档案墙，新的登记和资料变更在流水里出现。",
    "lines": [
     {
-     "text": "In Night City, this is the Agent Office.",
+     "text": "In Night City, this is the Agent Registry.",
      "zh": "在不夜城，这里是代理人事务所。"
     },
     {
@@ -207,6 +229,9 @@
      "zh": "某一段 18 分钟里，|我们看到 9 次登记、9 次资料更新。",
      "say": "In one eighteen minute stretch, we saw nine sign-ups and nine profile updates."
     }
+   ],
+   "boxes": [
+    "18 min · 9 sign-ups · 9 updates · Arc mainnet · Dec 9, 2026"
    ]
   },
   {
@@ -226,7 +251,7 @@
     {
      "text": "On Arc, what is an ERC-8004 agent identity?",
      "zh": "在 Arc 上，|ERC-8004 的代理身份是什么？",
-     "say": "On Arc, what is an E R C eighty oh oh four agent identity?"
+     "say": "On Arc, what is an E R C eighty-oh-four agent identity?"
     },
     {
      "text": "A password, an NFT, or a bank account?",
@@ -289,6 +314,20 @@
    "登记不代表真实运营",
    "src/venue/agents/copy.js 场所说明",
    "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "ERC-8004 读法改 eighty-oh-four；U5–U7 改陈述句；笑点单独成句（一墙工牌，一屋子没人）；数据框补出处日期；加“验证者可能重跑或核对证明”“每天约 2.9 万（换算）”“信之前看评价”“你胸前本来就挂着工牌”"
+  ],
+  [
+   "产品",
+   "“空账户”改为“抽查时余额为零”；2.9 万改为平均数；“看是谁在评价”（评价可被刷，EIP-8004 Sybil 提示）；U10 加“至少不能用同一个钱包”；U12 改为“Arc 文档管这个叫”；“几乎没人”；验证为零注明统计期；画面标 ERC-8004 (draft)"
+  ],
+  [
+   "两方复核",
+   "U3 改为“你本身就是一张工牌”（贴合角色设定）；数据框 4 注明统计期；场所英文名按城里界面用 Agent Registry"
   ]
  ]
 }

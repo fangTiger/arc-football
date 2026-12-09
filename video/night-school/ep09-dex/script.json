@@ -1,0 +1,316 @@
+{
+ "_说明": "第 9 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep09-dex",
+ "lesson": 9,
+ "label": "LESSON 9 · DEX: TRADES, LIQUIDITY, MARKETS",
+ "title": "No trader? How a DEX works",
+ "zhTitle": "去中心化交易所：成交、流动性、行情",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：夜市里的自动摊位，摊上摆两种货，按货的多少自动定价；有人给摊位进货，赚一点抽成。",
+  "开头 3 秒公布第 8 集答案 B（双方都交付后才结算）。",
+  "三个场所对应三个环节：夜市（逐笔成交）、流动性码头（进货撤货）、交易所（行情大屏）。",
+  "不点任何协议或品牌名；做市有风险，不构成投资建议。",
+  "小测验答案 B（往池子存币赚的是交易手续费分成），放进第 10 集开头。"
+ ],
+ "must": [
+  [
+   "1. 交易池：两种币放在一个池子里，按公式自动报价",
+   "U3–U5"
+  ],
+  [
+   "2. 成交（swap）：放进一种币，拿走另一种",
+   "U6–U7"
+  ],
+  [
+   "3. 流动性：存币做市赚手续费，也可以撤出",
+   "U8–U13"
+  ],
+  [
+   "4. 行情：所有池子的成交汇总起来就是价格、涨跌和成交额",
+   "U14–U15"
+  ],
+  [
+   "5. 新交易池会不断上线",
+   "U16、U21"
+  ],
+  [
+   "（加）做市有风险，不构成投资建议",
+   "U12–U13"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. Only when both sides have paid in.",
+     "zh": "上节课答案：B。|双方都交付后才结算。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 站在空荡荡的交易台前，四处找人；台上只有一个亮着的自动摊位。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.4,
+     "text": "No traders, no bank. Who's going to trade with me?",
+     "zh": "没有交易员，也没有银行，|谁来跟我成交？"
+    },
+    {
+     "text": "A machine can. Welcome to the night market.",
+     "zh": "机器可以。|欢迎来到夜市。"
+    }
+   ]
+  },
+  {
+   "id": "pool",
+   "name": "自动摊位 = 交易池",
+   "visual": "夜市摊位：摊上两筐货（左 USDC 蓝币、右 cirBTC 橙币），头顶价签随两筐多少自动变化。",
+   "lines": [
+    {
+     "text": "Picture a self-serve stall with two baskets of goods.",
+     "zh": "想象一个自助摊位，|摆着两筐货。"
+    },
+    {
+     "text": "On-chain, that stall is a pool. Two coins sit in it together.",
+     "zh": "在链上，这个摊位叫交易池，|两种币放在一起。"
+    },
+    {
+     "text": "Nobody sets the price by hand. A formula does it, and every trade moves the price.",
+     "zh": "没人手动定价。|池子按公式自动报价，每笔成交都会推动价格。"
+    }
+   ]
+  },
+  {
+   "id": "swap",
+   "name": "成交",
+   "visual": "402 往摊上放一把 USDC，拿走一些 cirBTC；USDC 筐变满、cirBTC 筐变浅，价签往上跳。",
+   "lines": [
+    {
+     "text": "A trade, or swap, is simple. Put one coin in, take the other out.",
+     "zh": "成交，也叫 swap，很简单：|放进一种币，拿走另一种。"
+    },
+    {
+     "bot": "happy",
+     "dur": 1.8,
+     "text": "So the stall never sleeps!",
+     "zh": "所以这个摊位从不打烊！"
+    },
+    {
+     "text": "Take out a lot of one coin, and its price climbs. A big order even pushes up its own price.",
+     "zh": "某种币被拿走得多就变贵，|大单连自己的成交价都会推高。"
+    }
+   ]
+  },
+  {
+   "id": "liquidity",
+   "name": "流动性：给摊位进货",
+   "visual": "一位供货人推着两箱货给摊位进货，换到一张收据；之后每笔成交掉下一点小费进他口袋；他也能拿收据撤货。",
+   "lines": [
+    {
+     "text": "And anyone can stock the stall.",
+     "zh": "而且谁都可以给摊位进货。"
+    },
+    {
+     "text": "You deposit both coins into the pool. That's called adding liquidity.",
+     "zh": "你把两种币一起存进池子，|这叫“添加流动性”。"
+    },
+    {
+     "text": "Every trade pays a small fee, and the people whose coins were used share it.",
+     "zh": "每笔成交付一点手续费，|由被用到的那些币的主人分。"
+    },
+    {
+     "text": "You can take your coins back out later.",
+     "zh": "以后也能把币撤出来。"
+    },
+    {
+     "text": "But if prices move, you get back a different mix. It can be worth less than if you'd just held.",
+     "zh": "不过价格一变，撤出的组合就不同，|价值可能还不如一直拿着。"
+    },
+    {
+     "text": "So it's not free money. And this isn't investment advice.",
+     "zh": "所以这不是白捡的钱，|也不构成投资建议。"
+    }
+   ]
+  },
+  {
+   "id": "market",
+   "name": "行情",
+   "visual": "很多摊位的成交火花汇成一块行情大屏：价格、涨跌、成交额；角落里一个新摊位刚支起来。 小字 priced in USDC or EURC；不说 today / 24h。",
+   "lines": [
+    {
+     "text": "Now add up every trade across every pool.",
+     "zh": "把所有池子的每一笔成交加起来。"
+    },
+    {
+     "text": "That gives you the market: prices, ups and downs, and trading volume.",
+     "zh": "就得到了行情：|价格、涨跌和成交额。"
+    },
+    {
+     "text": "And new pools keep opening, like new stalls setting up for the night.",
+     "zh": "新的交易池还在不断上线，|就像夜里不断有新摊位支起来。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "数据框依次：约每分钟 135 笔成交、分布在 59 个池子；最热 cirBTC/USDC，费率 0.01%；新池约每小时 16 个；加减流动性约每分钟 2 次。",
+   "boxes": [
+    "≈ 135 trades / min · 59 pools · sample · Arc mainnet · Dec 4, 2026",
+    "busiest pool: cirBTC/USDC · fee 0.01% · Arc mainnet · Dec 4, 2026",
+    "≈ 16 new pools / hour · Arc mainnet · Dec 8, 2026",
+    "≈ 2 liquidity changes / min · Arc mainnet · Dec 8, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看主网实测数字。"
+    },
+    {
+     "text": "In our sample, about 135 trades a minute, spread across 59 pools.",
+     "zh": "抽样里，每分钟约 135 笔成交，|分布在 59 个池子里。",
+     "say": "In our sample, about a hundred thirty-five trades a minute, spread across fifty-nine pools."
+    },
+    {
+     "text": "The busiest pool was cirBTC and USDC. cirBTC is a token that stands for bitcoin on Arc.",
+     "zh": "最热的池子是 cirBTC 对 USDC。|cirBTC 是在 Arc 上代表比特币的代币。",
+     "say": "The busiest pool was sir B T C and U S D C. Sir B T C is a token that stands for bitcoin on Arc."
+    },
+    {
+     "text": "Its fee was just 0.01%. That's one cent on a hundred-dollar trade.",
+     "zh": "费率只有 0.01%，|相当于 100 美元的交易只收 1 美分。",
+     "say": "Its fee was just one hundredth of a percent. That's one cent on a hundred-dollar trade."
+    },
+    {
+     "bot": "confused",
+     "dur": 2.0,
+     "text": "Wait, 135 trades every minute?",
+     "zh": "等等，每分钟 135 笔？"
+    },
+    {
+     "text": "Every minute. And about 16 new pools opened every hour.",
+     "zh": "每分钟。|而且每小时还新开约 16 个池子。",
+     "say": "Every minute. And about sixteen new pools opened every hour."
+    },
+    {
+     "text": "Liquidity moved in or out about twice a minute.",
+     "zh": "流动性每分钟进出约 2 次。",
+     "say": "Liquidity moved in or out about twice a minute."
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "三段录屏接力：夜市（摊位火花）→ 流动性码头（货箱进出）→ 交易所（行情大屏）。",
+   "lines": [
+    {
+     "text": "In Night City, each trade is a spark at a stall in the Night Bazaar.",
+     "zh": "在不夜城，每笔成交是夜市摊位上的一颗火花。"
+    },
+    {
+     "text": "Liquidity comes and goes as crates at the Liquidity Dock.",
+     "zh": "流动性的进出，|是流动性码头上的货箱。"
+    },
+    {
+     "text": "Crates in, someone stocked a stall. Crates out, someone took some stock back.",
+     "zh": "货箱进来，是有人进货；|货箱出去，是有人撤回了一部分货。"
+    },
+    {
+     "text": "And the Exchange puts the busiest pairs on the big board.",
+     "zh": "交易所把最热的交易对放上大屏。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想在摊上进货换答案，被拒。",
+   "lines": [
+    {
+     "text": "A pool prices itself. Swap one coin for another. Anyone can stock the stall.",
+     "zh": "池子自动报价，一种币换另一种，|谁都能给摊位进货。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "When you add liquidity to a pool, what can you earn?",
+     "zh": "往池子里添加流动性，|你能赚到什么？"
+    },
+    {
+     "text": "Bank interest, a share of trading fees, or free coins?",
+     "zh": "银行利息、交易手续费分成，|还是免费的币？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "I'll stock the stall with my guesses!",
+     "zh": "我拿我的猜测给摊位进货！"
+    },
+    {
+     "text": "Guesses aren't coins. Answer next class.",
+     "zh": "猜测可不算币。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "When you add liquidity to a pool, what can you earn?",
+  "options": [
+   "Bank interest",
+   "A share of trading fees",
+   "Free coins"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "交易池、swap、添加 / 撤出流动性、新池上线的事件口径",
+   "openspec/specs/venue-bazaar、venue-dock、venue-exchange",
+   "—"
+  ],
+  [
+   "做市手续费分成；价格变动后撤出组合可能不同（无常损失）",
+   "通用 AMM 机制；片中只作风险提示，不构成投资建议",
+   "—"
+  ],
+  [
+   "约每分钟 135 笔成交、59 个池子；最热 cirBTC/USDC，费率 0.01%",
+   "设计文档 §4 第 9 集",
+   "2026-12-04 实测"
+  ],
+  [
+   "新池约每小时 16 个；加减流动性约每分钟 2 次",
+   "设计文档 §4 第 9 集",
+   "2026-12-08 实测"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "回顾句去掉“分手续费”免泄露；U8 改陈述；U11 拆句讲清风险；402“从不打烊”挪到 swap 第一句后；加 0.01% 换算、cirBTC 是什么、码头货箱进出"
+  ],
+  [
+   "产品",
+   "U5 改为“按公式自动报价，每笔成交都推动价格”（v3/v4 不按总余额）；风险说到“价值可能不如一直拿着”；U23 改“最热的交易对”；U10 改“被用到的币的主人分”；U7 补大单冲击；U18 改“最热的池子”；U17 加“抽样”；大屏小字计价单位，不说 24h"
+  ],
+  [
+   "两方复核",
+   "U5、U7 缩短拆句；码头“有人撤回了一部分货”（可部分撤出）"
+  ]
+ ]
+}
