@@ -5653,6 +5653,8 @@ async function checkLending(page, chunks, rpc) {
   await row.click();
   await detail.getByText('市场 ID', { exact: true }).waitFor();
   await detail.getByText('操作地址', { exact: true }).waitFor();
+  // 操作地址与合约地址都能跳到体育场的查地址图谱。
+  assert.ok(await detail.locator('a[href*="addr=0x"]').count() >= 2, '借贷行详情卡缺少查地址跳转');
   await detail.locator('a[href="' + NETS.mainnet.tx + entry.transactionHash + '"]').waitFor();
   await detail.locator('.tx-anatomy summary').click();
   await detail.locator('.tx-anatomy li').getByText('借款', { exact: true }).waitFor();

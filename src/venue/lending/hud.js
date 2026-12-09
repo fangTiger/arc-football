@@ -37,10 +37,11 @@ export function lendingRow(event, state) {
     ...event, label: title + ' · ' + value, detailTitle: title,
     columns: [{ tag: 'time', value: time(event.at) }, { tag: 'span', value: title }, { tag: 'span', value }],
     fields: [
-      abbreviate('lendingMarketId', event.market), abbreviate('lendingActor', event.actor),
+      // 操作地址和合约地址带“复制”与“查地址”，可直接打开体育场图谱；市场 id 不是地址，只复制。
+      abbreviate('lendingMarketId', event.market), field('lendingActor', event.actor),
       field('lendingAmount', value),
       ...(quote ? [field('lendingCollateralValue', t('lendingApproximateValue', { value: quote }))] : []),
-      { ...field('lendingContract', LENDING_CONTRACT), address: false, copy: LENDING_CONTRACT },
+      field('lendingContract', LENDING_CONTRACT),
     ],
     note: t('lendingNotice'),
   };
