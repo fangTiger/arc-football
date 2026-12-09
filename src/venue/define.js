@@ -44,7 +44,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       const bounds = cycle?.current ?? quietPeriod;
       if (!activity || !bounds) return '';
       const data = { now, ...activity.read(bounds) };
-      const text = quietLine({ ...data, knownWindow: data.periodCount ? undefined : activity.window(session?.coverage) })
+      const coverage = session?.coverage;
+      if (id === 'workshop' && Number.isFinite(coverage?.since) && now - coverage.until < 60_000) {
+        data.observedSince = Math.min(data.observedSince ?? coverage.since, coverage.since);
+      }
+      const text = quietLine({ ...data, knownWindow: data.periodCount ? undefined : activity.window(coverage) })
         .map(({ key, params }) => t(key, params)).join(' · ');
       interior.setQuiet?.({
         idle: venueIdle(id, data), text,
@@ -61,7 +65,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       const model = hud(data);
       quietPeriod = model.quietPeriod;
       display.update({ title: t('cityPlace_' + id), actions, ...model, quiet: quietState(Date.now()), loading,
-        coverage: !loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined });
+        coverage: model.coverage ?? (!loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined) });
     }
 
     let enteredAt;
@@ -127,36 +131,47 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (liveQuery?.filters.length) backfillStatus = { status: 'loading' };
         return session ? query?.start({ cursor: retainedCycle?.cursor, catchUp: true }) : query?.start();
       }
+      const previous = backfillStatus;
       backfillStatus = { status: 'loading' };
       const active = backfillController = new AbortController();
       const now = Date.now();
       const cursor = retainedCycle?.cursor;
       const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
-      if (head != null && cursor >= head) {
-        backfillStatus = { status: 'ready', events: 0 };
+      if (head != null && cursor >= head && (!previous.stage || previous.stage === 'complete')) {
+        backfillStatus = previous.stage ? previous : { status: 'ready', events: 0 };
         return query?.start({ cursor });
       }
       const deferred = new Map();
       const visitSignal = handlers.signal;
-      const options = { head, blockSeconds, now, signal: active.signal, fromBlock: cursor == null ? undefined : cursor + 1,
+      let total = 0;
+      function commit({ events, logs, ...status }) {
+        if (active.signal.aborted) return;
+        const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
+        const from = status.coveredFromBlock;
+        const to = status.endBlock ?? status.head;
+        let range;
+        if (from != null && Number.isSafeInteger(to) && from <= to) {
+          range = { from, to, since: from === 0 ? cycle?.current.start : undefined };
+          Object.assign(range, blockRangeTimes(range, { head: status.head, now, blockSeconds: status.blockSeconds ?? blockSeconds }));
+        }
+        total += batch.length;
+        backfillStatus = { status: 'ready', ...status, events: total };
+        apply(batch, Date.now(), false, range);
+        // 即使一页都没读到，也让实时查询接过当前 head，保留不完整的口径。
+        if (!range && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
+          retainedCycle?.skip(to, now);
+        }
+        paintHud();
+      }
+      const options = { head, blockSeconds, now, previous, signal: active.signal, fromBlock: cursor == null ? undefined : cursor + 1,
+        progress: commit,
         defer(key, resolve) { if (!deferred.has(key)) deferred.set(key, resolve); } };
       const read = typeof backfill === 'function'
         ? () => backfill(ctx, options.fromBlock == null ? retained : [], options)
         : async () => (await import('./backfill.js')).backfill({ ...backfill, id, ...options });
       const task = pendingBackfill = Promise.resolve().then(read).then(result => {
         if (pendingBackfill !== task) return;
-        const { events, logs, ...status } = result;
-        const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
-        const finished = Date.now();
-        const from = status.coveredFromBlock;
-        const to = status.endBlock ?? status.head;
-        let range;
-        if (from != null && Number.isSafeInteger(to)) {
-          range = { from, to, since: from === 0 ? cycle?.current.start : undefined };
-          Object.assign(range, blockRangeTimes(range, { head: status.head, now, blockSeconds: status.blockSeconds ?? blockSeconds }));
-        }
-        backfillStatus = { status: 'ready', ...status, events: batch.length };
-        apply(batch, finished, false, range);
+        commit(result);
         for (const resolve of deferred.values()) {
           void Promise.resolve().then(() => {
             visitSignal.throwIfAborted();
@@ -167,11 +182,6 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
             if (!visitSignal.aborted) console.warn('场所回填补充数据失败：', error);
           });
         }
-        // 即使一页都没读到，也让实时查询接过当前 head，保留不完整的口径。
-        if (!range && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
-          retainedCycle?.skip(to, now);
-        }
-        paintHud();
       }).catch(error => {
         if (pendingBackfill !== task || active.signal.aborted) return;
         backfillStatus = { status: 'error' };

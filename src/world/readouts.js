@@ -16,6 +16,7 @@ export function placeSummary(place, data, now = Date.now()) {
   if (id === 'arcade') { const { n, booths } = arcadeCounts(); return t(key, { n: count(n), booths: count(booths) }); }
   const sample = data.samples?.[id];
   if (id === 'lending') return sample ? t(key, { n: count(sample.utilization * 100) }) : t('cityLendingFirstVisit');
+  if (id === 'workshop') return t(key);
   if (id === 'council') return sample ? t(key, { n: count(sample.proposers) }) : '';
   if (id === 'newsstand') return sample?.time != null
     ? t(key, { time: newsTime(sample.time) }) : t('cityFirstSample');

@@ -7,6 +7,7 @@ export const LAYOUT = [
   { id: 'gold', district: 'finance', pos: [-1150, -470], status: 'live', clear: 40 },
   { id: 'exchange', district: 'finance', pos: [-971, -343], status: 'live', clear: 53 },
   { id: 'lending', district: 'finance', pos: [-785, -540], status: 'live', clear: 46 },
+  { id: 'workshop', district: 'harbor', pos: [1010, -962], status: 'live', clear: 39 },
   { id: 'dock', district: 'harbor', pos: [825, -868], status: 'live', clear: 0 },
   { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'live', clear: 0 },
   { id: 'bazaar', district: 'market', pos: [900, 60], status: 'live', clear: 72 },

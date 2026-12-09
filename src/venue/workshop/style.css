@@ -1,0 +1,37 @@
+[data-venue="workshop"] .venue-scoreboard h2 {
+  color: #b5eade;
+}
+[data-venue="workshop"] .venue-feed-notice {
+  color: #c1ddd8;
+  font-size: .76rem;
+  line-height: 1.5;
+}
+[data-venue="workshop"] .venue-feed ol {
+  padding: 0;
+  list-style: none;
+}
+[data-venue="workshop"] .venue-feed-row {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: 4.15rem minmax(0, 1fr) max-content;
+  gap: .45rem;
+  width: 100%;
+  text-align: left;
+}
+[data-venue="workshop"] .venue-feed-row :is(time, span:last-child) {
+  color: #a7bdbf;
+  font-size: .76rem;
+  font-variant-numeric: tabular-nums;
+}
+[data-venue="workshop"] .venue-detail dl {
+  grid-template-columns: 5.15rem minmax(0, 1fr);
+}
+[data-venue="workshop"] .venue-detail dd {
+  overflow-wrap: anywhere;
+}
+[data-venue="workshop"] .venue-scoreboard dt:has(+ dd:empty) {
+  grid-column: 1 / -1;
+}
+[data-venue="workshop"] .venue-scoreboard dt + dd:empty {
+  display: none;
+}

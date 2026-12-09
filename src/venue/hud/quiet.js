@@ -1,5 +1,5 @@
 const MINUTE = 60_000;
-const idleAfter = { fx: 10, vending: 2, bridge: 5, lending: 10 };
+const idleAfter = { fx: 10, vending: 2, bridge: 5, lending: 10, workshop: 10 };
 
 export const elapsedMinutes = (now, since) => Math.max(0, Math.floor((now - since) / MINUTE));
 

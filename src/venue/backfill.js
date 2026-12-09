@@ -16,7 +16,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
   const visits = new Map();
 
   async function read({ net, address, topics, minutes, maxBytes, head, blockSeconds, strictMaxBytes = false, companion,
-    topicsOnly = false, includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxPageBlocks = Infinity, maxRequests = Infinity, strictMaxRequests = false, keepPartialOnError = false, keepEmptyOnError = false, fitWindow = false }) {
+    topicsOnly = false, includeHead = false, beforeBlock = Infinity, fromBlock, signal, pageBlocks = PAGE_BLOCKS, maxPageBlocks = Infinity, maxRequests = Infinity, strictMaxRequests = false, keepPartialOnError = false, keepEmptyOnError = false, fitWindow = false, gateAllRequests = false }) {
     const addresses = safeAddresses(address);
     const result = { logs: [], bytes: 0, requests: 0, truncated: false };
     if ((!addresses.length && !(topicsOnly && address == null && topics?.length)) || minutes === 0) return result;
@@ -62,7 +62,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
     for (let to = end; to >= start && !result.truncated;) {
       const from = Math.max(start, to - width + 1), beforeBytes = result.bytes;
       const routing = isHistoricalRange(from, to, head)
-        ? { immutable: true, head, ...(net.rpc === NETS.mainnet.rpc && { gate: acquire }) } : undefined;
+        ? { immutable: true, head, ...(!gateAllRequests && net.rpc === NETS.mainnet.rpc && { gate: acquire }) } : undefined;
       const requestRouting = strictMaxRequests ? { ...routing, singleAttempt: true } : routing;
       const page = [];
       for (const filter of filters) {
@@ -96,7 +96,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
           break;
         }
         result.bytes += used;
-        page.push(...logs.filter(log => log?.address?.toLowerCase?.() !== USDC_NATIVE_LOG));
+        page.push(...logs.filter(log => typeof log?.address !== 'string' || log.address.toLowerCase() !== USDC_NATIVE_LOG));
         if (filter === extra) result.companionFromBlock = from;
       }
       if (!result.truncated && signal) result.coveredFromBlock = from;

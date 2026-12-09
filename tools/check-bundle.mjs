@@ -264,6 +264,12 @@ assert.ok(!initial.includes(manifest[council].file) && !related('src/scenes/city
 budget('议事厅入口与样式', [manifest[council].file, ...(manifest[council].css ?? [])], 20_000);
 budget('议事厅及所需分块', venueFiles(council), 80_000);
 
+const workshop = 'src/venue/workshop/index.js';
+assert.ok(interiors.includes(workshop) && manifest[workshop]?.isDynamicEntry, '开发者工坊应按需加载');
+assert.ok(!initial.includes(manifest[workshop].file) && !related('src/scenes/city.js').includes(manifest[workshop].file),
+  '首包和地图不得预载开发者工坊内景');
+budget('开发者工坊及所需分块', [...new Set([...venueFiles(workshop), ...related(liveQuery, initial)])], 80_000);
+
 const exteriors = 'src/world/exteriors.js';
 assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exteriors].file),
   '地图场所外观应按需加载');

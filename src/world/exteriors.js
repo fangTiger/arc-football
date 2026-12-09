@@ -4,3 +4,4 @@ export { buildCouncil as council } from '../venue/council/exterior.js';
 export { buildGallery as gallery } from '../venue/gallery/exterior.js';
 export { buildLending as lending } from '../venue/lending/exterior.js';
 export { buildExchange as exchange } from '../venue/exchange/exterior.js';
+export { buildWorkshop as workshop } from '../venue/workshop/exterior.js';

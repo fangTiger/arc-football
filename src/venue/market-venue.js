@@ -6,7 +6,7 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
   const runtime = {};
   let lastRender;
   const venue = await defineVenue({
-    id, ...config, period: { ...config.period, paintOnRefresh: false },
+    id, ...config, period: { ...config.period, paintOnRefresh: config.period.paintOnRefresh ?? false },
     load: async () => ({ createInterior(context) {
       if (report) runtime.open = () => context.showReport(report(runtime.report, context.net));
       const interior = build({ ...context, runtime });

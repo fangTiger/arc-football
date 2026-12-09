@@ -1,3 +1,4 @@
+import { WORKSHOP_FILTER } from '../src/venue/workshop/filters.js';
 import { LENDING_CONTRACT, MARKET_PARAMS, MARKET_STATE, parseLending } from '../src/venue/lending/filters.js';
 import { LAYOUT } from '../src/world/catalog.js';
 import { AGENT_FILTERS, AGENT_REGISTRIES, AGENT_TOPICS } from '../src/venue/agents/filters.js';
@@ -105,7 +106,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -118,6 +119,9 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
       if (url.origin === 'https://api.eqn.news' && request.method() === 'GET' &&
           ['/public/v1/news', '/public/v1/channels'].includes(url.pathname)) {
         return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: respondNews(url) });
+      }
+      if (url.origin === 'https://sourcify.dev' && request.method() === 'GET' && respondSourcify) {
+        return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: respondSourcify(url) });
       }
       if (rpcOrigins.has(url.origin) && request.method() === 'POST') {
         const { id, method, params } = request.postDataJSON();
@@ -1058,6 +1062,14 @@ try {
   const lending = lendingMock();
   await test('借贷行：金融区入口、回填、实时动作、市场分页、详情和高档预算',
     (page, chunks) => checkLending(page, chunks, lending), { respond: lending.respond, timezoneId: 'UTC' });
+
+  const emptyWorkshop = workshopMock({ empty: true });
+  await test('开发者工坊：空回填启动调试，离开时取消补读',
+    page => checkWorkshopCancel(page, emptyWorkshop), { respond: emptyWorkshop.respond, timezoneId: 'UTC' });
+  const workshop = workshopMock();
+  await test('开发者工坊：港口区入口、分段回填、实时装配、机器详情与安静画面',
+    (page, chunks) => checkWorkshop(page, chunks, workshop),
+    { respond: workshop.respond, respondSourcify: workshop.respondSourcify, timezoneId: 'UTC' });
 
   const council = councilMock();
   await test('出块议事厅：市政区入口、回填、议事槌、详情和高档预算',
@@ -2831,7 +2843,10 @@ async function verifyVault(page, rpc) {
     await page.waitForFunction(() => window.__debug.place().scenes.vault === 'disposed');
     return sampleMemory(page);
   }
-  // 首次转场会把沿途可见的地图资源上传 GPU，先预热地图并释放金库，再开始五次测量。
+  // 首次转场会把沿途可见的地图资源上传 GPU；场所外观远景简化后，飞行途中切换的远景版和完整外观也只在首次出现时上传。
+  // 因此先完整进出一次预热，再取基线开始五次测量。
+  await release();
+  await vaultEnter(page);
   const memory = [await release()];
   for (let i = 0; i < 5; i++) {
     await vaultEnter(page);
@@ -5527,4 +5542,151 @@ async function checkLending(page, chunks, rpc) {
   await page.getByText('Lending Hall displays on-chain data only and does not provide lending advice.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Markets', exact: true }).click();
   await market.getByText('Prices come from each market’s configured oracle and are read every 60 seconds.', { exact: true }).waitFor();
+}
+
+function workshopMock({ empty = false } = {}) {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/workshop/logs.json', import.meta.url)));
+  const start = Date.UTC(2026, 11, 9, 14, 40);
+  const initial = Number(fixture.at(-1).blockNumber) + 20;
+  const hex = value => '0x' + value.toString(16);
+  const timestamp = block => hex(Math.floor((start + (block - initial) * 500) / 1000));
+  const logs = empty ? [] : fixture.map(entry => ({ ...entry, blockTimestamp: timestamp(Number(entry.blockNumber)) }));
+  const older = initial - 11_200;
+  if (!empty) logs.unshift({ ...logs[0], blockNumber: hex(older), blockTimestamp: timestamp(older), transactionHash: '0x' + 'ab'.repeat(32) });
+  const queries = [], names = [];
+  let head = initial, hold;
+  const olderPage = new Promise(resolve => { hold = resolve; });
+  return {
+    start, queries, names, continueHistory: hold,
+    advance() {
+      head += 35;
+      const entry = { ...logs[0], blockNumber: hex(head), blockTimestamp: timestamp(head), transactionHash: '0x' + 'cd'.repeat(32) };
+      logs.push(entry);
+      return entry;
+    },
+    async respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method === 'eth_getBlockByNumber') return { timestamp: timestamp(Number(arg)) };
+      if (method === 'eth_getLogs' && JSON.stringify(arg.topics) === JSON.stringify(WORKSHOP_FILTER.topics)) {
+        queries.push(arg);
+        if (Number(arg.toBlock) < initial) await olderPage;
+        return logs.filter(entry => Number(entry.blockNumber) >= Number(arg.fromBlock) && Number(entry.blockNumber) <= Number(arg.toBlock));
+      }
+    },
+    respondSourcify(url) {
+      assert.match(url.pathname, /^\/server\/v2\/contract\/5042\/0x[0-9a-f]{40}$/);
+      assert.equal(url.search, '?fields=metadata');
+      names.push(url.pathname);
+      return { metadata: { settings: { compilationTarget: { 'Fixture.sol': '<WorkshopFixture>' } } } };
+    },
+  };
+}
+
+async function checkWorkshop(page, chunks, rpc) {
+  const dir = process.env.CITY_WORKSHOP_SHOTS;
+  const shot = name => dir && page.screenshot({ path: dir + '/' + name + '.png', animations: 'disabled' });
+  const debug = () => marketDebug(page, 'workshop');
+  await page.clock.install({ time: rpc.start });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  const map = (await place(page)).render;
+  budget(map, 'high', 280, 300_000, '工坊加入后地图高档');
+  assert.ok(map.lod.far > 0 && !map.lod.nearIds.includes('workshop'));
+  const pin = page.locator('.city-pin[data-place=workshop]');
+  await pin.waitFor();
+  await shot('map');
+  const mesh = await page.evaluate(() => window.__debug.placeScreen('workshop'));
+  await page.mouse.move(mesh.x, mesh.y);
+  await page.waitForFunction(() => window.__debug.place().hover === 'workshop');
+  assert.ok(![...chunks].some(path => /\/assets\/workshop-.*\.js$/.test(path)));
+  assert.equal(rpc.queries.length, 0);
+  try {
+    await pin.hover({ force: true });
+    await page.locator('.city-hover').getByText('开发者工坊', { exact: true }).waitFor();
+    await pin.click({ force: true });
+    await page.locator('.city-panel h2').getByText('开发者工坊').waitFor();
+    await page.locator('.city-flying').waitFor({ state: 'hidden' });
+    assert.ok((await place(page)).render.lod.nearIds.includes('workshop'));
+    await shot('workshop-exterior');
+    await mintEntry(page);
+    await settled(page, 'workshop');
+    assert.equal(new URL(page.url()).searchParams.get('place'), 'workshop');
+    await page.waitForFunction(() => window.__debug.venue('workshop')?.score.launches >= 5);
+    const first = await debug();
+    assert.equal(first.backfill.stage, 'reading');
+    assert.equal(first.score.launches, 5);
+    assert.equal(first.score.contracts, 6);
+    assert.equal(first.score.upgrades, 2);
+    assert.equal(first.score.establishments, 1);
+    assert.equal(first.rack, 5);
+    assert.equal(first.ambient.actors, 4);
+    assert.equal(first.queued, 0);
+  } finally { rpc.continueHistory(); }
+  await page.waitForFunction(() => window.__debug.venue('workshop')?.backfill.stage === 'complete');
+  const after = await debug();
+  assert.equal(after.score.launches, 6);
+  assert.ok(after.backfill.requests <= 20 && after.backfill.bytes <= 400_000);
+  assert.ok(rpc.queries.every(arg => !arg.address && Number(arg.toBlock) - Number(arg.fromBlock) < 9000));
+  const venue = page.locator('[data-venue=workshop]');
+  await venue.getByText('已回溯到 00:00', { exact: true }).waitFor();
+  await checkDrawerFraming(page, 'workshop');
+
+  const live = rpc.advance();
+  await page.clock.fastForward(16_000);
+  await page.waitForFunction(() => window.__debug.venue('workshop')?.phase === 'workshopAssembly');
+  const action = await debug();
+  budget(action.render, 'high', 280, 300_000, '工坊实时装配高档');
+  await shot('workshop-interior');
+  const point = await page.waitForFunction(() => window.__debug.venue('workshop')?.machinePoint);
+  const [x, y] = await point.jsonValue();
+  await page.mouse.move(x, y);
+  assert.equal(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]), 'pointer');
+  await page.mouse.click(x, y);
+  const detail = venue.locator('.venue-detail');
+  await detail.getByText('<WorkshopFixture>', { exact: true }).waitFor();
+  await detail.locator('a[href="' + NETS.mainnet.tx + live.transactionHash + '"]').waitFor();
+  await shot('workshop-detail');
+  await escape(page);
+  await page.waitForFunction(() => window.__debug.venue('workshop')?.rack === 7);
+  const rackPoint = (await debug()).machinePoint;
+  await page.mouse.move(...rackPoint);
+  await page.mouse.click(...rackPoint);
+  await detail.getByText('<WorkshopFixture>', { exact: true }).waitFor();
+  assert.equal(rpc.names.length, 1);
+  await escape(page);
+
+  await page.clock.fastForward(12 * 60_000);
+  await page.waitForFunction(() => window.__debug.venue('workshop')?.welding && window.__debug.venue('workshop')?.sparks > 0);
+  await venue.getByText(/距上一次上线 12 分钟/).waitFor();
+  const quiet = await debug();
+  await shot('workshop-quiet');
+  log('工坊实测', { map: { calls: map.calls, triangles: map.triangles },
+    workshop: { calls: action.render.calls, triangles: action.render.triangles },
+    quiet: { calls: quiet.render.calls, triangles: quiet.render.triangles } });
+  await escape(page);
+  await settled(page, 'map');
+  const stopped = rpc.queries.length;
+  await page.clock.fastForward(31_000);
+  assert.equal(rpc.queries.length, stopped);
+}
+
+async function checkWorkshopCancel(page, rpc) {
+  try {
+    await page.clock.install({ time: rpc.start });
+    await open(page, '?place=workshop&lang=zh');
+    await settled(page, 'workshop');
+    await page.waitForFunction(() => {
+      const workshop = window.__debug.venue('workshop');
+      return workshop.backfill.stage === 'reading' && workshop.quiet && workshop.sparks > 0;
+    });
+    const before = await marketDebug(page, 'workshop');
+    assert.equal(before.score.launches, 0);
+    assert.equal(before.ambient.moving, 4);
+    assert.equal(rpc.queries.length, 2);
+    await escape(page);
+    await settled(page, 'map');
+  } finally { rpc.continueHistory(); }
+  await page.clock.fastForward(31_000);
+  assert.equal(rpc.queries.length, 2);
+  assert.equal((await marketDebug(page, 'workshop')).liveQuery.running, false);
 }

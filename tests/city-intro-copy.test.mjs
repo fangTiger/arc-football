@@ -42,7 +42,7 @@ for (const locale of ['zh', 'en']) {
       bazaar: '近 20 块 18 笔成交（抽样）', keys: '近 20 块 18 次授权（抽样）',
       dock: '近 20 块 18 笔流动性变动（抽样）', exchange: '成交 108 笔/分（抽样）',
       gallery: '近 20 块铸造 18 件（抽样）', agents: '近 20 块 18 条注册表事件（抽样）',
-      council: '上次观察到 15 位提议者', lending: '上次离场最高利用率 90%',
+      council: '上次观察到 15 位提议者', lending: '上次离场最高利用率 90%', workshop: '进场后读取今日记录。',
       gold: '近 20 块 18 笔（抽样）', apartments: '近 20 块 18 次操作（抽样）',
       newsstand: '最新快讯 ' + newsTime(locale), clock: '区块高度 256', post: '近 20 块 18 封信（抽样）', arcade: '4 台街机 · 1 个占卜亭在营业',
     } : {
@@ -52,7 +52,7 @@ for (const locale of ['zh', 'en']) {
       bazaar: '18 swaps in 20 blocks (sampled)', keys: '18 approvals in 20 blocks (sampled)',
       dock: '18 liquidity changes in 20 blocks (sampled)', exchange: '108 trades/min (sampled)',
       gallery: '18 mints in 20 blocks (sampled)', agents: '18 registry events in 20 blocks (sampled)',
-      council: '15 proposers last visit', lending: 'Peak utilization at last exit 90%',
+      council: '15 proposers last visit', lending: 'Peak utilization at last exit 90%', workshop: 'Today’s records load after entry.',
       gold: '18 in 20 blocks (sampled)', apartments: '18 actions in 20 blocks (sampled)',
       newsstand: 'Latest headline ' + newsTime(locale), clock: 'Block height 256', post: '18 letters in 20 blocks (sampled)', arcade: 'Games 4 · Fortune booth 1',
     };
@@ -62,7 +62,7 @@ for (const locale of ['zh', 'en']) {
       assert.equal(text, expected[place.id], place.id);
       const empty = placeSummary(place, {});
       assert.doesNotMatch(empty, banned, place.id);
-      const hasStaticSummary = place.status === 'planned' || place.id === 'arcade';
+      const hasStaticSummary = place.status === 'planned' || ['arcade', 'workshop'].includes(place.id);
       const fallback = ['bazaar', 'keys', 'gold', 'dock', 'exchange', 'apartments', 'post', 'newsstand', 'gallery', 'agents'].includes(place.id) ? 'cityFirstSample' : 'cityStats';
       const firstVisit = place.id === 'lending' ? DICT[locale].cityLendingFirstVisit : DICT[locale][fallback];
       assert.equal(empty, place.id === 'council' ? '' : hasStaticSummary ? expected[place.id] : firstVisit, place.id);
