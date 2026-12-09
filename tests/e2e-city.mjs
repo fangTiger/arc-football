@@ -6207,7 +6207,9 @@ async function checkLaunchpad(page, chunks, fixture) {
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.score.active === 1);
   await page.waitForFunction(() => {
     const draws = window.__launchpadBoardDraws;
-    return draws.includes('暂无发射') && draws.includes('曙光邮差') && draws.includes('DAWN');
+    // 榜单上行放名称、下行只放一次地址缩写，不再画符号。
+    return draws.includes('暂无发射') && draws.includes('曙光邮差') && !draws.includes('DAWN')
+      && draws.some(text => /^0x[0-9a-f]{4}…[0-9a-f]{4}$/.test(text));
   }, null, { timeout: 5000 });
   const venue = page.locator('[data-venue=launchpad]');
   const notice = '代币名称和符号由发币人自行设置，与任何真实公司、品牌或个人无关；只展示链上数据，不构成任何投资建议。';

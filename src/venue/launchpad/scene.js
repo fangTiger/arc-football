@@ -7,7 +7,7 @@ import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../ma
 import { addInteriorLights, canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { dressHangar } from './props.js';
 import { PAGE_SIZE } from './hud.js';
-import { tokenLabel } from './names.js';
+import { plateLabel } from './names.js';
 import { launchpadInitial, launchpadSummary } from './rules.js';
 
 const slotX = i => -3.25 + 2.27 * i;
@@ -61,6 +61,8 @@ function buildLeaderboard(scene) {
     });
   };
 }
+
+const plateText = () => ({ loading: t('launchpadNameLoading'), unnamed: t('launchpadUnnamed') });
 
 function buildHangar(scene, palette) {
   const { floor, wall, beam, dark, amber, light, rail } = palette;
@@ -217,8 +219,8 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     item.event = event;
     item.root.visible = Boolean(event);
     if (event) {
-      const { name, symbol } = tokenLabel(runtime.names, event.address);
-      item.plate.paint(name, symbol);
+      const { title, address } = plateLabel(runtime.names, event.address, plateText());
+      item.plate.paint(title, address);
     }
   }
 
@@ -226,7 +228,10 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     const now = Date.now();
     const score = launchpadSummary(state, now);
     paintLeaderboard(t('launchpadBoard'), t('launchpadEmpty'), score.ranked.slice(0, PAGE_SIZE)
-      .map(({ address }) => tokenLabel(runtime.names, address)));
+      .map(({ address }) => {
+        const label = plateLabel(runtime.names, address, plateText());
+        return { name: label.title, symbol: label.address };
+      }));
     quiet = score.lastLaunch == null || now - score.lastLaunch > 600_000;
     const page = Math.min(runtime.page, Math.max(0, Math.ceil(score.ranked.length / PAGE_SIZE) - 1));
     const pending = new Set(jobs.map(event => event.address));

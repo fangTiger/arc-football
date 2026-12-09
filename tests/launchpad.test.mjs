@@ -185,3 +185,13 @@ test('发射流水的未知代币用缩写地址和破折号展示，转手指�
   const partial = launchpadHud(data, { ...runtime, transferStats: () => ({ partial: true, coverSince: now - 240_000 }) });
   assert.match(partial.metrics[2].label, /\d{2}:\d{2} 起|since \d{2}:\d{2}/);
 });
+
+test('名称牌上行只放名称、下行只放一次地址', async () => {
+  const { plateLabel } = await import('../src/venue/launchpad/names.js');
+  const a = '0x659ba0000000000000000000000000000000777' + '7';
+  const text = { loading: '读取名称中', unnamed: '未命名' };
+  assert.deepEqual(plateLabel(new Map(), a, text), { title: '读取名称中', address: '0x659b…7777' });
+  assert.deepEqual(plateLabel(new Map([[a, {}]]), a, text), { title: '未命名', address: '0x659b…7777' });
+  assert.deepEqual(plateLabel(new Map([[a, { name: 'dog', symbol: 'dog' }]]), a, text), { title: 'dog', address: '0x659b…7777' });
+  assert.deepEqual(plateLabel(new Map([[a, { symbol: 'TWO' }]]), a, text), { title: 'TWO', address: '0x659b…7777' });
+});

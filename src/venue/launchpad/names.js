@@ -36,6 +36,14 @@ export function tokenLabel(names, address) {
   return { name: metadata?.name ?? fallback, symbol: metadata?.symbol ?? fallback };
 }
 
+// 名称牌与发射榜：上行只放代币名称（没有名称时用符号），下行固定放一次地址缩写，避免上下重复。
+// 名称尚未读到时上行显示“读取名称中”，确认链上没有名称时显示“未命名”。
+export function plateLabel(names, address, text = {}) {
+  const metadata = names.get(address);
+  const title = metadata?.name ?? metadata?.symbol ?? (names.has(address) ? text.unnamed : text.loading);
+  return { title: title ?? shortAddress(address), address: shortAddress(address) };
+}
+
 export function createMetadataReader(net, onChange) {
   const names = new Map(), senders = new Map();
   let visit;
@@ -59,7 +67,11 @@ export function createMetadataReader(net, onChange) {
             names.set(address, { name: decodeName(values[offset]), symbol: decodeName(values[offset + 1]),
               decimals: decodeDecimals(values[offset + 2]) });
           });
-        } catch { /* 本次停留显示地址缩写，下次进入可重试。 */ }
+        } catch {
+          // 读取失败：15 秒后允许这批地址重新排队，避免名称牌长期只剩地址。
+          active.retryAt = Date.now() + 15_000;
+          for (const address of batch) active.requested.delete(address);
+        }
         if (!active.signal.aborted) onChange();
       }
     } finally {
@@ -69,7 +81,7 @@ export function createMetadataReader(net, onChange) {
   return {
     names, senders, start,
     queue(addresses) {
-      if (!visit || visit.signal.aborted) return;
+      if (!visit || visit.signal.aborted || Date.now() < (visit.retryAt ?? 0)) return;
       for (const address of addresses) {
         if (names.has(address) || visit.requested.has(address)) continue;
         visit.requested.add(address);
