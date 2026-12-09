@@ -285,8 +285,9 @@ const exteriors = 'src/world/exteriors.js';
 assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exteriors].file),
   '地图场所外观应按需加载');
 // 发射台几何与导览文案只随地图外观加载。
-// 巨幕影院的门廊、玻璃大堂与近景群像共用地图外观分块。
-budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300);
+// 放映厅的巨屏画布、玻璃大堂、群像与屋顶灯光只随地图外观加载。
+const cinemaExteriorBudget = 2_500;
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget);
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
@@ -306,5 +307,5 @@ log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 与放映厅改动前同一工具链的构建比较，计入地图加载时的全部静态 JS。
 const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
-const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')), 307_430 + 5_000);
+const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')), 307_430 + 5_000 + cinemaExteriorBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
