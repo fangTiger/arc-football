@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const CLICK_DISTANCE = 5;
 const FEEDBACK_MS = 180;
 const noPick = () => {};
+const blockedHit = { blocked: true };
 
 function visible(object) {
   for (let node = object; node; node = node.parent) if (!node.visible) return false;
@@ -24,13 +25,14 @@ export function pickTarget(hit, value, root = hit.object, identity) {
   return { root, value, key: identity ?? key, hit, instanceId: root.isInstancedMesh ? hit.instanceId : undefined };
 }
 
-export function createPicker({ canvas, camera, targets, onSelect, resolve = markedRoot,
+export function createPicker({ canvas, camera, targets, blockers = [], onSelect, resolve = markedRoot,
   isActive = () => true, onHover, dragCamera = false, label = () => 'Click for details' }) {
   const document = canvas.ownerDocument;
   const view = document.defaultView;
   const reduced = view.matchMedia('(prefers-reduced-motion: reduce)');
   const previousCursor = canvas.style.cursor;
   const events = new AbortController();
+  const background = new Set(blockers);
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const glowMaterial = new THREE.MeshBasicMaterial({
     color: '#8deeff', transparent: true, opacity: .28, blending: THREE.AdditiveBlending,
@@ -48,7 +50,7 @@ export function createPicker({ canvas, camera, targets, onSelect, resolve = mark
   const instance = new THREE.Matrix4(), world = new THREE.Matrix4();
   const center = new THREE.Vector3(), size = new THREE.Vector3(), baseScale = new THREE.Vector3();
   const appliedScale = new THREE.Vector3();
-  let tip, pointer, press, frame, hovered, selected, pulse, lastRay = -Infinity, dirty = false;
+  let tip, pointer, press, frame, hovered, selected, pulse, lastRay = -Infinity, dirty = false, occluded = false;
 
   function pick(event) {
     const { left, top, width, height } = canvas.getBoundingClientRect();
@@ -57,15 +59,15 @@ export function createPicker({ canvas, camera, targets, onSelect, resolve = mark
     if (Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1) return;
     camera.updateWorldMatrix(true, false);
     ray.setFromCamera(ndc, camera);
-    const candidates = targets().filter(visible);
+    const candidates = [...targets(), ...blockers].filter(visible);
     for (const object of candidates) {
       object.updateWorldMatrix(true, true);
       if (object.isInstancedMesh && object.instanceMatrix.usage === THREE.DynamicDrawUsage) object.computeBoundingSphere();
     }
     for (const hit of ray.intersectObjects(candidates, true)) {
       if (!visible(hit.object)) continue;
-      const target = resolve(hit);
-      if (target?.blocked) return;
+      // 按距离处理命中，先碰到背景就到此为止。
+      const target = background.has(hit.object) ? blockedHit : resolve(hit);
       if (target) return target;
     }
   }
@@ -184,6 +186,7 @@ export function createPicker({ canvas, camera, targets, onSelect, resolve = mark
     frame = undefined;
     if (!isActive()) {
       pointer = press = undefined;
+      occluded = false;
       paintHover();
       finishPulse();
       paintGlow(hoverGlow, glowMaterial, undefined);
@@ -191,15 +194,17 @@ export function createPicker({ canvas, camera, targets, onSelect, resolve = mark
       if (selected) schedule();
       return;
     }
-    if (pointer && (dirty || (hovered && now - lastRay >= 72))) {
+    if (pointer && (dirty || ((hovered || occluded) && now - lastRay >= 72))) {
       dirty = false;
       lastRay = now;
       const overCanvas = !document.elementFromPoint || document.elementFromPoint(pointer.clientX, pointer.clientY) === canvas;
-      paintHover(overCanvas && !press?.dragged ? pick(pointer) : undefined);
+      const target = overCanvas && !press?.dragged ? pick(pointer) : undefined;
+      occluded = target === blockedHit;
+      paintHover(target?.blocked ? undefined : target);
     }
     animate(now);
     paintFeedback();
-    if (hovered || selected || pulse || press) schedule();
+    if (hovered || occluded || selected || pulse || press) schedule();
   }
 
   function moved(event) {
@@ -211,6 +216,7 @@ export function createPicker({ canvas, camera, targets, onSelect, resolve = mark
 
   function leave() {
     pointer = press = undefined;
+    occluded = false;
     paintHover();
     paintFeedback();
   }
@@ -240,7 +246,7 @@ export function createPicker({ canvas, camera, targets, onSelect, resolve = mark
     press = undefined;
     if (dragged || !isActive()) return;
     const target = pick(event);
-    if (!target) return;
+    if (!target || target.blocked) return;
     finishPulse();
     if (!reduced.matches) {
       const root = rootOf(target);

@@ -4,7 +4,7 @@ import { bake } from '../../world/kit.js';
 import { createAmbient } from '../ambient.js';
 import { pickPoint, pickTarget } from '../interact.js';
 import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
-import { addInteriorLights, VENUE_GRADE } from '../scene-kit.js';
+import { addInteriorLights, canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { PAGE_SIZE } from './hud.js';
 import { tokenLabel } from './names.js';
 import { launchpadInitial, launchpadSummary } from './rules.js';
@@ -17,6 +17,49 @@ const hoverY = 3.23;
 const cylinder = new THREE.CylinderGeometry(.5, .5, 1, 12);
 const cone = new THREE.ConeGeometry(.5, 1, 12);
 const torus = new THREE.TorusGeometry(.5, .035, 6, 32).rotateX(Math.PI / 2);
+
+function buildLeaderboard(scene) {
+  const { texture, redraw } = canvasTexture(1200, 260);
+  mesh(scene, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
+    .18, 5.75, -5.31, 10.32, 2.24);
+  let previous;
+  return (title, empty, rows) => {
+    const key = JSON.stringify([title, empty, rows]);
+    if (previous === key) return;
+    previous = key;
+    redraw((ctx, width, height) => {
+      ctx.fillStyle = '#0b1d28';
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = '#537d81';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, width - 8, height - 8);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#c3f1e9';
+      ctx.font = '700 46px system-ui, "PingFang SC", sans-serif';
+      ctx.fillText(title, width / 2, 51, width - 48);
+      if (!rows.length) {
+        ctx.fillText(empty, width / 2, 168, width - 48);
+        return;
+      }
+      const column = width / PAGE_SIZE;
+      rows.forEach(({ name, symbol }, i) => {
+        const x = (i + .5) * column;
+        ctx.fillStyle = '#193542';
+        ctx.fillRect(i * column + 10, 94, column - 20, 148);
+        ctx.fillStyle = '#96bdbb';
+        ctx.font = '600 28px system-ui, sans-serif';
+        ctx.fillText(String(i + 1).padStart(2, '0'), x, 120);
+        ctx.fillStyle = '#ecfff5';
+        ctx.font = '700 42px system-ui, "PingFang SC", sans-serif';
+        ctx.fillText(name, x, 169, column - 46);
+        ctx.fillStyle = '#b4e0db';
+        ctx.font = '600 34px system-ui, "PingFang SC", sans-serif';
+        ctx.fillText(symbol, x, 215, column - 46);
+      });
+    });
+  };
+}
 
 function buildHangar(scene, palette) {
   const { floor, wall, beam, dark, amber, light, rail } = palette;
@@ -49,13 +92,8 @@ function buildHangar(scene, palette) {
 
   // 榜面和停放架是独立高度，火箭在两者之间升降。
   block(dark, .18, 3.86, -5.73, 10.65, 5.4, .27);
-  block(beam, .18, 5.93, -5.49, 10.8, .14, .23);
-  block(rail, .18, 5.81, -5.33, 10.6, .035, .04);
   for (let i = 0; i < PAGE_SIZE; i++) {
     const x = slotX(i);
-    block(wall, x, 3.93, -5.53, 1.99, 3.3, .1);
-    block(rail, x, 3.03, -5.44, 1.55, .035, .05);
-    block(beam, x, 2.85, -5.4, .06, 1.9, .06);
     block(beam, x, .57, -3.86, 1.83, .43, 2.1);
     block(dark, x, .79, -3.86, 1.58, .04, 1.7);
     block(rail, x, .49, -2.8, 1.54, .075, .06);
@@ -95,8 +133,7 @@ function buildHangar(scene, palette) {
   scene.add(room);
   const label = (key, w, h, x, y, z, color = '#d6f6ec') => sign(scene, w, h, x, y, z,
     { fill: '#172833', border: '#567477', ink: color, size: 128, aspectCorrect: true }).paint(() => t(key));
-  label('launchpadBoard', 4.2, .6, .15, 6.42, -5.25);
-  label('launchpadRack', 2.05, .35, .15, .44, -2.72);
+  label('launchpadRack', 2.28, .39, -.43, .27, -1.88);
   label('launchpadControl', 2.5, .40, -9.31, 2.05, -1.78, '#ffd09c');
   label('launchpadStand', 2.4, .4, 4.55, .78, 7.09);
   return sign(scene, 3.05, .46, platform[0], 4.89, platform[2] - .81,
@@ -119,8 +156,9 @@ function rocket(scene, palette) {
     fin.rotation.set(0, -angle, .36, 'YXZ');
   }
   bake(body);
-  const plate = sign(root, 2.06, .51, 0, .72, .60,
-    { fill: '#112a33', border: '#67968e', ink: '#ecfff5', size: 109, aspectCorrect: true });
+  const plate = sign(root, 2.13, .9, 0, -.18, 1.19,
+    { fill: '#112a33', border: '#67968e', ink: '#ecfff5', size: 129, aspectCorrect: true });
+  plate.face.material.toneMapped = false;
   const glow = mesh(root, torus, rail, 0, .13, 0, .87, 1, .87);
   root.visible = false;
   return { root, finish, glow, plate, event: null, lift: 0, positioned: false };
@@ -148,6 +186,7 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     rail: lit('#6cb6ac'), light: lit('#c3f1e9'),
   };
   const board = buildHangar(scene, palette);
+  const paintLeaderboard = buildLeaderboard(scene);
   const racks = Array.from({ length: PAGE_SIZE }, () => rocket(scene, palette));
   let moving = rocket(scene, palette);
   const sparks = sparkField(scene, 224);
@@ -160,7 +199,7 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     { uniform: true, scale: 1.43, loop: [{ path: [[5.41, 0, -1.9], [5.34, 0, 1.3]] },
       { at: [5.34, 0, 1.3], yaw: -1.4, action: 'inspect' }, { path: [[5.34, 0, 1.3], [5.41, 0, -1.9]] }] },
     { scale: 1.35, loop: [{ at: [-2.95, .2, 4.83], yaw: -2.7, action: 'inspect' }] },
-    { scale: 1.34, loop: [{ at: [.03, .51, 6.37], yaw: -2.5, action: 'inspect' }] },
+    { scale: 1.34, loop: [{ at: [3.22, .51, 6.73], yaw: -2.5, action: 'inspect' }] },
     { scale: 1.33, loop: [{ path: [[2.55, .2, 4.75], [5.57, .2, 4.75]] },
       { at: [5.57, .2, 4.75], yaw: -2.42, action: 'inspect' }, { path: [[5.57, .2, 4.75], [2.55, .2, 4.75]] }] },
   ] });
@@ -184,6 +223,8 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
   function repaint() {
     const now = Date.now();
     const score = launchpadSummary(state, now);
+    paintLeaderboard(t('launchpadBoard'), t('launchpadEmpty'), score.ranked.slice(0, PAGE_SIZE)
+      .map(({ address }) => tokenLabel(runtime.names, address)));
     quiet = score.lastLaunch == null || now - score.lastLaunch > 600_000;
     const page = Math.min(runtime.page, Math.max(0, Math.ceil(score.ranked.length / PAGE_SIZE) - 1));
     const pending = new Set(jobs.map(event => event.address));

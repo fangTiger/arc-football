@@ -8,8 +8,11 @@ import { createBroadcast } from './broadcast.js';
 import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
-// 港口区标签原位与流动性码头的名字重叠，总览时下移到码头下方。
-const OVERVIEW_OFFSETS = { finance: [-42, 27], gold: [-30, -78], exchange: [64, 13], lending: [101, 12], post: [-36, 0], newsstand: [18, 0], harbor: [40, 70], workshop: [27, 40], civic: [0, 25], council: [0, 18] };
+// 港口区标签移到码头下方，发射台标签放在游戏厅和画廊之间。
+const OVERVIEW_OFFSETS = {
+  finance: [-42, 27], gold: [-30, -78], exchange: [64, 13], lending: [101, 12], post: [-36, 0],
+  newsstand: [18, 0], harbor: [40, 90], workshop: [27, 40], civic: [0, 25], council: [0, 18], launchpad: [42, 39],
+};
 const NO_OFFSET = [0, 0];
 
 function element(tag, cls, value) {
@@ -386,7 +389,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         label.width = label.el.offsetWidth;
         label.height = label.el.offsetHeight;
       }
-      const priority = label => label === recentLabel || label.id === focus?.id ? 5 : label.priority;
+      const priority = label => label === recentLabel ? 5 : label.priority;
       candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
       const occupied = labelObstacles.filter(element => !element.hidden)
         .map(element => element.getBoundingClientRect())

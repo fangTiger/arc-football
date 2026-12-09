@@ -91,7 +91,10 @@ function buildRooms(scene) {
     mesh(room, cube, trim, 0, .16, .10, 6.25, .31, .21);
     mesh(room, cube, gold, 0, 4.93, .48, 6.12, .039, .14);
     for (const x of [-3.06, 3.06]) mesh(room, cube, dark, x, 2.58, .09, .12, 5.04, .30);
-    const nameplate = sign(room, 4.7, .61, 0, 4.45, .022, { fill: '#30232b', border: '#977357', size: 89 });
+    // 标题放到灯带上方的独立额板，避免灯罩和高光盖住笔画。
+    const nameplate = sign(room, 5.94, .96, 0, 5.78, .12,
+      { fill: '#211a23', ink: '#f7d6a3', border: '#866448', size: 172, aspectCorrect: true });
+    nameplate.face.material.toneMapped = false;
     easel(room, .63, 2.97, 2.03, .55);
     mesh(room, cube, walnut, .63, .57, 2.97, 2.13, .075, .61);
     const slots = Array.from({ length: ROOM_LIMIT }, (_, slot) => {

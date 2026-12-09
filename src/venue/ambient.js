@@ -120,7 +120,7 @@ const primitive = {
   ball: () => new THREE.SphereGeometry(.5, 8, 5),
 };
 
-export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked, occlusion }) {
+export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked, occlusion, blockPicking = false }) {
   const group = new THREE.Group();
   group.name = 'venue-ambient';
   scene?.add(group);
@@ -217,7 +217,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    mesh.raycast = noPick;
+    if (!blockPicking) mesh.raycast = noPick;
     collection.set(shape, mesh);
     group.add(mesh);
   }
@@ -376,6 +376,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
 
   return {
     group, update,
+    ...(blockPicking && { pickBlockers: [...batches.values(), ...faded.values()] }),
     stats: () => ({ actors: visible, moving: suspended ? 0 : moving }),
     ...(occlusion && { occlusion: () => ({
       actors: [...fadedActors], opacities: fadedActors.map(() => translucent.opacity),

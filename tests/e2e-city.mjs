@@ -651,6 +651,16 @@ try {
     assert.equal(await page.evaluate(() => window.__debug.feed().lastBlock), feedHead);
     await shot('map-zh');
     await fixShot(page, '02-map-zh');
+    const pins = page.locator('.city-pin:visible');
+    assert.equal(await pins.count(), LAYOUT.length + 1);
+    const overlaps = await pins.evaluateAll(labels => {
+      const boxes = labels.map(label => ({ id: label.dataset.place, box: label.getBoundingClientRect() }));
+      return boxes.flatMap(({ id, box }, i) => boxes.slice(i + 1)
+        .filter(({ box: other }) => box.left < other.right && box.right > other.left &&
+          box.top < other.bottom && box.bottom > other.top)
+        .map(other => [id, other.id]));
+    });
+    assert.deepEqual(overlaps, [], '中文总览的场所标签互不重叠');
 
     const vault = page.getByRole('button', { name: '金库', exact: true });
     assert.ok((await vault.boundingBox())?.height >= 28);
@@ -5024,6 +5034,16 @@ async function verifyVenuePicking(page, cases, useFixture) {
     const [x, y] = canvasPoints[0];
     const targetIndex = candidates.findIndex(([px, py]) => px === x && py === y);
     const detail = page.locator('[data-venue=' + id + '] .venue-drawer .venue-detail');
+    if (id === 'lending') {
+      // 第三柜台前排队人物的躯干在默认机位下挡住柜台。
+      await page.mouse.move(816, 530);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.notEqual(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
+      assert.equal(await tip.isVisible(), false);
+      await page.mouse.click(816, 530);
+      assert.equal(await detail.count(), 0);
+      if (screenshotDir) await page.screenshot({ path: screenshotDir + '/lending-hover.png' });
+    }
     await page.mouse.move(x, y);
     await tip.filter({ hasText: /^点击查看详情$/ }).waitFor({ state: 'visible' });
     assert.equal(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
@@ -6104,6 +6124,16 @@ async function checkLaunchpad(page, chunks, fixture) {
   const directory = process.env.CITY_LAUNCHPAD_SHOTS;
   const shot = name => directory && page.screenshot({ path: directory + '/' + name + '.png', animations: 'disabled' });
   const debug = () => marketDebug(page, 'launchpad');
+  await page.addInitScript(() => {
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    const draws = window.__launchpadBoardDraws = [];
+    let board;
+    CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
+      if (value === '今日发射榜') board = this.canvas;
+      if (this.canvas === board) draws.push(value);
+      return fillText.call(this, value, ...args);
+    };
+  });
   await page.clock.install({ time: launchpadStart });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
@@ -6132,6 +6162,10 @@ async function checkLaunchpad(page, chunks, fixture) {
   } finally { fixture.release(); }
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.backfill.stage === 'complete');
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.score.active === 1);
+  await page.waitForFunction(() => {
+    const draws = window.__launchpadBoardDraws;
+    return draws.includes('暂无发射') && draws.includes('曙光邮差') && draws.includes('DAWN');
+  }, null, { timeout: 5000 });
   const venue = page.locator('[data-venue=launchpad]');
   const notice = '代币名称和符号由发币人自行设置，与任何真实公司、品牌或个人无关；只展示链上数据，不构成任何投资建议。';
   await venue.getByText(notice, { exact: true }).waitFor();
@@ -6147,6 +6181,7 @@ async function checkLaunchpad(page, chunks, fixture) {
   const transferHistory = (await debug()).transfers;
   assert.equal(transferHistory.tracked, 5, JSON.stringify(transferHistory));
   assert.ok(transferHistory.bytes > 0 && transferHistory.bytes <= 300_000);
+  await shot('launchpad');
   await venue.getByRole('button', { name: '今日发射榜' }).click();
   await venue.locator('.launchpad-pages').getByText('1 / 2').waitFor();
   await venue.getByRole('button', { name: '下一页' }).click();

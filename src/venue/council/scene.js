@@ -134,9 +134,12 @@ export function createInterior({ engine, showDetail } = {}) {
     mesh(desk, cube, slab, 0, .89, 0, 1.98, .14, 1.45);
     mesh(desk, cube, brass, 0, 1.17, -.59, 1.88, .48, .19);
     const lamp = mesh(desk, cube, dim, 0, 1.43, -.59, 1.55, .075, .14);
-    const tag = canvasTexture(256, 96);
-    const face = mesh(scene, plane, new THREE.MeshBasicMaterial({ map: tag.texture }), at.x, 1.39, at.z + .07, 1.78, .67);
-    face.rotation.x = -.85;
+    // 名牌朝场内抬起，避开外圈代表，同时保留桌号的拾取位置。
+    const tag = canvasTexture(384, 144);
+    const tagAt = polar(angle, 8.18, 2.15);
+    const face = mesh(scene, plane, new THREE.MeshBasicMaterial({ map: tag.texture, toneMapped: false }),
+      tagAt.x, tagAt.y, tagAt.z, 1.95, .82);
+    face.rotation.x = -.6;
     const beam = mesh(scene, beamShape, new THREE.MeshBasicMaterial({
       color: GOLD, transparent: true, opacity: .23, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     }), at.x, 1.93, at.z, .26, 1, .26);
@@ -226,10 +229,10 @@ export function createInterior({ engine, showDetail } = {}) {
         ctx.strokeRect(3, 3, w - 6, h - 6);
         ctx.textAlign = 'center';
         ctx.fillStyle = labels.has(index) ? '#f2d7a2' : '#8c7766';
-        ctx.font = 'bold 31px monospace';
-        ctx.fillText(lines[0], w / 2, lines[1] === '' ? 60 : 40);
-        ctx.font = 'bold 30px monospace';
-        ctx.fillText(String(lines[1]), w / 2, 77);
+        ctx.font = 'bold 60px monospace';
+        ctx.fillText(lines[0], w / 2, lines[1] === '' ? 88 : 62, w - 24);
+        ctx.font = 'bold 42px monospace';
+        ctx.fillText(String(lines[1]), w / 2, 118);
       });
     });
   }
