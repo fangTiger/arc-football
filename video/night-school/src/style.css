@@ -1,0 +1,63 @@
+/* Arc 夜校黑板版：沿用 docs/plans/assets/arc-night-school/board.css 的底色、点阵、霓虹光晕、字体和固定元素 */
+:root {
+  --pink: #ff4fa3; --cyan: #3ef2e0; --arc-cyan: #3ad6ff; --yellow: #ffd23f; --chalk: #f2efe6;
+  --usdc: #4f95f5; --volatile: #f2994a; --validator: #8f63d2; --ok: #3fbf7f; --ink: #1d1a26; --grey: #8b8597;
+  --cn: "PingFang SC", sans-serif;
+  --num: "Avenir Next Condensed", "Avenir Next", sans-serif;
+  --hand: "Chalkboard SE", "Marker Felt", sans-serif;
+  --mono: Menlo, "SF Mono", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { background: #000 }
+#stage {
+  position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: var(--cn); color: var(--chalk);
+  background:
+    radial-gradient(900px 600px at 1820px -40px, rgba(255, 79, 163, .28), transparent 60%),
+    radial-gradient(700px 500px at 1700px 80px, rgba(58, 214, 255, .16), transparent 60%),
+    radial-gradient(1400px 900px at 50% 60%, #233330 0%, #18221f 70%, #121a17 100%);
+}
+#stage::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, .07) 1.5px, transparent 1.6px); background-size: 30px 30px }
+#stage::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(115deg, rgba(255,255,255,.012) 0 3px, transparent 3px 11px) }
+#chrome, #scenes, #cast-layer { position: absolute; inset: 0 }
+#cast-layer { pointer-events: none; z-index: 4 }
+.scene { position: absolute; inset: 0 }
+.chalk { font-family: var(--hand) }
+.cond { font-family: var(--num); font-style: italic; font-weight: 700 }
+.num { font-family: var(--num); font-style: italic; font-weight: 700 }
+.badge { position: absolute; top: 46px; right: 64px; display: flex; align-items: center; gap: 14px; z-index: 2 }
+.badge .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 18px var(--pink) }
+.badge span { font-size: 26px; letter-spacing: 3px; color: #ffe7f3 }
+.lesson { position: absolute; left: 90px; top: 58px; z-index: 2 }
+.lesson .k { font-size: 30px; letter-spacing: 3px; color: #ff8cc6 }
+.lesson .t { font-size: 66px; margin-top: 4px; white-space: nowrap }
+.lesson .u { width: 120px; height: 8px; border-radius: 4px; background: var(--pink); margin-top: 14px; transform-origin: 0 50% }
+.foot { position: absolute; left: 90px; bottom: 30px; font-size: 18px; color: rgba(255,255,255,.35); z-index: 2 }
+.author.ticker { right: auto; left: 0; bottom: 7px; font-size: 16px; color: rgba(255,255,255,.2); white-space: nowrap; will-change: transform }
+.author { position: absolute; right: 64px; bottom: 30px; font: italic 600 19px var(--num); letter-spacing: 1px; color: rgba(255,255,255,.42); z-index: 2 }
+.card { position: absolute; background: #fbfaf6; color: var(--ink); border-radius: 26px; box-shadow: 0 18px 50px rgba(0,0,0,.35) }
+.card .tab { position: absolute; top: -16px; left: 30px; height: 30px; width: 140px; border-radius: 10px 10px 0 0 }
+.card .lab { font: italic 700 26px var(--num); color: var(--grey); letter-spacing: 2px }
+.card .big { font: italic 700 50px var(--num); margin-top: 6px }
+.pill { position: absolute; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; border-radius: 999px; padding: 14px 30px;
+  font: italic 700 32px var(--num); background: var(--pink); color: #fff; box-shadow: 0 10px 26px rgba(255, 79, 163, .25) }
+.pill.ghost { background: rgba(255,255,255,.92); color: #4a4558; box-shadow: 0 8px 20px rgba(0,0,0,.25) }
+.pill.cyan { background: var(--cyan); color: #0f2b2a; box-shadow: 0 0 26px rgba(62, 242, 224, .35) }
+.pill.dark { background: #1d2444; color: #fff; box-shadow: 0 8px 20px rgba(0,0,0,.35) }
+.data { position: absolute; padding: 26px 34px; border: 3px dashed rgba(255,255,255,.38); border-radius: 26px; background: rgba(10, 16, 14, .35) }
+.data .n { font: italic 700 120px/1 var(--num); color: var(--cyan); text-shadow: 0 0 30px rgba(62, 242, 224, .35) }
+.data .d { font: 600 32px var(--num); margin-top: 14px; color: #e9e4d8 }
+.data .s { font: 500 22px var(--num); margin-top: 12px; color: #9e988b; letter-spacing: 1px }
+.data .x { font: 600 26px var(--num); margin-top: 10px; color: #ffd23f }
+.bubble { position: absolute; background: #fff; color: var(--ink); border-radius: 22px; padding: 16px 24px; font: 600 30px var(--num);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); width: max-content; max-width: 460px; line-height: 1.25 }
+.bubble::after { content: ''; position: absolute; left: var(--tail, 70%); bottom: -18px; border-top: 20px solid #fff; border-left: 14px solid transparent; border-right: 14px solid transparent }
+#sub { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; font: 600 46px var(--num); color: #fff; z-index: 6; pointer-events: none;
+  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 8px rgba(0,0,0,.6) }
+.actor { position: absolute; transform-origin: 50% 100% }
+.actor svg { display: block }
+.actor .shadow { position: absolute; left: 15%; right: 15%; bottom: -6px; height: 16px; border-radius: 50%; background: rgba(0,0,0,.35) }
+.eyes { transform-box: fill-box; transform-origin: center }
+.row { display: flex; align-items: center; gap: 14px }
+.endline { position: absolute; left: 0; right: 0; text-align: center; font: 500 24px var(--num); color: rgba(255,255,255,.55); letter-spacing: 1px }

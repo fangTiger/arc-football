@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Arc 夜校 · 封面模板</title>
+<link rel="stylesheet" href="src/style.css">
+<style>
+  /* 全系列统一封面：左边集数 + 主题（英文大字、中文副题），右边两个卡通人物 */
+  .ep { position: absolute; left: 116px; top: 190px; font: italic 700 44px var(--num); letter-spacing: 6px; color: #ff8cc6 }
+  .big { position: absolute; left: 110px; top: 270px; width: 980px; font: 128px/1.06 var(--hand); color: #fff; text-shadow: 0 0 40px rgba(255,79,163,.35) }
+  .uline { width: 220px; height: 12px; border-radius: 6px; background: var(--pink); margin: 34px 0 0 6px }
+  .zh { font: 600 54px var(--cn); color: var(--cyan); margin: 26px 0 0 6px; letter-spacing: 4px }
+  .u { position: absolute; left: 1120px; top: 360px } .b { position: absolute; left: 1520px; top: 470px }
+</style></head>
+<body><div id="stage">
+  <div class="badge"><div class="dot"></div><span class="cond">Night City · built on Arc</span></div>
+  <div class="ep" id="ep"></div>
+  <div class="big"><div class="chalk" id="title"></div><div class="uline"></div><div class="zh" id="zh"></div></div>
+  <div class="u" id="u"></div><div class="b" id="b"></div>
+  <div class="foot">Unofficial explainer · 非官方科普</div>
+  <div class="author">Author: Captain@mycndota</div>
+</div>
+<script type="module">
+import { coinSVG, botSVG } from './src/cast.js'
+const ep = new URLSearchParams(location.search).get('ep')
+const s = await (await fetch(`${ep}/script.json`)).json()
+document.getElementById('ep').textContent = 'LESSON ' + String(s.lesson).padStart(2, '0')
+const t = document.getElementById('title'); t.textContent = s.title
+if (s.title.length > 26) t.style.fontSize = '96px'
+document.getElementById('zh').textContent = s.zhTitle
+document.getElementById('u').innerHTML = coinSVG(400, s.cover?.teacher || 'explain', 'open')
+document.getElementById('b').innerHTML = botSVG(290, s.cover?.bot || 'idle')
+await document.fonts.ready
+window.READY = true
+</script></body></html>

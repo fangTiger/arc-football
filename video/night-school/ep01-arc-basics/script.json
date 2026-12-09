@@ -1,0 +1,263 @@
+{
+ "_说明": "第 1 集口播稿：text 为英文字幕，zh 为中文字幕（用 | 分段），say 为配音朗读文本（缺省同 text）；bot 为小 402 的气泡（不配音，dur 秒，值为表情）",
+ "episode": "ep01-arc-basics",
+ "lesson": 1,
+ "label": "LESSON 1 · WHAT IS ARC?",
+ "title": "What is Arc?",
+ "zhTitle": "Arc 是什么",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "scenes": [
+  {
+   "id": "hook",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.6,
+     "text": "First day on Arc! Which coin do I buy for fees?",
+     "zh": "第一天上 Arc！付手续费要先买哪种币？"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.0,
+     "text": "You know, the one that goes up and down?",
+     "zh": "就是那种忽涨忽跌的？"
+    },
+    {
+     "text": "Good news, 402. The USDC in your hand pays the fees.",
+     "zh": "好消息，402：|你手里的 USDC 就能付。",
+     "say": "Good news, four oh two. The U S D C in your hand pays the fees."
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "lines": [
+    {
+     "text": "Arc is an open Layer-1 blockchain built by Circle, the company behind USDC.",
+     "zh": "Arc 是一条开放的一层公链，|出自 USDC 的发行方 Circle。",
+     "say": "Arc is an open layer one blockchain, built by Circle, the company behind U S D C."
+    },
+    {
+     "text": "It's EVM-compatible, so it speaks the same language as Ethereum.",
+     "zh": "它兼容 EVM，|和以太坊说同一种“语言”。",
+     "say": "It's E V M compatible, so it speaks the same language as Ethereum."
+    },
+    {
+     "text": "Think of it as a highway where every toll is paid in dollars.",
+     "zh": "可以把它想成|一条过路费收美元的高速。"
+    },
+    {
+     "text": "The booth takes USDC, so the price is easy to predict.",
+     "zh": "收费站收 USDC，|价格心里有数。",
+     "say": "The booth takes U S D C, so the price is easy to predict."
+    }
+   ]
+  },
+  {
+   "id": "toll",
+   "lines": [
+    {
+     "text": "First, the toll.",
+     "zh": "先说过路费。"
+    },
+    {
+     "text": "On most chains, you pay fees in a volatile token, like ETH.",
+     "zh": "大多数链的手续费，|要用会涨跌的币付，比如 ETH。",
+     "say": "On most chains, you pay fees in a volatile token, like E T H."
+    },
+    {
+     "text": "When that token swings, your fee swings too.",
+     "zh": "币价一晃，|手续费跟着晃。"
+    },
+    {
+     "text": "On Arc, you pay in USDC. A fee is just dollars.",
+     "zh": "在 Arc 上用 USDC 付，|手续费就是美元。",
+     "say": "On Arc, you pay in U S D C. A fee is just dollars."
+    },
+    {
+     "text": "Arc's target is about a tenth of a cent per token transfer, under normal load.",
+     "zh": "官方目标：正常负载下，|一笔代币转账约 0.1 美分。"
+    }
+   ]
+  },
+  {
+   "id": "speed",
+   "lines": [
+    {
+     "text": "Next, speed.",
+     "zh": "再说速度。"
+    },
+    {
+     "text": "Each block is like a bus. A new one leaves roughly every half second.",
+     "zh": "每个块就像一辆大巴，|大约每半秒发一班。"
+    },
+    {
+     "text": "Payments are final in under a second.",
+     "zh": "付款不到 1 秒|就最终确认。"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.0,
+     "text": "Oops, wrong address! Ctrl+Z?",
+     "zh": "哎呀转错了！能撤销吗？"
+    },
+    {
+     "text": "Final means final. No undo button.",
+     "zh": "确认就是确认，|没有撤销键。",
+     "sfx": "crash"
+    }
+   ]
+  },
+  {
+   "id": "drivers",
+   "lines": [
+    {
+     "text": "Then, who drives.",
+     "zh": "接着，谁来开车。"
+    },
+    {
+     "text": "Anyone can use Arc, but not just anyone builds blocks.",
+     "zh": "谁都能用 Arc，|但不是谁都能出块。"
+    },
+    {
+     "text": "Validators are approved in advance. They're selected institutions with known identities.",
+     "zh": "验证者要事先批准，|是经过挑选、身份公开的机构。"
+    },
+    {
+     "text": "They take turns proposing the next block.",
+     "zh": "它们轮流提议下一个块。"
+    },
+    {
+     "bot": "idle",
+     "dur": 2.2,
+     "text": "Can I buy a turn for 0.006 USDC?",
+     "zh": "给 0.006 USDC，能买个出块名额吗？"
+    },
+    {
+     "text": "Nope. Turns rotate. They're not for sale.",
+     "zh": "不行。出块轮流来，|不卖。"
+    }
+   ]
+  },
+  {
+   "id": "traffic",
+   "lines": [
+    {
+     "text": "Last, traffic.",
+     "zh": "最后说路况。"
+    },
+    {
+     "text": "Each bus has plenty of seats.",
+     "zh": "每辆大巴座位很多。"
+    },
+    {
+     "text": "Lately, most of those seats ride empty.",
+     "zh": "最近这些座位|大多空着。"
+    },
+    {
+     "text": "So for now, no jams, and the toll stays low.",
+     "zh": "所以眼下不堵车，|过路费也很低。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看几个主网实测数字。"
+    },
+    {
+     "text": "We sampled thirty blocks and found fifteen different proposers.",
+     "zh": "抽了 30 个块，|出现 15 个不同的提议者。"
+    },
+    {
+     "text": "Each one made exactly two. Neater than a school timetable.",
+     "zh": "每个恰好出 2 块，|比课表还整齐。"
+    },
+    {
+     "text": "The average block was just 1.9% full.",
+     "zh": "区块平均|只装了 1.9%。",
+     "say": "The average block was just one point nine percent full."
+    },
+    {
+     "text": "Even the busiest was only 23%. Plenty of empty seats.",
+     "zh": "最满的也才 23%，|空座多得是。",
+     "say": "Even the busiest was only twenty-three percent. Plenty of empty seats."
+    },
+    {
+     "text": "Across 200 blocks, the base fee never left 20 gwei.",
+     "zh": "连续 200 个块，|基础费一直是 20 gwei。",
+     "say": "Across two hundred blocks, the base fee never left twenty gwei."
+    },
+    {
+     "text": "That's the protocol's minimum. The toll is lying on the floor.",
+     "zh": "这是协议规定的最低值，|过路费躺在了地板上。"
+    },
+    {
+     "text": "We measured about two blocks a second, close to the docs' half-second figure.",
+     "zh": "实测每秒约 2 块，|和文档写的 0.5 秒相近。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "lines": [
+    {
+     "text": "This is happening right now in Night City.",
+     "zh": "这些此刻正在不夜城里发生。"
+    },
+    {
+     "text": "In the Block Council, the gavel jumps to each block's proposer.",
+     "zh": "在出块议事厅，|议事槌跳向每个块的提议者。",
+     "say": "In the Block Counsel, the gavel jumps to each block's proposer."
+    },
+    {
+     "text": "At the Clock Tower, every tick is a real block.",
+     "zh": "在钟楼，|每走一格就是一个真实区块。"
+    },
+    {
+     "text": "And clear skies mean the road is wide open.",
+     "zh": "天是晴的，|说明路上很空。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "lines": [
+    {
+     "text": "Dollar tolls. Rotating drivers. A quiet road, for now.",
+     "zh": "美元过路费，轮流的司机，|眼下路很空。",
+     "say": "Dollar tolls. Rotating drivers. A quiet road, for now."
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "How often does Arc make a new block?",
+     "zh": "Arc 多久出一个块？"
+    },
+    {
+     "text": "Every 12 seconds, every half second, or every 10 minutes?",
+     "zh": "每 12 秒、每半秒，|还是每 10 分钟？",
+     "say": "Every twelve seconds, every half second, or every ten minutes?"
+    },
+    {
+     "bot": "idle",
+     "dur": 2.2,
+     "text": "Can I buy the answer for 0.006 USDC?",
+     "zh": "0.006 USDC 买个答案行吗？"
+    },
+    {
+     "text": "Nope. The answer comes next class.",
+     "zh": "不行。答案下节课揭晓。"
+    }
+   ]
+  }
+ ]
+}
