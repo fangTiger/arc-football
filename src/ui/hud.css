@@ -273,6 +273,17 @@ body.tv #reportBtn,body.tv #reportNotice,body.tv #report{display:none}
 #lookup.expanded .lookup-details{display:block;min-width:0;overflow:auto;scrollbar-width:thin;padding:0 4px 0 0;overscroll-behavior:contain;overflow-anchor:none}
 #lookup.expanded .lookup-progress{margin-top:0}
 #lookup.expanded .lookup-disclaimer{bottom:0;margin:14px 0 0;padding:10px 0}
+#lookup.venue-lookup{z-index:12}
+.venue-lookup .lookup-disclaimer{position:static}
+#lookup.venue-lookup.expanded{grid-template-rows:auto auto auto auto minmax(0,1fr) auto}
+.lookup-footer{display:flex;justify-content:flex-end;padding-top:8px}
+.lookup-footer button{font-size:12px}
+#lookup:has(.lookup-tx:not([hidden])){overflow:hidden}
+.lookup-contract{margin:auto;padding:24px;min-height:140px;display:grid;place-items:center;color:var(--dim);font-size:14px;text-align:center}
+.lookup-graph.contract :is(.pass-map,.pass-legend){display:none}
+.lookup-tx{position:absolute;inset:0 0 auto;height:100%;z-index:1;display:grid;place-items:center;padding:16px;background:#070b18b8}
+.lookup-tx .venue-detail{width:min(100%,540px);max-height:100%;overflow:auto;padding:18px;border:1px solid var(--line-2);border-radius:12px;background:var(--glass-2);box-shadow:0 10px 32px #0008;overflow-wrap:anywhere}
+.lookup-tx [data-action=close-transfer]{float:right}
 body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 #card{z-index:11;max-height:calc(100dvh - 116px);overflow:auto;background:rgba(12,15,24,.96)}
 .lookup-transfer{width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;text-align:left}

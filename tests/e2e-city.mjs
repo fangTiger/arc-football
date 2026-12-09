@@ -89,6 +89,7 @@ const mock = {
   eth_getTransactionByHash: null,
   eth_getTransactionCount: '0x0',
   eth_getBalance: '0x0',
+  eth_getCode: '0x',
   eth_call: '0x',
   eth_getTransactionReceipt: { gasUsed: '0x5208', effectiveGasPrice: '0x1', status: '0x1' },
 };
@@ -109,7 +110,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -141,6 +142,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
           ? { error: result.error } : { result: result ?? mock[method] }) } });
       }
       if (url.origin === base && url.pathname === '/api/transfers') {
+        if (respondTransfers) return route.fulfill({ json: respondTransfers(url.searchParams) });
         // 模拟代理不可用，让旧地址链接走已拦截的 RPC 回退。
         return route.fulfill({ status: 503, json: { error: 'offline' } });
       }
@@ -1078,6 +1080,14 @@ try {
   const launchpadCancel = launchpadMock({ holdTransfers: true });
   await test('发射台：离场取消进行中的补读',
     page => checkLaunchpadCancel(page, launchpadCancel), { respond: launchpadCancel.respond, timezoneId: 'UTC' });
+
+  const lookupLaunchpad = launchpadMock();
+  const lookupLending = lendingMock();
+  const lookupRpc = venueLookupMock(lookupLaunchpad, lookupLending);
+  await test('场所内查地址：发射台、借贷行、合约说明与球场切换',
+    page => checkVenueLookup(page, lookupRpc), {
+      respond: lookupRpc.respond, respondTransfers: lookupRpc.page, timezoneId: 'UTC',
+    });
 
   const emptyWorkshop = workshopMock({ empty: true });
   await test('开发者工坊：空回填启动调试，离开时取消补读',
@@ -5667,8 +5677,8 @@ async function checkLending(page, chunks, rpc) {
   await row.click();
   await detail.getByText('市场 ID', { exact: true }).waitFor();
   await detail.getByText('操作地址', { exact: true }).waitFor();
-  // 操作地址与合约地址都能跳到体育场的查地址图谱。
-  assert.ok(await detail.locator('a[href*="addr=0x"]').count() >= 2, '借贷行详情卡缺少查地址跳转');
+  // 普通点击在场内打开，新标签页仍能使用球场深链。
+  assert.ok(await detail.locator('a[href*="addr=0x"]').count() >= 2, '借贷行详情卡缺少查地址入口');
   await detail.locator('a[href="' + NETS.mainnet.tx + entry.transactionHash + '"]').waitFor();
   await detail.locator('.tx-anatomy summary').click();
   await detail.locator('.tx-anatomy li').getByText('借款', { exact: true }).waitFor();
@@ -5886,6 +5896,120 @@ function launchpadMock({ holdTransfers = false } = {}) {
         && (launch ? row.topics[1] === launchTopics[1] : addresses.includes(row.address)));
     },
   };
+}
+
+function venueLookupMock(launchpad, lending) {
+  const codeReads = [];
+  let active = launchpad;
+  let indexedHead = launchpadHead;
+  return {
+    codeReads,
+    launchpad() { launchpad.release(); launchpad.advance(); indexedHead = Number(liveLaunch.blockNumber); },
+    lending() { active = lending; indexedHead = Number(lending.advance().blockNumber); },
+    startLending: lending.start,
+    async respond(method, params) {
+      if (method === 'eth_getCode') {
+        codeReads.push(params[0]);
+        return params[0] === liveLaunch.address ? '0x6001' : '0x';
+      }
+      if (method === 'eth_getTransactionReceipt') {
+        return { status: '0x1', gasUsed: '0x5208', effectiveGasPrice: '0x1', logs: [] };
+      }
+      return active.respond(method, params);
+    },
+    page(query) {
+      const addr = query.get('addr');
+      if (addr === liveLaunch.address) return { items: [], cursor: null };
+      assert.equal(query.get('limit'), '500');
+      const sent = query.get('dir') === 'out';
+      const items = [1, 2].map(i => {
+        const block = indexedHead - (sent ? i : i + 2);
+        const peer = whaleAddress(i + (sent ? 50 : 65));
+        return { id: 'venue:' + block, hash: '0x' + block.toString(16).padStart(64, '0'), block,
+          from: sent ? addr : peer, to: sent ? peer : addr, amountRaw: String(i * 1_250_000), kind: 'erc20' };
+      });
+      return { items, cursor: null };
+    },
+  };
+}
+
+async function checkVenueLookup(page, fixture) {
+  const panel = page.locator('#lookup');
+  const shot = name => process.env.CITY_LOOKUP_SHOTS && page.screenshot({
+    path: process.env.CITY_LOOKUP_SHOTS + '/' + name + '.png', animations: 'disabled',
+  });
+  async function lookup(link, id) {
+    const href = await link.getAttribute('href');
+    const addr = new URL(href, page.url()).searchParams.get('addr');
+    assert.ok(addr);
+    const url = page.url();
+    await link.click();
+    await panel.waitFor({ state: 'visible' });
+    assert.equal(page.url(), url);
+    assert.equal(new URL(url).searchParams.get('place'), id);
+    assert.equal((await place(page)).renderPaused, true);
+    assert.equal(await panel.locator('.lookup-seat').count(), 0);
+    assert.equal(await panel.locator('[data-layout=pitch]').isVisible(), false);
+    return addr;
+  }
+
+  await page.clock.install({ time: launchpadStart + 20_000 });
+  fixture.launchpad();
+  await open(page, '?place=launchpad&lang=zh');
+  await settled(page, 'launchpad');
+  const launchpad = page.locator('[data-venue=launchpad]');
+  const rocket = launchpad.locator('.venue-feed-row').filter({ hasText: '<Rocket>' }).first();
+  await rocket.click();
+  const detail = launchpad.locator('.venue-detail');
+  const creatorLink = detail.locator('a[href*="addr=' + launchpadSender + '"]');
+  assert.equal(await lookup(creatorLink, 'launchpad'), launchpadSender);
+  await panel.locator('.pass-node[data-node="' + launchpadSender + '"]').waitFor();
+  await panel.locator('.ledger-row').first().waitFor();
+  assert.equal(await panel.locator('.pass-node').count(), 5);
+  await shot('launchpad-lookup');
+  const receipt = page.waitForResponse(response => response.request().method() === 'POST'
+    && response.request().postDataJSON()?.method === 'eth_getTransactionReceipt');
+  await panel.locator('.ledger-row').first().click();
+  const anatomy = panel.getByRole('dialog', { name: '整笔交易' });
+  await anatomy.locator('.tx-anatomy[open]').waitFor();
+  await receipt;
+  await escape(page);
+  await anatomy.waitFor({ state: 'hidden' });
+  assert.equal(await panel.isVisible(), true);
+  assert.equal((await place(page)).renderPaused, true);
+  await escape(page);
+  await panel.waitFor({ state: 'hidden' });
+  assert.equal((await place(page)).renderPaused, false);
+  await shot('after-close');
+  await rocket.click();
+  await lookup(detail.locator('a[href*="addr=' + liveLaunch.address + '"]'), 'launchpad');
+  await panel.locator('.lookup-graph').getByText('这是合约地址，没有 USDC 往来', { exact: true }).waitFor();
+  await shot('contract');
+  await escape(page);
+  await panel.waitFor({ state: 'hidden' });
+  await escape(page);
+  await settled(page, 'map');
+
+  fixture.lending();
+  await page.clock.setSystemTime(fixture.startLending + 65_000);
+  // 借贷行夹具的链头和时钟早于发射台，重新载入以重新建立城市总线的游标。
+  await open(page, '?place=lending&lang=zh');
+  await settled(page, 'lending');
+  await marketRows(page, 'lending').filter({ hasText: '借款' }).first().click();
+  const lendingDetail = page.locator('[data-venue=lending] .venue-detail');
+  const operator = lendingDetail.locator('dt').getByText('操作地址', { exact: true });
+  await operator.waitFor();
+  const link = lendingDetail.locator('dt').filter({ hasText: /^操作地址$/ }).locator('xpath=following-sibling::dd[1]/descendant::a[contains(@href, "addr=")]');
+  const addr = await lookup(link, 'lending');
+  await panel.locator('.pass-node[data-node="' + addr + '"]').waitFor();
+  await panel.locator('.ledger-row').first().waitFor();
+  await panel.getByRole('button', { name: '在球场打开', exact: true }).click();
+  await settled(page, 'stadium');
+  await page.waitForFunction(addr => window.__debug.lookup()?.open && window.__debug.lookup().addr === addr, addr);
+  await panel.locator('.lookup-seat').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('addr'), addr);
+  assert.equal((await place(page)).renderPaused, false);
+  assert.equal(fixture.codeReads.filter(address => address === addr).length, 1, '切换到球场复用同页合约检测');
 }
 
 async function checkLaunchpad(page, chunks, fixture) {

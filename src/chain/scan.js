@@ -21,7 +21,7 @@ export function retryable(error, method) {
 
 /** rpc(url, method, params, onBytes) 应在读取响应文本后调用 onBytes(length)。 */
 export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () => null, getBlockSeconds = () => null,
-  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, queue = getRpcQueue(net) } = {}) {
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, queue = getRpcQueue(net), abortable = false } = {}) {
   const cache = new Map();
   let active = null, requested = false;
 
@@ -71,9 +71,18 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
           if (['paused', 'error', 'stopped'].includes(e.status) || (e.status === 'confirm' && !e.refreshing) || (e.refresh && !e.refreshing)) throw YIELD;
           const started = now();
           requested = true; e.requests++;
+          const controller = e.inflight = abortable ? new AbortController() : null;
           let result;
-          try { result = await rpc(net.rpc, method, params, length => { e.bytes += length; if (meter) meter.bytes += length; }, routing); }
-          finally { if (meter) meter.ms += waitMs + Math.max(0, now() - started); }
+          try {
+            result = await rpc(net.rpc, method, params, length => { e.bytes += length; if (meter) meter.bytes += length; },
+              controller ? { ...routing, signal: controller.signal } : routing);
+          } catch (error) {
+            if (controller?.signal.aborted) throw YIELD;
+            throw error;
+          } finally {
+            e.inflight = null;
+            if (meter) meter.ms += waitMs + Math.max(0, now() - started);
+          }
           if (++e.successes >= 20) { e.gapMs = Math.max(SCAN_GAP_MS, e.gapMs / 2); e.successes = 0; }
           return result;
         });
@@ -128,7 +137,8 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
     e.refresh = false; e.refreshing = true;
     const { batch, bytes, scanMs } = e;
     try {
-      let head = await getHead();
+      let head = e.initialHead ?? await getHead();
+      e.initialHead = null;
       if (!Number.isSafeInteger(head) || head <= 0) head = Number(await request(e, 'eth_blockNumber', []));
       if (!Number.isSafeInteger(head) || head < 0) throw new Error('无法取得区块高度');
       if (e.head == null) { e.head = head; e.headTime = now(); return; }
@@ -210,17 +220,22 @@ export function createScanner({ net = NETS.mainnet, rpc = rpcText, getHead = () 
       if (!['done', 'error', 'stopped', 'paused', 'confirm'].includes(e.status) || e.refresh) run(e);
     });
   }
-  function start(address, { onProgress, resume = true, startFrom, accumulator, accept } = {}) {
+  function start(address, { onProgress, resume = true, startFrom, accumulator, accept, initialHead } = {}) {
     if (startFrom !== undefined && (!Number.isSafeInteger(startFrom) || startFrom < 0)) throw new Error('起始区块不正确');
     const addr = normalize(address), key = `${net.key}:${net.rpc}:${addr}`;
     if (active && active.addr !== addr && ['first', 'bound', 'scanning', 'confirm'].includes(active.status)) active.handle.pause();
     let e = cache.get(key);
     if (!e) {
-      e = { addr, accept, startFrom, acc: accumulator ?? createAccumulator(addr), seen: new Set(), head: null, headTime: null, frontier: null, bound: null, first: null,
+      e = { addr, accept, startFrom, initialHead, acc: accumulator ?? createAccumulator(addr), seen: new Set(), head: null, headTime: null, frontier: null, bound: null, first: null,
         phase: 'first', status: 'first', requests: 0, bytes: 0, segments: 0, scanMs: 0, scanBytes: 0, batch: { bytes: 0, ms: 0 }, limited: false,
         gapMs: SCAN_GAP_MS, successes: 0, error: null, worker: false };
       e.handle = {
-        pause() { if (!['paused', 'stopped', 'done'].includes(e.status)) { e.status = 'paused'; emit(e); } },
+        pause(cancel = false) {
+          if (cancel) e.inflight?.abort();
+          if (!['paused', 'stopped', 'done'].includes(e.status) && !(cancel && e.status === 'error')) {
+            e.status = 'paused'; emit(e);
+          }
+        },
         resume() {
           if (!['paused', 'error'].includes(e.status)) return;
           e.error = null; e.status = e.phase; emit(e); wake(e); run(e);

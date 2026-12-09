@@ -1,5 +1,10 @@
 // 地址抽屉：查询生命周期与比赛独立；链上内容只通过文本和经过校验的属性写入。
 import { createLedger, toCsv, filterRows, sortRows, pageRows } from './ledger.js';
+import { latestCityQueryState } from '../city/query-state.js';
+import { rpcText } from '../chain/rpc.js';
+import { getReceipt } from '../chain/receipt.js';
+import { createLazyTxAnatomy } from '../venue/hud/tx-anatomy-lazy.js';
+import { renderNode } from '../venue/hud/nodes.js';
 import { createHistory } from '../chain/history.js';
 import { createIndexSource, xkey } from '../chain/index-source.js';
 import { createScanner } from '../chain/scan.js';
@@ -9,7 +14,7 @@ import { aggregateTotals, mergeExpansion } from '../graph/aggregate.js';
 import { buildTimeline, cutoffState } from '../graph/timeline.js';
 import { createTimeline } from './timeline.js';
 import { bus } from '../bus.js';
-import { t } from '../i18n.js';
+import { lang, t } from '../i18n.js';
 import { fmtUsd, fmtInt, fmtDate, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
 
 const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
@@ -30,16 +35,34 @@ function syncUrl(addr, expanded = false) {
   globalThis.history.replaceState(globalThis.history.state, '', url);
 }
 
-export function createStadiumLookup({ net, getHead, getBlockSeconds, ...options }) {
-  const scanner = createScanner({ net, getHead, getBlockSeconds });
-  // 邻居近期展开和地址扫描共用队列。
-  const history = createHistory({ net, queue: scanner.queue });
-  const indexSource = createIndexSource({ net, fallback: scanner, getHead, getBlockSeconds });
-  return createLookup({ net, scanner: indexSource, history, ...options });
+let shared;
+export function getSharedLookup(net, { getHead, getBlockSeconds, ...options }) {
+  if (!shared) {
+    const clock = { getHead: () => shared.getHead?.(), getBlockSeconds: () => shared.getBlockSeconds?.() };
+    const scanner = createScanner({ net, ...clock, abortable: true });
+    // 地址扫描、合约检测和邻居展开共用队列。
+    const history = createHistory({ net, queue: scanner.queue });
+    const indexSource = createIndexSource({ net, fallback: scanner, ...clock });
+    const getCode = (address, signal) => scanner.queue.run(() =>
+      rpcText(net.rpc, 'eth_getCode', [address, 'latest'], undefined, { signal }));
+    shared = { panel: createLookup({ net, scanner: indexSource, history, getCode }) };
+  }
+  shared.panel.configure(options);
+  shared.getHead = getHead ?? (() => latestCityQueryState(net.key)?.head);
+  shared.getBlockSeconds = getBlockSeconds ?? (() => latestCityQueryState(net.key)?.blockSeconds);
+  return shared.panel;
 }
 
-export function createLookup({ net, scanner, history, getRegistry = () => new Map(), onOpenTx, goToPlace }) {
+const overlayCopy = {
+  en: { contract: 'This is a contract address with no USDC transfers', stadium: 'Open in stadium' },
+  zh: { contract: '这是合约地址，没有 USDC 往来', stadium: '在球场打开' },
+};
+
+export function createLookup({ net, scanner, history, getCode, ...options }) {
   const root = document.getElementById('lookup');
+  let venue = options.context === 'venue', stadiumLayout = 'graph';
+  let requests, transfer;
+  const contracts = new Map();
   let expanded = false, opened = false, addr = '', status = 'idle', result = null, graph = null, revision = 0, selected = null;
   // 只有展开/收起按钮会改变本页后续查询的首选视图。
   let preferExpanded = true;
@@ -85,15 +108,70 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   const controls = el('div', 'lookup-layout'), graphBox = el('div', 'lookup-graph');
   const graphTitle = el('h3'); controls.append(graphTitle);
   for (const layout of ['graph', 'pitch']) {
-    const b = button('layout_' + layout, () => { map?.setLayout(layout); layoutTexts(); }); b.setAttribute('data-layout', layout); controls.append(b);
+    const b = button('layout_' + layout, () => {
+      if (!venue) { stadiumLayout = layout; map?.setLayout(layout); layoutTexts(); }
+    }); b.setAttribute('data-layout', layout); controls.append(b);
   }
+  const contractNotice = el('p', 'lookup-contract');
+  contractNotice.setAttribute('role', 'status');
+  graphBox.append(contractNotice);
   const selection = el('div', 'lookup-selection'), records = el('section', 'lookup-records'), recent = el('section', 'lookup-recent'), disclaimer = el('p', 'lookup-disclaimer');
   const body = el('div', 'lookup-body'), visual = el('div', 'lookup-visual'), details = el('div', 'lookup-details');
   const timelineBox = el('section', 'lookup-timeline');
+  const stadiumBtn = button('lookupTitle', () => {
+    const address = addr, go = options.onOpenStadium;
+    close();
+    go?.(address);
+  }, 'open-stadium');
+  const footer = el('footer', 'lookup-footer'); footer.append(stadiumBtn);
+  const txDetail = el('section', 'lookup-tx');
+  txDetail.setAttribute('role', 'dialog');
+  txDetail.hidden = true;
   visual.append(controls, graphBox, timelineBox); details.append(progress, summary, footprintBox, selection, records, recent, disclaimer); body.append(visual, details);
-  root.replaceChildren(top, form, addressHead, notice, body);
+  root.replaceChildren(top, form, addressHead, notice, body, footer, txDetail);
   let ledgerCenter = '';
-  const openTransfer = (ev, center = addr) => onOpenTx?.(ev, { source: 'lookup', center });
+  function goToPlace(id) {
+    const go = options.goToPlace;
+    close();
+    go?.(id);
+  }
+  function closeTransfer() {
+    if (!transfer) return false;
+    const { receipt, focus } = transfer;
+    receipt.abort();
+    transfer = null;
+    txDetail.hidden = true;
+    txDetail.replaceChildren();
+    focus?.focus?.({ preventScroll: true });
+    return true;
+  }
+  function openTransfer(ev, center = addr) {
+    if (!venue) return options.onOpenTx?.(ev, { source: 'lookup', center });
+    if (!HEX64.test(ev.hash)) return;
+    closeTransfer();
+    const focus = document.activeElement, receipt = new AbortController();
+    const { signal } = receipt;
+    transfer = { ev, focus, receipt, anatomy: createLazyTxAnatomy({ net, hash: ev.hash, t, goToPlace,
+      read: (network, hash) => getReceipt(network, hash, signal) }) };
+    renderTransfer(true);
+  }
+  function renderTransfer(focus = false) {
+    if (!transfer) return;
+    const { ev, anatomy } = transfer;
+    const closeBtn = button('close', closeTransfer, 'close-transfer');
+    const details = renderNode(document, anatomy.describe());
+    details.open = true;
+    const card = el('article', 'venue-detail');
+    card.append(closeBtn, el('h3', null, t('txAnatomyTitle')),
+      el('p', null, `${fmtUsd(ev.amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`),
+      el('p', 'mono', ev.from + ' → ' + ev.to), link(ev.hash, ev.hash, net.tx, HEX64), details);
+    txDetail.setAttribute('aria-label', t('txAnatomyTitle'));
+    txDetail.replaceChildren(card);
+    txDetail.style.top = (root.scrollTop ?? 0) + 'px';
+    txDetail.hidden = false;
+    anatomy.show(details);
+    if (focus) closeBtn.focus({ preventScroll: true });
+  }
   const ledger = createLedger(recent, { t, onOpen: ev => openTransfer(ev, ledgerCenter), onChange: query => { if (!settingTimeline && query.maxBlock == null && !timeline.state().latest) followLedger = false; renderRecent(); }, onExport: query => {
     if (!entry?.handle) return;
     const rows = ledgerView({ ...query, page: 1, size: Infinity }).rows;
@@ -102,7 +180,13 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     a.setAttribute('href', url); a.setAttribute('download', `arc-address-${addr.slice(0, 6)}${addr.slice(-4)}-${date}.csv`);
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   } });
-  let map, loadingMap;
+  let map, loadingMap, mapVisible;
+  function setMapVisible(visible) {
+    if (map && mapVisible !== visible) {
+      mapVisible = visible;
+      map.setVisible(visible);
+    }
+  }
   function loadMap() {
     if (map || loadingMap) return loadingMap;
     return loadingMap = import('../graph/pass-map.js').then(({ createPassMap }) => {
@@ -121,12 +205,14 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
         if (timelineData) applyTimeline({ block, latest,
           stepBlocks: Math.max(1, (timelineData.maxBlock - timelineData.minBlock) / 1200 * speed) });
       }
-      map.setVisible(opened && !!graph && !document.hidden && !tv);
+      map.setLayout(venue ? 'graph' : stadiumLayout);
+      renderContract();
       layoutTexts();
     }).catch(error => console.warn('传球图加载失败：', error)).finally(() => { loadingMap = undefined; });
   }
   const timeline = createTimeline(timelineBox, { formatTime: timelineTime, onChange: applyTimeline, onCommit: block => {
     pendingAt = null;
+    if (venue) return;
     const url = new URL(location.href);
     if (block == null) url.searchParams.delete('at'); else url.searchParams.set('at', String(block));
     globalThis.history.replaceState(globalThis.history.state, '', url);
@@ -161,7 +247,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       finally { settingTimeline = false; }
     }
     // 跟随最新只清理既有 at，播放期间的每一帧不写 history。
-    if (latest && pendingAt == null && !timeline.state().playing && new URL(location.href).searchParams.has('at')) {
+    if (!venue && latest && pendingAt == null && !timeline.state().playing && new URL(location.href).searchParams.has('at')) {
       const url = new URL(location.href); url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url);
     }
   }
@@ -196,16 +282,21 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     graphTitle.textContent = t('passMap');
     for (const b of controls.children) {
       const layout = b.getAttribute('data-layout');
+      b.hidden = venue && Boolean(layout);
       if (layout) { b.textContent = t('layout_' + layout); b.setAttribute('aria-pressed', String((map?.state().layout ?? 'graph') === layout)); }
     }
   }
   function renderAddress() {
     addressHead.replaceChildren(); if (!HEX40.test(addr) || addr === ZERO) return;
-    const { team, idx } = seat(addr), full = link(addr, addr, net.addr, HEX40), copy = button('copy', async () => {
+    const full = link(addr, addr, net.addr, HEX40), copy = button('copy', async () => {
       try { await navigator.clipboard.writeText(addr); copy.textContent = t('copied'); } catch { copy.textContent = t('copyFail'); }
     });
     const line = el('div', 'lookup-address-line'); line.append(full, copy);
-    addressHead.append(line, el('div', 'lookup-seat team-' + team, t('lookupSeat', { team: t('team' + team), n: idx, role: t('role_' + roleOf(idx)) })));
+    addressHead.append(line);
+    if (!venue) {
+      const { team, idx } = seat(addr);
+      addressHead.append(el('div', 'lookup-seat team-' + team, t('lookupSeat', { team: t('team' + team), n: idx, role: t('role_' + roleOf(idx)) })));
+    }
   }
   function renderSummary() {
     const state = entry?.handle?.state();
@@ -227,7 +318,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       return { id, name: t('cityPlace_' + id), received: `${t('lookupReceived')} ${countAmount(received)}`,
         sent: `${t('lookupSent')} ${countAmount(sent)}`, time: footprintTime(lastBlock, state) };
     });
-    if (!changed('footprint', [title, rows, note])) return;
+    if (!changed('footprint', [title, rows, note, Boolean(options.goToPlace)])) return;
     const focusedId = document.activeElement?.dataset.footprintPlace;
     let focusedButton;
     footprintBox.hidden = !rows.length;
@@ -236,8 +327,8 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     const list = el('ul', 'lookup-footprint-list');
     for (const { id, name, received, sent, time } of rows) {
       const row = el('li', 'lookup-footprint-row');
-      const place = goToPlace ? button('cityPlace_' + id, () => { close(); goToPlace(id); }) : el('span', null, name);
-      if (goToPlace) {
+      const place = options.goToPlace ? button('cityPlace_' + id, () => goToPlace(id)) : el('span', null, name);
+      if (options.goToPlace) {
         place.dataset.footprintPlace = id;
         if (id === focusedId) focusedButton = place;
       }
@@ -285,13 +376,15 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     host.append(list);
   }
   function renderRecords() {
-    const evs = [...getRegistry().values()].filter(e => (e.onPitch || e.kind) && (e.from?.toLowerCase() === addr || e.to?.toLowerCase() === addr)).reverse().slice(0, 10);
+    records.hidden = venue;
+    if (venue) { records.replaceChildren(); return; }
+    const evs = [...(options.getRegistry?.().values() ?? [])].filter(e => (e.onPitch || e.kind) && (e.from?.toLowerCase() === addr || e.to?.toLowerCase() === addr)).reverse().slice(0, 10);
     if (!changed('records', [t('lookupRecords'), evs.map(e => [e.id, e.kind, e.amount, e.block])])) return;
     records.replaceChildren(); records.append(el('h3', null, t('lookupRecords')));
     if (!evs.length) records.append(el('p', 'lookup-muted', t('lookupNoRecords')));
     for (const ev of evs) {
       const b = el('button', 'lookup-record', `${t('k_' + (ev.kind || 'crowd'))} · ${fmtUsd(ev.amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`);
-      b.type = 'button'; b.addEventListener('click', () => onOpenTx?.(ev)); records.append(b);
+      b.type = 'button'; b.addEventListener('click', () => options.onOpenTx?.(ev)); records.append(b);
     }
   }
   function renderSelection() {
@@ -300,7 +393,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (selected.node) {
       const n = selected.node;
       selection.append(el('p', 'mono', n.other ? t('otherN', { n: n.otherCount }) : n.team == null ? t('outside') : n.address));
-      if (n.team != null) selection.append(el('p', null, t('lookupSeat', { team: t('team' + n.team), n: n.idx, role: t('role_' + n.role) })));
+      if (!venue && n.team != null) selection.append(el('p', null, t('lookupSeat', { team: t('team' + n.team), n: n.idx, role: t('role_' + n.role) })));
       selection.append(el('p', null, t('lookupCountAmount', { n: fmtInt(n.sent.count + n.received.count), amount: fmtUsd(n.sent.amount + n.received.amount) })));
       if (!n.other && n.id !== addr) selection.append(button('lookupFilter', () => ledger.setFilter({ party: n.id, pair: null }), 'filter-party'));
       if (n.expandable) {
@@ -314,15 +407,39 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       transferList(selection, transfers);
     }
   }
-  function renderStatus() {
+  function renderContract(state = entry?.handle?.state()) {
+    const show = contracts.get(addr)?.contract === true && state?.status === 'done' && !state.transfers;
+    contractNotice.hidden = !show;
+    text(contractNotice, show ? overlayCopy[lang()].contract : '');
+    graphBox.classList.toggle('contract', show);
+    setMapVisible(opened && !!graph && !show && !document.hidden && !tv);
+  }
+  function checkContract(address) {
+    const cached = contracts.get(address);
+    if (!getCode || (cached && (cached.contract != null || !cached.signal?.aborted))) return;
+    const signal = requests?.signal;
+    const check = { signal };
+    contracts.set(address, check);
+    Promise.resolve().then(() => getCode(address, signal)).then(code => {
+      check.contract = typeof code === 'string' && /^0x[0-9a-f]+$/i.test(code);
+    }).catch(() => {
+      // 取消的读取没有得到判断结果，下次打开时可重试。
+      if (!signal?.aborted) check.contract = false;
+      else if (contracts.get(address) === check) contracts.delete(address);
+    }).finally(() => {
+      check.signal = undefined;
+      if (opened && addr === address) renderStatus();
+    });
+  }
+  function renderStatus(s = entry?.handle?.state()) {
     attr(input, 'aria-invalid', String(status === 'invalid' || status === 'zero'));
     const key = { idle: 'lookupPrompt', invalid: 'lookupInvalid', zero: 'lookupZero', empty: 'lookupEmpty' }[status];
-    const message = key && (status !== 'empty' || entry?.handle?.state().status === 'done') ? t(key) : '';
-    text(notice, message || (entry?.expandError ? t('lookupBusy') : ''));
+    renderContract(s);
+    const message = key && (status !== 'empty' || s?.status === 'done') ? t(key) : '';
+    text(notice, message && contractNotice.hidden ? message : (entry?.expandError ? t('lookupBusy') : ''));
     attr(root, 'aria-busy', String(status === 'loading'));
     progress.hidden = !entry;
-    if (!entry?.handle) return;
-    const s = entry.handle.state();
+    if (!s) return;
     const approx = s.timeEstimated ? t('timeApprox') : '';
     const date = approx + fmtDate(s.fromTime);
     let statusKey = 'scan_' + s.status;
@@ -360,13 +477,16 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     renderAddress(); renderStatus(); renderSummary(); renderFootprint(); layoutTexts(); map?.texts(); renderSelection(); renderRecords();
     renderRecent(); timeline.texts(); fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull');
     disclaimer.textContent = t('lookupDisclaimer');
+    footer.hidden = !venue || !options.onOpenStadium || !addr;
+    stadiumBtn.textContent = overlayCopy[lang()].stadium;
+    renderTransfer();
     controls.hidden = graphBox.hidden = !graph;
   }
   function update(force = false) {
     if (!entry?.handle || !opened) return;
     const s = entry.handle.state();
     status = s.status === 'error' ? 'error' : s.segments ? (s.transfers ? 'ready' : 'empty') : 'loading';
-    renderStatus();
+    renderStatus(s);
     if (!s.segments || (!force && graph && Date.now() - lastDraw < SCAN_REDRAW_MS)) { refreshTimeline(); return; }
     if (drawnSegments !== s.segments || drawnExpansions !== entry.expansions.length || drawnTransfers !== s.transfers) {
       const rootScroll = root.scrollTop, detailScroll = details.scrollTop;
@@ -381,9 +501,8 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       drawnSegments = s.segments; drawnTransfers = s.transfers; drawnExpansions = entry.expansions.length;
       refreshTimeline();
       if (selected?.node) selected = { node: graph.nodes.find(n => n.id === selected.node.id) ?? selected.node };
-      renderSelection(); renderSummary(); renderFootprint(s); renderRecent(); renderStatus();
+      renderSelection(); renderSummary(); renderFootprint(s); renderRecent(); renderStatus(s);
       controls.hidden = graphBox.hidden = false;
-      map?.setVisible(opened && !document.hidden && !tv);
       if (rootScroll != null) root.scrollTop = rootScroll;
       if (detailScroll != null) details.scrollTop = detailScroll;
     } else renderFootprint(s);
@@ -417,49 +536,81 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       entry.autoPaused = false;
       if (s.status === 'paused') entry.handle.resume();
     }
-    map?.setVisible(!blocked && !!graph);
+    renderContract(s);
   }
   async function expand(neighbor) {
     if (!entry || entry.expanding) return;
-    const current = entry, token = revision, head = current.handle.state().head;
+    const current = entry, token = revision, head = current.handle.state().head, signal = requests?.signal;
     current.expanding = true; current.expandError = false; renderSelection();
     try {
       // fetchSegment 使用 scanner.queue，以高优先级独占两个近期日志请求。
-      const r = await history.fetchSegment(neighbor, Math.max(0, head - HISTORY_BLOCKS + 1), head);
+      const r = await history.fetchSegment(neighbor, Math.max(0, head - HISTORY_BLOCKS + 1), head, ...(signal ? [signal] : []));
       const state = current.handle.state();
       // 邻居查询明确读取 ERC-20 日志；缺失日期时只估算，不增发请求。
       const transfers = r.transfers.map(ev => ({ ...ev, kind: 'erc20', amountRaw: BigInt(ev.amountRaw ?? Math.round(ev.amount * 1e6)),
         blockTime: ev.blockTime ?? (state.toTime ?? Date.now()) - ((state.head ?? ev.block) - ev.block) * 500 }));
       current.expansions.push({ neighbor, transfers });
-    } catch { current.expandError = true; }
+    } catch { if (!signal?.aborted) current.expandError = true; }
     finally {
       current.expanding = false;
       if (entry === current && token === revision && opened) { update(true); renderSelection(); renderStatus(); }
     }
   }
+  let contextChanged = false;
+  function configure(next) {
+    if (options.context !== next.context) {
+      close();
+      venue = next.context === 'venue';
+      contextChanged = true;
+      root.classList.toggle('venue-lookup', venue);
+      map?.setLayout(venue ? 'graph' : stadiumLayout);
+    }
+    options = next;
+  }
+  root.classList.toggle('venue-lookup', venue);
   function open(value) {
-    const fullLink = !opened && new URL(location.href).searchParams.get('view') === 'full';
-    if (!opened) focusBefore = document.activeElement;
+    const fullLink = !venue && !opened && new URL(location.href).searchParams.get('view') === 'full';
+    const firstOpen = !opened;
+    if (firstOpen) {
+      focusBefore = document.activeElement;
+      if (venue) requests = new AbortController();
+      options.onOpen?.();
+    }
     opened = true; root.hidden = false; document.body.classList.add('lookup-open');
     loadFootprint();
     const normalized = typeof value === 'string' ? value.trim().toLowerCase() : addr;
     if (typeof value !== 'string' && !normalized) { setExpanded(preferExpanded); input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }
-    if (entry && normalized !== addr) { autoPause(); }
     const same = normalized === addr;
-    if (!same) {
+    if (entry && !same) {
+      autoPause(venue);
+      if (venue) { requests.abort(); requests = new AbortController(); }
+    }
+    if (contextChanged || !same) {
+      closeTransfer();
+      contextChanged = false;
       timeline.pause(false); timelineData = null; timelineKey = ''; lastTimeline = -Infinity; timelineBefore = false; followLedger = true;
-      const url = new URL(location.href), at = url.searchParams.get('at');
-      pendingAt = url.searchParams.get('addr')?.toLowerCase() === normalized && /^\d+$/.test(at ?? '') && Number.isSafeInteger(Number(at)) ? Number(at) : null;
-      if (pendingAt == null) { url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url); }
+      pendingAt = null;
+      if (!venue) {
+        const url = new URL(location.href), at = url.searchParams.get('at');
+        pendingAt = url.searchParams.get('addr')?.toLowerCase() === normalized && /^\d+$/.test(at ?? '') && Number.isSafeInteger(Number(at)) ? Number(at) : null;
+        if (pendingAt == null) { url.searchParams.delete('at'); globalThis.history.replaceState(globalThis.history.state, '', url); }
+      }
       timeline.setData(null); map?.setCutoff(null);
-      revision++; result = null; graph = null; selected = null; entry = null; places = [];
-      drawnSegments = drawnExpansions = drawnTransfers = -1; rendered.clear(); map?.setVisible(false); ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
+      revision++; selected = null;
+      if (!same) {
+        result = null; graph = null; entry = null; places = [];
+        drawnSegments = drawnExpansions = drawnTransfers = -1;
+        setMapVisible(false);
+      }
+      rendered.clear();
+      ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
     }
     input.value = normalized;
     if (!HEX40.test(normalized) || normalized === ZERO) {
-      addr = ''; status = normalized === ZERO ? 'zero' : 'invalid'; syncUrl(''); texts(); schedule(); return Promise.resolve();
+      addr = ''; status = normalized === ZERO ? 'zero' : 'invalid'; if (!venue) syncUrl(''); texts(); schedule(); return Promise.resolve();
     }
     addr = normalized; setExpanded(fullLink || preferExpanded);
+    checkContract(addr);
     const ready = loadMap();
     entry = entries.get(addr);
     if (!entry) { entry = { handle: null, autoPaused: false, manualPaused: false, expansions: [], highlights: new Map(), lastPollBlock: null }; entries.set(addr, entry); }
@@ -469,10 +620,14 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (restore && shouldResume) { entry.autoPaused = false; entry.handle.resume(); }
     entries.delete(addr); entries.set(addr, entry);
     while (entries.size > SCAN_KEEP) entries.delete(entries.keys().next().value);
-    autoVisibility(); update(true); texts(); schedule(); return Promise.resolve(ready);
+    autoVisibility(); update(true); texts(); schedule();
+    if (venue && firstOpen) input.focus({ preventScroll: true });
+    return Promise.resolve(ready);
   }
-  function autoPause() {
-    if (entry?.handle && ['first', 'bound', 'scanning', 'confirm'].includes(entry.handle.state().status)) { entry.autoPaused = true; entry.handle.pause(); }
+  function autoPause(cancel = false) {
+    if (!entry?.handle) return;
+    if (['first', 'bound', 'scanning', 'confirm'].includes(entry.handle.state().status)) entry.autoPaused = true;
+    if (entry.autoPaused || cancel) entry.handle.pause(cancel);
   }
   function append(events) {
     if (!opened || !entry?.handle || !events.length) return;
@@ -506,26 +661,36 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   }
   function close() {
     if (!opened) return;
-    timeline.pause(); autoPause(); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); map?.setVisible(false);
+    closeTransfer();
+    requests?.abort(); requests = null;
+    timeline.pause(); autoPause(venue); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); setMapVisible(false);
     if (root.contains(document.activeElement)) focusBefore?.focus?.({ preventScroll: true });
+    focusBefore = null;
+    options.onClose?.();
+  }
+  function escape() {
+    if (!opened) return false;
+    if (!closeTransfer()) close();
+    return true;
   }
   function setExpanded(value) {
-    expanded = !!value && (globalThis.innerWidth ?? 1024) > 640 && opened;
+    expanded = (venue || !!value) && (globalThis.innerWidth ?? 1024) > 640 && opened;
     root.classList.toggle('expanded', expanded); document.body.classList.toggle('lookup-expanded', expanded);
     fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull'); fullBtn.setAttribute('aria-expanded', String(expanded));
-    fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640;
-    syncUrl(opened ? addr : '', expanded); map?.resize();
+    fullBtn.hidden = venue || (globalThis.innerWidth ?? 1024) <= 640;
+    if (!venue) syncUrl(opened ? addr : '', expanded);
+    map?.resize();
   }
-  function collapse() { if (!expanded) return false; setExpanded(false); return true; }
-  globalThis.addEventListener?.('resize', () => { if (opened) setExpanded(expanded); else fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640; });
-  fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640;
+  function collapse() { if (venue || !expanded) return false; setExpanded(false); return true; }
+  globalThis.addEventListener?.('resize', () => { if (opened) setExpanded(expanded); else fullBtn.hidden = venue || (globalThis.innerWidth ?? 1024) <= 640; });
+  fullBtn.hidden = venue || (globalThis.innerWidth ?? 1024) <= 640;
   bus.on('lang', texts);
   bus.on('action:start', () => { if (opened) renderRecords(); });
   bus.on('tv', value => { tv = value; autoVisibility(); });
   document.addEventListener('visibilitychange', autoVisibility);
   texts();
   return {
-    open, close, append, collapse,
+    open, close, append, collapse, configure, escape,
     state: () => ({ open: opened, expanded, timeline: timeline.state(), ledger: ledger.state(), addr, status, layout: (map?.state().layout ?? 'graph'), nodes: graph?.nodes.length ?? 0, edges: graph?.edges.length ?? 0, segments: entry?.handle?.state().segments ?? 0, truncated: false, scan: entry?.handle ? Object.fromEntries(['status', 'segments', 'requests', 'bytes', 'transfers', 'frontier', 'bound', 'head', 'error', 'gapMs', 'source', 'quota', 'pages', 'fallbackReason', 'limited'].map(key => [key, entry.handle.state()[key]])) : null }),
   };
 }

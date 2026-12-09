@@ -33,6 +33,91 @@ function setup(options = {}) {
   const action = name => find(dom.get('lookup'), e => e.attrs['data-action'] === name);
   return { lookup, dom, entries, calls, ready, action };
 }
+test('场所查地址保留网址，只显示图谱，并可带当前地址前往球场', async () => {
+  let destination;
+  const test = setup({ context: 'venue', onOpenStadium: addr => { destination = addr; },
+    getRegistry: () => assert.fail('场所不需要上场记录') });
+  location.href = 'https://example.test/?place=launchpad&addr=' + b + '&view=full&at=20000';
+  const url = location.href;
+  globalThis.history.replaceState = () => assert.fail('场所不应写入网址');
+  const root = test.dom.get('lookup');
+  await test.lookup.open(a);
+  test.ready();
+  assert.equal(test.lookup.state().expanded, true);
+  assert.equal(location.href, url);
+  assert.equal(find(root, node => node.className?.includes('lookup-seat')), undefined);
+  assert.equal(find(root, node => node.getAttribute('data-layout') === 'pitch')?.hidden ?? true, true);
+  assert.equal(test.lookup.collapse(), false);
+  test.action('open-stadium').fire('click');
+  assert.equal(destination, a);
+  assert.equal(test.lookup.state().open, false);
+  assert.equal(location.href, url);
+});
+test('查地址缓存合约检测，扫描结束无转账时在图谱内显示说明', async () => {
+  let calls = 0;
+  const test = setup({ getCode: async address => {
+    calls++;
+    if (address === b) throw new Error('测试 RPC 不可用');
+    return '0x6001';
+  } });
+  const root = test.dom.get('lookup');
+  try {
+    await test.lookup.open(a);
+    test.entries.get(a).emit({ status: 'done', segments: 2, transfers: 0 });
+    assert.match(find(root, node => node.className === 'lookup-graph').textContent,
+      /This is a contract address with no USDC transfers/);
+    test.lookup.close();
+    await test.lookup.open(b);
+    test.entries.get(b).emit({ status: 'done', segments: 2, transfers: 0 });
+    assert.match(root.textContent, /No USDC transfers found/);
+    test.lookup.close();
+    await test.lookup.open(a.toUpperCase());
+    assert.equal(calls, 2);
+    assert.match(root.textContent, /This is a contract address with no USDC transfers/);
+  } finally { test.lookup.close(); }
+});
+test('场所 Escape 先关闭转账详情，再关闭查地址面板', async () => {
+  const test = setup({ context: 'venue' });
+  const root = test.dom.get('lookup');
+  await test.lookup.open(a);
+  test.ready();
+  find(root, node => node.getAttribute('data-ledger-row')).fire('click');
+  const detail = find(root, node => node.className === 'lookup-tx');
+  assert.equal(detail.hidden, false);
+  assert.equal(test.lookup.escape(), true);
+  assert.equal(detail.hidden, true);
+  assert.equal(test.lookup.state().open, true);
+  assert.equal(test.lookup.escape(), true);
+  assert.equal(test.lookup.state().open, false);
+  assert.equal(test.lookup.escape(), false);
+});
+test('关闭场所面板取消在途索引请求，重开保留已读数据', async () => {
+  let startRead;
+  const inFlight = new Promise(resolve => { startRead = resolve; });
+  let hold = true;
+  const scanner = createIndexSource({ net: NETS.mainnet, getHead: () => 20000, sleep: async () => {},
+    fetchPage: ({ dir }, signal) => {
+      if (dir === 'in' && hold) return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        startRead(signal);
+      });
+      return { items: dir === 'out' ? [{ ...transfer(), id: 'fixture:0' }] : [], cursor: null };
+    },
+  });
+  const { lookup } = setup({ context: 'venue', scanner });
+  try {
+    await lookup.open(a);
+    const signal = await inFlight;
+    lookup.close();
+    assert.equal(signal.aborted, true);
+    assert.equal(lookup.state().scan.transfers, 1);
+    hold = false;
+    await lookup.open(a);
+    for (let n = 0; n < 100 && lookup.state().scan.status !== 'done'; n++) await Promise.resolve();
+    assert.equal(lookup.state().scan.status, 'done');
+    assert.equal(lookup.state().scan.transfers, 1);
+  } finally { lookup.close(); }
+});
 test('非法和零地址零请求；第一段立即出图，真实日期和累计汇总，调试扫描字段', async () => {
   const t = setup(); setLang('zh');
   await t.lookup.open('0x123'); assert.equal(t.lookup.state().status, 'invalid');

@@ -19,6 +19,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     const { createInterior } = await load();
     const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked;
+    let lookup, releaseLookupRender;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController;
     const reportCoverage = new Map();
     let activity, quietPeriod, refreshQuietAt = -Infinity;
@@ -30,6 +31,37 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
     let periodSkippedBlocks = 0;
     let backfillStatus = { status: backfill || liveQuery?.filters.length ? 'idle' : 'disabled' };
+
+    async function openLookup(addr, ctx) {
+      const visit = handlers;
+      try {
+        const { getSharedLookup } = await import('../ui/lookup.js');
+        if (!visit || visit.signal.aborted) return;
+        lookup = getSharedLookup(net, {
+          context: 'venue',
+          goToPlace: focus => ctx.go('map', { focus }),
+          onOpenStadium: address => ctx.go('stadium', { addr: address }),
+          onOpen() {
+            interior.closeDetail?.();
+            display?.close();
+            overlay.inert = true;
+            releaseLookupRender = ctx.place.pauseRendering();
+          },
+          onClose() {
+            overlay.inert = false;
+            releaseLookupRender?.();
+            releaseLookupRender = undefined;
+            lookup?.configure({ context: 'venue' });
+            lookup = undefined;
+            if (handlers) overlay.querySelector('button').focus({ preventScroll: true });
+          },
+        });
+        await lookup.open(addr);
+      } catch (error) {
+        if (handlers === visit) lookup?.close();
+        console.warn('查地址面板打开失败：', error);
+      }
+    }
 
     function reduce(events, now, animate) {
       const result = runRules(rules.reduce, state, { events, now, ...rules.context?.() });
@@ -300,7 +332,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
               picker?.setSelected(null);
             },
             net, goToPlace: focus => ctx.go('map', { focus }),
-            openLookup: addr => ctx.go('stadium', { addr }),
+            openLookup: addr => openLookup(addr, ctx),
           });
           overlay.append(display.root);
           if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
@@ -326,6 +358,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         addEventListener('keydown', e => {
           if (e.key !== 'Escape' || e.defaultPrevented) return;
           e.preventDefault();
+          if (lookup?.escape()) return;
           if (document.querySelector('#report[data-venue-report]:not([hidden])')) closeReport?.();
           else if (!interior.closeDetail?.() && !display?.close?.()) exit();
         }, { signal: handlers.signal });
@@ -347,7 +380,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           const { onSelect, handlesDrag, ...options } = interior.interaction;
           picker = createPicker({
             canvas: engine.renderer.domElement, camera: interior.camera,
-            isActive: () => !!handlers && !engine.transitioning && !document.body.classList.contains('tv'),
+            isActive: () => !!handlers && !releaseLookupRender && !engine.transitioning && !document.body.classList.contains('tv'),
             label: () => lang() === 'zh' ? '点击查看详情' : 'Click for details',
             dragCamera: !handlesDrag,
             ...options,
@@ -369,6 +402,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         backfillController = null;
         handlers?.abort();
         handlers = null;
+        lookup?.close();
         closeReport?.();
         overlay.hidden = true;
         document.body.classList.remove('venue-active');

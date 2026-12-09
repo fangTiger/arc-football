@@ -7,15 +7,15 @@ const cache = new Map();
 const pending = new Map();
 const fees = new WeakMap();
 
-export function getReceipt(net, hash) {
+export function getReceipt(net, hash, signal) {
   if (!HASH_RE.test(hash)) return Promise.reject(new Error('交易哈希不合法'));
   hash = hash.toLowerCase();
   const key = net.key + ':' + hash;
-  const hit = cache.get(key) ?? pending.get(key);
+  const hit = cache.get(key) ?? (!signal && pending.get(key));
   if (hit) return hit;
 
-  const request = getNetworkBucket(net.key).acquire('receipt')
-    .then(() => rpc(net.rpc, 'eth_getTransactionReceipt', [hash], undefined, undefined, 200_000, undefined, { immutable: true }))
+  const request = getNetworkBucket(net.key).acquire('receipt', signal)
+    .then(() => rpc(net.rpc, 'eth_getTransactionReceipt', [hash], undefined, undefined, 200_000, signal, { immutable: true }))
     .then(receipt => {
       if (!receipt) throw new Error('收据尚不可用');
       cache.set(key, request);
@@ -28,8 +28,8 @@ export function getReceipt(net, hash) {
       }
       throw error;
     })
-    .finally(() => pending.delete(key));
-  pending.set(key, request);
+    .finally(() => { if (!signal) pending.delete(key); });
+  if (!signal) pending.set(key, request);
   return request;
 }
 

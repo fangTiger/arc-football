@@ -64,6 +64,7 @@ function lookupFixture() {
     rpc(method, [filter]) {
       if (method === 'eth_blockNumber') return hex(head);
       if (method === 'eth_getTransactionCount') return '0x1';
+      if (method === 'eth_getCode') return '0x';
       if (method === 'eth_getBalance') return '0x0';
       if (method === 'eth_getTransactionReceipt') return null;
       if (method !== 'eth_getLogs') throw new Error('缺少查地址 RPC 模拟响应 ' + method);
@@ -1187,6 +1188,7 @@ try {
   }
   }
 } catch (e) {
+  log(e.stack ?? e.message);
   fails.push('测试异常中断：' + e.message.split('\n')[0]); // 异常必须计为失败，不能让 finally 打印"全部通过"
 } finally {
   try { await browser?.close(); } finally { server.kill(); }

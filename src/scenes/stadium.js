@@ -130,8 +130,8 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     });
     return pendingLookup.then(module => {
       if (!module || visit !== requestedVisit) return;
-      lookup ??= module.createStadiumLookup({
-        net, getHead, getBlockSeconds, getRegistry: () => registry,
+      lookup ??= module.getSharedLookup(net, {
+        context: 'stadium', getHead, getBlockSeconds, getRegistry: () => registry,
         onOpenTx: select, goToPlace: CITY_ENABLED ? returnToCity : undefined,
       });
       return lookup.open(addr);
@@ -290,6 +290,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
       active = false;
       visit++;
       lookup?.close();
+      lookup = undefined;
       hoverXY = null;
       tip.hidden = true;
       renderer.domElement.style.cursor = '';

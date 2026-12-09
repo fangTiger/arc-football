@@ -40,19 +40,22 @@ export function createHistory({ net = NETS.mainnet, rpc = realRpc, sleep = (ms) 
 
   const enqueue = work => queue.run(work, 1);
 
-  async function request(filter, retry = false) {
+  async function request(filter, signal, retry = false) {
+    signal?.throwIfAborted();
     if (retry) await sleep(HISTORY_BACKOFF_MS);
     else if (requested) await sleep(HISTORY_GAP_MS);
+    signal?.throwIfAborted();
     requested = true;
-    try { return await rpc(net.rpc, 'eth_getLogs', [filter]); }
+    try { return await rpc(net.rpc, 'eth_getLogs', [filter], undefined, undefined, undefined, signal); }
     catch (e) {
       if (e.code !== -32005) throw e;
-      if (!retry) return request(filter, true);
+      if (!retry) return request(filter, signal, true);
       throw Object.assign(new Error('RPC 繁忙，稍后再试'), { code: e.code });
     }
   }
 
-  async function segment(addr, from, to) {
+  async function segment(addr, from, to, signal) {
+    signal?.throwIfAborted();
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to < from || to - from >= HISTORY_BLOCKS) {
       throw new Error('区块范围不正确，每段最多 10000 个区块');
     }
@@ -63,8 +66,9 @@ export function createHistory({ net = NETS.mainnet, rpc = realRpc, sleep = (ms) 
     }
     cache.delete(key);
     const topic = '0x' + addr.slice(2).padStart(64, '0');
-    const sent = await readHistoryLogs(request, now, [TRANSFER_TOPIC, topic], from, to);
-    const received = await readHistoryLogs(request, now, [TRANSFER_TOPIC, null, topic], from, to);
+    const read = filter => request(filter, signal);
+    const sent = await readHistoryLogs(read, now, [TRANSFER_TOPIC, topic], from, to);
+    const received = await readHistoryLogs(read, now, [TRANSFER_TOPIC, null, topic], from, to);
     const events = latest(sent.concat(received).filter((e) => e.from === addr || e.to === addr));
     const result = { addr, from, to, transfers: events };
     cache.set(key, { time: now(), result });
@@ -73,7 +77,7 @@ export function createHistory({ net = NETS.mainnet, rpc = realRpc, sleep = (ms) 
   }
 
   return {
-    fetchSegment: (addr, from, to) => enqueue(() => segment(normalize(addr), from, to)),
+    fetchSegment: (addr, from, to, signal) => enqueue(() => segment(normalize(addr), from, to, signal)),
   };
 }
 

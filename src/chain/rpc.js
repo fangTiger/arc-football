@@ -62,5 +62,5 @@ export function rpc(url, method, params, timeoutMs = RPC_TIMEOUT_MS, onBytes, ma
 /** 地址扫描沿用按响应文本长度计量的口径。 */
 export function rpcText(url, method, params, onLength, routing) {
   return rpcPool.request(url, method, params, endpoint =>
-    readRpc(endpoint, method, params, RPC_TIMEOUT_MS, onLength && (text => onLength(text.length))), routing);
+    readRpc(endpoint, method, params, RPC_TIMEOUT_MS, onLength && (text => onLength(text.length)), undefined, routing?.signal), routing);
 }

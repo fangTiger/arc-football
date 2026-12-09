@@ -14,10 +14,10 @@ function consume(bag, key) {
   if (count === 1) bag.delete(key); else bag.set(key, count - 1);
   return true;
 }
-async function fetchIndexPage(query) {
+async function fetchIndexPage(query, signal) {
   const url = new URL('/api/transfers', location.origin);
   for (const [key, value] of Object.entries(query)) if (value != null) url.searchParams.set(key, value);
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
   if (!response.ok) throw Object.assign(new Error('索引不可用'), { status: response.status });
   const body = await response.json();
   const quota = Number(response.headers.get('x-index-quota'));
@@ -61,7 +61,11 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       generation: 0, rpc: null, fallbackReason: null, wake: null, gap: null };
     const wake = () => { const fn = e.wake; e.wake = null; fn?.(); };
     e.handle = {
-      pause() { if (e.rpc) { e.rpc.pause(); return; } if (!['done', 'stopped', 'paused'].includes(e.status)) { e.status = 'paused'; emit(e); } },
+      pause(cancel = false) {
+        if (cancel) e.inflight?.abort();
+        if (e.rpc) { e.rpc.pause(cancel); return; }
+        if (!['done', 'stopped', 'paused'].includes(e.status)) { e.status = 'paused'; emit(e); }
+      },
       resume() { if (e.rpc) { e.rpc.resume(); return; } if (e.status === 'paused') { e.status = e.phase; wake(); emit(e); } },
       stop() { e.status = 'stopped'; e.rpc?.stop(); wake(); emit(e); },
       confirm() { if (e.status === 'stopped') return; if (e.rpc) { e.rpc.confirm(); return; } if (e.phase === 'confirm') { e.batchEnd += LOOKUP_BATCH_PAGES; e.phase = 'scanning'; if (e.status !== 'paused') e.status = e.phase; wake(); emit(e); } },
@@ -85,6 +89,17 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
     while (cache.size > SCAN_KEEP) { const key = cache.keys().next().value; cache.get(key).handle.stop(); cache.delete(key); }
     run(e);
     return e.handle;
+  }
+  async function read(e, request) {
+    const controller = e.inflight = new AbortController();
+    try {
+      const result = await request(controller.signal);
+      return controller.signal.aborted ? skip : result;
+    }
+    catch (error) {
+      if (controller.signal.aborted) return skip;
+      throw error;
+    } finally { e.inflight = null; }
   }
   function view(e) {
     const range = e.acc.snapshot().range;
@@ -154,27 +169,32 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
     e.gap = queue.run(async () => {
       if (generation !== e.generation || ['paused', 'stopped'].includes(e.handle.state().status)) return;
       const topic = '0x' + e.addr.slice(2).padStart(64, '0');
-      const request = async filter => {
-        if (['paused', 'stopped'].includes(e.handle.state().status)) return [];
-        if (requested) await sleep(200);
-        if (['paused', 'stopped'].includes(e.handle.state().status)) return [];
-        requested = true; e.requests++;
-        return rpc(net.rpc, 'eth_getLogs', [filter]);
-      };
-      const read = topics => readHistoryLogs(request, now, topics, from, to, 0, { address: USDC_NATIVE_LOG, decimals: 18 });
-      const sent = await read([TRANSFER_TOPIC, topic]), received = await read([TRANSFER_TOPIC, null, topic]);
-      const ids = new Set(), covered = new Map([...e.recent].map(([key, value]) => [key, value.count]));
-      const fresh = sent.concat(received).filter(event => {
-        if (ids.has(event.id)) return false; ids.add(event.id);
-        return !consume(covered, xkey(event));
+      return read(e, async signal => {
+        const request = async filter => {
+          signal.throwIfAborted();
+          if (['paused', 'stopped'].includes(e.handle.state().status)) return [];
+          if (requested) await sleep(200);
+          if (['paused', 'stopped'].includes(e.handle.state().status)) return [];
+          signal.throwIfAborted();
+          requested = true; e.requests++;
+          return rpc(net.rpc, 'eth_getLogs', [filter], undefined, { signal });
+        };
+        const read = topics => readHistoryLogs(request, now, topics, from, to, 0, { address: USDC_NATIVE_LOG, decimals: 18 });
+        const sent = await read([TRANSFER_TOPIC, topic]), received = await read([TRANSFER_TOPIC, null, topic]);
+        if (generation !== e.generation || signal.aborted) return;
+        const ids = new Set(), covered = new Map([...e.recent].map(([key, value]) => [key, value.count]));
+        const fresh = sent.concat(received).filter(event => {
+          if (ids.has(event.id)) return false; ids.add(event.id);
+          return !consume(covered, xkey(event));
+        });
+        for (const event of fresh) increment(e.livePending, xkey(event));
+        ingest(e, fresh, true); e.highest = Math.max(e.highest ?? 0, to); emit(e);
       });
-      for (const event of fresh) increment(e.livePending, xkey(event));
-      ingest(e, fresh, true); e.highest = Math.max(e.highest ?? 0, to); emit(e);
     }).finally(() => { e.gap = null; });
     return e.gap;
   }
-  async function degrade(e, reason) {
-    if (!await ready(e)) return;
+  async function degrade(e, generation, reason) {
+    if (!await ready(e, generation) || generation !== e.generation) return;
     e.fallbackReason = reason;
     const hasData = e.base.stats().count > 0;
     const unfinished = ['out', 'in'].filter(dir => e.edge[dir] !== 'done');
@@ -197,7 +217,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       return coverage.some(value => !value) && !alreadyCounted;
     };
     e.fallingBack = true;
-    e.rpc = fallback.start(e.addr, { startFrom, accept, accumulator: e.acc, onProgress: () => emit(e) });
+    e.rpc = fallback.start(e.addr, { startFrom, initialHead: e.head, accept, accumulator: e.acc, onProgress: () => emit(e) });
     e.fallingBack = false; emit(e);
   }
   function run(e) {
@@ -212,7 +232,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
         while (await ready(e, generation)) {
           const block = await queue.run(async () => {
             if (generation !== e.generation || ['paused', 'stopped'].includes(e.status)) return skip;
-            try { return await rpc(net.rpc, 'eth_blockNumber', []); } catch { return null; }
+            try { return await read(e, signal => rpc(net.rpc, 'eth_blockNumber', [], undefined, { signal })); } catch { return null; }
           });
           if (block === skip) continue;
           head = parseInt(block, 16); e.anchor = now();
@@ -222,7 +242,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
       if (generation !== e.generation) return;
       e.head = Number.isSafeInteger(head) && head > 0 ? head : null; e.initialHead ??= e.head; e.highest = Math.max(e.highest ?? 0, head ?? 0);
       while (await ready(e, generation)) {
-        if (net.key !== 'mainnet') { await degrade(e, 'network'); return; }
+        if (net.key !== 'mainnet') { await degrade(e, generation, 'network'); return; }
         const pendingRefresh = e.directions.filter(d => d.original);
         const refreshing = pendingRefresh.length > 0;
         const available = refreshing ? pendingRefresh : e.directions.filter(d => !d.done);
@@ -240,7 +260,8 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
           if (requested) await sleep(200);
           if (generation !== e.generation || ['paused', 'confirm', 'stopped'].includes(e.status)) return skip;
           requested = true; e.requests++;
-          return fetchPage({ addr: e.addr, dir: direction.dir, ...(direction.cursor ? { cursor: direction.cursor } : { limit: '500' }), net: net.key });
+          return read(e, signal => fetchPage({ addr: e.addr, dir: direction.dir,
+            ...(direction.cursor ? { cursor: direction.cursor } : { limit: '500' }), net: net.key }, signal));
         });
         if (page === skip) continue;
         if (e.status === 'stopped' || generation !== e.generation) return;
@@ -263,7 +284,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
     } catch {
       if (e.status === 'stopped' || generation !== e.generation) return;
       if (e.limited) { e.status = e.phase = 'done'; emit(e); return; }
-      await degrade(e, 'unavailable');
+      await degrade(e, generation, 'unavailable');
     }
   }
   return { start, queue, runExclusive: fn => fallback.runExclusive(fn) };
