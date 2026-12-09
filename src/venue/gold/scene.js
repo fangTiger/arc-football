@@ -1,3 +1,5 @@
+import { pickTarget } from '../interact.js';
+import { goldRow } from './hud.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import { t } from '../../world/i18n-city.js';
 import * as THREE from 'three';
@@ -117,7 +119,7 @@ function clock(scene, brass) {
   };
 }
 
-export function createInterior({ markTransaction, engine }) {
+export function createInterior({ markTransaction, engine, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2e211a');
   const camera = new THREE.PerspectiveCamera(41, 1, .1, 72);
@@ -158,7 +160,10 @@ export function createInterior({ markTransaction, engine }) {
   const board = createGoldBoard(scene, brass, wood);
   const updateClock = clock(scene, brass);
   for (const x of [-7.7, 7.7]) counter(scene, x, 1.9, 4.75, wood, brass, velvet, glass);
-  counter(scene, 0, 1.7, 5.6, wood, brass, velvet);
+  const tradeCounter = new THREE.Group();
+  tradeCounter.position.z = 1.7;
+  scene.add(tradeCounter);
+  counter(tradeCounter, 0, 0, 5.6, wood, brass, velvet);
   addGoldProps(scene, { brass, velvet, black });
   const scale = createGoldScale(scene, brass, barGeo, gold);
   const ingots = batch(scene, barGeo, gold, 400);
@@ -217,7 +222,7 @@ export function createInterior({ markTransaction, engine }) {
       ] })),
     ],
   });
-  let recent = [];
+  let recent = [], latestTrade;
   let customers = [], appearance = [];
   function dress(action) {
     const entries = [action.from, action.to];
@@ -297,8 +302,14 @@ export function createInterior({ markTransaction, engine }) {
 
   return {
     scene, camera, ambient, grade: { ...VENUE_GRADE, exposure: 1.06, vig: .68 },
+    interaction: {
+      targets: () => latestTrade ? [tradeCounter] : [],
+      resolve: hit => pickTarget(hit, latestTrade, tradeCounter, 'counter'),
+      onSelect: ({ value }) => showDetail(goldRow(value)),
+    },
     apply(actions, state, { active }) {
       recent = state.recent;
+      latestTrade = state.latest;
       const at = performance.now();
       if (board.set(goldSummary(state), at, active && actions.some(action => action.type === 'price' && action.animate !== false))) {
         bus.emit('market:sound', { place: 'gold', kind: 'flip' });

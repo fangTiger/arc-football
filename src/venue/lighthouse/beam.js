@@ -69,7 +69,7 @@ export function createLighthouseBeam(group) {
   }
 
   return {
-    direction,
+    direction, spot,
     get tier() { return active?.tier; },
     get active() { return active; },
     enqueue(action) {

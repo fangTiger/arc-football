@@ -1,3 +1,4 @@
+import { pickPoint, pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { rng } from '../../render/textures.js';
@@ -106,17 +107,22 @@ function hall(scene) {
 
   const cylinder = new THREE.CylinderGeometry(.26, .31, 1, 12);
   const base = new THREE.CylinderGeometry(.16, .23, 1, 10);
-  for (const x of WINDOWS) {
+  const desks = WINDOWS.map((x, index) => {
     place(dark, x, 3.03, -7.48, 7.32, 5.35, .24);
     for (let i = -7; i <= 7; i++) place(timber, x + i * .44, 3.43, -7.28, .06, 3.82, .13);
     place(teal, x, .66, -7.28, 6.60, .03, .05);
-    place(timber, x, .56, -2.08, 5.46, 1.12, 1.44);
-    place(stone, x, 1.18, -2.08, 5.62, .23, 1.6);
-    place(bronze, x, 1.04, -1.341, 5.26, .061, .047);
-    place(dark, x, .51, -1.338, 4.93, .52, .054);
-    for (const offset of [-2.33, -.78, .78, 2.33]) place(bronze, x + offset, .52, -1.30, .045, .57, .056);
-    place(dark, x - 1.93, 1.36, -2.08, .83, .13, .51);
-    place(bronze, x + .99, 1.32, -1.99, .79, .055, .45);
+    const desk = new THREE.Group();
+    desk.position.set(x, .64, -2.08);
+    desk.userData.counter = index;
+    scene.add(desk);
+    const front = (material, dx, y, z, ...size) => mesh(desk, cube, material, dx, y - .64, z + 2.08, ...size);
+    front(timber, 0, .56, -2.08, 5.46, 1.12, 1.44);
+    front(stone, 0, 1.18, -2.08, 5.62, .23, 1.6);
+    front(bronze, 0, 1.04, -1.341, 5.26, .061, .047);
+    front(dark, 0, .51, -1.338, 4.93, .52, .054);
+    for (const dx of [-2.33, -.78, .78, 2.33]) front(bronze, dx, .52, -1.30, .045, .57, .056);
+    front(dark, -1.93, 1.36, -2.08, .83, .13, .51);
+    front(bronze, .99, 1.32, -1.99, .79, .055, .45);
     place(bronze, x, 8.43, -4.1, 5.98, .22, .35);
     for (const offset of [-1.9, 0, 1.9]) {
       mesh(staticSet, cylinder, bronze, x + offset, 8.23, -4.1, 1, .27);
@@ -126,7 +132,8 @@ function hall(scene) {
     spot.position.set(x, 7.94, -3.9);
     spot.target.position.set(x - .46, .2, -5.2);
     scene.add(spot, spot.target);
-  }
+    return desk;
+  });
   for (const x of [-11, -5, -3, 3, 5, 11]) for (const z of [2, 4.9]) {
     mesh(staticSet, base, bronze, x, .05, z, 1, .10);
     place(bronze, x, .47, z, .066, .91, .066);
@@ -136,7 +143,7 @@ function hall(scene) {
   staticSet.traverse(({ geometry }) => { if (geometry && geometry !== cube) originals.add(geometry); });
   bake(staticSet);
   originals.forEach(geometry => geometry.dispose());
-  return { bronze, stone, dark, warm };
+  return { bronze, stone, dark, warm, desks };
 }
 
 function createCounter(scene, x, index, materials) {
@@ -285,7 +292,7 @@ function animate(counter, now, reduced) {
   packet.rotation.set(move.target === 'tank' && move.inward ? -lift * 1.2 : 0, lift * .32, 0);
 }
 
-export function createInterior({ engine }) {
+export function createInterior({ engine, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#24302e');
   // 将主体对准抽屉左侧的可用区域。
@@ -300,6 +307,10 @@ export function createInterior({ engine }) {
   sign(scene, 10.28, 1.05, 0, 7.10, -7.01,
     { aspectCorrect: true, fill: '#202e2d', border: '#b5915a', ink: '#ffe6b4', size: 145 }).paint(() => t('cityPlace_lending'));
   const counters = WINDOWS.map((x, index) => createCounter(scene, x, index, materials));
+  for (const counter of counters) {
+    counter.front = materials.desks[counter.index];
+    for (const target of [counter.glass, counter.rate.face, counter.door]) target.userData.counter = counter.index;
+  }
   // 每个柜台分别取背景与招牌、前台面、水箱和保险柜的包围角点。
   const focusPoints = WINDOWS.flatMap(center => [
     [[-3.66, 3.66], [.355, 6.33], [-7.60, -7.08]],
@@ -339,6 +350,17 @@ export function createInterior({ engine }) {
 
   return {
     scene, camera, grade: GRADE, ambient,
+    interaction: {
+      targets: () => counters.flatMap(counter => displayed[counter.index]
+        ? [counter.front, counter.glass, counter.rate.face, counter.door] : []),
+      resolve(hit) {
+        for (let object = hit.object; object; object = object.parent) {
+          const index = object.userData.counter;
+          if (index != null) return pickTarget(hit, displayed[index], object);
+        }
+      },
+      onSelect: ({ value }) => showDetail({ marketId: value.id, key: value.id }),
+    },
     setQuiet(value) { idle = value.idle; },
     apply(actions, state, { active } = {}) {
       markets = rankedMarkets(state);
@@ -397,7 +419,8 @@ export function createInterior({ engine }) {
         counter.packet.visible = false;
       }
     },
-    stats: () => ({ focusBounds: focusBounds(),
+    stats: () => ({ pickPoint: displayed.length && pickPoint(counters[Math.min(1, displayed.length - 1)].front, camera, engine.renderer.domElement),
+      focusBounds: focusBounds(),
       counters: displayed.length, markets: Object.fromEntries(markets.map(({ id, status }) => [id, utilization(status)])),
       queued: counters.reduce((sum, counter) => sum + counter.queue.length, 0),
       activeKinds: counters.flatMap(counter => counter.job ? [counter.job.kind] : []),

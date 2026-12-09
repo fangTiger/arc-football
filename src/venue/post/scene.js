@@ -1,7 +1,8 @@
+import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { createGlow, VENUE_GRADE } from '../scene-kit.js';
-import { disposeMarket, pickMesh } from '../market-scene.js';
+import { disposeMarket } from '../market-scene.js';
 import { DELIVERY_SLOT, PRESS, buildHall } from './hall.js';
 import { BAG_LIP, BAG_Z, CURRENCIES, bagX } from './station.js';
 import { letterScale, makeLetter } from './letter.js';
@@ -62,9 +63,9 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   const bags = CURRENCIES.map(() => ({ size: 1, pulse: 0 }));
   let current, age = 0, inked = false, phase, flash = 0, slotFlash = 0, cameraFollow = null;
   let scaleLoad = 0;
-  let state, active = false, stopPicking, accounts = 0, paintedAccounts = 0;
-  const projected = new THREE.Vector3();
   const canvas = engine.renderer.domElement;
+  let state, active = false, accounts = 0, paintedAccounts = 0;
+  const projected = new THREE.Vector3();
   const incomingAge = () => current?.kind === 'in' ? age : null;
   const ambient = createPostPeople(scene, () => state?.recent ?? [], incomingAge, carryLetter);
 
@@ -230,28 +231,22 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
     },
     resume() {
       active = true;
-      if (engine.webgl) stopPicking = pickMesh(canvas, camera, () => {
-        const targets = [hall.board.face];
-        if (letter.root.visible) targets.push(letter.face);
-        return targets;
-      }, ({ object }) => object === hall.board.face ? showTab(2) : showDetail(current), object => {
-        const hovered = object === hall.board.face;
-        hall.board.hover(hovered);
-        canvas.style.cursor = hovered ? 'pointer' : '';
-      });
+    },
+    interaction: {
+      targets: () => [hall.board.face, ...(letter.root.visible && current ? [letter.face] : [])],
+      resolve: hit => pickTarget(hit, hit.object === hall.board.face ? 'board' : current, hit.object),
+      onHover: target => hall.board.hover(target?.root === hall.board.face),
+      onSelect: ({ value }) => value === 'board' ? showTab(2) : showDetail(value),
     },
     suspend() {
       active = false;
-      stopPicking?.();
-      hall.board.hover(false);
-      canvas.style.cursor = '';
       queue.length = 0;
       paintedAccounts = accounts;
       flash = slotFlash = 0;
       for (const bag of bags) bag.pulse = 0;
       stopLetter();
     },
-    dispose() { stopPicking?.(); disposeMarket(scene); },
+    dispose() { disposeMarket(scene); },
     stats() {
       const bounds = canvas.getBoundingClientRect();
       const { position, scale } = hall.board.face;

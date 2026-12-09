@@ -1,10 +1,11 @@
+import { pickTarget } from '../interact.js';
 import { createHudCollapse } from '../hud/collapse.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { t } from '../../world/i18n-city.js';
 import { VENUE_GRADE } from '../scene-kit.js';
-import { disposeMarket, hash, pickMesh, sparkField } from '../market-scene.js';
+import { disposeMarket, hash, sparkField } from '../market-scene.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { link } from '../market-hud.js';
 import { bench, bin, buildShop } from './shop.js';
@@ -14,7 +15,7 @@ import { keyPhase, keyTiming } from './presentation.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.08, bloom: [.47, .35, .87], vig: .83 };
 
-export function createInterior({ markTransaction, engine, net, runtime, showDetail, showTab }) {
+export function createInterior({ markTransaction, net, runtime, showDetail, showTab }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#262b28');
   scene.add(new THREE.HemisphereLight('#e5e8dd', '#625a51', 2.15));
@@ -45,7 +46,7 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
   const safetyCopy = document.createElement('div');
   safety.append(safetyTitle, safetyCopy);
   const queue = [];
-  let state, showing, startedAt = -Infinity, played = 0, stopPicking, attached = false, wallSecond = -1;
+  let state, showing, startedAt = -Infinity, played = 0, attached = false, wallSecond = -1;
   let angle = 0, sparksAt = -1, timing, phase = 'idle';
   const { lerp } = THREE.MathUtils;
   const grindEnd = new THREE.Vector3(bench[0] + .79, 2.07, bench[2] + .30);
@@ -181,20 +182,20 @@ export function createInterior({ markTransaction, engine, net, runtime, showDeta
       document.querySelector('[data-venue=keys]').append(safety);
       attached = true;
       safety.hidden = !state?.safetyTip;
-      stopPicking = pickMesh(engine.renderer.domElement, camera,
-        () => [...wall.targets.filter(part => part.count), ...shop.plates.map(plate => plate.face)], hit => {
-          if (hit.instanceId != null) {
-            const row = wall.action(hit);
-            if (row) showDetail(describeApproval(row));
-          } else {
-            runtime.spender = state?.topSpenders[shop.plates.findIndex(plate => plate.face === hit.object)]?.address;
-            showTab(1);
-          }
-        });
+    },
+    interaction: {
+      targets: () => [...wall.targets.filter(part => part.count),
+        ...shop.plates.filter((_, index) => state?.topSpenders[index]).map(plate => plate.face)],
+      resolve: hit => pickTarget(hit, hit.instanceId != null ? wall.action(hit) :
+        state?.topSpenders[shop.plates.findIndex(plate => plate.face === hit.object)]),
+      onSelect({ instanceId, value }) {
+        if (instanceId != null) return showDetail(describeApproval(value));
+        runtime.spender = value.address;
+        return showTab(1);
+      },
     },
     suspend() {
       ambient.finishAssistance();
-      stopPicking?.();
       attached = false;
       safety.remove();
       queue.length = 0;

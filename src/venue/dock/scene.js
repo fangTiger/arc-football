@@ -1,8 +1,9 @@
+import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { t } from '../../world/i18n-city.js';
 import { createAmbient, patrol } from '../ambient.js';
-import { disposeMarket, pickMesh, sign } from '../market-scene.js';
+import { disposeMarket, sign } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { createDockCrane } from './crane.js';
 import { dockRow } from './hud.js';
@@ -43,7 +44,7 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
     .paint(() => t('dockShed'));
   const yard = createDockYard(scene, cargo, container);
   const crane = createDockCrane(scene, cargo, container);
-  let state = dockInitial, queue = [], current, unpick, fixedPools, elapsed = 0;
+  let state = dockInitial, queue = [], current, fixedPools, elapsed = 0;
   let visit, enriching, retryAt = 0;
   const ambient = createAmbient({
     scene, seed: 924, minimumTraffic: 2, recent: () => state.recent,
@@ -138,17 +139,15 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
     resume() {
       visit = new AbortController();
       retryAt = 0;
-      const canvas = engine.renderer?.domElement;
-      if (canvas) unpick = pickMesh(canvas, camera, () => engine.transitioning ? [] : yard.targets, hit => {
-        const action = yard.row(hit);
-        if (action) showDetail(dockRow(action));
-      });
+    },
+    interaction: {
+      targets: () => yard.targets.filter(mesh => mesh.count),
+      resolve: hit => pickTarget(hit, yard.row(hit), hit.object === yard.boxes ? yard.boxes : yard.frames),
+      onSelect: ({ value }) => showDetail(dockRow(value)),
     },
     suspend() {
       visit?.abort();
       visit = undefined;
-      unpick?.();
-      unpick = undefined;
       clearMotion();
       renderYard();
     },

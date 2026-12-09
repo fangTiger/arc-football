@@ -1075,6 +1075,21 @@ try {
   await test('出块议事厅：市政区入口、回填、议事槌、详情和高档预算',
     (page, chunks) => checkCouncil(page, chunks, council), { respond: council.respond, timezoneId: 'UTC' });
 
+  const picking = [
+    { id: 'lending', fixture: lendingMock(), points: info => [info.pickPoint], heading: /市场/ },
+    { id: 'council', fixture: councilMock(), points: info => info.pickPoints, heading: /^#/ },
+    { id: 'exchange', fixture: exchangeMock(), points: info => [info.pickPoint], heading: /\S/ },
+    { id: 'workshop', fixture: workshopMock(), points: info => [info.machinePoint], field: '<WorkshopFixture>' },
+  ];
+  let pickFixture = picking[0].fixture;
+  await test('场所拾取反馈：借贷行、议事厅、交易所和开发者工坊', page => verifyVenuePicking(page, picking, fixture => {
+    pickFixture = fixture;
+  }), {
+    respond: (...args) => pickFixture.respond(...args),
+    respondSourcify: url => pickFixture.respondSourcify?.(url),
+    timezoneId: 'UTC',
+  });
+
   await test('未知场所提示', async page => {
     await open(page, '?place=nowhere&lang=zh');
     await settled(page, 'map');
@@ -1641,7 +1656,10 @@ async function verifyBridge(page, rpc) {
     return sampleMemory(page);
   }
   await exit();
-  // 首次转场会上传沿途可见的地图资源，先预热地图再建立回收基线。
+  // 报告结束后的地图机位不同，先按待测路线完成一次往返。
+  await expireBridge();
+  await enter();
+  await exit();
   const baseline = await expireBridge();
   for (let index = 0; index < 5; index++) {
     await enter();
@@ -2526,12 +2544,19 @@ async function verifyFx(page, rpc) {
     return !enabled && ctx === 'suspended';
   });
 
-  async function release() {
+  async function release(warm = false) {
     await exit();
+    if (warm) {
+      // 地图空闲时会预热体育场，采样前等待该批常驻 GPU 资源上传完成。
+      await page.waitForFunction(() => performance.getEntriesByName('stadium-warm').length > 0);
+    }
     await page.evaluate(() => window.__cityE2E.expireFx());
     await page.waitForFunction(() => window.__debug.place().scenes.fx === 'disposed');
     return sampleMemory(page);
   }
+  // 保持与采样相同的往返路线，让地图近景先完成首次上传。
+  await release(true);
+  await enter();
   const memory = [await release()];
   for (let i = 0; i < 5; i++) {
     await enter();
@@ -3635,10 +3660,13 @@ async function verifyGoldApartments(page, rpc) {
     budget(sample, 'high', calls, 200_000, label);
     assert.ok(sample.medianMs <= 12, label + '帧时间中位数应 ≤12 ms');
   }
-  const baseline = await release(['gold', 'apartments']);
+  await release(['gold', 'apartments']);
   const memory = {};
   for (const id of ['gold', 'apartments']) {
-    const samples = [baseline];
+    // 先走一趟同样的路线，预热地图首次接近场所时常驻的近景资源。
+    await enterMarket(page, id);
+    await exit(id);
+    const samples = [await release([id])];
     for (let i = 0; i < 5; i++) {
       await enterMarket(page, id);
       await exit(id);
@@ -4230,6 +4258,7 @@ async function checkArcade(page, chunks) {
     const hovered = document.elementFromPoint(...window.__debug.arcadePoint('niuma'));
     return getComputedStyle(hovered).cursor;
   });
+  await page.locator('.venue-pick-tip').waitFor({ state: 'visible' });
   assert.equal(await hovered(), 'pointer', '总览的牛马屏幕应可悬停');
   await arcadePlayLit(page);
   await shot('hover-niuma-zh');
@@ -4868,6 +4897,49 @@ function exchangeMock() {
         && (arg.topics ?? []).every((entry, i) => entry == null || [entry].flat().includes(log.topics[i])));
     },
   };
+}
+
+async function verifyVenuePicking(page, cases, useFixture) {
+  const tip = page.locator('.venue-pick-tip');
+  const screenshotDir = process.env.CITY_PICK_SHOTS;
+  if (screenshotDir) mkdirSync(screenshotDir, { recursive: true });
+  await page.clock.install({ time: cases[0].fixture.start });
+  for (const { id, fixture, points, heading, field } of cases) {
+    useFixture(fixture);
+    fixture.continueHistory?.();
+    await page.clock.setSystemTime(fixture.start + 1000);
+    await open(page, '?place=' + id + '&lang=zh');
+    await settled(page, id);
+    const pointKey = { council: 'pickPoints', workshop: 'machinePoint' }[id] ?? 'pickPoint';
+    await page.waitForFunction(([id, key]) => window.__debug.venue(id)?.[key]?.length, [id, pointKey]);
+    const candidates = points(await marketDebug(page, id)).filter(Boolean);
+    const canvasPoints = await page.evaluate(candidates => candidates.filter(([x, y]) =>
+      document.elementFromPoint(x, y)?.id === 'gl'), candidates);
+    assert.ok(canvasPoints.length, id + ' 应有未被面板遮挡的可点物件');
+    const [x, y] = canvasPoints[0];
+    const targetIndex = candidates.findIndex(([px, py]) => px === x && py === y);
+    const detail = page.locator('[data-venue=' + id + '] .venue-drawer .venue-detail');
+    await page.mouse.move(x, y);
+    await tip.filter({ hasText: /^点击查看详情$/ }).waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
+    if (screenshotDir && id === 'lending') await page.screenshot({ path: screenshotDir + '/hover.png' });
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y, { steps: 4 });
+    if (id === 'lending') await page.waitForFunction(x => Math.abs(window.__debug.venue('lending').pickPoint[0] - x) > 5, x);
+    await page.mouse.up();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    assert.equal(await detail.count(), 0, id + ' 拖动后不得打开详情');
+    const [clickX, clickY] = points(await marketDebug(page, id))[targetIndex];
+    await page.mouse.click(clickX, clickY);
+    await (field ? detail.getByText(field, { exact: true }) : detail.getByRole('heading', { name: heading }).first()).waitFor();
+    if (screenshotDir && id === 'lending') {
+      await page.mouse.move(10, 10);
+      await tip.waitFor({ state: 'hidden' });
+      await page.screenshot({ path: screenshotDir + '/click.png' });
+    }
+    await detail.locator('.venue-detail-close').click();
+    await detail.waitFor({ state: 'hidden' });
+  }
 }
 
 async function checkExchange(page, chunks, rpc) {
@@ -5640,6 +5712,7 @@ async function checkWorkshop(page, chunks, rpc) {
   const point = await page.waitForFunction(() => window.__debug.venue('workshop')?.machinePoint);
   const [x, y] = await point.jsonValue();
   await page.mouse.move(x, y);
+  await page.locator('.venue-pick-tip').waitFor({ state: 'visible' });
   assert.equal(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]), 'pointer');
   await page.mouse.click(x, y);
   const detail = venue.locator('.venue-detail');

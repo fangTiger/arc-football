@@ -46,17 +46,20 @@ export function lendingRow(event, state) {
   };
 }
 
+function marketFields({ params, status, accrual }) {
+  return [
+    field('lendingLoan', lendingLabel(params?.loanToken)), field('lendingCollateral', lendingLabel(params?.collateralToken)),
+    field('lendingDeposits', amount(status?.totalSupplyAssets, params?.loanToken)),
+    field('lendingLoans', amount(status?.totalBorrowAssets, params?.loanToken)),
+    field('lendingUtilization', lendingPercent(utilization(status))),
+    field('lendingLltv', lendingPercent(params && Number(params.lltv) / 1e18)),
+    field('lendingApr', lendingApr(accrual?.rate)),
+  ];
+}
+
 function drawMarkets(document, state) {
-  const markets = rankedMarkets(state);
-  const rows = markets.map(({ id, params, status, accrual, failed, price, priceBase }) => {
-    const fields = [
-      field('lendingLoan', lendingLabel(params?.loanToken)), field('lendingCollateral', lendingLabel(params?.collateralToken)),
-      field('lendingDeposits', amount(status?.totalSupplyAssets, params?.loanToken)),
-      field('lendingLoans', amount(status?.totalBorrowAssets, params?.loanToken)),
-      field('lendingUtilization', lendingPercent(utilization(status))),
-      field('lendingLltv', lendingPercent(params && Number(params.lltv) / 1e18)),
-      field('lendingApr', lendingApr(accrual?.rate)),
-    ];
+  const rows = rankedMarkets(state).map(({ id, params, status, accrual, failed, price, priceBase }) => {
+    const fields = marketFields({ params, status, accrual });
     const change = priceBase == null ? 0 : price / priceBase - 1;
     const quote = price == null ? node('dd', '—') : node('dd', null, [
       node('span', lendingQuote(price, params.loanToken)),
@@ -88,6 +91,17 @@ export function lendingHud({ state }) {
     metrics: [...scoreFields(summary), field('lendingNetCollateral', totals(summary.collateral)),
       field('lendingPeak', lendingPercent(summary.peak))],
     actions: getRows(state.recent, event => lendingRow(event, state)),
+    describeAction({ marketId }) {
+      const market = state.markets.get(marketId);
+      if (!market) return;
+      const { price, params } = market;
+      return {
+        key: marketId, detailTitle: t('lendingMarkets') + ' · ' + shortAddress(marketId), footer: [],
+        fields: [abbreviate('lendingMarketId', marketId), ...marketFields(market),
+          field('lendingCollateralPrice', price == null ? '—' : lendingQuote(price, params.loanToken))],
+        note: t('lendingPriceNotice'),
+      };
+    },
     ticker: false,
     tabs: [{ label: t('lendingMarkets'), draw: document => drawMarkets(document, state) }],
   };

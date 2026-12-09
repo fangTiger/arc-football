@@ -152,11 +152,7 @@ export function createVehicleMeshes(scene, limit, { detail = false, headlightPro
         if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
       }
     },
-    pick(raycaster) {
-      const meshes = Object.values(bodies).filter(mesh => mesh.count > 0);
-      meshes.forEach(mesh => mesh.computeBoundingSphere());
-      const hit = raycaster.intersectObjects(meshes, false)[0];
-      return hit && links.get(hit.object)[hit.instanceId];
-    },
+    targets() { return Object.values(bodies).filter(mesh => mesh.count > 0); },
+    action(hit) { return links.get(hit.object)?.[hit.instanceId]; },
   };
 }

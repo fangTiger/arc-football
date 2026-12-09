@@ -1,8 +1,9 @@
+import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { t } from '../../world/i18n-city.js';
 import { eventKey } from '../hourly.js';
-import { batch, cube, disposeMarket, hash, instance, lit, mesh, pickMesh, sign, surface } from '../market-scene.js';
+import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { agentRow } from './hud.js';
 import { DRAWER_LIMIT } from './rules.js';
@@ -184,7 +185,7 @@ export function createInterior({ engine, showDetail }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const jobs = [];
   let state, current, called, phase = 'idle', installed = 0, flashes = 0, flashUntil = 0;
-  let notice, unpick;
+  let notice;
   const waiting = new Map();
 
   function paintWall() {
@@ -263,7 +264,6 @@ export function createInterior({ engine, showDetail }) {
   }
 
   function suspend() {
-    unpick?.();
     jobs.length = 0;
     waiting.clear();
     current = called = undefined;
@@ -308,12 +308,11 @@ export function createInterior({ engine, showDetail }) {
     },
     localize,
     resume() {
-      const canvas = engine.renderer?.domElement;
-      if (canvas) unpick = pickMesh(canvas, camera, () => engine.transitioning ? [] : [drawers],
-        ({ instanceId }) => {
-          const event = state?.drawers[instanceId];
-          if (event) showDetail(agentRow(event));
-        });
+    },
+    interaction: {
+      targets: () => drawers.count ? [drawers] : [],
+      resolve: hit => pickTarget(hit, state?.drawers[hit.instanceId]),
+      onSelect: ({ value }) => showDetail(agentRow(value)),
     },
     suspend,
     stats: () => ({ focusBounds: focusBounds(), drawers: state?.drawers.length ?? 0, grayDrawers: state?.drawers.filter(event => event.batch).length ?? 0,

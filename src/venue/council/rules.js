@@ -9,7 +9,7 @@ export function blockInterval(first, last) {
 }
 
 export function createCouncilState() {
-  const seats = new Map();
+  const seats = new Map(), latestBySeat = new Map();
   const recent = [];
   const proposers = new Set();
   let first, last, observed, unobserved, streak, longest, counts;
@@ -29,6 +29,7 @@ export function createCouncilState() {
       const previous = last;
       const gap = previous ? block.height - previous.height - 1 : 0;
       last = { ...block, interval: blockInterval(previous, block) };
+      if (seats.has(block.proposer)) latestBySeat.set(block.proposer, last);
       recent.unshift(last);
       if (recent.length > 24) recent.pop();
       if (block.at < start) continue;
@@ -51,5 +52,5 @@ export function createCouncilState() {
     };
   }
 
-  return { seats, recent, add, summary, resetPeriod, proposerCount: () => proposers.size };
+  return { seats, latestBySeat, recent, add, summary, resetPeriod, proposerCount: () => proposers.size };
 }

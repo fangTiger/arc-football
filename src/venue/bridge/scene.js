@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { t } from '../../world/i18n-city.js';
@@ -82,8 +83,6 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   const queue = createBridgeTraffic(BRIDGE_VEHICLE_LIMIT);
   const canvas = engine.renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const raycaster = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
   const target = new Vector3(), offset = new Vector3(), shot = new Vector3(), highlight = new Vector3();
   const lastStart = Array(14).fill(-Infinity), lastGate = Array(14).fill(-Infinity);
   let listeners, pointer, director, state, signsState, time = 0, intake = -Infinity, shift = -Infinity;
@@ -236,13 +235,6 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     }
   }
 
-  function pick(event) {
-    const rect = canvas.getBoundingClientRect();
-    ndc.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
-    raycaster.setFromCamera(ndc, camera);
-    const action = display.pick(raycaster);
-    if (action) showDetail(action);
-  }
   function resume() {
     listeners = new AbortController();
     const { signal } = listeners;
@@ -254,7 +246,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     canvas.addEventListener('pointermove', event => {
       if (event.pointerId !== pointer?.id) return;
       const x = event.clientX - pointer.x, y = event.clientY - pointer.y;
-      pointer.moved ||= Math.hypot(x, y) > 4;
+      pointer.moved ||= Math.hypot(x, y) > 5;
       if (pointer.moved) {
         yaw = clamp(pointer.yaw - x * .0011, -.20, .20);
         pitch = clamp(pointer.pitch - y * .0011, -.14, .14);
@@ -262,7 +254,6 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     }, { signal });
     canvas.addEventListener('pointerup', event => {
       if (event.pointerId !== pointer?.id) return;
-      if (!pointer.moved) pick(event);
       pointer = null;
     }, { signal });
     canvas.addEventListener('lostpointercapture', () => { pointer = null; }, { signal });
@@ -283,6 +274,12 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
 
   aim(0, 0);
   return {
+    interaction: {
+      handlesDrag: true,
+      targets: display.targets,
+      resolve: hit => pickTarget(hit, display.action(hit)),
+      onSelect: ({ value }) => showDetail(value),
+    },
     scene, camera, grade, apply, snapshot, roll, resume, suspend,
     setQuiet(value) {
       idle = value.idle;

@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
@@ -27,8 +28,15 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
   const canvas = engine.renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const target = new THREE.Vector3(), shot = new THREE.Vector3(), offset = new THREE.Vector3();
-  const ndc = new THREE.Vector2(), ray = new THREE.Raycaster();
-  const center = new THREE.Vector3(), hit = new THREE.Vector3(), sphere = new THREE.Sphere(center, .59);
+  // 球形拾取范围沿用顾客原有的命中半径。
+  const hitShape = new THREE.SphereGeometry(.59, 12, 8);
+  const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  const hitTargets = Array.from({ length: CUSTOMER_LIMIT }, (_, customer) => {
+    const target = new THREE.Mesh(hitShape, hitMaterial);
+    target.userData.customer = customer;
+    scene.add(target);
+    return target;
+  });
   const coin = new THREE.Mesh(new THREE.CylinderGeometry(.072, .072, .022, 12),
     new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd47d').multiplyScalar(2.3) }));
   coin.visible = false;
@@ -179,6 +187,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
       }
     }
     customers.end();
+    visible.forEach(({ x, z }, index) => hitTargets[index].position.set(x, 1.08, z));
   }
 
   function aim(dt, now) {
@@ -206,20 +215,6 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     }
   }
 
-  function pick(event) {
-    const rect = canvas.getBoundingClientRect();
-    ndc.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
-    ray.setFromCamera(ndc, camera);
-    let nearest, distance = Infinity;
-    for (const entry of visible) {
-      center.set(entry.x, 1.08, entry.z);
-      if (!ray.ray.intersectSphere(sphere, hit)) continue;
-      const d = hit.distanceToSquared(ray.ray.origin);
-      if (d < distance) { nearest = entry; distance = d; }
-    }
-    if (nearest) showDetail(nearest.action);
-  }
-
   function resume() {
     playing = true;
     listeners = new AbortController();
@@ -232,7 +227,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     canvas.addEventListener('pointermove', event => {
       if (event.pointerId !== pointer?.id) return;
       const x = event.clientX - pointer.x, y = event.clientY - pointer.y;
-      pointer.moved ||= Math.hypot(x, y) > 4;
+      pointer.moved ||= Math.hypot(x, y) > 5;
       if (pointer.moved) {
         yaw = clamp(pointer.yaw - x * .0012, -.15, .15);
         pitch = clamp(pointer.pitch - y * .0012, -.13, .13);
@@ -240,7 +235,6 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     }, { signal });
     canvas.addEventListener('pointerup', event => {
       if (event.pointerId !== pointer?.id) return;
-      if (!pointer.moved) pick(event);
       pointer = null;
     }, { signal });
     canvas.addEventListener('lostpointercapture', () => { pointer = null; }, { signal });
@@ -281,6 +275,12 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
 
   aim(0, 0);
   return { scene, camera, ambient, grade, apply, update, resume, suspend, roll, snapshot,
+    interaction: {
+      handlesDrag: true,
+      targets: () => hitTargets.slice(0, visible.length),
+      resolve: hit => pickTarget(hit, visible[hit.object.userData.customer]?.action),
+      onSelect: ({ value }) => showDetail(value),
+    },
     setQuiet(value) {
       if (idle && !value.idle) flip = -Infinity;
       idle = value.idle;

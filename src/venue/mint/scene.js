@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, patrol, walk, work } from '../ambient.js';
 import { formatSummaryAmount as formatAmount } from '../amount.js';
 import { reasonForAction } from './reasons.js';
@@ -5,7 +6,6 @@ import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { rng } from '../../render/textures.js';
 import { lang, t } from '../../world/i18n-city.js';
-import { aimPointerRay } from '../../world/navigation.js';
 import { VENUE_GRADE } from '../scene-kit.js';
 import { advanceCoinBelt, createActionQueue } from './animation.js';
 import { MINT_SHIFT_MS } from './config.js';
@@ -142,7 +142,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   const effects = [], flying = [], particles = [];
   const random = rng(415), actor = new THREE.Object3D();
   const highlight = new Vector3();
-  const target = new Vector3(), offset = new Vector3(), ray = { ray: new THREE.Ray(), near: camera.near, far: camera.far };
+  const target = new Vector3(), offset = new Vector3();
   const canvas = renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let active, state, lastBatch, lastBoard, lastLed, lastRead, lastTime;
@@ -393,26 +393,6 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     }
   }
 
-  function pick(event) {
-    const rect = canvas.getBoundingClientRect();
-    aimPointerRay(ray.ray, {
-      x: (event.clientX - rect.left) / rect.width * 2 - 1,
-      y: 1 - (event.clientY - rect.top) / rect.height * 2,
-    }, camera);
-    const candidates = [batches.USDC.mesh, batches.EURC.mesh, machines.flameBlue, machines.flameE]
-      .filter(mesh => mesh.isInstancedMesh ? mesh.count > 0 : mesh.visible && mesh.userData.action);
-    const hits = [];
-    for (const mesh of candidates) {
-      if (mesh.isInstancedMesh) mesh.computeBoundingSphere();
-      mesh.raycast(ray, hits);
-    }
-    const hit = hits.reduce((best, hit) => !best || hit.distance < best.distance ? hit : best, null);
-    if (!hit) return;
-    const action = hit.object.isInstancedMesh
-      ? batches[hit.object === batches.USDC.mesh ? 'USDC' : 'EURC'].links[hit.instanceId] : hit.object.userData.action;
-    if (action) showDetail(action);
-  }
-
   function resume() {
     active = new AbortController();
     const { signal } = active;
@@ -424,7 +404,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     canvas.addEventListener('pointermove', event => {
       if (incomingPointer?.id !== event.pointerId) return;
       const x = event.clientX - incomingPointer.x, y = event.clientY - incomingPointer.y;
-      incomingPointer.moved ||= Math.hypot(x, y) > 4;
+      incomingPointer.moved ||= Math.hypot(x, y) > 5;
       if (incomingPointer.moved) {
         yaw = clamp(incomingPointer.yaw - x * .0012, -.22, .22);
         pitch = clamp(incomingPointer.pitch - y * .0012, -.12, .12);
@@ -432,7 +412,6 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     }, { signal });
     canvas.addEventListener('pointerup', event => {
       if (incomingPointer?.id !== event.pointerId) return;
-      if (!incomingPointer.moved) pick(event);
       incomingPointer = null;
     }, { signal });
     canvas.addEventListener('lostpointercapture', () => { incomingPointer = null; }, { signal });
@@ -477,6 +456,15 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   const stats = () => ({ propOcclusion });
   runtime.interiorStats = stats;
   return {
+    interaction: {
+      handlesDrag: true,
+      targets: () => [batches.USDC.mesh, batches.EURC.mesh, machines.flameBlue, machines.flameE]
+        .filter(object => object.isInstancedMesh ? object.count > 0 : object.visible && object.userData.action),
+      resolve: hit => pickTarget(hit, hit.object.isInstancedMesh
+        ? batches[hit.object === batches.USDC.mesh ? 'USDC' : 'EURC'].links[hit.instanceId]
+        : hit.object.userData.action),
+      onSelect: ({ value }) => showDetail(value),
+    },
     scene, camera, ambient, stats, grade: { ...VENUE_GRADE, exposure: 1.13 }, apply, resume, suspend, localize, update, snapshot, roll,
     dispose() {
       suspend();

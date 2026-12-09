@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, work } from '../ambient.js';
 import * as THREE from 'three';
 import { activeKeyHint } from '../key-hints.js';
@@ -154,10 +155,8 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   card.mesh.visible = glow.visible = false;
   const lanterns = buildLanterns(scene, markTransaction);
   const lanternFocus = new URLSearchParams(location.search).get('capture') === 'fx-lantern' ? new Vector3() : null;
-  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
   let state, summary, bounds, minute, animation, actionAt = -Infinity, pushedAt = -Infinity, currentSeat;
-  let cardQueue = [], lastCard, renderedLanterns = [], active = false, handlers, printedSeat, visibleStage;
-  const canvas = engine.renderer.domElement;
+  let cardQueue = [], lastCard, renderedLanterns = [], active = false, printedSeat, visibleStage;
   const equipmentStarted = COUNTERS.map(() => -Infinity);
   const equipmentPending = COUNTERS.map(() => 0);
   let displayedRate;
@@ -394,23 +393,19 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     roll(snapshot) { runtime.report = () => showReport(fxReport(snapshot, net)); },
     resume() {
       active = true;
-      handlers = new AbortController();
-      canvas?.addEventListener('click', event => {
-        if (!lastCard || !card.mesh.visible) return;
-        const rect = canvas.getBoundingClientRect();
-        pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
-        ray.setFromCamera(pointer, camera);
-        if (ray.intersectObject(card.mesh).length) showDetail(lastCard);
-      }, { signal: handlers.signal });
+    },
+    interaction: {
+      targets: () => lastCard && card.mesh.visible ? [card.mesh] : [],
+      resolve: hit => pickTarget(hit, lastCard),
+      onSelect: ({ value }) => showDetail(value),
     },
     suspend() {
       active = false;
-      handlers?.abort();
       cardQueue = [];
       equipmentStarted.fill(-Infinity);
       equipmentPending.fill(0);
     },
-    dispose() { handlers?.abort(); environment?.dispose(); disposeScene(scene); },
+    dispose() { environment?.dispose(); disposeScene(scene); },
     stats: () => ({ counter: visibleStage, card: lastCard?.tradeId, flipping: board.turning, replayLabel: board.replayLabel, lanterns: renderedLanterns.length,
       lanternDetails: renderedLanterns, seat: currentSeat }),
   };

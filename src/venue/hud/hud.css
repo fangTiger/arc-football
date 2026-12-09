@@ -72,3 +72,30 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
 .venue-detail .tx-anatomy li+li{margin-top:3px}
 .venue-detail .tx-anatomy :is(code,.tx-anatomy-number){font-family:var(--mono);font-variant-numeric:tabular-nums}
 .venue-detail .tx-anatomy button{font-size:inherit;padding:1px 6px;vertical-align:baseline}
+
+.venue-pick-tip {
+  position: fixed;
+  z-index: 20;
+  padding: 5px 9px;
+  border: 1px solid #8deeff66;
+  border-radius: 5px;
+  background: #10202aef;
+  color: #eefaff;
+  font: 12px system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.venue-hud :is(.venue-feed li > button, .market-list li > button, .venue-detail ul li > button,
+  button.exchange-quote, .exchange-listing > button, .gallery-work, button.dock-yard-row, .fx-seats details > button, .lh-atlas-history > button) {
+  cursor: pointer;
+}
+.venue-hud :is(.venue-feed li > button, .market-list li > button, .venue-detail ul li > button,
+  button.exchange-quote, .exchange-listing > button, .gallery-work, button.dock-yard-row, .fx-seats details > button, .lh-atlas-history > button):hover {
+  background-color: #253e4a;
+}
+.venue-hud :is(.venue-feed li > button, .market-list li > button, .venue-detail ul li > button,
+  button.exchange-quote, .exchange-listing > button, .gallery-work, button.dock-yard-row, .fx-seats details > button, .lh-atlas-history > button):active {
+  background-color: #365460;
+  box-shadow: inset 0 1px 3px #0008;
+}

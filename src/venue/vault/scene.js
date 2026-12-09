@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, patrol, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
@@ -126,12 +127,10 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
   const van = createVehicleMeshes(scene, 1, { detail: true });
   for (const object of scene.children.slice(index)) object.layers.enable(REFLECTION);
   const signs = vanSigns(scene);
-  const canvas = engine.renderer.domElement;
   const vanPoint = new Vector3(), lightPoint = new Vector3(), target = new Vector3(2.30, 2.85, -2.7);
   const aim = new Vector3(), interest = new Vector3(), vehicleLift = new Vector3(0, 1.55, 0);
-  const raycaster = new THREE.Raycaster();
   const queue = [];
-  let current, state, handlers, elapsed = 0, time = 0, played = 0, rotation = 0, frame = 0;
+  let current, state, elapsed = 0, time = 0, played = 0, rotation = 0, frame = 0;
   let capsuleOn = false, vanOn = false, netRaw = 0n, activeStage = null;
 
   const customers = [];
@@ -234,21 +233,7 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
     camera.lookAt(lightPoint);
   }
 
-  function resume() {
-    handlers = new AbortController();
-    canvas.addEventListener('click', event => {
-      const bounds = canvas.getBoundingClientRect();
-      const pointer = new THREE.Vector2(2 * (event.clientX - bounds.left) / bounds.width - 1,
-        1 - 2 * (event.clientY - bounds.top) / bounds.height);
-      raycaster.setFromCamera(pointer, camera);
-      const chosen = van.pick(raycaster);
-      if (chosen) showDetail(chosen);
-      else if (current && capsuleOn && raycaster.intersectObject(capsule.root, true).length) showDetail(current);
-    }, { signal: handlers.signal });
-  }
-
   function suspend() {
-    handlers?.abort();
     queue.length = 0;
     current = null;
     activeStage = null;
@@ -260,7 +245,15 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
   lightPoint.copy(target);
   tickCamera(0);
   return {
-    scene, camera, ambient, grade, apply, resume, suspend,
+    scene, camera, ambient, grade, apply, suspend,
+    interaction: {
+      targets: () => [...van.targets(), ...(current && capsuleOn ? [capsule.root] : [])],
+      resolve: hit => {
+        const action = van.action(hit);
+        return action ? pickTarget(hit, action) : pickTarget(hit, current, capsule.root);
+      },
+      onSelect: ({ value }) => showDetail(value),
+    },
     localize: hall.localize,
     snapshot: (bounds, value) => buildVaultReport(value, bounds),
     roll(snapshot) {

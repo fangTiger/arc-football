@@ -10,6 +10,7 @@ import { createAmbientCues } from './hud/ambient-cues.js';
 import { elapsedMinutes, quietLine, venueIdle } from './hud/quiet.js';
 import { createVenueHud } from './hud/index.js';
 import { blockRangeTimes, coverageLabel, getVenueSession } from './session.js';
+import { createPicker } from './interact.js';
 import './venue.css';
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
@@ -17,7 +18,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
   return async function createVenue() {
     const { createInterior } = await load();
     const live = liveQuery && await import('./live-query.js');
-    let engine, interior, panel, overlay, handlers, display, closeReport, cues;
+    let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController;
     const reportCoverage = new Map();
     let activity, quietPeriod, refreshQuietAt = -Infinity;
@@ -294,6 +295,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         // hud 从规则状态生成通用组件所需的展示数据。
         if (hud) {
           display = createVenueHud({
+            onSelectionChange() {
+              picked = undefined;
+              picker?.setSelected(null);
+            },
             net, goToPlace: focus => ctx.go('map', { focus }),
             openLookup: addr => ctx.go('stadium', { addr }),
           });
@@ -338,6 +343,22 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.();
+        if (engine.webgl && interior.interaction) {
+          const { onSelect, handlesDrag, ...options } = interior.interaction;
+          picker = createPicker({
+            canvas: engine.renderer.domElement, camera: interior.camera,
+            isActive: () => !!handlers && !engine.transitioning && !document.body.classList.contains('tv'),
+            label: () => lang() === 'zh' ? '点击查看详情' : 'Click for details',
+            dragCamera: !handlesDrag,
+            ...options,
+            onSelect(target) {
+              if (onSelect(target) !== true) return false;
+              picked = target;
+              return true;
+            },
+          });
+          if (picked) picker.setSelected(picked);
+        }
         interior.ambient?.resume();
       },
       suspend() {
@@ -351,6 +372,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         closeReport?.();
         overlay.hidden = true;
         document.body.classList.remove('venue-active');
+        picker?.dispose();
+        picker = undefined;
         display?.suspend?.(interior.resetHudOnSuspend);
         cues?.suspend();
         interior.ambient?.suspend();
@@ -375,7 +398,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (cycle) roll(wallTime);
         if (handlers && activity && (cycle || quietPeriod) && wallTime >= refreshQuietAt) display?.updateQuiet(quietState(wallTime));
 
+        picker?.beforeCameraUpdate?.();
         interior.update?.(dt, now);
+        picker?.afterCameraUpdate(dt);
         interior.ambient?.update(dt, wallTime);
         display?.tick();
         cues?.paint(interior.camera, engine.renderer.domElement, engine.transitioning);

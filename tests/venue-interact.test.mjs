@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+
+async function setup({ reduced = false, resolve, dragCamera } = {}) {
+  const { createPicker } = await import('../src/venue/interact.js');
+  const frames = new Map(), tips = new Set(), selected = [];
+  let nextFrame = 0, time = 0, active = true;
+  const view = {
+    requestAnimationFrame(fn) { frames.set(++nextFrame, fn); return nextFrame; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+    matchMedia: () => ({ matches: reduced }),
+    performance: { now: () => time },
+  };
+  const canvas = Object.assign(new EventTarget(), {
+    style: { cursor: 'crosshair' },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    ownerDocument: {
+      defaultView: view,
+      createElement: () => ({ style: {}, remove() { tips.delete(this); } }),
+      body: { append(tip) { tips.add(tip); } },
+    },
+  });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, .1, 20);
+  camera.position.z = 5;
+  const root = new THREE.Group();
+  root.userData.pick = true;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  root.add(mesh);
+  scene.add(root);
+  const background = new THREE.Mesh(mesh.geometry, mesh.material);
+  background.position.z = 2;
+  background.raycast = () => {};
+  scene.add(background);
+  const picker = createPicker({ canvas, camera, targets: () => scene.children.filter(item => !item.userData.target), resolve, dragCamera,
+    isActive: () => active, onSelect: item => { selected.push(item); picker.setSelected(item); } });
+  const event = (type, x = 50, y = 50) => canvas.dispatchEvent(Object.assign(new Event(type), {
+    clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse', isPrimary: true,
+  }));
+  function frame(at = time + 16) {
+    time = at;
+    for (const [id, fn] of [...frames]) { frames.delete(id); fn(time); }
+  }
+  return { canvas, camera, scene, root, mesh, background, picker, tips, frames, selected, event, frame,
+    deactivate: () => { active = false; }, activate: () => { active = true; } };
+}
+
+test('悬停仅提亮可点根，离开复原且不改共享材质', async () => {
+  const { canvas, scene, root, mesh, background, tips, picker, event, frame } = await setup();
+  event('pointermove', 2);
+  event('pointermove');
+  assert.equal(canvas.style.cursor, 'crosshair');
+  frame();
+  assert.equal(canvas.style.cursor, 'pointer');
+  assert.equal([...tips][0].textContent, 'Click for details');
+  assert.equal([...tips][0].style.pointerEvents, 'none');
+  assert.equal(mesh.material, background.material);
+  assert.equal(root.children.length, 1);
+  assert.equal(scene.children.length, 3);
+  event('pointerleave');
+  assert.equal(canvas.style.cursor, 'crosshair');
+  assert.equal([...tips][0].hidden, true);
+  assert.equal(scene.children.length, 2);
+  picker.dispose();
+});
+
+test('超过五像素的拖动即使回到起点也不打开详情', async () => {
+  const { event, selected, picker } = await setup();
+  event('pointerdown'); event('pointermove', 70); event('pointerup');
+  event('pointerdown'); event('pointerup', 70);
+  assert.equal(selected.length, 0);
+  event('pointerdown'); event('pointerup', 55);
+  assert.equal(selected.length, 1);
+  picker.dispose();
+});
+
+test('点击回弹在约 180 毫秒恢复，选中保留到关闭', async () => {
+  const { event, frame, scene, root, selected, picker } = await setup();
+  event('pointerdown'); event('pointerup');
+  assert.deepEqual(selected, [root]);
+  frame(90);
+  assert.ok(Math.abs(root.scale.x - 1.12) < .001);
+  event('pointerleave');
+  frame(181);
+  assert.equal(root.scale.x, 1);
+  assert.equal(scene.children.length, 3);
+  picker.setSelected(null);
+  assert.equal(scene.children.length, 2);
+  picker.dispose();
+});
+
+test('背景不可拾取，挂起与销毁清理提示、反馈和监听', async () => {
+  const { canvas, scene, root, event, frame, deactivate, selected, picker, tips, frames } = await setup({ reduced: true });
+  root.visible = false;
+  event('pointermove'); frame();
+  event('pointerdown'); event('pointerup');
+  assert.equal(canvas.style.cursor, 'crosshair');
+  assert.equal(selected.length, 0);
+  root.visible = true;
+  event('pointermove'); frame();
+  event('pointerdown'); event('pointerup'); frame();
+  assert.equal(root.scale.x, 1);
+  deactivate(); frame();
+  assert.equal(canvas.style.cursor, 'crosshair');
+  assert.equal(scene.children.length, 2);
+  picker.dispose();
+  assert.equal(tips.size, 0);
+  assert.equal(frames.size, 0);
+  event('pointermove');
+  assert.equal(frames.size, 0);
+});
+
+test('转场暂时隐藏选中光，恢复时仍绑定原详情', async () => {
+  const { event, frame, scene, picker, deactivate, activate } = await setup({ reduced: true });
+  event('pointerdown'); event('pointerup');
+  assert.equal(scene.children.length, 3);
+  deactivate(); frame();
+  assert.equal(scene.children.length, 2);
+  activate(); frame();
+  assert.equal(scene.children.length, 3);
+  picker.dispose();
+});
+
+test('被挡住的空屏幕不让射线继续选中后方机身', async () => {
+  const { scene, mesh, picker, event, selected } = await setup({
+    resolve: hit => hit.object.userData.blocked ? { blocked: true } : hit.object.parent,
+  });
+  const blocker = new THREE.Mesh(mesh.geometry, mesh.material);
+  blocker.position.z = 2;
+  blocker.userData.blocked = true;
+  scene.add(blocker);
+  event('pointerdown'); event('pointerup');
+  assert.equal(selected.length, 0);
+  picker.dispose();
+});
+
+test('合批只提亮命中的实例，槽位换记录时取消高亮', async () => {
+  const { pickTarget } = await import('../src/venue/interact.js');
+  let record = { id: 'first' };
+  const { scene, root, mesh, event, frame, picker } = await setup({
+    reduced: true, resolve: hit => pickTarget(hit, record),
+  });
+  root.removeFromParent();
+  const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, 2);
+  batch.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, 0));
+  batch.setMatrixAt(1, new THREE.Matrix4().makeTranslation(2, 0, 0));
+  scene.add(batch);
+  event('pointerdown'); event('pointerup');
+  const glow = scene.children.find(item => item.userData.target);
+  assert.equal(glow.children.length, 1);
+  assert.equal(glow.children[0].isInstancedMesh, undefined);
+  assert.equal(glow.userData.target.instanceId, 0);
+  record = { id: 'second' };
+  frame();
+  assert.equal(glow.parent, null);
+  picker.dispose();
+});
+
+test('拖动偏移镜头，松手后恢复原机位', async () => {
+  const { camera, event, picker } = await setup({ dragCamera: true });
+  const original = camera.quaternion.clone();
+  event('pointerdown'); event('pointermove', 70);
+  picker.beforeCameraUpdate();
+  picker.afterCameraUpdate(1 / 60);
+  assert.ok(camera.quaternion.angleTo(original) > .02);
+  event('pointerup', 70);
+  picker.beforeCameraUpdate();
+  picker.afterCameraUpdate(2);
+  assert.ok(camera.quaternion.equals(original));
+  picker.dispose();
+});

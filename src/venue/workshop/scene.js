@@ -1,8 +1,9 @@
+import { pickPoint, pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { t } from '../../world/i18n-city.js';
 import { bake } from '../../world/kit.js';
 import { createAmbient } from '../ambient.js';
-import { cube, disposeMarket, lit, mesh, pickMesh, sign, sparkField, surface } from '../market-scene.js';
+import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { addInteriorLights, createGlow, createWorker, VENUE_GRADE } from '../scene-kit.js';
 import { RACK_CAPACITY } from './rules.js';
 
@@ -163,7 +164,7 @@ function machine(scene, materials, outlineGeometry) {
   outline.visible = false;
   root.add(outline);
   root.visible = false;
-  return { root, body, lid, lamp, outline, event: undefined, pulse: 0 };
+  return { root, body, lid, lamp, outline, event: undefined };
 }
 
 function crane(scene, materials) {
@@ -239,7 +240,7 @@ export function createInterior({ engine, showDetail }) {
   scene.add(weld);
   const jobs = [];
   let state, current, age = 0, clock = 0, nextSpark = 0, idle = false, installed = 0;
-  let phase = 'workshopIdle', listening, hover, welding, suspended = true;
+  let phase = 'workshopIdle', hover, welding, suspended = true;
   const focusPoints = [
     new THREE.Vector3(-10.7, 3.87, -1.24), new THREE.Vector3(-4.2, 2.5, 2.5),
     new THREE.Vector3(9.5, 4.9, -3.1), new THREE.Vector3(9.5, 3.3, -2.7),
@@ -274,20 +275,10 @@ export function createInterior({ engine, showDetail }) {
       item.root.position.copy(rackPosition(i));
       item.lamp.material.color.set(i % 3 === 0 ? '#ffd285' : '#83e6cc');
     }
-    if (hover && !hover.event) setHover();
   }
 
-  function setHover(item) {
-    hover = item;
-    canvas.style.cursor = item ? 'pointer' : '';
-  }
-
-  function animateMachine(item, dt) {
-    item.pulse = Math.max(0, item.pulse - dt);
-    item.outline.visible = item.root.visible && (hover === item || item.pulse > 0 || item === bench && age < .5);
-    item.outline.material.color.set(item.pulse > 0 ? '#fff5c0' : '#74ffca');
-    const bounce = Math.sin((item.pulse / .32) * Math.PI) * .115;
-    item.root.scale.setScalar(1 + bounce);
+  function animateMachine(item) {
+    item.outline.visible = item.root.visible && item === bench && age < .5;
   }
 
   function work(dt) {
@@ -367,7 +358,6 @@ export function createInterior({ engine, showDetail }) {
     bench.event = undefined;
     bench.root.visible = key.visible = oldModule.visible = false;
     for (const worker of workers) worker.root.visible = false;
-    if (hover === bench) setHover();
   }
 
   function focusBounds() {
@@ -380,11 +370,7 @@ export function createInterior({ engine, showDetail }) {
   function machinePoint() {
     const item = current ? bench : state?.rack.length ? racks.find(slot => slot.event?.ref.tx === state.rack.at(-1).ref.tx) : undefined;
     if (!item?.root.visible) return;
-    item.body.updateWorldMatrix(true, false);
-    camera.updateMatrixWorld();
-    const point = new THREE.Vector3().setFromMatrixPosition(item.body.matrixWorld).project(camera);
-    const rect = canvas.getBoundingClientRect();
-    return [rect.left + (point.x + 1) * rect.width / 2, rect.top + (1 - point.y) * rect.height / 2];
+    return pickPoint(item.body, camera, canvas);
   }
 
   return {
@@ -400,20 +386,18 @@ export function createInterior({ engine, showDetail }) {
     },
     resume() {
       suspended = false;
-      listening = pickMesh(canvas, camera,
-        () => engine.transitioning || document.body.classList.contains('tv')
-          ? [] : interactive.filter(item => item.root.visible && item.event).map(item => item.body),
-        ({ object }) => {
-          const item = interactive.find(item => item.body === object);
-          item.pulse = .32;
-          showDetail(item.event);
-        },
-        object => setHover(interactive.find(item => item.body === object)));
+    },
+    interaction: {
+      targets: () => interactive.filter(item => item.root.visible && item.event).map(item => item.body),
+      resolve(hit) {
+        const item = interactive.find(item => item.body === hit.object);
+        return pickTarget(hit, item.event, item.root);
+      },
+      onHover: target => { hover = target; },
+      onSelect: ({ value }) => showDetail(value),
     },
     suspend() {
       suspended = true;
-      listening?.();
-      setHover();
       jobs.length = 0;
       clearJob();
       if (state) refreshRack();
@@ -423,7 +407,7 @@ export function createInterior({ engine, showDetail }) {
       clock += dt;
       work(dt);
       board.paint(t(phase));
-      for (const item of interactive) animateMachine(item, dt);
+      for (const item of interactive) animateMachine(item);
       demo.lamp.material.color.setScalar(.60 + .38 * Math.sin(clock * 4) ** 2);
       welding = idle && !current && Math.sin(clock * 3.8) > -.2;
       weld.material.opacity = welding ? .38 + .40 * Math.sin(clock * 46) ** 2 : 0;

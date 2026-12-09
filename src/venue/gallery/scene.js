@@ -1,8 +1,9 @@
+import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { createAmbient } from '../ambient.js';
 import { eventKey } from '../hourly.js';
-import { batch, cube, disposeMarket, instance, lit, mesh, pickMesh, sign, surface } from '../market-scene.js';
+import { batch, cube, disposeMarket, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { createArtCache } from './art.js';
 import { galleryRow, roomSeriesLabel, roomTitle } from './hud.js';
@@ -153,7 +154,7 @@ export function createInterior({ engine, showDetail, markTransaction }) {
   const queue = [];
   const world = new THREE.Vector3(), marker = new THREE.Vector3();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let state = galleryInitial, exhibits = galleryRooms(state), current, phase = 'idle', hung = 0, unpick;
+  let state = galleryInitial, exhibits = galleryRooms(state), current, phase = 'idle', hung = 0;
   let pose = { at: benchAt, yaw: Math.PI / 2, action: 'wait' };
   const ambient = createAmbient({
     scene, seed: 219, minimum: 6, recent: () => state.recent,
@@ -324,14 +325,12 @@ export function createInterior({ engine, showDetail, markTransaction }) {
       paint();
     },
     localize: paint,
-    resume() {
-      const canvas = engine.renderer?.domElement;
-      if (canvas) unpick = pickMesh(canvas, camera,
-        () => engine.transitioning ? [] : rooms.flatMap(room => room.slots.filter(art => art.visible)),
-        ({ object }) => showDetail(galleryRow(object.userData.work)));
+    interaction: {
+      targets: () => rooms.flatMap(room => room.slots.filter(art => art.visible)),
+      resolve: hit => pickTarget(hit, hit.object.userData.work),
+      onSelect: ({ value }) => showDetail(galleryRow(value)),
     },
     suspend() {
-      unpick?.();
       clear();
       paint();
     },

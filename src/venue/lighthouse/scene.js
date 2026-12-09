@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -173,10 +174,10 @@ function buildRoom(renderer, high) {
     environment.dispose();
   }
 
-  return { group, rotor, flame, radioSignal, readout, transmission, dispose };
+  return { group, rotor, flame, radioSignal, readout, page, transmission, dispose };
 }
 
-export function createInterior({ markTransaction, city, engine, go, showReport, net, runtime }) {
+export function createInterior({ markTransaction, city, engine, go, showReport, showDetail, net, runtime }) {
   const camera = new THREE.PerspectiveCamera(77, innerWidth / innerHeight, .15, 24_000);
   const grade = { ...CITY_GRADE, exposure: 1.17, vig: .66 };
   const view = new THREE.Vector3(-.94, -.23, .35).normalize();
@@ -265,6 +266,16 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
   return {
     get scene() { return loan?.scene; },
     camera, ambient, grade,
+    interaction: {
+      targets() {
+        if (!room) return [];
+        const { beam } = loan.landmark;
+        return [...(beam.active && beam.spot.visible ? [beam.spot] : []),
+          ...(state?.recentActions.length ? [room.page] : [])];
+      },
+      resolve: hit => pickTarget(hit, hit.object === room.page ? state.recentActions.at(-1) : loan.landmark.beam.active),
+      onSelect: ({ value }) => showDetail(value),
+    },
     setQuiet(value) { idle = value.idle; quietText = value.text; },
     apply(_actions, value) { state = value; },
     snapshot({ start }, value) {

@@ -1,3 +1,5 @@
+import { pickPoint, pickTarget } from '../interact.js';
+import { blockRow } from './hud.js';
 import * as THREE from 'three';
 import { t } from '../../world/i18n-city.js';
 import { batch, cube, disposeMarket, instance, lit, mesh, surface } from '../market-scene.js';
@@ -56,7 +58,7 @@ function writeBoard(ctx, w, h, block) {
     '     /     ' + t('councilInterval') + '  ' + intervalText(block?.interval), w / 2, 175, w - 40);
 }
 
-export function createInterior() {
+export function createInterior({ engine, showDetail } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#121214');
   const camera = new THREE.PerspectiveCamera(39, 1, .1, 110);
@@ -137,7 +139,7 @@ export function createInterior() {
       color: GOLD, transparent: true, opacity: .23, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     }), at.x, 1.93, at.z, .26, 1, .26);
     beam.visible = false;
-    return { lamp, tag, beam, at: at.clone().setY(1.86), height: 0, impulse: -Infinity, label: '' };
+    return { desk, face, lamp, tag, beam, at: at.clone().setY(1.86), height: 0, impulse: -Infinity, label: '' };
   });
 
   const orb = new THREE.Group();
@@ -150,7 +152,13 @@ export function createInterior() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let destination = null, flight, progress, focused, blockNumber, paintedBlock, language;
 
+  const seatBlocks = new Map();
   function paint(state) {
+    seatBlocks.clear();
+    for (const [proposer, index] of state.seats) {
+      const block = state.latestBySeat.get(proposer);
+      if (block) seatBlocks.set(seats[index], block);
+    }
     const block = state.recent[0];
     blockNumber = block?.height;
     const title = t('cityPlace_council');
@@ -245,7 +253,21 @@ export function createInterior() {
 
   return {
     scene, camera, grade, paint, move, reset, update,
-    stats: () => ({ blockNumber, gavel: { seat: destination, moving: Boolean(flight), progress, position: orb.position.toArray() } }),
+    interaction: {
+      targets: () => [...seatBlocks.keys()].flatMap(({ desk, face }) => [desk, face]),
+      resolve(hit) {
+        for (let object = hit.object; object; object = object.parent) {
+          const seat = seats.find(({ desk, face }) => object === desk || object === face);
+          if (seat) {
+            const block = seatBlocks.get(seat);
+            return pickTarget(hit, block, object, block?.proposer);
+          }
+        }
+      },
+      onSelect: ({ value }) => showDetail(blockRow(value)),
+    },
+    stats: () => ({ blockNumber, pickPoints: [...seatBlocks.keys()]
+      .map(({ face }) => pickPoint(face, camera, engine?.renderer.domElement)), gavel: { seat: destination, moving: Boolean(flight), progress, position: orb.position.toArray() } }),
     dispose: () => disposeMarket(scene),
   };
 }

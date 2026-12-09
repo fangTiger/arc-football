@@ -1,11 +1,12 @@
+import { pickPoint, pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { createAmbient } from '../ambient.js';
-import { disposeMarket, hash, pickMesh } from '../market-scene.js';
+import { disposeMarket, hash } from '../market-scene.js';
 import { VENUE_GRADE } from '../scene-kit.js';
 import { buildHall } from './hall.js';
 import { exchangeRow } from './hud.js';
-import { createBlockTrades, exchangeInitial, rankQuotes } from './rules.js';
+import { createBlockTrades, exchangeInitial } from './rules.js';
 import { createScreens } from './screens.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.02, bloom: [.33, .43, .88], vig: .54, contrast: 1.08 };
@@ -45,7 +46,7 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
   const blocks = createBlockTrades();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let state = exchangeInitial, assets = {};
-  let visit, unpick, supplyAt = 0, bellAt = -Infinity, lastLift = -Infinity, actor, plays = 0, bellRings = 0;
+  let visit, supplyAt = 0, bellAt = -Infinity, lastLift = -Infinity, actor, plays = 0, bellRings = 0;
   let enriching, retryAt = 0;
   let animateCounter = false, activeTrade, activeListing;
   const bellPoint = new THREE.Vector3(0, 4.1, -9.68);
@@ -139,22 +140,20 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
       visit = new AbortController();
       retryAt = 0;
       applyDetails([{ kind: 'visit' }]);
-      const canvas = engine.renderer?.domElement;
-      if (canvas) unpick = pickMesh(canvas, camera, () => engine.transitioning ? [] : [screens.screen], hit => {
-        const x = hit.uv.x * 2048, y = (1 - hit.uv.y) * 780;
-        if (x < 24 || x > 1500 || y < 110 || y > 685) return;
-        const index = Math.floor((x - 24) / 371) + 4 * Math.floor((y - 110) / 196);
-        const row = rankQuotes(state)[index];
-        if (row) showDetail(exchangeRow(row.latest));
-      });
+    },
+    interaction: {
+      targets: screens.quoteTargets,
+      resolve(hit) {
+        const quote = screens.quote(hit.object);
+        return pickTarget(hit, quote?.latest, hit.object, quote?.key);
+      },
+      onSelect: ({ value }) => showDetail(exchangeRow(value)),
     },
     suspend() {
       visit?.abort();
       visit = enriching = undefined;
       // 上次请求如果尚未完成，重进后可重新取得首批读数。
       if (!Object.keys(assets).length) supplyAt = 0;
-      unpick?.();
-      unpick = undefined;
       reset();
     },
     update() {
@@ -174,7 +173,7 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
       readDetails(now);
       if (!engine.transitioning) readSupplies();
     },
-    stats: () => ({ focusBounds: focusBounds(),
+    stats: () => ({ focusBounds: focusBounds(), pickPoint: pickPoint(screens.quoteTargets()[0], camera, engine.renderer.domElement),
       ...screens.stats(), newListings: state.newListings, listingRows: state.listings.length,
       largeTradeActive: Boolean(blocks.current), largeTradeQueue: blocks.queued,
       bellState: performance.now() - bellAt < 1500 ? 'ringing' : 'idle', bellRings, traderLifts: plays,

@@ -20,7 +20,7 @@ function focusKey(element, drawer) {
   return [row?.dataset.action, section.className, [...section.querySelectorAll(controlsSelector)].indexOf(element)].join(':');
 }
 
-export function createVenueHud({ net, goToPlace, openLookup, document = globalThis.document } = {}) {
+export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, document = globalThis.document } = {}) {
   const root = document.createElement('section');
   root.className = 'venue-hud';
   const drawer = document.createElement('aside');
@@ -43,16 +43,19 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
       state.onClose?.();
     }
     else chart = 0;
+    onSelectionChange?.();
     paintDrawer();
     return true;
   }
 
   function select(action) {
+    onSelectionChange?.();
     selected = action;
     drawerToggle.expand();
     paintDrawer();
     drawer.scrollTop = 0;
     state.onSelect?.(action);
+    return true;
   }
 
   function paintDrawer(preserveScroll = false) {
@@ -104,7 +107,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
       tabs.className = 'venue-tabs';
       tabs.setAttribute('aria-label', t('venueFields'));
       [state.feedTab ?? state.feedTitle ?? t('venueFeed'), ...charts.map(item => item.label)].forEach((label, index) => {
-        const button = render({ ...node('button', label), onClick: () => { chart = index; paintDrawer(); } });
+        const button = render({ ...node('button', label), onClick: () => showTab(index) });
         button.setAttribute('aria-pressed', String(chart === index));
         tabs.append(button);
       });
@@ -188,7 +191,7 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
 
   root.append(drawer);
   function suspend(reset) {
-    if (reset) { selected = null; chart = 0; anatomy = null; anatomyTx = undefined; }
+    if (reset) { onSelectionChange?.(); selected = null; chart = 0; anatomy = null; anatomyTx = undefined; }
     cleanupChart?.();
     cleanupChart = null;
   }
@@ -199,5 +202,14 @@ export function createVenueHud({ net, goToPlace, openLookup, document = globalTh
     root.remove();
   }
 
-  return { root, update, updateQuiet, tick, select, close, suspend, dispose, showTab(index) { selected = null; chart = index; paintDrawer(); } };
+  function showTab(index) {
+    onSelectionChange?.();
+    selected = null;
+    chart = index;
+    drawerToggle.expand();
+    paintDrawer();
+    return true;
+  }
+
+  return { root, update, updateQuiet, tick, select, close, suspend, dispose, showTab };
 }

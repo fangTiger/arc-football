@@ -53,12 +53,28 @@ export function curvedPanel(width, height, arc, divisions = 32) {
   return shape;
 }
 
+const cell = { w: 358, h: 183, stepX: 371, stepY: 196 };
+
 export function createScreens(scene) {
   const board = canvasTexture(2048, 780);
   board.texture.anisotropy = 8;
   const screen = new THREE.Mesh(curvedPanel(31, 10.1, 3.2), new THREE.MeshBasicMaterial({ map: board.texture }));
   screen.position.set(0, 9.5, -14);
   scene.add(screen);
+  const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  const cells = Array.from({ length: 12 }, (_, index) => {
+    const x = (24 + index % 4 * cell.stepX + cell.w / 2) / 2048 * 31 - 15.5;
+    const y = 5.05 - (110 + Math.floor(index / 4) * cell.stepY + cell.h / 2) / 780 * 10.1;
+    const curve = x => 3.2 * (x / 15.5) ** 2;
+    const geometry = new THREE.PlaneGeometry(cell.w / 2048 * 31, cell.h / 780 * 10.1, 8, 1);
+    const positions = geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) positions.setZ(i, curve(x + positions.getX(i)) - curve(x));
+    const target = new THREE.Mesh(geometry, hitMaterial);
+    target.position.set(x, y, curve(x) + .012);
+    target.userData.cell = index;
+    screen.add(target);
+    return target;
+  });
   const back = new THREE.Mesh(curvedPanel(31.6, 10.65, 3.33), new THREE.MeshStandardMaterial({
     color: '#294653', roughness: .4, metalness: .55,
   }));
@@ -101,7 +117,6 @@ export function createScreens(scene) {
       text(ctx, t('exchangeCount') + '  ' + state.count.toLocaleString(lang()), 1015, 46, 28, teal, 410, mono);
       text(ctx, t('exchangeOther') + '  ' + state.other.toLocaleString(lang()), 1496, 46, 27, muted, 430, mono);
 
-      const cell = { w: 358, h: 183, stepX: 371, stepY: 196 };
       for (let i = 0; i < 12; i++) {
         const x = 24 + i % 4 * cell.stepX, y = 110 + Math.floor(i / 4) * cell.stepY;
         const row = quotes[i];
@@ -236,5 +251,7 @@ export function createScreens(scene) {
     },
     stats: () => ({ cells: 12, filledCells: quotes.length, tickerLength: ticker.length, tickerHead: ticker[0] && eventKey(ticker[0]) }),
     screen,
+    quoteTargets: () => cells.slice(0, quotes.length),
+    quote: target => quotes[target.userData.cell],
   };
 }

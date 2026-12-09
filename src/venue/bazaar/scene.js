@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
@@ -5,7 +6,7 @@ import { t } from '../../world/i18n-city.js';
 import { cameraFollow } from '../camera-follow.js';
 import { activeKeyHint } from '../key-hints.js';
 import { VENUE_GRADE } from '../scene-kit.js';
-import { disposeMarket, hash, pickMesh, sign, sparkField } from '../market-scene.js';
+import { disposeMarket, hash, sign, sparkField } from '../market-scene.js';
 import { priceText } from '../market-hud.js';
 import { V4_MANAGER } from './filters.js';
 import { pairName } from './hud.js';
@@ -18,7 +19,7 @@ const position = index => [(index % 2 ? 1 : -1) * 3.72, 5 - Math.floor(index / 2
 const colors = { warm: '#ff8f38', cool: '#55d9ff', neutral: '#ffe7b5' };
 const maxSlots = 17;
 
-export function createInterior({ markTransaction, engine, runtime, showTab, refreshHud }) {
+export function createInterior({ markTransaction, runtime, showTab, refreshHud }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#302332');
   scene.fog = new THREE.FogExp2('#332534', .027);
@@ -44,7 +45,7 @@ export function createInterior({ markTransaction, engine, runtime, showTab, refr
   });
   const stalls = new Map();
   const highlighted = new Set();
-  let state, lastTrade, stopPicking, needsFixtures = true, fixturesMoving = false, hintAt = 0, heat = 0;
+  let state, lastTrade, needsFixtures = true, fixturesMoving = false, hintAt = 0, heat = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function display(stall, plaque, now) {
@@ -199,13 +200,14 @@ export function createInterior({ markTransaction, engine, runtime, showTab, refr
       camera.lookAt(look);
     },
     localize() { needsFixtures = true; },
-    resume() {
-      stopPicking = pickMesh(engine.renderer.domElement, camera, () => signs.filter(item => item.face.visible).map(item => item.face), hit => {
-        runtime.pool = hit.object.userData.pool;
-        showTab(1);
-      });
+    interaction: {
+      targets: () => signs.filter(item => item.face.visible && item.face.userData.pool).map(item => item.face),
+      resolve: hit => pickTarget(hit, hit.object.userData.pool),
+      onSelect({ value }) {
+        runtime.pool = value;
+        return showTab(1);
+      },
     },
-    suspend() { stopPicking?.(); },
     stats: () => ({
       stalls: state?.stalls.length ?? 0, poolCount: state?.pools.size ?? 0, crowd: visitors.length, sparks: sparks.total,
       cluster: state?.cluster?.pools.length ?? 0, popups: [...stalls.values()].filter(stall => stall.y < 0 && !stall.closing).length,

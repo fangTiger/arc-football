@@ -1,3 +1,5 @@
+import { pickTarget } from '../interact.js';
+import { apartmentRow } from './hud.js';
 import { cameraFollow } from '../camera-follow.js';
 import { createAmbient, patrol, walk } from '../ambient.js';
 import * as THREE from 'three';
@@ -143,7 +145,7 @@ function skyline(scene) {
   }
 }
 
-export function createInterior({ markTransaction }) {
+export function createInterior({ markTransaction, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#293b52');
   scene.fog = new THREE.FogExp2('#34465c', .0031);
@@ -340,6 +342,13 @@ export function createInterior({ markTransaction }) {
 
   return {
     scene, camera, ambient, grade: { ...VENUE_GRADE, exposure: 1.08, vig: .54, bloom: [.25, .37, .86] },
+    interaction: {
+      targets: () => [...(flashes.size ? [windows] : []), ...(move && van.visible ? [van] : [])],
+      resolve: hit => hit.object === windows
+        ? pickTarget(hit, flashes.get(hit.instanceId)?.action)
+        : pickTarget(hit, move?.action, van),
+      onSelect: ({ value }) => showDetail(apartmentRow(value)),
+    },
     apply(actions, state, { active }) {
       recent = state.recent;
       if (!actions.length && residents.size === state.residents.size) return;

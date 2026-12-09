@@ -16,8 +16,8 @@ export async function loadCouncil(net) {
   const venue = await defineVenue({
     id: 'council',
     hud: () => councilHud(state, source.status(), period.current, report, open),
-    load: async () => ({ createInterior({ refreshHud, showReport, recordActivity }) {
-      scene = createInterior();
+    load: async () => ({ createInterior({ engine, showDetail, refreshHud, showReport, recordActivity }) {
+      scene = createInterior({ engine, showDetail });
       let notice;
       function roll() {
         const snapshot = period.roll();

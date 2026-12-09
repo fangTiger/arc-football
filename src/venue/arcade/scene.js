@@ -1,3 +1,4 @@
+import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { lang } from '../../world/i18n-city.js';
@@ -64,7 +65,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
   const picked = new Map(points.map((point, i) => [games[i]?.id ?? 'coming-' + i, point]));
   for (const booth of fortune) picked.set(booth.entry.id, booth);
   let language = lang();
-  let stopPicking, suspended = true, elapsed = 0, frame = 0, focused = null, framed = null, previewUntil = 0, closeup = null;
+  let suspended = true, elapsed = 0, frame = 0, focused = null, framed = null, previewUntil = 0, closeup = null;
   const camera = new THREE.PerspectiveCamera(46, 1, .08, 38);
   const home = new THREE.Vector3(.05, 3.76, 15.42 + (total - 6) * 1.35);
   const homeLook = new THREE.Vector3(.05, 1.98, -3.2);
@@ -89,42 +90,10 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
   });
   const canvas = engine.renderer.domElement;
   const desktop = matchMedia('(min-width: 900px) and (pointer: fine)');
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  const pointer = new THREE.Vector2();
-  let pointerInside = false, hovered;
-
-  function pick(x, y) {
-    const rect = canvas.getBoundingClientRect();
-    ndc.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height);
-    camera.updateMatrixWorld();
-    ray.setFromCamera(ndc, camera);
-    return ray.intersectObjects(targets, false)[0];
-  }
-
   function cabinetFor({ object, instanceId }) {
     const { entry, cabinet, instancesPerCabinet } = object.userData;
     if (entry) return picked.get(entry.id);
     return points[cabinet ?? Math.floor(instanceId / instancesPerCabinet)];
-  }
-
-  function highlight(screen) {
-    if (screen === hovered) return;
-    hovered?.material.color.setScalar(1);
-    hovered = screen;
-    hovered?.material.color.setScalar(1.25);
-    canvas.style.cursor = hovered ? 'pointer' : '';
-  }
-
-  function updateHover() {
-    if (!pointerInside || engine.transitioning || !desktop.matches ||
-        document.elementFromPoint(pointer.x, pointer.y) !== canvas) {
-      highlight();
-      return;
-    }
-    const hit = pick(pointer.x, pointer.y);
-    const cabinet = hit && cabinetFor(hit);
-    highlight(cabinet?.entry && cabinet.screen === hit.object ? hit.object : undefined);
   }
 
   function resize() {
@@ -216,7 +185,6 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
         focus(null);
         refreshHud();
       }
-      // 镜头移动时重新拾取鼠标下的网格，避免高亮留在已移开的屏幕上。
       if (framed !== focused) {
         const ease = 1 - Math.exp(-7.5 * dt);
         camera.position.lerp(goal, ease);
@@ -229,8 +197,7 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
           framed = focused;
           if (!framed) closeup = null;
         }
-        updateHover();
-      } else if (hovered && (engine.transitioning || !desktop.matches)) highlight();
+      }
     },
     resume() {
       suspended = false;
@@ -238,52 +205,36 @@ export function createInterior({ engine, showDetail, refreshHud }, entries, laun
       look.copy(homeLook);
       camera.lookAt(look);
       framed = null;
-      if (!engine.webgl) return;
-      scene.updateMatrixWorld();
-      const events = new AbortController();
-      const options = { signal: events.signal };
-      canvas.addEventListener('pointermove', event => {
-        pointerInside = event.pointerType === 'mouse';
-        pointer.set(event.clientX, event.clientY);
-        updateHover();
-      }, options);
-      canvas.addEventListener('pointerleave', () => {
-        pointerInside = false;
-        highlight();
-      }, options);
-      canvas.addEventListener('click', event => {
-        if (engine.transitioning) return;
-        const hit = pick(event.clientX, event.clientY);
-        if (!hit) return;
+    },
+    interaction: {
+      targets: () => targets,
+      resolve(hit) {
         const cabinet = cabinetFor(hit);
-        if (desktop.matches && hit.object === cabinet.screen) {
+        if (!cabinet) return;
+        const screen = hit.object === cabinet.screen;
+        if (desktop.matches && screen && !cabinet.entry) return { blocked: true };
+        return pickTarget(hit, { cabinet, screen });
+      },
+      onSelect({ value: { cabinet, screen } }) {
+        if (desktop.matches && screen) {
           if (cabinet.entry) {
-            highlight();
             if (previewUntil) {
               focus(null);
               refreshHud();
             }
             launch(cabinet.entry);
           }
-        } else if (cabinet.entry) showDetail({ entry: cabinet.entry });
+        } else if (cabinet.entry) return showDetail({ entry: cabinet.entry });
         else preview(points.indexOf(cabinet));
-      }, options);
-      stopPicking = () => {
-        events.abort();
-        pointerInside = false;
-        highlight();
-      };
+      },
     },
     suspend() {
       suspended = true;
-      stopPicking?.();
-      stopPicking = undefined;
       focus(null);
       closeup = null;
     },
     previewing: () => previewUntil > 0,
     dispose() {
-      stopPicking?.();
       disposeMarket(scene);
     },
     stats: () => ({ cabinets: { total, playable: games.length, comingSoon: total - games.length },
