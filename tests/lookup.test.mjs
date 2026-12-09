@@ -181,6 +181,8 @@ test('停在首批确认处时只留“加载更早”，不显示暂停、停�
   const t = setup(); await t.lookup.open(a); t.ready();
   assert.equal(t.action('pause'), undefined); assert.equal(t.action('stop'), undefined); assert.ok(t.action('confirm'));
   assert.doesNotMatch(t.dom.get('lookup').textContent, /剩余约/);
+  const bar = find(t.dom.get('lookup'), e => e.className === 'lookup-progress-bar');
+  assert.equal(bar.attrs['data-indeterminate'], 'false'); assert.equal(bar.attrs['aria-valuenow'], '100');
   t.action('confirm').fire('click'); assert.ok(t.action('pause'));
   t.lookup.close();
 });

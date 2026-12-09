@@ -334,8 +334,10 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     text(progressStatus, t(statusKey, { date: fromTime == null ? date : approx + fmtDate(fromTime), n: fmtInt(s.transfers) }));
     text(sourceLine, t('lookupSource', { source: t(s.source === 'index' ? 'sourceIndex' : 'sourceRpc') }) + (s.quota != null ? ' · ' + t('lookupQuota', { n: s.quota }) : ''));
     fallbackNotice.hidden = !s.fallbackReason; text(fallbackNotice, s.fallbackReason ? t('indexFallback') : '');
-    const known = s.bound != null && s.frontier != null;
-    const fraction = known ? Math.max(0, Math.min(1, (s.head - s.frontier) / Math.max(1, s.head - s.bound))) : 0;
+    // 本批读完停在“加载更早”或已全部读完时，进度条固定为 100%，不再滚动。
+    const settled = s.status === 'confirm' || s.status === 'done';
+    const known = settled || (s.bound != null && s.frontier != null);
+    const fraction = settled ? 1 : known ? Math.max(0, Math.min(1, (s.head - s.frontier) / Math.max(1, s.head - s.bound))) : 0;
     if (changed('bar', [known, fraction, s.status, t('scanProgress')])) {
       progressBar.setAttribute('aria-label', t('scanProgress'));
       progressBar.setAttribute('data-indeterminate', String(!known));
