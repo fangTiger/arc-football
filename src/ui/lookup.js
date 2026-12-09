@@ -343,14 +343,15 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
       if (known) progressBar.setAttribute('aria-valuenow', fmtInt(fraction * 100)); else progressBar.removeAttribute('aria-valuenow');
       progressFill.style.width = known ? `${fraction * 100}%` : '35%';
     }
-    text(progressNumbers, t('scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
+    // 首批或每批读完后已停下等用户确认，不再显示剩余时间，避免看起来仍在扫描。
+    text(progressNumbers, t(s.status === 'confirm' ? 'scanNumbersHeld' : 'scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
     if (!changed('scanActions', [s.status, s.bound, s.source, s.limited, t('scanPause')])) return;
     scanActions.replaceChildren();
-    if (['first', 'bound', 'scanning', 'confirm'].includes(s.status)) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
+    if (['first', 'bound', 'scanning'].includes(s.status)) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
     if (['paused', 'error'].includes(s.status)) scanActions.append(button('scanResume', resume, 'resume'));
     if (s.status === 'confirm') scanActions.append(button('scanConfirm', () => { entry.handle.confirm(); update(true); }, 'confirm'));
     if (s.status === 'done' && !s.limited && s.source !== 'index' && s.bound > 0) scanActions.append(button('scanGenesis', () => { entry.handle.toGenesis(); update(true); }, 'genesis'));
-    if (!['done', 'stopped'].includes(s.status)) scanActions.append(button('scanStop', () => { entry.autoPaused = false; entry.manualPaused = false; entry.handle.stop(); update(true); }, 'stop'));
+    if (!['done', 'stopped', 'confirm'].includes(s.status)) scanActions.append(button('scanStop', () => { entry.autoPaused = false; entry.manualPaused = false; entry.handle.stop(); update(true); }, 'stop'));
   }
   function texts() {
     heading.textContent = t('lookupTitle'); input.placeholder = t('lookupPlaceholder'); input.setAttribute('aria-label', t('lookupAddress')); submit.textContent = t('lookupSearch'); closeBtn.textContent = t('close');

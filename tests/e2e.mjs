@@ -560,6 +560,8 @@ try {
     // 首次定位完成后验证暂停；近期地址已完成时改扫创世，保证仍有工作可暂停。
     await page.waitForFunction(() => ['scanning', 'confirm', 'done'].includes(window.__debug.lookup().scan?.status), null, { timeout: 90000 });
     if ((await L()).scan.status === 'done') await page.click('#lookup [data-action="genesis"]');
+    // 停在确认处时没有暂停按钮，先加载更早让扫描继续。
+    if ((await L()).scan.status === 'confirm') await page.click('#lookup [data-action="confirm"]');
     await page.click('#lookup [data-action="pause"]'); await page.waitForTimeout(1500);
     const pausedRequests = scanReqs; await page.waitForTimeout(3000);
     check((await L()).scan.status === 'paused' && scanReqs === pausedRequests, '手动暂停后三秒零查询请求');
