@@ -60,7 +60,7 @@ export const episodesForVenue = id => filterEpisodes(allEpisodes, { venue: id })
 const fixture = () => globalThis.__cityE2E?.cinema;
 const mediaBase = () => fixture()?.mediaBase ?? import.meta.env?.VITE_CINEMA_MEDIA_BASE ?? '';
 export function isReleased(ep, base = mediaBase()) {
-  return Boolean(base.trim() && (ep.status === 'released' || fixture()?.released?.includes(ep.slug)));
+  return Boolean(ep && base.trim() && (ep.status === 'released' || fixture()?.released?.includes(ep.slug)));
 }
 
 export function mediaUrls(ep, base = mediaBase()) {

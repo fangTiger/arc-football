@@ -9,10 +9,10 @@ export function playEpisodes(episodes, context) {
   }).catch(error => console.warn('放映层加载失败：', error));
 }
 
-export function openEpisodeRoute(slug, context, replace = false) {
+export function openEpisodeRoute(slug, context) {
   const ep = episodeBySlug(slug);
   if (ep && isReleased(ep)) playEpisodes([ep], context);
-  else context.go('cinema', { lesson: ep?.slug, replace });
+  else context.go('cinema', { lesson: ep?.slug });
 }
 
 export function cinemaTool(id, context, signal) {

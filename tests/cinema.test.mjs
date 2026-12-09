@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parse, serialize } from '../src/place/router.js';
 import { LAYOUT, BRIDGE } from '../src/world/catalog.js';
 import { series, allEpisodes, episodesForVenue, filterEpisodes, mediaUrls, isReleased } from '../src/cinema/catalog.js';
 
@@ -43,4 +44,17 @@ test('按场所与双语标题筛选集目', () => {
   assert.deepEqual(filterEpisodes(allEpisodes, { venue: 'mint', query: '  USdc ' }).map(ep => ep.number), [3]);
   assert.deepEqual(filterEpisodes(allEpisodes, { query: '智能账户' }).map(ep => ep.number), [11]);
   assert.deepEqual(filterEpisodes(allEpisodes, { venue: 'mint', query: 'Arc?' }), []);
+});
+
+test('放映厅深链直接进入场景并保留选集参数，兼容原有 lesson 链接', () => {
+  const options = { cityEnabled: true, home: 'map' };
+  const ep = allEpisodes[2].slug;
+  for (const key of ['ep', 'lesson']) {
+    const route = parse('?place=cinema&' + key + '=' + ep, options);
+    assert.equal(route.place, 'cinema');
+    assert.equal(route.params.get(key), ep);
+  }
+  const search = serialize({ place: 'cinema', lesson: ep }, '?lang=zh', options);
+  assert.equal(new URLSearchParams(search).get('ep'), ep);
+  assert.equal(serialize({ place: 'map' }, search, options), '?lang=zh');
 });

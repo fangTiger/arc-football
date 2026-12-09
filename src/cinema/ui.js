@@ -18,6 +18,30 @@ export function button(value, action, className) {
   return control;
 }
 
+export function createMovie(className, native = false) {
+  const movie = el('video', className);
+  movie.preload = 'none';
+  movie.playsInline = true;
+  movie.crossOrigin = 'anonymous';
+  const tracks = ['zh', 'en'].map(language => {
+    const track = el('track');
+    track.kind = 'subtitles';
+    track.srclang = language;
+    track.label = language === 'zh' ? local('中文', 'Chinese') : local('英语', 'English');
+    track.default = native && language === lang();
+    movie.append(track);
+    return track;
+  });
+  return { movie, tracks };
+}
+
+export function clearMovie(movie) {
+  movie.pause();
+  movie.removeAttribute('src');
+  for (const track of movie.querySelectorAll('track')) track.removeAttribute('src');
+  movie.load();
+}
+
 export function venueButtons(ep, go, { full = false } = {}) {
   return ep.venues.map(id => button(full ? local('去' + placeName(id) + '看看', 'Visit ' + placeName(id)) : placeName(id),
     () => go('map', { focus: id }), 'cinema-chip'));

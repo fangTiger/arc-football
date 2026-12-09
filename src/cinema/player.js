@@ -1,12 +1,13 @@
 import { lang } from '../world/i18n-city.js';
 import { episodesIn, isReleased, mediaUrls, seriesFor } from './catalog.js';
 import { lesson, posterImage } from './poster.js';
-import { button, duration, el, local, markWatched, venueButtons } from './ui.js';
+import { button, clearMovie, createMovie, duration, el, local, markWatched, venueButtons } from './ui.js';
+import { soundControls } from '../ui/sound.js';
 import './player.css';
 
 let activeClose;
 
-export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
+export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect }) {
   activeClose?.();
   const opener = document.activeElement;
   const dialog = el('dialog', 'cinema-player');
@@ -25,10 +26,8 @@ export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
 
   function stopVideo() {
     if (!video) return;
-    video.pause();
-    video.removeAttribute('src');
-    for (const track of video.querySelectorAll('track')) track.removeAttribute('src');
-    video.load();
+    clearMovie(video);
+    if (id === 'cinema') soundControls?.setScreening(false);
     video = null;
   }
 
@@ -49,8 +48,9 @@ export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
   signal?.addEventListener('abort', close, options);
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    event.preventDefault();
     event.stopImmediatePropagation();
+    if ((video && document.fullscreenElement === video) || event.repeat) return;
+    event.preventDefault();
     close();
   }, { ...options, capture: true });
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); }, options);
@@ -68,24 +68,13 @@ export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
     stopVideo();
     onSelect?.(ep);
     const frame = el('div', 'cinema-frame');
-    const movie = video = el('video');
-    movie.preload = 'none';
-    movie.playsInline = true;
-    movie.crossOrigin = 'anonymous';
+    const { movie, tracks } = createMovie('', true);
+    video = movie;
     const cover = posterImage(ep);
     cover.loading = 'eager';
     const syncPoster = () => { if (current === ep && cover.naturalWidth) movie.poster = cover.src; };
     cover.addEventListener('load', syncPoster);
     syncPoster();
-    const tracks = ['zh', 'en'].map(language => {
-      const track = el('track');
-      track.kind = 'subtitles';
-      track.srclang = language;
-      track.label = language === 'zh' ? local('中文', 'Chinese') : local('英语', 'English');
-      track.default = language === lang();
-      movie.append(track);
-      return track;
-    });
     const status = el('p', 'cinema-player-error');
     status.setAttribute('role', 'status');
     status.hidden = true;
@@ -93,6 +82,7 @@ export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
       play.hidden = true;
       cover.hidden = true;
       movie.controls = true;
+      if (id === 'cinema') soundControls?.setScreening(true);
       movie.src = urls.video;
       for (const track of tracks) track.src = urls[track.srclang];
       movie.focus();

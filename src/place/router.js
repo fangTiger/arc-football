@@ -28,13 +28,11 @@ export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, p
     else if (!STADIUM_PARAMS.some(key => params.has(key))
       && home !== 'stadium' && !narrow && preference !== 'stadium') id = 'map';
   }
-  const episode = id === 'cinema' ? params.get('ep') : null;
-  if (episode) id = 'map';
   const unknown = id !== 'map' && !PLACES.has(id);
   const place = unknown ? 'map' : id;
   const focus = params.get('focus');
   return {
-    place, legacy, params, ...(episode && { episode }), focus: place === 'map' && PLACES.has(focus) ? focus : null,
+    place, legacy, params, focus: place === 'map' && PLACES.has(focus) ? focus : null,
     ...((unknown || (place === 'map' && focus && !PLACES.has(focus))) && { notice: 'unknown-place' }),
   };
 }
@@ -46,9 +44,9 @@ export function serialize(state, search, options = {}) {
   const place = cityEnabled ? state.place : 'stadium';
   if (place === (cityEnabled ? home : 'stadium')) params.delete('place');
   else params.set('place', place);
-  params.delete('ep');
-  if (place === 'cinema' && state.lesson) params.set('lesson', state.lesson);
-  else params.delete('lesson');
+  params.delete('lesson');
+  if (place === 'cinema' && state.lesson) params.set('ep', state.lesson);
+  else params.delete('ep');
   if (place === 'map' && PLACES.has(state.focus)) params.set('focus', state.focus);
   else params.delete('focus');
   if (place === 'stadium' && state.addr) {

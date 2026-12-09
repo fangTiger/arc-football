@@ -61,3 +61,124 @@
   .cinema-header { padding-top: 10px; }
   .cinema-header h1 { font-size: 20px; }
 }
+
+.cinema-program[hidden], .cinema-screen [hidden] { display: none; }
+.venue-shell > .cinema-program-toggle {
+  position: absolute;
+  top: 68px;
+  right: 24px;
+  margin: 0;
+  color: #ffe2ee;
+  border-color: #d998b486;
+}
+.venue-shell > .cinema-program-toggle[aria-expanded=true] { top: 83px; right: 41px; }
+.venue-shell > .cinema-program-toggle:hover { background: #402c38; }
+.cinema-program, .cinema-program-toggle { z-index: 2; }
+
+.cinema-screen {
+  position: absolute;
+  inset: 0;
+  font: 600 14px/1.35 "PingFang SC", system-ui, sans-serif;
+}
+.cinema-screen-video {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.cinema-screen-video:fullscreen {
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  pointer-events: auto;
+  object-fit: contain;
+  background: #000;
+}
+.cinema-screen-play {
+  position: absolute;
+  left: 50%;
+  top: var(--cinema-screen-center, 42%);
+  translate: -50% -50%;
+  width: 80px;
+  aspect-ratio: 1;
+  padding-inline-start: 11px;
+  border: 1px solid #ffd9ca;
+  border-radius: 50%;
+  color: #fff2e8;
+  background: #211c24e8;
+  box-shadow: 0 0 0 8px #24192366, 0 9px 32px #130f17a8;
+  cursor: pointer;
+  pointer-events: auto;
+  font: inherit;
+  font-size: 31px;
+}
+.cinema-screen-play:hover { background: #583a49; }
+.cinema-screen-captions, .cinema-screen-status {
+  position: absolute;
+  top: min(calc(var(--cinema-screen-bottom, 84%) + 5px), calc(100% - 110px));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(78%, 1000px);
+  padding: .25em .8em;
+  color: #fff7e9;
+  background: #100c15e8;
+  border-radius: 5px;
+  text-align: center;
+  white-space: pre-line;
+  font-size: clamp(16px, 1.7vw, 25px);
+  overflow-wrap: anywhere;
+}
+.cinema-screen-status { margin: 0; color: #ffd0db; }
+.cinema-screen-status:empty { display: none; }
+.cinema-screen-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  translate: -50% 0;
+  width: min(calc(100% - 36px), 980px);
+  box-sizing: border-box;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 11px;
+  pointer-events: auto;
+  border: 1px solid #b0858f80;
+  border-radius: 11px;
+  background: #1c1720f2;
+  color: #f5e8e4;
+  box-shadow: 0 10px 40px #0a0813ac;
+  transition: opacity .25s ease;
+}
+.cinema-screen-controls[data-idle]:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+.cinema-screen-controls button, .cinema-screen-controls select {
+  padding: 5px 9px;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #bd93a25e;
+  border-radius: 6px;
+  background: #312630;
+  color-scheme: dark;
+  cursor: pointer;
+}
+.cinema-screen-controls button:not(:disabled):hover, .cinema-screen-controls select:hover { background: #51394a; }
+.cinema-screen-controls button:disabled { opacity: .42; cursor: default; }
+.cinema-screen-controls button:focus-visible, .cinema-screen-controls select:focus-visible, .cinema-screen-play:focus-visible { outline: 2px solid #ffd3a1; }
+.cinema-screen-controls input { min-width: 48px; flex: 1 1 72px; margin: 0 3px; accent-color: #ffafcb; }
+.cinema-screen-time { font-variant-numeric: tabular-nums; color: #d8c2cb; white-space: nowrap; }
+.cinema-screen-controls .cinema-links { display: flex; flex-wrap: wrap; gap: 5px; }
+.cinema-fallback { background: radial-gradient(ellipse at 30% 40%, #412b39, #110e16 72%); }
+.cinema-fallback .venue-sign-fallback:empty { display: none; }
+.cinema-fallback .cinema-screen-play { left: 34%; }
+@media (max-width: 760px) {
+  .venue-shell > .cinema-program-toggle, .venue-shell > .cinema-program-toggle[aria-expanded=true] { top: 62px; right: 12px; }
+  .cinema-screen-controls { bottom: 10px; font-size: 12px; }
+  .cinema-screen-captions, .cinema-screen-status { top: min(calc(var(--cinema-screen-bottom, 84%) + 5px), calc(100% - 160px)); }
+  .cinema-fallback .cinema-screen-play { left: 50%; top: 31%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cinema-screen-controls { transition: none; }
+}

@@ -1,11 +1,13 @@
 import { episodesIn, filterEpisodes, isReleased, series, seriesFor } from '../../cinema/catalog.js';
-import { playEpisodes } from '../../cinema/open.js';
 import { lesson, posterImage } from '../../cinema/poster.js';
 import { badge, button, duration, el, local, placeName, venueButtons, watched } from '../../cinema/ui.js';
 import { lang, t } from '../../world/i18n-city.js';
 
-export function createProgram(context, showPoster) {
+export function createProgram(context, selectEpisode) {
   const root = el('section', 'cinema-program');
+  root.id = 'cinema-program';
+  const toggle = button('', () => setExpanded(root.hidden), 'cinema-program-toggle');
+  toggle.setAttribute('aria-controls', root.id);
   const header = el('header', 'cinema-header');
   const heading = el('h1');
   const tabs = el('div', 'cinema-tabs');
@@ -33,12 +35,20 @@ export function createProgram(context, showPoster) {
 
   let show = series[0], selected, filter = '';
   const seen = watched();
+  function updateToggle() {
+    toggle.textContent = root.hidden ? local('节目单', 'Program') : local('收起节目单', 'Hide program');
+    toggle.setAttribute('aria-expanded', String(!root.hidden));
+  }
+
+  function setExpanded(expanded) {
+    root.hidden = !expanded;
+    updateToggle();
+  }
   venues.onchange = () => { filter = venues.value; paintWall(); };
   search.oninput = paintWall;
 
   function highlight(ep) {
     selected = ep;
-    showPoster(ep);
     for (const card of wall.querySelectorAll('[data-episode]')) {
       card.dataset.selected = String(card.dataset.episode === ep.slug);
       card.querySelector('.cinema-select').setAttribute('aria-current', card.dataset.selected);
@@ -47,16 +57,14 @@ export function createProgram(context, showPoster) {
 
   function select(ep) {
     if (!ep) return;
-    highlight(ep);
-    if (isReleased(ep)) playEpisodes([ep], { ...context, onSelect: highlight, onClose() {
-      const seenNow = watched();
-      for (const card of wall.querySelectorAll('[data-episode]')) {
-        if (seenNow.has(card.dataset.episode)) {
-          seen.add(card.dataset.episode);
-          card.querySelector('.cinema-badge').textContent = local('已看过', 'Watched');
-        }
-      }
-    } });
+    selectEpisode(ep);
+  }
+
+  function refreshWatched() {
+    for (const slug of watched()) seen.add(slug);
+    for (const card of wall.querySelectorAll('[data-episode]')) {
+      if (seen.has(card.dataset.episode)) card.querySelector('.cinema-badge').textContent = local('已看过', 'Watched');
+    }
   }
 
   function makeCard(ep) {
@@ -112,6 +120,7 @@ export function createProgram(context, showPoster) {
   };
 
   function paint() {
+    updateToggle();
     const language = lang();
     heading.textContent = t('cityPlace_cinema');
     tabs.setAttribute('aria-label', local('栏目', 'Series'));
@@ -147,17 +156,15 @@ export function createProgram(context, showPoster) {
   }
 
   return {
-    root,
-    localize: paint,
+    root, toggle, highlight, refreshWatched, setExpanded, localize: paint,
     focus(ep) {
       if (!ep) {
-        if (!selected) highlight(episodesIn(show)[0]);
+        if (!selected) select(episodesIn(show)[0]);
         return;
       }
       selected = ep;
       chooseShow(seriesFor(ep));
-      highlight(ep);
-      root.querySelector('[data-selected=true] .cinema-select')?.focus({ preventScroll: false });
+      select(ep);
     },
   };
 }

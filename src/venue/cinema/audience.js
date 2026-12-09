@@ -8,7 +8,7 @@ const hair = ['#302328', '#3e302e', '#231e25', '#624636', '#4e3a37'];
 export const rows = 14;
 export const tread = 1.56;
 export const rise = .31;
-export const firstRow = -6.4;
+export const firstRow = -5.8;
 const columns = 20;
 
 export function addAudience(scene, cube) {
@@ -72,7 +72,7 @@ export function addAudience(scene, cube) {
     const z = firstRow + row * tread;
     for (let col = 0; col < columns; col++) {
       const side = col < columns / 2 ? -1 : 1;
-      const x = side * (1.71 + col % 10 * 1.08);
+      const x = side * (1.95 + col % 10 * 1.41);
       const n = row * columns + col;
       instance(iron, n * 3, x, y + .23, z + .06, .61, .46, .57);
       for (let arm = 0; arm < 2; arm++) {

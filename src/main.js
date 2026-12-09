@@ -73,7 +73,7 @@ function preload() {
 
 async function loadScene(id) {
   if (id === 'stadium') return getStadium();
-  if (!engine.webgl) {
+  if (!engine.webgl && id !== 'cinema') {
     // 让宿主管理提示的显示与隐藏，以保留浏览器的前进和后退。
     const show = () => showWebglNotice(true);
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
@@ -120,15 +120,12 @@ function start(scene) {
     onRoute({ route, go, place }) {
       const stadiumTool = CITY_ENABLED && route.place === 'stadium' &&
         (import.meta.env.VITE_CINEMA_MEDIA_BASE || window.__cityE2E?.cinema);
-      if (!route.episode && !stadiumTool) return;
+      if (!stadiumTool) return;
       const { signal } = place;
-      void import('./cinema/open.js').then(({ openEpisodeRoute, cinemaTool }) => {
+      void import('./cinema/open.js').then(({ cinemaTool }) => {
         if (signal.aborted) return;
-        if (route.episode) openEpisodeRoute(route.episode, { go, place }, true);
-        else {
-          const tool = cinemaTool('stadium', { go, place }, signal);
-          if (tool) document.getElementById('brand').append(tool);
-        }
+        const tool = cinemaTool('stadium', { go, place }, signal);
+        if (tool) document.getElementById('brand').append(tool);
       }).catch(error => console.warn('放映入口加载失败：', error));
     },
     transition,

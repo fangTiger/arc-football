@@ -2,6 +2,7 @@ import { episodeBySlug } from '../../cinema/catalog.js';
 import { defineVenue } from '../define.js';
 import { createProgram } from './hud.js';
 import { createCinemaScene } from './scene.js';
+import { createScreening } from './screening.js';
 import './style.css';
 
 export async function loadCinema() {
@@ -9,15 +10,26 @@ export async function loadCinema() {
     id: 'cinema',
     load: async () => ({
       createInterior(context) {
-        const room = createCinemaScene();
-        const program = createProgram(context, room.select);
-        const routeToEpisode = route => program.focus(episodeBySlug(route.params.get('lesson')));
+        const room = context.engine.webgl ? createCinemaScene((center, bottom) => {
+          screening.root.style.setProperty('--cinema-screen-center', center * 100 + '%');
+          screening.root.style.setProperty('--cinema-screen-bottom', bottom * 100 + '%');
+        }) : null;
+        const program = createProgram(context, ep => screening.select(ep));
+        const screening = createScreening(context, room, program);
+        const routeToEpisode = route => {
+          screening.bind(context.place.signal);
+          program.focus(episodeBySlug(route.params.get('ep') ?? route.params.get('lesson')));
+        };
         return {
           ...room,
-          mountHud: shell => shell.append(program.root),
+          mountHud(shell) {
+            shell.classList.toggle('cinema-fallback', !room);
+            shell.append(program.root, program.toggle, screening.root);
+          },
           resume({ route }) { routeToEpisode(route); },
           onRoute: routeToEpisode,
-          localize() { room.localize(); program.localize(); },
+          localize() { room?.localize(); program.localize(); screening.localize(); },
+          dispose() { screening.dispose(); room?.dispose(); },
         };
       },
     }),

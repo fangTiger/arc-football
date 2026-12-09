@@ -8,12 +8,14 @@ const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } ca
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
 const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange', 'newsstand', 'gallery', 'agents', 'council', 'lending'];
-const placeLevels = id => places.map(place => Number(id === place));
+const cityLevel = id => id === 'cinema' ? .28 : Number(id === 'map');
+const placeLevels = id => places.map(place => place === 'map' ? cityLevel(id) : Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
-  let stadiumMix, cityMix, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, galleryMix, agentsMix, councilMix, lendingMix, blend;
+  let stadiumMix, cityMix, cityGate, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, galleryMix, agentsMix, councilMix, lendingMix, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
+  let screening = false;
   let running = false, bgmMode = null, fileEl = null, timer = 0, pauseMusic, choosingMusic = false;
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
   let lastGavel = -Infinity, lastLending = -Infinity;
@@ -50,7 +52,9 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
     master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
     stadiumMix = ctx.createGain(); stadiumMix.gain.value = Number(place === 'stadium'); stadiumMix.connect(master);
-    cityMix = ctx.createGain(); cityMix.gain.value = Number(place === 'map'); cityMix.connect(master);
+    cityMix = ctx.createGain(); cityMix.gain.value = cityLevel(place);
+    cityGate = ctx.createGain(); cityGate.gain.value = cityBedEnabled();
+    cityMix.connect(cityGate); cityGate.connect(master);
     mintMix = ctx.createGain(); mintMix.gain.value = Number(place === 'mint'); mintMix.connect(master);
     bridgeMix = ctx.createGain(); bridgeMix.gain.value = Number(place === 'bridge'); bridgeMix.connect(master);
     lighthouseMix = ctx.createGain(); lighthouseMix.gain.value = Number(place === 'lighthouse'); lighthouseMix.connect(master);
@@ -75,7 +79,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
     noiseBuf = noise(2, false); pinkBuf = noise(4, true);
     buildCrowd();
-    if (place === 'map') buildCity();
+    if (cityLevel(place)) buildCity();
     if (place === 'mint') buildMintBed();
     if (place === 'bridge') buildBridgeBed();
     if (place === 'dock') dockBed = buildBridgeBed(dockMix);
@@ -449,12 +453,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   });
 
   function setPlace(id) {
-    const next = places.includes(id) ? id : 'interior';
+    const next = places.includes(id) || id === 'cinema' ? id : 'interior';
     if (place === next) return;
     const previous = place;
     place = next;
     if (ctx) {
-      if (place === 'map' && !citySource) buildCity();
+      if (cityLevel(place) && !citySource) buildCity();
       if (place === 'mint' && !mintBed) buildMintBed();
       if (place === 'bridge' && !bridgeTraffic) buildBridgeBed();
       if (place === 'dock' && !dockBed) dockBed = buildBridgeBed(dockMix);
@@ -482,6 +486,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       });
       blend = { start: now, from, to };
       syncVenueBeds();
+      syncCityBed();
       if (place === 'stadium' || previous === 'stadium') applyMusic(place !== 'stadium' && running && !document.hidden);
     }
     notify();
@@ -651,10 +656,18 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     choosingMusic = false;
     applyMusic(); notify();
   }
+  function cityBedEnabled() {
+    return Number(!screening && (place !== 'cinema' || musicPref));
+  }
+
+  function syncCityBed() {
+    cityGate?.gain.setTargetAtTime(cityBedEnabled(), ctx.currentTime, .08);
+  }
+
   function applyMusic(fadeOut = false) {
-    const on = running && musicPref && place === 'stadium' && !document.hidden;
+    const on = running && !screening && musicPref && place === 'stadium' && !document.hidden;
     clearTimeout(pauseMusic);
-    if (ctx) bgm.gain.setTargetAtTime(musicPref ? 0.55 : 0.0001, ctx.currentTime, 0.2);
+    if (ctx) bgm.gain.setTargetAtTime(musicPref && !screening ? 0.55 : 0.0001, ctx.currentTime, 0.2);
     if (fileEl) {
       if (bgmMode === 'file' && on) fileEl.play().catch(() => {});
       else if (fadeOut) pauseMusic = setTimeout(() => { fileEl.pause(); notify(); }, PLACE_FADE * 1000);
@@ -680,7 +693,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     syncVenueBeds();
     notify();
   }
-  function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); applyMusic(); notify(); }
+  function setMusic(on) { musicPref = on; writePref(PREF_MUSIC, on); syncCityBed(); applyMusic(); notify(); }
 
   // 偏好为开：浏览器要求先有用户手势，所以在首次点击/按键时自动开声（点声音按钮本身除外，由按钮自己处理）
   function arm(e) {
@@ -708,6 +721,13 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   const buf = new Float32Array(1024);
   const api = {
     enable, setMusic, setPlace,
+    setScreening(on) {
+      if (screening === on) return;
+      screening = on;
+      syncCityBed();
+      applyMusic();
+      notify();
+    },
     /** 录屏用：返回混音总输出的 MediaStream（与扬声器听到的一致） */
     tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); analyser.connect(d); return d.stream; },
     toggle() { enable(!(soundPref && running)); },
@@ -743,7 +763,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       let rms = 0;
       if (analyser && running) { analyser.getFloatTimeDomainData(buf); for (const v of buf) rms += v * v; rms = Math.sqrt(rms / buf.length); }
       const tr = place === 'stadium' && bgmMode === 'file' ? list[trackIdx] : null;
-      return { enabled: soundPref, running, ctx: ctx?.state ?? 'none', bgm: bgmMode, music: musicPref, rms: +rms.toFixed(4), track: tr ? `${tr.title}${tr.by ? ' · ' + tr.by : ''}` : null, playing: !!fileEl && !fileEl.paused && fileEl.currentTime > 0 };
+      return { enabled: soundPref, running, ctx: ctx?.state ?? 'none', bgm: bgmMode, music: musicPref, screening, rms: +rms.toFixed(4), track: tr ? `${tr.title}${tr.by ? ' · ' + tr.by : ''}` : null, playing: !!fileEl && !fileEl.paused && fileEl.currentTime > 0 };
     },
   };
   return api;

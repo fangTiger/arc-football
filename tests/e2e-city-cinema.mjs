@@ -15,8 +15,12 @@ async function shot(page, name) {
 }
 
 export async function testCinema(test, open, settled) {
+  const run = (name, scenario, options) => test(name, (page, ...args) => {
+    page.setDefaultTimeout(15_000);
+    return scenario(page, ...args);
+  }, options);
   if (shots) mkdirSync(shots, { recursive: true });
-  await test('放映厅：节目单与放映行随语言切换', async page => {
+  await run('放映厅：节目单与放映行随语言切换', async page => {
     await open(page, '?place=cinema&lang=zh');
     await settled(page, 'cinema');
     await page.evaluate(() => window.__debug.venue('cinema'));
@@ -45,7 +49,7 @@ export async function testCinema(test, open, settled) {
     assert.ok(!(await row.textContent()).includes('USDC 从哪来、到哪去'));
   }, { reducedMotion: 'reduce' });
 
-  await test('放映厅：地图入口、节目单和造币厂介绍', async (page, chunks) => {
+  await run('放映厅：地图入口、节目单和造币厂介绍', async (page, chunks) => {
     const requests = [];
     page.on('request', request => { if (/\.(mp4|vtt|jpg)$/.test(new URL(request.url()).pathname)) requests.push(request.url()); });
     await open(page, '?place=map&lang=zh&capture=cinema');
@@ -58,7 +62,6 @@ export async function testCinema(test, open, settled) {
     const intro = page.locator('.city-panel');
     await intro.getByRole('heading', { name: '放映厅' }).waitFor();
     await page.locator('.city-flying').waitFor({ state: 'hidden' });
-    await shot(page, 'map-cinema');
     await intro.locator('.city-primary').click();
     await settled(page, 'cinema');
     const panel = page.locator('.cinema-program');
@@ -66,10 +69,10 @@ export async function testCinema(test, open, settled) {
     await cards.last().waitFor({ state: 'attached' });
     assert.equal(await cards.count(), 16);
     assert.equal(await page.evaluate(() => window.__debug.place().render.quality), 'high');
-    await shot(page, 'interior');
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await shot(page, 'interior-720');
-    await page.setViewportSize({ width: 1440, height: 900 });
+    console.log('放映厅入场绘制', await page.evaluate(() => {
+      const { calls, triangles } = window.__debug.place().render;
+      return { calls, triangles };
+    }));
     await panel.getByRole('tab', { name: '下课以后' }).click();
     await panel.getByText('敬请期待').waitFor();
     await panel.getByRole('tab', { name: 'Arc 夜校' }).click();
@@ -87,7 +90,6 @@ export async function testCinema(test, open, settled) {
     const row = intro.getByRole('button', { name: /夜校 · 第 3 集.*即将上映/ });
     await row.waitFor();
     await page.locator('.city-flying').waitFor({ state: 'hidden' });
-    await shot(page, 'intro-mint');
     await row.click();
     await settled(page, 'cinema');
     const selected = panel.locator('[data-episode=' + episode + '][data-selected=true]');
@@ -100,75 +102,203 @@ export async function testCinema(test, open, settled) {
     await selected.waitFor();
   }, { reducedMotion: 'reduce' });
 
-  await test('放映厅：离线播放、双语字幕、渲染恢复与深链', async page => {
-    const requests = [];
-    const clip = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=darkgreen:s=320x180:r=24',
-      '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1']);
-    await page.route('**/cinema-fixture/*', async route => {
-      const path = new URL(route.request().url()).pathname;
-      requests.push(path);
-      if (path.endsWith('.mp4')) return route.fulfill({ contentType: 'video/mp4', body: clip });
-      if (path.endsWith('.vtt')) return route.fulfill({ contentType: 'text/vtt', body: 'WEBVTT\n\n00:00:00.000 --> 00:00:01.900\n' +
-        (path.endsWith('.zh.vtt') ? '测试字幕' : 'Test caption') + '\n' });
-      return route.fulfill({ status: 404 });
+  const cinema = { mediaBase: '/cinema-fixture', released: ['ep02-transaction', episode] };
+  await run('放映厅：巨幕离线播放、字幕、全屏与深链', async page => {
+    const requests = await serveMedia(page);
+    await page.addInitScript(() => {
+      const upload = WebGL2RenderingContext.prototype.texSubImage2D;
+      window.videoUploads = 0;
+      WebGL2RenderingContext.prototype.texSubImage2D = function (...args) {
+        if (args.at(-1) instanceof HTMLVideoElement) window.videoUploads++;
+        return upload.apply(this, args);
+      };
     });
+    await open(page, '?place=cinema&ep=' + episode + '&lang=zh&capture=cinema');
+    await settled(page, 'cinema');
+    const selected = page.locator('.cinema-card[data-selected=true]');
+    assert.equal(await selected.getAttribute('data-episode'), episode);
+    const panel = page.locator('.cinema-program');
+    const play = page.getByRole('button', { name: '播放', exact: true });
+    const video = page.locator('.cinema-screen-video');
+    const controls = page.locator('.cinema-screen-controls');
+    const captions = page.locator('.cinema-screen-captions');
+    await play.waitFor();
+    assert.equal(await video.getAttribute('src'), null);
+    assert.equal(await video.getAttribute('preload'), 'none');
+    assert.equal(await video.getAttribute('crossorigin'), 'anonymous');
+    assert.notEqual(await video.getAttribute('playsinline'), null);
+    assert.ok(requests.every(path => path.endsWith('.jpg')));
+    await page.waitForFunction(() => window.__debug.place().render.calls > 0);
+    const defaultCamera = await page.evaluate(() => window.__debug.place().camera);
+    await play.click();
+    await panel.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: '节目单', exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.cinema-screen-video')?.currentTime > 0);
+    await page.waitForFunction(z => window.__debug.place().camera[2] < z - 1, defaultCamera[2]);
+    const frame = await page.evaluate(() => window.__debug.place());
+    assert.equal(frame.renderPaused, false);
+    assert.ok(frame.render.calls > 20 && frame.render.triangles > 50_000);
+    assert.ok(requests.includes(media + '.mp4'));
+    await page.waitForFunction(() => window.videoUploads > 2);
+    const uploads = await page.evaluate(() => window.videoUploads);
+    await page.waitForFunction(count => window.videoUploads > count, uploads);
+    assert.equal(await page.evaluate(() => window.__debug.audio().screening), true);
+    await captions.getByText('测试字幕', { exact: true }).waitFor();
+    await controls.getByRole('button', { name: '暂停', exact: true }).click();
+    assert.equal(await video.evaluate(node => node.paused), true);
+    assert.equal(await panel.isVisible(), false);
+    await controls.getByRole('button', { name: '播放', exact: true }).click();
+    assert.equal(await video.evaluate(node => node.textTracks[0].mode), 'hidden');
+    await controls.getByRole('combobox', { name: '字幕', exact: true }).selectOption('en');
+    await captions.getByText('Test caption', { exact: true }).waitFor();
+    assert.ok(requests.includes(media + '.en.vtt'));
+    await controls.getByRole('combobox', { name: '字幕', exact: true }).selectOption('off');
+    await captions.waitFor({ state: 'hidden' });
+    await controls.getByRole('combobox', { name: '字幕', exact: true }).selectOption('zh');
+    await page.locator('#langBtn').evaluate(button => button.click());
+    await captions.getByText('Test caption', { exact: true }).waitFor();
+    assert.equal(await controls.getByRole('combobox', { name: 'Captions', exact: true }).inputValue(), 'en');
+    await page.mouse.move(100, 420);
+    await page.waitForFunction(() => document.querySelector('.cinema-screen-controls').hasAttribute('data-idle'));
+    await page.mouse.move(105, 420);
+    assert.equal(await controls.getAttribute('data-idle'), null);
+    await controls.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+    await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.cinema-screen-video'));
+    const progress = await video.evaluate(node => { window.screeningVideo = node; return node.currentTime; });
+    await page.keyboard.press('Escape');
+    // 无头 Chromium 有时只把 Esc 投递给页面。此时补上浏览器的默认动作。
+    await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+    await page.waitForFunction(() => !document.fullscreenElement);
+    assert.equal(await video.evaluate(node => window.screeningVideo === node), true);
+    assert.ok(await video.evaluate(node => node.currentTime) >= progress);
+    assert.equal(await page.evaluate(() => window.__debug.place().current), 'cinema');
+    assert.notEqual(await video.getAttribute('src'), null);
+    await page.mouse.move(110, 420);
+    await controls.getByRole('button', { name: 'Previous', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.cinema-screen-video')?.src.includes('ep02-transaction'));
+    await controls.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.cinema-screen-video')?.src.includes('ep03-usdc-mint-burn'));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.cinema-screen-video');
+      return node.currentSrc === node.src && node.currentTime > 0 && !node.paused;
+    });
+    await video.evaluate(node => { node.playbackRate = 4; });
+    await page.waitForFunction(() => document.querySelector('.cinema-screen-video')?.ended);
+    assert.equal(await panel.isVisible(), false);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    await page.evaluate(() => document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true })));
+    assert.equal(await page.evaluate(() => window.__debug.place().current), 'cinema');
+    assert.equal(await video.getAttribute('src'), null);
+    assert.equal(await video.evaluate(node => [...node.querySelectorAll('track')].every(track => !track.hasAttribute('src'))), true);
+    assert.equal(await page.evaluate(() => window.__debug.audio().screening), false);
+    await page.waitForFunction(z => Math.abs(window.__debug.place().camera[2] - z) < .01, defaultCamera[2])
+      .catch(async error => {
+        const { camera, renderPaused, render } = await page.evaluate(() => window.__debug.place());
+        throw new Error('默认机位与停止后的状态：' + JSON.stringify({ defaultCamera, camera, renderPaused, render }), { cause: error });
+      });
+    assert.equal(await panel.isVisible(), false);
+    await page.getByRole('button', { name: 'Program', exact: true }).click();
+    await selected.getByText('Watched', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.place().scenes.cinema === 'disposed');
+    assert.equal(await video.count(), 0);
+  }, { cinema });
+
+  await run('放映厅：无 WebGL 时使用原播放层', async page => {
+    await page.addInitScript(() => localStorage.setItem('arc-music', '0'));
+    const requests = await serveMedia(page);
+    await open(page, '?place=cinema&ep=' + episode + '&lang=en');
+    await settled(page, 'cinema');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     const player = page.locator('.cinema-player');
-    const check = async (place, language, slug = episode, play = false) => {
+    await player.waitFor();
+    assert.equal(await player.locator('h2').textContent(), allEpisodes[2].title.en);
+    assert.equal(await player.locator('video').getAttribute('src'), null);
+    assert.ok(requests.every(path => path.endsWith('.jpg')));
+    await player.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.cinema-player video')?.currentTime > 0);
+    await page.keyboard.press('Escape');
+    await player.waitFor({ state: 'detached' });
+    assert.deepEqual(await page.evaluate(() => {
+      const { music, screening } = window.__debug.audio();
+      return [music, screening, localStorage.getItem('arc-music')];
+    }), [false, false, '0']);
+    assert.equal(await page.evaluate(() => window.__debug.place().current), 'cinema');
+  }, { webgl2: false, reducedMotion: 'reduce', cinema });
+
+  await run('放映厅：保留造币厂、体育场和地图的讲解入口', async page => {
+    await serveMedia(page);
+    const player = page.locator('.cinema-player');
+    for (const [id, url, name] of [
+      ['map', '?place=map&focus=mint&lang=zh', /▶.*夜校 · 第 3 集/],
+      ['mint', '?place=mint&lang=zh', '看讲解'],
+      ['stadium', '?place=stadium&lang=zh', '看讲解'],
+    ]) {
+      await open(page, url);
+      await settled(page, id);
+      await page.getByRole('button', { name }).click();
       await player.waitFor();
-      const ep = allEpisodes.find(item => item.slug === slug);
-      assert.equal(await player.locator('h2').textContent(), ep.title[language]);
-      assert.ok(!(await player.textContent()).includes(ep.title[language === 'zh' ? 'en' : 'zh']));
       assert.equal(await player.locator('video').getAttribute('src'), null);
-      assert.equal(await player.locator('video track').count(), 2);
-      assert.equal(await player.locator('track[default]').getAttribute('srclang'), language);
-      assert.equal(await page.evaluate(() => window.__debug.place().current), place);
       assert.equal(await page.evaluate(() => window.__debug.place().renderPaused), true);
-      assert.ok(requests.every(path => path.endsWith('.jpg')));
-      if (play) {
-        await player.getByRole('button', { name: '← 上一集' }).click();
-        await player.getByRole('heading', { name: '一笔链上交易里有什么' }).waitFor();
-        await player.getByRole('button', { name: '下一集 →' }).click();
-        await player.getByRole('heading', { name: 'USDC 从哪来、到哪去' }).waitFor();
-        assert.ok(requests.every(path => path.endsWith('.jpg')));
-        await shot(page, 'player');
-        await player.getByRole('button', { name: '播放', exact: true }).click();
-        await page.waitForFunction(() => document.querySelector('.cinema-player video')?.currentTime > 0);
-        assert.ok(requests.includes(media + '.mp4'));
-        await page.waitForFunction(() => document.querySelector('track[default]')?.readyState === 2);
-        assert.ok(requests.includes(media + '.zh.vtt'));
-        await player.locator('video').evaluate(video => {
-          video.textTracks[0].mode = 'disabled';
-          video.textTracks[1].mode = 'showing';
-        });
-        await page.waitForFunction(() => document.querySelector('track[srclang=en]')?.readyState === 2);
-        assert.ok(requests.includes(media + '.en.vtt'));
-        await page.waitForFunction(() => document.querySelector('.cinema-player video')?.ended);
-      }
       await page.keyboard.press('Escape');
       await player.waitFor({ state: 'detached' });
       assert.equal(await page.evaluate(() => window.__debug.place().renderPaused), false);
-      assert.equal(await page.evaluate(() => window.__debug.place().current), place);
-      requests.length = 0;
-    };
-    await open(page, '?place=cinema&ep=' + episode + '&lang=en');
-    await settled(page, 'map');
-    await check('map', 'en');
-    await open(page, '?place=map&focus=mint&lang=zh');
-    await settled(page, 'map');
-    await page.locator('.city-panel').getByRole('button', { name: /▶.*夜校 · 第 3 集/ }).click();
-    await check('map', 'zh');
-    await open(page, '?place=mint&lang=zh');
-    await settled(page, 'mint');
-    await page.getByRole('button', { name: '看讲解' }).click();
-    await check('mint', 'zh');
-    await open(page, '?place=stadium&lang=zh');
-    await settled(page, 'stadium');
-    await page.getByRole('button', { name: '看讲解' }).click();
-    await check('stadium', 'zh', 'ep02-transaction');
-    await open(page, '?place=cinema&lang=zh');
-    await settled(page, 'cinema');
-    await page.locator('[data-episode=' + episode + '] .cinema-select').click();
-    await check('cinema', 'zh', episode, true);
-    await page.locator('[data-episode=' + episode + ']').getByText('已看过', { exact: true }).waitFor();
-  }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture', released: ['ep02-transaction', episode] } });
+      assert.equal(await page.evaluate(() => window.__debug.place().current), id);
+    }
+  }, { reducedMotion: 'reduce', cinema });
+
+  if (!shots) return;
+  for (const lang of ['zh', 'en']) {
+    const zh = lang === 'zh';
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+      const name = lang + '-' + viewport.width + 'x' + viewport.height;
+      await run('放映厅截图 ' + name, async page => {
+        await serveMedia(page);
+        await open(page, '?place=cinema&ep=' + episode + '&lang=' + lang + '&capture=cinema');
+        await settled(page, 'cinema');
+        await page.locator('.cinema-card[data-selected=true] img').evaluate(img => img.decode());
+        const play = page.getByRole('button', { name: zh ? '播放' : 'Play', exact: true });
+        await play.waitFor();
+        await shot(page, name + '-1-program');
+        await page.getByRole('button', { name: zh ? '收起节目单' : 'Hide program', exact: true }).click();
+        await shot(page, name + '-2-poster');
+        await play.click();
+        const controls = page.locator('.cinema-screen-controls');
+        await page.locator('.cinema-screen-captions').getByText(zh ? '测试字幕' : 'Test caption').waitFor();
+        await page.waitForFunction(() => document.querySelector('.cinema-screen-video')?.currentTime >= 1.3);
+        await page.mouse.move(100, 420);
+        const captionBox = await page.locator('.cinema-screen-captions').boundingBox();
+        const controlsBox = await controls.boundingBox();
+        assert.ok(captionBox.y + captionBox.height < controlsBox.y);
+        await shot(page, name + '-3-screening');
+        console.log('放映厅放映绘制 ' + name, await page.evaluate(() => {
+          const { calls, triangles } = window.__debug.place().render;
+          return { calls, triangles };
+        }));
+        await controls.getByRole('button', { name: zh ? '全屏' : 'Fullscreen', exact: true }).click();
+        await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.cinema-screen-video'));
+        await shot(page, name + '-4-fullscreen');
+        await page.evaluate(() => document.exitFullscreen());
+      }, { viewport, screen: viewport, cinema });
+    }
+  }
+
+}
+
+async function serveMedia(page) {
+  const requests = [];
+  const clip = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=darkgreen:s=320x180:r=24',
+    '-t', '16', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1']);
+  await page.route('**/cinema-fixture/*', async route => {
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
+    if (path.endsWith('.mp4')) return route.fulfill({ contentType: 'video/mp4', body: clip });
+    if (path.endsWith('.vtt')) return route.fulfill({ contentType: 'text/vtt', body: 'WEBVTT\n\n00:00:00.000 --> 00:00:15.900\n' +
+      (path.endsWith('.zh.vtt') ? '测试字幕' : 'Test caption') + '\n' });
+    return route.fulfill({ status: 404 });
+  });
+  return requests;
 }

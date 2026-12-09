@@ -8,13 +8,15 @@ import { lang } from '../../world/i18n-city.js';
 import { addAudience, firstRow, rise, rows, tread } from './audience.js';
 
 const grade = { exposure: 1.09, bloom: [.27, .4, .91], vig: .36, contrast: 1.03, grain: .009 };
-const screenZ = -15, screenY = 6.44, screenW = 20.8, screenH = 10.15;
+const screenZ = -15, screenY = 9.72, screenW = 29.6, screenH = screenW * 9 / 16;
+const curveDepth = 1.46;
+const { lerp, smoothstep } = THREE.MathUtils;
 const projectorX = 6.25;
 
 function curvedScreen(width, height) {
   const geometry = new THREE.PlaneGeometry(width, height, 40, 1);
   const position = geometry.attributes.position;
-  for (let i = 0; i < position.count; i++) position.setZ(i, 1.46 * (position.getX(i) / (width / 2)) ** 2);
+  for (let i = 0; i < position.count; i++) position.setZ(i, curveDepth * (position.getX(i) / (width / 2)) ** 2);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -56,15 +58,17 @@ function projectorBeam(scene) {
   beam.position.copy(from).lerp(target, .5);
   beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), from.clone().sub(target).normalize());
   scene.add(beam);
+  return beam.material;
 }
 
-export function createCinemaScene() {
+export function createCinemaScene(frameScreen) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#17121c');
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 80);
   const cube = new THREE.BoxGeometry(), plane = new THREE.PlaneGeometry();
   const shell = new THREE.Group();
   scene.add(shell);
+  shell.scale.x = 1.38;
   const box = (mat, x, y, z, w, h, d) => mesh(shell, cube, mat, x, y, z, w, h, d);
   const wall = surface('#39313e'), trim = surface('#28242b'), bronze = surface('#946e5d', { metalness: .22 });
   const fabric = [surface('#423343'), surface('#503748'), surface('#383447')];
@@ -74,24 +78,26 @@ export function createCinemaScene() {
   light.position.set(-2, 7, -12);
   const backLight = new THREE.DirectionalLight('#ffc4a1', .94);
   backLight.position.set(2, 10, 18);
-  scene.add(new THREE.HemisphereLight('#a7bfd6', '#766071', 1.55), light, backLight);
+  const roomLight = new THREE.HemisphereLight('#a7bfd6', '#766071', 1.55);
+  scene.add(roomLight, light, backLight);
+  const lightColors = [amber, lamp, cool].map(material => [material, material.color.clone()]);
 
-  box(wall, 0, 6.8, -15.9, 28, 13.6, .42);
-  box(wall, 0, 6.8, 22.4, 28, 13.6, .42);
-  box(trim, 0, 13.6, 3.45, 28, .34, 38.6);
+  box(wall, 0, 10, -15.9, 28, 20, .42);
+  box(wall, 0, 10, 22.4, 28, 20, .42);
+  box(trim, 0, 20, 3.45, 28, .34, 38.6);
   box(steps, 0, -.23, 3.45, 28, .46, 38.6);
   box(stage, 0, .35, -12.6, 27, .70, 6.5);
   box(bronze, 0, .62, -9.35, 27, .075, .13);
   box(trim, 0, .25, -9.34, 27, .29, .12);
   for (const side of [-1, 1]) {
-    box(wall, side * 13.9, 6.8, 3.35, .46, 13.6, 38);
+    box(wall, side * 13.9, 10, 3.35, .46, 20, 38);
     // 软包按进深分段，铜包边和壁灯沿台阶上升。
     for (let bay = 0; bay < 9; bay++) {
       const z = -13.35 + bay * 4.22;
       const base = Math.max(.4, (z - firstRow) / tread * rise);
-      box(trim, side * 13.61, base + 4.15, z, .33, 8.1, 4.05);
+      box(trim, side * 13.61, base + 6.7, z, .33, 13.2, 4.05);
       for (let strip = 0; strip < 3; strip++) {
-        box(fabric[(bay + strip) % 3], side * 13.36, base + 4.15, z + (strip - 1) * 1.28, .26, 7.83, 1.20);
+        box(fabric[(bay + strip) % 3], side * 13.36, base + 6.7, z + (strip - 1) * 1.28, .26, 12.93, 1.20);
       }
       box(bronze, side * 13.19, base + 2.34, z, .075, .07, 3.85);
       box(trim, side * 13.10, base + 3.45, z, .25, 1.38, .42);
@@ -106,15 +112,15 @@ export function createCinemaScene() {
   }
   for (let i = 0; i < 6; i++) {
     const z = -12.25 + i * 6;
-    box(trim, 0, 12.87, z, 27.3, .74, .70);
-    box(bronze, 0, 12.52, z, 27.3, .07, .26);
-    for (const x of [-10.45, 0, 10.45]) box(amber, x, 12.46, z, x ? 4.1 : 1.6, .025, .08);
+    box(trim, 0, 19.27, z, 27.3, .74, .70);
+    box(bronze, 0, 18.92, z, 27.3, .07, .26);
+    for (const x of [-10.45, 0, 10.45]) box(amber, x, 18.86, z, x ? 4.1 : 1.6, .025, .08);
   }
 
   for (let i = 0; i < rows; i++) {
     const y = (i + 1) * rise, z = firstRow + i * tread;
     box(steps, 0, y / 2, z, 27.3, y, tread + .015);
-    for (const [x, width] of [[0, 2.36], [-12.15, 1.6], [12.15, 1.6]]) {
+    for (const [x, width] of [[0, 2.10], [-12.15, 1.6], [12.15, 1.6]]) {
       mesh(shell, plane, carpet, x, y + .009, z, width, tread).rotation.x = -Math.PI / 2;
       box(bronze, x, y - .016, z - tread / 2, width, .036, .047);
       for (const edge of [-1, 1]) box(lamp, x + edge * width * .42, y + .014, z - tread / 2 + .052, .16, .023, .065);
@@ -127,7 +133,7 @@ export function createCinemaScene() {
   box(cool, projectorX, 9.10, 21.53, .44, .23, .15);
   bake(shell);
 
-  const exits = [-1, 1].map(side => sign(scene, 1.54, .39, side * 12.58, 3.38, -14.31,
+  const exits = [-1, 1].map(side => sign(scene, 1.54, .39, side * 17.36, 3.38, -14.31,
     { aspectCorrect: true, fill: '#21433a', ink: '#aaffca', border: '#74a791', size: 132 }));
   const front = new THREE.Mesh(curvedScreen(screenW + .48, screenH + .46), bronze);
   front.position.set(0, screenY, screenZ - .088);
@@ -140,7 +146,7 @@ export function createCinemaScene() {
 
   let poolTexture;
   const stands = [-1, 1].map(side => {
-    const x = side * 11.73;
+    const x = side * 16.35;
     const pool = lightPool('#f5a36d', 3.25, .30);
     poolTexture ??= pool.material.map.clone();
     pool.material.map = poolTexture;
@@ -155,10 +161,36 @@ export function createCinemaScene() {
     return { art, role: side < 0 ? 'teacher' : 'student',
       label: sign(scene, 1.85, .37, x, .98, -11.31, { aspectCorrect: true, fill: '#312736', ink: '#ffe0ba', size: 132 }) };
   });
-  projectorBeam(scene);
+  const beam = projectorBeam(scene);
   const animate = addAudience(scene, cube);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const point = new THREE.Vector3();
+  const videoMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(.85) });
   let disposed = false, selected, language, aspect, request = 0;
+  let screening = false, move = 1, from = 0, framing = 0;
+
+  function attachVideo(video) {
+    videoMaterial.map?.dispose();
+    // 普通贴图在渲染帧里更新，避免 Three.js 的 VideoTexture 并入首包。
+    videoMaterial.map = video ? new THREE.Texture(video) : null;
+    if (video) {
+      // 普通贴图用元素的宽高分配显存，CSS 单独控制视频元素的显示尺寸。
+      video.width = video.videoWidth;
+      video.height = video.videoHeight;
+      videoMaterial.map.colorSpace = THREE.SRGBColorSpace;
+      videoMaterial.map.generateMipmaps = false;
+      videoMaterial.map.minFilter = THREE.LinearFilter;
+    }
+    videoMaterial.needsUpdate = true;
+    screen.material = video ? videoMaterial : projection;
+  }
+
+  function setScreening(active) {
+    if (screening === active) return;
+    screening = active;
+    from = framing;
+    move = 0;
+  }
 
   function apply(material, canvas) {
     material.map?.dispose();
@@ -187,18 +219,38 @@ export function createCinemaScene() {
   }
 
   return {
-    scene, camera, grade, select,
-    update(_dt, now) {
+    scene, camera, grade, select, attachVideo, setScreening,
+    update(dt, now) {
+      const video = videoMaterial.map?.image;
+      if (video && video.readyState >= video.HAVE_CURRENT_DATA) {
+        if (video.width !== video.videoWidth || video.height !== video.videoHeight) attachVideo(video);
+        videoMaterial.map.needsUpdate = true;
+      }
       if (!reduced.matches) animate(now / 1000);
-      if (aspect === camera.aspect) return;
+      if (aspect === camera.aspect && move === 1) return;
       aspect = camera.aspect;
+      move = reduced.matches ? 1 : Math.min(1, move + dt / .85);
+      framing = lerp(from, Number(screening), smoothstep(move, 0, 1));
       const compact = innerWidth <= 760;
-      camera.fov = compact ? 58 : 42;
-      camera.position.set(0, compact ? 9.15 : 8.85, 20.75);
-      camera.lookAt(0, compact ? 1.2 : 5.45, -10);
-      const shift = compact ? 0 : .31;
-      camera.filmOffset = shift * camera.getFilmWidth() * aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const fitFov = width => THREE.MathUtils.radToDeg(2 * Math.atan(screenW / ((21 - screenZ - curveDepth) * width * aspect * 2)));
+      const watchFov = Math.max(40, fitFov(.80));
+      const fit = Math.max(screenW / (.80 * aspect), screenH / .75);
+      const distance = fit / (2 * Math.tan(THREE.MathUtils.degToRad(watchFov / 2))) + curveDepth;
+      camera.fov = lerp(Math.max(46, compact ? fitFov(.70) : 0), watchFov, framing);
+      camera.position.set(0, lerp(8.85, 8.25, framing), lerp(21, screenZ + distance, framing));
+      camera.lookAt(0, lerp(8.02, 8.30, framing), screenZ);
       camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+
+      const heightAt = (x, y, z) => (1 - point.set(x, y, z).project(camera).y) / 2;
+      frameScreen(heightAt(0, screenY, screenZ), Math.max(
+        heightAt(0, screenY - screenH / 2, screenZ),
+        heightAt(screenW / 2, screenY - screenH / 2, screenZ + curveDepth)));
+      roomLight.intensity = lerp(1.55, .43, framing);
+      light.intensity = lerp(1.34, .30, framing);
+      backLight.intensity = lerp(.94, .24, framing);
+      for (const [material, color] of lightColors) material.color.copy(color).multiplyScalar(lerp(1, .25, framing));
+      beam.opacity = lerp(.45, .065, framing);
     },
     localize() {
       const next = lang();
@@ -217,6 +269,10 @@ export function createCinemaScene() {
       });
       if (selected) select(selected);
     },
-    dispose() { disposed = true; disposeMarket(scene); },
+    dispose() {
+      disposed = true;
+      attachVideo(null);
+      disposeMarket(scene, [cube, plane, videoMaterial]);
+    },
   };
 }
