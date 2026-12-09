@@ -134,6 +134,7 @@ export function createHost({
       const render = engine.stats();
       if (active.scene.quality) render.quality = active.scene.quality;
       else if (active.scene.lowQuality) render.quality = 'low';
+      Object.assign(render, active.scene.renderStats?.());
       return {
         current: active.scene.id, route: { ...route, params: new URLSearchParams(location.search) },
         scenes: Object.fromEntries([...entries].map(([id, entry]) => [id, entry.state])),

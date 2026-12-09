@@ -119,7 +119,7 @@ export function createStadiumTransition(engine, city, stadium, landmark, low) {
       const cityLook = city.lookTarget().clone();
       let progress = 0, running = true;
       engine.transitioning = true;
-      city.setTransition(true);
+      city.setTransition(true, !fallback);
       if (fallback) {
         document.body.append(fade);
         fade.style.opacity = 0;

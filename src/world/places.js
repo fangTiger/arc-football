@@ -327,9 +327,11 @@ function lighthouse() {
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.6, 44, 20), new THREE.MeshStandardMaterial({
     map: stripes, roughness: .5, emissiveMap: stripes, emissive: '#bac2d1', emissiveIntensity: .24,
   }));
+  // 总览中由条纹灯身与发亮的灯室共同勾出海上的地标。
+  tower.userData.lodKeep = true;
   tower.position.y = 24; g.add(tower);
   const lantern = new THREE.Group();
-  lantern.userData.dynamic = true;
+  lantern.userData.lodKeep = true;
   const beacon = cyl(2.6, 2.6, 4, neon('#fff1d0', 1.35).clone(), 0, 47.3, 0, 16);
   beacon.userData.sign = 1.35;
   beacon.userData.signColor = beacon.material.color.clone().multiplyScalar(1 / 1.35);

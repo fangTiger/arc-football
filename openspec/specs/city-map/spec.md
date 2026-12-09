@@ -304,3 +304,26 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 在地图上点击借贷行名牌
 - **THEN** 进入借贷行，URL 为 `?place=lending`
 
+### Requirement: 场所外观远景简化
+地图 SHALL 为除体育场外的每个场所外观生成远景版。远景版 MUST 由该场所已合批的静态不透明网格生成，最多 2 个网格（受光一个、发光一个），不含透明或加色混合材质。镜头到场所的水平距离超过 1300 m 时 SHALL 显示远景版并隐藏近景件；回到 1100 m 以内时 SHALL 切回完整外观。地面光池、大型光晕、标记 `lodKeep` 的对象和包围球半径不小于 8 m 的动态件 SHALL 在远景下保持显示。切换 MUST 只改变容器的可见性，MUST NOT 改写场所动画对象自身的 `visible`。远景版 SHALL 留在场所的组内，悬停和点击进入的行为与完整外观相同。`__debug.place().render.lod` SHALL 给出近景、远景场所数。
+
+#### Scenario: 总览使用远景版
+- **WHEN** 桌面高档停在总览机位
+- **THEN** `render.lod.far` 不少于 15，地图总览的绘制次数低于未简化时的实测值
+
+#### Scenario: 靠近后恢复完整外观
+- **WHEN** 用户从总览飞到借贷行
+- **THEN** 借贷行显示完整外观，招牌和小件道具可见
+
+#### Scenario: 距离在阈值附近来回
+- **WHEN** 镜头在 1150–1250 m 之间来回移动
+- **THEN** 场所保持当前形态，不来回切换
+
+#### Scenario: 远景下悬停
+- **WHEN** 总览下指针悬停在某个场所的远景版上
+- **THEN** 显示该场所的悬停圈，点击后照常飞入
+
+#### Scenario: 体育场不简化
+- **WHEN** 镜头在总览机位
+- **THEN** 体育场仍显示完整外观
+

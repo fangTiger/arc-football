@@ -13,6 +13,7 @@ import { midLots, macroLights, northTerrain, farRidges } from './macro.js';
 import { buildShips } from './ships.js';
 import { buildFinance, heroes, HEROES, plaza, addTrees } from './cbd.js';
 import { buildScreens } from './screens.js';
+import { createVenueLod } from './lod.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, PARK, inPark, RING, onLand, zoneOf, density, districtOf, PARKS, CANAL, CANAL_W, RAIL, RAIL_LINE, distToLine,
   buildNetwork, buildLots, roadMesh, lampData } from './world.js';
 
@@ -369,7 +370,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   harbor.position.set(820, 0, -983);
   bake(harbor);
   scene.add(harbor);
-  const places = {};
+  const places = {}, lods = [], lod = {};
   const neonMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium, newsstand: buildNewsstand };
   for (const p of LAYOUT) {
@@ -378,6 +379,11 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
     bake(built.group, neonMaterial);
     if (quality === 'low') built.group.traverse(object => { if (object.userData.groundGlow) object.visible = false; });
     scene.add(built.group);
+    const exterior = createVenueLod(p.id, built.group);
+    if (exterior) {
+      lods.push([p.id, exterior]);
+      lod[p.id] = exterior.info;
+    }
     places[p.id] = { ...p, ...built, world: (v) => v && built.group.localToWorld(v.clone()) };
   }
   scene.updateMatrixWorld(true);
@@ -399,10 +405,31 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   const bridgeTraffic = buildBridgeFlow(scene, br, places.mint.group.position);
   const aimRefl = reflections(scene, refl);
   applyHeightFog(scene);
-  return { places, bridgeTops, bridgeTraffic, screens: leds, updateReflections: aimRefl, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: L.length / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: macro.north, roads: net.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes },
+  const lastLodCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
+  let lodFrames = 0;
+  function updateView(camera) {
+    aimRefl(camera);
+    const { position } = camera;
+    if (++lodFrames >= 6 || position.distanceToSquared(lastLodCamera) > 20 ** 2) {
+      for (const [, exterior] of lods) exterior.update(position);
+      lastLodCamera.copy(position);
+      lodFrames = 0;
+    }
+  }
+  return { places, bridgeTops, bridgeTraffic, screens: leds, updateView, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: L.length / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: macro.north, roads: net.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
+    lodStats() {
+      const nearIds = [];
+      let keep = 0;
+      for (const [id, exterior] of lods) {
+        if (exterior.near.visible) nearIds.push(id);
+        // 保留件按场所计数，包含低档原本就隐藏的地面光池。
+        if (exterior.info.keep) keep++;
+      }
+      return { near: nearIds.length, far: lods.length - nearIds.length, keep, nearIds };
+    },
     update(t, opts = {}) {
       flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
-      if (opts.camera) aimRefl(opts.camera);
+      if (opts.camera) updateView(opts.camera);
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };
 }

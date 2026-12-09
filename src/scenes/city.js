@@ -45,6 +45,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const running = () => active || Boolean(loan);
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
+  let transitionCamera = false;
   let places, points, signMeshes, dust, sampler;
   const samples = {};
   const newsSample = createNewsMapSample(publishSample);
@@ -310,7 +311,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     startHalo(now);
     updatePoints(now);
     world.update(now / 1000, {
-      camera: viewCamera, reduced,
+      camera: transitionCamera ? undefined : viewCamera, reduced,
       led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
       mintHeat: signLevel(heat.mint?.ratio ?? 0),
       beatAge: (now - beatAt) / 1000,
@@ -557,15 +558,20 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       stepWorld(dt, now, camera, true);
     },
     get hover() { return controls?.hover; },
+    renderStats() { return world && { lod: world.lodStats() }; },
     lookTarget() { return controls.target; },
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },
-    aimCamera(camera) { world.updateReflections(camera); },
-    setTransition(value) {
+    aimCamera(camera) { world.updateView(camera); },
+    setTransition(value, usesFlightCamera = false) {
       switching = value;
+      transitionCamera = value && usesFlightCamera;
       syncFeeMeter();
       controls.lock(value);
       document.body.classList.toggle('city-transition', value);
-      if (!value && active) warmSoon();
+      if (!value && active) {
+        world.updateView(camera);
+        warmSoon();
+      }
     },
     transition(from, to) {
       // 从地图首次进场直接切镜头，避免在飞行首帧编译刚挂载的体育场。

@@ -39,12 +39,12 @@ export function createLighthouseBeam(group) {
   });
   const beam = new THREE.Mesh(geometry, material);
   beam.position.copy(origin);
-  beam.userData.dynamic = true;
+  beam.userData.lodKeep = true;
   const spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
     map: glowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
   }));
   spot.visible = false;
-  spot.userData.dynamic = true;
+  spot.userData.lodKeep = true;
   group.add(beam, spot);
 
   const direction = new THREE.Vector3(0, -.1, -1).normalize();

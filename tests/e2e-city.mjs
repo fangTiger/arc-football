@@ -433,6 +433,17 @@ try {
     assert.equal(new URL(page.url()).searchParams.has('focus'), false);
   });
 
+  await test('总览远景网格悬停', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const { render } = await place(page);
+    assert.ok(!render.lod.nearIds.includes('vault'));
+    const { x, y } = await page.evaluate(() => window.__debug.placeScreen('vault'));
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [x, y]), 'gl');
+    await page.mouse.move(x, y);
+    await page.waitForFunction(() => window.__debug.place().hover === 'vault');
+  });
+
   await test('场所介绍：双语卡片、悬停卡与截图', async page => {
     const dir = root + 'output/intro/';
     mkdirSync(dir, { recursive: true });
@@ -771,7 +782,9 @@ try {
   await test('手机低档预算和底部抽屉', async page => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
-    budget((await place(page)).render, 'low', 150, 150000, '390×844 低档总览');
+    const { render } = await place(page);
+    budget(render, 'low', 150, 150000, '390×844 低档总览');
+    assert.ok(render.lod.far >= 15);
     await screenshot(page, 'map-mobile');
     await lendingShot(page, 'map-low');
     await page.getByRole('button', { name: '金融区', exact: true }).click();
@@ -877,7 +890,9 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await visible(page, '.city-pulse');
-    budget((await place(page)).render, 'high', 280, 300000, '高档总览');
+    const { render } = await place(page);
+    budget(render, 'high', 280, 300000, '高档总览');
+    assert.ok(render.lod.far >= 15);
     assert.ok([...chunks].some(path => cityChunk.test(path)), '应加载 3D 城市');
     assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '未进入室内时不加载室内分块');
     await screenshot(page, 'map-desktop');
@@ -5411,6 +5426,7 @@ async function checkLending(page, chunks, rpc) {
   await pin.click();
   await page.locator('.city-panel h2').getByText('借贷行').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  assert.ok((await place(page)).render.lod.nearIds.includes('lending'));
   await lendingShot(page, 'entry');
   assert.equal(rpc.queries.length, 0);
   assert.equal(rpc.batches.length, 0);
