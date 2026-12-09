@@ -361,7 +361,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, buildNewsstand });
     places = {};
     signMeshes = {};
-    const newSigns = new Set(['gold', 'apartments', 'dock', 'exchange', 'gallery', 'agents', 'council', 'lending', 'workshop']);
+    const newSigns = ['gold', 'apartments', 'dock', ...Object.keys(exteriors)];
     for (const item of LAYOUT) {
       const model = world.places[item.id];
       places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
@@ -370,7 +370,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         if (!object.userData.sign) return;
         signs.push(object);
         // 新招牌会在飞行机位中进入视锥，和地图一并上传，避免切换场所时才分配纹理。
-        if (newSigns.has(item.id) && object.material.map) engine.renderer.initTexture(object.material.map);
+        if (newSigns.includes(item.id) && object.material.map) engine.renderer.initTexture(object.material.map);
       });
     }
     const bridge = world.bridgeTops[0];

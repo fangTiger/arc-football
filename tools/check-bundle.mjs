@@ -96,7 +96,8 @@ const flow = 'src/venue/lighthouse/flows.js';
 assert.ok(manifest[lighthouse].dynamicImports?.includes(flow), '落点流向图应按需加载');
 // 注册入口的动态分支属于各个场所。这里只递归跟随灯塔自身和它的依赖。
 const lighthouseFiles = related(lighthouse, initial, { followDynamic: key => key !== registry });
-budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles])], 80_000);
+// 每新增一个场所，共享注册表与城市文案都会略增；12-09 加入发射台后由 80 kB 调到 82 kB。
+budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles])], 82_000);
 const vending = 'src/venue/vending/index.js';
 assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
@@ -270,7 +271,15 @@ assert.ok(!initial.includes(manifest[workshop].file) && !related('src/scenes/cit
   '首包和地图不得预载开发者工坊内景');
 budget('开发者工坊及所需分块', [...new Set([...venueFiles(workshop), ...related(liveQuery, initial)])], 80_000);
 
+const launchpad = 'src/venue/launchpad/index.js';
+assert.ok(interiors.includes(launchpad) && manifest[launchpad]?.isDynamicEntry, '发射台应按需加载');
+assert.ok(!initial.includes(manifest[launchpad].file) && !related('src/scenes/city.js').includes(manifest[launchpad].file),
+  '首包和地图不得预载发射台内景');
+budget('发射台入口与样式', [manifest[launchpad].file, ...(manifest[launchpad].css ?? [])], 60_000);
+budget('发射台及所需分块', [...new Set([...venueFiles(launchpad), ...related(liveQuery, initial)])], 80_000);
+
 const exteriors = 'src/world/exteriors.js';
 assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exteriors].file),
   '地图场所外观应按需加载');
-budget('地图场所外观', [manifest[exteriors].file], 6_000);
+// 发射台几何与导览文案只随地图外观加载。
+budget('地图场所外观（含发射台）', [manifest[exteriors].file], 6_650);

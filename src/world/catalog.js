@@ -10,6 +10,7 @@ export const LAYOUT = [
   { id: 'workshop', district: 'harbor', pos: [1010, -962], status: 'live', clear: 39 },
   { id: 'dock', district: 'harbor', pos: [825, -868], status: 'live', clear: 0 },
   { id: 'lighthouse', district: 'harbor', pos: [1360, -1170], status: 'live', clear: 0 },
+  { id: 'launchpad', district: 'market', pos: [1060, -80], status: 'live', clear: 40 },
   { id: 'bazaar', district: 'market', pos: [900, 60], status: 'live', clear: 72 },
   { id: 'vending', district: 'market', pos: [1040, 210], status: 'live', clear: 50 },
   { id: 'keys', district: 'market', pos: [790, 230], status: 'live', clear: 40 },

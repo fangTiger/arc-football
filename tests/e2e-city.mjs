@@ -1,3 +1,6 @@
+import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpadHex, initialHead as launchpadHead,
+  launchTopics, liveLaunch, metadata as launchpadMetadata, sender as launchpadSender, stamp as launchpadStamp,
+  start as launchpadStart, tokens as launchpadTokens } from './fixtures/launchpad/logs.mjs';
 import { WORKSHOP_FILTER } from '../src/venue/workshop/filters.js';
 import { LENDING_CONTRACT, MARKET_PARAMS, MARKET_STATE, parseLending } from '../src/venue/lending/filters.js';
 import { BRIDGE as BRIDGE_PLACE, LAYOUT } from '../src/world/catalog.js';
@@ -1069,6 +1072,13 @@ try {
   await test('借贷行：金融区入口、回填、实时动作、市场分页、详情和高档预算',
     (page, chunks) => checkLending(page, chunks, lending), { respond: lending.respond, timezoneId: 'UTC' });
 
+  const launchpad = launchpadMock();
+  await test('发射台：市集入口、分段回填、实时升空、火箭详情和安静画面',
+    (page, chunks) => checkLaunchpad(page, chunks, launchpad), { respond: launchpad.respond, timezoneId: 'UTC' });
+  const launchpadCancel = launchpadMock({ holdTransfers: true });
+  await test('发射台：离场取消进行中的补读',
+    page => checkLaunchpadCancel(page, launchpadCancel), { respond: launchpadCancel.respond, timezoneId: 'UTC' });
+
   const emptyWorkshop = workshopMock({ empty: true });
   await test('开发者工坊：空回填启动调试，离开时取消补读',
     page => checkWorkshopCancel(page, emptyWorkshop), { respond: emptyWorkshop.respond, timezoneId: 'UTC' });
@@ -1753,7 +1763,11 @@ async function verifyLighthouseTravel(page) {
   await page.goBack();
   const afterStadium = await returnToMap();
 
-  // 首次进场和体育场往返会预热资源，随后以返回地图时的资源数为基线。
+  // 首次进场和体育场往返会预热资源；远景简化后飞行途中的远景版和完整外观只在首次出现时上传，
+  // 因此再完整进出灯塔一次，随后以返回地图时的资源数为基线。
+  await enterLighthouse(page);
+  await escape(page);
+  await settled(page, 'map');
   const samples = [await sampleMemory(page)];
   for (let index = 0; index < 5; index++) {
     await enterLighthouse(page);
@@ -3779,7 +3793,7 @@ async function verifyAmbient(page, id, people, cars, calls, triangles) {
 }
 
 async function verifyQuietVenues(page) {
-  const minimums = { agents: [9, 8], council: [28, 28], dock: [2, 2], gallery: [8, 8] };
+  const minimums = { agents: [9, 8], council: [28, 28], dock: [2, 2], gallery: [8, 8], launchpad: [4, 4] };
   const failures = [];
   const still = [];
   const canvas = page.locator('#gl');
@@ -5834,4 +5848,169 @@ async function checkWorkshopCancel(page, rpc) {
   await page.clock.fastForward(31_000);
   assert.equal(rpc.queries.length, 2);
   assert.equal((await marketDebug(page, 'workshop')).liveQuery.running, false);
+}
+
+function launchpadMock({ holdTransfers = false } = {}) {
+  let head = launchpadHead, release;
+  const older = new Promise(resolve => { release = resolve; });
+  const requests = [], logs = [...launchpadLogs];
+  return {
+    requests, release,
+    advance() { head = Number(liveLaunch.blockNumber); logs.push(liveLaunch); },
+    async respond(method, [arg] = []) {
+      if (method === 'eth_blockNumber') return launchpadHex(head);
+      if (method === 'eth_getBlockByNumber') return { timestamp: launchpadStamp(Number(arg)) };
+      if (method === 'eth_getTransactionByHash' && arg === liveLaunch.transactionHash) {
+        requests.push({ method, arg });
+        return { from: launchpadSender, hash: arg };
+      }
+      if (method === 'eth_call' && launchpadTokens.includes(arg?.to)) {
+        const data = launchpadMetadata[launchpadTokens.indexOf(arg.to)];
+        if (arg.data === '0x06fdde03') return launchpadAbiName(data[0]);
+        if (arg.data === '0x95d89b41') return launchpadAbiName(data[1]);
+        if (arg.data === '0x313ce567') return '0x' + '12'.padStart(64, '0');
+      }
+      if (method !== 'eth_getLogs') return;
+      const addresses = [arg.address].flat();
+      const launch = JSON.stringify(arg.topics) === JSON.stringify(launchTopics);
+      const transfers = addresses.some(address => launchpadTokens.includes(address));
+      if (!launch && !transfers) return;
+      requests.push({ method, arg, launch, transfers });
+      assert.ok(Number(arg.toBlock) - Number(arg.fromBlock) < 9000);
+      if (launch) {
+        assert.equal(arg.address, undefined);
+        if (Number(arg.toBlock) < launchpadHead) await older;
+      }
+      if (transfers && holdTransfers) await older;
+      return logs.filter(row => Number(row.blockNumber) >= Number(arg.fromBlock) && Number(row.blockNumber) <= Number(arg.toBlock)
+        && (launch ? row.topics[1] === launchTopics[1] : addresses.includes(row.address)));
+    },
+  };
+}
+
+async function checkLaunchpad(page, chunks, fixture) {
+  const directory = process.env.CITY_LAUNCHPAD_SHOTS;
+  const shot = name => directory && page.screenshot({ path: directory + '/' + name + '.png', animations: 'disabled' });
+  const debug = () => marketDebug(page, 'launchpad');
+  await page.clock.install({ time: launchpadStart });
+  await open(page, '?place=map&lang=zh');
+  await settled(page, 'map');
+  const map = (await place(page)).render;
+  const label = page.locator('.city-pin[data-place=launchpad]');
+  await label.waitFor();
+  await shot('map');
+  assert.ok(!map.lod.nearIds.includes('launchpad'));
+  assert.ok(![...chunks].some(path => /\/assets\/launchpad-.*\.js$/.test(path)));
+  let exterior;
+  try {
+    await label.hover({ force: true });
+    await page.locator('.city-hover').getByText('meme 发射台', { exact: true }).waitFor();
+    await label.click({ force: true });
+    await page.locator('.city-panel h2').getByText('meme 发射台').waitFor();
+    await page.locator('.city-flying').waitFor({ state: 'hidden' });
+    exterior = (await place(page)).render;
+    assert.ok(exterior.lod.nearIds.includes('launchpad'));
+    await shot('exterior');
+    assert.equal(fixture.requests.length, 0);
+    await mintEntry(page);
+    await settled(page, 'launchpad');
+    assert.equal(new URL(page.url()).searchParams.get('place'), 'launchpad');
+    await page.waitForFunction(() => window.__debug.venue('launchpad')?.score.today === 2);
+    assert.equal((await debug()).backfill.stage, 'reading');
+  } finally { fixture.release(); }
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.backfill.stage === 'complete');
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.score.active === 1);
+  const venue = page.locator('[data-venue=launchpad]');
+  const notice = '代币名称和符号由发币人自行设置，与任何真实公司、品牌或个人无关；只展示链上数据，不构成任何投资建议。';
+  await venue.getByText(notice, { exact: true }).waitFor();
+  const after = await debug();
+  assert.equal(after.score.today, 5);
+  assert.equal(after.score.hour, 2);
+  assert.ok(after.backfill.requests <= 20 && after.backfill.bytes <= 200_000);
+  await page.clock.fastForward(16_000);
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.transfers.tracked === 5);
+  const transferHistory = (await debug()).transfers;
+  assert.ok(transferHistory.bytes > 0 && transferHistory.bytes <= 300_000);
+  await venue.getByRole('button', { name: '今日发射榜' }).click();
+  await venue.locator('.launchpad-pages').getByText('1 / 2').waitFor();
+  await venue.getByRole('button', { name: '下一页' }).click();
+  await venue.locator('.launchpad-pages').getByText('2 / 2').waitFor();
+  await venue.getByRole('button', { name: /纸火箭/ }).waitFor();
+  await venue.getByRole('button', { name: '上一页' }).click();
+  await venue.getByRole('button', { name: '发射流水' }).click();
+
+  fixture.advance();
+  await page.clock.fastForward(16_000);
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.launching === true);
+  await venue.getByText('<Rocket>', { exact: true }).waitFor();
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.flightHeight > 1.3);
+  const flight = (await debug()).render;
+  await shot('interior');
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.launching === false);
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.pickPoint?.length);
+  const [x, y] = (await debug()).pickPoint;
+  await page.mouse.move(x, y);
+  await page.locator('.venue-pick-tip').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
+  await page.mouse.click(x, y);
+  const detail = venue.locator('.venue-detail');
+  await detail.locator('a[href="' + NETS.mainnet.tx + liveLaunch.transactionHash + '"]').waitFor();
+  await detail.getByText(launchpadSender, { exact: true }).waitFor();
+  assert.ok(await detail.locator('a[href*="addr="]').count() >= 2);
+  assert.equal(await detail.locator('img').count(), 0);
+  assert.equal(fixture.requests.filter(row => row.method === 'eth_getTransactionByHash').length, 1);
+  await shot('detail');
+  await escape(page);
+  await page.mouse.move(12, 380);
+  await page.locator('.venue-pick-tip').waitFor({ state: 'hidden' });
+  // 以夹具的链上时间为锚，避免回填或截图耗时把安静提示推到第 13 分钟。
+  await page.clock.setSystemTime(Number(liveLaunch.blockTimestamp) * 1000 + 12 * 60_000 + 5000);
+  await page.clock.fastForward(16_000);
+  await venue.getByText(/距上一次发射 12 分钟/).waitFor();
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.quiet);
+  await shot('quiet');
+  const quiet = await debug();
+  budget(quiet.render, 'high', 280, 300_000, '发射台高档');
+  const draw = ({ calls, triangles }) => ({ calls, triangles });
+  log('发射台实测', { map: draw(map), exterior: draw(exterior), flight: draw(flight), quiet: draw(quiet.render),
+    launch: { requests: after.backfill.requests, bytes: after.backfill.bytes }, transfers: transferHistory });
+  await escape(page);
+  await settled(page, 'map');
+  const stopped = fixture.requests.length;
+  await page.clock.fastForward(31_000);
+  assert.equal(fixture.requests.length, stopped);
+}
+
+async function checkLaunchpadCancel(page, fixture) {
+  try {
+    await page.clock.install({ time: launchpadStart });
+    await open(page, '?place=map&focus=launchpad&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.feed()?.head > 0);
+    await page.locator('.city-panel h2').getByText('Meme Launchpad', { exact: true }).waitFor();
+    await mintEntry(page);
+    await settled(page, 'launchpad');
+    await page.waitForFunction(() => {
+      const state = window.__debug.venue('launchpad');
+      return state?.backfill.stage === 'reading' && state.score.today === 2;
+    });
+    await page.locator('[data-venue=launchpad]').getByText(/Token names and symbols are set by their creators/).waitFor();
+    const cancelled = [];
+    page.on('requestfailed', request => {
+      if (request.method() !== 'POST') return;
+      const filter = request.postDataJSON()?.params?.[0];
+      if (filter?.topics?.[2] === launchTopics[2]) cancelled.push('launch');
+      if ([filter?.address].flat().some(address => launchpadTokens.includes(address))) cancelled.push('transfer');
+    });
+    const bothStarted = () => fixture.requests.filter(row => row.launch).length >= 2 && fixture.requests.some(row => row.transfers);
+    for (let i = 0; i < 80 && !bothStarted(); i++) await page.waitForTimeout(100);
+    assert.ok(bothStarted(), JSON.stringify({ requests: fixture.requests, state: await marketDebug(page, 'launchpad') }));
+    await escape(page);
+    for (let i = 0; i < 80 && cancelled.length < 2; i++) await page.waitForTimeout(100);
+    assert.deepEqual([...new Set(cancelled)].sort(), ['launch', 'transfer']);
+    await settled(page, 'map');
+  } finally { fixture.release(); }
+  const stopped = fixture.requests.length;
+  await page.clock.fastForward(31_000);
+  assert.equal(fixture.requests.length, stopped);
 }
