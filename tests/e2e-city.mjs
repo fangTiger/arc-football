@@ -5357,6 +5357,16 @@ function lendingShot(page, name) {
 function lendingMock() {
   const fixture = name => JSON.parse(readFileSync(new URL('./fixtures/lending/' + name + '.json', import.meta.url)));
   const markets = fixture('markets');
+  const prices = new Map();
+  for (const [prefix, oracle, raw] of [
+    ['0xc2db', '0x2aa87ff48933ce6aba240bee916fc2e6ec1e51ab', 473842116216900000000000000000000000000n],
+    ['0x28b6', '0x828e006717949907a8e21cfeb553dc66f02cfddb', 1197060519619546747000000000000000000n],
+    ['0x2f19', '0xc32ae48b5049094ae4a7d44b6e2fde20672f2110', 1419818920820000000000000000n],
+  ]) {
+    const [, market] = Object.entries(markets).find(([id]) => id.startsWith(prefix));
+    market.params = market.params.slice(0, 130) + oracle.slice(2).padStart(64, '0') + market.params.slice(194);
+    prices.set(oracle, raw);
+  }
   const logs = fixture('logs').filter(entry => !(entry.topics[1].startsWith('0x2f192dcd77') &&
     parseLending(entry)?.kind === 'lendingAccrueInterest'));
   const borrow = logs.find(entry => parseLending(entry)?.kind === 'lendingBorrow');
@@ -5369,12 +5379,14 @@ function lendingMock() {
   return {
     start, queries, batches, historyCount: logs.length,
     advance() {
-      const entry = { ...borrow, blockNumber: hex(++head), blockTimestamp: hex(Math.floor((start + 1_000) / 1000)),
+      const entry = { ...borrow, blockNumber: hex(++head), blockTimestamp: hex(Math.floor((start + 62_000) / 1000)),
         transactionHash: '0x' + '29'.repeat(32) };
       logs.push(entry);
       const market = markets[entry.topics[1]];
       const increased = (BigInt('0x' + market.state.slice(130, 194)) + 1_000_000_000n).toString(16).padStart(64, '0');
       market.state = market.state.slice(0, 130) + increased + market.state.slice(194);
+      const oracle = '0x' + market.params.slice(154, 194);
+      prices.set(oracle, prices.get(oracle) * 1004n / 1000n);
       return entry;
     },
     respond(method, [arg] = []) {
@@ -5392,8 +5404,12 @@ function lendingMock() {
       }
       if (method !== 'eth_call') return;
       if (arg.to === MULTICALL3) {
-        const calls = multicallItems(arg.data).filter(call => call.to === LENDING_CONTRACT);
-        if (calls.length) batches.push(calls);
+        const calls = multicallItems(arg.data);
+        if (calls.some(call => call.to === LENDING_CONTRACT)) batches.push(calls);
+      }
+      if (arg.data === '0xa035b1fe') {
+        const price = prices.get(arg.to);
+        if (price != null) return '0x' + price.toString(16).padStart(64, '0');
       }
       if (arg.to === LENDING_CONTRACT) {
         const market = markets['0x' + arg.data.slice(10)];
@@ -5448,12 +5464,25 @@ async function checkLending(page, chunks, rpc) {
   const venue = page.locator('[data-venue=lending]');
   await checkDrawerFraming(page, 'lending');
   await venue.getByText('借贷行只展示链上数据，不构成任何借贷建议。', { exact: true }).last().waitFor();
-  await lendingShot(page, 'interior');
   await venue.getByRole('button', { name: '市场', exact: true }).click();
   const market = venue.locator('.lending-markets');
   for (const text of ['cirBTC', 'syrupUSDC', 'WETH', '待计息']) await market.getByText(text, { exact: true }).waitFor();
+  await market.getByText('抵押品报价', { exact: true }).first().waitFor();
+  await market.getByText('—', { exact: true }).first().waitFor();
+  await page.clock.fastForward(61_000);
+  for (const text of ['47,384.21 USDC', '1.197 USDC', '1,419.82 USDC']) {
+    await market.getByText(text, { exact: true }).waitFor();
+  }
+  assert.equal(await market.getByText('0.0%', { exact: true }).count(), 3);
+  await market.getByText('报价来自该市场配置的预言机，每 60 秒读取一次。', { exact: true }).waitFor();
   await lendingShot(page, 'markets');
   await venue.getByRole('button', { name: '流水记录', exact: true }).click();
+
+  const detail = venue.locator('.venue-detail');
+  await lendingShot(page, 'interior');
+  await marketRows(page, 'lending').filter({ hasText: '存入抵押' }).first().click();
+  await detail.getByText(/约合 [\d,.]+ USDC（按当前报价）/).waitFor();
+  await escape(page);
 
   const entry = rpc.advance();
   await page.waitForFunction(() => {
@@ -5465,7 +5494,6 @@ async function checkLending(page, chunks, rpc) {
   const row = marketRows(page, 'lending').first();
   await row.getByText('借款', { exact: true }).waitFor();
   await row.click();
-  const detail = venue.locator('.venue-detail');
   await detail.getByText('市场 ID', { exact: true }).waitFor();
   await detail.getByText('操作地址', { exact: true }).waitFor();
   await detail.locator('a[href="' + NETS.mainnet.tx + entry.transactionHash + '"]').waitFor();
@@ -5473,9 +5501,16 @@ async function checkLending(page, chunks, rpc) {
   await detail.locator('.tx-anatomy li').getByText('借款', { exact: true }).waitFor();
   await lendingShot(page, 'detail');
   await page.clock.fastForward(61_000);
-  await page.waitForFunction(() => window.__debug.venue('lending')?.marketRead.loaded >= 6);
+  await page.waitForFunction(() => window.__debug.venue('lending')?.marketRead.loaded >= 9);
   assert.ok((await debug()).markets[entry.topics[1]] > initial.markets[entry.topics[1]]);
-  assert.ok(rpc.batches.at(-1).every(call => call.data.startsWith(MARKET_STATE)));
+  assert.deepEqual(rpc.batches.map(batch => batch.length), [6, 6, 6]);
+  for (const batch of rpc.batches.slice(1)) {
+    assert.equal(batch.filter(call => call.data.startsWith(MARKET_STATE)).length, 3);
+    assert.equal(batch.filter(call => call.data === '0xa035b1fe').length, 3);
+  }
+  await escape(page);
+  await venue.getByRole('button', { name: '市场', exact: true }).click();
+  await market.getByText('+0.4%', { exact: true }).waitFor();
 
   await venue.getByRole('button', { name: /返回城市/ }).click();
   await settled(page, 'map');
@@ -5490,4 +5525,6 @@ async function checkLending(page, chunks, rpc) {
   await open(page, '?place=lending&lang=en');
   await settled(page, 'lending');
   await page.getByText('Lending Hall displays on-chain data only and does not provide lending advice.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Markets', exact: true }).click();
+  await market.getByText('Prices come from each market’s configured oracle and are read every 60 seconds.', { exact: true }).waitFor();
 }

@@ -15,11 +15,13 @@
 [data-venue=lending] .venue-feed-row span:last-child { text-align: right }
 [data-venue=lending] .venue-detail dl { clear: both; grid-template-columns: 76px minmax(0, 1fr) }
 [data-venue=lending] .venue-shift-report { position: absolute; top: 23px; left: 150px; pointer-events: auto }
-.lending-markets section { padding: 12px 0; border-bottom: 1px solid var(--line) }
-.lending-markets h4 { margin: 0 0 8px; font-variant-numeric: tabular-nums }
-.lending-markets dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; margin: 0; font-size: 12px }
+.lending-markets section { padding: 7px 0; border-bottom: 1px solid var(--line) }
+.lending-markets h4 { margin: 0 0 5px; font-variant-numeric: tabular-nums }
+.lending-markets dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0; font-size: 12px; line-height: 1.2 }
 .lending-markets dt { color: #bcc5c1 }
 .lending-markets dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+.lending-markets .lending-price-notice { margin: 0; color: #bcc5c1; font-size: 12px; line-height: 1.5 }
+.lending-price-change { margin-inline-start: 8px; color: #bcc5c1; font-size: inherit; white-space: nowrap }
 .lending-notice {
   position: absolute;
   bottom: 22px;

@@ -19,6 +19,16 @@ export const annualBorrowRate = rate => rate == null ? null : Number(rate) / 1e1
 export const marketToken = (event, params = knownMarket(event.market)) =>
   event.collateral ? params?.collateralToken : params?.loanToken;
 
+export function collateralPrice(raw, loanDecimals, collateralDecimals) {
+  if (typeof raw !== 'bigint' || raw <= 0n || raw >= 2n ** 256n ||
+      ![loanDecimals, collateralDecimals].every(value => Number.isInteger(value) && value >= 0 && value <= 255)) return null;
+  const scale = 36 + loanDecimals - collateralDecimals;
+  if (scale <= 0) return Number(raw * 10n ** BigInt(-scale));
+  const unit = 10n ** BigInt(scale);
+  // 先按整数拆出整部和小数部，再一次性转换，避免除法截掉小额报价。
+  return Number((raw / unit) + '.' + (raw % unit).toString().padStart(scale, '0'));
+}
+
 function peakOf(markets) {
   const ratios = [...markets.values()].map(row => utilization(row.status)).filter(ratio => ratio != null);
   return ratios.length ? Math.max(...ratios) : null;
@@ -40,8 +50,13 @@ export function reduceLending(previous = lendingInitial, { now, events }) {
   }
   for (const event of events.filter(event => event.kind === 'lendingMarketState')) {
     const row = state.markets.get(event.market);
-    if (row) state.markets.set(event.market, {
-      ...row, params: event.params ?? row.params, status: event.status ?? row.status, failed: event.failed,
+    if (!row) continue;
+    const params = event.params ?? row.params;
+    const price = collateralPrice(event.priceRaw, TOKENS[params?.loanToken]?.decimals, TOKENS[params?.collateralToken]?.decimals);
+    state.markets.set(event.market, {
+      ...row, params, status: event.status ?? row.status, failed: event.failed ?? row.failed,
+      ...(event.resetPriceBase && { priceBase: undefined }),
+      ...(price != null && { price, priceBase: row.priceBase ?? price, priceAt: now }),
     });
   }
   const priorRecent = new Set(current.recent.map(eventKey));

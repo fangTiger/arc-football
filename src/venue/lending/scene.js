@@ -6,7 +6,7 @@ import { bake } from '../../world/kit.js';
 import { createAmbient, patrol, work } from '../ambient.js';
 import { cube, disposeMarket, hash, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
-import { lendingApr, lendingDeposit, lendingLabel, lendingPercent } from './hud.js';
+import { lendingApr, lendingDeposit, lendingLabel, lendingPercent, lendingQuote } from './hud.js';
 import { marketSupply, rankedMarkets, tankHeight, utilization } from './rules.js';
 
 const WINDOWS = [-8, 0, 8];
@@ -170,8 +170,8 @@ function createCounter(scene, x, index, materials) {
   const alarm = place(lit('#482830'), sx + .40, 1.53, -4.51, .22, .18, .25);
   const title = sign(scene, 4.86, .62, x, 6.02, -7.08,
     { aspectCorrect: true, fill: '#192727', border: '#b28a58', ink: '#f3d6a4', size: 118 });
-  const rate = sign(scene, 3.72, .93, tx, 4.9, -4.78,
-    { aspectCorrect: true, fill: '#152625', border: '#6d9a89', ink: '#c9e8d6', size: 76 });
+  const rate = sign(scene, 3.72, 1.18, tx, 4.9, -4.78,
+    { aspectCorrect: true, fill: '#152625', border: '#6d9a89', ink: '#c9e8d6', size: 65 });
   const safe = sign(scene, 1.29, .25, sx, 1.23, -4.241,
     { aspectCorrect: true, fill: '#252d2a', border: '#968768', ink: '#f3d9ad', size: 106 });
   const packet = new THREE.Group();
@@ -184,7 +184,7 @@ function createCounter(scene, x, index, materials) {
 }
 
 function paintCounter(counter, market, largest) {
-  const { params, status, accrual } = market ?? {};
+  const { params, status, accrual, price } = market ?? {};
   const ratio = utilization(status);
   const amount = market ? marketSupply(market) : 0;
   const height = status ? tankHeight(amount, largest) : 1.12;
@@ -217,6 +217,7 @@ function paintCounter(counter, market, largest) {
     t('lendingUtilization') + '  ' + lendingPercent(ratio)];
   if (status && params?.loanToken) rateLines.push(t('lendingSupply') + '  ' + lendingDeposit(amount, loan));
   if (market) rateLines.push(t('lendingApr') + '  ·  ' + lendingApr(accrual?.rate));
+  if (price != null) rateLines.push('1 ' + collateral + ' ≈ ' + lendingQuote(price, params.loanToken, price >= 1000 ? 0 : undefined));
   rate.paint(...rateLines);
   counter.rateY = rate.face.position.y;
   safe.paint(t('lendingVault'), collateral);

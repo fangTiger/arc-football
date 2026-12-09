@@ -3,7 +3,7 @@ import { rpc as readRpc } from '../../chain/rpc.js';
 import { getNetworkBucket } from '../../city/budget.js';
 import { backfill } from '../backfill.js';
 import { HOUR_MS } from '../hourly.js';
-import { decodeMarketParams, decodeMarketState, LENDING_CONTRACT, LENDING_FILTERS, MARKET_PARAMS, MARKET_STATE, parseLending } from './filters.js';
+import { decodeMarketParams, decodeMarketState, decodeOraclePrice, LENDING_CONTRACT, LENDING_FILTERS, MARKET_PARAMS, MARKET_STATE, ORACLE_PRICE, parseLending } from './filters.js';
 import { lendingInitial, lendingSummary, reduceLending } from './rules.js';
 
 const history = {
@@ -36,7 +36,7 @@ export function createMarketReader(net, publish, {
 } = {}) {
   const params = new Map();
   const pending = new Set(), attempted = new Set();
-  let controller, timer, ids = [], loaded = 0, batches = 0;
+  let controller, timer, ids = [], priced = [], loaded = 0, batches = 0;
 
   async function read(refresh) {
     if (!controller) return;
@@ -45,7 +45,7 @@ export function createMarketReader(net, publish, {
     if (!targets.length) return;
     batches++;
     const batcher = createCallBatcher({ net, rpc, bucket });
-    const call = (id, selector) => batcher.call(LENDING_CONTRACT, selector + id.slice(2), {
+    const call = (target, data) => batcher.call(target, data, {
       signal,
       // 批量读取不可用时保留原读数，避免一次刷新拆成多条单项请求。
       beforeSingle() { throw new Error('市场状态批量读取不可用'); },
@@ -54,15 +54,19 @@ export function createMarketReader(net, publish, {
       pending.add(id);
       attempted.add(id);
       try {
-        const [paramsData, stateData] = await Promise.all([
-          !params.has(id) ? call(id, MARKET_PARAMS) : null, call(id, MARKET_STATE),
+        const known = params.get(id);
+        const [paramsData, stateData, priceData] = await Promise.all([
+          known ? null : call(LENDING_CONTRACT, MARKET_PARAMS + id.slice(2)),
+          call(LENDING_CONTRACT, MARKET_STATE + id.slice(2)),
+          known ? call(known.oracle, ORACLE_PRICE) : null,
         ]);
         signal.throwIfAborted();
         const decoded = decodeMarketParams(paramsData);
         if (decoded) params.set(id, decoded);
         const status = decodeMarketState(stateData);
         if (status) loaded++;
-        return { kind: 'lendingMarketState', market: id, params: params.get(id), status, failed: !status || !params.has(id) };
+        return { kind: 'lendingMarketState', market: id, params: params.get(id), status,
+          priceRaw: decodeOraclePrice(priceData), failed: !status || !params.has(id) };
       } catch {
         return { kind: 'lendingMarketState', market: id, failed: true };
       } finally {
@@ -75,9 +79,11 @@ export function createMarketReader(net, publish, {
   return {
     observe(markets) {
       ids = [...markets.keys()];
+      priced = ids.filter(id => markets.get(id).priceBase != null);
       void read(false);
     },
     resume() {
+      if (priced.length) publish(priced.map(market => ({ kind: 'lendingMarketState', market, resetPriceBase: true })));
       controller = new AbortController();
       timer = setInterval(() => void read(true), intervalMs);
       void read(true);

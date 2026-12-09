@@ -5,6 +5,7 @@ export const LENDING_CONTRACT = '0x34cd04070dd72b14e241112f6d83812df5af7fcd';
 export const LENDING_FILTERS = [{ address: LENDING_CONTRACT }];
 export const MARKET_PARAMS = '0x2c3c9157';
 export const MARKET_STATE = '0x5c60e39a';
+export const ORACLE_PRICE = '0xa035b1fe';
 
 const events = {
   '0xedf8870433c83823eb071d3df1caa8d008f12f6440918c20d75a3602cda30fe0': ['Supply', 2],
@@ -63,3 +64,5 @@ export function decodeMarketState(data) {
   const [totalSupplyAssets, totalSupplyShares, totalBorrowAssets, totalBorrowShares, lastUpdate, fee] = values;
   return { totalSupplyAssets, totalSupplyShares, totalBorrowAssets, totalBorrowShares, lastUpdate, fee };
 }
+
+export const decodeOraclePrice = data => words(data, 1)?.[0] ?? null;

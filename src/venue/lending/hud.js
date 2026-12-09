@@ -12,6 +12,10 @@ export const lendingPercent = value => value == null ? '—' : percent(value);
 export const lendingApr = rate => rate == null ? t('lendingAwaitingAccrual') : percent(annualBorrowRate(rate));
 export const lendingDeposit = (value, symbol, language) =>
   formatSummaryAmount(value, language, { largeUnits: true }) + ' ' + symbol;
+export function lendingQuote(value, loanToken, digits = value < 10 ? 3 : 2) {
+  const raw = BigInt(Math.round(value * 10 ** digits));
+  return formatTokenAmount(raw, digits, digits) + ' ' + lendingLabel(loanToken);
+}
 const amount = (raw, id, exact = false) => {
   if (raw == null) return '—';
   const token = TOKENS[id];
@@ -23,14 +27,20 @@ const abbreviate = (label, value) => ({ ...field(label, lendingLabel(value)), ad
 
 export function lendingRow(event, state) {
   const title = t(event.kind);
-  const token = marketToken(event, state.markets.get(event.market)?.params);
+  const market = state.markets.get(event.market);
+  const token = marketToken(event, market?.params);
   const value = amount(event.raw, token, true);
+  const quote = event.collateral && market?.price != null
+    ? lendingQuote(Number(event.raw) / 10 ** TOKENS[token].decimals * market.price, market.params.loanToken)
+    : null;
   return {
     ...event, label: title + ' · ' + value, detailTitle: title,
     columns: [{ tag: 'time', value: time(event.at) }, { tag: 'span', value: title }, { tag: 'span', value }],
     fields: [
       abbreviate('lendingMarketId', event.market), abbreviate('lendingActor', event.actor),
-      field('lendingAmount', value), { ...field('lendingContract', LENDING_CONTRACT), address: false, copy: LENDING_CONTRACT },
+      field('lendingAmount', value),
+      ...(quote ? [field('lendingCollateralValue', t('lendingApproximateValue', { value: quote }))] : []),
+      { ...field('lendingContract', LENDING_CONTRACT), address: false, copy: LENDING_CONTRACT },
     ],
     note: t('lendingNotice'),
   };
@@ -38,7 +48,7 @@ export function lendingRow(event, state) {
 
 function drawMarkets(document, state) {
   const markets = rankedMarkets(state);
-  return renderNode(document, { ...node('div', null, markets.length ? markets.map(({ id, params, status, accrual, failed }) => {
+  const rows = markets.map(({ id, params, status, accrual, failed, price, priceBase }) => {
     const fields = [
       field('lendingLoan', lendingLabel(params?.loanToken)), field('lendingCollateral', lendingLabel(params?.collateralToken)),
       field('lendingDeposits', amount(status?.totalSupplyAssets, params?.loanToken)),
@@ -47,12 +57,24 @@ function drawMarkets(document, state) {
       field('lendingLltv', lendingPercent(params && Number(params.lltv) / 1e18)),
       field('lendingApr', lendingApr(accrual?.rate)),
     ];
+    const change = priceBase == null ? 0 : price / priceBase - 1;
+    const quote = price == null ? node('dd', '—') : node('dd', null, [
+      node('span', lendingQuote(price, params.loanToken)),
+      { ...node('small', percent(change, true)), className: 'lending-price-change', title: t('lendingPriceChange') },
+    ]);
     return node('section', null, [
       node('h4', shortAddress(id)),
       ...(!params || !status || failed ? [node('p', t('lendingLoadingMarket'))] : []),
-      node('dl', null, fields.flatMap(({ label, value }) => [node('dt', label), node('dd', value)])),
+      node('dl', null, [
+        ...fields.flatMap(({ label, value }) => [node('dt', label), node('dd', value)]),
+        node('dt', t('lendingCollateralPrice')), quote,
+      ]),
     ]);
-  }) : [node('p', t('lendingNoMarkets'))]), className: 'lending-markets' });
+  });
+  return renderNode(document, { ...node('div', null, [
+    { ...node('p', t('lendingPriceNotice')), className: 'lending-price-notice' },
+    ...(rows.length ? rows : [node('p', t('lendingNoMarkets'))]),
+  ]), className: 'lending-markets' });
 }
 
 function scoreFields(data) {

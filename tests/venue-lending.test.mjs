@@ -104,6 +104,68 @@ test('解码市场参数与状态并计算利用率和年化', () => {
   assert.equal(decodeMarketState(abi(2n ** 128n, 1, 1, 1, 1, 1)), null);
 });
 
+test('抵押品报价按 8、6、18 位抵押物小数换算', () => {
+  const { collateralPrice } = lendingRules;
+  assert.equal(typeof collateralPrice, 'function');
+  assert.equal(collateralPrice(473842116216900000000000000000000000000n, 6, 8), 47384.21162169);
+  assert.equal(collateralPrice(1197060519619546747000000000000000000n, 6, 6), 1.197060519619546747);
+  assert.equal(collateralPrice(1419818920820000000000000000n, 6, 18), 1419.81892082);
+  for (const raw of [0n, -1n, 2n ** 256n, null, '', '无效']) assert.equal(collateralPrice(raw, 6, 8), null);
+  assert.equal(collateralPrice(1n, 6, undefined), null);
+});
+
+test('已知预言机随市场状态一起读，失败保留报价，重新进场重建基准', { timeout: 3000 }, async t => {
+  const event = logs.map(log => parseLending(log)).find(event => event.market === id);
+  const market = event.market;
+  const marketData = markets[market];
+  const params = decodeMarketParams(marketData.params);
+  const raw = 473842116216900000000000000000000000000n;
+  const batches = [];
+  let now = event.at;
+  let state = reduceLending(undefined, { now, events: [event] }).state;
+  const quotes = [];
+  const reader = createMarketReader(NETS.testnet, events => {
+    state = reduceLending(state, { now: now++, events }).state;
+    reader.observe(state.markets);
+    const row = state.markets.get(market);
+    quotes.push([row.price, row.priceBase, row.priceAt]);
+    if (batches.length === 5 && row.priceBase != null) {
+      reader.suspend();
+      reader.resume();
+    }
+    if (batches.length === 6) done();
+  }, {
+    intervalMs: 45,
+    bucket: { acquire: async () => {} },
+    async rpc(_, method, [arg, block]) {
+      assert.deepEqual([method, arg.to, block], ['eth_call', MULTICALL3, 'latest']);
+      const batch = [];
+      batches.push(batch);
+      if (batches.length === 4) return '0x';
+      return mockMulticall(arg, item => {
+        batch.push(item);
+        if (item.data.startsWith('0x2c3c9157')) return marketData.params;
+        if (item.data.startsWith('0x5c60e39a')) return marketData.state;
+        assert.deepEqual(item, { to: params.oracle, data: '0xa035b1fe' });
+        return abi(batches.length === 2 ? 0n : raw * BigInt(batches.length));
+      });
+    },
+  });
+  let done;
+  const complete = new Promise(resolve => { done = resolve; });
+  t.after(reader.suspend);
+  reader.observe(state.markets);
+  reader.resume();
+  await complete;
+  assert.deepEqual(batches.map(batch => batch.length), [2, 2, 2, 0, 2, 2]);
+  assert.deepEqual(quotes.slice(0, 2), Array.from({ length: 2 }, () => [undefined, undefined, undefined]));
+  const firstPrice = 142152.63486507;
+  assert.deepEqual(quotes[2], [firstPrice, firstPrice, event.at + 2]);
+  assert.deepEqual(quotes[3], quotes[2]);
+  assert.deepEqual(quotes[4], [236921.05810845, firstPrice, event.at + 4]);
+  assert.deepEqual(quotes.at(-1).slice(0, 2), [284305.26973014, 284305.26973014]);
+});
+
 test('时段报告按代币记账，保留峰值并按区块选取最新计息', () => {
   const now = Date.UTC(2026, 11, 9, 1, 30);
   const event = (kind, raw, logIndex, block = 500, market = id) =>
