@@ -269,7 +269,7 @@ test('明细与边逐笔打开时传查地址来源，图筛选纯本地，展�
   find(root, e => e.attrs['data-node'] === b).fire('click'); t.action('filter-party').fire('click');
   assert.equal(t.lookup.state().ledger.party, b); assert.equal(t.calls.length, before);
   t.action('clear-party').fire('click'); assert.equal(t.lookup.state().ledger.party, null);
-  t.action('full-view').fire('click'); assert.equal(t.lookup.state().expanded, true);
+  assert.equal(t.lookup.state().expanded, true);
   assert.equal(new URL(location.href).searchParams.get('view'), 'full');
   assert.equal(new URL(location.href).searchParams.get('net'), 'testnet');
   assert.equal(t.lookup.collapse(), true); assert.equal(t.lookup.state().expanded, false);
@@ -279,6 +279,29 @@ test('明细与边逐笔打开时传查地址来源，图筛选纯本地，展�
   find(root, e => e.className === 'lookup-transfer').fire('click'); assert.equal(opened.options.source, 'lookup');
   t.lookup.close(); assert.equal(new URL(location.href).searchParams.has('addr'), false);
 });
+test('桌面默认展开，手动收起跨查询保留，再展开或刷新恢复默认', async () => {
+  const t = setup(); globalThis.innerWidth = 1440;
+  await t.lookup.open();
+  assert.equal(t.lookup.state().expanded, true);
+  await t.lookup.open(a);
+  assert.equal(new URL(location.href).searchParams.get('view'), 'full');
+  t.action('full-view').fire('click');
+  t.lookup.close();
+  await t.lookup.open(b);
+  assert.equal(t.lookup.state().expanded, false);
+  assert.equal(new URL(location.href).searchParams.has('view'), false);
+  t.action('full-view').fire('click');
+  t.lookup.close();
+  await t.lookup.open(c);
+  assert.equal(t.lookup.state().expanded, true);
+  t.action('full-view').fire('click');
+  t.lookup.close();
+  const reloaded = setup();
+  await reloaded.lookup.open(a);
+  assert.equal(reloaded.lookup.state().expanded, true);
+  reloaded.lookup.close();
+});
+
 test('展开深链桌面恢复，手机拒绝展开并清理 view，新地址重置筛选', async () => {
   const t = setup(); globalThis.innerWidth = 1440;
   location.href = 'https://example.test/?addr=' + a + '&view=full&lang=zh#match';

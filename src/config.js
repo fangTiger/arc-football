@@ -35,6 +35,7 @@ export const SCAN_GAP_MS = 400;
 export const SCAN_GAP_MAX_MS = 2000;
 export const SCAN_BACKOFF_MAX_MS = 30000;
 export const SCAN_FAIL_MAX = 5;
+export const LOOKUP_FIRST_BATCH_PAGES = 2;
 export const LOOKUP_BATCH_PAGES = 5;
 export const LOOKUP_MAX_PAGES = 50;
 export const LOOKUP_MAX_TRANSFERS = 50000;

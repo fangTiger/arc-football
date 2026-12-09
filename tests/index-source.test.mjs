@@ -23,21 +23,37 @@ function setup(reply = () => ({ items: [], cursor: null })) {
 }
 test('首屏两页、两个方向交替、串行间隔、完成与估算时间', async () => {
   const t = setup((q, n) => ({ items: [item(1000 - n)], cursor: n < 3 ? `page-${n}` : null, quota: { used: n, limit: 100 } })), h = t.start();
-  await until(() => h.state().status === 'done');
+  await until(() => h.state().status === 'confirm');
+  h.confirm(); await until(() => h.state().status === 'done');
   assert.deepEqual(t.calls.map(q => q.dir), ['out', 'in', 'out', 'in']);
   assert.equal(t.calls[2].cursor, 'page-1'); assert.equal(t.calls[3].cursor, 'page-2');
   assert.equal(t.progress.find(s => s.pages === 2).transfers, 2); assert.deepEqual(t.waits, [200, 200, 200]);
   assert.equal(h.state().source, 'index'); assert.equal(h.state().quota, 96); assert.equal(h.snapshot().range.fromTime, 996800);
 });
-test('索引每批读取 5 页，确认一次后停在第 10 页', async () => {
+test('索引首批只读转出和转入首页，确认后每批读取 5 页', async () => {
   const t = setup((q, n) => ({ items: [item(1000 - n)], cursor: `p-${n}` })), h = t.start();
-  for (const pages of [5, 10]) {
+  for (const pages of [2, 7, 12]) {
     await until(() => h.state().status === 'confirm');
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(t.calls.length, pages);
-    if (pages === 5) h.confirm();
+    assert.equal(h.state().requests, pages);
+    if (pages === 2) assert.deepEqual(t.calls.map(q => [q.dir, q.cursor]), [['out', undefined], ['in', undefined]]);
+    if (pages < 12) h.confirm();
   }
   h.stop();
+});
+
+test('转出和转入均不足 1,000 笔时两页读完，不需要确认', async () => {
+  const t = setup(q => ({
+    items: q.dir === 'out'
+      ? Array.from({ length: 150 }, (_, i) => item(1000 - i))
+      : Array.from({ length: 150 }, (_, i) => item(850 - i, A(2), A(1))),
+    cursor: null,
+  })), h = t.start();
+  await until(() => h.state().status === 'done');
+  assert.deepEqual(t.calls.map(q => q.dir), ['out', 'in']);
+  assert.equal(h.state().transfers, 300);
+  assert.ok(t.progress.every(s => s.status !== 'confirm'));
 });
 
 test('索引重开先补新页，再回到原批次等待状态和游标', async () => {
@@ -52,10 +68,10 @@ test('索引重开先补新页，再回到原批次等待状态和游标', async
   await until(() => h.state().status === 'confirm');
   fresh = true; assert.equal(t.start(), h);
   await until(() => h.state().status === 'confirm');
-  assert.deepEqual(t.calls.slice(5).map(q => q.cursor), [undefined, undefined, 'refresh-1', 'refresh-1', 'refresh-2', 'refresh-2']);
-  assert.equal(h.state().transfers, 9);
+  assert.deepEqual(t.calls.slice(2).map(q => q.cursor), [undefined, undefined, 'refresh-1', 'refresh-1', 'refresh-2', 'refresh-2']);
+  assert.equal(h.state().transfers, 6);
   h.confirm(); await until(() => h.state().status === 'confirm');
-  assert.equal(t.calls[11].cursor, 'p-4'); assert.equal(t.calls.length, 16); h.stop();
+  assert.equal(t.calls[8].cursor, 'p-1'); assert.equal(t.calls.length, 13); h.stop();
 });
 
 test('索引到 50 页结束，重开只补新页且保持上限状态', async () => {
@@ -63,7 +79,7 @@ test('索引到 50 页结束，重开只补新页且保持上限状态', async (
   const t = setup((q, n) => fresh
     ? { items: [item(q.dir === 'out' ? 1002 : 1001), item(q.dir === 'out' ? 999 : 998)], cursor: 'unused' }
     : { items: [item(1000 - n)], cursor: `p-${n}` }), h = t.start();
-  for (let pages = 5; pages < 50; pages += 5) {
+  for (let pages = 2; pages < 50; pages += 5) {
     await until(() => h.state().status === 'confirm');
     assert.equal(t.calls.length, pages); h.confirm();
   }
@@ -87,6 +103,7 @@ for (const status of [429, 503]) test(`首页 ${status} 整体交给 RPC，包�
 test('中途降级从最旧区块继续，自转账和实时追加跨多页去重', async () => {
   const self = item(999, A(1), A(1));
   const t = setup((q, n) => { if (n === 5) throw new Error('断网'); return { items: [self, item(1000 - n)], cursor: 'next' }; }), h = t.start();
+  await until(() => h.state().status === 'confirm'); h.confirm();
   await until(() => h.state().source === 'rpc'); assert.equal(t.fallbackCalls[0].options.startFrom, 997);
   const before = h.state().transfers; h.append([self, item(1100)]); h.append([item(1100)]);
   assert.equal(h.state().transfers, before + 1); assert.equal(h.snapshot().totals.count, before + 1);
@@ -117,7 +134,8 @@ test('真实 RPC 后备共享累计器且扫描包含最浅方向的续扫边界
   const source = createIndexSource({ rpc: noRpc, fallback: scanner, getHead: () => 1000, sleep: async () => {}, fetchPage: async () => {
     if (++n === 3) throw new Error('断网'); return { items: [item(n === 1 ? 900 : 800)], cursor: 'next' };
   } });
-  const h = source.start(A(1)); await until(() => h.state().status === 'done');
+  const h = source.start(A(1)); await until(() => h.state().status === 'confirm');
+  h.confirm(); await until(() => h.state().status === 'done');
   assert.equal(h.state().source, 'rpc'); assert.equal(h.snapshot().totals.count, 2);
   assert.ok(rpcCalls.filter(c => c.method === 'eth_getLogs').every(c => Number(c.params[0].toBlock) <= 900));
 });
@@ -173,6 +191,7 @@ test('完成、暂停与停止后重开，先刷新首页再继续旧游标，�
     h = source.start(A(1), { onProgress: s => { if (!fresh && previous !== 'done' && s.pages === 2) h[previous === 'paused' ? 'pause' : 'stop'](); } });
     await until(() => h.state().status === previous); const n = calls.length;
     fresh = true; h = source.start(A(1));
+    if (previous !== 'done') { await until(() => h.state().status === 'confirm'); h.confirm(); }
     await until(() => h.state().status === 'done');
     assert.equal(calls[n].cursor, undefined); assert.equal(calls[n + 1].cursor, undefined);
     assert.equal(h.snapshot().totals.count, previous === 'done' ? 2 : 3);
@@ -196,7 +215,8 @@ const rpcEvent = (event, i) => ({ ...event, id: `rpc:${i}`, idx: i, amountRaw: B
 test('两方向深度不同，RPC 从最浅边界包含续扫，不漏不重', async () => {
   const out = item(950), incoming = item(800, A(2), A(1));
   const t = setup((q, n) => { if (n === 3) throw new Error('断网'); return { items: [q.dir === 'out' ? out : incoming], cursor: 'more' }; });
-  const h = t.start(); await until(() => h.state().source === 'rpc');
+  const h = t.start(); await until(() => h.state().status === 'confirm'); h.confirm();
+  await until(() => h.state().source === 'rpc');
   const { options } = t.fallbackCalls[0]; assert.equal(options.startFrom, 950);
   const events = [out, item(900), item(900, A(2), A(1)), incoming, item(700, A(2), A(1))].map(rpcEvent);
   options.accumulator.add(events.filter(options.accept));
@@ -206,7 +226,8 @@ test('两方向深度不同，RPC 从最浅边界包含续扫，不漏不重', a
 test('边界区块跨页：xkey 多重集合只消耗已读次数', async () => {
   const same = item(900), two = { ...same, id: 'index:second' };
   const t = setup((q, n) => { if (n === 4) throw new Error('断网'); return { items: q.dir === 'out' ? [n === 1 ? same : two] : [], cursor: q.dir === 'out' ? 'more' : null }; });
-  const h = t.start(); await until(() => h.state().source === 'rpc');
+  const h = t.start(); await until(() => h.state().status === 'confirm'); h.confirm();
+  await until(() => h.state().source === 'rpc');
   const { options } = t.fallbackCalls[0]; assert.equal(options.startFrom, 900);
   options.accumulator.add([same, same, same].map(rpcEvent).filter(options.accept));
   assert.equal(h.snapshot().totals.count, 3);
@@ -214,7 +235,8 @@ test('边界区块跨页：xkey 多重集合只消耗已读次数', async () => 
 test('自转账两方向覆盖独立判断，索引已读一方向的记录不再累计', async () => {
   const self = item(900, A(1), A(1));
   const t = setup((q, n) => { if (n === 3) throw new Error('断网'); return { items: q.dir === 'out' ? [self] : [item(950, A(2), A(1))], cursor: 'more' }; });
-  const h = t.start(); await until(() => h.state().source === 'rpc');
+  const h = t.start(); await until(() => h.state().status === 'confirm'); h.confirm();
+  await until(() => h.state().source === 'rpc');
   const { options } = t.fallbackCalls[0];
   options.accumulator.add([self, self, item(850, A(1), A(1))].map(rpcEvent).filter(options.accept));
   assert.equal(h.snapshot().totals.count, 4);
@@ -249,7 +271,8 @@ test('追加先到、索引后到：相同 xkey 只累计一次', async () => {
 test('已完成方向完全覆盖，另一方向从自己的边界续扫', async () => {
   const out = item(990), incoming = item(950, A(2), A(1));
   const t = setup((q, n) => { if (n === 3) throw new Error('断网'); return { items: q.dir === 'out' ? [out] : [incoming], cursor: q.dir === 'out' ? null : 'more' }; });
-  const h = t.start(); await until(() => h.state().source === 'rpc');
+  const h = t.start(); await until(() => h.state().status === 'confirm'); h.confirm();
+  await until(() => h.state().source === 'rpc');
   const { options } = t.fallbackCalls[0]; assert.equal(options.startFrom, 950);
   options.accumulator.add([item(900), incoming, item(900, A(2), A(1))].map(rpcEvent).filter(options.accept));
   assert.equal(h.snapshot().totals.count, 3);

@@ -1,42 +1,104 @@
 // 端到端测试：启动 vite preview，用 headless Chromium 打开主网/测试网实时数据，截图并检查状态、详情卡、TV 模式、手机布局
-// 用法：npm run e2e（会先 build）；或 node tests/e2e.mjs [秒数]
+// 用法：npm run e2e（会先 build）；E2E_LOOKUP_OFFLINE=1 只跑离线查地址。
 import { spawn } from 'node:child_process';
 import { mkdirSync, appendFileSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { chromium } from 'playwright';
-import { MAX_BLOCKS, NETS } from '../src/config.js';
+import { MAX_BLOCKS, NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG } from '../src/config.js';
 import { buildBridgeFilter, buildL0Filter, REGISTRY } from '../src/city/registry.js';
 import { BAZAAR_FILTERS } from '../src/venue/bazaar/filters.js';
 import { KEYS_FILTERS } from '../src/venue/keys/filters.js';
 import { reportBudgetOverages, warnOverBudget } from './helpers/render-budget.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const LOOKUP_ONLY = process.env.E2E_LOOKUP_OFFLINE === '1';
 const shots = root + 'fbshots/', logDir = root + 'log/';
 mkdirSync(shots, { recursive: true }); mkdirSync(logDir, { recursive: true });
 const logFile = logDir + `e2e_${new Date().toISOString().slice(0, 10)}.log`;
-const log = (...a) => { const line = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(line); appendFileSync(logFile, line + '\n'); };
+const log = (...a) => { const line = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(line); if (!LOOKUP_ONLY) appendFileSync(logFile, line + '\n'); };
 const SECS = Number(process.argv[2] || 30);
 // 轻量模式（E2E_LIGHT=1）：跳过会大范围读取主网历史的 1d 查地址和 1e 战报用例，主网只跑短时轮询
 const LIGHT = process.env.E2E_LIGHT === '1';
 const fails = [];
 const check = (ok, msg) => { log(ok ? '  ✓' : '  ✗', msg); if (!ok) fails.push(msg); };
 
-const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '8942', '--strictPort'], { cwd: root, stdio: 'pipe' });
-await new Promise((res, rej) => { server.stdout.on('data', (d) => /Local/.test(d) && res()); server.on('exit', rej); setTimeout(res, 4000); });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '8942', '--strictPort'], { cwd: root, stdio: 'pipe' });
+await new Promise((resolve, reject) => {
+  let error = '';
+  server.stderr.on('data', data => { error += data; });
+  server.stdout.on('data', data => { if (/Local/.test(data)) resolve(); });
+  server.once('error', reject);
+  server.once('exit', code => reject(new Error(error.trim() || `预览服务器退出：${code}`)));
+});
 const BASE = 'http://127.0.0.1:8942/';
 
 // 用真实 GPU（Metal）：SwiftShader 软件渲染跑后期链会越跑越慢，测不出真实帧率
 const chrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
-const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+let browser;
 
 const mainnetTraffic = { requests: 0, bytes: 0 };
 const mainnetOrigin = 'https://rpc.mainnet.arc.io';
+function lookupFixture() {
+  const address = digit => '0x' + digit.repeat(40);
+  const [active, ordinary, fallback] = ['a', 'b', 'c'].map(address);
+  const head = 1_000_000;
+  const transfers = (center, count, start) => Array.from({ length: count }, (_, i) => {
+    const block = start - i;
+    const peer = address((i < count / 2 ? '12345' : '6789d')[i % 5]);
+    const [from, to] = i % 2 ? [peer, center] : [center, peer];
+    return { id: `fixture:${block}`, hash: '0x' + block.toString(16).padStart(64, '0'), block, from, to,
+      amountRaw: String(1_000_000 * (i + 1)), kind: i % 2 ? 'native' : 'erc20' };
+  });
+  const indexed = new Map([[active, transfers(active, 2004, head - 100)], [ordinary, transfers(ordinary, 72, head - 200)]]);
+  const hex = n => '0x' + n.toString(16);
+  const topic = addr => '0x' + addr.slice(2).padStart(64, '0');
+  const rpcRows = transfers(fallback, 8, head - 20);
+  return {
+    freq: new Map([[active, 5], [ordinary, 1], [fallback, 2]]),
+    page(addr, dir, cursor) {
+      const items = (indexed.get(addr) ?? []).filter(row => row[dir === 'out' ? 'from' : 'to'] === addr);
+      return { items: cursor ? items.slice(1000) : items.slice(0, 1000), cursor: !cursor && items.length > 1000 ? 'older' : null, remaining: 80 };
+    },
+    rpc(method, [filter]) {
+      if (method === 'eth_blockNumber') return hex(head);
+      if (method === 'eth_getTransactionCount') return '0x1';
+      if (method === 'eth_getBalance') return '0x0';
+      if (method === 'eth_getTransactionReceipt') return null;
+      if (method !== 'eth_getLogs') throw new Error('缺少查地址 RPC 模拟响应 ' + method);
+      if (![USDC, USDC_NATIVE_LOG].includes(filter.address) || filter.topics?.[0] !== TRANSFER_TOPIC) return [];
+      return rpcRows.flatMap(row => {
+        const topics = [TRANSFER_TOPIC, topic(row.from), topic(row.to)];
+        if (row.block < Number(filter.fromBlock) || row.block > Number(filter.toBlock)
+            || !filter.topics.every((value, i) => value == null || topics[i] === value)) return [];
+        const raw = BigInt(row.amountRaw) * (filter.address === USDC_NATIVE_LOG ? 10n ** 12n : 1n);
+        return [{ address: filter.address, topics, data: hex(raw), transactionHash: row.hash, blockNumber: hex(row.block), logIndex: '0x0' }];
+      });
+    },
+  };
+}
+const lookupMock = LOOKUP_ONLY ? lookupFixture() : null;
 async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRequest, init, onFirstLookup } = {}) {
-  const page = await browser.newPage({ viewport });
+  const page = await browser.newPage({ viewport, ...(LOOKUP_ONLY ? { serviceWorkers: 'block' } : {}) });
   const errs = [];
   page.on('pageerror', (e) => { errs.push(e.message); log('  [页面错误]', e.message); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  if (lookupMock) await page.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin === new URL(BASE).origin && url.pathname === '/api/transfers') {
+      const query = url.searchParams;
+      const { remaining, ...body } = lookupMock.page(query.get('addr'), query.get('dir'), query.get('cursor'));
+      return route.fulfill({ json: body, headers: { 'x-index-quota': String(remaining) } });
+    }
+    if (url.origin === new URL(BASE).origin && ['GET', 'HEAD'].includes(request.method()) && !url.pathname.startsWith('/api/')) return route.continue();
+    if (request.method() === 'POST' && /(^|\.)arc\.io$/.test(url.hostname)) {
+      const { id, method, params = [] } = request.postDataJSON();
+      try { return await route.fulfill({ json: { jsonrpc: '2.0', id, result: lookupMock.rpc(method, params) } }); }
+      catch (error) { errs.push(error.message); return route.abort(); }
+    }
+    errs.push('已阻断未模拟请求 ' + url.origin + url.pathname);
+    return route.abort();
+  });
   // 仅在构造进球用例中隔离真实轮询，避免队列溢出或真实大额改变射门门槛。
   if (emptyFeed) await page.route(/^https:\/\/rpc\.mainnet\.arc\.io(?:\/|$)/, async route => {
     const { id, method } = route.request().postDataJSON();
@@ -48,7 +110,7 @@ async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRe
   // 统计真实发往主网 RPC 的请求数和响应字节（被路由拦截的不算），用于报告主网流量
   const traffic = { requests: 0, bytes: 0 };
   const pendingTraffic = new Set();
-  if (!emptyFeed) page.on('requestfinished', request => {
+  if (!emptyFeed && !LOOKUP_ONLY) page.on('requestfinished', request => {
     if (new URL(request.url()).origin !== mainnetOrigin || request.method() !== 'POST') return;
     const read = (async () => {
       try {
@@ -70,7 +132,9 @@ async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRe
 const state = (page) => page.evaluate(() => window.__debug.state());
 
 try {
+  browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   log(`\n===== e2e ${new Date().toISOString()} 运行 ${SECS} 秒 =====`);
+  if (!LOOKUP_ONLY) {
   // ---- 1. 主网桌面 ----
   {
     const pollRequests = [], observationStart = performance.now();
@@ -242,17 +306,20 @@ try {
     await page.close();
     rmSync(root + 'dist/brand', { recursive: true, force: true }); writeFileSync(root + 'dist/site.json', siteOrig);
   }
+  }
   let homeCheckAddr;
   // ---- 1d. 查地址与传球网络图（主网真实地址：取最近 300 个区块里往来最多的地址） ----
-  if (LIGHT) log('轻量模式：跳过 1d 查地址（大范围历史扫描）');
+  if (LIGHT && !LOOKUP_ONLY) log('轻量模式：跳过 1d 查地址（大范围历史扫描）');
   else {
-    const RPC = 'https://rpc.mainnet.arc.io', USDC = '0x3600000000000000000000000000000000000000';
-    const TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-    const call = async (method, params) => (await (await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
-    const head = parseInt(await call('eth_blockNumber', []), 16);
-    const logs = await call('eth_getLogs', [{ address: USDC, topics: [TOPIC], fromBlock: '0x' + (head - 300).toString(16), toBlock: '0x' + head.toString(16) }]) || [];
-    const freq = new Map();
-    for (const l of logs) for (const tp of [l.topics[1], l.topics[2]]) { const a = '0x' + tp.slice(26); if (!/^0x0{40}$/.test(a)) freq.set(a, (freq.get(a) || 0) + 1); }
+    log(LOOKUP_ONLY ? '1d 查地址与传球网络图（离线模拟）' : '1d 查地址与传球网络图');
+    const lookupShot = (page, name) => LOOKUP_ONLY ? undefined : page.screenshot({ path: shots + name });
+    const freq = lookupMock?.freq ?? new Map();
+    if (!LOOKUP_ONLY) {
+      const call = async (method, params) => (await (await fetch(mainnetOrigin, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+      const head = parseInt(await call('eth_blockNumber', []), 16);
+      const logs = await call('eth_getLogs', [{ address: USDC, topics: [TRANSFER_TOPIC], fromBlock: '0x' + (head - 300).toString(16), toBlock: '0x' + head.toString(16) }]) || [];
+      for (const l of logs) for (const tp of [l.topics[1], l.topics[2]]) { const a = '0x' + tp.slice(26); if (!/^0x0{40}$/.test(a)) freq.set(a, (freq.get(a) || 0) + 1); }
+    }
     const addr = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0];
     log('查地址测试地址', addr, '近 300 块出现', freq.get(addr), '次');
     if (!addr) throw new Error('主网近期日志未找到活跃地址');
@@ -285,10 +352,42 @@ try {
     await page.waitForFunction(() => window.__lookupFirst, null, { timeout: 45000 });
     const first = await page.evaluate(() => window.__lookupFirst);
     check(first.open && first.addr === addr && first.nodes >= 2 && first.scan.source === 'index', '深链索引第一屏出图');
+    check(first.expanded && new URL(page.url()).searchParams.get('view') === 'full'
+      && await page.evaluate(() => window.__debug.place().current === 'stadium'), '仅带 addr 的深链默认展开，进入体育场并同步 view=full');
     for (let i = 0; i < 20 && firstRequests == null; i++) await page.waitForTimeout(50);
     check(firstRequests?.[0]?.type === 'index' && firstRequests?.[0]?.dir === 'out' && firstRequests?.[1]?.type === 'index' && firstRequests?.[1]?.dir === 'in'
       && firstRequests.every(r => r.type !== 'logs'), '前两个数据请求为索引 out/in 首页，首屏无该地址 getLogs');
     check(first.scan.quota != null && /quota remaining/.test(await page.textContent('#lookup .lookup-source')), '索引共享额度已显示');
+    if (LOOKUP_ONLY) {
+      await page.waitForFunction(() => window.__debug.lookup().scan.status === 'confirm');
+      check(dataRequests.length === 2 && await page.isVisible('#lookup [data-action="confirm"]'), '活跃地址首批只读两页并显示加载更早');
+      const checkFirstScreen = async (screen, width, height) => {
+        await screen.waitForSelector('#lookup .pass-node');
+        const visible = await screen.evaluate(() => {
+          const graph = document.querySelector('#lookup .pass-map').getBoundingClientRect();
+          const summary = document.querySelector('#lookup .lookup-summary dl').getBoundingClientRect();
+          const details = document.querySelector('#lookup .lookup-details').getBoundingClientRect();
+          const panel = document.querySelector('#lookup').getBoundingClientRect();
+          return graph.width > 0 && graph.height > 0 && summary.width > 0 && summary.height > 0
+            && graph.left >= panel.left && graph.right <= summary.left && graph.top >= panel.top && graph.bottom <= panel.bottom
+            && summary.top >= details.top && summary.bottom <= details.bottom && summary.right <= details.right
+            && panel.top >= 0 && panel.bottom <= innerHeight && panel.right <= innerWidth;
+        });
+        check(visible, `${width}×${height} 首屏图谱和汇总完整显示且不重叠`);
+      };
+      await checkFirstScreen(page, 1440, 900);
+      if (process.env.E2E_LOOKUP_SCREENSHOT) await page.screenshot({ path: process.env.E2E_LOOKUP_SCREENSHOT });
+      const compact = await open(BASE + `?addr=${addr}&capture&lang=zh`, { width: 1280, height: 800 });
+      await checkFirstScreen(compact.page, 1280, 800);
+      await compact.page.click('#lookup [data-action="full-view"]');
+      check(!new URL(compact.page.url()).searchParams.has('view'), '收起后从网址去掉 view');
+      await compact.page.reload();
+      await compact.page.waitForSelector('#lookup .pass-node');
+      check(new URL(compact.page.url()).searchParams.get('view') === 'full', '收起后刷新恢复默认展开');
+      check(compact.errs.length === 0, '1280×800 查地址无页面错误 ' + compact.errs.join(' | '));
+      await compact.page.close();
+      await page.bringToFront();
+    }
     await page.waitForFunction(() => window.__debug.state().rpcOk, null, { timeout: 20000 });
     await page.evaluate(() => {
       window.__lookupRpcSamples = [];
@@ -299,6 +398,7 @@ try {
     for (const [candidate] of [...freq].sort((a, b) => a[1] - b[1]).slice(0, 20)) {
       const pages = [];
       for (const dir of ['out', 'in']) {
+        if (lookupMock) { pages.push(lookupMock.page(candidate, dir)); continue; }
         const response = await fetch(BASE + `api/transfers?addr=${candidate}&dir=${dir}`);
         if (!response.ok) throw new Error('普通地址探测索引不可用');
         pages.push(await response.json());
@@ -345,7 +445,7 @@ try {
     check(await ledgerRows.count() < Math.min(50, allCount) && await page.locator('#lookup .ledger-follow').count() === 1, '时间轴截止减少明细行并显示跟随标签');
     check(new URL(page.url()).searchParams.get('at') === String(middle), '滑块 change 写入 at');
     await slider.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: shots + 'lookup-timeline.png' });
+    await lookupShot(page, 'lookup-timeline.png');
     const deepAt = await open(BASE + `?addr=${small}&at=${middle}&capture`, { width: 1440, height: 900 });
     await deepAt.page.waitForFunction(block => window.__debug?.lookup().timeline?.block === block && window.__debug.lookup().ledger.maxBlock === block, middle, { timeout: 45000 });
     check(new URL(deepAt.page.url()).searchParams.get('at') === String(middle), 'at 深链恢复截止图与明细');
@@ -387,10 +487,9 @@ try {
     check(await page.isVisible('#card'), '边列表 Space 打开逐笔详情'); await page.keyboard.press('Escape');
     await page.click('#lookup [data-action="clear-party"]');
     await page.click('#lookup [data-sort="time"]');
-    await page.click('#lookup [data-action="full-view"]');
     const expandedBox = await page.locator('#lookup').boundingBox();
     check(expandedBox.width > 1440 * 0.8 && new URL(page.url()).searchParams.get('view') === 'full', '展开面板超过视口八成并同步 view=full');
-    await page.screenshot({ path: shots + 'lookup-expanded.png' });
+    await lookupShot(page, 'lookup-expanded.png');
     await ledgerRows.first().press('Enter');
     check(await page.locator('#card').evaluate(e => Number(getComputedStyle(e).zIndex)) > await page.locator('#lookup').evaluate(e => Number(getComputedStyle(e).zIndex)), '详情卡高于展开面板');
     await page.keyboard.press('Escape'); check(await page.isHidden('#card') && (await L()).expanded, 'Esc 第一层只关详情卡');
@@ -400,6 +499,34 @@ try {
     await deep.page.waitForFunction(() => window.__debug?.lookup().expanded, null, { timeout: 20000 });
     check(await deep.page.locator('#lookup').evaluate(e => e.getBoundingClientRect().width > innerWidth * 0.8), '展开深链直接恢复展开布局');
     await deep.page.close();
+    await page.bringToFront();
+    await page.click('#lookupBtn');
+    check((await L()).expanded, '工具栏查地址按钮默认展开');
+    const addressInput = page.locator('#lookup .lookup-form input');
+    await addressInput.fill(addr); await addressInput.press('Enter');
+    check((await L()).addr === addr && new URL(page.url()).searchParams.get('view') === 'full', '工具栏入口提交地址后同步 view=full');
+    await page.click('#lookup [data-action="full-view"]');
+    await page.click('#lookup .lookup-close');
+    await page.keyboard.press('/');
+    await addressInput.waitFor();
+    await addressInput.fill(small); await addressInput.press('Enter');
+    await page.waitForFunction(addr => window.__debug.lookup().addr === addr, small);
+    check(!(await L()).expanded && !new URL(page.url()).searchParams.has('view'), '手动收起后用快捷键再查另一个地址保持抽屉');
+    await page.click('#lookup [data-action="full-view"]');
+    await page.click('#lookup .lookup-close');
+    await page.keyboard.press('/');
+    await addressInput.waitFor();
+    check((await L()).expanded && new URL(page.url()).searchParams.get('view') === 'full', '手动再展开后快捷键再次开查默认展开');
+    await page.waitForFunction(() => window.__debug.lookup().scan?.status === 'done');
+    await ledgerRows.first().press('Enter');
+    const graphFromCard = page.locator('#card [data-lookup]').first();
+    const graphAddress = await graphFromCard.getAttribute('data-lookup');
+    await page.click('#lookup .lookup-close');
+    await graphFromCard.click();
+    check((await L()).addr === graphAddress && (await L()).expanded && new URL(page.url()).searchParams.get('view') === 'full', '详情卡图谱入口默认展开并同步 view=full');
+    await page.keyboard.press('Escape');
+    await page.click('#lookup [data-action="full-view"]');
+    await page.click('#lookup .lookup-close');
     await page.evaluate(a => window.__debug.openLookup(a), small);
     await page.waitForFunction(() => window.__debug.lookup().scan?.status === 'done', null, { timeout: 45000 });
     // 构造注入只经过 picked；索引完成后没有后台查询，避免网络计数受历史翻页影响。
@@ -426,7 +553,7 @@ try {
     check(s.nodes >= 2 && s.nodes <= 80 && await page.isVisible('#lookup .pass-map'), '降级保留网络图');
     check(/Teal|Orange/.test(await page.textContent('#lookup .lookup-seat')), '显示队伍和位置');
     check(await page.isVisible('#lookup .lookup-disclaimer'), '面板声明可见');
-    await page.screenshot({ path: shots + 'lookup-scan.png' });
+    await lookupShot(page, 'lookup-scan.png');
     // 首次定位完成后验证暂停；近期地址已完成时改扫创世，保证仍有工作可暂停。
     await page.waitForFunction(() => ['scanning', 'confirm', 'done'].includes(window.__debug.lookup().scan?.status), null, { timeout: 90000 });
     if ((await L()).scan.status === 'done') await page.click('#lookup [data-action="genesis"]');
@@ -446,7 +573,7 @@ try {
     await page.click('#lookup [data-layout="pitch"]'); await page.waitForTimeout(2500);
     s = await L();
     check(s.layout === 'pitch' && await page.isVisible('#lookup .pass-pitch'), '切换到球场布局');
-    await page.screenshot({ path: shots + 'lookup-pitch.png' });
+    await lookupShot(page, 'lookup-pitch.png');
     await page.click('#lookup [data-layout="graph"]'); await page.waitForTimeout(1500);
     // 暂停背景扫描后切语言，验证语言切换本身不请求，也不重置布局。
     if ((await L()).scan.status === 'done') await page.click('#lookup [data-action="genesis"]');
@@ -464,7 +591,7 @@ try {
       await page.waitForFunction(() => document.querySelector('#lookup [data-action="expand"]')?.getAttribute('data-expanded') === 'true', null, { timeout: 45000 });
       s = await L();
       check(s.status === 'ready' && s.nodes >= n0 && s.nodes <= 80, `展开邻居 ${nid.slice(0, 10)}：节点 ${n0} → ${s.nodes}`);
-      await page.screenshot({ path: shots + 'lookup-expand.png' });
+      await lookupShot(page, 'lookup-expand.png');
     }
     // 非法输入不发请求
     const reqBefore = scanReqs;
@@ -515,10 +642,11 @@ try {
     check(await m.page.locator('#lookup').evaluate(e => e.scrollWidth <= e.clientWidth), '手机明细容器无横向滚动');
     check(await m.page.locator('#lookup .lookup-timeline').evaluate(e => e.scrollWidth <= e.clientWidth), '手机时间轴按钮图标化且无横向滚动');
     await m.page.locator('#lookup .lookup-recent').scrollIntoViewIfNeeded();
-    await m.page.screenshot({ path: shots + 'lookup-ledger-mobile.png' });
+    await lookupShot(m.page, 'lookup-ledger-mobile.png');
     check(m.errs.filter(e => !/status of 429/.test(e)).length === 0, '手机查地址无页面错误' + (m.errs.length ? '：' + m.errs.slice(0, 3).join(' | ') : ''));
     await m.page.close();
   }
+  if (!LOOKUP_ONLY) {
   // ---- 1e. 终场战报（真实主网页面，不拦截 RPC） ----
   if (LIGHT) log('轻量模式：跳过 1e 终场战报');
   else {
@@ -654,12 +782,17 @@ try {
       await page.close();
     }
 
+  }
+  }
+  // ---- 2.2 旧地址深链中的查地址部分 ----
+  {
+    if (LOOKUP_ONLY) log('2.2 旧地址深链（离线模拟）');
     const addr = homeCheckAddr ?? Object.keys(REGISTRY.mainnet.contracts)[0];
     const indexPages = [], historyReads = [];
     const addressTopic = addr.slice(2).toLowerCase().padStart(64, '0');
     const address = await open(BASE + '?addr=' + addr, { width: 1440, height: 900 }, {
       // 完整模式复用已确认两页可读完的地址。轻量模式的索引首页由本地模拟。
-      emptyIndex: LIGHT,
+      emptyIndex: LIGHT && !LOOKUP_ONLY,
       onRequest(request) {
         const url = new URL(request.url());
         if (url.origin === new URL(BASE).origin && url.pathname === '/api/transfers') {
@@ -677,18 +810,20 @@ try {
     });
     try {
       await address.page.waitForFunction(() => Boolean(window.__debug?.place?.()), null, { timeout: 30_000 });
-      check(await address.page.evaluate(() => window.__debug.place().current === 'stadium'), '主网地址深链首屏仍为体育场');
+      check(await address.page.evaluate(() => window.__debug.place().current === 'stadium'), '旧地址深链首屏仍为体育场');
       await address.page.waitForTimeout(30_000);
       const lookup = await address.page.evaluate(() => window.__debug.lookup?.());
+      check(lookup?.expanded && new URL(address.page.url()).searchParams.get('view') === 'full', '旧地址深链默认展开并同步 view=full');
       check(lookup?.scan?.source === 'index' && indexPages.length === 2 &&
         indexPages.some(page => page.dir === 'out') && indexPages.some(page => page.dir === 'in') &&
         indexPages.every(page => !page.cursor) && !historyReads.length,
         `地址深链 30 秒内只查询两个索引首页，无历史扫描：${JSON.stringify({ indexPages, historyReads })}`);
-      check(address.errs.length === 0, '旧地址深链主网观察无页面错误 ' + address.errs.join(' | '));
+      check(address.errs.length === 0, '旧地址深链无页面错误 ' + address.errs.join(' | '));
     } finally {
       await address.page.close();
     }
   }
+  if (!LOOKUP_ONLY) {
   // ---- 1g. 造币厂主网观察（轻量模式也执行） ----
   {
     const before = { ...mainnetTraffic };
@@ -1045,10 +1180,11 @@ try {
     check(errs.length === 0, '测试网无页面错误' + (errs.length ? '：' + errs.slice(0, 3).join(' | ') : ''));
     await page.close();
   }
+  }
 } catch (e) {
   fails.push('测试异常中断：' + e.message.split('\n')[0]); // 异常必须计为失败，不能让 finally 打印"全部通过"
 } finally {
-  await browser.close(); server.kill();
+  try { await browser?.close(); } finally { server.kill(); }
   log(`主网 RPC 流量：${mainnetTraffic.requests} 次请求，${(mainnetTraffic.bytes / 1024).toFixed(1)} KB（仅页面内，不含脚本直连）`);
   reportBudgetOverages();
   log(fails.length ? `失败 ${fails.length} 项：\n - ${fails.join('\n - ')}` : '全部通过');

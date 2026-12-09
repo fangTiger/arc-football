@@ -41,6 +41,8 @@ export function createStadiumLookup({ net, getHead, getBlockSeconds, ...options 
 export function createLookup({ net, scanner, history, getRegistry = () => new Map(), onOpenTx, goToPlace }) {
   const root = document.getElementById('lookup');
   let expanded = false, opened = false, addr = '', status = 'idle', result = null, graph = null, revision = 0, selected = null;
+  // 只有展开/收起按钮会改变本页后续查询的首选视图。
+  let preferExpanded = true;
   let entry = null, timer = null, lastDraw = 0, drawnSegments = -1, drawnExpansions = -1, drawnTransfers = -1, tv = document.body.classList.contains('tv');
   let timelineData = null, timelineKey = '', lastTimeline = -Infinity, pendingAt = null, timelineBefore = false, followLedger = true, settingTimeline = false;
   let places = [];
@@ -63,7 +65,10 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   function changed(key, value) { const signature = JSON.stringify(value); if (rendered.get(key) === signature) return false; rendered.set(key, signature); return true; }
   let focusBefore = null;
   const heading = el('h2'), closeBtn = button('close', close), top = el('header', 'lookup-top');
-  const fullBtn = button('lookupFull', () => setExpanded(!expanded), 'full-view');
+  const fullBtn = button('lookupFull', () => {
+    preferExpanded = !expanded;
+    setExpanded(preferExpanded);
+  }, 'full-view');
   heading.id = 'lookupTitle'; closeBtn.className = 'lookup-close'; top.append(heading, fullBtn, closeBtn);
   root.setAttribute('aria-labelledby', 'lookupTitle');
   const form = el('form', 'lookup-form'), input = el('input', 'mono'), submit = el('button');
@@ -435,7 +440,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     opened = true; root.hidden = false; document.body.classList.add('lookup-open');
     loadFootprint();
     const normalized = typeof value === 'string' ? value.trim().toLowerCase() : addr;
-    if (typeof value !== 'string' && !normalized) { input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }
+    if (typeof value !== 'string' && !normalized) { setExpanded(preferExpanded); input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }
     if (entry && normalized !== addr) { autoPause(); }
     const same = normalized === addr;
     if (!same) {
@@ -451,7 +456,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     if (!HEX40.test(normalized) || normalized === ZERO) {
       addr = ''; status = normalized === ZERO ? 'zero' : 'invalid'; syncUrl(''); texts(); schedule(); return Promise.resolve();
     }
-    addr = normalized; setExpanded(fullLink || expanded); syncUrl(addr, expanded);
+    addr = normalized; setExpanded(fullLink || preferExpanded);
     const ready = loadMap();
     entry = entries.get(addr);
     if (!entry) { entry = { handle: null, autoPaused: false, manualPaused: false, expansions: [], highlights: new Map(), lastPollBlock: null }; entries.set(addr, entry); }
@@ -498,7 +503,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
   }
   function close() {
     if (!opened) return;
-    timeline.pause(); autoPause(); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); map?.setVisible(false); syncUrl('');
+    timeline.pause(); autoPause(); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); map?.setVisible(false);
     if (root.contains(document.activeElement)) focusBefore?.focus?.({ preventScroll: true });
   }
   function setExpanded(value) {
@@ -506,7 +511,7 @@ export function createLookup({ net, scanner, history, getRegistry = () => new Ma
     root.classList.toggle('expanded', expanded); document.body.classList.toggle('lookup-expanded', expanded);
     fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull'); fullBtn.setAttribute('aria-expanded', String(expanded));
     fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640;
-    syncUrl(addr, expanded); map?.resize();
+    syncUrl(opened ? addr : '', expanded); map?.resize();
   }
   function collapse() { if (!expanded) return false; setExpanded(false); return true; }
   globalThis.addEventListener?.('resize', () => { if (opened) setExpanded(expanded); else fullBtn.hidden = (globalThis.innerWidth ?? 1024) <= 640; });

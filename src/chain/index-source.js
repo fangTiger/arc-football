@@ -4,7 +4,7 @@ import { createRpcQueue } from './rpc-queue.js';
 import { normalize, readHistoryLogs } from './history.js';
 import { createAccumulator } from '../graph/accumulate.js';
 import { rpcText } from './rpc.js';
-import { NETS, SCAN_KEEP, USDC_NATIVE_LOG, TRANSFER_TOPIC, LOOKUP_BATCH_PAGES, LOOKUP_MAX_PAGES, LOOKUP_MAX_TRANSFERS } from '../config.js';
+import { NETS, SCAN_KEEP, USDC_NATIVE_LOG, TRANSFER_TOPIC, LOOKUP_FIRST_BATCH_PAGES, LOOKUP_BATCH_PAGES, LOOKUP_MAX_PAGES, LOOKUP_MAX_TRANSFERS } from '../config.js';
 // 金额统一成 6 位精度整数；跨来源标识绝不使用日志 id。
 export const xkey = event => `${event.hash.toLowerCase()}|${event.from.toLowerCase()}|${event.to.toLowerCase()}|${BigInt(event.amountRaw ?? Math.round(event.amount * 1e6))}`;
 const increment = (bag, key) => bag.set(key, (bag.get(key) ?? 0) + 1);
@@ -57,7 +57,7 @@ export function createIndexSource({ fetchPage = fetchIndexPage, sleep = ms => ne
     e = { addr, base, acc: accumulator, indexSeen: seen, sequence: 0, recent: new Map(), livePending: new Map(),
       edge: { out: null, in: null }, boundary: { out: new Map(), in: new Map() },
       onProgress, head: null, initialHead: null, highest: null, anchor: now(), status: resume ? 'first' : 'paused', phase: 'first',
-      pages: 0, requests: 0, bytes: 0, quota: null, directions: [{ dir: 'out' }, { dir: 'in' }], next: 0, refreshNext: 0, historyPages: 0, batchEnd: LOOKUP_BATCH_PAGES, limited: false,
+      pages: 0, requests: 0, bytes: 0, quota: null, directions: [{ dir: 'out' }, { dir: 'in' }], next: 0, refreshNext: 0, historyPages: 0, batchEnd: LOOKUP_FIRST_BATCH_PAGES, limited: false,
       generation: 0, rpc: null, fallbackReason: null, wake: null, gap: null };
     const wake = () => { const fn = e.wake; e.wake = null; fn?.(); };
     e.handle = {
