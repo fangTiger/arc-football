@@ -8,6 +8,8 @@ import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } 
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { COLUMNS, FLOORS, WINDOWS } from './rules.js';
 import { buildStreet } from './street.js';
+import { addFacadeProps, buildLobby } from './props.js';
+import { isTxHash } from '../rules.js';
 
 const pitch = { x: 2.48, y: 1.88 };
 const base = 6.45;
@@ -98,13 +100,14 @@ function building(scene) {
   windows.instanceMatrix.setUsage(THREE.StaticDrawUsage);
   const bars = batch(scene, cube, metal, WINDOWS * 3);
   const balconies = batch(scene, cube, stone, FLOORS * 6);
-  const ac = batch(scene, cube, concrete, FLOORS * 5);
-  const fan = batch(scene, new THREE.CylinderGeometry(.18, .18, .055, 22).rotateX(Math.PI / 2), metal, FLOORS * 5);
-  const louvers = batch(scene, cube, metal, FLOORS * 5 * 3);
+  const ac = batch(scene, cube, concrete, FLOORS);
+  const fan = batch(scene, new THREE.CylinderGeometry(.14, .14, .055, 12).rotateX(Math.PI / 2), metal, FLOORS);
+  const louvers = batch(scene, cube, metal, FLOORS * 3);
+  const balconyPositions = [];
   const p = new THREE.Vector3();
   let deck = 0, air = 0;
   for (let i = 0; i < WINDOWS; i++) {
-    const col = i % COLUMNS;
+    const col = i % COLUMNS, floor = Math.floor(i / COLUMNS);
     const { x, y, z } = windowPosition(i, p);
     instance(recess, i, x, y, z, 1.8, 1.43, .22);
     instance(windows, i, x, y, z + .152, 1.64, 1.29, 1, '#182230');
@@ -115,8 +118,9 @@ function building(scene) {
     if (col % 5 === 0) {
       instance(balconies, deck++, x + .33, y - .59, z + .53, 2.12, .138, 1.21, '#b4b3a8');
       instance(balconies, deck++, x + .33, y - .32, z + 1.12, 2.1, .35, .068, '#778492');
+      balconyPositions.push({ x: x + .33, y, z, floor, col });
     }
-    if (col % 3 === 1) {
+    if (col % 3 === 1 && (floor + col * 3) % 7 === 0) {
       instance(ac, air, x + .99, y - .29, z + .27, .49, .42, .37, '#cacab9');
       instance(fan, air, x + .99, y - .29, z + .475, 1, 1, 1, '#5b6c71');
       for (let j = 0; j < 3; j++) instance(louvers, air * 3 + j, x + .99, y - .37 + j * .08, z + .52, .39, .031, .036);
@@ -125,39 +129,8 @@ function building(scene) {
   }
   windows.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
-  for (const [i, x] of [-9, 10].entries()) {
-    mesh(scene, new THREE.CylinderGeometry(2.23, 2.23, 3.15, 52), metal, x, buildingHeight + 3.24, 3.45);
-    for (const y of [2, 3, 4.33]) {
-      const ring = mesh(scene, new THREE.TorusGeometry(2.24, .068, 10, 54), concrete, x, buildingHeight + y, 3.45);
-      ring.rotation.x = Math.PI / 2;
-    }
-    mesh(scene, new THREE.SphereGeometry(1, 38, 20, 0, Math.PI * 2, 0, Math.PI / 2), stone,
-      x, buildingHeight + 4.8, 3.45, 2.29, .78, 2.29);
-    const mast = mesh(scene, cube, metal, x + 4, buildingHeight + 3.5 + i, 3.24, .13, 6 + i * 2, .13);
-    for (let j = 0; j < 4; j++) mesh(scene, cube, metal, mast.position.x, buildingHeight + 3.87 + j * .8, 3.24, 2.3 - j * .26, .085, .095);
-    mesh(scene, new THREE.SphereGeometry(.14, 10, 8), lit('#ff6e54'), mast.position.x, buildingHeight + 6.55 + i * 2, 3.24);
-  }
+  addFacadeProps(scene, balconyPositions, buildingHeight);
   return windows;
-}
-
-function lobby(scene) {
-  const light = lit('#b78355'), beam = surface('#6c675a'), dark = surface('#292e36');
-  mesh(scene, cube, dark, 0, 1.77, 5.11, 27, 3.44, .42);
-  const panes = batch(scene, cube, light, 13), frames = batch(scene, cube, beam, 13);
-  for (let i = 0; i < 13; i++) {
-    const center = Math.abs(i - 6) < 2;
-    if (!center) instance(panes, i, (i - 6) * 1.94, 1.83, 5.34, 1.8, 2.91, .1,
-      ['#ffe5b8', '#a59379', '#f9c989'][i % 3]);
-    else instance(panes, i, 0, -10, .1, .01, .01, .01);
-    instance(frames, i, (i - 6.5) * 1.94, 1.83, 5.46, .11, 3.1, .17);
-  }
-  mesh(scene, cube, beam, 0, 3.5, 6.46, 8.7, .28, 3.07);
-  mesh(scene, cube, dark, 0, 1.73, 5.09, 5.72, 3.4, 2.1);
-  mesh(scene, cube, light, 0, 1.65, 6.17, 5.59, 3.17, .061);
-  mesh(scene, cube, dark, 0, 1.56, 6.22, .13, 3.11, .076);
-  for (const x of [-3.8, 3.8]) mesh(scene, cube, beam, x, 1.7, 7.65, .21, 3.4, .21);
-  const name = sign(scene, 10.4, 1.3, 0, 4.28, 7.96, { fill: '#172a33', ink: '#fbe8ba', border: '#969171', size: 82 });
-  return { name };
 }
 
 function skyline(scene) {
@@ -187,9 +160,12 @@ export function createInterior({ markTransaction }) {
   scene.add(streetLight);
   skyline(scene);
   const windows = building(scene), halos = windowHalos(scene);
-  const { name } = lobby(scene);
+  const name = buildLobby(scene);
   const van = buildStreet(scene);
-  const bay = sign(scene, 4.45, 1.04, -6.8, 2.2, 10.3, { fill: '#1b2c35', ink: '#e8d9ac', border: '#7a94a2', size: 79 });
+  const bay = sign(scene, 3.4, .84, -4.42, 1.21, 10.89, {
+    fill: '#1b2c35', ink: '#e8d9ac', border: '#7a94a2', size: 138, aspectCorrect: true,
+  });
+  bay.face.raycast = () => {};
   const vanSign = sign(van, 2.56, .78, -.72, 1.72, -.973, { fill: '#1b3b47', ink: '#fff0cc', border: '#c5af7e', size: 84 });
   vanSign.face.rotation.y = Math.PI;
   const paperArt = canvasTexture(640, 240);
@@ -371,7 +347,8 @@ export function createInterior({ markTransaction }) {
       state.activity.forEach((resident, slot) => residents.set(slot, resident));
       for (const [slot, flash] of flashes) if (residents.get(slot)?.sender !== flash.sender) flashes.delete(slot);
       if (follow && residents.get(follow.slot)?.sender !== follow.sender) follow = undefined;
-      const animated = active ? actions.filter(action => action.animate !== false && residents.get(action.slot)?.sender === action.sender) : [];
+      const animated = active ? actions.filter(action => action.animate !== false && isTxHash(action.ref?.tx) &&
+        Number.isSafeInteger(action.ref.logIndex) && action.ref.logIndex >= 0 && residents.get(action.slot)?.sender === action.sender) : [];
       for (const action of animated) {
         if (action.type !== 'deploy' || arriving.has(action.sender)) continue;
         arriving.set(action.sender, []);

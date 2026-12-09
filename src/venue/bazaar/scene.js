@@ -5,12 +5,13 @@ import { t } from '../../world/i18n-city.js';
 import { cameraFollow } from '../camera-follow.js';
 import { activeKeyHint } from '../key-hints.js';
 import { VENUE_GRADE } from '../scene-kit.js';
-import { batch, cube, disposeMarket, hash, instance, pickMesh, sign, sparkField, surface } from '../market-scene.js';
+import { disposeMarket, hash, pickMesh, sign, sparkField } from '../market-scene.js';
 import { priceText } from '../market-hud.js';
 import { V4_MANAGER } from './filters.js';
 import { pairName } from './hud.js';
 import { buildStreet } from './street.js';
 import { createCrowd } from './crowd.js';
+import { addFoodCounters } from './props.js';
 
 const grade = { ...VENUE_GRADE, exposure: 1.1, bloom: [.44, .42, .78], vig: .79 };
 const position = index => [(index % 2 ? 1 : -1) * 3.72, 5 - Math.floor(index / 2) * 3.18];
@@ -91,14 +92,8 @@ export function createInterior({ markTransaction, engine, runtime, showTab, refr
   const visitors = [];
   let marked = [];
   // 小吃备餐台靠店面，池子摊位在街道中段，留出两条行人通道。
-  const cooks = [[-5.65, .07, 8.6], [5.65, .07, 7.1], [-5.84, .07, -3.2], [5.8, .07, -10.8]];
-  const prep = batch(scene, cube, surface('#594035'), cooks.length * 3);
-  for (const [x, , z] of cooks) {
-    const side = Math.sign(x);
-    instance(prep, prep.count, x - side * .66, .49, z, .55, .94, 1.42);
-    instance(prep, prep.count, x - side * .66, .98, z, .72, .11, 1.62, '#aa825d');
-    instance(prep, prep.count, x - side * .62, 1.1, z - .34, .33, .12, .41, '#767675');
-  }
+  const cooks = [[-5.73, .07, 7.72], [5.65, .07, 7.30], [-5.84, .07, -3.2], [5.8, .07, -10.8]];
+  const updateSteam = addFoodCounters(scene, cooks, reduced);
   const highlight = new THREE.Vector3();
   const ambient = createAmbient({ scene, seed: 9104, baseline: 35, minimum: 16,
     recent: () => state?.recent ?? [],
@@ -167,7 +162,7 @@ export function createInterior({ markTransaction, engine, runtime, showTab, refr
       let index = 0;
       for (const trade of actions) {
         if (trade.type !== 'spark' || trade.animate === false || !active) continue;
-        const stall = stalls.get(trade.pool) ?? stalls.get('cluster');
+        const stall = next.cluster?.pools.includes(trade.pool) ? stalls.get('cluster') : stalls.get(trade.pool);
         if (!stall || stall.closing) continue;
         lastTrade = { stall, ms, trade };
         const seed = hash(trade.ref.tx + trade.ref.logIndex);
@@ -183,6 +178,7 @@ export function createInterior({ markTransaction, engine, runtime, showTab, refr
       const now = Date.now(), seconds = ms / 1000;
       layout(ms, now);
       sparks.update(ms);
+      updateSteam(seconds);
       visitors.length = 0;
       for (const { address, index, stall } of marked) {
         if (stall.y < -.18) continue;

@@ -4,6 +4,7 @@ import { lang, t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { postIntentCards } from './hud.js';
+import { addPostProps } from './props.js';
 
 import { BAG_Z, brass, metal, racks, sortingDesk, stampPress, woodGrain } from './station.js';
 
@@ -97,6 +98,7 @@ function buildClock(scene, frame, faceMaterial) {
     shown = minute;
     clock.paint((ctx, w) => {
       const time = new Date(now), center = w / 2;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, w);
       ctx.translate(center, center);
       ctx.fillStyle = '#e6d5ae'; ctx.beginPath(); ctx.arc(0, 0, 191, 0, Math.PI * 2); ctx.fill();
@@ -337,6 +339,7 @@ export function buildHall(scene) {
   const slots = postSlots(scene, wood, dark, gold, green);
   const bags = racks(scene, iron, gold, wood, { otherLabel: () => t('postOther') });
   const ram = stampPress(scene, iron, gold, green, PRESS);
+  const props = addPostProps(scene, { green, dark, iron, gold, wood });
   const shadeMap = canvasTexture(128, 128, (ctx, w, h) => {
     const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     gradient.addColorStop(0, '#121615bb'); gradient.addColorStop(.62, '#12161574'); gradient.addColorStop(1, '#12161500');
@@ -347,8 +350,9 @@ export function buildHall(scene) {
     mesh(scene, plane, contact, x, .013, z, w, d).rotation.x = -Math.PI / 2;
   }
   return {
-    board, slots, bags, ram, paintClock,
+    board, slots, bags, ram, paintClock, setScaleLoad: props.setScaleLoad,
     localize(sample) {
+      props.localize();
       slots.localize();
       bags.forEach(bag => bag.localize());
       desk.paint(t('postSorting'));

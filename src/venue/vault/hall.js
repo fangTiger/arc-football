@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { rng } from '../../render/textures.js';
 import { t } from '../../world/i18n-city.js';
+import { sign } from '../market-scene.js';
 import { canvasTexture } from '../scene-kit.js';
+import { addVaultCart, addVaultCounterProps, addVaultSecurity } from './props.js';
 import { money } from './report.js';
 import { vaultCurve as path, vaultTube } from './curve.js';
 
@@ -233,22 +235,25 @@ function buildPipework(scene, m) {
 }
 
 function buildFixtures(scene, m) {
-  const sign = placard(scene, 3.15, .55, [4.15, 4.88, -4.23]);
-  const pneumatic = placard(scene, 4.64, .48, [-6.15, 7.05, -5.42]);
-  const dispatch = placard(scene, 4.22, .45, [-6.15, 4.32, -5.95]);
+  const wayfinding = { fill: '#131f23', ink: '#e1d8b8', border: '#aa9469', size: 148, aspectCorrect: true };
+  const windowSign = sign(scene, 3.52, .46, 6.64, 4.28, -3.718, wayfinding);
+  const dispatch = sign(scene, 3.20, .53, -8.22, 4.29, -5.84, wayfinding);
+  const pneumatic = sign(scene, 1.79, .38, -5.03, 6.20, -4.97, { ...wayfinding, size: 114 });
+  windowSign.face.name = 'vault-window-sign';
+  dispatch.face.name = 'vault-dispatch-sign';
+  const localizeHours = addVaultSecurity(scene, m);
   const windows = [5.38, 7.90];
   box(scene, m.panel, 6.64, .54, -3.69, 5.10, 1.08, 1.04).receiveShadow = true;
   box(scene, m.steel, 6.64, 1.11, -3.63, 5.26, .13, 1.32);
   box(scene, m.frame, 6.64, 4.28, -3.94, 5.11, .56, .42);
   for (const x of [4.08, 6.64, 9.20]) box(scene, m.frame, x, 2.70, -3.94, .14, 2.68, .23);
-  for (const [index, x] of windows.entries()) {
+  for (const x of windows) {
     box(scene, m.window, x, 2.68, -3.96, 2.42, 2.55, .055);
     box(scene, m.dark, x, 1.20, -3.44, 1.52, .032, .67);
     box(scene, m.steel, x, 1.38, -3.85, 1.31, .15, .20);
     box(scene, m.lampTeal, x, 1.46, -3.74, .74, .035, .026);
-    const id = placard(scene, .74, .30, [x, 3.80, -3.88]);
-    id.paint('0' + (index + 1));
   }
+  addVaultCounterProps(scene, m, windows);
 
   // 卷帘门保留车道洞口，灯光照亮门框与地面的警示条纹。
   const shutter = new THREE.Group();
@@ -265,19 +270,30 @@ function buildFixtures(scene, m) {
     }
   }).texture;
   const mStripe = metal('#fff2d1', .17, .57, { map: stripe });
-  for (const x of [-10.58, -6.12]) box(scene, mStripe, x, 1.95, -6.14, .26, 3.94, .24);
-  box(scene, mStripe, -8.35, .019, -4.95, 4.2, .018, .36);
+  instances(scene, new BoxGeometry(), mStripe, [
+    ...[-10.58, -6.12].map(x => ({ position: [x, 1.95, -6.14], scale: [.26, 3.94, .24] })),
+    { position: [-8.35, .019, -4.95], scale: [4.2, .018, .36] },
+    { position: [-6.23, .023, -3.50], rotation: [0, Math.PI / 2, 0], scale: [2.55, .018, .28] },
+  ]);
+  // 铭牌装在卷帘门的横梁上，推车停在隔离线内侧。
+  box(scene, m.frame, -8.22, 4.29, -6.02, 3.30, .59, .35);
+  addVaultCart(scene, m);
   box(scene, m.dark, -8.35, 1.64, -13.5, 4.3, 3.3, .16);
   for (const x of [-10.49, -6.21]) box(scene, m.frame, x, 1.65, -7.64, .12, 3.30, 2.95);
   for (const x of [-9.46, -7.24]) box(scene, m.lampWarm, x, 2.91, -8.95, .66, .07, .09);
 
-  // 柜门、锁芯、钢板铆钉分批实例化，编号共用一张清晰的标牌图集。
+  // 柜门、锁芯与黄铜拉手分批实例化，编号共用一张铭牌图集。
   const cabinets = [];
   const ids = canvasTexture(1024, 768, (ctx, w, h) => {
-    ctx.fillStyle = '#283333'; ctx.fillRect(0, 0, w, h);
-    ctx.font = '700 53px ' + font; ctx.fillStyle = '#dfd6b5';
+    ctx.font = '700 74px ' + font;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < 48; i++) ctx.fillText(String(i + 1).padStart(2, '0'), (i % 8 + .5) * w / 8, (Math.floor(i / 8) + .5) * h / 6);
+    for (let i = 0; i < 48; i++) {
+      const x = i % 8 * w / 8, y = Math.floor(i / 8) * h / 6;
+      ctx.fillStyle = '#ae915d'; ctx.fillRect(x, y, w / 8, h / 6);
+      ctx.fillStyle = '#564125'; ctx.fillRect(x + 7, y + 8, w / 8 - 14, h / 6 - 16);
+      ctx.fillStyle = '#f2ddb0';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + w / 16, y + h / 12);
+    }
   }).texture;
   for (let i = 0; i < 48; i++) {
     const x = 4.55 + i % 8 * .62, y = 2.05 + Math.floor(i / 8) * .55;
@@ -286,9 +302,12 @@ function buildFixtures(scene, m) {
   instances(scene, new BoxGeometry(.56, .49, .18), m.steel, cabinets);
   instances(scene, new CylinderGeometry(.041, .041, .047, 12).rotateX(Math.PI / 2), m.brass,
     cabinets.map(({ position: [x, y, z] }) => ({ position: [x + .17, y - .07, z + .11] })));
+  const pull = new TorusGeometry(.070, .016, 5, 10, Math.PI).rotateX(Math.PI / 2);
+  instances(scene, pull, m.brass,
+    cabinets.map(({ position: [x, y, z] }) => ({ position: [x - .035, y - .105, z + .097] })));
   const labels = [];
   for (const [i, { position: [x, y, z] }] of cabinets.entries()) {
-    const part = new THREE.PlaneGeometry(.25, .18);
+    const part = new THREE.PlaneGeometry(.28, .18);
     const uv = part.attributes.uv;
     for (let j = 0; j < uv.count; j++) uv.setXY(j, (uv.getX(j) + i % 8) / 8, (uv.getY(j) + 5 - Math.floor(i / 8)) / 6);
     part.translate(x - .095, y + .07, z + .101);
@@ -304,9 +323,10 @@ function buildFixtures(scene, m) {
   mesh(scene, numbering, basic('#ffffff', { map: ids }), 0, 0, 0);
 
   function localize() {
-    sign.paint(t('vaultWindow'));
+    windowSign.paint(t('vaultWindow'));
     pneumatic.paint(t('vaultPneumatics'));
     dispatch.paint(t('vaultDispatch'));
+    localizeHours();
   }
   return { localize };
 }
@@ -397,11 +417,6 @@ export function buildHall(scene) {
   for (const x of [-10.3, 10.3]) {
     box(scene, m.dark, x, 6.41, -5.94, .51, .24, .25);
     box(scene, m.emergency, x, 6.42, -5.79, .36, .13, .085);
-    const cctv = box(scene, m.steel, x, 7.16, -5.48, .28, .29, .61);
-    cctv.rotation.set(.27, x > 0 ? -.53 : .53, 0);
-    const lens = box(cctv, m.dark, 0, 0, .309, .23, .21, .03);
-    box(lens, m.lampTeal, 0, .052, .023, .068, .045, .01);
-    box(scene, m.frame, x, 7.17, -5.92, .11, .10, .58);
   }
 
   buildPipework(scene, m);

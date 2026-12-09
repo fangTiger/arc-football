@@ -135,7 +135,7 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
   let capsuleOn = false, vanOn = false, netRaw = 0n, activeStage = null;
 
   const customers = [];
-  const ambient = createAmbient({ scene, seed: 248, minimum: 5, baseline: 10, recent: () => state?.rows.values() ?? [],
+  const ambient = createAmbient({ scene, seed: 248, minimum: 6, baseline: 10, recent: () => state?.rows.values() ?? [],
     actors: [
       { scale: 1.33, loop: [work('write', [5.38, .01, -4.58], -1.57),
         work('operate', [5.38, .01, -4.58], -1.57)] },
@@ -152,6 +152,8 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
       // 一名大厅职员在侧边整理单据，队伍换班时大厅仍有人工作。
       { scale: 1.15, loop: [work('write', [2.52, .01, -1.6], .95),
         work('wait', [2.52, .01, -1.6], .95)] },
+      { uniform: true, scale: 1.16, appearance: { clothing: '#385d7a', helmet: '#293d53' },
+        loop: [work('wait', [-4.22, .01, -3.73], -.97)] },
     ],
   });
 

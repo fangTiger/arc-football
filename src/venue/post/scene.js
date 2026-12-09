@@ -6,11 +6,14 @@ import { DELIVERY_SLOT, PRESS, buildHall } from './hall.js';
 import { BAG_LIP, BAG_Z, CURRENCIES, bagX } from './station.js';
 import { letterScale, makeLetter } from './letter.js';
 import { createPostPeople } from './people.js';
+import { SCALE_PAN, SCALE_TRAVEL } from './props.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const sound = kind => bus.emit('post:sound', kind);
 const grade = { ...VENUE_GRADE, exposure: 1.09, bloom: [.49, .28, .83], vig: .79, contrast: 1.03 };
-const stampAt = .78;
+const weighUntil = .55;
+const scaleDelay = .82;
+const stampAt = scaleDelay + .78;
 const sortAt = stampAt + 1.2;
 const dropAt = sortAt + 1;
 const collectAt = 2.1;
@@ -58,6 +61,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   const queue = [];
   const bags = CURRENCIES.map(() => ({ size: 1, pulse: 0 }));
   let current, age = 0, inked = false, phase, flash = 0, slotFlash = 0, cameraFollow = null;
+  let scaleLoad = 0;
   let state, active = false, stopPicking, accounts = 0, paintedAccounts = 0;
   const projected = new THREE.Vector3();
   const canvas = engine.renderer.domElement;
@@ -81,8 +85,11 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
     }
     const [x, y, z] = PRESS;
     const bag = CURRENCIES.indexOf(current.bag);
-    const slide = smoothstep(age, 0, .58);
-    const tip = smoothstep(age, .85, 1.11);
+    const settle = smoothstep(age, 0, .23);
+    const slide = smoothstep(age, weighUntil, scaleDelay + .58);
+    const tip = smoothstep(age, scaleDelay + .85, scaleDelay + 1.11);
+    scaleLoad = settle * (1 - smoothstep(age, weighUntil, weighUntil + .16));
+    hall.setScaleLoad(scaleLoad);
     const launch = Math.max(0, Math.min(1, (age - sortAt) / (dropAt - sortAt)));
     if (launch > 0) {
       flightPosition(letter.root.position, bag, launch);
@@ -92,15 +99,21 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
         if (glow.visible) flightPosition(glow.position, bag, behind);
       }
     } else {
-      letter.root.position.set(x - 1.46 * (1 - slide), y + .021 + .20 * tip, z + .36 * (1 - slide) + .28 * tip);
+      // 信封落到秤盘，离秤时抬起越过盘沿，再落到原邮戳台。
+      const [panX, panY, panZ] = SCALE_PAN;
+      letter.root.position.set(lerp(panX, x, slide),
+        lerp(panY + .014 + .25 * (1 - settle) - SCALE_TRAVEL * scaleLoad, y + .021, slide)
+          + 1.08 * slide * (1 - slide) + .20 * tip,
+        lerp(panZ - .035, z, slide) + .28 * tip);
     }
-    letter.root.rotation.set(-Math.PI / 2 + .75 * tip - .65 * launch, 0, -.11 * (1 - slide) + .36 * launch);
+    letter.root.rotation.set(-Math.PI / 2 + .75 * tip - .65 * launch, 0, -.11 * (1 - settle) + .36 * launch);
     // 临近袋口收拢信封的投影，让信件从袋口落入。
-    letter.root.scale.setScalar(letterScale(current.amount) * (1 - .68 * smoothstep(launch, .68, 1)));
-    const stroke = smoothstep(age, .59, stampAt) * (1 - smoothstep(age, stampAt + .075, 1.06));
+    letter.root.scale.setScalar(letterScale(current.amount) * lerp(.30, 1, smoothstep(slide, .24, 1)) * (1 - .68 * smoothstep(launch, .68, 1)));
+    const stroke = smoothstep(age, scaleDelay + .59, stampAt) * (1 - smoothstep(age, stampAt + .075, scaleDelay + 1.06));
     hall.ram.position.y = y - stroke * .254 + tip * .24 * (1 - launch);
     letter.root.visible = age < dropAt;
-    phase = !inked ? 'slide' : age < 1.11 ? 'strike' : age < sortAt ? 'stamp' : age < dropAt ? 'sort' : 'bag';
+    phase = age < weighUntil ? 'weigh' : !inked ? 'slide' : age < scaleDelay + 1.11 ? 'strike'
+      : age < sortAt ? 'stamp' : age < dropAt ? 'sort' : 'bag';
     if (previous < sortAt && age >= sortAt) sound('slide');
     if (previous < dropAt && age >= dropAt) {
       bags[bag].pulse = bagReaction;
@@ -140,6 +153,8 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
     for (const glow of trail) glow.visible = false;
     current = phase = undefined;
     hall.ram.position.y = PRESS[1];
+    scaleLoad = 0;
+    hall.setScaleLoad(0);
   }
 
   function localize() {
@@ -162,7 +177,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
       accounts = next.shift.accounts;
       paintedAccounts += actions.filter(action => action.kind === 'account' && action.animate === false).length;
       if (running) {
-        queue.push(...actions.filter(action => action.animate !== false && action.kind !== 'account'));
+        queue.push(...actions.filter(action => action.animate !== false && action.ref?.tx && (action.kind === 'out' || action.kind === 'in')));
         // 保留最近一批可播放的收发件，流水和记分仍保留完整数据。
         if (queue.length > 20) queue.splice(0, queue.length - 20);
       }
@@ -197,7 +212,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
       }
 
       cameraFollow = runtime.follow.get() ? current?.kind ?? null : null;
-      const outgoingPush = cameraFollow === 'out' ? smoothstep(age, .12, .98) * (1 - smoothstep(age, 2.45, 3.26)) : 0;
+      const outgoingPush = cameraFollow === 'out' ? smoothstep(age, .12, .98) * (1 - smoothstep(age, scaleDelay + 2.45, scaleDelay + 3.26)) : 0;
       const incomingPush = cameraFollow === 'in' ? smoothstep(age, .20, 1.2) * (1 - smoothstep(age, 2.86, 3.65)) : 0;
       if (!outgoingPush && !incomingPush) cameraFollow = null;
       camera.position.set(home.x - 3.1 * incomingPush, home.y - .67 * incomingPush - .12 * outgoingPush,
@@ -248,7 +263,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
       return {
         letter: current && { phase, currency: current.currency, size: letter.root.scale.x, kind: current.kind,
           progress: phase === 'sort' ? (age - sortAt) / (dropAt - sortAt) : undefined },
-        cameraFollow, bags: bags.map(({ size, pulse }) => ({ size, lit: pulse > 0 })),
+        cameraFollow, scaleLoad, bags: bags.map(({ size, pulse }) => ({ size, lit: pulse > 0 })),
         slots: { lit: hall.slots.slotLight.visible }, boardHovered: hall.board.hovered,
         boardPoint: project(0, 0), boardRight: Math.max(...corners.map(([x]) => x)),
       };

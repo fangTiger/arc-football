@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { batch, cube, instance, lit, mesh, surface } from '../market-scene.js';
 import { createGlow } from '../scene-kit.js';
+import { addStreetFurniture } from './props.js';
 
 const rubber = '#111719';
 const concrete = '#44494b';
@@ -53,20 +54,43 @@ export function buildStreet(scene) {
     instance(pavers, i, (local % 35 - 17) * 2.14, .147, (offset ? 52 : 5.2) + Math.floor(local / 35) * 1.6,
       2.11, .067, 1.56, ['#8d8d87', '#b3a89b', '#6b7579'][i % 3]);
   }
-  const borders = batch(scene, cube, curb, 152);
-  for (let i = 0; i < 152; i++) instance(borders, i, (i % 76 - 37) * 1.6, .11, i < 76 ? 11.75 : 48.9, 1.56, .29, .38);
-  const paint = batch(scene, cube, surface('#b4ab92'), 52);
-  for (let i = 0; i < 35; i++) instance(paint, i, (i - 17) * 3.54, -.016, 32, 1.62, .022, .21);
-  for (let i = 0; i < 13; i++) instance(paint, 35 + i, -15.4 + i * .54, -.01, 18, .29, .02, 6.8);
-  for (const [i, x] of [-5, 4].entries()) instance(paint, 48 + i, x, -.01, 14.7, .13, .02, 3.8);
-  for (const [i, z] of [12.98, 16.63].entries()) instance(paint, 50 + i, -.5, -.01, z, 9, .02, .13);
+  const borders = batch(scene, cube, curb, 162);
+  for (let i = 0; i < 152; i++) {
+    const x = (i % 76 - 37) * 1.6;
+    const crossing = i < 76 && x >= -16 && x <= -8;
+    instance(borders, i, x, crossing ? .034 : .11, i < 76 ? 11.75 : 48.9, 1.56, crossing ? .138 : .29, .38,
+      i % 3 ? '#e2d9cc' : '#fff4de');
+  }
+  // 斑马线前用低路沿和两排触感砖衔接人行道。
+  for (let i = 0; i < 10; i++) {
+    instance(borders, 152 + i, -15.52 + i % 5 * 1.58, .169, 11.13 + Math.floor(i / 5) * .22,
+      1.54, .04, .18, '#dfb777');
+  }
+  const paint = batch(scene, cube, surface('#fff'), 61);
+  paint.raycast = () => {};
+  borders.raycast = () => {};
+  for (let i = 0; i < 35; i++) instance(paint, i, (i - 17) * 3.54, -.016, 32, 1.62, .022, .21, '#b4ab92');
+  for (let i = 0; i < 13; i++) instance(paint, 35 + i, -15.4 + i * .54, -.01, 18, .29, .02, 6.8, '#b4ab92');
+  for (const [i, x] of [-5, 4].entries()) instance(paint, 48 + i, x, -.01, 14.7, .13, .02, 3.8, '#b4ab92');
+  for (const [i, z] of [12.98, 16.63].entries()) instance(paint, 50 + i, -.5, -.01, z, 9, .02, .13, '#b4ab92');
+
+  // 站亭前保留上下客空间，停车格只沿右侧有停靠车辆的路段延伸。
+  for (const [i, x] of [6.25, 12.72, 19.19, 25.66, 32.13, 38.6].entries()) {
+    instance(paint, 52 + i, x, -.009, 14.44, .095, .022, 3.75, '#ada899');
+  }
+  instance(paint, 58, 22.425, -.009, 16.31, 32.35, .022, .1, '#ada899');
+  for (const [i, z] of [12.34, 12.63].entries()) {
+    instance(paint, 59 + i, -19.45, -.009, z, 5.6, .022, .063, '#ad9669');
+  }
 
   const lamp = surface('#303a3d', { metalness: .48 }), yellow = lit('#fff0bd');
   const posts = batch(scene, new THREE.CylinderGeometry(.11, .18, 1, 16), lamp, 10);
   const lanterns = batch(scene, new THREE.SphereGeometry(1, 18, 12), yellow, 10);
   const arms = batch(scene, cube, lamp, 10);
   for (let i = 0; i < 10; i++) {
-    const near = i >= 5, x = (i % 5 - 2) * (near ? 14 : 13) + (near ? 5 : -1), z = near ? 51.5 : 10.4;
+    const near = i >= 5;
+    const x = near ? (i % 5 - 2) * 14 + 5 : [-27, -13, -6.25, 14.35, 26][i];
+    const z = near ? 51.5 : 10.4;
     instance(posts, i, x, 3.2, z, 1, 6.45, 1);
     instance(arms, i, x, 6.41, z + .57, .18, .12, 1.35);
     instance(lanterns, i, x, 6.29, z + 1.17, .34, .145, .43);
@@ -89,6 +113,7 @@ export function buildStreet(scene) {
         1.6 + j % 3 * .35, 1.7 + j % 3 * .29, 1.72, leaf[(i + j) % leaf.length], angle);
     }
   });
+  addStreetFurniture(scene);
   vehicle(scene, { x: 15.9, z: 14.8, paint: '#476c7f' });
   vehicle(scene, { x: -18.3, z: 45.7, paint: '#85524e', scale: 1.18 });
   vehicle(scene, { x: 17.4, z: 45.8, paint: '#c4a776', scale: 1.13 });

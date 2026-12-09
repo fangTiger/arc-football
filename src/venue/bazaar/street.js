@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { canvasTexture } from '../scene-kit.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
+import { addPuddles, addStreetProps } from './props.js';
 
 const cloth = ['#973e36', '#316e68', '#805329', '#503956', '#486779', '#834b38'];
 const lantern = '#ff8450';
@@ -29,6 +30,7 @@ export function buildStreet(scene) {
   }).texture;
   const puddles = batch(scene, new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: shine, transparent: true, opacity: .67, depthWrite: false, blending: THREE.AdditiveBlending }), 112);
+  puddles.renderOrder = 2;
   const bulb = new THREE.SphereGeometry(1, 20, 14);
   const paper = canvasTexture(192, 128, (ctx, w, h) => {
     const wash = ctx.createLinearGradient(0, 0, 0, h);
@@ -145,9 +147,12 @@ export function buildStreet(scene) {
         .125, .19, .13, tint);
     }
   }
-  const fixedPuddles = puddles.count;
   const white = new THREE.Color('#fff');
-  for (let i = 0; i < fixedPuddles; i++) puddles.setColorAt(i, white);
+  for (let i = 0; i < puddles.count; i++) puddles.setColorAt(i, white);
+  addStreetProps(scene);
+  addPuddles(scene, (x, z, w, d) =>
+    instance(puddles, puddles.count, x, .049, z, w, 1, d, '#d5a383'));
+  const fixedPuddles = puddles.count;
   function reflections(x, y, z, heat, pulse) {
     if (y < -.3) return;
     const tint = new THREE.Color('#fff').multiplyScalar(.70 + .16 * Math.log2(1 + heat) + pulse);

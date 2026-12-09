@@ -32,9 +32,10 @@ const entries = {
   vaultIdle: ['Last entry {n} min ago', '距上一笔 {n} 分钟'],
   vaultNoEntry: ['No activity observed', '尚无流水'],
   vaultNoRecent: ['No Vault entries observed in the last 30 minutes', '最近 30 分钟未观测到金库流水'],
+  vaultHours: ['OPENING HOURS', '营业时间'],
   vaultWindow: ['DEPOSIT WINDOWS', '存款窗口'],
   vaultPneumatics: ['PNEUMATIC TRANSFER', '气动传送'],
-  vaultDispatch: ['ARMORED DISPATCH', '运钞车道'],
+  vaultDispatch: ['ARMORED DISPATCH', '运钞通道'],
 };
 
 registerTranslations(Object.fromEntries(['en', 'zh'].map((lang, index) =>
