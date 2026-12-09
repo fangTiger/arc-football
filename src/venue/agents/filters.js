@@ -39,7 +39,7 @@ export function parseAgent(log, { now = Date.now(), animate } = {}) {
   const fields = logFields(log, now);
   if (!fields) return null;
 
-  let kind, agentId, owner, type;
+  let kind, agentId, owner, updatedBy, clientAddress, validatorAddress, type;
   // 只有 ERC-4906 的单个定长字读取 data。其余事件从索引字段取值。
   if (emitter === AGENT_REGISTRIES.identity) {
     if (!identity.includes(topic)) return null;
@@ -48,17 +48,24 @@ export function parseAgent(log, { now = Date.now(), animate } = {}) {
     kind = registered ? 'agentRegistration' : 'agentMetadata';
     agentId = updated ? words(log.data, 1)?.[0].toString() : idAt(topics[1]);
     if (registered) owner = topicAddress(topics[2]);
+    if (topic === AGENT_TOPICS.URIUpdated) updatedBy = topicAddress(topics[2]);
     if (agentId == null || (registered && !owner)) return null;
   } else if (emitter === AGENT_REGISTRIES.reputation) {
     kind = 'agentFeedback';
     type = reputation.get(topic) ?? 'otherReputation';
-    if (type !== 'otherReputation') agentId = idAt(topics[1]);
+    if (type !== 'otherReputation') {
+      agentId = idAt(topics[1]);
+      clientAddress = topicAddress(topics[2]);
+    }
   } else {
     kind = 'agentValidation';
     type = validation.get(topic);
-    if (type) agentId = idAt(topics[2]);
+    if (type) {
+      agentId = idAt(topics[2]);
+      validatorAddress = topicAddress(topics[1]);
+    }
   }
-  return { ...fields, kind, agentId, owner, type, animate };
+  return { ...fields, kind, agentId, owner, updatedBy, clientAddress, validatorAddress, type, animate, registry: emitter };
 }
 
 export const agentsMapSample = {

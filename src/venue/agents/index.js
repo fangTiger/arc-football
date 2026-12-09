@@ -6,7 +6,17 @@ import { configureAgents } from './config.js';
 import { agentHud, agentReport } from './hud.js';
 import { agentSummary } from './rules.js';
 import { createInterior } from './scene.js';
+import { createAgentSenderReader } from './sender.js';
 
 export function loadAgents(net) {
-  return loadMarketVenue('agents', configureAgents(net), createInterior, agentHud, agentSummary, agentReport, { autoReport: true });
+  const senderReader = createAgentSenderReader(net);
+  return loadMarketVenue('agents', configureAgents(net), context => {
+    const scene = createInterior(context);
+    context.runtime.senderReader = senderReader;
+    return {
+      ...scene,
+      resume() { senderReader.start(context.refreshHud); },
+      suspend() { senderReader.stop(); scene.suspend(); },
+    };
+  }, agentHud, agentSummary, agentReport, { autoReport: true });
 }

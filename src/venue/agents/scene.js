@@ -6,7 +6,6 @@ import { createAmbient, work } from '../ambient.js';
 import { eventKey } from '../hourly.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
-import { agentRow } from './hud.js';
 import { dressAgency } from './props.js';
 import { DRAWER_LIMIT } from './rules.js';
 
@@ -407,7 +406,7 @@ export function createInterior({ engine, showDetail }) {
     interaction: {
       targets: () => drawers.count ? [drawers] : [],
       resolve: hit => pickTarget(hit, state?.drawers[hit.instanceId]),
-      onSelect: ({ value }) => showDetail(agentRow(value)),
+      onSelect: ({ value }) => showDetail(value),
     },
     suspend,
     stats: () => ({ focusBounds: focusBounds(), drawers: state?.drawers.length ?? 0, grayDrawers: state?.drawers.filter(event => event.batch).length ?? 0,

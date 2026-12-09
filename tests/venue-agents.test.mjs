@@ -69,8 +69,74 @@ test('代理注册表仅投影编号、登记所有者与事件类型，不读�
   assert.equal(other.agentId, undefined);
   assert.equal(parseAgent(log(AGENT_TOPICS.ValidationResponse, { registry: 'validation', topics: [ownerTopic, word(21)] })).agentId, '21');
   assert.doesNotMatch(JSON.stringify(agentRow(parseAgent(log(AGENT_TOPICS.Registered)))), /img|onerror|tokenURI|metadataKey/i);
-  assert.match(JSON.stringify(agentRow(parseAgent(log(AGENT_TOPICS.Registered)))), /0x1212…1212/);
+  assert.ok(agentRow(parseAgent(registration)).fields.some(field => field.address === owner));
   assert.equal(AGENT_TOPICS.Registered, keccak256(toHex('Registered(uint256,string,address)')));
+});
+
+test('只从已知的索引位置读取规范填充的角色地址', () => {
+  const invalidTopic = '0x1' + ownerTopic.slice(3);
+  assert.equal(parseAgent(log(AGENT_TOPICS.Registered, { topics: [word(7), invalidTopic] })), null);
+  const metadata = parseAgent(log(AGENT_TOPICS.MetadataSet));
+  assert.deepEqual([metadata.registry, metadata.updatedBy], [AGENT_REGISTRIES.identity, undefined]);
+  assert.equal(parseAgent(log(AGENT_TOPICS.URIUpdated)).updatedBy, owner);
+  assert.equal(parseAgent(log(AGENT_TOPICS.URIUpdated, { topics: [word(7), invalidTopic] })).updatedBy, null);
+  for (const topic of [AGENT_TOPICS.NewFeedback, AGENT_TOPICS.FeedbackRevoked, AGENT_TOPICS.ResponseAppended]) {
+    assert.equal(parseAgent(log(topic, { registry: 'reputation' })).clientAddress, owner);
+    assert.equal(parseAgent(log(topic, { registry: 'reputation', topics: [word(7), owner] })).clientAddress, null);
+  }
+  for (const topic of [AGENT_TOPICS.ValidationRequest, AGENT_TOPICS.ValidationResponse]) {
+    assert.equal(parseAgent(log(topic, { registry: 'validation', topics: [ownerTopic, word(7)] })).validatorAddress, owner);
+    assert.equal(parseAgent(log(topic, { registry: 'validation', topics: [invalidTopic, word(7)] })).validatorAddress, null);
+  }
+});
+
+test('操作地址的读取按交易去重，失败可重试，成功跨进场复用', async () => {
+  const { createAgentSenderReader } = await import('../src/venue/agents/sender.js');
+  const tx = word(123);
+  const calls = [];
+  let updates = 0;
+  const reader = createAgentSenderReader(NETS.mainnet, async hash => {
+    calls.push(hash);
+    if (calls.length === 1) throw new Error('暂时无法读取');
+    return { from: owner };
+  });
+  reader.start(() => updates++);
+  const first = reader.sender(tx);
+  assert.equal(reader.senderLoading(tx), true);
+  await reader.sender(tx);
+  await first;
+  assert.equal(reader.senderLoading(tx), false);
+  assert.equal(reader.senders.has(tx), false);
+  assert.deepEqual(calls, [tx]);
+  await reader.sender(tx);
+  assert.equal(reader.senders.get(tx), owner);
+  assert.equal(updates, 4);
+  reader.stop();
+  reader.start(() => assert.fail('已缓存的结果无需刷新'));
+  await reader.sender(tx);
+  assert.deepEqual(calls, [tx, tx]);
+});
+
+test('离场取消操作地址查询，并丢弃旧进场的迟到响应', async () => {
+  const { createAgentSenderReader } = await import('../src/venue/agents/sender.js');
+  const tx = word(234);
+  let finish, firstSignal;
+  const reader = createAgentSenderReader(NETS.mainnet, (_, signal) => {
+    if (firstSignal) return { from: owner };
+    firstSignal = signal;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  let updates = 0;
+  reader.start(() => updates++);
+  const old = reader.sender(tx);
+  reader.stop();
+  assert.equal(firstSignal.aborted, true);
+  reader.start(() => {});
+  await reader.sender(tx);
+  finish({ from: '0x' + '34'.repeat(20) });
+  await old;
+  assert.equal(updates, 1);
+  assert.equal(reader.senders.get(tx), owner);
 });
 
 test('滚动一分钟覆盖全部成员，重复日志不计数且旧回填只填墙', () => {

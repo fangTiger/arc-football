@@ -1081,7 +1081,9 @@ try {
 
   const agents = agentsMock();
   await test('代理人事务所：市政区入口、回填、实时登记、批量抽屉、交易解剖与高档预算',
-    (page, chunks) => checkAgents(page, chunks, agents), { respond: agents.respond, timezoneId: 'UTC' });
+    (page, chunks) => checkAgents(page, chunks, agents), {
+      respond: agents.respond, respondTransfers: () => ({ items: [], cursor: null }), timezoneId: 'UTC',
+    });
 
   const lending = lendingMock();
   await test('借贷行：金融区入口、回填、实时动作、市场分页、详情和高档预算',
@@ -5379,7 +5381,10 @@ function agentsMock() {
   let head = baseBlock;
   const word = value => '0x' + BigInt(value).toString(16).padStart(64, '0');
   const payload = '<img src=x onerror=alert(1)>UNTRUSTED_URI';
-  const logs = [], queries = [];
+  const logs = [], queries = [], senderRequests = [];
+  const sender = '0x' + 'ab12'.repeat(10);
+  let releaseSender;
+  const senderGate = new Promise(resolve => { releaseSender = resolve; });
   function add(topic, registry, block, index, id, owner = id + 500) {
     const topics = topic === AGENT_TOPICS.MetadataUpdate ? [topic] : registry === 'validation'
       ? [topic, word(owner), word(id)] : [topic, word(id), word(owner)];
@@ -5399,7 +5404,7 @@ function agentsMock() {
   add(AGENT_TOPICS.Approval, 'identity', head - 21, 2, 105, 77);
 
   return {
-    start, queries, payload,
+    start, queries, payload, sender, senderRequests, releaseSender,
     publish() {
       head += 15;
       const registration = add(AGENT_TOPICS.Registered, 'identity', head, 0, 999, 0x123456);
@@ -5407,11 +5412,16 @@ function agentsMock() {
       for (let i = 0; i < 8; i++) add(AGENT_TOPICS.MetadataUpdate, 'identity', head, i + 2, 300 + i);
       return { head, tx: registration.transactionHash };
     },
-    respond(method, [arg] = []) {
+    async respond(method, [arg] = []) {
       if (method === 'eth_blockNumber') return exchangeHex(head);
       if (method === 'eth_getBlockByNumber') return { timestamp: exchangeHex(start / 1000 + Number(arg) - baseBlock) };
       if (method === 'eth_getTransactionReceipt') return { ...mock.eth_getTransactionReceipt,
         logs: logs.filter(log => log.transactionHash === arg) };
+      if (method === 'eth_getTransactionByHash') {
+        senderRequests.push(arg);
+        await senderGate;
+        if (logs.some(log => log.transactionHash === arg)) return { hash: arg, from: sender };
+      }
       if (method === 'eth_getLogs' && [arg.address].flat().some(address => AGENT_FILTERS[0].address.includes(address))) {
         queries.push(arg);
         return logs.filter(log => [arg.address].flat().includes(log.address) &&
@@ -5467,6 +5477,36 @@ async function checkAgents(page, chunks, rpc) {
   await notice.waitFor();
   await shot('interior');
 
+  assert.equal(rpc.senderRequests.length, 0);
+  const detail = venue.locator('.venue-detail');
+  const metadataRow = marketRows(page, 'agents').filter({ hasText: '资料变更' }).filter({ hasText: '#100' });
+  await metadataRow.click();
+  try {
+    await detail.getByText('查询中…', { exact: true }).waitFor();
+  } finally {
+    rpc.releaseSender();
+  }
+  await detail.getByText(rpc.sender, { exact: true }).waitFor();
+  const lookup = detail.locator('a[href*="addr=0x"]').filter({ hasText: '查地址' });
+  const senderLink = lookup.and(detail.locator('a[href*="addr=' + rpc.sender + '"]'));
+  await lookup.and(detail.locator('a[href*="addr=' + AGENT_REGISTRIES.identity + '"]')).waitFor();
+  await shot('detail-metadata');
+  const venueUrl = page.url();
+  await senderLink.click();
+  const lookupPanel = page.locator('#lookup');
+  await lookupPanel.waitFor({ state: 'visible' });
+  await lookupPanel.locator('.lookup-address').getByRole('link', { name: rpc.sender, exact: true }).waitFor();
+  assert.equal(page.url(), venueUrl);
+  assert.equal((await place(page)).current, 'agents');
+  await escape(page);
+  await lookupPanel.waitFor({ state: 'hidden' });
+  await detail.getByRole('button', { name: '关闭', exact: true }).click();
+  await metadataRow.click();
+  await detail.getByText(rpc.sender, { exact: true }).waitFor();
+  assert.equal(rpc.senderRequests.length, 1);
+  await detail.getByRole('button', { name: '关闭', exact: true }).click();
+  assert.doesNotMatch(await metadataRow.innerText(), /0x[0-9a-f]{40}/i);
+
   const published = rpc.publish();
   await page.waitForFunction(head => window.__debug.venue('agents')?.liveQuery.cursor === head, published.head);
   await page.waitForFunction(() => window.__debug.venue('agents').phase === 'walk');
@@ -5480,8 +5520,11 @@ async function checkAgents(page, chunks, rpc) {
   await page.waitForFunction(() => window.__debug.venue('agents').installed === 1);
   const row = marketRows(page, 'agents').filter({ hasText: '登记' }).filter({ hasText: '#999' });
   await row.click();
-  const detail = venue.locator('.venue-detail');
-  await detail.getByText('0x0000…3456', { exact: true }).waitFor();
+  const owner = '0x' + '123456'.padStart(40, '0');
+  await detail.getByText(owner, { exact: true }).waitFor();
+  await detail.getByText(rpc.sender, { exact: true }).waitFor();
+  await detail.locator('a[href*="addr=' + owner + '"]').waitFor();
+  await shot('detail-registration');
   assert.ok(!(await detail.innerText()).includes('UNTRUSTED_URI'));
   await detail.locator('a[href="' + NETS.mainnet.tx + published.tx + '"]').waitFor();
   await detail.getByText('整笔交易', { exact: true }).click();
