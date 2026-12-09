@@ -460,7 +460,12 @@ test('中心地址的转入边仍以查询地址作为详情方向参照', async
   const e = t.entries.get(a); e.acc.add([transfer(b, a, 19999)]); e.emit({ status: 'paused', transfers: 2 });
   const root = t.dom.get('lookup');
   find(root, node => node.attrs.class === 'pass-edge' && node.parentNode.children.indexOf(node) === 1).fire('click');
-  find(root, node => node.className === 'lookup-transfer').fire('click');
+  const row = find(root, node => node.className === 'lookup-transfer');
+  const link = find(row.parentNode, node => node.tagName === 'a');
+  assert.ok(link?.href.startsWith(NETS.mainnet.tx));
+  assert.equal(link.parentNode, row.parentNode);
+  assert.equal(link.rel, 'noopener noreferrer');
+  row.fire('click');
   assert.equal(options.center, a); t.lookup.close();
 });
 

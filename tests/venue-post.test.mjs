@@ -79,7 +79,24 @@ test('字节字段严格解码，法币精确计数，邮班去重与对齐', as
   assert.equal(postSummary(reducePost(original.state, { events: [event], now: original.state.shift.start + SHIFT_MS }).state).out, 0);
 });
 
-test('HUD 和报告字符串都没有完整钱包地址，异常类型与未知代币也不会泄露', async () => {
+test('从出账、入账和开户的 ABI 位置读取钱包，并使用各自的详情标签', async () => {
+  const { parsePost, postInitial } = await post('rules');
+  const { postHud } = await post('hud');
+  const wallet = '0x' + 'aB'.repeat(20);
+  const hud = postHud({ state: postInitial }, {});
+  for (const [group, index, label] of [
+    ['outgoing', 6, 'Wallet'], ['incoming', 6, 'Wallet'], ['accounts', 1, 'Account owner'],
+  ]) {
+    const event = parsePost(patch(fixture[group][0], index, wallet.slice(2).padStart(64, '0')));
+    assert.equal(event.wallet, wallet.toLowerCase());
+    const detail = hud.describeAction(event);
+    assert.equal(detail.fields.find(field => field.label === label)?.value, event.wallet);
+    assert.ok(detail.fields.some(field => field.value === event.ref.tx));
+    assert.ok(detail.sections.every(section => section.fields.every(field => field.value !== event.ref.tx)));
+  }
+});
+
+test('邮局流水、跑马灯和报告没有完整钱包地址，异常类型保留在技术细节', async () => {
   const { parsePost, reducePost, postInitial, postSummary } = await post('rules');
   const { postHud, postReport, fiat } = await post('hud');
   const log = patch(fixture.outgoing[0], 2, word(ascii('<img onerror=alert(1)>')));
@@ -92,7 +109,8 @@ test('HUD 和报告字符串都没有完整钱包地址，异常类型与未知�
     '<img onerror=alert(1)>');
   assert.equal(fiat(10n ** 19n, 'EUR'), 'EUR 10.00');
   assert.equal(fiat(12_345_678_901_234_567_890_005_000_000_000_000_000n, 'EUR'), 'EUR 12,345,678,901,234,567,890.01');
-  noAddresses(hud);
+  noAddresses(hud.actions.map(({ label, columns }) => ({ label, columns })));
+  noAddresses(hud.ticker);
   const report = postReport({ data: postSummary(state), start: event.at, end: event.at + 1 }, { key: 'mainnet' });
   noAddresses(report);
   const painted = [];
@@ -188,7 +206,7 @@ test('邮局技术细节的结算代币数量按常用精度格式化', async ()
     [52_332_442_881_802_664n, 'AUSD 0.05'],
   ]) {
     const { state } = reducePost(postInitial, { now: event.at, events: [{ ...event, settlement: 'AUSD', settlementAmount }] });
-    assert.equal(postHud({ state }, {}).actions[0].sections[0].fields[1].value, expected);
+    assert.equal(postHud({ state }, {}).actions[0].sections[0].fields.find(({ label }) => label === 'Settlement token and amount').value, expected);
   }
 });
 

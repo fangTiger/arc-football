@@ -219,7 +219,7 @@ test('球场从同一次收据请求填入手续费与整笔交易，展开不�
 });
 
 test('场所重绘后若收据先于 toggle 返回，新面板也显示结果', async () => {
-  const { installDom } = await import('./helpers/dom.mjs');
+  const { installDom, find } = await import('./helpers/dom.mjs');
   const { createTxAnatomy } = await import('../src/venue/hud/tx-anatomy.js');
   const { renderNode } = await import('../src/venue/hud/nodes.js');
   const { t } = await import('../src/world/i18n-city.js');
@@ -236,6 +236,11 @@ test('场所重绘后若收据先于 toggle 返回，新面板也显示结果', 
   await new Promise(setImmediate);
   replacement.fire('toggle');
   assert.match(replacement.textContent, /3 events/);
+  const link = find(replacement, element => element.tagName === 'a' && element.textContent === receipt.transactionHash);
+  assert.equal(link?.href, net.tx + receipt.transactionHash);
+  assert.equal(link?.rel, 'noopener noreferrer');
+  assert.ok(find(replacement, element => element.tagName === 'button' && element.textContent === 'Copy'));
+
 });
 
 test('V4 新池上线归入交易所，保留未登记代币地址', async () => {

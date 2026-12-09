@@ -25,8 +25,8 @@ function describe(event, runtime, score, handoffField) {
     columns: [{ tag: 'time', value: at }, { tag: 'span', value: name }, { tag: 'span', value: feedSymbol }],
     reason: t('launchpadEvidence'), evidence: [event.evidence],
     fields: [
-      { ...field('launchpadName', name), address: false },
-      { ...field('launchpadSymbol', symbol), address: false },
+      { ...field('launchpadName', name), address: false, transaction: false },
+      { ...field('launchpadSymbol', symbol), address: false, transaction: false },
       copyField('launchpadAddress', event.address),
       field('launchpadTime', event.timeEstimated ? t('launchpadEstimated', { time: at }) : at),
       copyField('launchpadCreator', runtime.senders.get(event.ref.tx) ??

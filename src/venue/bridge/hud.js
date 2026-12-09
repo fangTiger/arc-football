@@ -16,7 +16,7 @@ export function describeBridgeAction(action) {
   const arrow = inbound ? '↙' : '↗';
   const address = (label, actor, arcSide) => ({
     label: t(label),
-    value: actor?.address, copy: actor?.address,
+    value: actor?.address, copy: actor?.address, transaction: false,
     address: !!actor && !actor.nonEvm && arcSide ? actor.address : false,
   });
   const fields = [

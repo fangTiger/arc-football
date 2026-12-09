@@ -1,7 +1,7 @@
 import { t } from '../../world/i18n-city.js';
 import { fmtInt } from '../../ui/format.js';
 import { isTxHash } from '../rules.js';
-import { node } from './nodes.js';
+import { copyValue, node, txLink } from './nodes.js';
 import { createLazyTxAnatomy as createTxAnatomy } from './tx-anatomy-lazy.js';
 
 function display(value) {
@@ -22,22 +22,16 @@ function lookupHref(value, search) {
   return '?' + params.toString();
 }
 
-export function copyValue(value) {
-  return { ...node('button', t('copy')), async onClick({ currentTarget }) {
-    try { await navigator.clipboard.writeText(value); currentTarget.textContent = t('copied'); }
-    catch { currentTarget.textContent = t('copyFail'); }
-  } };
-}
-
 function details(title, content) {
   return node('section', null, [node('h3', title), content]);
 }
 
 export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy, openLookup } = {}) {
-  const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy }) => {
+  const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy, transaction }) => {
     const addr = address ?? value;
     const href = address === false ? null : lookupHref(addr, search);
-    const copied = copy ?? (href ? addr : null);
+    const hash = transaction === false ? null : txLink(net, value);
+    const copied = hash ? value : copy ?? (href ? addr : null);
     const lookup = href && { ...node('a', t('venueLookup')), href, onClick: openLookup && (event => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -45,8 +39,8 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
     }) };
     const full = href && address && !String(value).includes(address) ? [value, address].filter(Boolean).join(' · ') : value;
     return [node('dt', label), node('dd', null, content?.(net) ?? [
-      node(copied ? 'code' : 'span', display(full)),
-      ...(copied ? [{ ...node('span', null, [copyValue(copied), ...(lookup ? [lookup] : [])]),
+      hash ?? node(copied ? 'code' : 'span', display(full)),
+      ...(copied ? [{ ...node('span', null, [copyValue(copied, t), ...(lookup ? [lookup] : [])]),
         className: 'venue-detail-actions' }] : []),
     ])];
   }));
@@ -58,8 +52,7 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
   const tx = action.ref?.tx;
   const txAnatomy = net && isTxHash(tx)
     ? anatomy ?? createTxAnatomy({ net, hash: tx, t, goToPlace, venue: true }) : null;
-  const transaction = isTxHash(tx) && net?.tx
-    ? { ...node('a', action.transactionLabel ?? t('venueTransaction')), href: net.tx + tx, external: true } : node('span', '—');
+  const transaction = txLink(net, tx, action.transactionLabel ?? t('venueTransaction')) ?? node('span', '—');
   const block = Number.isSafeInteger(action.block) && action.block >= 0 && net?.tx
     ? { ...node('a', t('block') + ' #' + fmtInt(action.block)), href: new URL('/block/' + action.block, net.tx).href, external: true } : null;
   const showBlock = block && !action.sections?.some(section => section.fields.some(field => field.label === t('block')));

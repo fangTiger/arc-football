@@ -36,7 +36,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **THEN** 报告卡照常生成，指标显示 0，主视觉区显示“本周期没有记录”
 
 ### Requirement: 通用 HUD 组件
-系统 SHALL 提供场所记分牌、跑马灯、流水列表和详情卡组件。详情卡固定包含：字段表、映射原因、证据日志、区块浏览器交易链接，以及地址的“查地址”入口；“查地址”SHALL 在当前场所内打开查地址面板，不离开场所。所有链上来源的文本 MUST 用 `textContent` 写入，MUST NOT 写入 `innerHTML`。组件 SHALL 支持中英双语、手机底部抽屉和 TV 模式隐藏。
+系统 SHALL 提供场所记分牌、跑马灯、流水列表和详情卡组件。详情卡固定包含：字段表、映射原因、证据日志、区块浏览器交易链接，以及地址的“查地址”入口；“查地址”SHALL 在当前场所内打开查地址面板，不离开场所。详情卡、交易解剖与查地址面板中凡显示交易哈希（0x 加 64 位十六进制）的位置，SHALL 渲染为指向区块浏览器交易页的链接（新标签打开），并保留复制。所有链上来源的文本 MUST 用 `textContent` 写入，MUST NOT 写入 `innerHTML`。组件 SHALL 支持中英双语、手机底部抽屉和 TV 模式隐藏。
 
 #### Scenario: 恶意字符串
 - **WHEN** 一条事件的字段包含 `<img src=x onerror=alert(1)>`
@@ -45,6 +45,10 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 #### Scenario: 场内查地址
 - **WHEN** 用户在借贷行详情卡点击操作地址的“查地址”
 - **THEN** 借贷行内打开查地址面板，关闭后仍在借贷行
+
+#### Scenario: 交易哈希可点击
+- **WHEN** 用户在任一场所详情卡看到交易哈希
+- **THEN** 点击哈希在新标签打开区块浏览器的该交易页
 
 ### Requirement: 进场回填
 系统 SHALL 提供 `backfill({ net, address, topics, minutes, maxBytes })`，默认按 2,000 块分段串行读取 `eth_getLogs`，使用低于主轮询的回填令牌优先级。达到累计字节预算时 SHALL 停止并返回 `truncated: true`。首次进入读取预算允许的历史区间，同一周期再次进入时 SHALL 只读取已处理区块之后的空档。回填 MUST NOT 读取 `0xffff…fffe`。

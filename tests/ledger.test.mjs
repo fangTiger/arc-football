@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as ledger from '../src/ui/ledger.js';
-import { ZERO } from '../src/config.js';
+import { NETS, ZERO } from '../src/config.js';
 import { t, setLang } from '../src/i18n.js';
 import { installDom, find } from './helpers/dom.mjs';
 const a = '0x' + '1'.repeat(40), b = '0x' + '2'.repeat(40), c = '0x' + '3'.repeat(40);
@@ -44,6 +44,27 @@ test('渲染文本安全、整行键盘可达、分页与筛选状态可保持',
   find(host, e => e.attrs['data-dir'] === 'in').fire('click'); assert.equal(ui.state().dir, 'in');
   ui.setFilter({ party: b }); assert.equal(ui.state().party, b);
   find(host, e => e.attrs['data-action'] === 'clear-party').fire('click'); assert.equal(ui.state().party, null);
+});
+
+test('明细里可独立打开交易链接和本地详情，刷新后保留链接焦点', () => {
+  const host = installDom().get('lookup'), opened = [];
+  const net = NETS.testnet, hash = '0x' + 'ab'.repeat(32);
+  const event = { ...rows[0], hash };
+  const ui = ledger.createLedger(host, { net, t, onOpen: row => opened.push(row) });
+  const view = { center: a, ...ledger.pageRows([event, rows[1]]) };
+  ui.render(view);
+  const row = find(host, element => element.getAttribute('data-ledger-row'));
+  const link = find(host, element => element.tagName === 'a');
+  assert.equal(link?.href, net.tx + hash);
+  assert.equal(link.target, '_blank');
+  assert.equal(link.rel, 'noopener noreferrer');
+  assert.equal(link.parentNode, row.parentNode);
+  assert.equal(find(row, element => element.tagName === 'a'), undefined);
+  row.fire('click');
+  assert.deepEqual(opened, [event]);
+  link.focus();
+  ui.render(view);
+  assert.equal(document.activeElement, find(host, element => element.tagName === 'a'));
 });
 
 test('刷新行在挂入 DOM 后恢复键盘焦点', () => {

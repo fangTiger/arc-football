@@ -3,7 +3,7 @@ import { getReceipt } from '../../chain/receipt.js';
 import { RPC_RESPONSE_LIMIT } from '../../chain/rpc.js';
 import { ZERO } from '../../config.js';
 import { shortAddress } from '../log-fields.js';
-import { node, renderNode } from './nodes.js';
+import { copyValue, node, renderNode, txLink } from './nodes.js';
 // 场所名（cityPlace_*）随交易解剖一起按需加载，不进首包。
 import '../../world/i18n-city-common.js';
 import './tx-anatomy-copy.js';
@@ -123,14 +123,18 @@ export function createTxAnatomy({ net, hash, t, goToPlace, read = getReceipt, ve
   const rendered = new WeakMap();
   const message = key => t((venue ? 'venueTx' : 'txAnatomy') + key);
 
+  const transaction = txLink(net, hash);
+  const reference = transaction ? [node('p', null, [transaction, text(' '), copyValue(hash, t)])] : [];
+
   function content() {
     if (decoded) return [
+      ...reference,
       renderSummary(decoded, t, goToPlace),
       ...(decoded.steps.length ? [node('ol', null, decoded.steps.map(step => renderStep(step, t)))] : []),
       ...(decoded.hidden ? [node('p', null, template(t, 'txAnatomyHidden', { count: amount(decoded.hidden) }))] : []),
     ];
-    if (!error) return [node('p', message('Loading'))];
-    return [node('p', message(error.code === RPC_RESPONSE_LIMIT ? 'TooLarge' : 'Error')),
+    if (!error) return [...reference, node('p', message('Loading'))];
+    return [...reference, node('p', message(error.code === RPC_RESPONSE_LIMIT ? 'TooLarge' : 'Error')),
       ...(venue ? [{ ...node('button', message('Retry')), onClick: retry }] : [])];
   }
 

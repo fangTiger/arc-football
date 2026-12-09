@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { TRANSFER_TOPIC, USDC, ZERO } from '../src/config.js';
+import { NETS, TRANSFER_TOPIC, USDC, ZERO } from '../src/config.js';
 import { getNetworkBucket } from '../src/city/budget.js';
 import { lang, setLang } from '../src/i18n.js';
 import { SWAP_V3 } from '../src/venue/bazaar/filters.js';
+import { describeDetailCard } from '../src/venue/hud/detail-card.js';
 import { goldHud } from '../src/venue/gold/hud.js';
 import * as goldConfig from '../src/venue/gold/config.js';
 import * as apartmentConfig from '../src/venue/apartments/config.js';
@@ -99,9 +100,12 @@ test('金店流水、记分牌和跑马灯展示本日买入与卖出', () => {
       assert.equal(buyRow.fields[1].value, '0.01230000 cirBTC');
       assert.equal(buyRow.fields[2].value, formatGoldPrice(buy.price) + ' USDC');
       assert.equal(buyRow.tooltip, buyRow.fields[2].value);
-      const [poolField, txField] = buyRow.sections[0].fields;
+      const [poolField] = buyRow.sections[0].fields;
       assert.deepEqual(poolField, { label: pool, value: buy.pool, address: buy.pool });
-      assert.equal(txField.content({ tx: '/tx/' })[0].text, buy.ref.tx);
+      const net = NETS.mainnet;
+      const chain = describeDetailCard(buyRow, { net }).children.find(child => child.tag === 'section'
+        && child.children[1].children.some(node => node.children?.some(item => item.href === net.tx + buy.ref.tx)));
+      assert.ok(chain, '金店详情缺少区块浏览器交易链接');
       assert.deepEqual(ticker, [sellRow, buyRow].map(row => row.label + ' · ' + row.tooltip));
     }
   } finally { setLang(language); }

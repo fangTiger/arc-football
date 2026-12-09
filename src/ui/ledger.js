@@ -1,6 +1,7 @@
 // 明细查询不依赖 DOM；金额比较与导出均保持六位整数精度。
 import { ZERO, TEAM, LEDGER_PAGE } from '../config.js';
 import { teamOfAddr } from '../match/rules.js';
+import { renderNode, txLink } from '../venue/hud/nodes.js';
 import { fmtDateTime, shortA, fmtRaw6 } from './format.js';
 
 export function rowDirection(row, center) {
@@ -40,7 +41,7 @@ export function toCsv(rows, { t, center } = {}) {
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
-export function createLedger(host, { onOpen, onChange, onExport, t }) {
+export function createLedger(host, { net, onOpen, onChange, onExport, t }) {
   let current = { dir: 'all', party: null, pair: null, sort: 'time-desc', page: 1, size: LEDGER_PAGE, maxBlock: null, cutoffTime: '' }, view = { rows: [], total: 0, page: 1, pages: 1 };
   function button(text, action, attrs = {}) {
     const b = el('button', null, text); b.type = 'button';
@@ -53,7 +54,9 @@ export function createLedger(host, { onOpen, onChange, onExport, t }) {
   }
   function render(next) {
     view = next; current.page = next.page;
-    const scroll = host.scrollTop, focused = host.contains(document.activeElement) ? document.activeElement?.getAttribute('data-ledger-row') : null;
+    const scroll = host.scrollTop;
+    const active = host.contains(document.activeElement) ? document.activeElement : null;
+    const focusedRow = active?.getAttribute('data-ledger-row'), focusedHash = active?.getAttribute('data-ledger-hash');
     host.replaceChildren();
     const top = el('div', 'ledger-top'); top.append(el('h3', null, t('ledgerTitle')), button(t('ledgerExport'), () => onExport?.({ ...current }), { 'data-action': 'export' })); host.append(top);
     const filters = el('div', 'ledger-filters');
@@ -78,7 +81,9 @@ export function createLedger(host, { onOpen, onChange, onExport, t }) {
     host.append(header);
     const list = el('ul', 'ledger-rows'); let restoreFocus = null;
     for (const row of next.rows) {
-      const li = el('li'), b = button('', () => onOpen?.(row), { 'data-ledger-row': `${row.hash}:${row.idx}:${row.block}`, 'data-hash': row.hash }); b.className = 'ledger-row ledger-grid';
+      const key = `${row.hash}:${row.idx}:${row.block}`;
+      const li = el('li'), b = button('', () => onOpen?.(row), { 'data-ledger-row': key, 'data-hash': row.hash });
+      b.className = 'ledger-row ledger-grid';
       const remaining = (next.highlights?.get(next.keyOf?.(row)) ?? 0) - Date.now();
       if (remaining > 0) { li.className = 'lookup-new'; li.style.animationDuration = `${remaining}ms`; }
       const other = row.from === next.center ? row.to : row.from, team = next.neutral ? null : teamOfAddr(other), party = el('span', 'ledger-party mono', shortA(other));
@@ -87,8 +92,16 @@ export function createLedger(host, { onOpen, onChange, onExport, t }) {
         el('span', 'ledger-dir', t('dir_' + rowDirection(row, next.center))), party,
         el('span', 'num ledger-amount', fmtRaw6(row.amountRaw)), el('span', 'ledger-type', t(typeKey(row))));
       if (!next.neutral) b.append(el('span', 'ledger-kind', t('k_' + rowKind(row))));
-      li.append(b); list.append(li);
-      if (focused === b.getAttribute('data-ledger-row')) restoreFocus = b;
+      li.append(b);
+      const reference = txLink(net, row.hash);
+      if (reference) {
+        const link = renderNode(document, { ...reference, text: shortA(row.hash), className: 'ledger-hash mono', title: row.hash });
+        link.setAttribute('data-ledger-hash', key);
+        li.append(link);
+        if (focusedHash === key) restoreFocus = link;
+      }
+      list.append(li);
+      if (focusedRow === key) restoreFocus = b;
     }
     host.append(list); restoreFocus?.focus({ preventScroll: true });
     if (!next.rows.length) host.append(el('p', 'lookup-muted', t('lookupNoTransfers')));

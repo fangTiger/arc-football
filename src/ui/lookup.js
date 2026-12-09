@@ -4,7 +4,8 @@ import { latestCityQueryState } from '../city/query-state.js';
 import { rpcText } from '../chain/rpc.js';
 import { getReceipt } from '../chain/receipt.js';
 import { createLazyTxAnatomy } from '../venue/hud/tx-anatomy-lazy.js';
-import { renderNode } from '../venue/hud/nodes.js';
+import { copyValue, renderNode, txLink } from '../venue/hud/nodes.js';
+import { isTxHash } from '../venue/rules.js';
 import { createHistory } from '../chain/history.js';
 import { createIndexSource, xkey } from '../chain/index-source.js';
 import { createScanner } from '../chain/scan.js';
@@ -19,14 +20,14 @@ import { fmtUsd, fmtInt, fmtDate, fmtDateTime, fmtSpan, fmtMB, fmtMinutes, short
 
 const scanEmpty = state => state?.status === 'done' && !state.transfers && !state.limited;
 const scanDate = ms => lang() === 'zh' ? fmtDateTime(ms) : fmtDate(ms);
-const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
+const HEX40 = /^0x[0-9a-f]{40}$/;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function button(key, action, attr) {
   const b = el('button', null, t(key)); b.type = 'button'; if (attr) b.setAttribute('data-action', attr); b.addEventListener('click', action); return b;
 }
 function link(text, value, prefix, pattern) {
   const a = el('a', 'mono', text);
-  if (pattern.test(value)) { a.setAttribute('href', prefix + value); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+  if (prefix && pattern.test(value)) { a.setAttribute('href', prefix + value); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); }
   return a;
 }
 function syncUrl(addr, expanded = false) {
@@ -149,7 +150,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
   function openTransfer(ev, center = addr) {
     if (!venue) return options.onOpenTx?.(ev, { source: 'lookup', center });
-    if (!HEX64.test(ev.hash)) return;
+    if (!isTxHash(ev.hash)) return;
     closeTransfer();
     const focus = document.activeElement, receipt = new AbortController();
     const { signal } = receipt;
@@ -164,9 +165,12 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     const details = renderNode(document, anatomy.describe());
     details.open = true;
     const card = el('article', 'venue-detail');
+    const reference = txLink(net, ev.hash);
+    const hash = reference ? renderNode(document, { ...reference, className: 'mono' }) : el('span', 'mono', ev.hash);
+    const copy = renderNode(document, copyValue(ev.hash, t));
     card.append(closeBtn, el('h3', null, t('txAnatomyTitle')),
       el('p', null, `${fmtUsd(ev.amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`),
-      el('p', 'mono', ev.from + ' → ' + ev.to), link(ev.hash, ev.hash, net.tx, HEX64), details);
+      el('p', 'mono', ev.from + ' → ' + ev.to), hash, copy, details);
     txDetail.setAttribute('aria-label', t('txAnatomyTitle'));
     txDetail.replaceChildren(card);
     txDetail.style.top = (root.scrollTop ?? 0) + 'px';
@@ -174,7 +178,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     anatomy.show(details);
     if (focus) closeBtn.focus({ preventScroll: true });
   }
-  const ledger = createLedger(recent, { t, onOpen: ev => openTransfer(ev, ledgerCenter), onChange: query => { if (!settingTimeline && query.maxBlock == null && !timeline.state().latest) followLedger = false; renderRecent(); }, onExport: query => {
+  const ledger = createLedger(recent, { net, t, onOpen: ev => openTransfer(ev, ledgerCenter), onChange: query => { if (!settingTimeline && query.maxBlock == null && !timeline.state().latest) followLedger = false; renderRecent(); }, onExport: query => {
     if (!entry?.handle) return;
     const rows = ledgerView({ ...query, page: 1, size: Infinity }).rows;
     const url = URL.createObjectURL(new Blob([toCsv(rows, { t, center: ledgerCenter })], { type: 'text/csv;charset=utf-8' }));
@@ -380,12 +384,17 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   function transferList(host, transfers, limit = 20) {
     const list = el('ul', 'lookup-transfers');
     for (const ev of transfers.slice(0, limit)) {
+      const hash = shortA(ev.hash);
+      const reference = txLink(net, ev.hash, hash);
       const row = el('li'), b = el('button', 'lookup-transfer'); b.type = 'button';
-      b.append(el('span', 'mono', `${shortA(ev.from)} → ${shortA(ev.to)}`), el('span', 'num', `${fmtUsd(ev.amount ?? Number(ev.amountRaw) / 1e6)} USDC`), el('span', 'mono', shortA(ev.hash)));
+      b.append(el('span', 'mono', `${shortA(ev.from)} → ${shortA(ev.to)}`), el('span', 'num', `${fmtUsd(ev.amount ?? Number(ev.amountRaw) / 1e6)} USDC`));
       b.addEventListener('click', () => {
         const edge = selected?.edge, source = edge?.source.id ?? edge?.source, target = edge?.target.id ?? edge?.target;
         openTransfer(ev, edge && source !== addr && target !== addr ? source : addr);
-      }); row.append(b); list.append(row);
+      });
+      row.append(b, reference
+        ? renderNode(document, { ...reference, className: 'mono', title: ev.hash }) : el('span', 'mono', hash));
+      list.append(row);
     }
     host.append(list);
   }

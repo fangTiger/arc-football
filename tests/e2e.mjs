@@ -23,7 +23,8 @@ const LIGHT = process.env.E2E_LIGHT === '1';
 const fails = [];
 const check = (ok, msg) => { log(ok ? '  ✓' : '  ✗', msg); if (!ok) fails.push(msg); };
 
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '8942', '--strictPort'], { cwd: root, stdio: 'pipe' });
+const port = process.env.E2E_PORT ?? '8942';
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', port, '--strictPort'], { cwd: root, stdio: 'pipe' });
 await new Promise((resolve, reject) => {
   let error = '';
   server.stderr.on('data', data => { error += data; });
@@ -31,7 +32,7 @@ await new Promise((resolve, reject) => {
   server.once('error', reject);
   server.once('exit', code => reject(new Error(error.trim() || `预览服务器退出：${code}`)));
 });
-const BASE = 'http://127.0.0.1:8942/';
+const BASE = `http://127.0.0.1:${port}/`;
 
 // 用真实 GPU（Metal）：SwiftShader 软件渲染跑后期链会越跑越慢，测不出真实帧率
 const chrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
@@ -429,6 +430,12 @@ try {
     const ledgerRows = page.locator('#lookup [data-ledger-row]');
     const allCount = (await L()).scan.transfers;
     check(await ledgerRows.count() === Math.min(50, allCount), `普通地址明细首屏 ${await ledgerRows.count()} / 已读 ${allCount}`);
+    const hashLink = page.locator('#lookup a[data-ledger-hash]').first();
+    const hash = await ledgerRows.first().getAttribute('data-hash');
+    check(await hashLink.getAttribute('href') === NETS.mainnet.tx + hash
+      && await hashLink.getAttribute('target') === '_blank'
+      && await hashLink.getAttribute('rel') === 'noopener noreferrer', '明细哈希在新标签打开对应交易');
+
     const allPagination = await page.locator('#lookup .ledger-pages span').textContent();
     check(allPagination.includes(`· ${allCount} transfers`) && allPagination.startsWith(`Page 1/${Math.max(1, Math.ceil(allCount / 50))}`), '明细总笔数与分页数覆盖全部已读转账');
     // 时间轴只使用已读数据：两种布局下都比较同一个早期节点的 SVG 坐标。

@@ -288,7 +288,8 @@ body.tv #reportBtn,body.tv #reportNotice,body.tv #report{display:none}
 body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 #card{z-index:11;max-height:calc(100dvh - 116px);overflow:auto;background:rgba(12,15,24,.96)}
 .lookup-transfer{width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;text-align:left}
-.lookup-transfers li{display:block}
+.lookup-transfers li{display:flex;align-items:center;gap:8px}
+.lookup-transfers li>a{flex-shrink:0}
 
 /* 明细表使用真实按钮，键盘可达；金额与地址不会撑宽容器。 */
 .lookup-recent{min-width:0;overflow-anchor:none}
@@ -300,8 +301,9 @@ body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 .ledger-header{font-size:10px;color:var(--dim);padding:5px 6px;border-bottom:1px solid var(--line)}
 .ledger-header button{font-size:10px;padding:3px 0;border:0;background:none;text-align:left;white-space:normal}
 .ledger-rows{list-style:none;padding:0;margin:0;min-width:0}
-.ledger-rows li{border-bottom:1px solid var(--line)}
-.ledger-row{width:100%;padding:9px 6px;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;font-size:10px;line-height:1.5}
+.ledger-rows li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.ledger-hash{flex:0 0 72px;font-size:10px}
+.ledger-row{flex:1;min-width:0;width:100%;padding:9px 6px;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;font-size:10px;line-height:1.5}
 .ledger-row>span{min-width:0;overflow-wrap:anywhere}
 .ledger-time{color:var(--dim);font-size:9px}.ledger-amount{text-align:right}.ledger-party{position:relative;padding-left:9px}
 .ledger-dot{position:absolute;left:0;top:5px;width:5px;height:5px;border-radius:50%}
@@ -309,11 +311,14 @@ body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 .ledger-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:10px;color:var(--dim)}
 .ledger-rows .lookup-new{background:rgba(127,227,255,.16);animation:lookupNew 3s ease-out}
 @media(min-width:641px){
+  .ledger-header:has(+ .ledger-rows .ledger-hash){margin-right:78px}
   #lookup.venue-lookup .ledger-grid{grid-template-columns:minmax(0,1.65fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
 }
 @media(max-width:640px){
   #lookup [data-action=full-view]{display:none}
   .ledger-header{display:flex;gap:20px}.ledger-header>span{display:none}
+  .ledger-rows li{display:grid;gap:0}
+  .ledger-hash{justify-self:end;margin:0 6px 8px}
   .ledger-row{grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;gap:5px 10px;padding:10px 6px;font-size:11px}
   .ledger-row .ledger-time{grid-column:1;grid-row:2;font-size:9px}
   .ledger-row .ledger-party{grid-column:1;grid-row:1}

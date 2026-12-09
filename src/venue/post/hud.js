@@ -3,7 +3,7 @@ import { postSource } from './copy.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { fitText } from '../../ui/report-card.js';
 import { formatSummaryAmount, formatTokenAmount } from '../amount.js';
-import { field, getRows, time } from '../market-hud.js';
+import { field, getRows, time, transaction } from '../market-hud.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { MAILBAGS, postInitial, postSummary } from './rules.js';
 
@@ -28,7 +28,7 @@ function timezone(at) {
 }
 
 function describeAction(action) {
-  const { kind, category, currency, amount, at, block, ref, settlement, settlementAmount, transactionType } = action;
+  const { kind, category, currency, amount, at, block, ref, wallet, settlement, settlementAmount, transactionType } = action;
   const way = t(direction[kind]);
   const letter = kind !== 'account';
   const type = letter ? t(types[category]) : way;
@@ -43,9 +43,9 @@ function describeAction(action) {
     ref, label: [way, ...(letter ? [label, value] : [])].join(' · '), detailTitle: t('marketOverview'),
     columns: [time(at), way, letter ? label : '—', value].map(value => ({ value })),
     fields: [field('postType', label), field('postDirection', way),
-      field('postAmount', letter ? fiat(amount, currency) : '—'), field('postTime', timestamp), field('postBlock', block.toLocaleString(lang()))],
+      field('postAmount', letter ? fiat(amount, currency) : '—'), field('postTime', timestamp), field('postBlock', block.toLocaleString(lang())),
+      field(letter ? 'postWallet' : 'postOwner', wallet), transaction(ref.tx)],
     sections: [{ title: t('postTechnical'), collapsed: true, fields: [
-      { ...field('marketTx', ref.tx), copy: ref.tx },
       ...(letter ? [field('postSettlement', settlementText),
         ...(settlementAmount !== amount ? [field('postSettlementNote', t('postSettlementFees'))] : []),
         ...(category === 'other' && transactionType ? [field('postOriginalType', transactionType)] : []),

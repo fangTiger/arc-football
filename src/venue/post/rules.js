@@ -34,13 +34,13 @@ export function parsePost(log, now = Date.now()) {
   if (!base || log.topics?.length !== 1 || typeof log.data !== 'string') return null;
   const address = log.address?.toLowerCase(), topic = log.topics[0]?.toLowerCase();
   if (address === POST_CONTRACTS.accounts && topic === POST_TOPICS.account && /^0x[\da-f]{128}$/i.test(log.data)) {
-    return { ...base, kind: 'account', reason: '账户合约记录开户' };
+    return { ...base, kind: 'account', wallet: '0x' + log.data.slice(-40).toLowerCase(), reason: '账户合约记录开户' };
   }
   if (address !== POST_CONTRACTS.funds || !/^0x[\da-f]{640}$/i.test(log.data)) return null;
   const kind = topic === POST_TOPICS.out ? 'out' : topic === POST_TOPICS.in ? 'in' : null;
   if (!kind) return null;
-  // ABI 固定十个字，钱包及业务 ID 不进入应用数据。
-  const [, , rawType, rawCurrency, , rawAmount, , rawSettlement, settlementAmount, createdAt] = log.data.slice(2).match(/.{64}/g);
+  // ABI 固定十个字，第七个字是钱包地址，业务 ID 不进入应用数据。
+  const [, , rawType, rawCurrency, , rawAmount, rawWallet, rawSettlement, settlementAmount, createdAt] = log.data.slice(2).match(/.{64}/g);
   const at = Number(BigInt('0x' + createdAt));
   if (at <= 0 || at > 8.64e15) return null;
   const transactionType = ascii(rawType);
@@ -48,6 +48,7 @@ export function parsePost(log, now = Date.now()) {
   const currency = /^[A-Z]{3}$/.test(code) && /^0+$/.test(rawCurrency.slice(6)) ? code : '?';
   return {
     ...base, kind, at, transactionType, currency, amount: BigInt('0x' + rawAmount),
+    wallet: '0x' + rawWallet.slice(-40).toLowerCase(),
     category: categoryRules.find(([pattern]) => pattern.test(transactionType))?.[1] ?? 'other',
     bag: MAILBAGS.includes(currency) ? currency : 'other',
     settlement: settlementSymbols[rawSettlement.slice(-40).toLowerCase()] ?? null,

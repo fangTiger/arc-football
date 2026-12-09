@@ -21,7 +21,8 @@ function row(event, runtime) {
     fields: [
       field('workshopEvent', kind), field('workshopTime', time(event.at)),
       field('workshopAddress', event.address),
-      field('workshopName', verifiedName ?? t(verifiedName === null ? 'workshopUnverified' : 'workshopLookup')),
+      { ...field('workshopName', verifiedName ?? t(verifiedName === null ? 'workshopUnverified' : 'workshopLookup')),
+        transaction: false },
       ...event.contracts.slice(1).map(item => field('workshopAddress', item.address)),
       ...(event.implementation ? [field('workshopImplementation', event.implementation)] : []),
       ...(event.owner ? [field('workshopPreviousOwner', event.previousOwner), field('workshopOwner', event.owner)] : []),

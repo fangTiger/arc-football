@@ -109,6 +109,21 @@ test('详情卡中的恶意字段、原因和证据只作为文本，跳转只�
   }
 });
 
+test('详情字段中的交易哈希链接到当前网络的浏览器并保留复制', async () => {
+  const { describeDetailCard } = await import('../src/venue/hud/detail-card.js');
+  const hash = '0x' + 'aB'.repeat(32);
+  const fields = [{ label: '交易哈希', value: hash }];
+  const row = net => describeDetailCard({ fields }, { net }).children[0].children[1].children[1];
+  const [link, actions] = row(NETS.testnet).children;
+  assert.deepEqual(link, { tag: 'a', text: hash, href: NETS.testnet.tx + hash, external: true });
+  assert.equal(actions.children[0].tag, 'button');
+  assert.equal(row({}).children[0].text, hash);
+  assert.equal(row({}).children[0].href, undefined);
+  fields[0].transaction = false;
+  assert.equal(row(NETS.testnet).children[0].href, undefined);
+
+});
+
 test('回填经令牌桶逐页串行读取，每段最多 2000 块，响应超限即停', async () => {
   const { createBackfill } = await import('../src/venue/backfill.js');
   const calls = [];

@@ -21,7 +21,7 @@ export function describeSale(action, runner, machine = action.machine) {
     columns: [{ tag: 'time', value: clock(action.at) }, { tag: 'span', value: machineName(machine) },
       { tag: 'strong', value: compact(action.amount) }],
     fields: [field('vdPayer', action.payer), field('vdPayee', action.payee), field('vdAmount', amount),
-      field('vdNonce', action.nonce, false), field('vdRunner', runner ?? t('vdGeneric')),
+      { ...field('vdNonce', action.nonce, false), transaction: false }, field('vdRunner', runner ?? t('vdGeneric')),
       field('vdTx', action.ref.tx, false), ...(action.priceTag ? [field('vdPrice', amount)] : [])],
     transactionLabel: t('venueTransaction'),
   };

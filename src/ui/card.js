@@ -26,7 +26,7 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
     const dd = el('dd', 'addr');
     if (addr === ZERO) { dd.append(el('span', 'mono', t(label === 'From' ? 'zeroMint' : 'zeroBurn'))); return [el('dt', null, label), dd]; }
     const team = teamOfAddr(addr), dot = el('i', 'teamdot'); dot.style.background = TEAM[team].color; dot.title = teamName(team);
-    const a = el('a', null, addr); if (HEX40.test(addr)) { a.setAttribute('href', net.addr + addr); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+    const a = el('a', null, addr); if (HEX40.test(addr)) { a.setAttribute('href', net.addr + addr); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); }
     const copy = el('button', 'copy', t('copy')); copy.type = 'button';
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(addr); copy.textContent = t('copied'); } catch { copy.textContent = t('copyFail'); }
@@ -63,7 +63,7 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
     dl.append(...addrRow('From', ev.from), ...addrRow('To', ev.to));
     const fee = el('dd', 'num mono', t(receipt ? 'loading' : 'na')); dl.append(el('dt', null, t('cardFee')), fee);
     const link = el('a', 'mono', ev.hash.slice(0, 18) + '…' + ev.hash.slice(-6));
-    if (HASH_RE.test(ev.hash)) { link.setAttribute('href', net.tx + ev.hash); link.setAttribute('target', '_blank'); link.setAttribute('rel', 'noopener'); }
+    if (HASH_RE.test(ev.hash)) { link.setAttribute('href', net.tx + ev.hash); link.setAttribute('target', '_blank'); link.setAttribute('rel', 'noopener noreferrer'); }
     const txDd = el('dd'); txDd.append(link); dl.append(el('dt', null, t('cardTx')), txDd);
     const reason = reasonText(ev, action || 'crowd', lookup ? {} : ev.reasonArgs);
     dl.append(el('dd', 'reason', t('why') + reason));
