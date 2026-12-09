@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="board.css">
+<style>
+.h1 { position: absolute; left: 90px; top: 60px; font-size: 72px; z-index: 2 }
+.h1 small { display: block; font-size: 28px; color: #c9c3b5; margin-top: 6px; font-family: 'PingFang SC' }
+.uline { position: absolute; left: 92px; top: 160px; width: 120px; height: 8px; border-radius: 4px; background: #ff4fa3; z-index: 2 }
+.row { position: absolute; display: flex; align-items: flex-end; gap: 26px; z-index: 2 }
+.pose { text-align: center; font-size: 24px; color: #b9b3a5 }
+.pose svg { display: block; margin: 0 auto 14px; overflow: visible }
+.name { position: absolute; z-index: 2 }
+.name b { display: block; font-size: 54px }
+.name i { font-style: normal; display: block; font-size: 30px; color: #e9dcc0; margin-top: 4px }
+.name p { font-size: 24px; color: #a9a396; margin-top: 12px; line-height: 1.55; width: 520px }
+.divider { position: absolute; left: 960px; top: 230px; bottom: 90px; width: 2px; background: rgba(255,255,255,.12); z-index: 2 }
+</style></head><body>
+<div class="badge"><div class="dot"></div><span class="cond">ARC NIGHT SCHOOL · 夜校</span></div>
+<div class="h1 chalk">Meet the class<small>角色设定稿 · 原创矢量形象</small></div><div class="uline"></div>
+<div class="divider"></div>
+<div class="name" style="left:90px; top:240px"><b class="chalk">Prof. U</b><i>U 老师</i>
+<p>A blue digital-dollar coin (USDC, the money that pays gas on Arc) with a neon arc floating over its head (Arc). Round glasses, chalk pointer. The narrator's voice.</p></div>
+<div class="row" style="left:70px; bottom:120px" id="owls"></div>
+<div class="name" style="left:1030px; top:240px"><b class="chalk">402</b><i>小 402</i>
+<p>A walking AI-agent ID badge (ERC-8004 identity) holding a tiny USDC coin (x402 payments). New on Arc, shows up every lesson with a wrong idea, wants to pay 0.006 USDC for everything. Speaks in bubbles and beeps.</p></div>
+<div class="row" style="left:1030px; bottom:120px" id="bots"></div>
+<script src="chars.js"></script>
+<script>
+document.getElementById('owls').innerHTML =
+  `<div class="pose">${coinSVG(200, 'idle')}idle 默认</div><div class="pose">${coinSVG(200, 'explain')}explain 讲解</div><div class="pose">${coinSVG(200, 'happy')}happy 开心</div>`
+document.getElementById('bots').innerHTML =
+  `<div class="pose">${botSVG(165, 'idle')}idle 默认</div><div class="pose">${botSVG(165, 'confused')}confused 困惑</div><div class="pose">${botSVG(165, 'crash')}crash 死机</div><div class="pose">${botSVG(165, 'happy')}got it 懂了</div>`
+</script></body></html>

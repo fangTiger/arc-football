@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="board.css">
+<style>
+.lesson { position: absolute; left: 90px; top: 58px; z-index: 2 }
+.lesson .k { font-size: 30px; letter-spacing: 3px; color: #ff8cc6 }
+.lesson .t { font-size: 66px; margin-top: 4px }
+.lesson .u { width: 120px; height: 8px; border-radius: 4px; background: #ff4fa3; margin-top: 14px }
+.wallet { left: 250px; top: 300px; width: 380px; height: 250px; padding: 28px 32px }
+.contract { left: 950px; top: 300px; width: 400px; height: 250px; padding: 28px 32px }
+.card .lab { font-size: 24px; color: #8b8597; letter-spacing: 2px }
+.card .big { font-size: 46px; margin-top: 10px }
+.tab { position: absolute; top: -16px; left: 30px; height: 30px; width: 140px; border-radius: 10px 10px 0 0 }
+.coin { position: absolute; right: 30px; bottom: 30px; width: 96px; height: 96px; border-radius: 50%; background: #4f7fd6; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 26px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.18) }
+.arrow { position: absolute; left: 655px; top: 400px; width: 280px; height: 6px; background: #f2efe6; z-index: 2; border-radius: 3px }
+.arrow::after { content: ''; position: absolute; right: -6px; top: -14px; border-left: 26px solid #f2efe6; border-top: 17px solid transparent; border-bottom: 17px solid transparent }
+.arrow span { position: absolute; top: -58px; left: 0; right: 0; text-align: center; font-size: 30px }
+.key { position: absolute; right: 26px; bottom: 26px; z-index: 3 }
+.inf { position: absolute; left: 1230px; top: 220px; font-size: 92px; color: #ffd23f; text-shadow: 0 0 24px rgba(255,210,63,.5); z-index: 3 }
+.p1 { left: 830px; top: 640px; background: #ff4fa3; color: #fff; font-weight: 600 }
+.p2 { left: 830px; top: 730px; background: rgba(255,255,255,.92); color: #4a4558 }
+.data { position: absolute; left: 1430px; top: 300px; width: 420px; z-index: 2; padding: 26px 28px; border: 2px dashed rgba(255,255,255,.35); border-radius: 22px }
+.data .n { font-size: 84px; color: #3ef2e0; line-height: 1 }
+.data .d { font-size: 25px; margin-top: 10px; color: #e9e4d8 }
+.data .s { font-size: 20px; margin-top: 12px; color: #9e988b }
+.owl { position: absolute; left: 60px; bottom: 140px; z-index: 2 }
+.bot { position: absolute; right: 120px; bottom: 132px; z-index: 2 }
+.bubble { position: absolute; right: 70px; top: 538px; background: #fff; color: #1d1a26; border-radius: 22px; padding: 16px 22px; font-size: 26px; z-index: 3; width: 400px }
+.bubble::after { content: ''; position: absolute; right: 150px; bottom: -18px; border-top: 20px solid #fff; border-left: 14px solid transparent; border-right: 14px solid transparent }
+.foot { position: absolute; left: 90px; bottom: 30px; font-size: 18px; color: rgba(255,255,255,.35); z-index: 2 }
+</style></head><body>
+<div class="badge"><div class="dot"></div><span class="cond">ARC NIGHT SCHOOL · 夜校</span></div>
+<div class="lesson"><div class="k cond">LESSON 10 · APPROVALS</div><div class="t chalk">What does "Approve" really give away?</div><div class="u"></div></div>
+
+<div class="card wallet"><div class="tab" style="background:#4f7fd6"></div><div class="lab cond">YOUR WALLET</div><div class="big cond">1,000 USDC</div><div class="coin cond">USDC</div></div>
+<div class="arrow"><span class="chalk">approve(∞)</span></div>
+<div class="card contract"><div class="tab" style="background:#8f63d2"></div><div class="lab cond">SOME CONTRACT</div><div class="big cond">can spend:</div>
+  <div class="key"><svg width="150" height="76" viewBox="0 0 150 76"><circle cx="34" cy="38" r="28" fill="#e2ac3f"/><circle cx="34" cy="38" r="11" fill="#fbfaf6"/><rect x="56" y="31" width="88" height="14" rx="7" fill="#e2ac3f"/><rect x="104" y="40" width="11" height="22" rx="4" fill="#e2ac3f"/><rect x="124" y="40" width="11" height="17" rx="4" fill="#e2ac3f"/></svg></div></div>
+<div class="inf cond">∞</div>
+<div class="pill p1 cond">Unlimited approval = a key that never expires</div>
+<div class="pill p2 cond">Permit2 = a key card with an expiry date</div>
+
+<div class="data"><div class="n cond">≈10/min</div><div class="d">Permit2 approvals on Arc</div><div class="s">Arc mainnet sample · Dec 2026</div></div>
+
+<div class="owl" id="owl"></div>
+<div class="bubble">I only clicked "Approve"…<br>I didn't send any money!</div>
+<div class="bot" id="bot"></div>
+<div class="cap">Unlimited approval is like handing out a key that never expires.</div>
+<div class="foot">Unofficial explainer · 非官方科普</div>
+<script src="chars.js"></script>
+<script>
+document.getElementById('owl').innerHTML = coinSVG(250, 'explain')
+document.getElementById('bot').innerHTML = botSVG(215, 'crash')
+</script></body></html>
