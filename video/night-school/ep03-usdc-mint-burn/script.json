@@ -1,0 +1,319 @@
+{
+ "_说明": "第 3 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep03-usdc-mint-burn",
+ "lesson": 3,
+ "label": "LESSON 3 · WHERE USDC COMES FROM",
+ "title": "Where does USDC come from?",
+ "zhTitle": "USDC 从哪来、到哪去",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：兑换柜台。交 1 美元换一张兑换券（铸造），把券交回来烧掉、拿回 1 美元（销毁），和造币厂的熔炉一致。",
+  "开头 3 秒公布第 2 集答案 C（任何人）。",
+  "城里实拍：造币厂，冲压机（铸造）和熔炉（销毁）、按原因分拣的传送带。",
+  "小测验答案 B（销毁），也给第 4 集 CCTP 先销毁再铸造做铺垫。"
+ ],
+ "must": [
+  [
+   "1. USDC 由 Circle 发行，按 1:1 有美元储备",
+   "U2–U5"
+  ],
+  [
+   "2. 铸造：存入美元，或者从别的链跨进来",
+   "U8–U10"
+  ],
+  [
+   "3. 销毁：赎回美元，或者跨去别的链",
+   "U11–U13"
+  ],
+  [
+   "4. 看铸造和销毁的原因，就知道钱在进城还是出城",
+   "U15–U17、U26"
+  ],
+  [
+   "（加）铸造和赎回由获批机构直接办理，个人通常通过交易所等",
+   "U9、U12"
+  ],
+  [
+   "（加）次数不等于金额",
+   "U23"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，C 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: C. Anyone can see it.",
+     "zh": "上节课答案：C。|任何人都看得到。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 推出一台玩具印钞机，咔咔往外吐 USDC；老师走进来，印钞机被盖上禁止章。",
+   "lines": [
+    {
+     "bot": "happy",
+     "dur": 2.4,
+     "text": "I'm printing myself a million USDC!",
+     "zh": "我要给自己印一百万 USDC！"
+    },
+    {
+     "bot": "confused",
+     "dur": 1.8,
+     "text": "Anyone can print it, right?",
+     "zh": "谁都能印吧？"
+    },
+    {
+     "text": "Not so fast, 402. Only minters Circle approves can create USDC.",
+     "zh": "没那么简单，402。|只有 Circle 批准的铸造方才能铸造 USDC。",
+     "say": "Not so fast, four oh two. Only minters Circle approves can create U S D C."
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "name": "一句话 + 比喻",
+   "visual": "白卡：USDC · issued by Circle；储备卡：cash + short-term U.S. Treasuries；然后一个兑换柜台：一美元钞票进，一张蓝色兑换券出；券回来被撕掉，钞票退回。",
+   "lines": [
+    {
+     "text": "USDC is issued by Circle, the company that built Arc.",
+     "zh": "USDC 由 Circle 发行，|也就是打造 Arc 的那家公司。",
+     "say": "U S D C is issued by Circle, the company that built Arc."
+    },
+    {
+     "text": "It's backed by cash and cash-equivalent assets, like short-term U.S. Treasuries.",
+     "zh": "它由现金和现金等价物支持，|比如美国短期国债。",
+     "say": "It's backed by cash and cash equivalent assets, like short-term U S Treasuries."
+    },
+    {
+     "text": "Each one is designed to be redeemable for one dollar.",
+     "zh": "设计上每一枚|都能赎回 1 美元。"
+    },
+    {
+     "text": "Picture a ticket counter. Hand over a dollar, get a voucher.",
+     "zh": "想象一个兑换柜台：|交 1 美元，换一张兑换券。"
+    },
+    {
+     "text": "Bring the voucher back, it gets burned, and you get your dollar.",
+     "zh": "把券交回来，券被烧掉，|你拿回 1 美元。"
+    }
+   ]
+  },
+  {
+   "id": "mint",
+   "name": "怎么运作：铸造与销毁",
+   "visual": "左右两半：左边 MINT（冲压），右边 BURN（熔炉）；每说一种原因，就亮起一个小图标：美元存入 / 从别的链进来；赎回美元 / 跨去别的链。",
+   "lines": [
+    {
+     "text": "On a blockchain, handing out a voucher is called minting.",
+     "zh": "在链上，发券叫作“铸造”。"
+    },
+    {
+     "text": "USDC is minted when an approved business deposits dollars with Circle.",
+     "zh": "获批的机构把美元存给 Circle，|就会铸造 USDC。",
+     "say": "U S D C is minted when an approved business deposits dollars with Circle."
+    },
+    {
+     "text": "Or when it crosses in from another chain.",
+     "zh": "或者它从别的链跨进来。"
+    },
+    {
+     "text": "Burning the voucher is called, well, burning.",
+     "zh": "烧券，|就叫“销毁”。"
+    },
+    {
+     "text": "It's burned when an approved business redeems it for dollars.",
+     "zh": "获批的机构把它赎回成美元，|它就被销毁。"
+    },
+    {
+     "text": "Or when it crosses out to another chain.",
+     "zh": "或者它跨去别的链。"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.2,
+     "text": "So no free money printer for me?",
+     "zh": "所以没有免费印钞机给我？"
+    },
+    {
+     "text": "Sorry. Every mint is on-chain, for anyone to check.",
+     "zh": "抱歉。每次铸造都记在链上，|谁都能查。"
+    }
+   ]
+  },
+  {
+   "id": "flow",
+   "name": "进城还是出城",
+   "visual": "一座小城门：左边箭头进城（铸造，蓝色），右边箭头出城（销毁，橙红）；402 站在城门口当门卫。",
+   "lines": [
+    {
+     "text": "So watch the reasons, and you can tell which way money is moving.",
+     "zh": "所以看原因，|就知道钱往哪边走。"
+    },
+    {
+     "text": "A mint from another chain means money coming into town.",
+     "zh": "从别的链跨进来的铸造，|说明钱在进城。"
+    },
+    {
+     "text": "A burn to go to another chain means money heading out.",
+     "zh": "为了跨去别的链的销毁，|说明钱在出城。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "两个数据框并排：铸造约 2.45 次/分钟、销毁约 3.0 次/分钟；下方一根天平向销毁那边微微倾斜。",
+   "boxes": [
+    "≈ 2.5 / min（实测 2.45）· USDC mints · Arc mainnet · Dec 5, 2026",
+    "≈ 3.0 / min · USDC burns · Arc mainnet · Dec 5, 2026",
+    "注明：count, not amount"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看主网实测数字。"
+    },
+    {
+     "text": "In one sample, USDC was minted about two and a half times a minute.",
+     "zh": "在一段采样里，|USDC 每分钟铸造约 2.5 次。",
+     "say": "In one sample, U S D C was minted about two and a half times a minute."
+    },
+    {
+     "text": "It was burned about three times a minute.",
+     "zh": "每分钟销毁约 3 次。"
+    },
+    {
+     "text": "So in that window, burns slightly outnumbered mints.",
+     "zh": "所以那一时段，|销毁的次数略多于铸造。"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.2,
+     "text": "More burns? Is the town shrinking?",
+     "zh": "销毁更多？城要变小了？"
+    },
+    {
+     "text": "Not necessarily. These are counts, not amounts.",
+     "zh": "不一定。|这是次数，不是金额。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "造币厂录屏：冲压机飞出硬币、熔炉喷火、传送带按原因分拣。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Mint.",
+     "zh": "在不夜城，这里是造币厂。"
+    },
+    {
+     "text": "Every mint fires the press, and new coins fly out.",
+     "zh": "每次铸造，冲压机一响，|新硬币飞出来。"
+    },
+    {
+     "text": "Every burn goes into the furnace.",
+     "zh": "每次销毁，都送进熔炉。"
+    },
+    {
+     "text": "And the belts sort them by reason: bridge, vault, or other.",
+     "zh": "传送带按原因分拣：|跨链桥、金库，或其他。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想自己印个答案，被拒。",
+   "lines": [
+    {
+     "text": "No free printers. Every mint has a reason. Watch the gate.",
+     "zh": "没有免费印钞机。每次铸造都有原因。|盯住城门。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "Say USDC leaves Arc through CCTP, Circle's own bridge. What happens to it on Arc?",
+     "zh": "USDC 经 Circle 自己的跨链工具 CCTP|离开 Arc，它在 Arc 上会怎样？",
+     "say": "Say U S D C leaves Arc through C C T P, Circle's own bridge. What happens to it on Arc?"
+    },
+    {
+     "text": "Is it minted, burned, or frozen?",
+     "zh": "被铸造、被销毁，|还是被冻结？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "Can I just print the answer myself?",
+     "zh": "我能自己印个答案吗？"
+    },
+    {
+     "text": "Not this time. Answer next class.",
+     "zh": "这次不行。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "Say USDC leaves Arc through CCTP. What happens to it on Arc?",
+  "options": [
+   "It's minted",
+   "It's burned",
+   "It's frozen"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "USDC 由 Circle 发行",
+   "Circle 官网 USDC 页面",
+   "2026-12-10 核实"
+  ],
+  [
+   "储备为现金和现金等价物（短期美债、隔夜回购），可 1:1 赎回美元；Circle Mint 不对个人开放",
+   "circle.com/usdc、circle.com/transparency",
+   "2026-12-10 核实"
+  ],
+  [
+   "Circle 打造 Arc",
+   "Arc 文档、Circle 公告",
+   "2026-12-09 核实"
+  ],
+  [
+   "铸造约 2.45 次/分钟、销毁约 3.0 次/分钟",
+   "设计文档 §4 第 3 集",
+   "2026-12-05 实测"
+  ],
+  [
+   "造币厂：冲压 = 铸造，熔炉 = 销毁，按原因分拣（跨链入城/出城、金库、其他）",
+   "openspec/specs/venue-mint",
+   "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "比喻统一为“烧券”，和熔炉一致；U5 改顺；拆句改成完整句；问句改陈述；U2、U30 不再用 Nope；回顾句不再泄露测验答案；数据段加 402 的“城要变小了？”和“次数不是金额”"
+  ],
+  [
+   "产品",
+   "铸造/赎回改为“获批的机构”（Circle Mint 不对个人开放）；储备用 Circle 原话；U14 不再说“原因都在链上”；传送带原因改为跨链桥、金库、其他；测验限定为经 CCTP 跨出"
+  ],
+  [
+   "两方复核",
+   "U2 中文“发行”改“铸造”；测验题拆成两句"
+  ]
+ ]
+}

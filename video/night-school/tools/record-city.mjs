@@ -16,13 +16,26 @@ const outDir = path.join(ROOT, 'assets', EP), tmp = path.join(outDir, '.frames-'
 fs.mkdirSync(outDir, { recursive: true }); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true })
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '8945', '--strictPort'], { cwd: REPO, stdio: 'pipe' })
-await new Promise(r => { server.stdout.on('data', d => /Local/.test(d) && r()); setTimeout(r, 5000) })
+// 等预览服务器真正可访问（机器忙时 vite 启动会超过 5 秒），最多 60 秒
+for (let i = 0; i < 120; i++) {
+  if (await fetch('http://127.0.0.1:8945/').then(r => r.ok, () => false)) break
+  await new Promise(r => setTimeout(r, 500))
+}
 const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 })
   page.on('pageerror', e => console.log('[页面错误]', e.message))
   await page.goto(`http://127.0.0.1:8945/${query}`, { waitUntil: 'load' })
   await page.waitForTimeout(+warm * 1000)
+  // 可选：开录前的点击步骤，ACTIONS='[{"click":"#rows .row"},{"text":"Whole transaction"},{"wait":2000}]'
+  for (const a of JSON.parse(process.env.ACTIONS || '[]')) {
+    try {
+      if (a.click) await page.locator(a.click).first().click({ timeout: 8000 })
+      if (a.text) await page.getByText(a.text, { exact: false }).first().click({ timeout: 8000 })
+      if (a.key) await page.keyboard.press(a.key)
+    } catch (e) { console.log('步骤失败', JSON.stringify(a), e.message.split('\n')[0]) }
+    await page.waitForTimeout(a.wait ?? 1200)
+  }
   const cdp = await page.context().newCDPSession(page)
   const frames = []
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {

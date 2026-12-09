@@ -1,0 +1,326 @@
+{
+ "_说明": "第 4 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep04-cctp",
+ "lesson": 4,
+ "label": "LESSON 4 · CROSSING CHAINS WITH CCTP",
+ "title": "Crossing chains: burn, then mint",
+ "zhTitle": "跨链（上）：CCTP 先销毁再铸造",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：不是寄存行李领手牌（锁定 + 包装币），而是这头销户、那头开户。",
+  "Circle 签发的证明 = 一张签了字的回执（固定颜色：Arc 青 #3ad6ff）。",
+  "开头 3 秒公布第 3 集答案 B（在 Arc 上被销毁），正好接上本集。",
+  "城里实拍：跨链桥，标准档货车、快速档跑车，车道按对端链命名。",
+  "小测验答案 B（原生 USDC），放进第 5 集开头。"
+ ],
+ "must": [
+  [
+   "1. 不发包装币：源链销毁、目标链铸造，到账的始终是原生 USDC",
+   "U3–U7"
+  ],
+  [
+   "2. 流程：源链销毁 → Circle 签发证明 → 目标链铸造",
+   "U8–U11"
+  ],
+  [
+   "3. 两档速度：标准档等源链完全确认；快速档提前放行（门槛 2000 对 1000）；城里标准档货车、快速档跑车",
+   "U12–U17、U23–U24"
+  ],
+  [
+   "（加）标准档多数线路免 CCTP 费用、gas 照付；快速档收少量费用并有共享额度；从 Arc 出发本来就快",
+   "U13、U15、U16、U18"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾；一枚 USDC 掉进熔炉。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. On Arc, it gets burned.",
+     "zh": "上节课答案：B。|在 Arc 上，它被销毁。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 拖着一个大行李箱来到桥头，伸手要领一张手牌（IOU）；老师走进来，手牌被划掉。",
+   "lines": [
+    {
+     "bot": "happy",
+     "dur": 2.2,
+     "text": "I'm moving my USDC to another chain!",
+     "zh": "我要把 USDC 搬到别的链去！"
+    },
+    {
+     "bot": "idle",
+     "dur": 2.4,
+     "text": "The bridge locks it up and hands me an IOU, right?",
+     "zh": "桥把它锁起来，给我一张欠条，对吧？"
+    },
+    {
+     "text": "Not with CCTP. Nothing gets locked up.",
+     "zh": "用 CCTP 就不是。|什么都不用锁。",
+     "say": "Not with C C T P. Nothing gets locked up."
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "name": "一句话 + 比喻",
+   "visual": "左：寄存行李领手牌（锁箱 + 包装币，打叉）；右：这头销户、那头开户（两本存折，一本作废、一本新开）。",
+   "lines": [
+    {
+     "text": "CCTP is Circle's Cross-Chain Transfer Protocol.",
+     "zh": "CCTP 是 Circle 的|跨链转账协议。",
+     "say": "C C T P is Circle's Cross Chain Transfer Protocol."
+    },
+    {
+     "text": "Many bridges lock your coins and give you a wrapped copy.",
+     "zh": "很多跨链桥会锁住你的币，|给你一份包装币。"
+    },
+    {
+     "text": "It's like checking your luggage for a claim ticket. Basically, an IOU.",
+     "zh": "就像寄存行李领一张手牌，|说白了就是一张欠条。",
+     "say": "It's like checking your luggage for a claim ticket. Basically, an I O U."
+    },
+    {
+     "text": "CCTP works differently. It cancels the money here and issues it fresh over there.",
+     "zh": "CCTP 不一样：|这头注销，那头新发。",
+     "say": "C C T P works differently. It cancels the money here and issues it fresh over there."
+    },
+    {
+     "text": "No wrapped copies. What arrives is native USDC.",
+     "zh": "没有包装币，|到账的是原生 USDC。",
+     "say": "No wrapped copies. What arrives is native U S D C."
+    }
+   ]
+  },
+  {
+   "id": "steps",
+   "name": "怎么运作：三步",
+   "visual": "三格流程：1 源链熔炉（销毁）→ 2 Circle 盖章签字的回执（证明）→ 3 目标链冲压（铸造）；一张回执沿虚线从左飞到右。",
+   "lines": [
+    {
+     "text": "It takes three steps.",
+     "zh": "一共三步。"
+    },
+    {
+     "text": "One. Your USDC is burned on the chain it's leaving.",
+     "zh": "第一步：USDC 在它要离开的那条链上|被销毁。",
+     "say": "One. Your U S D C is burned on the chain it's leaving."
+    },
+    {
+     "text": "Two. Circle checks the burn and signs a receipt, called an attestation.",
+     "zh": "第二步：Circle 核对销毁，|签一张回执，叫作“证明”。"
+    },
+    {
+     "text": "Three. The receipt goes to the other chain. Fresh USDC is minted there.",
+     "zh": "第三步：回执送到另一条链，|那边铸造出新的 USDC。",
+     "say": "Three. The receipt goes to the other chain. Fresh U S D C is minted there."
+    },
+    {
+     "bot": "happy",
+     "dur": 2.2,
+     "text": "Burned here, minted there. Just like last class!",
+     "zh": "这头销毁，那头铸造。跟上节课一样！"
+    }
+   ]
+  },
+  {
+   "id": "speed",
+   "name": "两档速度",
+   "visual": "两条车道：上面货车 STANDARD（等源链完全确认，无 CCTP 手续费），下面跑车 FAST（几秒，少量费用，有额度）；最后一个 Arc 小卡：从 Arc 出发约 0.5 秒。",
+   "lines": [
+    {
+     "text": "CCTP has two speeds.",
+     "zh": "CCTP 有两档速度。",
+     "say": "C C T P has two speeds."
+    },
+    {
+     "text": "Standard waits for full finality. It's free on most routes, though you still pay gas.",
+     "zh": "标准档等源链完全确认，|多数线路免 CCTP 费用，gas 照付。"
+    },
+    {
+     "text": "From Ethereum, that's about fifteen to nineteen minutes.",
+     "zh": "从以太坊出发，|大约要 15 到 19 分钟。"
+    },
+    {
+     "text": "Fast usually gets the receipt in seconds, for a small fee.",
+     "zh": "快速档通常几秒就拿到回执，|收一点费用。"
+    },
+    {
+     "text": "And there's a shared cap on how much can go the fast way.",
+     "zh": "走快速档的金额|有一个共享的上限。"
+    },
+    {
+     "text": "In the code, Standard asks for finality level 2000. Fast needs only 1000.",
+     "zh": "在代码里，标准档的确认门槛是 2000，|快速档只要 1000。",
+     "say": "In the code, Standard asks for finality level two thousand. Fast needs only one thousand."
+    },
+    {
+     "text": "From Arc, it's final in about half a second. So Standard is already quick.",
+     "zh": "从 Arc 出发，约半秒就确认，|标准档本来就快。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "一个数据框：CCTP + Gateway 合计约 3 笔/分钟；旁边一个小预告牌 NEXT CLASS: Gateway。",
+   "boxes": [
+    "≈ 3 / min · CCTP + Gateway crosschain transfers · Arc mainnet · Dec 6, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now a real number from Arc mainnet.",
+     "zh": "来看一个主网实测数字。"
+    },
+    {
+     "text": "CCTP and Gateway handled about three transfers a minute, in and out.",
+     "zh": "CCTP 和 Gateway 合计，|进出每分钟约 3 笔。",
+     "say": "C C T P and Gateway handled about three transfers a minute, in and out."
+    },
+    {
+     "bot": "confused",
+     "dur": 1.6,
+     "text": "Gate... what?",
+     "zh": "Gate……啥？"
+    },
+    {
+     "text": "Gateway. That's next class.",
+     "zh": "Gateway，下节课讲。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "跨链桥录屏：货车与跑车在不同车道过桥，车道牌写着对端链名。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Bridge.",
+     "zh": "在不夜城，这里是跨链桥。"
+    },
+    {
+     "text": "Standard transfers roll across as trucks.",
+     "zh": "标准档跨链，|是开过桥的货车。"
+    },
+    {
+     "text": "Fast ones zip by as sports cars.",
+     "zh": "快速档，|是一闪而过的跑车。"
+    },
+    {
+     "text": "The busiest chains each get their own lane.",
+     "zh": "最忙的几条链，|各有一条车道。"
+    },
+    {
+     "text": "Those armored vans are Gateway.",
+     "zh": "那些运钞车，是 Gateway。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想领一张答案欠条，被拒。",
+   "lines": [
+    {
+     "text": "Burn here. A signed receipt. Mint there.",
+     "zh": "这头销毁，签字回执，|那头铸造。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "With CCTP, what lands on the other chain?",
+     "zh": "用 CCTP 跨链，|到对面那条链的是什么？",
+     "say": "With C C T P, what lands on the other chain?"
+    },
+    {
+     "text": "A wrapped token, native USDC, or some other coin?",
+     "zh": "包装币、原生 USDC，|还是别的币？",
+     "say": "A wrapped token, native U S D C, or some other coin?"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.2,
+     "text": "Can I get an IOU for the answer?",
+     "zh": "能先给我一张答案的欠条吗？"
+    },
+    {
+     "text": "Not in my class. Answer next class.",
+     "zh": "我的课上不行。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "With CCTP, what lands on the other chain?",
+  "options": [
+   "A wrapped token",
+   "Native USDC",
+   "Some other coin"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "CCTP 源链销毁、目标链铸造原生 USDC，Circle 签发证明（attestation）",
+   "developers.circle.com/cctp",
+   "2026-12-10 核实"
+  ],
+  [
+   "标准档等硬最终确认，免 CCTP 手续费；以太坊约 15–19 分钟",
+   "developers.circle.com/cctp/required-block-confirmations、cctp/concepts/fees",
+   "2026-12-10 核实"
+  ],
+  [
+   "finality 门槛：标准档 2000、快速档 1000",
+   "developers.circle.com/cctp/concepts/fees（finalityThreshold）",
+   "2026-12-10 核实"
+  ],
+  [
+   "快速档“通常几秒”签发，按线路收费，有快速档额度（allowance）",
+   "同上",
+   "2026-12-10 核实"
+  ],
+  [
+   "Arc 作为源链：1 个块、约 0.5 秒",
+   "developers.circle.com/cctp/required-block-confirmations",
+   "2026-12-10 核实"
+  ],
+  [
+   "CCTP + Gateway 合计约 3 笔/分钟",
+   "设计文档 §4 第 4 集",
+   "2026-12-06 实测"
+  ],
+  [
+   "城里：快速档（门槛 ≤1000）跑车、标准档（≥2000）货车、车道按对端链",
+   "openspec/specs/venue-bridge",
+   "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "补门槛 2000 对 1000；U17 问句改陈述；U10 去掉重复的 signs/signed；U11 拆句；U5 接上“欠条”；收尾不再排除选项；cross-chain 读法"
+  ],
+  [
+   "产品",
+   "标准档改为多数线路免费、gas 照付；快速档“通常几秒”、额度是共享的；U19 改为进出合计（不全是跨链）；车道改为最忙的几条链；U6 改成“这头注销、那头新发”；城里补一句运钞车 = Gateway"
+  ],
+  [
+   "两方复核",
+   "运钞车句改陈述；门槛数字补读法；测验 C 换成“别的币”，避免和 A 重复"
+  ]
+ ]
+}

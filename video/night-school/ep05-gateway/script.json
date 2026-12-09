@@ -1,0 +1,293 @@
+{
+ "_说明": "第 5 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep05-gateway",
+ "lesson": 5,
+ "label": "LESSON 5 · ONE BALANCE WITH GATEWAY",
+ "title": "One balance, every chain",
+ "zhTitle": "跨链（下）：Gateway 一份余额到处用",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 1 版",
+ "notes": [
+  "统一比喻：一张连锁店通用的储值卡。充一次值，哪家分店都能刷。",
+  "开头 3 秒公布第 4 集答案 B（原生 USDC）。",
+  "城里实拍：金库，存入胶囊滑进金库门，转出坐运钞车去跨链桥，批处理从侧门开出。",
+  "小测验答案 B（经 Gateway 进出 Arc 不收转账费，gas 照付），放进第 6 集开头。"
+ ],
+ "must": [
+  [
+   "1. 先把 USDC 存进 Gateway，就有了一份跨链通用的余额",
+   "U3–U8"
+  ],
+  [
+   "2. 需要在哪条链用，就在哪条链直接取出",
+   "U9–U10"
+  ],
+  [
+   "3. 背后按批次结算（BatchProcessed）",
+   "U11、U23"
+  ],
+  [
+   "4. 和第 4 集的区别：CCTP 一笔一笔搬，Gateway 先存好、随取随用",
+   "U12–U14"
+  ],
+  [
+   "（加）非托管：没有你的签名，Circle 动不了存款",
+   "U8"
+  ],
+  [
+   "（加）经 Gateway 进出 Arc 不收转账费，gas 照付",
+   "U15"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. Native USDC lands on the other chain.",
+     "zh": "上节课答案：B。|到对面那条链的是原生 USDC。",
+     "say": "Answer from last class: B. Native U S D C lands on the other chain."
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 在三座桥之间来回跑，累得冒汗，身后的路线越画越乱。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.6,
+     "text": "Chain A, cross. Chain B, cross again. Chain C...",
+     "zh": "去 A 链，过桥。去 B 链，再过桥。去 C 链……"
+    },
+    {
+     "bot": "confused",
+     "dur": 2.0,
+     "text": "Do I cross every single time?",
+     "zh": "每次都得过一遍桥？"
+    },
+    {
+     "text": "Not with Gateway. Deposit once, spend anywhere.",
+     "zh": "用 Gateway 就不用。|存一次，到处花。"
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "name": "一句话 + 比喻",
+   "visual": "一张霓虹储值卡，卡面写 USDC · Gateway；周围三家分店（三条链）都亮起“可刷”。",
+   "lines": [
+    {
+     "text": "Gateway is Circle's tool for one unified USDC balance.",
+     "zh": "Gateway 是 Circle 的工具，|让你有一份统一的 USDC 余额。",
+     "say": "Gateway is Circle's tool for one unified U S D C balance."
+    },
+    {
+     "text": "Think of a prepaid card for a chain of stores.",
+     "zh": "想象一张连锁店的储值卡。"
+    },
+    {
+     "text": "Load it once, and every branch will take it.",
+     "zh": "充一次值，|哪家分店都能刷。"
+    },
+    {
+     "text": "Your deposits can sit on different chains, but you see one balance.",
+     "zh": "你的存款可以分散在不同的链上，|但你看到的是一份余额。"
+    }
+   ]
+  },
+  {
+   "id": "how",
+   "name": "怎么运作",
+   "visual": "左：存进金库（Gateway Wallet）；签名锁图标；右：在目标链取出（Gateway Minter），秒表显示 < 0.5 s；底部一排小运钞车代表批次结算。",
+   "lines": [
+    {
+     "text": "Step one. Deposit USDC into Gateway on any supported chain.",
+     "zh": "第一步：在任一支持的链上，|把 USDC 存进 Gateway。",
+     "say": "Step one. Deposit U S D C into Gateway on any supported chain."
+    },
+    {
+     "text": "It goes into a vault contract. Circle can't move it without your signature.",
+     "zh": "钱进了一个金库合约，|没有你的签名，Circle 也动不了。"
+    },
+    {
+     "text": "Step two. Need it on another chain? Just ask for it there.",
+     "zh": "第二步：要在别的链上用，|直接在那边取。"
+    },
+    {
+     "text": "Once your deposit is final, it's minted there in under half a second.",
+     "zh": "存款确认之后，|不到半秒就在那边铸造到账。"
+    },
+    {
+     "text": "Behind the scenes, Gateway settles up in batches.",
+     "zh": "在后台，|Gateway 按批次结算。"
+    }
+   ]
+  },
+  {
+   "id": "compare",
+   "name": "和上节课的区别",
+   "visual": "左：CCTP 一辆辆车单程跑；右：Gateway 一张卡在三家店刷；最后一个小卡：经 Gateway 进出 Arc，转账费 0，gas 照付。",
+   "lines": [
+    {
+     "text": "Here's the difference from last class.",
+     "zh": "这就是和上节课的区别。"
+    },
+    {
+     "text": "CCTP moves your money one trip at a time.",
+     "zh": "CCTP 一趟一趟地搬钱。",
+     "say": "C C T P moves your money one trip at a time."
+    },
+    {
+     "text": "Gateway parks it first, then lets you spend it wherever you are.",
+     "zh": "Gateway 先把钱存好，|你在哪儿就在哪儿花。"
+    },
+    {
+     "text": "And moving to or from Arc through Gateway has no transfer fee. You still pay gas.",
+     "zh": "而且经 Gateway 进出 Arc|不收转账费，gas 照付。"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "One card. No more bridge marathons!",
+     "zh": "一张卡，不用再跑过桥马拉松了！"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "两个数据框：7 天存入 3,987 笔共约 3.55 亿 USDC；转出 16,470 笔共约 3.54 亿；中间一扇旋转门。",
+   "boxes": [
+    "3,987 deposits · ≈ 355M USDC in · 7 days · Arc mainnet · to Nov 19, 2026",
+    "16,470 transfers out · ≈ 354M USDC out · same 7 days"
+   ],
+   "lines": [
+    {
+     "text": "Real numbers from Arc mainnet, over seven days.",
+     "zh": "主网实测，7 天的数字。"
+    },
+    {
+     "text": "3,987 deposits brought in about 355 million USDC.",
+     "zh": "3,987 笔存入，|约 3.55 亿 USDC 进来。",
+     "say": "Three thousand nine hundred eighty-seven deposits brought in about three hundred fifty-five million U S D C."
+    },
+    {
+     "text": "16,470 transfers took out about 354 million.",
+     "zh": "16,470 笔转出，|约 3.54 亿出去。",
+     "say": "Sixteen thousand four hundred seventy transfers took out about three hundred fifty-four million."
+    },
+    {
+     "bot": "confused",
+     "dur": 2.2,
+     "text": "So the vault is a revolving door?",
+     "zh": "所以金库是个旋转门？"
+    },
+    {
+     "text": "Pretty much. Almost as much went out as came in.",
+     "zh": "差不多。|进多少，几乎就出多少。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "金库录屏：胶囊滑进金库门、气动管、运钞车开出。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Vault.",
+     "zh": "在不夜城，这里是金库。"
+    },
+    {
+     "text": "Deposits slide in through the vault door.",
+     "zh": "存入的钱，|从金库门滑进去。"
+    },
+    {
+     "text": "Transfers out ride armored vans to the Bridge.",
+     "zh": "转出的钱，|坐运钞车去跨链桥。"
+    },
+    {
+     "text": "And each batch rolls out of the side gate.",
+     "zh": "每个批次，|从侧门开出去。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想把答案存进金库下节课再取，被拒。",
+   "lines": [
+    {
+     "text": "Load the card. One balance. Spend it anywhere.",
+     "zh": "充好卡，一份余额，|到哪儿都能花。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "Moving USDC to Arc through Gateway: what's the transfer fee?",
+     "zh": "经 Gateway 把 USDC 转到 Arc，|转账费是多少？",
+     "say": "Moving U S D C to Arc through Gateway: what's the transfer fee?"
+    },
+    {
+     "text": "One percent, zero, or ten dollars?",
+     "zh": "百分之一、零，|还是十美元？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.4,
+     "text": "Can I deposit my answer and withdraw it next class?",
+     "zh": "我能把答案存进去，下节课再取吗？"
+    },
+    {
+     "text": "Cute. Answer next class.",
+     "zh": "想得挺美。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "Moving USDC to Arc through Gateway: what's the transfer fee?",
+  "options": [
+   "One percent",
+   "Zero",
+   "Ten dollars"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "统一余额、非托管托管合约、存款确认后不到 500 毫秒在目标链铸造",
+   "developers.circle.com/gateway、gateway/concepts/technical-guide",
+   "2026-12-10 核实"
+  ],
+  [
+   "没有用户授权 Circle 不能转走或销毁存款；7 天免信任取回",
+   "developers.circle.com/gateway/concepts/technical-guide",
+   "2026-12-10 核实"
+  ],
+  [
+   "Arc 作为源链或目标链时不收转账费；gas 费另计",
+   "developers.circle.com/gateway/references/fees",
+   "2026-12-10 核实"
+  ],
+  [
+   "7 天存入 3,987 笔约 3.55 亿、转出 16,470 笔约 3.54 亿",
+   "设计文档 §4 第 5 集",
+   "截至 2026-11-19 的 7 天实测"
+  ],
+  [
+   "城里：存入胶囊进金库门、转出运钞车去跨链桥、批处理从侧门开出（BatchProcessed）",
+   "openspec/specs/venue-vault",
+   "—"
+  ]
+ ]
+}

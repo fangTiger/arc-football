@@ -1,0 +1,367 @@
+{
+ "_说明": "第 2 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep02-transaction",
+ "lesson": 2,
+ "label": "LESSON 2 · INSIDE A TRANSACTION",
+ "title": "What's inside a transaction?",
+ "zhTitle": "一笔链上交易里有什么",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：一笔交易 = 一张明信片，背面印着快递单；快递单五行：寄件人/收件人（地址）、运单号（交易哈希）、班次（区块，呼应第 1 集的黄色大巴，明信片搭大巴）、邮费（手续费）、内容栏（事件日志）。",
+  "开头 3 秒公布第 1 集答案 B。",
+  "城里实拍：体育场点开一次传球的详情卡并展开“整笔交易”；灯塔的巨鲸光束。",
+  "小测验答案 C（任何人），和开场钩子首尾呼应，放进第 3 集开头。"
+ ],
+ "must": [
+  [
+   "1. 地址：寄件人和收件人，公开的",
+   "U8、U9"
+  ],
+  [
+   "2. 交易哈希：运单号，每笔唯一，能在区块浏览器查到",
+   "U10、U11"
+  ],
+  [
+   "3. 区块：装上了哪一车、什么时候",
+   "U12"
+  ],
+  [
+   "4. 手续费：运费，在 Arc 上用 USDC 付",
+   "U13"
+  ],
+  [
+   "5. 事件日志：内容栏，比如 Transfer；不夜城的画面来自链上数据",
+   "U14–U16"
+  ],
+  [
+   "6. 链上透明：大额转账谁都看得到，有人专门盯巨鲸",
+   "U2、U3、U17–U19、U23–U24、U28–U29"
+  ],
+  [
+   "（加）隐私功能在 Arc 路线图上，尚未上线",
+   "U4"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课的测验卡缩小出现，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. A new block about every half second.",
+     "zh": "上节课答案：B。|约每半秒一个块。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "小 402 开心地把一枚币塞进信封，封口贴上爱心；随后信封被老师翻成一张明信片。",
+   "lines": [
+    {
+     "bot": "happy",
+     "dur": 2.4,
+     "text": "I just sent my friend 5 USDC. Top secret!",
+     "zh": "我刚给朋友转了 5 USDC。绝对保密！"
+    },
+    {
+     "bot": "confused",
+     "dur": 1.8,
+     "text": "Nobody else can see it, right?",
+     "zh": "别人看不到吧？"
+    },
+    {
+     "text": "Sorry, 402. Everyone can see it.",
+     "zh": "抱歉，402：|谁都看得到。"
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "name": "一句话 + 比喻",
+   "visual": "白卡：PUBLIC · anyone can read it；路线图小卡 Privacy · planned；然后一张明信片翻到背面，露出快递单。",
+   "lines": [
+    {
+     "text": "On Arc, transactions are public. Anyone can read them.",
+     "zh": "在 Arc 上，交易是公开的，|谁都能看。"
+    },
+    {
+     "text": "Opt-in privacy is on Arc's roadmap, but it's not live yet.",
+     "zh": "可选的隐私功能在 Arc 路线图上，|但现在还没上线。"
+    },
+    {
+     "text": "So think of a transaction as a postcard, not a sealed letter.",
+     "zh": "所以把交易想成一张明信片，|而不是密封的信。"
+    },
+    {
+     "text": "The shipping label is printed right on the back.",
+     "zh": "快递单就印在背面。"
+    }
+   ]
+  },
+  {
+   "id": "label",
+   "name": "读快递单（上）",
+   "visual": "大号快递单卡片，五行逐行点亮：FROM / TO、TX HASH、BLOCK；说到区块时一辆黄色大巴从卡片下方开过。",
+   "lines": [
+    {
+     "text": "Let's read the label, line by line.",
+     "zh": "我们逐行读这张单子。"
+    },
+    {
+     "text": "First line: who sent it, and who gets it. Both are addresses.",
+     "zh": "第一行：谁寄、谁收，|都是地址。"
+    },
+    {
+     "text": "An address doesn't show your name, but everything it does is public.",
+     "zh": "地址上没有你的名字，|但它做的每件事都公开。"
+    },
+    {
+     "text": "The transaction hash is the tracking number.",
+     "zh": "交易哈希就是运单号。"
+    },
+    {
+     "text": "Each one is unique. Paste it into a block explorer to find it.",
+     "zh": "每笔都独一无二，|贴进区块浏览器就能查到。"
+    },
+    {
+     "text": "The block tells you which bus your postcard rode, and when.",
+     "zh": "区块告诉你，这张明信片|搭的是哪一班大巴、什么时候。"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.2,
+     "text": "Bus? Oh! The yellow ones from last class!",
+     "zh": "大巴？哦！上节课那些黄色的！"
+    }
+   ]
+  },
+  {
+   "id": "logs",
+   "name": "读快递单（下）",
+   "visual": "快递单下半部分：FEE 一行（USDC 邮票）；CONTENTS 一行展开成 Transfer：from → to · amount；最后单子化成一个小小的不夜城剪影。",
+   "lines": [
+    {
+     "text": "The fee is the postage. On Arc, it's paid in USDC.",
+     "zh": "手续费就是邮费，|在 Arc 上用 USDC 付。"
+    },
+    {
+     "text": "Then the event logs: the contents line on the label.",
+     "zh": "接着是事件日志，|相当于单子上的“内容”一栏。"
+    },
+    {
+     "text": "A Transfer event says who sent how much to whom.",
+     "zh": "Transfer 事件写明|谁给谁转了多少。"
+    },
+    {
+     "text": "Night City is drawn from on-chain data like this.",
+     "zh": "不夜城的画面，|都来自这样的链上数据。"
+    }
+   ]
+  },
+  {
+   "id": "whales",
+   "name": "链上透明与巨鲸",
+   "visual": "小 402 的 0.006 USDC 小票被放大到全屏，402 脸红、屏幕被打上马赛克；然后海面上浮起一头霓虹巨鲸，身上标着 ≥ 100,000 USDC。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.6,
+     "text": "Wait. So everyone saw me pay 0.006 USDC for a joke?",
+     "zh": "等等，那大家都看到我花 0.006 USDC 买了个笑话？"
+    },
+    {
+     "text": "Yes. And it stays on the chain for good.",
+     "zh": "对，而且会一直留在链上。"
+    },
+    {
+     "text": "Because it's all public, people watch the big transfers.",
+     "zh": "正因为全公开，|有人专门盯着大额转账。"
+    },
+    {
+     "text": "Wallets that move huge amounts are nicknamed whales.",
+     "zh": "动辄转出巨款的钱包，|被叫作“巨鲸”。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "一镜一个虚线数据框；第二个框旁边一头小鲸鱼每隔一会儿游过。",
+   "boxes": [
+    "≈ 5,400 / hour · USDC transfers on Arc · Arc mainnet · Nov 19, 2026（换算：平均每秒约 1.5 笔）",
+    "≈ 1.6 / min · transfers of 100,000 USDC or more · Arc mainnet · Dec 5, 2026（换算：平均约每 40 秒一笔）"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看几个主网实测数字。"
+    },
+    {
+     "text": "USDC changed hands about 5,400 times an hour.",
+     "zh": "USDC 每小时|约转账 5,400 笔。",
+     "say": "U S D C changed hands about five thousand four hundred times an hour."
+    },
+    {
+     "text": "On average, that's one and a half transfers every second.",
+     "zh": "平均下来，|每秒 1.5 笔。"
+    },
+    {
+     "text": "Transfers of 100,000 USDC or more happen about 1.6 times a minute.",
+     "zh": "10 万 USDC 以上的大额转账，|每分钟约 1.6 笔。",
+     "say": "Transfers of a hundred thousand U S D C or more happen about one point six times a minute."
+    },
+    {
+     "text": "That's a big one roughly every forty seconds.",
+     "zh": "差不多每 40 秒|就有一笔大额转账。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "体育场录屏：点开一次传球，展开“整笔交易”；再切灯塔：光束扫向巨鲸落点。",
+   "lines": [
+    {
+     "text": "This is happening right now in Night City.",
+     "zh": "这些此刻正在不夜城里发生。"
+    },
+    {
+     "text": "In the Stadium, the biggest USDC transfers become passes on the pitch.",
+     "zh": "在体育场，|大额 USDC 转账会变成场上的传球。",
+     "say": "In the Stadium, the biggest U S D C transfers become passes on the pitch."
+    },
+    {
+     "text": "Tap a pass, and you can read its whole label.",
+     "zh": "点开一次传球，|就能读到整张快递单。"
+    },
+    {
+     "text": "At the Lighthouse, the beam swings toward each whale.",
+     "zh": "在灯塔，|光束扫向每一头巨鲸。"
+    },
+    {
+     "text": "Blue for 100,000, white for a million, gold for ten million.",
+     "zh": "蓝色 10 万，白色 100 万，|金色 1,000 万。",
+     "say": "Blue for a hundred thousand, white for a million, gold for ten million."
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想花 0.006 USDC 把答案保密，被拒。",
+   "lines": [
+    {
+     "text": "Public postcards. Five-line labels. Whales in plain sight.",
+     "zh": "公开的明信片，五行快递单，|一览无余的巨鲸。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "Who can see 402's 5 USDC transfer?",
+     "zh": "谁能看到 402|那笔 5 USDC 的转账？",
+     "say": "Who can see four oh two's five U S D C transfer?"
+    },
+    {
+     "text": "Just the friend, just the two of them, or anyone?",
+     "zh": "只有朋友、只有他俩，|还是任何人？"
+    },
+    {
+     "bot": "idle",
+     "dur": 2.4,
+     "text": "Can I keep my answer private for 0.006 USDC?",
+     "zh": "0.006 USDC，能把我的答案保密吗？"
+    },
+    {
+     "text": "Nope. Nice try. Answer next class.",
+     "zh": "不行，想得美。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "Who can see 402's 5 USDC transfer?",
+  "options": [
+   "Just the friend",
+   "Just the two of them",
+   "Anyone"
+  ],
+  "answer": "C"
+ },
+ "sources": [
+  [
+   "交易公开、可在区块浏览器查到",
+   "Arc 主网区块浏览器 explorer.arc.io（项目 src/config.js）",
+   "2026-12-10 核实"
+  ],
+  [
+   "隐私功能在路线图上、尚未上线（Arc Privacy Sector · Planned）",
+   "Arc 文档 System overview",
+   "2026-12-09 核实"
+  ],
+  [
+   "手续费用 USDC 付",
+   "Arc 文档 Stablecoin-native model",
+   "2026-12-09 核实"
+  ],
+  [
+   "USDC 转账约 5,400 笔/小时",
+   "设计文档 §4 第 2 集",
+   "2026-11-19 实测"
+  ],
+  [
+   "10 万 USDC 以上转账约 1.6 笔/分钟",
+   "设计文档 §4 第 2 集",
+   "2026-12-05 实测"
+  ],
+  [
+   "平均每秒 1.5 笔、约每 40 秒一笔大额转账",
+   "由上面两个实测数字换算（5,400 ÷ 3,600；60 ÷ 1.6 ≈ 37.5 秒）",
+   "—"
+  ],
+  [
+   "灯塔档位：蓝 ≥10 万、白 ≥100 万、金 ≥1,000 万",
+   "openspec/specs/venue-lighthouse",
+   "—"
+  ],
+  [
+   "0.006 USDC（小 402 的固定梗）",
+   "设计文档 §2.1、第 6 集 x402 中位数",
+   "2026-11-19 实测"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "明信片/包裹混用统一为明信片；事件日志改称“内容栏”；U1、U8、U23 改顺口；U11 缩短"
+  ],
+  [
+   "导演",
+   "小测验改考本集误解（谁能看到 402 的转账），答案“任何人”，和钩子呼应"
+  ],
+  [
+   "导演",
+   "402 的固定梗换成脸红打码，不再重复死机冒烟"
+  ],
+  [
+   "产品",
+   "U26 球场只放大额 USDC 转账，不是每笔；U16 改成“来自链上数据”；U24 改成平均每 40 秒一笔大额转账"
+  ],
+  [
+   "产品",
+   "U4 改为“可选的隐私功能”；U22 加 on average；U34 加 on Arc today，避免和隐私路线图矛盾"
+  ],
+  [
+   "导演（第二轮）",
+   "U34 不再说 it's public，避免泄露测验答案；U24 避免和 U22 重复 On average"
+  ]
+ ]
+}
