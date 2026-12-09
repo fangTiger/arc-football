@@ -108,6 +108,9 @@ export async function loadVenue(id, city, feedStatus) {
   } else if (id === 'dock') {
     const { loadDock } = await import('./dock/index.js');
     venue = await loadDock(pickNet(location.search));
+  } else if (id === 'cinema') {
+    const { loadCinema } = await import('./cinema/index.js');
+    venue = await loadCinema();
   } else if (id === 'newsstand') {
     const { loadNewsstand } = await import('./newsstand/index.js');
     venue = await loadNewsstand();

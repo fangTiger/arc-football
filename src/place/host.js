@@ -2,7 +2,7 @@ import { parse, serialize, writeHomePreference } from './router.js';
 
 // 统一调度场景生命周期。时间戳为毫秒，传给场景的增量为秒。
 export function createHost({
-  engine, scenes, initial, transition, background, loadScene, onActivate, now = () => performance.now(),
+  engine, scenes, initial, transition, background, loadScene, onActivate, onRoute, now = () => performance.now(),
   raf = globalThis.requestAnimationFrame?.bind(globalThis), history = globalThis.history,
   location = globalThis.location, events = globalThis,
   routeOptions, storage,
@@ -13,7 +13,8 @@ export function createHost({
   const timeout = mobile || deviceMemory <= 4 ? 60_000 : 300_000;
   let active, route, lastFrame, runningTransition, navigation = 0, renderTime = 0;
   const pauses = new Set();
-  const place = { pauseRendering() {
+  let visit;
+  const place = { get signal() { return visit?.signal; }, pauseRendering() {
     const pause = Symbol();
     pauses.add(pause);
     return () => {
@@ -22,17 +23,20 @@ export function createHost({
   } };
 
   function expire(entry, time) {
-    if (entry.state === 'suspended' && !entry.scene.retained && time - entry.leftAt >= timeout) {
+    if (entry.state === 'suspended' && !entry.scene.retained && (entry.scene.disposeOnLeave || time - entry.leftAt >= timeout)) {
       entry.scene.dispose();
       entry.state = 'disposed';
     }
   }
 
   function switchTo(nextRoute, opts) {
+    visit?.abort();
+    visit = new AbortController();
     const next = entries.get(nextRoute.place) ?? entries.get('stadium');
     route = next === entries.get(nextRoute.place) ? nextRoute : { ...nextRoute, place: next.scene.id, focus: null };
     if (active === next) {
       active.scene.onRoute?.(route, opts);
+      onRoute?.({ route, go, place });
       return;
     }
     const interrupted = runningTransition?.progress?.() ?? undefined;
@@ -54,6 +58,7 @@ export function createHost({
     next.state = 'active';
     if (!opts?.background) onActivate?.(next.scene.id);
     engine.setView(next.scene.scene, next.scene.camera);
+    if (!opts?.background) onRoute?.({ route, go, place });
     if (from && !opts?.initial) runningTransition = transition?.(from.scene, next.scene, route, { ...opts, interrupted });
   }
 
@@ -109,7 +114,7 @@ export function createHost({
         if (!new URLSearchParams(location.search).has('place') && state?.arcPlace !== route.place) {
           history.replaceState({ ...state, arcPlace: route.place }, '');
         }
-        history.pushState(next.legacy ? { ...state, arcPlace: next.place } : state, '',
+        history[opts?.replace ? 'replaceState' : 'pushState'](next.legacy ? { ...state, arcPlace: next.place } : state, '',
           location.pathname + search + location.hash);
       }
       switchTo(next, opts);
@@ -124,7 +129,7 @@ export function createHost({
   }
 
   function go(id, opts) {
-    const search = serialize({ place: id, focus: opts?.focus, addr: opts?.addr }, location.search, { ...routeOptions, previous: route.place });
+    const search = serialize({ place: id, focus: opts?.focus, addr: opts?.addr, lesson: opts?.lesson }, location.search, { ...routeOptions, previous: route.place });
     return navigate(readRoute(search, id), opts, search);
   }
 

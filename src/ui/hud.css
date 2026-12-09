@@ -387,3 +387,6 @@ body.tv :is(#langBtn,#aboutBtn){display:none}
 #card .tx-anatomy li+li{margin-top:3px}
 #card .tx-anatomy :is(code,.tx-anatomy-number){font-family:var(--mono);font-variant-numeric:tabular-nums}
 #card .tx-anatomy button{font-size:inherit;padding:1px 6px;vertical-align:baseline}
+
+#brand .venue-cinema-tool{display:block;margin:6px 0 2px;padding:5px 9px;border:1px solid #d998b486;border-radius:6px;background:#302532;color:#ffe2ee;font:inherit;cursor:pointer}
+#brand .venue-cinema-tool:hover{background:#402c38}

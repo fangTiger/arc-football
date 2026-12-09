@@ -28,6 +28,7 @@ import { INTENT_FILTER, intentTopic, POST_FILTER, postMapSample } from '../src/v
 import { EXCHANGE_FILTERS, INITIALIZE_V4 } from '../src/venue/exchange/filters.js';
 import { hex as exchangeHex, listingLog, swapLog, POOL as EXCHANGE_POOL, TOKEN as EXCHANGE_TOKEN } from './fixtures/exchange/logs.mjs';
 import { dockMapSample, MINT_V3 } from '../src/venue/dock/filters.js';
+import { testCinema } from './e2e-city-cinema.mjs';
 import { testBeat } from './e2e-city-beat.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
@@ -110,7 +111,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, cinema, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -153,8 +154,8 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
       unexpected.push('已阻断未配置的请求 ' + url.origin + url.pathname);
       return route.abort();
     });
-    await context.addInitScript(webgl2 => {
-      window.__cityE2E = { webgl2: 0, feeHistory: 0 };
+    await context.addInitScript(({ webgl2, cinema }) => {
+      window.__cityE2E = { webgl2: 0, feeHistory: 0, cinema };
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
         if (type === 'webgl2' && !webgl2) return null;
@@ -168,7 +169,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         return fetch.call(this, input, init);
       };
       localStorage.setItem('arc-city-hints', 'seen');
-    }, webgl2);
+    }, { webgl2, cinema });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await scenario(page, chunks);
@@ -489,7 +490,14 @@ try {
         await focusVenue(page, id);
         await panel.waitFor();
         assert.equal((await panel.boundingBox()).width, 340);
-        const copy = await panel.innerText();
+        // 夜校片名沿用定稿，可包含相关标准和产品名。
+        const copy = await panel.evaluate(node => {
+          const titles = node.querySelector('.city-cinema');
+          if (!titles) return node.innerText;
+          return [...node.children].flatMap(child => child === titles.parentElement
+            ? [...child.children].filter(row => row !== titles).map(row => row.innerText)
+            : child.innerText).join('\n');
+        });
         assert.doesNotMatch(copy, banned, id);
         assert.equal(await panel.locator('.city-hop').count(), 0);
         assert.ok(await panel.locator('.city-intro dt').count());
@@ -500,6 +508,7 @@ try {
 
   const newsRequests = [];
   let extra = false;
+  await testCinema(test, open, settled);
   await test('报刊亭：地图入口、列表、搜索、号外和高档预算', async (page, chunks) => {
     const dir = process.env.CITY_NEWSSTAND_SHOTS ?? root + 'output/venue-newsstand';
     mkdirSync(dir, { recursive: true });

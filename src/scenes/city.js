@@ -355,6 +355,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }, 3000);
   }
 
+  let placeContext;
   function prepare(ctx) {
     if (world) return;
     builtLow = low();
@@ -376,7 +377,14 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const bridge = world.bridgeTops[0];
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
-    hud = createCityHud({ places, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter });
+    hud = createCityHud({ places, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter,
+      openCinema(ep) {
+        const place = placeContext, signal = place.signal;
+        void import('../cinema/open.js').then(({ openEpisodeRoute }) => {
+          if (!signal.aborted) openEpisodeRoute(ep.slug, { go: changeScene, place });
+        }).catch(error => console.warn('放映入口加载失败：', error));
+      },
+    });
     document.addEventListener('visibilitychange', syncFeeMeter);
     function go(id, opts) {
       const request = ++navigation;
@@ -477,7 +485,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         },
       };
     },
-    resume({ route, go, from }) {
+    resume({ route, go, from, place }) {
+      if (place) placeContext = place;
       const restore = parked && from === 'lighthouse' && route.focus && route.focus === visit?.focus;
       parked = false;
       visit = route;

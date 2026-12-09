@@ -21,6 +21,7 @@ export const LAYOUT = [
   { id: 'apartments', district: 'civic', pos: [260, 880], status: 'live', clear: 40 },
   { id: 'council', district: 'civic', pos: [-20, 950], status: 'live', clear: 49 },
   { id: 'agents', district: 'civic', pos: [-625, 1070], status: 'live', clear: 38 },
+  { id: 'cinema', district: 'civic', pos: [365, 740], status: 'live', clear: 38 },
   { id: 'newsstand', district: 'civic', pos: [-150, 790], status: 'live', clear: 17 },
 ];
 export const DISTRICTS = {

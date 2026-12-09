@@ -5,6 +5,7 @@ import { DISTRICTS } from './catalog.js';
 import { newsTime } from './i18n-city-common.js';
 import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
+import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
@@ -35,7 +36,7 @@ function introRow(list, label, value, cls) {
   return body;
 }
 
-export function createCityHud({ places, contracts, low, reduced, openedAt, onPanelChange }) {
+export function createCityHud({ places, contracts, low, reduced, openedAt, onPanelChange, openCinema }) {
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
@@ -157,6 +158,19 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     } else {
       introRow(intro, p.id === 'clock' ? 'SeeClock' : 'See', t('citySee_' + p.id));
       if (p.id !== 'council' || data.samples?.council) panelMetric = introRow(intro, 'Now', '', 'city-metric');
+      const episodes = episodesForVenue(p.id);
+      if (episodes.length) {
+        const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
+        for (const ep of episodes) {
+          const released = isReleased(ep);
+          const show = seriesFor(ep);
+          const title = ep.title[lang()];
+          const label = show.id === 'night-school' ? t('cinemaEpisode', { n: ep.number, title })
+            : show.title[lang()] + ' · ' + title;
+          row.append(button(released ? '▶ ' + label : label + ' · ' + t('cinemaComing'),
+            () => openCinema(ep), 'city-cinema-episode'));
+        }
+      }
       if (p.id === 'clock') {
         const meter = element('section', 'city-meter');
         meterBody = element('div');

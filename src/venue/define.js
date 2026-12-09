@@ -399,10 +399,18 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         });
         void startBackfill(ctx);
         localize();
+        if (import.meta.env?.VITE_CINEMA_MEDIA_BASE || globalThis.__cityE2E?.cinema) {
+          const visitSignal = handlers.signal;
+          void import('../cinema/open.js').then(({ cinemaTool }) => {
+            if (visitSignal.aborted) return;
+            const tool = cinemaTool(id, ctx, visitSignal);
+            if (tool) overlay.append(tool);
+          }).catch(error => console.warn('讲解入口加载失败：', error));
+        }
         cues?.resume();
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
-        interior.resume?.();
+        interior.resume?.(ctx);
         if (engine.webgl && interior.interaction) {
           const { onSelect, handlesDrag, ...options } = interior.interaction;
           picker = createPicker({
@@ -421,6 +429,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         }
         interior.ambient?.resume();
       },
+      onRoute(route) { interior.onRoute?.(route); },
       suspend() {
         query?.stop();
         if (session) { subscription?.(); subscription = undefined; }

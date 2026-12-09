@@ -1,6 +1,6 @@
 import { CITY_ENABLED, HOME_PLACE } from '../config.js';
 
-const PLACES = new Set('stadium fx mint vault gold exchange lending workshop launchpad dock lighthouse bazaar vending keys gallery agents council clock post apartments newsstand bridge arcade'.split(' '));
+const PLACES = new Set('stadium fx mint vault gold exchange lending workshop launchpad dock lighthouse bazaar vending keys gallery agents council clock post apartments newsstand bridge arcade cinema'.split(' '));
 
 const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv', 'capture'];
 const HOME_KEY = 'arc.home';
@@ -28,11 +28,13 @@ export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, p
     else if (!STADIUM_PARAMS.some(key => params.has(key))
       && home !== 'stadium' && !narrow && preference !== 'stadium') id = 'map';
   }
+  const episode = id === 'cinema' ? params.get('ep') : null;
+  if (episode) id = 'map';
   const unknown = id !== 'map' && !PLACES.has(id);
   const place = unknown ? 'map' : id;
   const focus = params.get('focus');
   return {
-    place, legacy, params, focus: place === 'map' && PLACES.has(focus) ? focus : null,
+    place, legacy, params, ...(episode && { episode }), focus: place === 'map' && PLACES.has(focus) ? focus : null,
     ...((unknown || (place === 'map' && focus && !PLACES.has(focus))) && { notice: 'unknown-place' }),
   };
 }
@@ -44,6 +46,9 @@ export function serialize(state, search, options = {}) {
   const place = cityEnabled ? state.place : 'stadium';
   if (place === (cityEnabled ? home : 'stadium')) params.delete('place');
   else params.set('place', place);
+  params.delete('ep');
+  if (place === 'cinema' && state.lesson) params.set('lesson', state.lesson);
+  else params.delete('lesson');
   if (place === 'map' && PLACES.has(state.focus)) params.set('focus', state.focus);
   else params.delete('focus');
   if (place === 'stadium' && state.addr) {

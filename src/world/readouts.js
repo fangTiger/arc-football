@@ -1,3 +1,4 @@
+import { allEpisodes, isReleased } from '../cinema/catalog.js';
 import { arcadeCounts } from '../venue/arcade/catalog.js';
 import { formatSummaryAmount } from '../venue/amount.js';
 import { STATS_WINDOW_MS } from '../config.js';
@@ -13,6 +14,9 @@ export function placeSummary(place, data, now = Date.now()) {
   const { id, status } = place;
   if (status === 'planned') return t('cityStatus_planned');
   const key = 'cityNow_' + id;
+  if (id === 'cinema') return t(key, {
+    n: count(allEpisodes.length), released: count(allEpisodes.filter(ep => isReleased(ep)).length),
+  });
   if (id === 'arcade') { const { n, booths } = arcadeCounts(); return t(key, { n: count(n), booths: count(booths) }); }
   const sample = data.samples?.[id];
   if (id === 'lending') return sample ? t(key, { n: count(sample.utilization * 100) }) : t('cityLendingFirstVisit');

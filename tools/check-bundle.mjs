@@ -73,7 +73,8 @@ log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzi
 const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 // 城市原预算加上远景合批、贴图采样和切换逻辑的 1.5 kB；外观及内景仍分别计算。
-budget('3D 城市分块', [city], 60_500 + 2_000);
+// 地图介绍卡、放映入口和取景逻辑新增 0.5 kB 余量。
+budget('3D 城市分块', [city], 60_500 + 2_000 + 500);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -83,7 +84,8 @@ assert.ok(interiors.includes(mint), '造币厂应按需加载');
 assert.ok(!initial.includes(manifest[mint].file), '造币厂分块不能进入首包依赖');
 const registryFiles = related(registry, initial);
 const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, initial)])];
-budget('造币厂及所需分块', venueFiles(mint), 80000);
+// 场所共享的放映入口及双语文案单独预留 0.8 kB。
+budget('造币厂及所需分块', venueFiles(mint), 80_800);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
@@ -182,7 +184,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_000 : 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 : 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -283,4 +285,25 @@ const exteriors = 'src/world/exteriors.js';
 assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exteriors].file),
   '地图场所外观应按需加载');
 // 发射台几何与导览文案只随地图外观加载。
-budget('地图场所外观（含发射台）', [manifest[exteriors].file], 6_650);
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 7_750);
+
+const cinema = 'src/venue/cinema/index.js';
+const player = 'src/cinema/player.js';
+const mapFiles = related('src/scenes/city.js');
+assert.ok(interiors.includes(cinema) && manifest[player]?.isDynamicEntry, '放映厅室内与播放层应按需加载');
+const cinemaFiles = related(cinema, [...initial, ...registryFiles, ...mapFiles]);
+const playerFiles = related(player, [...initial, ...mapFiles]);
+for (const files of [initial, mapFiles]) {
+  assert.ok(!files.includes(manifest[cinema].file) && !files.includes(manifest[player].file),
+    '地图与首包不能预载放映厅室内和播放层');
+  assert.ok(!files.some(file => /\/(?:poster|ui)-[^/]+\.js$/.test(file)), '地图与首包不能预载放映海报');
+}
+budget('放映厅入场新增分块', cinemaFiles, 28_000);
+budget('播放层及其按需依赖', playerFiles, 16_000);
+assert.ok(initialGzip - 198_412 <= 800, '放映厅路由使首包增量超出预算');
+log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
+
+// 与放映厅改动前同一工具链的构建比较，计入地图加载时的全部静态 JS。
+const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
+const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')), 307_430 + 5_000);
+log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

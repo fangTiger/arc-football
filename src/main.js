@@ -117,6 +117,20 @@ function start(scene) {
       if (first.id === 'council' && id === 'map') void startFeed();
       if (!engine.webgl && id === 'stadium') showWebglNotice(false);
     },
+    onRoute({ route, go, place }) {
+      const stadiumTool = CITY_ENABLED && route.place === 'stadium' &&
+        (import.meta.env.VITE_CINEMA_MEDIA_BASE || window.__cityE2E?.cinema);
+      if (!route.episode && !stadiumTool) return;
+      const { signal } = place;
+      void import('./cinema/open.js').then(({ openEpisodeRoute, cinemaTool }) => {
+        if (signal.aborted) return;
+        if (route.episode) openEpisodeRoute(route.episode, { go, place }, true);
+        else {
+          const tool = cinemaTool('stadium', { go, place }, signal);
+          if (tool) document.getElementById('brand').append(tool);
+        }
+      }).catch(error => console.warn('放映入口加载失败：', error));
+    },
     transition,
   });
   debug.place = () => {

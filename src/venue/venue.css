@@ -28,3 +28,6 @@ body.venue-active:not(.tv) > #report[data-venue-report]:not([hidden]){display:bl
 @media(prefers-reduced-motion:reduce){.venue-transaction-markers > .venue-transaction-marker{animation:none}}
 
 .venue-shell[inert] *{animation-play-state:paused!important}
+
+.venue-shell > .venue-cinema-tool { margin-inline-start: 0; color: #ffe2ee; border-color: #d998b486; }
+.venue-shell > .venue-cinema-tool:hover { background: #402c38; }
