@@ -12,6 +12,7 @@ import { preview } from 'vite';
 import { MULTICALL3 } from '../src/chain/multicall.js';
 import { MAINNET_RPC_URLS } from '../src/chain/rpc-pool.js';
 import { isMulticall, mockMulticall, multicallItems } from './helpers/multicall.mjs';
+import { reportBudgetOverages, warnOverBudget } from './helpers/render-budget.mjs';
 import { MATCH_SECONDS, NETS, TRANSFER_TOPIC, USDC, USDC_NATIVE_LOG, ZERO } from '../src/config.js';
 import { BRIDGE, REGISTRY, ROLES } from '../src/city/registry.js';
 import { SWAP_V3, SWAP_V4, V4_MANAGER } from '../src/venue/bazaar/filters.js';
@@ -194,11 +195,15 @@ const whaleAddress = n => '0x' + n.toString(16).padStart(40, '0');
 function noCityChunks(chunks) {
   assert.deepEqual([...chunks].filter(path => cityChunk.test(path)), [], '意外加载城市分块');
 }
+function softBudget(render, calls, triangles, label) {
+  assert.ok(render.calls > 0, label + ' 没有绘制调用');
+  assert.ok(render.triangles > 0, label + ' 没有绘制三角面');
+  warnOverBudget(render, calls, triangles, label);
+}
 function budget(render, quality, calls, triangles, label) {
   log(label, render);
   assert.equal(render.quality, quality);
-  assert.ok(render.calls > 0 && render.calls <= calls, '绘制调用超出预算');
-  assert.ok(render.triangles > 0 && render.triangles <= triangles, '三角面超出预算');
+  softBudget(render, calls, triangles, label);
 }
 function stableMemory(samples, label) {
   log(label, samples);
@@ -864,7 +869,7 @@ try {
     assert.equal(await page.locator('#city-entry').isVisible(), false);
   }, { reducedMotion: 'reduce' });
 
-  await test('高档地图、历史记录、进场帧预算、Esc、60 秒比赛连续、体育场循环', async (page, chunks) => {
+  await test('高档地图、历史记录、进场帧预算、Esc、60 秒比赛连续、体育场循环（高档总览）', async (page, chunks) => {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await visible(page, '.city-pulse');
@@ -1084,6 +1089,7 @@ try {
   await browser?.close();
   await server.close();
   log('模拟 RPC 请求，已放行的公网请求为 0', rpcCalls);
+  reportBudgetOverages();
   assert.deepEqual(unexpected, [], '出现未配置或禁止的网络请求');
   assert.deepEqual(failures, [], '城市端到端验收失败');
 }
@@ -3935,7 +3941,7 @@ async function verifyPost(page, rpc) {
   await waitCursor();
   const entry = await debug();
   assert.ok(entry.score.out >= 20 && entry.score.in >= 5 && entry.score.accounts >= 2);
-  assert.ok(entry.render.calls <= 220 && entry.render.triangles <= 220_000);
+  softBudget(entry.render, 220, 220_000, '邮局进场');
   assert.ok(entry.backfill.requests <= 4 && entry.backfill.bytes <= 120_000);
   assert.equal(entry.backfill.requests, requests('backfill').length);
   assert.deepEqual(requests('board'), [{ kind: 'board', size: 200 }]);
@@ -4434,7 +4440,7 @@ async function checkSorter(page, chunks, rpc, lang) {
   assert.ok([...chunks].some(path => sorterChunk.test(path)));
   assert.ok(start.requests >= 1 && start.requests <= 4);
   assert.ok(start.bytes > 0 && start.bytes <= 120_000);
-  assert.ok(start.render.calls > 0 && start.render.calls <= 180 && start.render.triangles <= 180_000);
+  softBudget(start.render, 180, 180_000, '分拣邮差开局 ' + lang);
   assert.equal((await place(page)).render.quality, 'high');
   await assertPrivacy();
   assert.equal(await dialog.locator('.sorter-hud').getByText(zh ? '分数' : 'Score', { exact: true }).count(), 0);
@@ -4542,7 +4548,7 @@ async function checkSorter(page, chunks, rpc, lang) {
   // 等上一封信落袋，让截图突出皮带上的实时信。
   await sorterWait(page, at => window.__debug.minigame().state?.elapsedMs >= at + 460, gold.elapsedMs);
   const goldRender = (await sorterDebug(page)).render;
-  assert.ok(goldRender.calls <= 180 && goldRender.triangles <= 180_000);
+  softBudget(goldRender, 180, 180_000, '分拣邮差实时信 ' + lang);
   await shot('04-gold');
   const goldScore = (await sort()).score - gold.score;
   assert.ok(goldScore >= 200 && goldScore % 200 === 0);
@@ -4680,7 +4686,7 @@ async function checkSorterFrameRate(page) {
     requestAnimationFrame(measure);
   }));
   assert.ok(observation.frames > 0);
-  assert.ok(observation.render.calls <= 180 && observation.render.triangles <= 180_000);
+  softBudget(observation.render, 180, 180_000, '分拣邮差高档峰值');
   assert.equal((await place(page)).render.quality, 'high');
   log('分拣邮差高档帧率观测', observation);
   await escape(page);

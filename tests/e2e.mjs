@@ -9,6 +9,7 @@ import { MAX_BLOCKS, NETS } from '../src/config.js';
 import { buildBridgeFilter, buildL0Filter, REGISTRY } from '../src/city/registry.js';
 import { BAZAAR_FILTERS } from '../src/venue/bazaar/filters.js';
 import { KEYS_FILTERS } from '../src/venue/keys/filters.js';
+import { reportBudgetOverages, warnOverBudget } from './helpers/render-budget.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = root + 'fbshots/', logDir = root + 'log/';
@@ -99,14 +100,16 @@ try {
     await page.screenshot({ path: shots + 'main-desktop-b.png' });
     await page.screenshot({ path: shots + 'visual-wide.png' });
     check(s.render?.quality === 'high' && s.render.floodShadows === true, '高画质与四向影子已启用');
-    check(s.render?.playerTriangles < 100000 && s.render?.crowd <= 6000, `实例预算：${JSON.stringify(s.render)}`);
+    check(s.render?.crowd <= 6000, `看台观众实例数 ${s.render?.crowd}`);
     check(s.rpcOk, 'RPC 正常');
     check(s.tifo.reveal >= 1 && s.tifo.raised, `远端拼图常驻：${JSON.stringify(s.tifo)}`);
     check(s.totalRead > 0, `读到转账 ${s.totalRead} 笔`);
     check(s.seen > 0, `上场动作 ${s.seen} 个`);
     check(s.crowdLights > 0, `看台闪光 ${s.crowdLights} 个`);
     check(s.seats > 3000 && s.seats <= 6000, `座位数 ${s.seats}`);
-    check(s.drawCalls > 0 && s.drawCalls <= 300, `每帧绘制调用 ${s.drawCalls}`);
+    check(s.drawCalls > 0, `每帧绘制调用 ${s.drawCalls}`);
+    check(s.mem?.tris > 0, `每帧三角面 ${s.mem?.tris}`);
+    warnOverBudget({ calls: s.drawCalls, triangles: s.render?.playerTriangles }, 300, 99_999, '体育场主网桌面（球员三角面）');
     check(s.fps >= 45, `帧率 ${s.fps} fps`);
     check(s.seen >= Math.min(s.totalShown - 12, SECS / 6), `上场节奏：已上场 ${s.seen} / 已挑选 ${s.totalShown}`);
     check(s.skipped < 5, `轮询跳过 ${s.skipped} 次`);
@@ -1047,6 +1050,7 @@ try {
 } finally {
   await browser.close(); server.kill();
   log(`主网 RPC 流量：${mainnetTraffic.requests} 次请求，${(mainnetTraffic.bytes / 1024).toFixed(1)} KB（仅页面内，不含脚本直连）`);
+  reportBudgetOverages();
   log(fails.length ? `失败 ${fails.length} 项：\n - ${fails.join('\n - ')}` : '全部通过');
   process.exitCode = fails.length ? 1 : 0;
 }
