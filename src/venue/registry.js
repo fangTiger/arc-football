@@ -12,7 +12,7 @@ function exposeAmbient(venue) {
   const point = debug.ambientPoint;
   const framing = debug.ambientFraming;
   debug.venue = name => {
-    const result = read(name);
+    const result = read?.(name);
     return name === venue.id && result ? { ...result, ambient: venue.ambientStats() } : result;
   };
   debug.ambientPoint = name => name === venue.id ? venue.ambientPoint() : point?.(name);

@@ -81,7 +81,7 @@ export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
       const track = el('track');
       track.kind = 'subtitles';
       track.srclang = language;
-      track.label = language === 'zh' ? '中文' : 'English';
+      track.label = language === 'zh' ? local('中文', 'Chinese') : local('英语', 'English');
       track.default = language === lang();
       movie.append(track);
       return track;
@@ -108,7 +108,7 @@ export function openPlayer(episodes, { place, go, signal, onClose, onSelect }) {
     frame.append(movie, cover, play);
     const details = el('div', 'cinema-player-details');
     details.append(el('small', 'cinema-kicker', lesson(ep) + ' · ' + duration(ep)),
-      el('h2', '', ep.title[lang()]), el('p', '', ep.title[local('en', 'zh')]));
+      el('h2', '', ep.title[lang()]));
     const links = el('div', 'cinema-links');
     links.append(...venueButtons(ep, visit, { full: true }));
     const navigation = el('div', 'cinema-player-nav');

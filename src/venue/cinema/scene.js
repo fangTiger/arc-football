@@ -1,147 +1,221 @@
 import * as THREE from 'three';
 import { mediaUrls } from '../../cinema/catalog.js';
 import { characterCanvas, posterCanvas } from '../../cinema/poster.js';
-import { lightPool } from '../../world/kit.js';
-import { batch, disposeMarket, instance, mesh, sign, surface } from '../market-scene.js';
-import { lang, t } from '../../world/i18n-city.js';
+import { bake, lightPool } from '../../world/kit.js';
+import { disposeMarket, lit, mesh, sign, surface } from '../market-scene.js';
+import { canvasTexture } from '../scene-kit.js';
+import { lang } from '../../world/i18n-city.js';
+import { addAudience, firstRow, rise, rows, tread } from './audience.js';
 
-const grade = { exposure: 1.13, bloom: [.28, .42, .8], vig: .44, contrast: 1.01, grain: .009 };
+const grade = { exposure: 1.09, bloom: [.27, .4, .91], vig: .36, contrast: 1.03, grain: .009 };
+const screenZ = -15, screenY = 6.44, screenW = 20.8, screenH = 10.15;
+const projectorX = 6.25;
+
+function curvedScreen(width, height) {
+  const geometry = new THREE.PlaneGeometry(width, height, 40, 1);
+  const position = geometry.attributes.position;
+  for (let i = 0; i < position.count; i++) position.setZ(i, 1.46 * (position.getX(i) / (width / 2)) ** 2);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function aisleCarpet() {
+  const { texture } = canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#442c42'; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) for (let x = y % 8; x < w; x += 8) {
+      ctx.fillStyle = '#684258'; ctx.fillRect(x, y, 2, 1);
+    }
+    ctx.fillStyle = '#9c6464';
+    for (const x of [5, 121]) ctx.fillRect(x, 0, 2, h);
+  });
+  texture.anisotropy = 4;
+  return surface('#9d777e', { map: texture });
+}
+
+function projectorBeam(scene) {
+  const from = new THREE.Vector3(projectorX, 9.1, 21.6);
+  const target = new THREE.Vector3(0, screenY + 1.05, screenZ + .56);
+  const { texture } = canvasTexture(64, 128, (ctx, w, h) => {
+    const fade = ctx.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, '#adcbff00'); fade.addColorStop(.25, '#adcbff1e');
+    fade.addColorStop(.78, '#adcbff0b'); fade.addColorStop(1, '#adcbff00');
+    ctx.fillStyle = fade; ctx.fillRect(0, 0, w, h);
+  });
+  const depth = from.distanceTo(target);
+  const geometry = new THREE.CylinderGeometry(.12, 1, depth, 16, 1, true);
+  geometry.scale(3.65, 1, 1.6);
+  const position = geometry.attributes.position;
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) > 0) {
+      position.setX(i, position.getX(i) * .19);
+      position.setZ(i, position.getZ(i) * .42);
+    }
+  }
+  const beam = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, opacity: .45,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide }));
+  beam.position.copy(from).lerp(target, .5);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), from.clone().sub(target).normalize());
+  scene.add(beam);
+}
 
 export function createCinemaScene() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#171c22');
-  const camera = new THREE.PerspectiveCamera(43, 1, .1, 65);
-  const cube = new THREE.BoxGeometry();
-  const plane = new THREE.PlaneGeometry();
-  const box = (mat, x, y, z, w, h, d) => mesh(scene, cube, mat, x, y, z, w, h, d);
-  const flat = (mat, x, y, z, w, h) => mesh(scene, plane, mat, x, y, z, w, h);
-  const wall = surface('#344047'), ceiling = surface('#3b3942', { emissive: '#30282e', emissiveIntensity: .55 }), wood = surface('#715347');
-  const floor = surface('#41353b'), stage = surface('#5d453d'), chalk = surface('#1d362e'), trim = surface('#212a2d');
-  const fabric = surface('#612e45'), cushion = surface('#813a53'), metal = surface('#24262e');
-  const lamp = new THREE.MeshBasicMaterial({ color: '#ffe1ad' });
-  const pink = new THREE.MeshBasicMaterial({ color: '#a85c7d' });
-  const light = new THREE.DirectionalLight('#ffce9c', 1.65);
-  light.position.set(-6, 9, 8);
-  scene.add(new THREE.HemisphereLight('#c3d7dd', '#59424c', 1.6), light);
+  scene.background = new THREE.Color('#17121c');
+  const camera = new THREE.PerspectiveCamera(38, 1, .1, 80);
+  const cube = new THREE.BoxGeometry(), plane = new THREE.PlaneGeometry();
+  const shell = new THREE.Group();
+  scene.add(shell);
+  const box = (mat, x, y, z, w, h, d) => mesh(shell, cube, mat, x, y, z, w, h, d);
+  const wall = surface('#39313e'), trim = surface('#28242b'), bronze = surface('#946e5d', { metalness: .22 });
+  const fabric = [surface('#423343'), surface('#503748'), surface('#383447')];
+  const steps = surface('#393747'), carpet = aisleCarpet(), stage = surface('#574450');
+  const amber = lit('#b77d57'), lamp = lit('#e0a879'), cool = lit('#8baabf');
+  const light = new THREE.DirectionalLight('#c4ddff', 1.34);
+  light.position.set(-2, 7, -12);
+  const backLight = new THREE.DirectionalLight('#ffc4a1', .94);
+  backLight.position.set(2, 10, 18);
+  scene.add(new THREE.HemisphereLight('#a7bfd6', '#766071', 1.55), light, backLight);
 
-  box(floor, 0, -.12, 2.4, 25, .24, 27);
-  box(ceiling, 0, 6.4, 1, 25, .24, 23);
-  box(wall, 0, 3, -7.2, 24, 6, .3);
-  box(wall, -11.9, 3, 1.6, .25, 6, 19);
-  box(wall, 11.9, 3, 1.6, .25, 6, 19);
-  box(stage, 0, .16, -5.3, 21, .32, 3.8);
-  box(wood, 0, .16, -3.38, 21, .13, .09);
-  box(wood, 0, 3.18, -6.92, 17.4, 4.42, .2);
-  box(chalk, 0, 3.18, -6.79, 16.98, 4.06, .12);
-  box(wood, 0, 1.09, -6.62, 17.2, .13, .3);
-  box(trim, 0, 3.32, -6.56, 7.74, 4.43, .13);
-  box(wood, 0, 5.58, -6.52, 8.03, .16, .3);
-  box(pink, 0, 5.54, -6.34, 7.32, .023, .04);
-  const projection = new THREE.MeshBasicMaterial({ color: '#b6c9ba' });
-  flat(projection, 0, 3.32, -6.46, 7.5, 7.5 * 9 / 16);
-  const frame = sign(scene, 3.02, .48, 0, .74, -6.57, { aspectCorrect: true, fill: '#2c2428', ink: '#ffd7ac', size: 125 });
-  const left = sign(scene, 2.8, .47, -5.36, 1.39, -6.63, { aspectCorrect: true, fill: '#23352d', ink: '#b0e6d8', size: 120 });
-  const right = sign(scene, 2.8, .47, 5.36, 1.39, -6.63, { aspectCorrect: true, fill: '#23352d', ink: '#b0e6d8', size: 120 });
-
-  // 黑板两侧的木质吸音条和壁灯给教室留出暖色边光。
+  box(wall, 0, 6.8, -15.9, 28, 13.6, .42);
+  box(wall, 0, 6.8, 22.4, 28, 13.6, .42);
+  box(trim, 0, 13.6, 3.45, 28, .34, 38.6);
+  box(steps, 0, -.23, 3.45, 28, .46, 38.6);
+  box(stage, 0, .35, -12.6, 27, .70, 6.5);
+  box(bronze, 0, .62, -9.35, 27, .075, .13);
+  box(trim, 0, .25, -9.34, 27, .29, .12);
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 10; i++) box(i % 3 ? wood : trim, side * (9.02 + .25 * i), 3.04, -6.95, .13, 4.8, .27);
-    for (const z of [-4.2, 1.8, 8.2]) {
-      box(wood, side * 11.69, 3.9, z, .25, .58, .7);
-      box(lamp, side * 11.53, 3.9, z, .14, .36, .5);
+    box(wall, side * 13.9, 6.8, 3.35, .46, 13.6, 38);
+    // 软包按进深分段，铜包边和壁灯沿台阶上升。
+    for (let bay = 0; bay < 9; bay++) {
+      const z = -13.35 + bay * 4.22;
+      const base = Math.max(.4, (z - firstRow) / tread * rise);
+      box(trim, side * 13.61, base + 4.15, z, .33, 8.1, 4.05);
+      for (let strip = 0; strip < 3; strip++) {
+        box(fabric[(bay + strip) % 3], side * 13.36, base + 4.15, z + (strip - 1) * 1.28, .26, 7.83, 1.20);
+      }
+      box(bronze, side * 13.19, base + 2.34, z, .075, .07, 3.85);
+      box(trim, side * 13.10, base + 3.45, z, .25, 1.38, .42);
+      box(amber, side * 12.96, base + 3.45, z, .05, 1.11, .09);
+      box(lamp, side * 12.94, base + 4.04, z, .15, .054, .23);
+      box(lamp, side * 12.94, base + 2.85, z, .15, .054, .23);
     }
-    box(wood, side * 5.36, .39, -5.7, 1.5, .16, 1);
-    const model = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .08 });
-    const role = side < 0 ? 'teacher' : 'student';
-    void characterCanvas(role).then(canvas => {
-      if (disposed) return;
-      model.map = texture(canvas);
-      model.needsUpdate = true;
-      stand.scale.x = stand.scale.y * canvas.width / canvas.height;
-      stand.visible = true;
-    }).catch(error => console.warn('放映厅立牌绘制失败：', error));
-    const height = side < 0 ? 2.78 : 2.5;
-    const stand = flat(model, side * 5.36, .47 + height / 2, -5.72, height, height);
-    stand.visible = false;
+    box(trim, side * 12.58, 1.55, -14.82, 2.05, 3.1, .50);
+    box(bronze, side * 12.58, 1.55, -14.53, 1.76, 2.9, .10);
+    box(wall, side * 12.58, 1.55, -14.45, 1.6, 2.78, .12);
+    box(amber, side * 12.58, 1.40, -14.36, 1.27, .055, .07);
   }
-  for (const z of [-4, 1.2, 6.6]) {
-    box(trim, 0, 6.12, z, 15.5, .25, .42);
-    for (const x of [-6.2, 0, 6.2]) {
-      box(lamp, x, 5.97, z, 1.24, .075, .2);
-      const pool = lightPool('#ffc08a', 3.1, .13);
-      pool.position.set(x, .012, z);
-      scene.add(pool);
-    }
-  }
-  box(trim, 0, 5.68, 6.6, .72, .38, .62);
-  flat(new THREE.MeshBasicMaterial({ color: '#91eddd', side: THREE.DoubleSide }), 0, 5.7, 6.28, .24, .15);
-  box(surface('#442637'), 0, .018, 3.3, 1.45, .035, 13.35);
-  for (const x of [-.69, .69]) box(pink, x, .038, 3.3, .027, .01, 13.35);
-
-  // 座椅按部件合批，保留织物、靠背、扶手和金属脚的轮廓。
-  const bases = batch(scene, cube, metal, 36);
-  const backs = batch(scene, cube, fabric, 36);
-  const seats = batch(scene, cube, cushion, 36);
-  let index = 0;
-  for (const z of [-1.25, 1.45, 4.15, 6.85]) {
-    for (const x of [-5.88, -4.52, -3.16, -1.8, 1.8, 3.16, 4.52, 5.88]) {
-      instance(bases, index, x, .32, z, .76, .64, .74);
-      instance(backs, index, x, 1.02, z + .4, 1.13, 1.04, .21, undefined, 0, 0);
-      instance(seats, index, x, .63, z, 1.09, .25, .87);
-      index++;
-    }
+  for (let i = 0; i < 6; i++) {
+    const z = -12.25 + i * 6;
+    box(trim, 0, 12.87, z, 27.3, .74, .70);
+    box(bronze, 0, 12.52, z, 27.3, .07, .26);
+    for (const x of [-10.45, 0, 10.45]) box(amber, x, 12.46, z, x ? 4.1 : 1.6, .025, .08);
   }
 
-  let disposed = false, selected, aspect;
-  function texture(canvas) {
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    return map;
+  for (let i = 0; i < rows; i++) {
+    const y = (i + 1) * rise, z = firstRow + i * tread;
+    box(steps, 0, y / 2, z, 27.3, y, tread + .015);
+    for (const [x, width] of [[0, 2.36], [-12.15, 1.6], [12.15, 1.6]]) {
+      mesh(shell, plane, carpet, x, y + .009, z, width, tread).rotation.x = -Math.PI / 2;
+      box(bronze, x, y - .016, z - tread / 2, width, .036, .047);
+      for (const edge of [-1, 1]) box(lamp, x + edge * width * .42, y + .014, z - tread / 2 + .052, .16, .023, .065);
+    }
+  }
+  box(steps, 0, rows * rise / 2, 19.1, 27.3, rows * rise, 5.9);
+  box(trim, projectorX, 9.13, 22.04, 4.25, 1.66, .44);
+  box(bronze, projectorX, 9.13, 21.78, 3.25, 1.08, .22);
+  box(wall, projectorX, 9.13, 21.65, 3.02, .87, .18);
+  box(cool, projectorX, 9.10, 21.53, .44, .23, .15);
+  bake(shell);
+
+  const exits = [-1, 1].map(side => sign(scene, 1.54, .39, side * 12.58, 3.38, -14.31,
+    { aspectCorrect: true, fill: '#21433a', ink: '#aaffca', border: '#74a791', size: 132 }));
+  const front = new THREE.Mesh(curvedScreen(screenW + .48, screenH + .46), bronze);
+  front.position.set(0, screenY, screenZ - .088);
+  const bezel = new THREE.Mesh(curvedScreen(screenW + .25, screenH + .26), trim);
+  bezel.position.set(0, screenY, screenZ - .044);
+  const projection = lit('#7faca6');
+  const screen = new THREE.Mesh(curvedScreen(screenW, screenH), projection);
+  screen.position.set(0, screenY, screenZ);
+  scene.add(front, bezel, screen);
+
+  let poolTexture;
+  const stands = [-1, 1].map(side => {
+    const x = side * 11.73;
+    const pool = lightPool('#f5a36d', 3.25, .30);
+    poolTexture ??= pool.material.map.clone();
+    pool.material.map = poolTexture;
+    pool.position.set(x, .723, -11.7);
+    scene.add(pool);
+    mesh(scene, cube, trim, x, .81, -12.05, 2.12, .23, 1.42);
+    mesh(scene, cube, bronze, x, .93, -12.05, 1.85, .075, 1.12);
+    const height = side < 0 ? 3.62 : 3.43;
+    const art = mesh(scene, plane, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .08 }),
+      x, .93 + height / 2, -12.05, height, height);
+    art.visible = false;
+    return { art, role: side < 0 ? 'teacher' : 'student',
+      label: sign(scene, 1.85, .37, x, .98, -11.31, { aspectCorrect: true, fill: '#312736', ink: '#ffe0ba', size: 132 }) };
+  });
+  projectorBeam(scene);
+  const animate = addAudience(scene, cube);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let disposed = false, selected, language, aspect, request = 0;
+
+  function apply(material, canvas) {
+    material.map?.dispose();
+    material.map = new THREE.CanvasTexture(canvas);
+    material.map.colorSpace = THREE.SRGBColorSpace;
+    material.color.set('#ffffff');
+    material.needsUpdate = true;
+  }
+
+  function select(ep) {
+    selected = ep;
+    const key = ++request;
+    const current = lang();
+    void posterCanvas(ep, current).then(canvas => {
+      if (disposed || key !== request) return;
+      apply(projection, canvas);
+      const cover = mediaUrls(ep)?.poster;
+      if (!cover) return;
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.src = cover;
+      void image.decode().then(() => {
+        if (!disposed && key === request) apply(projection, image);
+      }, () => {});
+    });
   }
 
   return {
-    scene, camera, grade,
-    update() {
+    scene, camera, grade, select,
+    update(_dt, now) {
+      if (!reduced.matches) animate(now / 1000);
       if (aspect === camera.aspect) return;
       aspect = camera.aspect;
       const compact = innerWidth <= 760;
-      camera.fov = compact ? 57 : 43;
-      camera.position.set(0, compact ? 4.65 : 4.05, 12.15);
-      camera.lookAt(0, compact ? 2.15 : 3.12, -5.2);
-      const shift = compact ? 0 : .34;
+      camera.fov = compact ? 58 : 42;
+      camera.position.set(0, compact ? 9.15 : 8.85, 20.75);
+      camera.lookAt(0, compact ? 1.2 : 5.45, -10);
+      const shift = compact ? 0 : .31;
       camera.filmOffset = shift * camera.getFilmWidth() * aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       camera.updateProjectionMatrix();
     },
     localize() {
-      frame.paint(t('cityPlace_cinema'));
-      left.paint(lang() === 'zh' ? 'U 老师' : 'Prof. U');
-      right.paint(lang() === 'zh' ? '小 402' : '402');
-    },
-    select(ep) {
-      selected = ep;
-      void posterCanvas(ep).then(canvas => {
-        if (disposed || selected !== ep) return;
-        function project(source) {
-          projection.map?.dispose();
-          projection.map = texture(source);
-          projection.color.set('#ffffff');
-          projection.needsUpdate = true;
-        }
-        project(canvas);
-        const cover = mediaUrls(ep)?.poster;
-        if (!cover) return;
-        const image = new Image();
-        image.crossOrigin = 'anonymous';
-        image.src = cover;
-        void image.decode().then(() => {
-          if (disposed || selected !== ep) return;
-          const poster = document.createElement('canvas');
-          poster.width = canvas.width;
-          poster.height = canvas.height;
-          poster.getContext('2d').drawImage(image, 0, 0, poster.width, poster.height);
-          project(poster);
-        }, () => {});
+      const next = lang();
+      if (language === next) return;
+      language = next;
+      const zh = next === 'zh';
+      exits.forEach(exit => exit.paint(zh ? '出口' : 'EXIT'));
+      stands.forEach(({ art, role, label }) => {
+        label.paint(role === 'teacher' ? (zh ? 'U 老师' : 'Prof. U') : (zh ? '小 402' : '402'));
+        void characterCanvas(role, next).then(canvas => {
+          if (disposed || language !== next) return;
+          apply(art.material, canvas);
+          art.scale.x = art.scale.y * canvas.width / canvas.height;
+          art.visible = true;
+        }).catch(error => console.warn('放映厅立牌绘制失败：', error));
       });
+      if (selected) select(selected);
     },
     dispose() { disposed = true; disposeMarket(scene); },
   };

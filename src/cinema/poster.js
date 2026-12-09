@@ -1,5 +1,6 @@
 import { botSVG, coinSVG } from './characters.js';
 import { mediaUrls, seriesFor } from './catalog.js';
+import { lang } from '../i18n.js';
 
 const width = 640, height = 360;
 const type = '"Avenir Next Condensed", "Avenir Next", system-ui, sans-serif';
@@ -8,12 +9,13 @@ const characters = new Map();
 const posters = new WeakMap();
 const dataUrls = new WeakMap();
 
-export function characterCanvas(role) {
-  if (!characters.has(role)) {
-    const svg = role === 'teacher' ? coinSVG(320, 'explain') : botSVG(280, 'happy');
+export function characterCanvas(role, language = lang()) {
+  const key = role === 'teacher' ? role : language;
+  if (!characters.has(key)) {
+    const svg = role === 'teacher' ? coinSVG(320, 'explain') : botSVG(280, 'happy', language);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    characters.set(role, image.decode().then(() => {
+    characters.set(key, image.decode().then(() => {
       const canvas = document.createElement('canvas');
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
@@ -21,13 +23,13 @@ export function characterCanvas(role) {
       return canvas;
     }));
   }
-  return characters.get(role);
+  return characters.get(key);
 }
 
 function wrap(ctx, value, limit) {
   const lines = [''];
-  const tokens = value.includes(' ') && !/\p{Script=Han}/u.test(value)
-    ? value.match(/\S+\s*/g) : [...value];
+  const tokens = /\p{Script=Han}/u.test(value)
+    ? value.match(/[\x21-\x7e]+\s*|./gu) : value.match(/\S+\s*/g);
   for (const token of tokens ?? []) {
     const line = lines.at(-1);
     if (line && ctx.measureText(line + token).width > limit) lines.push(token);
@@ -36,9 +38,10 @@ function wrap(ctx, value, limit) {
   return lines.map(line => line.trim());
 }
 
-export const lesson = ep => 'LESSON ' + String(ep.number).padStart(2, '0');
+export const lesson = (ep, language = lang()) => language === 'zh'
+  ? '第 ' + ep.number + ' 课' : 'LESSON ' + String(ep.number).padStart(2, '0');
 
-function draw(ep) {
+function draw(ep, language) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -67,24 +70,21 @@ function draw(ep) {
   ctx.textAlign = 'right';
   ctx.font = 'italic 700 15px ' + type;
   ctx.fillStyle = '#ffe7f3';
-  ctx.fillText(seriesFor(ep).title.en.toUpperCase(), 608, 39);
+  ctx.fillText(seriesFor(ep).title[language], 608, 39);
   ctx.textAlign = 'left';
   ctx.font = 'italic 800 25px ' + type;
   ctx.fillStyle = '#ff9acb';
-  ctx.fillText(lesson(ep), 32, 80);
+  ctx.fillText(lesson(ep, language), 32, 80);
   ctx.fillStyle = '#ff4fa3';
   ctx.fillRect(32, 95, 53, 4);
   ctx.fillStyle = '#f2efe6';
   ctx.font = '700 40px ' + chalk;
-  const title = wrap(ctx, ep.title.zh, 405);
+  const title = wrap(ctx, ep.title[language], 386);
   title.forEach((line, i) => ctx.fillText(line, 31, 151 + i * 48, 405));
-  ctx.font = 'italic 700 24px ' + type;
-  ctx.fillStyle = '#a8e7da';
-  wrap(ctx, ep.title.en, 397).forEach((line, i) => ctx.fillText(line, 32, 174 + title.length * 46 + i * 30, 397));
   ctx.font = '500 13px "PingFang SC", system-ui, sans-serif';
   ctx.fillStyle = '#b4c3b9';
-  ctx.fillText('Unofficial explainer · 非官方科普', 32, 333);
-  return characterCanvas(ep.number % 2 ? 'teacher' : 'student').then(character => {
+  ctx.fillText(language === 'zh' ? '非官方科普' : 'Unofficial explainer', 32, 333);
+  return characterCanvas(ep.number % 2 ? 'teacher' : 'student', language).then(character => {
     const h = 170;
     const w = h * character.width / character.height;
     ctx.drawImage(character, 603 - w, 152, w, h);
@@ -92,21 +92,26 @@ function draw(ep) {
   }, () => canvas);
 }
 
-export function posterCanvas(ep) {
-  if (!posters.has(ep)) posters.set(ep, draw(ep));
-  return posters.get(ep);
+function localized(cache, ep, language, create) {
+  if (!cache.has(ep)) cache.set(ep, {});
+  const variants = cache.get(ep);
+  return variants[language] ??= create(ep, language);
 }
 
-export function posterUrl(ep) {
-  if (!dataUrls.has(ep)) dataUrls.set(ep, posterCanvas(ep).then(canvas => canvas.toDataURL()));
-  return dataUrls.get(ep);
+export function posterCanvas(ep, language = lang()) {
+  return localized(posters, ep, language, draw);
+}
+
+export function posterUrl(ep, language = lang()) {
+  return localized(dataUrls, ep, language, () => posterCanvas(ep, language).then(canvas => canvas.toDataURL()));
 }
 
 export function posterImage(ep) {
   const image = new Image(640, 360);
   image.alt = '';
   image.decoding = 'async';
-  const fallback = () => { image.onerror = null; void posterUrl(ep).then(url => { image.src = url; }); };
+  const language = lang();
+  const fallback = () => { image.onerror = null; void posterUrl(ep, language).then(url => { image.src = url; }); };
   const cover = mediaUrls(ep)?.poster;
   if (cover) {
     image.loading = 'lazy';

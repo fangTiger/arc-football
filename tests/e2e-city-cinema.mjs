@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { allEpisodes } from '../src/cinema/catalog.js';
 
 const episode = 'ep03-usdc-mint-burn';
 const media = '/cinema-fixture/' + episode;
@@ -15,6 +16,35 @@ async function shot(page, name) {
 
 export async function testCinema(test, open, settled) {
   if (shots) mkdirSync(shots, { recursive: true });
+  await test('放映厅：节目单与放映行随语言切换', async page => {
+    await open(page, '?place=cinema&lang=zh');
+    await settled(page, 'cinema');
+    await page.evaluate(() => window.__debug.venue('cinema'));
+    const cards = page.locator('.cinema-card');
+    await cards.last().waitFor({ state: 'attached' });
+    const checkCards = async (language, other) => {
+      assert.equal(await cards.count(), allEpisodes.length);
+      for (const ep of allEpisodes) {
+        const card = page.locator('.cinema-card[data-episode="' + ep.slug + '"]');
+        assert.equal(await card.locator('strong').textContent(), ep.title[language]);
+        assert.ok(!(await card.textContent()).includes(ep.title[other]), ep.slug + ' 显示了另一语言的标题');
+      }
+    };
+    await checkCards('zh', 'en');
+    const art = cards.first().locator('.cinema-art img');
+    await art.evaluate(img => img.decode());
+    const zhPoster = await art.getAttribute('src');
+    await page.locator('#langBtn').click();
+    await checkCards('en', 'zh');
+    await art.evaluate(img => img.decode());
+    assert.notEqual(await art.getAttribute('src'), zhPoster);
+    await open(page, '?place=map&focus=mint&lang=en');
+    await settled(page, 'map');
+    const row = page.getByRole('button', { name: /Episode 3.*Where does USDC/ });
+    await row.waitFor();
+    assert.ok(!(await row.textContent()).includes('USDC 从哪来、到哪去'));
+  }, { reducedMotion: 'reduce' });
+
   await test('放映厅：地图入口、节目单和造币厂介绍', async (page, chunks) => {
     const requests = [];
     page.on('request', request => { if (/\.(mp4|vtt|jpg)$/.test(new URL(request.url()).pathname)) requests.push(request.url()); });
@@ -83,8 +113,11 @@ export async function testCinema(test, open, settled) {
       return route.fulfill({ status: 404 });
     });
     const player = page.locator('.cinema-player');
-    const check = async (place, language, play = false) => {
+    const check = async (place, language, slug = episode, play = false) => {
       await player.waitFor();
+      const ep = allEpisodes.find(item => item.slug === slug);
+      assert.equal(await player.locator('h2').textContent(), ep.title[language]);
+      assert.ok(!(await player.textContent()).includes(ep.title[language === 'zh' ? 'en' : 'zh']));
       assert.equal(await player.locator('video').getAttribute('src'), null);
       assert.equal(await player.locator('video track').count(), 2);
       assert.equal(await player.locator('track[default]').getAttribute('srclang'), language);
@@ -131,11 +164,11 @@ export async function testCinema(test, open, settled) {
     await open(page, '?place=stadium&lang=zh');
     await settled(page, 'stadium');
     await page.getByRole('button', { name: '看讲解' }).click();
-    await check('stadium', 'zh');
+    await check('stadium', 'zh', 'ep02-transaction');
     await open(page, '?place=cinema&lang=zh');
     await settled(page, 'cinema');
     await page.locator('[data-episode=' + episode + '] .cinema-select').click();
-    await check('cinema', 'zh', true);
+    await check('cinema', 'zh', episode, true);
     await page.locator('[data-episode=' + episode + ']').getByText('已看过', { exact: true }).waitFor();
   }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture', released: ['ep02-transaction', episode] } });
 }

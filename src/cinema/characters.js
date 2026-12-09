@@ -48,7 +48,7 @@ export function coinSVG(size = 300, mood = 'idle') {
 }
 
 /** 小 402：会走路的 AI 代理人工牌（ERC-8004 身份）+ 手里一枚小 USDC（x402 付款）。mood: idle | confused | crash | happy */
-export function botSVG(size = 220, mood = 'idle') {
+export function botSVG(size = 220, mood = 'idle', language = 'en') {
   const u = 'k' + (++_uid)
   const C = '#5ef0e0', dead = mood === 'crash'
   let s = `<defs><linearGradient id="${u}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dfe6f3"/></linearGradient>
@@ -85,7 +85,7 @@ export function botSVG(size = 220, mood = 'idle') {
     b += sp(107, 150) + sp(153, 150) + line('M112 182 q4 -5 8 0 t8 0 t8 0 t8 0')
   }
   // 证件信息
-  b += `<text x="130" y="236" text-anchor="middle" font-family="Avenir Next Condensed, sans-serif" font-weight="800" font-size="19" fill="#4a4558" letter-spacing="1">AI AGENT</text>`
+  b += `<text x="130" y="236" text-anchor="middle" font-family="Avenir Next Condensed, PingFang SC, sans-serif" font-weight="800" font-size="19" fill="#4a4558" letter-spacing="1">${language === 'zh' ? '智能代理' : 'AI AGENT'}</text>`
   b += `<rect x="94" y="248" width="72" height="30" rx="15" fill="${dead ? '#9aa1ad' : '#ff5d8a'}"/><text x="130" y="269" text-anchor="middle" font-family="Avenir Next, sans-serif" font-weight="800" font-size="19" fill="#fff">#402</text>`
   b += `<rect x="62" y="250" width="24" height="20" rx="4" fill="#e2ac3f"/><path d="M62 260 h24 M74 250 v20" stroke="#b8862a" stroke-width="2"/>`
   let deco = ''

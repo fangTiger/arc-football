@@ -68,9 +68,8 @@ export function createProgram(context, showPoster) {
     pick.setAttribute('aria-current', card.dataset.selected);
     const art = el('div', 'cinema-art');
     art.append(posterImage(ep), el('small', 'cinema-badge', badge(ep, released, seen)));
-    const primary = lang(), secondary = local('en', 'zh');
     pick.append(art, el('small', 'cinema-meta', lesson(ep) + ' · ' + duration(ep)),
-      el('strong', '', ep.title[primary]), el('span', 'cinema-subtitle', ep.title[secondary]));
+      el('strong', '', ep.title[lang()]));
     const links = el('div', 'cinema-links');
     links.append(...venueButtons(ep, context.go));
     card.append(pick, links);

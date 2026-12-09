@@ -285,7 +285,8 @@ const exteriors = 'src/world/exteriors.js';
 assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exteriors].file),
   '地图场所外观应按需加载');
 // 发射台几何与导览文案只随地图外观加载。
-budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 7_750);
+// 巨幕影院的门廊、玻璃大堂与近景群像共用地图外观分块。
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300);
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
