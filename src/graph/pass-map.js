@@ -194,22 +194,34 @@ export function createPassMap(container, { onNode, onEdge, presentation } = {}) 
     });
     simulation.nodes(nodes); texts(); forces(incremental); draw(); applyCutoff();
   }
+  let neutral = false;
   function texts() {
-    svg.setAttribute('aria-label', presentation?.title ?? t('passMap'));
+    svg.setAttribute('aria-label', presentation?.title ?? t(neutral ? 'lookupTransferMap' : 'passMap'));
     legend.replaceChildren();
-    if (presentation) legend.hidden = true;
-    else {
+    legend.hidden = !!presentation || neutral;
+    if (!legend.hidden) {
       for (const [key, cls] of [['team0', 'teal'], ['team1', 'orange'], ['legendPass', 'solid'], ['legendSteal', 'dashed'], ['outside', 'grey']]) {
         const item = document.createElement('span'); item.className = cls; item.textContent = t(key); legend.append(item);
       }
       const encoding = document.createElement('span'); encoding.className = 'encoding'; encoding.textContent = t('legendEncoding'); legend.append(encoding);
     }
     nodes.forEach((n, i) => {
-      const g = nodeEls[i]; g.children[1].textContent = presentation?.label(n) ?? label(n); g.children[2].textContent = n.address ? shortA(n.address) : '';
-      const tip = presentation?.node(n) ?? `${n.address || label(n)}\n${identity(n)}\n${t('lookupSent')}: ${t('lookupCountAmount', { n: n.sent.count, amount: fmtUsd(n.sent.amount) })}\n${t('lookupReceived')}: ${t('lookupCountAmount', { n: n.received.count, amount: fmtUsd(n.received.amount) })}`;
+      const g = nodeEls[i];
+      g.children[0].setAttribute('fill', neutral || n.team == null ? '#788593' : TEAM[n.team].color);
+      g.children[1].textContent = presentation?.label(n) ?? (neutral && n.address ? '' : label(n));
+      g.children[2].textContent = n.address ? shortA(n.address) : '';
+      const name = n.address || label(n);
+      const heading = neutral ? name : name + '\n' + identity(n);
+      const tip = presentation?.node(n) ?? `${heading}\n${t('lookupSent')}: ${t('lookupCountAmount', { n: n.sent.count, amount: fmtUsd(n.sent.amount) })}\n${t('lookupReceived')}: ${t('lookupCountAmount', { n: n.received.count, amount: fmtUsd(n.received.amount) })}`;
       g.children[3].textContent = tip; g.setAttribute('aria-label', tip);
     });
-    edges.forEach((e, i) => { const txt = presentation?.edge(e) ?? `${t('k_' + e.kind)} · ${t('lookupCountAmount', { n: e.count, amount: fmtUsd(e.amount) })}`; edgeEls[i].children[0].textContent = txt; edgeEls[i].setAttribute('aria-label', txt); });
+    edges.forEach((e, i) => {
+      const amount = t('lookupCountAmount', { n: e.count, amount: fmtUsd(e.amount) });
+      const txt = presentation?.edge(e) ?? (neutral ? amount : `${t('k_' + e.kind)} · ${amount}`);
+      const path = edgeEls[i];
+      path.setAttribute('stroke-dasharray', !neutral && e.kind === 'steal' ? '6 4' : 'none');
+      path.children[0].textContent = txt; path.setAttribute('aria-label', txt);
+    });
   }
   function transform() { viewport.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`); }
   function point(e) {
@@ -272,6 +284,7 @@ export function createPassMap(container, { onNode, onEdge, presentation } = {}) 
   return {
     setGraph, texts, resize, setCutoff,
     dispose() { observer?.disconnect(); simulation.stop(); svg.remove(); legend.remove(); },
+    setNeutral(value) { if (value !== neutral) { neutral = value; texts(); } },
     setLayout(value) { if (value !== layout && ['graph', 'pitch'].includes(value)) { layout = value; resetView(); forces(); applyCutoff(); } },
     setVisible(value) { visible = value; if (!visible) { simulation.stop(); running = false; } else if (nodes.length && simulation.alpha() >= simulation.alphaMin()) warm(); },
     state: () => ({ layout, running, alpha: simulation.alpha(), nodes: nodes.map(n => ({ id: n.id, x: n.x, y: n.y, vx: n.vx, vy: n.vy, fx: n.fx, fy: n.fy })), edges: edges.length }),

@@ -139,6 +139,49 @@ test('转手读取预算用尽时说明从几点起统计，没有起点时退�
   const { transferNotice } = await load('hud');
   assert.equal(transferNotice({ partial: false, coverSince: 1 }), undefined);
   assert.equal(transferNotice(undefined), undefined);
-  assert.match(transferNotice({ partial: true, coverSince: Date.parse('2026-12-09T08:24:00Z') }), /只统计到 .+ 起|start at/);
+  assert.match(transferNotice({ partial: true, coverSince: Date.parse('2026-12-09T08:24:00Z') }), /只统计了 .+ 之后|after .+ were counted/);
   assert.match(transferNotice({ partial: true }), /转手统计不完整|incomplete/);
+});
+
+test('繁忙代币从链头向后分小窗回填，预算耗尽仍保留已读范围', async () => {
+  const { createTransferReader } = await load('source');
+  const now = Date.now(), head = 10_000, net = { key: 'launchpad-dense-test' };
+  const ranges = [], controller = new AbortController();
+  setCityQueryState(net.key, { head, blockSeconds: .5 });
+  const reader = createTransferReader(net, () => {}, () => {}, {
+    gapMs: 0, bucket: { async acquire() {} },
+    rpc: async (_url, _method, [arg], _timeout, onBytes) => {
+      const from = Number(arg.fromBlock), to = Number(arg.toBlock);
+      ranges.push([from, to]);
+      onBytes(100_000);
+      return [];
+    },
+  });
+  try {
+    reader.start(controller.signal);
+    await reader.update(new Map([[token, { address: token, block: head - 1000, at: now }]]), []);
+    assert.deepEqual(ranges, [[9841, 10000], [9681, 9840], [9521, 9680]]);
+    assert.equal(reader.stats().partial, true);
+    assert.ok(reader.stats().coverSince <= now - 239_000);
+  } finally { controller.abort(); }
+});
+
+test('发射流水的未知代币用缩写地址和破折号展示，转手指标遵循覆盖起点', async () => {
+  await load('copy');
+  const { launchpadHud } = await load('hud');
+  const { parseLaunch, LAUNCH_FILTER } = await load('filters');
+  const { reduceLaunchpad } = await load('rules');
+  const now = Date.now();
+  const launch = parseLaunch(log(LAUNCH_FILTER.topics), { now });
+  const { state } = reduceLaunchpad(undefined, { events: [launch], now });
+  const data = { state, backfill: { stage: 'complete' } };
+  const runtime = { names: new Map(), senders: new Map(), senderLoading: () => false,
+    transferStats: () => ({ pending: true }) };
+  const pending = launchpadHud(data, runtime);
+  assert.match(pending.metrics[2].value, /统计中|Calculating/);
+  assert.deepEqual(pending.actions[0].columns.slice(1).map(column => column.value), ['0xabab…abab', '—']);
+  runtime.names.set(token, { symbol: 'ONLY' });
+  assert.equal(launchpadHud(data, runtime).actions[0].columns[2].value, '—');
+  const partial = launchpadHud(data, { ...runtime, transferStats: () => ({ partial: true, coverSince: now - 240_000 }) });
+  assert.match(partial.metrics[2].label, /\d{2}:\d{2} 起|since \d{2}:\d{2}/);
 });

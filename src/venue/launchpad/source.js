@@ -11,6 +11,7 @@ export const TRANSFER_BUDGET = { maxRequests: Infinity, maxBytes: 300_000 };
 export const PAGE_BLOCKS = 9000;
 const interval = 15_000;
 const addressBatch = 24;
+const transferWindow = 160;
 const hex = block => '0x' + block.toString(16);
 
 function pause(ms, signal) {
@@ -76,9 +77,9 @@ export function configureLaunchpad(net) {
       const seconds = blockRate(blockSeconds), midnight = localMidnight(now);
       const times = new Map();
       const events = [];
-      let oldest, since, target, endBlock, complete = false, estimated = false, crossedMidnight = false;
+      let oldest, since, target, endBlock, error, complete = false, estimated = false, crossedMidnight = false;
       const status = stage => ({ ...reader.usage, events: events.splice(0), head, endBlock, blockSeconds: seconds,
-        coveredFromBlock: oldest, historyFromBlock: oldest, midnight, since, stage, estimated, truncated: stage === 'partial' });
+        coveredFromBlock: oldest, historyFromBlock: oldest, midnight, since, stage, estimated, error, truncated: stage === 'partial' });
       const estimate = block => Math.round(blockTimeAt(block, head, now, seconds));
       async function timestamp(block) {
         if (!times.has(block)) {
@@ -98,7 +99,12 @@ export function configureLaunchpad(net) {
           if (!event) continue;
           if (log.blockTimestamp == null) {
             try { event.at = await timestamp(block); }
-            catch { signal.throwIfAborted(); estimated = true; event.timeEstimated = true; }
+            catch (failure) {
+              signal.throwIfAborted();
+              if (failure.code !== RPC_RESPONSE_LIMIT && reader.available) throw failure;
+              estimated = true;
+              event.timeEstimated = true;
+            }
           } else times.set(block, event.at);
           if (!event.timeEstimated && event.at <= midnight) crossedMidnight = true;
           events.push(event);
@@ -139,8 +145,9 @@ export function configureLaunchpad(net) {
           await page(Math.max(0, target, oldest - PAGE_BLOCKS), oldest - 1);
           if (oldest > target) progress(status('reading'));
         }
-      } catch {
+      } catch (failure) {
         signal.throwIfAborted();
+        if (failure.code !== RPC_RESPONSE_LIMIT && reader.available) error = failure.message;
       }
       complete ||= oldest === 0 || crossedMidnight;
       if (complete) since = midnight;
@@ -200,7 +207,7 @@ export function createTransferReader(net, apply, changed, readerOptions) {
       }
       if (!Number.isSafeInteger(head)) return;
       const today = new Set(tokens.map(row => row.address));
-      for (const addresses of [cursors, active.cursors, active.gaps]) {
+      for (const addresses of [cursors, active.cursors, active.gaps, active.coverage, active.liveAddresses]) {
         for (const address of addresses.keys()) if (!today.has(address)) addresses.delete(address);
       }
       let hour = blockBefore(head, HOUR_MS, seconds);
@@ -218,69 +225,85 @@ export function createTransferReader(net, apply, changed, readerOptions) {
         const entry = { address: row.address, from };
         (active.cursors.has(row.address) || active.liveAddresses.has(row.address) ? live : history).push(entry);
       }
-      active.failed = false;
 
-      async function readGroup(group, reader, backfilling) {
+      const at = block => Math.round(blockTimeAt(block, head, now, seconds));
+      async function readGroups(group, reader, backfilling) {
+        const groups = [];
         for (let i = 0; i < group.length; i += addressBatch) {
           const starts = new Map(group.slice(i, i + addressBatch).map(({ address, from }) => [address, from]));
-          const filter = { address: [...starts.keys()], topics: HANDOFF_TOPICS };
-          const first = Math.min(...starts.values());
-          let to = head, width = backfilling ? 2_000 : PAGE_BLOCKS, truncated = false, estimated = false;
-          while (to >= first) {
-            const from = Math.max(first, to - width + 1);
+          groups.push({ starts, first: Math.min(...starts.values()), to: head,
+            width: backfilling ? transferWindow : PAGE_BLOCKS, estimated: false });
+        }
+
+        // 各地址组轮流从链头往后读，避免一组用尽预算后其它组连首窗都没读到。
+        for (let queue = groups; queue.length;) {
+          const next = [];
+          for (const batch of queue) {
+            const { starts, to } = batch;
+            const from = Math.max(batch.first, to - batch.width + 1);
             let entries;
             try {
-              entries = await logs(reader, filter, from, to, backfilling ? undefined : 60_000);
+              entries = await logs(reader, { address: [...starts.keys()], topics: HANDOFF_TOPICS }, from, to,
+                backfilling ? undefined : 60_000);
             } catch (error) {
               active.signal.throwIfAborted();
               if (!backfilling && error.code === RPC_RESPONSE_LIMIT && to > from) {
-                width = Math.max(1, Math.floor((to - from + 1) / 2));
+                batch.width = Math.max(1, Math.floor((to - from + 1) / 2));
+                next.push(batch);
                 continue;
               }
-              truncated = !reader.available || error.code === RPC_RESPONSE_LIMIT;
-              // 预算用尽时记下这一组实际读到的最早时间，界面据此说明转手统计从几点起。
-              if (truncated && backfilling) {
-                const since = Math.round(blockTimeAt(Math.min(head, to + 1), head, now, seconds));
-                active.coverSince = Math.max(active.coverSince ?? -Infinity, since);
+              const exhausted = !reader.available || error.code === RPC_RESPONSE_LIMIT;
+              for (const address of starts.keys()) {
+                if (to < head) active.coverage.set(address, at(to + 1));
+                if (exhausted) {
+                  if (backfilling) active.limited = true;
+                  active.gaps.add(address);
+                  active.cursors.set(address, head);
+                  cursors.delete(address);
+                }
               }
-              // 临时读取失败保留原游标，下一轮仍能重试。
-              if (!truncated) active.failed = true;
-              break;
+              continue;
             }
             const rows = [];
             for (const log of entries) {
               const block = quantity(log?.blockNumber);
               if (block < from || block > to) continue;
-              const row = parseHandoff(log, { now: Math.round(blockTimeAt(block, head, now, seconds)) });
+              const row = parseHandoff(log, { now: at(block) });
               if (!row || !(row.block >= starts.get(row.address))) continue;
               if (log.blockTimestamp == null) {
                 try { row.at = await blockTimestamp(reader, row.block); }
                 catch {
                   active.signal.throwIfAborted();
-                  estimated = active.estimated = true;
+                  batch.estimated = active.estimated = true;
                 }
               }
               rows.push(row);
             }
+            batch.to = from - 1;
+            if (from > batch.first) {
+              next.push(batch);
+              if (backfilling) for (const address of starts.keys()) active.coverage.set(address, at(from));
+            } else for (const [address, start] of starts) {
+              if (batch.estimated) active.gaps.add(address);
+              active.cursors.set(address, head);
+              if (!active.gaps.has(address)) {
+                cursors.set(address, head);
+                active.coverage.set(address, -Infinity);
+              } else if (!active.coverage.has(address)) active.coverage.set(address, at(start));
+            }
             apply(rows);
-            to = from - 1;
           }
-          if (to >= first && !truncated) continue;
-          for (const address of starts.keys()) {
-            // 预算用尽时只跳过本次停留的剩余历史；下次进场仍可补读。
-            if (truncated || estimated) active.gaps.add(address);
-            active.cursors.set(address, head);
-            if (!active.gaps.has(address)) cursors.set(address, head);
-          }
+          if (backfilling) changed();
+          queue = next;
         }
       }
-      await readGroup(live, active.live, false);
-      await readGroup(history, active.history, true);
+      await readGroups(live, active.live, false);
+      active.reading = history.length > 0;
+      await readGroups(history, active.history, true);
     } finally {
       if (!active.signal.aborted) {
-        metrics = { ...active.history.usage, partial: active.gaps.size > 0 || active.estimated || active.failed,
-          coverSince: active.coverSince,
-          tracked: active.cursors.size, live: { ...active.live.usage } };
+        active.reading = false;
+        metrics = { ...active.history.usage, tracked: active.cursors.size, live: { ...active.live.usage } };
         changed();
       }
     }
@@ -292,7 +315,7 @@ export function createTransferReader(net, apply, changed, readerOptions) {
   }
   return {
     start(signal) {
-      const active = visit = { signal, launches: new Map(), cursors: new Map(), gaps: new Set(), liveAddresses: new Set(),
+      const active = visit = { signal, launches: new Map(), cursors: new Map(), gaps: new Set(), coverage: new Map(), liveAddresses: new Set(),
         history: createBudgetReader({ ...readerOptions, net, signal, limits: TRANSFER_BUDGET }),
         live: createBudgetReader({ ...readerOptions, net, signal, limits: { maxBytes: Infinity, maxRequests: Infinity }, priority: 'venue' }) };
       metrics = { requests: 0, bytes: 0, partial: false };
@@ -304,6 +327,15 @@ export function createTransferReader(net, apply, changed, readerOptions) {
       for (const action of actions) visit.liveAddresses.add(action.address);
       if (launches.size && !visit.started) { visit.started = true; return tick(visit); }
     },
-    stats: () => visit ? { ...metrics, ...visit.history.usage } : metrics,
+    stats() {
+      if (!visit) return metrics;
+      const now = Date.now(), midnight = localMidnight(now);
+      const tokens = [...visit.launches.values()].filter(row => row.at >= midnight);
+      const pending = tokens.some(row => !visit.coverage.has(row.address) && !cursors.has(row.address));
+      const boundary = Math.max(-Infinity, ...tokens.map(row => visit.coverage.get(row.address) ?? -Infinity));
+      const coverSince = boundary > now - HOUR_MS ? boundary : undefined;
+      return { ...metrics, ...visit.history.usage, pending, coverSince, reading: !!visit.reading, limited: !!visit.limited,
+        partial: pending || coverSince != null || !!visit.estimated };
+    },
   };
 }

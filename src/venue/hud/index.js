@@ -90,7 +90,7 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
     } else {
       content = state.feedGroups
         ? render(node('div', null, state.feedGroups.map(({ title, actions }) => describeFeedList(actions, select, title))))
-        : render(describeFeedList(state.actions ?? [], select, state.feedTitle, state.quietEmpty && state.quiet ? state.quiet : state.loading ? t('venueLoadingRecent') : undefined));
+        : render(describeFeedList(state.actions ?? [], select, state.feedTitle, state.quietEmpty && state.quiet ? state.quiet : state.loading ? t('venueLoadingRecent') : state.feedEmpty));
       if (state.quietEmpty && !state.actions?.length) quietFeed = content.lastElementChild;
       if (state.feedNotice) {
         const notice = render({ ...node('p', state.feedNotice), className: 'venue-feed-notice', live: 'polite' });

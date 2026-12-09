@@ -1,7 +1,7 @@
 // 明细查询不依赖 DOM；金额比较与导出均保持六位整数精度。
 import { ZERO, TEAM, LEDGER_PAGE } from '../config.js';
 import { teamOfAddr } from '../match/rules.js';
-import { shortA, fmtRaw6 } from './format.js';
+import { fmtDateTime, shortA, fmtRaw6 } from './format.js';
 
 export function rowDirection(row, center) {
   const addr = center?.toLowerCase();
@@ -67,7 +67,9 @@ export function createLedger(host, { onOpen, onChange, onExport, t }) {
     }
     if (next.dropped) host.append(el('p', 'lookup-warning', t('ledgerDropped')));
     const header = el('div', 'ledger-header ledger-grid');
-    for (const [key, field] of [['ledgerTime', 'time'], ['ledgerDirection'], ['lookupCounterparties'], ['ledgerAmount', 'amount'], ['ledgerType'], ['cardPlay']]) {
+    const columns = [['ledgerTime', 'time'], ['ledgerDirection'], ['lookupCounterparties'], ['ledgerAmount', 'amount'], ['ledgerType']];
+    if (!next.neutral) columns.push(['cardPlay']);
+    for (const [key, field] of columns) {
       if (field) {
         const active = current.sort.startsWith(field), ascending = current.sort.endsWith('asc');
         header.append(button(t(key) + (active ? ascending ? ' ↑' : ' ↓' : ''), () => setFilter({ sort: field + (active && !ascending ? '-asc' : '-desc') }), { 'data-sort': field, 'aria-label': t('ledgerSort', { field: t(key) }) }));
@@ -79,11 +81,12 @@ export function createLedger(host, { onOpen, onChange, onExport, t }) {
       const li = el('li'), b = button('', () => onOpen?.(row), { 'data-ledger-row': `${row.hash}:${row.idx}:${row.block}`, 'data-hash': row.hash }); b.className = 'ledger-row ledger-grid';
       const remaining = (next.highlights?.get(next.keyOf?.(row)) ?? 0) - Date.now();
       if (remaining > 0) { li.className = 'lookup-new'; li.style.animationDuration = `${remaining}ms`; }
-      const other = row.from === next.center ? row.to : row.from, team = teamOfAddr(other), party = el('span', 'ledger-party mono', shortA(other));
+      const other = row.from === next.center ? row.to : row.from, team = next.neutral ? null : teamOfAddr(other), party = el('span', 'ledger-party mono', shortA(other));
       party.setAttribute('title', other); const dot = el('i', 'ledger-dot'); dot.style.background = team == null ? '#788593' : TEAM[team].color; party.append(dot);
-      b.append(el('span', 'ledger-time', Number.isFinite(row.blockTime) ? t('timeApprox') + new Date(row.blockTime).toLocaleString() : '—'),
+      b.append(el('span', 'ledger-time', Number.isFinite(row.blockTime) ? t('timeApprox') + fmtDateTime(row.blockTime) : '—'),
         el('span', 'ledger-dir', t('dir_' + rowDirection(row, next.center))), party,
-        el('span', 'num ledger-amount', fmtRaw6(row.amountRaw)), el('span', 'ledger-type', t(typeKey(row))), el('span', 'ledger-kind', t('k_' + rowKind(row))));
+        el('span', 'num ledger-amount', fmtRaw6(row.amountRaw)), el('span', 'ledger-type', t(typeKey(row))));
+      if (!next.neutral) b.append(el('span', 'ledger-kind', t('k_' + rowKind(row))));
       li.append(b); list.append(li);
       if (focused === b.getAttribute('data-ledger-row')) restoreFocus = b;
     }

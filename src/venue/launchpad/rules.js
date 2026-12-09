@@ -26,14 +26,14 @@ export function reduceLaunchpad(state = launchpadInitial, { events, now }) {
   return { state: { launches, transfers, recent, lastLaunch }, actions, activity: actions };
 }
 
-export function launchpadSummary(state, now) {
+export function launchpadSummary(state, now, transferSince = now - HOUR_MS) {
   const midnight = localMidnight(now), lastHour = now - HOUR_MS;
   const today = state.recent.filter(row => row.at >= midnight && row.at <= now);
   const counts = new Map();
   for (const row of state.transfers.values()) {
     const launch = state.launches.get(row.address);
     // 铸造交易里的初始分配不算上线后的转手。
-    if (!launch || row.ref.tx === launch.ref.tx || eventOrder(row, launch) <= 0 || row.at < lastHour || row.at > now) continue;
+    if (!launch || row.ref.tx === launch.ref.tx || eventOrder(row, launch) <= 0 || row.at < Math.max(lastHour, transferSince) || row.at > now) continue;
     counts.set(row.address, (counts.get(row.address) ?? 0) + 1);
   }
   const ranked = today.map(row => ({ ...row, handoffs: counts.get(row.address) ?? 0 }))

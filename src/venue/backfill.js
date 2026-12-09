@@ -84,7 +84,7 @@ export function createBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}
             result.companionFailed = true;
           } else if (keepEmptyOnError || keepPartialOnError && pages.length) {
             result.bytes += Math.min(bytes ?? 0, remaining);
-            if (!pages.length) result.error = error.message;
+            result.error = error.message;
           } else throw error;
           result.truncated = true;
           break;

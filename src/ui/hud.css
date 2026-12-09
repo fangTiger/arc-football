@@ -274,6 +274,7 @@ body.tv #reportBtn,body.tv #reportNotice,body.tv #report{display:none}
 #lookup.expanded .lookup-progress{margin-top:0}
 #lookup.expanded .lookup-disclaimer{bottom:0;margin:14px 0 0;padding:10px 0}
 #lookup.venue-lookup{z-index:12}
+#lookup.venue-lookup .pass-ball{display:none}
 .venue-lookup .lookup-disclaimer{position:static}
 #lookup.venue-lookup.expanded{grid-template-rows:auto auto auto auto minmax(0,1fr) auto}
 .lookup-footer{display:flex;justify-content:flex-end;padding-top:8px}
@@ -307,6 +308,9 @@ body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 .ledger-type,.ledger-kind{color:var(--dim)}
 .ledger-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:10px;color:var(--dim)}
 .ledger-rows .lookup-new{background:rgba(127,227,255,.16);animation:lookupNew 3s ease-out}
+@media(min-width:641px){
+  #lookup.venue-lookup .ledger-grid{grid-template-columns:minmax(0,1.65fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
+}
 @media(max-width:640px){
   #lookup [data-action=full-view]{display:none}
   .ledger-header{display:flex;gap:20px}.ledger-header>span{display:none}

@@ -13,6 +13,8 @@ import { blockRangeTimes, coverageLabel, getVenueSession } from './session.js';
 import { createPicker } from './interact.js';
 import './venue.css';
 
+const backfillRetryDelays = [5, 15, 30];
+
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
 export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample }) {
   return async function createVenue() {
@@ -20,9 +22,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked;
     let lookup, releaseLookupRender;
-    let query, signLanguage, net, session, retainedCycle, retained, backfillController;
+    let query, signLanguage, net, session, retainedCycle, retained, backfillController, backfillRetryTimer;
     const reportCoverage = new Map();
-    let activity, quietPeriod, refreshQuietAt = -Infinity;
+    let activity, quietPeriod, quietOverride, refreshQuietAt = -Infinity;
     let state = rules?.initialState;
     const cycle = period && createPeriod({
       ...period,
@@ -34,6 +36,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
 
     async function openLookup(addr, ctx) {
       const visit = handlers;
+      const opener = document.activeElement;
+      const href = opener?.getAttribute('href');
       try {
         const { getSharedLookup } = await import('../ui/lookup.js');
         if (!visit || visit.signal.aborted) return;
@@ -42,8 +46,6 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           goToPlace: focus => ctx.go('map', { focus }),
           onOpenStadium: address => ctx.go('stadium', { addr: address }),
           onOpen() {
-            interior.closeDetail?.();
-            display?.close();
             overlay.inert = true;
             releaseLookupRender = ctx.place.pauseRendering();
           },
@@ -51,9 +53,11 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
             overlay.inert = false;
             releaseLookupRender?.();
             releaseLookupRender = undefined;
-            lookup?.configure({ context: 'venue' });
             lookup = undefined;
-            if (handlers) overlay.querySelector('button').focus({ preventScroll: true });
+            if (handlers && href && !opener.isConnected) {
+              [...overlay.querySelectorAll('.venue-detail a[href]')]
+                .find(link => link.getAttribute('href') === href)?.focus({ preventScroll: true });
+            }
           },
         });
         await lookup.open(addr);
@@ -97,8 +101,18 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       const partialSince = coverageStart();
       const model = hud(data);
       quietPeriod = model.quietPeriod;
-      display.update({ title: t('cityPlace_' + id), actions, ...model, quiet: quietState(Date.now()), loading,
-        coverage: model.coverage ?? (!loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined) });
+      quietOverride = model.quiet;
+      const failed = backfillStatus.status === 'error';
+      const failure = failed && (backfillStatus.retrying ? t('venueBackfillRetrying')
+        : backfillStatus.retrySeconds == null ? t('venueBackfillFailed')
+          : t('venueBackfillRetry', { n: backfillStatus.retrySeconds }));
+      const quiet = quietState(Date.now());
+      display.update({ title: t('cityPlace_' + id), actions, ...model, quiet: failed || loading ? '' : (model.quiet ?? quiet), loading,
+        ...(failed && {
+          metrics: model.metrics?.filter(metric => metric.value !== '').map(metric => ({ ...metric, value: '—' })),
+          feedEmpty: failure,
+        }),
+        coverage: failure || (model.coverage ?? (!loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined)) });
     }
 
     let enteredAt;
@@ -159,24 +173,27 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       if (handlers && (events.length || previous !== coverageStart())) paintHud();
     }
 
-    function startBackfill(ctx) {
+    function startBackfill(ctx, retry = 0, initialCursor) {
       if (!backfill || !rules) {
         if (liveQuery?.filters.length) backfillStatus = { status: 'loading' };
         return session ? query?.start({ cursor: retainedCycle?.cursor, catchUp: true }) : query?.start();
       }
       const previous = backfillStatus;
-      backfillStatus = { status: 'loading' };
+      if (retry) {
+        backfillStatus = { ...previous, retrySeconds: undefined, retrying: true };
+        paintHud();
+      } else backfillStatus = { status: 'loading' };
       const active = backfillController = new AbortController();
       const now = Date.now();
       const cursor = retainedCycle?.cursor;
       const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
-      if (head != null && cursor >= head && (!previous.stage || previous.stage === 'complete')) {
+      if (!retry && previous.status !== 'error' && head != null && cursor >= head && (!previous.stage || previous.stage === 'complete')) {
         backfillStatus = previous.stage ? previous : { status: 'ready', events: 0 };
         return query?.start({ cursor });
       }
       const deferred = new Map();
       const visitSignal = handlers.signal;
-      let total = 0;
+      let total = 0, retrySeconds;
       function commit({ events, logs, ...status }) {
         if (active.signal.aborted) return;
         const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
@@ -188,15 +205,19 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           Object.assign(range, blockRangeTimes(range, { head: status.head, now, blockSeconds: status.blockSeconds ?? blockSeconds }));
         }
         total += batch.length;
-        backfillStatus = { status: 'ready', ...status, events: total };
+        const history = range || !status.error ? status : {
+          ...status, historyFromBlock: previous.historyFromBlock, since: previous.since, midnight: previous.midnight,
+        };
+        backfillStatus = { status: status.error ? 'error' : 'ready', ...history, events: total };
         apply(batch, Date.now(), false, range);
         // 即使一页都没读到，也让实时查询接过当前 head，保留不完整的口径。
-        if (!range && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
+        if (!range && !status.error && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
           retainedCycle?.skip(to, now);
         }
         paintHud();
       }
-      const options = { head, blockSeconds, now, previous, signal: active.signal, fromBlock: cursor == null ? undefined : cursor + 1,
+      const readCursor = retry && previous.historyFromBlock == null ? initialCursor : cursor;
+      const options = { head, blockSeconds, now, previous, signal: active.signal, fromBlock: readCursor == null ? undefined : readCursor + 1,
         progress: commit,
         defer(key, resolve) { if (!deferred.has(key)) deferred.set(key, resolve); } };
       const read = typeof backfill === 'function'
@@ -205,6 +226,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       const task = pendingBackfill = Promise.resolve().then(read).then(result => {
         if (pendingBackfill !== task) return;
         commit(result);
+        if (result.error != null) throw new Error(result.error);
         for (const resolve of deferred.values()) {
           void Promise.resolve().then(() => {
             visitSignal.throwIfAborted();
@@ -217,13 +239,18 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         }
       }).catch(error => {
         if (pendingBackfill !== task || active.signal.aborted) return;
-        backfillStatus = { status: 'error' };
+        retrySeconds = backfillRetryDelays[retry];
+        backfillStatus = { ...previous, ...backfillStatus, status: 'error', retrySeconds, retrying: false };
         paintHud();
         console.warn('场所回填失败：', error);
       }).finally(() => {
         if (pendingBackfill === task) {
           pendingBackfill = backfillController = null;
-          void query?.start({ cursor: retainedCycle?.cursor, catchUp: backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false });
+          if (retrySeconds != null) {
+            backfillRetryTimer = setTimeout(() => startBackfill(ctx, retry + 1, readCursor), retrySeconds * 1000);
+          } else {
+            void query?.start({ cursor: retainedCycle?.cursor, catchUp: backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false });
+          }
         }
       });
       return task;
@@ -397,6 +424,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       suspend() {
         query?.stop();
         if (session) { subscription?.(); subscription = undefined; }
+        clearTimeout(backfillRetryTimer);
         pendingBackfill = null;
         backfillController?.abort();
         backfillController = null;
@@ -430,7 +458,10 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       update(dt, now) {
         const wallTime = Date.now();
         if (cycle) roll(wallTime);
-        if (handlers && activity && (cycle || quietPeriod) && wallTime >= refreshQuietAt) display?.updateQuiet(quietState(wallTime));
+        if (handlers && activity && (cycle || quietPeriod) && wallTime >= refreshQuietAt) {
+          const quiet = quietState(wallTime);
+          if (!['error', 'loading'].includes(backfillStatus.status) && quietOverride == null) display?.updateQuiet(quiet);
+        }
 
         picker?.beforeCameraUpdate?.();
         interior.update?.(dt, now);

@@ -11,9 +11,9 @@ export function blockRow(block) {
     key: String(block.height), block: block.height, label: '#' + block.height + ' · ' + proposer,
     detailTitle: '#' + block.height, footer: [],
     columns: [{ tag: 'time', value: time(block.at) }, { tag: 'span', value: '#' + block.height }, { tag: 'span', value: proposer }],
-    fields: [field('councilAddress', proposer), field('councilTime', time(block.at)),
+    fields: [field('councilAddress', block.proposer), field('councilTime', time(block.at)),
       field('councilTransactions', block.transactions), field('councilInterval', intervalText(block.interval)),
-      { label: 'gasUsed', value: block.gasUsed.toLocaleString() }],
+      field('councilGasUsed', block.gasUsed.toLocaleString())],
   };
 }
 

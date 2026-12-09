@@ -3,7 +3,7 @@ import { registerTranslations } from '../../i18n.js';
 registerTranslations({
   zh: {
     councilNotice: 'Arc 主网由许可制验证者出块；本页只显示链上的提议者地址。',
-    councilObserved: '观察区块', councilUnobserved: '未观察', councilProposers: '提议者',
+    councilObserved: '观察区块', councilUnobserved: '未观察到的区块', councilGasUsed: 'Gas 用量', councilProposers: '提议者',
     councilAverage: '平均出块间隔', councilLongest: '最长连续出块', councilRemaining: '时段剩余',
     councilSeats: '席位表', councilFeed: '区块流水', councilTransactions: '交易数',
     councilInterval: '出块间隔', councilTime: '区块时间', councilAddress: '提议者地址',
@@ -14,7 +14,7 @@ registerTranslations({
   },
   en: {
     councilNotice: 'Permissioned validators produce blocks on Arc Mainnet. This page only shows on-chain proposer addresses.',
-    councilObserved: 'Observed', councilUnobserved: 'Unobserved', councilProposers: 'Proposers',
+    councilObserved: 'Observed', councilUnobserved: 'Unobserved blocks', councilGasUsed: 'Gas used', councilProposers: 'Proposers',
     councilAverage: 'Mean block interval', councilLongest: 'Longest streak', councilRemaining: 'Time left',
     councilSeats: 'Seats', councilFeed: 'Block feed', councilTransactions: 'Transactions',
     councilInterval: 'Block interval', councilTime: 'Block time', councilAddress: 'Proposer address',

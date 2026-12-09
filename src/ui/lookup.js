@@ -15,8 +15,10 @@ import { buildTimeline, cutoffState } from '../graph/timeline.js';
 import { createTimeline } from './timeline.js';
 import { bus } from '../bus.js';
 import { lang, t } from '../i18n.js';
-import { fmtUsd, fmtInt, fmtDate, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
+import { fmtUsd, fmtInt, fmtDate, fmtDateTime, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
 
+const scanEmpty = state => state?.status === 'done' && !state.transfers && !state.limited;
+const scanDate = ms => lang() === 'zh' ? fmtDateTime(ms) : fmtDate(ms);
 const HEX40 = /^0x[0-9a-f]{40}$/, HEX64 = /^0x[0-9a-f]{64}$/;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function button(key, action, attr) {
@@ -199,6 +201,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
         }
         renderSelection();
       } });
+      map.setNeutral(venue);
       if (graph) {
         map.setGraph(graph);
         const { block, latest, speed } = timeline.state();
@@ -226,13 +229,13 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     return Number.isFinite(anchorTime) ? anchorTime - (anchorBlock - block) * (interval > 0 ? interval : 500) : null;
   }
   function timelineTime(block, s) {
-    const ms = blockTime(block, s);
-    return Number.isFinite(ms) ? new Date(ms).toLocaleString() : '—';
+    return fmtDateTime(blockTime(block, s));
   }
-  // 足迹里的最近时间沿用面板的日期写法（YYYY-MM-DD HH:mm），不随浏览器区域设置变化。
+  // 英文足迹沿用原有日期写法。
   function footprintTime(block, s) {
     const ms = blockTime(block, s);
     if (!Number.isFinite(ms)) return '';
+    if (lang() === 'zh') return t('timeApprox') + fmtDateTime(ms);
     const d = new Date(ms), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     return t('timeApprox') + fmtDate(ms) + ' ' + hm;
   }
@@ -279,7 +282,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
 
   function layoutTexts() {
-    graphTitle.textContent = t('passMap');
+    graphTitle.textContent = t(venue ? 'lookupTransferMap' : 'passMap');
     for (const b of controls.children) {
       const layout = b.getAttribute('data-layout');
       b.hidden = venue && Boolean(layout);
@@ -293,22 +296,33 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     });
     const line = el('div', 'lookup-address-line'); line.append(full, copy);
     addressHead.append(line);
-    if (!venue) {
+    if (!venue && contractNotice.hidden) {
       const { team, idx } = seat(addr);
       addressHead.append(el('div', 'lookup-seat team-' + team, t('lookupSeat', { team: t('team' + team), n: idx, role: t('role_' + roleOf(idx)) })));
     }
   }
   function renderSummary() {
     const state = entry?.handle?.state();
-    if (!changed('summary', [t('lookupSent'), result?.totals, result?.range, result?.counterparties.length, state?.fromTime, state?.toTime, state?.timeEstimated])) return;
+    const empty = scanEmpty(state);
+    if (!changed('summary', [venue, empty, t('lookupSent'), result?.totals, result?.range, result?.counterparties.length, state?.fromTime, state?.toTime, state?.timeEstimated])) return;
     summary.replaceChildren(); if (!result) return;
     const range = result.range, s = result.totals;
-    summary.append(el('p', 'mono lookup-range', t('lookupRange', {
-      from: fmtInt(range.fromBlock ?? state.frontier ?? state.head), to: fmtInt(range.toBlock ?? state.head),
-      span: (state.timeEstimated ? t('timeApprox') : '') + fmtSpan(range.fromTime ?? state.fromTime, range.toTime ?? state.toTime) })));
+    if (!empty) {
+      const from = range.fromTime ?? state.fromTime, to = range.toTime ?? state.toTime;
+      const span = lang() === 'zh' ? fmtDateTime(from) + ' – ' + fmtDateTime(to) : fmtSpan(from, to);
+      summary.append(el('p', 'mono lookup-range', t('lookupRange', {
+        from: fmtInt(range.fromBlock ?? state.frontier ?? state.head), to: fmtInt(range.toBlock ?? state.head),
+        span: (state.timeEstimated ? t('timeApprox') : '') + span })));
+    }
     const dl = el('dl');
     const counterparties = result.counterparties.filter(p => p.addr !== addr).length;
-    for (const [key, val] of [['lookupSent', t('lookupCountAmount', { n: fmtInt(s.sent.count), amount: fmtUsd(s.sent.amount) })], ['lookupReceived', t('lookupCountAmount', { n: fmtInt(s.received.count), amount: fmtUsd(s.received.amount) })], ['lookupCounterparties', fmtInt(counterparties)], ['stPassesLookup', fmtInt(s.passes)], ['stSteals', fmtInt(s.steals)]]) dl.append(el('dt', null, t(key)), el('dd', 'num', val));
+    const fields = [
+      ['lookupSent', t('lookupCountAmount', { n: fmtInt(s.sent.count), amount: fmtUsd(s.sent.amount) })],
+      ['lookupReceived', t('lookupCountAmount', { n: fmtInt(s.received.count), amount: fmtUsd(s.received.amount) })],
+      ['lookupCounterparties', fmtInt(counterparties)],
+    ];
+    if (!venue) fields.push(['stPassesLookup', fmtInt(s.passes)], ['stSteals', fmtInt(s.steals)]);
+    for (const [key, val] of fields) dl.append(el('dt', null, t(key)), el('dd', 'num', val));
     summary.append(dl);
   }
   function renderFootprint(state = entry?.handle?.state()) {
@@ -359,7 +373,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     if (!changed('ledger', [t('ledgerTitle'), drawnTransfers, drawnExpansions, entry?.handle?.ledgerStats?.().version, ledger.state(), highlights])) return;
     const rootScroll = root.scrollTop, detailScroll = details.scrollTop;
     const view = (entry?.handle ? ledgerView(ledger.state()) : null) ?? { rows: [], total: 0, page: 1, pages: 1, size: 50 };
-    ledger.render({ ...view, center: ledgerCenter, highlights: new Map(highlights), keyOf: xkey });
+    ledger.render({ ...view, neutral: venue, center: ledgerCenter, highlights: new Map(highlights), keyOf: xkey });
     if (rootScroll != null) root.scrollTop = rootScroll;
     if (detailScroll != null) details.scrollTop = detailScroll;
   }
@@ -392,7 +406,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     const dismiss = button('close', () => { selected = null; renderSelection(); }); dismiss.className = 'lookup-dismiss'; selection.append(dismiss);
     if (selected.node) {
       const n = selected.node;
-      selection.append(el('p', 'mono', n.other ? t('otherN', { n: n.otherCount }) : n.team == null ? t('outside') : n.address));
+      selection.append(el('p', 'mono', n.other ? t('otherN', { n: n.otherCount }) : venue && n.address ? shortA(n.address) : n.team == null ? t('outside') : n.address));
       if (!venue && n.team != null) selection.append(el('p', null, t('lookupSeat', { team: t('team' + n.team), n: n.idx, role: t('role_' + n.role) })));
       selection.append(el('p', null, t('lookupCountAmount', { n: fmtInt(n.sent.count + n.received.count), amount: fmtUsd(n.sent.amount + n.received.amount) })));
       if (!n.other && n.id !== addr) selection.append(button('lookupFilter', () => ledger.setFilter({ party: n.id, pair: null }), 'filter-party'));
@@ -409,7 +423,9 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
   function renderContract(state = entry?.handle?.state()) {
     const show = contracts.get(addr)?.contract === true && state?.status === 'done' && !state.transfers;
+    const visibilityChanged = contractNotice.hidden === show;
     contractNotice.hidden = !show;
+    if (visibilityChanged) renderAddress();
     text(contractNotice, show ? overlayCopy[lang()].contract : '');
     graphBox.classList.toggle('contract', show);
     setMapVisible(opened && !!graph && !show && !document.hidden && !tv);
@@ -433,24 +449,27 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
   function renderStatus(s = entry?.handle?.state()) {
     attr(input, 'aria-invalid', String(status === 'invalid' || status === 'zero'));
-    const key = { idle: 'lookupPrompt', invalid: 'lookupInvalid', zero: 'lookupZero', empty: 'lookupEmpty' }[status];
+    const key = { idle: 'lookupPrompt', invalid: 'lookupInvalid', zero: 'lookupZero' }[status];
     renderContract(s);
-    const message = key && (status !== 'empty' || s?.status === 'done') ? t(key) : '';
+    const empty = scanEmpty(s);
+    const message = key ? t(key) : '';
     text(notice, message && contractNotice.hidden ? message : (entry?.expandError ? t('lookupBusy') : ''));
     attr(root, 'aria-busy', String(status === 'loading'));
     progress.hidden = !entry;
     if (!s) return;
     const approx = s.timeEstimated ? t('timeApprox') : '';
-    const date = approx + fmtDate(s.fromTime);
+    const date = approx + scanDate(s.fromTime);
     let statusKey = 'scan_' + s.status;
     if (s.status === 'done') {
-      if (s.limited) statusKey = 'scan_limited';
+      if (empty) statusKey = 'lookupScanEmpty';
+      else if (s.limited) statusKey = 'scan_limited';
       else if (s.source === 'index') statusKey = 'index_done';
     }
     const fromTime = (s.status === 'confirm' || s.limited) && drawnTransfers === s.transfers ? result?.range.fromTime : null;
-    text(progressStatus, t(statusKey, { date: fromTime == null ? date : approx + fmtDate(fromTime), n: fmtInt(s.transfers) }));
+    text(progressStatus, t(statusKey, { date: fromTime == null ? date : approx + scanDate(fromTime), n: fmtInt(s.transfers) }));
     text(sourceLine, t('lookupSource', { source: t(s.source === 'index' ? 'sourceIndex' : 'sourceRpc') }) + (s.quota != null ? ' · ' + t('lookupQuota', { n: s.quota }) : ''));
     fallbackNotice.hidden = !s.fallbackReason; text(fallbackNotice, s.fallbackReason ? t('indexFallback') : '');
+    progressNumbers.hidden = progressBar.hidden = empty;
     // 本批读完停在“加载更早”或已全部读完时，进度条固定为 100%，不再滚动。
     const settled = s.status === 'confirm' || s.status === 'done';
     const known = settled || (s.bound != null && s.frontier != null);
@@ -463,7 +482,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       progressFill.style.width = known ? `${fraction * 100}%` : '35%';
     }
     // 首批或每批读完后已停下等用户确认，不再显示剩余时间，避免看起来仍在扫描。
-    text(progressNumbers, t(s.status === 'confirm' ? 'scanNumbersHeld' : 'scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
+    text(progressNumbers, empty ? '' : t(s.status === 'confirm' ? 'scanNumbersHeld' : 'scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
     if (!changed('scanActions', [s.status, s.bound, s.source, s.limited, t('scanPause')])) return;
     scanActions.replaceChildren();
     if (['first', 'bound', 'scanning'].includes(s.status)) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
@@ -505,7 +524,11 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       controls.hidden = graphBox.hidden = false;
       if (rootScroll != null) root.scrollTop = rootScroll;
       if (detailScroll != null) details.scrollTop = detailScroll;
-    } else renderFootprint(s);
+    } else {
+      // 最后一页到手后状态仍会独立变为完成，空地址的汇总范围也要同步更新。
+      renderSummary();
+      renderFootprint(s);
+    }
     refreshTimeline();
   }
   function schedule() {
@@ -563,6 +586,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       venue = next.context === 'venue';
       contextChanged = true;
       root.classList.toggle('venue-lookup', venue);
+      map?.setNeutral(venue);
       map?.setLayout(venue ? 'graph' : stadiumLayout);
     }
     options = next;
@@ -581,6 +605,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     const normalized = typeof value === 'string' ? value.trim().toLowerCase() : addr;
     if (typeof value !== 'string' && !normalized) { setExpanded(preferExpanded); input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }
     const same = normalized === addr;
+    const reuseScan = contextChanged && same && !!entry?.handle;
     if (entry && !same) {
       autoPause(venue);
       if (venue) { requests.abort(); requests = new AbortController(); }
@@ -616,7 +641,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     if (!entry) { entry = { handle: null, autoPaused: false, manualPaused: false, expansions: [], highlights: new Map(), lastPollBlock: null }; entries.set(addr, entry); }
     const shouldResume = !entry.handle || (!entry.manualPaused && !['error', 'stopped'].includes(entry.handle.state().status));
     const restore = entry.autoPaused;
-    attach(entry, shouldResume);
+    attach(entry, shouldResume && !reuseScan);
     if (restore && shouldResume) { entry.autoPaused = false; entry.handle.resume(); }
     entries.delete(addr); entries.set(addr, entry);
     while (entries.size > SCAN_KEEP) entries.delete(entries.keys().next().value);
@@ -664,9 +689,9 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     closeTransfer();
     requests?.abort(); requests = null;
     timeline.pause(); autoPause(venue); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); setMapVisible(false);
+    options.onClose?.();
     if (root.contains(document.activeElement)) focusBefore?.focus?.({ preventScroll: true });
     focusBefore = null;
-    options.onClose?.();
   }
   function escape() {
     if (!opened) return false;

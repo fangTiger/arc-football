@@ -109,6 +109,7 @@ test('工坊回填达到请求、字节上限或补读失败时保留已读进�
     const stages = [];
     const result = await backfill(null, null, { head, blockSeconds: .4, now, signal: new AbortController().signal, progress: stage => stages.push(stage) });
     assert.equal(result.truncated, true);
+    assert.equal(result.error, mode === 'error' ? '离线' : undefined);
     assert.ok(result.coveredFromBlock <= stages[0].coveredFromBlock);
     assert.equal(result.requests, mode === 'requests' ? 20 : 2);
     assert.equal(result.requests, calls);

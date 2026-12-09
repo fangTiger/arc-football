@@ -1081,6 +1081,22 @@ try {
   await test('发射台：离场取消进行中的补读',
     page => checkLaunchpadCancel(page, launchpadCancel), { respond: launchpadCancel.respond, timezoneId: 'UTC' });
 
+  for (const [id, label, topics, start] of [
+    ['launchpad', '发射台', launchTopics, launchpadStart],
+    ['workshop', '开发者工坊', WORKSHOP_FILTER.topics, Date.UTC(2026, 11, 9, 14, 40)],
+  ]) {
+    const fixture = id === 'launchpad' ? launchpadMock({ dense: true }) : workshopMock({ empty: true });
+    let reads = 0;
+    const respond = (method, params) => {
+      if (method === 'eth_getLogs' && JSON.stringify(params[0]?.topics) === JSON.stringify(topics) && ++reads === 1) {
+        return { error: { code: -32000, message: '离线夹具暂不可用' } };
+      }
+      return fixture.respond(method, params);
+    };
+    await test(label + '：回填读取失败后自动恢复', page => checkBackfillRetry(page, id, start, fixture),
+      { respond, timezoneId: 'UTC' });
+  }
+
   const lookupLaunchpad = launchpadMock();
   const lookupLending = lendingMock();
   const lookupRpc = venueLookupMock(lookupLaunchpad, lookupLending);
@@ -1684,8 +1700,11 @@ async function verifyBridge(page, rpc) {
   await exit();
   // 报告结束后的地图机位不同，先按待测路线完成一次往返。
   await expireBridge();
-  await enter();
-  await exit();
+  // 远景简化后，不同飞行路线首次经过的场所远景版和完整外观各上传一次；再往返两次预热后取基线。
+  for (let index = 0; index < 2; index++) {
+    await enter();
+    await exit();
+  }
   const baseline = await expireBridge();
   for (let index = 0; index < 5; index++) {
     await enter();
@@ -5506,10 +5525,13 @@ async function checkCouncil(page, chunks, rpc) {
   await venue.getByRole('button', { name: '区块流水' }).click();
   await marketRows(page, 'council').filter({ hasText: '#' + next }).click();
   const detail = venue.locator('.venue-detail');
-  await detail.getByText('gasUsed', { exact: true }).waitFor();
+  await detail.getByText('Gas 用量', { exact: true }).waitFor();
   await detail.locator('a[href="' + new URL('/block/' + next, NETS.mainnet.tx).href + '"]').waitFor();
-  assert.match(await detail.innerText(), /0x[0-9a-f]{4}…[0-9a-f]{4}/);
-  assert.doesNotMatch(await detail.innerText(), /UNTRUSTED_PROPOSER|0x[0-9a-f]{40}/);
+  assert.match(await detail.innerText(), /0x[0-9a-f]{40}/);
+  await detail.getByRole('link', { name: '查地址' }).waitFor();
+  await detail.getByRole('button', { name: '复制' }).waitFor();
+  assert.doesNotMatch(await detail.innerText(), /UNTRUSTED_PROPOSER/);
+  await venue.getByText('未观察到的区块', { exact: true }).waitFor();
   await shot('detail');
 
   await page.clock.setSystemTime(rpc.start + 30 * 60_000);
@@ -5782,6 +5804,8 @@ async function checkWorkshop(page, chunks, rpc) {
     await page.waitForFunction(() => window.__debug.venue('workshop')?.score.launches >= 5);
     const first = await debug();
     assert.equal(first.backfill.stage, 'reading');
+    await page.locator('[data-venue=workshop]').getByText(/^正在补读，已回溯到 \d{2}:\d{2}$/).waitFor();
+    await shot('workshop-reading');
     assert.equal(first.score.launches, 5);
     assert.equal(first.score.contracts, 6);
     assert.equal(first.score.upgrades, 2);
@@ -5797,6 +5821,8 @@ async function checkWorkshop(page, chunks, rpc) {
   assert.ok(rpc.queries.every(arg => !arg.address && Number(arg.toBlock) - Number(arg.fromBlock) < 9000));
   const venue = page.locator('[data-venue=workshop]');
   await venue.getByText('已回溯到 00:00', { exact: true }).waitFor();
+  await venue.getByText('今日上线（笔）', { exact: true }).waitFor();
+  await venue.getByText('今日新合约（个）', { exact: true }).waitFor();
   await checkDrawerFraming(page, 'workshop');
 
   const live = rpc.advance();
@@ -5851,6 +5877,7 @@ async function checkWorkshopCancel(page, rpc) {
     const before = await marketDebug(page, 'workshop');
     assert.equal(before.score.launches, 0);
     assert.equal(before.ambient.moving, 4);
+    await page.locator('[data-venue=workshop]').getByText('已覆盖区间暂无记录', { exact: true }).waitFor();
     assert.equal(rpc.queries.length, 2);
     await escape(page);
     await settled(page, 'map');
@@ -5860,7 +5887,7 @@ async function checkWorkshopCancel(page, rpc) {
   assert.equal((await marketDebug(page, 'workshop')).liveQuery.running, false);
 }
 
-function launchpadMock({ holdTransfers = false } = {}) {
+function launchpadMock({ holdTransfers = false, dense = false } = {}) {
   let head = launchpadHead, release;
   const older = new Promise(resolve => { release = resolve; });
   const requests = [], logs = [...launchpadLogs];
@@ -5892,18 +5919,55 @@ function launchpadMock({ holdTransfers = false } = {}) {
         if (Number(arg.toBlock) < launchpadHead) await older;
       }
       if (transfers && holdTransfers) await older;
+      if (transfers && dense) {
+        const block = Number(arg.toBlock) - 3;
+        const sample = launchpadLogs.at(-1);
+        return [{ ...sample, blockNumber: launchpadHex(block), blockTimestamp: launchpadStamp(block),
+          transactionHash: '0x' + block.toString(16).padStart(64, '0'), padding: 'x'.repeat(99_000) }];
+      }
       return logs.filter(row => Number(row.blockNumber) >= Number(arg.fromBlock) && Number(row.blockNumber) <= Number(arg.toBlock)
         && (launch ? row.topics[1] === launchTopics[1] : addresses.includes(row.address)));
     },
   };
 }
 
+async function checkBackfillRetry(page, id, start, fixture) {
+  const venue = page.locator(`[data-venue=${id}]`);
+  const score = venue.locator('.venue-scoreboard');
+  const dir = id === 'launchpad' ? process.env.CITY_LAUNCHPAD_SHOTS : process.env.CITY_WORKSHOP_SHOTS;
+  const shot = name => dir && page.screenshot({ path: dir + '/' + name + '.png', animations: 'disabled' });
+  await page.clock.install({ time: start });
+  try {
+    await open(page, `?place=${id}&lang=zh`);
+    await settled(page, id);
+    await score.getByText('读取失败，5 秒后重试', { exact: true }).waitFor();
+    assert.ok((await score.locator('dd').allTextContents()).slice(0, 3).every(value => value === '—'));
+    await shot('retry');
+    await page.clock.fastForward(5100);
+    if (id === 'launchpad') {
+      await score.getByText(/^活跃代币（\d{2}:\d{2} 起）$/).waitFor();
+      await venue.getByText(/^近一小时转手量太大，只统计了 \d{2}:\d{2} 之后的部分$/).waitFor();
+      await shot('transfer-scope');
+    } else {
+      await score.getByText(/^正在补读，已回溯到 \d{2}:\d{2}$/).waitFor();
+      await venue.getByText('已覆盖区间暂无记录', { exact: true }).waitFor();
+      fixture.continueHistory();
+      await score.getByText('已回溯到 00:00', { exact: true }).waitFor();
+      await venue.getByText('本时段没有记录', { exact: true }).waitFor();
+      await shot('empty-complete');
+    }
+  } finally {
+    if (id === 'launchpad') fixture.release();
+    else fixture.continueHistory();
+  }
+}
+
 function venueLookupMock(launchpad, lending) {
-  const codeReads = [];
+  const codeReads = [], indexReads = [];
   let active = launchpad;
   let indexedHead = launchpadHead;
   return {
-    codeReads,
+    codeReads, indexReads,
     launchpad() { launchpad.release(); launchpad.advance(); indexedHead = Number(liveLaunch.blockNumber); },
     lending() { active = lending; indexedHead = Number(lending.advance().blockNumber); },
     startLending: lending.start,
@@ -5919,6 +5983,7 @@ function venueLookupMock(launchpad, lending) {
     },
     page(query) {
       const addr = query.get('addr');
+      indexReads.push(addr);
       if (addr === liveLaunch.address) return { items: [], cursor: null };
       assert.equal(query.get('limit'), '500');
       const sent = query.get('dir') === 'out';
@@ -5950,6 +6015,7 @@ async function checkVenueLookup(page, fixture) {
     assert.equal((await place(page)).renderPaused, true);
     assert.equal(await panel.locator('.lookup-seat').count(), 0);
     assert.equal(await panel.locator('[data-layout=pitch]').isVisible(), false);
+    assert.equal(await panel.locator('.ledger-kind').count(), 0);
     return addr;
   }
 
@@ -5966,6 +6032,11 @@ async function checkVenueLookup(page, fixture) {
   await panel.locator('.pass-node[data-node="' + launchpadSender + '"]').waitFor();
   await panel.locator('.ledger-row').first().waitFor();
   assert.equal(await panel.locator('.pass-node').count(), 5);
+  await panel.getByRole('heading', { name: '转账关系图' }).waitFor();
+  assert.equal(await panel.locator('.pass-legend').isVisible(), false);
+  assert.ok((await panel.locator('.pass-role').allTextContents()).every(label => label === ''));
+  assert.doesNotMatch(await panel.locator('.lookup-summary').innerText(), /传球|抢断/);
+  assert.match(await panel.locator('.ledger-time').first().innerText(), /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   await shot('launchpad-lookup');
   const receipt = page.waitForResponse(response => response.request().method() === 'POST'
     && response.request().postDataJSON()?.method === 'eth_getTransactionReceipt');
@@ -5980,15 +6051,29 @@ async function checkVenueLookup(page, fixture) {
   await escape(page);
   await panel.waitFor({ state: 'hidden' });
   assert.equal((await place(page)).renderPaused, false);
+  await detail.waitFor();
   await shot('after-close');
-  await rocket.click();
   await lookup(detail.locator('a[href*="addr=' + liveLaunch.address + '"]'), 'launchpad');
   await panel.locator('.lookup-graph').getByText('这是合约地址，没有 USDC 往来', { exact: true }).waitFor();
+  await panel.locator('.lookup-scan-status').getByText('该地址没有 USDC 转账记录').waitFor();
+  assert.equal(await panel.locator('.lookup-scan-numbers').isVisible(), false);
+  assert.equal(await panel.locator('.lookup-range').isVisible(), false);
   await shot('contract');
   await escape(page);
   await panel.waitFor({ state: 'hidden' });
   await escape(page);
-  await settled(page, 'map');
+  await detail.waitFor({ state: 'hidden' });
+  await settled(page, 'launchpad');
+  await rocket.click();
+  await lookup(detail.locator('a[href*="addr=' + liveLaunch.address + '"]'), 'launchpad');
+  await panel.getByText('这是合约地址，没有 USDC 往来', { exact: true }).waitFor();
+  const contractIndexReads = fixture.indexReads.filter(address => address === liveLaunch.address).length;
+  await panel.getByRole('button', { name: '在球场打开', exact: true }).click();
+  await settled(page, 'stadium');
+  await panel.getByText('这是合约地址，没有 USDC 往来', { exact: true }).waitFor();
+  assert.equal(fixture.codeReads.filter(address => address === liveLaunch.address).length, 1);
+  assert.equal(fixture.indexReads.filter(address => address === liveLaunch.address).length, contractIndexReads);
+  await shot('contract-stadium');
 
   fixture.lending();
   await page.clock.setSystemTime(fixture.startLending + 65_000);
@@ -6003,6 +6088,8 @@ async function checkVenueLookup(page, fixture) {
   const addr = await lookup(link, 'lending');
   await panel.locator('.pass-node[data-node="' + addr + '"]').waitFor();
   await panel.locator('.ledger-row').first().waitFor();
+  await panel.locator('.lookup-scan-status').getByText('已读到最早的一笔转账').waitFor();
+  const indexReads = fixture.indexReads.filter(address => address === addr).length;
   await panel.getByRole('button', { name: '在球场打开', exact: true }).click();
   await settled(page, 'stadium');
   await page.waitForFunction(addr => window.__debug.lookup()?.open && window.__debug.lookup().addr === addr, addr);
@@ -6010,6 +6097,7 @@ async function checkVenueLookup(page, fixture) {
   assert.equal(new URL(page.url()).searchParams.get('addr'), addr);
   assert.equal((await place(page)).renderPaused, false);
   assert.equal(fixture.codeReads.filter(address => address === addr).length, 1, '切换到球场复用同页合约检测');
+  assert.equal(fixture.indexReads.filter(address => address === addr).length, indexReads, '切换到球场复用地址扫描结果');
 }
 
 async function checkLaunchpad(page, chunks, fixture) {
@@ -6051,9 +6139,13 @@ async function checkLaunchpad(page, chunks, fixture) {
   assert.equal(after.score.today, 5);
   assert.equal(after.score.hour, 2);
   assert.ok(after.backfill.requests <= 20 && after.backfill.bytes <= 200_000);
-  await page.clock.fastForward(16_000);
-  await page.waitForFunction(() => window.__debug.venue('launchpad')?.transfers.tracked === 5);
+  // 小窗口逐个申请全局令牌，推进虚拟时间以完成整小时的离线回填。
+  for (let i = 0; i < 100 && (await debug()).transfers.tracked !== 5; i++) {
+    await page.clock.fastForward(2000);
+    await page.waitForTimeout(45);
+  }
   const transferHistory = (await debug()).transfers;
+  assert.equal(transferHistory.tracked, 5, JSON.stringify(transferHistory));
   assert.ok(transferHistory.bytes > 0 && transferHistory.bytes <= 300_000);
   await venue.getByRole('button', { name: '今日发射榜' }).click();
   await venue.locator('.launchpad-pages').getByText('1 / 2').waitFor();
@@ -6065,7 +6157,8 @@ async function checkLaunchpad(page, chunks, fixture) {
 
   fixture.advance();
   await page.clock.fastForward(16_000);
-  await page.waitForFunction(() => window.__debug.venue('launchpad')?.launching === true);
+  await page.waitForFunction(() => window.__debug.venue('launchpad')?.launching === true)
+    .catch(async error => { throw new Error(`等待火箭升空失败：${JSON.stringify(await debug())}`, { cause: error }); });
   await venue.getByText('<Rocket>', { exact: true }).waitFor();
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.flightHeight > 1.3);
   const flight = (await debug()).render;

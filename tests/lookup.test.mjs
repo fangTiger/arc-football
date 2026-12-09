@@ -68,8 +68,12 @@ test('查地址缓存合约检测，扫描结束无转账时在图谱内显示�
       /This is a contract address with no USDC transfers/);
     test.lookup.close();
     await test.lookup.open(b);
-    test.entries.get(b).emit({ status: 'done', segments: 2, transfers: 0 });
-    assert.match(root.textContent, /No USDC transfers found/);
+    test.entries.get(b).emit({ status: 'scanning', segments: 2, transfers: 0 });
+    assert.ok(find(root, node => node.className === 'mono lookup-range'));
+    test.entries.get(b).emit({ status: 'done' });
+    assert.match(find(root, node => node.className === 'lookup-scan-status').textContent, /This address has no USDC transfers/);
+    assert.equal(find(root, node => node.className === 'lookup-scan-numbers mono').hidden, true);
+    assert.equal(find(root, node => node.className === 'mono lookup-range'), undefined);
     test.lookup.close();
     await test.lookup.open(a.toUpperCase());
     assert.equal(calls, 2);
@@ -126,7 +130,7 @@ test('非法和零地址零请求；第一段立即出图，真实日期和累�
   t.ready(); const s = t.lookup.state(); assert.equal(s.nodes, 2); assert.equal(s.segments, 1); assert.equal(s.scan.requests, 28);
   assert.match(t.dom.get('lookup').textContent, /已停在最近 1 笔（.+ 起），需要更早的记录请点“加载更早”/);
   assert.equal(t.action('confirm').textContent, '加载更早');
-  assert.match(find(t.dom.get('lookup'), e => e.className?.includes('lookup-range')).textContent, /2023/);
+  assert.match(find(t.dom.get('lookup'), e => e.className?.includes('lookup-range')).textContent, /2023-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   assert.equal(t.action('extend'), undefined); assert.equal(new URL(location.href).searchParams.get('addr'), a);
   t.action('confirm').fire('click'); assert.equal(t.lookup.state().scan.status, 'scanning'); t.lookup.close(); setLang('en');
 });
@@ -250,7 +254,7 @@ test('城市足迹复用双语场所名和区块时间，点击先关闭面板�
     assert.equal(find(footprint, n => n.className === 'lookup-footprint-time mono'), undefined);
     find(footprint, n => n.tagName === 'button' && n.textContent === '造币厂').focus();
     e.emit({ toTime: 1700000000000 }); context.mock.timers.tick(1500);
-    assert.match(find(footprint, n => n.className === 'lookup-footprint-time mono').textContent, /2023/);
+    assert.match(find(footprint, n => n.className === 'lookup-footprint-time mono').textContent, /2023-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
     assert.equal(document.activeElement === find(footprint, n => n.tagName === 'button' && n.textContent === '造币厂'), true);
     setLang('en');
     assert.ok(find(footprint, n => n.tagName === 'button' && n.textContent === 'The Mint'));
@@ -507,7 +511,8 @@ test('时间轴中间截止联动、change 写 at、取消跟随、切地址重�
   assert.ok(slider); assert.equal(slider.value, '200');
   slider.value = '150'; slider.fire('input'); assert.equal(new URL(location.href).searchParams.has('at'), false);
   assert.equal(t.lookup.state().ledger.maxBlock, 150); assert.match(root.textContent, /跟随时间轴/);
-  assert.ok(find(root, n => n.className === 'timeline-readout mono').textContent.includes(new Date(1700000000150).toLocaleString()));
+  assert.match(find(root, n => n.className === 'timeline-readout mono').textContent, /截至 约 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  assert.match(find(root, n => n.className === 'ledger-time').textContent, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   assert.equal(find(root, n => n.className === 'ledger-rows').children.length, 1);
   slider.fire('change'); assert.equal(new URL(location.href).searchParams.get('at'), '150');
   assert.equal(new URL(location.href).searchParams.get('net'), 'testnet');

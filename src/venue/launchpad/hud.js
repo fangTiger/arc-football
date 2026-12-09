@@ -9,17 +9,20 @@ export const PAGE_SIZE = 4;
 
 // 转手回填受字节预算限制；读不满一小时时说明实际从几点开始统计。
 export function transferNotice(stats) {
-  if (!stats?.partial) return undefined;
-  return Number.isFinite(stats.coverSince) ? t('launchpadTransferSince', { time: time(stats.coverSince) }) : t('launchpadTransferPartial');
+  if (!stats?.partial || stats.reading && !stats.limited) return undefined;
+  if (stats.pending || stats.limited === false || !Number.isFinite(stats.coverSince)) return t('launchpadTransferPartial');
+  return t('launchpadTransferSince', { time: time(stats.coverSince).slice(0, 5) });
 }
 
-function describe(event, runtime, score) {
+function describe(event, runtime, score, handoffField) {
   const { name, symbol } = tokenLabel(runtime.names, event.address);
+  const metadata = runtime.names.get(event.address);
+  const feedSymbol = metadata?.name ? metadata.symbol ?? '—' : '—';
   const at = time(event.at);
   const handoffs = score.counts.get(event.address) ?? 0;
   return {
     ...event, label: name, detailTitle: name,
-    columns: [{ tag: 'time', value: at }, { tag: 'span', value: name }, { tag: 'span', value: symbol }],
+    columns: [{ tag: 'time', value: at }, { tag: 'span', value: name }, { tag: 'span', value: feedSymbol }],
     reason: t('launchpadEvidence'), evidence: [event.evidence],
     fields: [
       { ...field('launchpadName', name), address: false },
@@ -28,7 +31,7 @@ function describe(event, runtime, score) {
       field('launchpadTime', event.timeEstimated ? t('launchpadEstimated', { time: at }) : at),
       copyField('launchpadCreator', runtime.senders.get(event.ref.tx) ??
         (runtime.senderLoading(event.ref.tx) ? t('launchpadLookingUp') : '—')),
-      field('launchpadHandoffs', handoffs),
+      handoffField('launchpadHandoffs', handoffs),
     ],
   };
 }
@@ -71,25 +74,33 @@ function drawBoard(document, select, score, runtime, describeAction) {
 }
 
 export function launchpadHud({ state, backfill }, runtime) {
-  const now = Date.now(), score = launchpadSummary(state, now);
+  const now = Date.now(), stats = runtime.transferStats?.();
+  const score = launchpadSummary(state, now, stats?.coverSince);
+  const pending = !stats || stats.pending || !score.today && backfill?.stage !== 'complete';
+  const scope = Number.isFinite(stats?.coverSince) && !pending ? time(stats.coverSince).slice(0, 5) : null;
+  function transferField(key, value) {
+    return {
+      label: scope ? t('launchpadTransferMetric', { label: t(key), time: scope }) : t(key),
+      value: pending ? t('launchpadTransferPending') : value,
+    };
+  }
   const from = Number.isFinite(backfill?.since) ? Math.max(backfill.midnight, backfill.since) : runtime.entered;
   const coverage = backfill?.stage === 'complete' ? t('launchpadSince')
     : backfill?.stage === 'reading' ? t('launchpadReading')
       : [t('launchpadPartial'), Number.isFinite(from) && coverageLabel(from, lang())].filter(Boolean).join(' · ');
-  const describeAction = event => describe(event, runtime, score);
+  const describeAction = event => describe(event, runtime, score, transferField);
   const last = Number.isFinite(score.lastLaunch);
-  const elapsed = elapsedMinutes(now, last ? score.lastLaunch : runtime.entered ?? now);
   return {
     metrics: [
-      field('launchpadToday', score.today), field('launchpadHour', score.hour), field('launchpadActive', score.active),
-      field('launchpadRate', percent(score.rate)),
-      field('launchpadTop', score.top ? tokenLabel(runtime.names, score.top.address).name : '—'),
-      { label: t(last ? 'launchpadLast' : 'launchpadObserved', { n: elapsed }), value: '' },
+      field('launchpadToday', score.today), field('launchpadHour', score.hour), transferField('launchpadActive', score.active),
+      transferField('launchpadRate', percent(score.rate)),
+      transferField('launchpadTop', score.top ? tokenLabel(runtime.names, score.top.address).name : '—'),
+      ...(last ? [{ label: t('launchpadLast', { n: elapsedMinutes(now, score.lastLaunch) }), value: '' }] : []),
     ],
-    coverage,
+    coverage, quiet: last ? '' : undefined,
     actions: getRows(state.recent.slice(-40), describeAction), feedTab: t('launchpadFeed'), feedTitle: t('launchpadFeed'),
     tabs: [{ label: t('launchpadBoard'), draw: (document, select) => drawBoard(document, select, score, runtime, describeAction) }],
-    feedNotice: transferNotice(runtime.transferStats?.()),
+    feedNotice: transferNotice(stats),
     ticker: false, preserveDrawerScroll: true,
     describeAction,
     onSelect: event => runtime.sender(event.ref.tx),

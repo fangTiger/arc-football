@@ -32,6 +32,11 @@ export function fmtDate(ms) {
   if (!Number.isFinite(ms)) return '—';
   return localDay(new Date(ms));
 }
+export function fmtDateTime(ms, language = lang()) {
+  if (!Number.isFinite(ms)) return '—';
+  const d = new Date(ms);
+  return language === 'zh' ? localDay(d) + ' ' + localHm(d) + ':' + pad2(d.getSeconds()) : d.toLocaleString();
+}
 /** 时间范围（本地时间）：同一天显示到分钟，跨天只显示日期 */
 export function fmtSpan(from, to) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return `${fmtDate(from)}–${fmtDate(to)}`;

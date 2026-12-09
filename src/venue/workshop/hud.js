@@ -42,10 +42,13 @@ export function workshopHud({ state, backfill }, runtime) {
       ...(Number.isFinite(state.lastLaunch) && now - state.lastEvent > 600_000
         ? [{ label: t('workshopLast', { n: elapsedMinutes(now, state.lastLaunch) }), value: '' }] : []),
     ],
-    coverage: since && t(backfill.stage === 'complete' ? 'workshopSince' : 'workshopSinceEstimate', { time: since }),
+    coverage: since && t(backfill.stage === 'reading' ? 'workshopReading'
+      : backfill.stage === 'complete' ? 'workshopSince' : 'workshopSinceEstimate', { time: since }),
+    feedEmpty: backfill?.stage === 'reading' || backfill?.stage === 'partial'
+      ? t(since ? 'workshopEmptyCoverage' : 'workshopEmptyUnknown') : undefined,
     actions: getRows(state.recent, event => row(event, runtime)),
     ticker: false, preserveDrawerScroll: true,
-    feedNotice: [t('workshopNotice'), (backfill?.stage === 'partial' || backfill?.status === 'error') && t('workshopPartial')]
+    feedNotice: [t('workshopNotice'), (backfill?.stage === 'partial' && backfill?.status !== 'error') && t('workshopPartial')]
       .filter(Boolean).join(' '),
     describeAction: event => row(event, runtime),
     onSelect: event => runtime.lookup?.(event.address),

@@ -229,3 +229,39 @@ test('场所释放后重进仍保留本周期的实时计数并只补空档', as
   assert.deepEqual([...venue.stats().state], [1, 2, 3]);
   venue.dispose();
 });
+
+test('场所回填失败后按 5、15、30 秒重试，离场取消等待', async t => {
+  mockDocument(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(console, 'warn', () => {});
+  let attempts = 0;
+  const venue = await defineVenue({
+    id: 'retry-test',
+    load: async () => ({ createInterior: () => ({ dispose() {} }) }),
+    rules: { initialState: 0, reduce: state => ({ state, actions: [] }) },
+    backfill() { attempts++; throw new Error('离线'); },
+  })();
+  const ctx = { engine: {}, go() {} };
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  venue.mount(ctx);
+  await flush();
+  for (const [index, delay] of [5, 15, 30].entries()) {
+    assert.equal(venue.stats().backfill.retrySeconds, delay);
+    t.mock.timers.tick(delay * 1000 - 1);
+    assert.equal(attempts, index + 1);
+    t.mock.timers.tick(1);
+    await flush();
+    assert.equal(attempts, index + 2);
+  }
+  assert.equal(venue.stats().backfill.status, 'error');
+  assert.equal(venue.stats().backfill.retrySeconds, undefined);
+  venue.suspend();
+  venue.resume(ctx);
+  await flush();
+  assert.equal(attempts, 5);
+  venue.suspend();
+  t.mock.timers.tick(50_000);
+  await flush();
+  assert.equal(attempts, 5);
+  venue.dispose();
+});

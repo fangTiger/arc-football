@@ -82,7 +82,12 @@ export function configureWorkshop(net, { fill = readBackfill, rpc = readRpc, buc
             const block = Number(log.blockNumber);
             if (!times.has(block)) {
               try { times.set(block, await timestamp(block)); }
-              catch (error) { signal.throwIfAborted(); result.truncated = true; times.set(block, null); }
+              catch (error) {
+                signal.throwIfAborted();
+                if (error.code !== RPC_RESPONSE_LIMIT && canRead()) throw error;
+                result.truncated = true;
+                times.set(block, null);
+              }
             }
             at = times.get(block);
             if (at == null) continue;
@@ -98,10 +103,10 @@ export function configureWorkshop(net, { fill = readBackfill, rpc = readRpc, buc
       try {
         const recent = await page({ minutes: 60, fromBlock, fitWindow: fromBlock == null });
         result.endBlock = recent.endBlock;
-        result.coveredFromBlock = recent.coveredFromBlock;
+        if (recent.error) throw new Error(recent.error);
         result.truncated = recent.truncated && recent.coveredFromBlock == null;
         await append(recent);
-        if (recent.coveredFromBlock != null) markCoverage(recent.coveredFromBlock);
+        if (!result.truncated && recent.coveredFromBlock != null) markCoverage(recent.coveredFromBlock);
         if (knownHistory && recent.coveredFromBlock == null) {
           result.historyFromBlock = previous.historyFromBlock;
           result.since = previous.since;
@@ -116,7 +121,7 @@ export function configureWorkshop(net, { fill = readBackfill, rpc = readRpc, buc
         publish(oldest == null || result.truncated ? 'partial' : 'reading');
         if (oldest == null || result.truncated) return { ...result, stage: 'partial', truncated: true };
         if (knownHistory && oldest === previous.historyFromBlock && previous.stage === 'complete') {
-          return { ...result, stage: 'complete' };
+          return { ...result, since: midnight, stage: 'complete' };
         }
         for (;;) {
           signal.throwIfAborted();
@@ -131,6 +136,7 @@ export function configureWorkshop(net, { fill = readBackfill, rpc = readRpc, buc
           const from = Math.max(0, to - PAGE_BLOCKS + 1, estimate(oldest) > midnight + blockSeconds * 1000
             ? result.head - target : 0);
           const older = await page({ minutes: 60, beforeBlock: oldest, fromBlock: from });
+          if (older.error) throw new Error(older.error);
           await append(older);
           if (older.coveredFromBlock == null || result.truncated) break;
           oldest = older.coveredFromBlock;
@@ -144,7 +150,7 @@ export function configureWorkshop(net, { fill = readBackfill, rpc = readRpc, buc
         }
       } catch (error) {
         signal.throwIfAborted();
-        result.error = error.message;
+        if (error.code !== RPC_RESPONSE_LIMIT) result.error = error.message;
       }
       return { ...result, stage: 'partial', truncated: true };
     },

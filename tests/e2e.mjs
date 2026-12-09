@@ -420,6 +420,9 @@ try {
     await page.waitForFunction(() => window.__debug.lookup().scan?.status === 'done' && window.__debug.lookup().scan?.source === 'index', null, { timeout: 45000 });
     await page.click('#langBtn');
     check(/已读到最早的一笔转账/.test(await page.textContent('#lookup .lookup-scan-status')), '普通地址索引读完显示首笔转账完成文案');
+    const zhDate = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/;
+    check(zhDate.test(await page.locator('#lookup .ledger-time').first().textContent()), '中文明细的日期时间显示到秒');
+    check(zhDate.test(await page.locator('#lookup .timeline-readout').textContent()), '中文时间轴的截至时间显示到秒');
     await page.click('#langBtn');
     // 明细完整性、详情来源、本地排序/筛选、CSV 全部筛选行与展开分层。
     await page.waitForTimeout(1800);
