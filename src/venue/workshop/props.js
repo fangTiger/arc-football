@@ -1,8 +1,122 @@
+import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
+import { createAmbient } from '../ambient.js';
 import { dressing, lightPool, skyline } from '../interior-dressing.js';
-import { lit, surface } from '../market-scene.js';
+import { surface } from '../market-scene.js';
+import { canvasTexture } from '../scene-kit.js';
 
-export function dressWorkshop(scene, { steel, frame, brass, warm, dark, teal, rust }) {
+export function addDeveloperDesks(scene, { steel, frame, dark, teal, rust, brass }) {
+  const desks = [-5.83, -3.96, -2.09, -.22];
+  const chairZ = -4.86;
+  const outfits = [
+    { clothing: '#477e94', hairStyle: 1, collar: '#355969' },
+    { clothing: '#b68465', hairStyle: 2, collar: '#d2a486', collaredShirt: true },
+    { clothing: '#686191', hairStyle: 3, hoodie: true },
+    { clothing: '#759969', hairStyle: 1, hairColor: '#30241c', headphones: true, collar: '#4c6951' },
+  ];
+  const { texture } = canvasTexture(128, 64, (ctx, w, h) => {
+    const random = rng(104);
+    const colors = ['#80b9c5', '#d5a682', '#9db88a'];
+    ctx.fillStyle = '#182828';
+    ctx.fillRect(0, 0, w, h);
+    for (let row = 0; row < 8; row++) {
+      let x = 12 + row % 3 * 8;
+      for (let col = 0; col < 3 + row % 2; col++) {
+        const width = 9 + Math.floor(random() * 16);
+        ctx.fillStyle = colors[(row + col) % colors.length];
+        ctx.fillRect(x, row * 8 + 2, width, 3);
+        x += width + 5;
+      }
+    }
+  });
+  texture.wrapT = THREE.RepeatWrapping;
+  const idleColor = new THREE.Color('#bcc6c2');
+  const screen = new THREE.MeshBasicMaterial({ color: idleColor, map: texture });
+  const launchScreen = screen.clone();
+  const desktop = surface('#535e58');
+  const upholstery = surface('#3d5656');
+  const leaf = surface('#607d54');
+  const lampshade = surface('#ac9970');
+  const paper = surface('#b6a77a');
+  const furniture = dressing(scene, ({ box, cylinder, sphere, panel, graphic }) => {
+    for (const [index, x] of desks.entries()) {
+      box(desktop, x, 1.18, chairZ - 1.06, 1.86, .12, 1.12);
+      for (const dx of [-.81, .81]) {
+        box(frame, x + dx, .56, chairZ - 1.06, .10, 1.12, .90);
+      }
+      box(frame, x, .99, chairZ - 1.52, 1.6, .14, .09);
+      for (const dx of [-.43, .43]) {
+        box(dark, x + dx, 1.91, chairZ - 1.30, .71, .48, .10);
+        box(steel, x + dx, 1.48, chairZ - 1.31, .085, .45, .10);
+        box(frame, x + dx, 1.26, chairZ - 1.28, .27, .04, .26);
+        // 共享滚动纹理，最靠近上线架的一块屏有独立的亮度。
+        panel(index === desks.length - 1 && dx > 0 ? launchScreen : screen,
+          x + dx, 1.91, chairZ - 1.244, .648, .412);
+      }
+      box(dark, x, 1.27, chairZ - .68, .67, .06, .20);
+      for (const row of [-1, 1]) for (let key = 0; key < 8; key++) {
+        box(steel, x - .258 + key * .074, 1.305, chairZ - .68 + row * .047, .052, .014, .035);
+      }
+      box(paper, x + .55, 1.253, chairZ - .77, .18, .024, .16).rotation.y = .19;
+      cylinder(rust, x - .54, 1.31, chairZ - .79, .11, .14, .11);
+      box(rust, x - .61, 1.32, chairZ - .79, .065, .05, .035);
+      cylinder(frame, x + .78, 1.266, chairZ - .94, .20, .05, .20);
+      box(brass, x + .78, 1.49, chairZ - .94, .039, .43, .038);
+      cylinder(lampshade, x + .78, 1.71, chairZ - .94, .19, .11, .19);
+      if (index % 2 === 0) {
+        cylinder(teal, x - .74, 1.32, chairZ - 1.35, .17, .16, .17);
+        for (const side of [-1, 1]) {
+          sphere(leaf, x - .74 + side * .054, 1.51, chairZ - 1.35, .078, .25, .081).rotation.z = -.45 * side;
+        }
+      }
+      box(upholstery, x, .565, chairZ - .035, .70, .11, .76);
+      box(upholstery, x, .92, chairZ + .36, .68, .45, .10);
+      for (const side of [-1, 1]) {
+        box(dark, x + side * .28, .265, chairZ - .34, .055, .53, .055);
+        box(dark, x + side * .28, .43, chairZ + .32, .055, .86, .055);
+      }
+    }
+    const board = graphic(512, 112, (ctx, w, h) => {
+      ctx.fillStyle = '#283b3c';
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = '600 32px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (const [index, column] of ['待办', '进行中', '已上线'].entries()) {
+        const x = (index + .5) * w / 3;
+        ctx.fillStyle = '#a0aca1';
+        ctx.fillText(column, x, 47);
+        ctx.fillStyle = ['#7e7757', '#547275', '#60715a'][index];
+        ctx.fillRect(x - 37, 62, 74, 28);
+      }
+    });
+    box(frame, -4.65, 3.05, -6.79, 3.55, .88, .14);
+    panel(board, -4.65, 3.05, -6.708, 3.39, .75);
+  });
+  furniture.name = 'workshop-dev-desks';
+  furniture.children.find(object => object.material === launchScreen).name = 'workshop-launch-screen';
+
+  const people = createAmbient({ scene, seed: 519, minimum: desks.length,
+    actors: desks.map((x, index) => ({
+      scale: 1.24, seat: true,
+      appearance: { ...outfits[index], hairBack: true },
+      loop: [{ at: [x, 0, chairZ], yaw: Math.PI / 2, action: 'type' }],
+    })),
+  });
+  people.group.name = 'workshop-desk-workers';
+  return {
+    update(dt, clock, launchAge = 0) {
+      people.update(dt, clock * 1000);
+      texture.offset.y = (clock * .13) % 1;
+      const glow = THREE.MathUtils.smoothstep(launchAge, 3.22, 3.45) *
+        (1 - THREE.MathUtils.smoothstep(launchAge, 3.68, 4.08));
+      launchScreen.color.copy(idleColor).multiplyScalar(1 + .38 * glow);
+    },
+    reset() { launchScreen.color.copy(idleColor); },
+    dispose: people.dispose,
+  };
+}
+
+export function dressWorkshop(scene, { steel, frame, warm, dark }) {
   dressing(scene, ({ box, cylinder, panel, graphic, label, pendant, ground }) => {
     const rubber = surface('#2b3b3d');
     const paint = surface('#aa864c');
@@ -78,7 +192,7 @@ export function dressWorkshop(scene, { steel, frame, brass, warm, dark, teal, ru
       ctx.stroke();
       ctx.fillStyle = '#83b6a1'; ctx.fillRect(25, 32, 71, 13); ctx.fillRect(115, 32, 36, 13);
     });
-    for (const [x, y, z] of [[-3.52, 1.58, .42], [-4.18, 1.68, -5.92], [11.0, 2.67, -5.9], [12.26, 2.67, -5.9]]) {
+    for (const [x, y, z] of [[-3.52, 1.58, .42], [11.0, 2.67, -5.9], [12.26, 2.67, -5.9]]) {
       box(dark, x, y, z, 1.11, .69, .15);
       box(steel, x, y - .35, z, .22, .24, .19);
       panel(monitor, x, y + .015, z + .08, .99, .53);
@@ -101,16 +215,6 @@ export function dressWorkshop(scene, { steel, frame, brass, warm, dark, teal, ru
       box(edge, x, y + .225, -1.55, .76, .055, .081);
       box(dark, x, y + .11, -1.505, .29, .058, .045);
       for (let j = 0; j < 4; j++) cylinder(i % 2 ? copper : steel, x - .245 + j * .16, y + .25, -1.91, .12, .11, .14);
-    }
-    for (let i = 0; i < 11; i++) {
-      const x = -8.09 + i * .43, y = 3.72 - i % 3 * .22;
-      cylinder(brass, x, y, -6.59, .13, .08, .13);
-      box(edge, x, y - .19, -6.52, .059, .38, .16).rotation.z = i % 2 ? .29 : -.29;
-    }
-    for (const [x, material] of [[-5.9, rust], [-5.02, teal], [-2.47, rust]]) {
-      box(material, x, 1.35, -5.31, .73, .30, .49);
-      box(edge, x, 1.51, -5.31, .77, .045, .53);
-      box(dark, x, 1.37, -5.057, .24, .06, .035);
     }
     const drawing = graphic(384, 256, (ctx, w, h) => {
       ctx.fillStyle = '#314d5b'; ctx.fillRect(0, 0, w, h);

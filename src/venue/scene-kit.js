@@ -63,14 +63,16 @@ const workerPrimitives = {
   box: () => new THREE.BoxGeometry(),
 };
 
-export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairStyle = 0, tie, lowPoly = false, capBrim = false, faceDetails = false }) {
+export function createWorker({ clothing, helmet, seed = 23, casual = false, skinColor, hairColor, hairStyle = 0, tie, lowPoly = false,
+  capBrim = false, faceDetails = false, hoodie = false, headphones = false, hairBack = false, collar, collaredShirt = false }) {
   const actor = createHumanRig(rng(seed));
   const cloth = new THREE.MeshStandardMaterial({ color: clothing, roughness: .86 });
+  const trim = collar && new THREE.MeshStandardMaterial({ color: collar, roughness: .86 });
   const trousers = new THREE.MeshStandardMaterial({ color: '#343c40', roughness: .86 });
   const skin = new THREE.MeshStandardMaterial({ color: skinColor ?? actor.skin, roughness: .75 });
   const boots = new THREE.MeshStandardMaterial({ color: '#242426', roughness: .8 });
   const eyes = faceDetails && new THREE.MeshStandardMaterial({ color: '#292623' });
-  const cap = new THREE.MeshStandardMaterial({ color: helmet, roughness: .46 });
+  const cap = casual ? null : new THREE.MeshStandardMaterial({ color: helmet, roughness: .46 });
   const vest = new THREE.MeshStandardMaterial({ color: '#d1c395', roughness: .7 });
   const geometry = new Map();
   const parts = { torso: cloth, sleeve: cloth, upper: cloth, fore: cloth, shortsWaist: trousers,
@@ -99,8 +101,16 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
     if (!parts[name]) continue;
     if (lowPoly) {
       if (workerShapes[name]) addShape(slot, name, workerShapes[name], parts[name]);
+      if (name === 'torso') {
+        if (hoodie) {
+          addShape(slot, 'hood', ['ball', .165, .24, .33, .51, -.148], cloth);
+          addShape(slot, 'pocket', ['box', .031, .10, .22, .15, .143], cloth);
+        }
+        if (trim) addShape(slot, 'collar', ['round', .18, collaredShirt ? .091 : .042, .23, .645], trim);
+        if (collaredShirt) addShape(slot, 'yoke', ['box', .041, .038, .36, .505, -.117], trim);
+      }
       if (name === 'head') {
-        const hair = casual ? new THREE.MeshStandardMaterial({ color: actor.hair }) : cap;
+        const hair = casual ? new THREE.MeshStandardMaterial({ color: hairColor ?? actor.hair }) : cap;
         const hairShapes = [
           ['round', .278, .09, .276, .104],
           ['ball', .28, .17, .29, .09],
@@ -110,10 +120,11 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
         ];
         addShape(slot, casual ? 'hair' : 'helmet',
           casual ? (hairShapes[hairStyle] ?? hairShapes[0]) : ['round', .278, .123, .276, .104], hair);
+        if (casual && hairBack) addShape(slot, 'hair', ['ball', .245, .255, .252, .022, -.042], hair);
         if (!casual && capBrim) {
           const shape = hairShapes[hairStyle] ?? hairShapes[0];
           addShape(slot, 'hair', [shape[0], .229, shape[2] * .7, .244, .042, -.042],
-            new THREE.MeshStandardMaterial({ color: actor.hair }));
+            new THREE.MeshStandardMaterial({ color: hairColor ?? actor.hair }));
           addShape(slot, 'helmet', ['round', .34, .029, .294, .062, .053], cap);
         }
         if (faceDetails) {
@@ -121,6 +132,17 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
           for (const side of [-1, 1]) {
             addShape(slot, 'eye', ['ball', .024, .021, .027, .006, .114], eyes);
             slot.children.at(-1).position.z = side * .046;
+          }
+        }
+        if (headphones) {
+          addShape(slot, 'headband', ['box', .067, .027, .226, .177, -.024], boots);
+          for (const side of [-1, 1]) {
+            addShape(slot, 'headband', ['box', .067, .098, .031, .132, -.024], boots);
+            const band = slot.children.at(-1);
+            band.position.z = side * .124;
+            band.rotation.x = -side * .33;
+            addShape(slot, 'earcup', ['ball', .128, .146, .079, .04, -.024], boots);
+            slot.children.at(-1).position.z = side * .132;
           }
         }
       }
@@ -149,7 +171,7 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
       necktie.rotation.x = .055;
     }
     if (casual && name === 'head') {
-      part(slot, 'hair', HUMAN_PARTS['hair' + hairStyle].geo.clone(), new THREE.MeshStandardMaterial({ color: actor.hair }), 0, .034, 0);
+      part(slot, 'hair', HUMAN_PARTS['hair' + hairStyle].geo.clone(), new THREE.MeshStandardMaterial({ color: hairColor ?? actor.hair }), 0, .034, 0);
       if (tie) {
         const eye = new THREE.SphereGeometry(.013, 8, 5);
         const iris = new THREE.MeshStandardMaterial({ color: '#261d1b' });
@@ -164,7 +186,6 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
     }
   }
 
-  if (casual) cap.dispose();
   if (casual || lowPoly) vest.dispose();
   actor.idleSeed = seed % 6;
   return {
@@ -174,6 +195,23 @@ export function createWorker({ clothing, helmet, seed = 23, casual = false, skin
       const mix = Math.min(1, dt * 12);
       const wave = Math.sin(time * 4.8);
       if (action === 'wait' || action === 'walk') return;
+      if (action === 'type') {
+        const phase = THREE.MathUtils.clamp((time % 28 - 25.9) / 2.1, 0, 1);
+        const stretch = Math.sin(Math.PI * phase) ** 2;
+        actor.body.position.set(0, -.624, 0);
+        actor.body.rotation.x = actor.hips.rotation.z = actor.hips.rotation.y = actor.chest.rotation.y = 0;
+        actor.chest.rotation.z = .06 * stretch;
+        actor.neck.rotation.z = -.12 + .21 * stretch + .04 * Math.sin(time * 1.6);
+        for (const side of ['L', 'R']) {
+          const tap = Math.sin(time * 11 + (side === 'L' ? 0 : Math.PI));
+          actor['hp' + side].rotation.z = Math.PI / 2;
+          actor['kn' + side].rotation.z = -Math.PI / 2;
+          actor['ank' + side].rotation.z = 0;
+          actor['sh' + side].rotation.set((side === 'L' ? .55 : -.55) * (1 - stretch), 0, .49 + 1.84 * stretch);
+          actor['el' + side].rotation.z = 1.30 - stretch + .027 * tap * (1 - stretch);
+        }
+        return;
+      }
       if (action === 'sit' || action === 'deliberate') {
         actor.body.position.y = action === 'deliberate' ? -.55 : -.39;
         actor.hpL.rotation.z = actor.hpR.rotation.z = 1.48;

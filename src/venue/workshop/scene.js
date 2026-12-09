@@ -5,7 +5,7 @@ import { bake } from '../../world/kit.js';
 import { createAmbient } from '../ambient.js';
 import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { addInteriorLights, createGlow, createWorker, VENUE_GRADE } from '../scene-kit.js';
-import { dressWorkshop } from './props.js';
+import { addDeveloperDesks, dressWorkshop } from './props.js';
 import { RACK_CAPACITY } from './rules.js';
 
 const BENCH = new THREE.Vector3(-1.9, 1.22, 1.3);
@@ -69,7 +69,7 @@ function buildShop(scene, materials) {
     }
   }
 
-  // 装配台、低矮维修台、吊挂工具墙。
+  // 装配台。
   block(frame, BENCH.x, .49, BENCH.z, 4.34, .91, 2.16);
   block(steel, BENCH.x, 1.105, BENCH.z, 4.66, .23, 2.38);
   block(brass, BENCH.x, 1.05, BENCH.z + 1.19, 4.63, .10, .06);
@@ -81,16 +81,6 @@ function buildShop(scene, materials) {
   block(dark, -.53, 1.48, .32, .82, .52, .17);
   block(pale, -.53, 1.52, .416, .67, .29, .027);
   for (const x of [-3.76, -3.43, -.33]) block(brass, x, 1.28, 1.80, .19, .1, .43);
-
-  block(frame, -5.7, 1.08, -5.45, 5.5, .24, 1.58);
-  for (const x of [-8.18, -3.22]) block(frame, x, .56, -5.45, .2, 1.12, 1.36);
-  block(dark, -5.7, 2.65, -6.74, 5.51, 2.41, .18);
-  for (let i = 0; i < 14; i++) {
-    const x = -8.13 + i * .37, y = 3.14 - i % 3 * .28;
-    block(steel, x, y, -6.61, .12, .54, .095).rotation.z = i % 2 ? .26 : -.17;
-    block(i % 3 ? brass : pale, x + .04, y - .18, -6.55, .14, .26, .076);
-  }
-  for (let i = 0; i < 5; i++) block(i % 2 ? teal : rust, -7.63 + i * .92, 1.38, -5.84, .76, .37, .54);
 
   // 零件架用不同组合的箱体与金属坯件表现库存。
   for (const y of [.42, 1.45, 2.48, 3.53]) block(steel, -9.05, y, -1.94, 3.21, .14, 1.47);
@@ -214,6 +204,7 @@ export function createInterior({ engine, showDetail }) {
   };
   const board = buildShop(scene, materials);
   dressWorkshop(scene, materials);
+  const desks = addDeveloperDesks(scene, materials);
   const gantry = crane(scene, materials);
   const outline = new THREE.EdgesGeometry(cube);
   const racks = Array.from({ length: RACK_CAPACITY }, () => machine(scene, materials, outline));
@@ -224,8 +215,8 @@ export function createInterior({ engine, showDetail }) {
   demo.root.position.set(7.21, 1.15, 5.27);
   demo.root.scale.setScalar(.61);
   demo.root.visible = true;
-  const workers = ['#ce9c56', '#798c79'].map((clothing, index) => {
-    const worker = createWorker({ clothing, helmet: '#d8ae78', seed: 42 + index, lowPoly: true });
+  const workers = ['#a08069', '#6e8983'].map((clothing, index) => {
+    const worker = createWorker({ clothing, casual: true, hoodie: true, hairStyle: index + 1, seed: 42 + index, lowPoly: true });
     worker.root.scale.setScalar(1.27);
     scene.add(worker.root);
     worker.root.visible = false;
@@ -253,7 +244,7 @@ export function createInterior({ engine, showDetail }) {
   const leftHand = new THREE.Vector3(), rightHand = new THREE.Vector3();
   const ambient = createAmbient({ scene, seed: 345, minimum: 4,
     actors: [
-      { uniform: true, scale: 1.42, loop: [{ at: [-7.25, 0, -4.31], yaw: Math.PI, action: 'operate' }] },
+      { uniform: true, scale: 1.42, loop: [{ at: [-8.65, 0, -3.52], yaw: Math.PI / 2, action: 'inspect' }] },
       { uniform: true, scale: 1.42, loop: [{ at: [-9.36, 0, .01], yaw: Math.PI, action: 'inspect' }] },
       { uniform: true, scale: 1.41, loop: [{ at: [7.88, 0, 6.24], yaw: -2.36, action: 'operate' }] },
       { uniform: true, scale: 1.42, loop: [{ path: [[2.8, 0, -1.72], [6.4, 0, -1.69]] },
@@ -409,12 +400,14 @@ export function createInterior({ engine, showDetail }) {
       suspended = true;
       jobs.length = 0;
       clearJob();
+      desks.reset();
       if (state) refreshRack();
     },
     update(dt) {
       if (suspended) return;
       clock += dt;
       work(dt);
+      desks.update(dt, clock, current?.kind === LAUNCH ? age : 0);
       board.paint(t(phase));
       for (const item of interactive) animateMachine(item);
       demo.lamp.material.color.setScalar(.60 + .38 * Math.sin(clock * 4) ** 2);
@@ -432,6 +425,7 @@ export function createInterior({ engine, showDetail }) {
     stats: () => ({ activeKind: current?.kind, phase, quiet: idle && !current, queued: jobs.length, installed,
       rack: racks.filter(item => item.root.visible).length, focusBounds: focusBounds(), welding, machinePoint: machinePoint(), hovering: !!hover, sparks: sparks.total }),
     dispose() {
+      desks.dispose();
       disposeMarket(scene);
     },
   };
