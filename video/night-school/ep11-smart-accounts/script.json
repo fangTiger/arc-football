@@ -1,0 +1,313 @@
+{
+ "_说明": "第 11 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep11-smart-accounts",
+ "lesson": 11,
+ "label": "LESSON 11 · SMART ACCOUNTS: ERC-4337",
+ "title": "Smart accounts: ERC-4337",
+ "zhTitle": "智能账户：ERC-4337",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：普通钱包是一把实体钥匙，丢了就没了；智能账户是一把带人脸识别和紧急联系人的智能门锁。",
+  "开头 3 秒公布第 10 集答案 B（把额度改成 0）。",
+  "找回、代付等能力取决于账户合约怎么写，片中说 can，不说 always。",
+  "Arc 的 gas 是 USDC，paymaster 也用 USDC 付。",
+  "小测验答案 B（paymaster 替你付手续费），放进第 12 集开头。"
+ ],
+ "must": [
+  [
+   "1. 普通钱包是一把私钥；智能账户是一个合约，规则可以自己定",
+   "U3–U6"
+  ],
+  [
+   "2. 别人替你付手续费、一次打包多笔操作、换钥匙找回账户",
+   "U7–U11"
+  ],
+  [
+   "3. 流程：UserOperation → 打包者提交 → EntryPoint 执行",
+   "U12–U16"
+  ],
+  [
+   "4. Paymaster：替用户付手续费的“请客的人”",
+   "U17–U19"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. Set it back to zero.",
+     "zh": "上节课答案：B。|把额度改回 0。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "402 翻遍口袋找不到钥匙，抱头：一把钥匙掉进下水道。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.4,
+     "text": "I lost my private key. Is my money gone forever?",
+     "zh": "我把私钥弄丢了，|钱是不是永远找不回来了？"
+    },
+    {
+     "text": "With a plain wallet and no backup, sadly, yes. But there's another kind of account.",
+     "zh": "如果是普通钱包又没有备份，很遗憾，是的。|不过还有另一种账户。"
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "name": "实体钥匙 vs 智能门锁",
+   "visual": "左边一把老式铜钥匙（plain wallet = one private key）；右边一把智能门锁，带人脸识别、紧急联系人、规则面板（smart account = a contract）。",
+   "lines": [
+    {
+     "text": "A plain wallet is one private key. Like a metal key: lose it with no spare, and it's gone.",
+     "zh": "普通钱包就是一把私钥，|像一把铜钥匙，丢了又没备用的，就没了。"
+    },
+    {
+     "text": "A smart account is a contract. You can set its rules.",
+     "zh": "智能账户是一个合约，|规则可以自己定。"
+    },
+    {
+     "text": "Think of a smart lock, with face ID and emergency contacts.",
+     "zh": "像一把智能门锁，|带人脸识别和紧急联系人。"
+    },
+    {
+     "text": "On Arc, the main standard for this is ERC-4337.",
+     "zh": "在 Arc 上，|这件事主要靠 ERC-4337 这个标准。",
+     "say": "On Arc, the main standard for this is E R C forty-three thirty-seven."
+    }
+   ]
+  },
+  {
+   "id": "can",
+   "name": "智能账户能做什么",
+   "visual": "三张卡依次：别人替你付手续费（一位请客的人）、一次打包多笔操作（一张购物清单一次结账）、换钥匙找回账户（换锁芯）。",
+   "lines": [
+    {
+     "text": "Here's what a smart account can do.",
+     "zh": "智能账户能做这些事。"
+    },
+    {
+     "text": "Someone else can pay your fees.",
+     "zh": "别人可以替你付手续费。"
+    },
+    {
+     "text": "You can bundle several actions into one go, like approve and swap together.",
+     "zh": "可以把几步操作一次办完，|比如授权和兑换一起做。"
+    },
+    {
+     "text": "And if your account is set up for it, you can swap in a new key and recover it.",
+     "zh": "如果账户事先设好了规则，|还能换一把新钥匙，把账户找回来。"
+    },
+    {
+     "text": "Set that up before you lose the key. Afterward is too late.",
+     "zh": "要在丢钥匙之前设好，|丢了再设就晚了。"
+    },
+    {
+     "bot": "happy",
+     "dur": 1.8,
+     "text": "A lock that forgives me!",
+     "zh": "一把会原谅我的锁！"
+    }
+   ]
+  },
+  {
+   "id": "flow",
+   "name": "流程",
+   "visual": "三格流程：402 写一张“操作请求”纸条（UserOperation）→ 打包者（bundler）把一叠纸条送上大巴（呼应第 1、2 集的区块大巴）→ 统一入口合约（EntryPoint）先问过智能门锁，再逐张执行。",
+   "lines": [
+    {
+     "text": "Here's the route.",
+     "zh": "路线是这样的。"
+    },
+    {
+     "text": "You don't send a normal transaction. You send a request, called a UserOperation.",
+     "zh": "你发的不是普通交易，|而是一张“操作请求”，叫 UserOperation。",
+     "say": "You don't send a normal transaction. You send a request, called a User Operation."
+    },
+    {
+     "text": "It's a note saying what you want done.",
+     "zh": "就是一张写着“我要做什么”的纸条。"
+    },
+    {
+     "text": "A bundler collects these and submits them on-chain.",
+     "zh": "打包者（bundler）把它们收齐，|提交上链。"
+    },
+    {
+     "text": "The EntryPoint, one shared contract, checks with your smart lock before running it.",
+     "zh": "然后统一入口合约 EntryPoint，|先问过你的智能门锁，再执行。",
+     "say": "The Entry Point, one shared contract, checks with your smart lock before running it."
+    }
+   ]
+  },
+  {
+   "id": "paymaster",
+   "name": "Paymaster：请客的人",
+   "visual": "餐厅结账：402 摸口袋，一位叫 Paymaster 的人举手“我来”，付的是 USDC。",
+   "lines": [
+    {
+     "text": "The one who pays your fees is called a paymaster.",
+     "zh": "替你付手续费的，|叫 paymaster。"
+    },
+    {
+     "text": "Often, it's like a friend who picks up the bill.",
+     "zh": "很多时候，|就像饭桌上抢着买单的朋友。"
+    },
+    {
+     "text": "On Arc, gas is paid in USDC, so the paymaster pays in USDC too.",
+     "zh": "Arc 的 gas 用 USDC 付，|paymaster 付的也是 USDC。",
+     "say": "On Arc, gas is paid in U S D C, so the paymaster pays in U S D C too."
+    },
+    {
+     "bot": "happy",
+     "dur": 1.8,
+     "text": "Dinner's on you!",
+     "zh": "这顿你请！"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "两个数据框：操作约每分钟 7 次；新开智能账户约每 2.5 分钟一个。",
+   "boxes": [
+    "≈ 7 UserOperations / min · via the ERC-4337 EntryPoint · Arc mainnet · Dec 6, 2026",
+    "≈ 1 new smart account every 2.5 min · via the ERC-4337 EntryPoint · Arc mainnet · Dec 6, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet.",
+     "zh": "来看主网实测数字。"
+    },
+    {
+     "text": "About 7 UserOperations a minute.",
+     "zh": "每分钟约 7 次 UserOperation。",
+     "say": "About seven User Operations a minute."
+    },
+    {
+     "text": "And a new smart account about every two and a half minutes.",
+     "zh": "大约每两分半钟，|就有一个新的智能账户开出来。"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "公寓楼录屏：窗户一盏盏亮起；飘出“物业代缴”纸条；搬家车开来，点亮一扇新窗。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Apartments.",
+     "zh": "在不夜城，这里是公寓楼。"
+    },
+    {
+     "text": "Each active smart account is a window. Each operation lights it up, or flashes red if it fails.",
+     "zh": "每个活跃的智能账户是一扇窗，|每次操作亮一下，失败了就闪红。"
+    },
+    {
+     "text": "When a paymaster pays, a note floats out: fees covered.",
+     "zh": "paymaster 代付时，|会飘出一张“有人请客”的纸条。"
+    },
+    {
+     "text": "And every new account arrives in a moving van.",
+     "zh": "每开一个新账户，|就开来一辆搬家车。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想让 paymaster 替它答题，被拒。",
+   "lines": [
+    {
+     "text": "A smart lock, not a metal key. A request, a bundler, an EntryPoint.",
+     "zh": "智能门锁，不是铜钥匙。|操作请求、打包者、统一入口。",
+     "say": "A smart lock, not a metal key. A request, a bundler, an Entry Point."
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "In ERC-4337, what does a paymaster do?",
+     "zh": "在 ERC-4337 里，|paymaster 是干什么的？",
+     "say": "In E R C forty-three thirty-seven, what does a paymaster do?"
+    },
+    {
+     "text": "Stores your key, pays your fees, or bundles operations?",
+     "zh": "保管你的钥匙、替你付手续费，|还是打包操作？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "Can I bundle my answer with yours?",
+     "zh": "我的答案能跟你的打包一起交吗？"
+    },
+    {
+     "text": "Not this one. Answer next class.",
+     "zh": "这道不行。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "In ERC-4337, what does a paymaster do?",
+  "options": [
+   "Stores your key",
+   "Pays your fees",
+   "Bundles operations"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "ERC-4337：不改共识层的账户抽象；智能账户可自定义验证、找回；可由他人代付手续费",
+   "eips.ethereum.org/EIPS/eip-4337（Final）",
+   "2026-12-10 核实"
+  ],
+  [
+   "Arc 上 EntryPoint v0.7；paymaster 用存在 EntryPoint 的 USDC 付 gas",
+   "docs.arc.io/integrate/relayers-and-paymasters",
+   "2026-12-10 核实"
+  ],
+  [
+   "UserOperation → bundler → EntryPoint 的流程",
+   "EIP-4337",
+   "2026-12-10 核实"
+  ],
+  [
+   "操作约每分钟 7 次，新开智能账户约每 2.5 分钟 1 个",
+   "设计文档 §4 第 11 集",
+   "2026-12-06 实测"
+  ],
+  [
+   "公寓楼：每个智能账户一扇窗、操作亮灯、物业代缴纸条、搬家车",
+   "openspec/specs/venue-apartments",
+   "—"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "402 测验气泡改为“打包一起交”免泄露；U7、U15 改陈述；bundler 画面改为大巴（与城里搬家车区分）；加“纸条”“先问过智能门锁”“丢钥匙之前设好”；城里纸条中文改“有人请客”"
+  ],
+  [
+   "产品",
+   "U2、U3 加“没有备份”；U6 改“主要靠 ERC-4337”（Arc 也支持 EIP-7702）；intent 改 request；U16 加 Often；数据框注明经 EntryPoint；U22 改“活跃的智能账户”，失败闪红"
+  ],
+  [
+   "两方复核",
+   "回顾句 intent 改 request；U16 改短"
+  ]
+ ]
+}

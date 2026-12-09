@@ -12,8 +12,8 @@ export function build(root, { U, B }) {
   s.add(pill(560, 520, 'digital dollar', 'ghost'), s.word(0, 'dollar', -.2), { out: O, anim: 'pop' })
   s.add(place(coin(170, 'EURC', EUR), 1360, 380), s.word(0, 'EURC', -.3), { out: O, anim: 'pop' })
   s.add(pill(1360, 520, 'euro cousin · issued by Circle', 'ghost'), s.word(0, 'cousin', -.2), { out: O, anim: 'pop' })
-  s.add(pill(960, 380, 'StableFX · FX engine on Arc', 'dark', [ic('bolt', 30, C.cyan, 2.4)]), s.word(1, 'engine', -.3), { out: O, anim: 'pop' })
-  s.add(pill(960, 460, 'liquidity providers compete to quote', 'ghost', [ic('users', 28, '#4a4558', 2.4)]), s.word(1, 'compete', -.3), { out: O, anim: 'pop' })
+  s.add(pill(960, 330, 'StableFX · FX engine on Arc', 'dark', [ic('bolt', 30, C.cyan, 2.4)]), s.word(1, 'engine', -.3), { out: O, anim: 'pop' })
+  s.add(pill(960, 410, 'liquidity providers compete to quote', 'ghost', [ic('users', 28, '#4a4558', 2.4)]), s.word(1, 'compete', -.3), { out: O, anim: 'pop' })
   const step = (x, title, sub, icon, col, at) => s.add(card(x, 690, 520, 170, [h('div', { style: { display: 'flex', alignItems: 'center', gap: '20px', padding: '26px 32px' } }, ic(icon, 64, col, 2.2),
     h('div', {}, h('div.chalk', { style: { fontSize: '42px', color: col } }, title), h('div', { style: { font: 'italic 700 28px var(--num)', color: '#6b6577' } }, sub)))], { tab: col }), at, { out: O, anim: 'up' })
   step(660, 'Price', 'off-chain · request for quote', 'chat', C.yellow, s.word(2, 'off-chain', -.3))

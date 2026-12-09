@@ -5,7 +5,7 @@ import { coin, EUR } from './art.js'
 
 export function build(root, { U, B }) {
   const s = new Scene('hook', root)
-  const O = s.cue(1, -.2)
+  const O = s.word(1, 'Dollar', -.4)
   const bank = place(h('div', { style: { width: '360px', height: '300px', borderRadius: '18px 18px 0 0', background: '#2a3266', border: '5px solid #6f7aa8', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '18px' } },
     h('div.chalk', { style: { fontSize: '56px', color: '#f2efe6' } }, 'BANK'),
     h('div', { style: { padding: '6px 18px', borderRadius: '10px', background: '#1d2444', font: '600 28px Menlo, monospace', color: C.yellow } }, '9:00 – 17:00')), 520, 560)

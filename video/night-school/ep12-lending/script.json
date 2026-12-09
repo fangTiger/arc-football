@@ -1,0 +1,314 @@
+{
+ "_说明": "第 12 集口播稿：text 英文字幕，zh 中文字幕（| 分段），say 配音读法；bot 为小 402 气泡（不配音）",
+ "episode": "ep12-lending",
+ "lesson": 12,
+ "label": "LESSON 12 · LENDING ON-CHAIN",
+ "title": "Borrowing without selling: on-chain lending",
+ "zhTitle": "链上借贷",
+ "cover": {
+  "teacher": "explain",
+  "bot": "confused"
+ },
+ "version": "第 3 版 · 导演、产品两方评审通过（2026-12-10）",
+ "notes": [
+  "统一比喻：一家规则全部公开、由代码执行的当铺。",
+  "开头 3 秒公布第 11 集答案 B（paymaster 替你付手续费）。",
+  "不点任何协议名；syrupUSDC 只说“另一家公司发行的生息代币，不是 Circle 发的”。",
+  "风险提示要明确：清算、利率浮动、合约和预言机风险；只展示链上数据，不构成借贷建议。",
+  "小测验答案 B（利用率越高，借款利率越高），放进第 13 集开头。"
+ ],
+ "must": [
+  [
+   "1. 超额抵押：先存抵押物，再借出比它价值少的 USDC",
+   "U3–U5"
+  ],
+  [
+   "2. 存款人把 USDC 借给池子，赚利息",
+   "U6"
+  ],
+  [
+   "3. 利用率越高，借款利率越高",
+   "U7–U8、U19–U21"
+  ],
+  [
+   "4. 清算线：抵押物跌到一定程度被强制卖掉还债",
+   "U9–U14"
+  ],
+  [
+   "5. 风险提示",
+   "U13–U15、U26"
+  ]
+ ],
+ "scenes": [
+  {
+   "id": "answer",
+   "name": "上节课答案",
+   "visual": "上节课测验卡，B 选项亮起打勾。",
+   "lines": [
+    {
+     "text": "Answer from last class: B. A paymaster pays your fees.",
+     "zh": "上节课答案：B。|paymaster 替你付手续费。"
+    }
+   ]
+  },
+  {
+   "id": "hook",
+   "name": "小 402 的傻问题",
+   "visual": "402 抱着一枚比特币舍不得放手，旁边一张急用账单。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 2.6,
+     "text": "I need cash, but I don't want to sell my bitcoin. I'm stuck!",
+     "zh": "我急着用钱，|又不想卖比特币，没辙了！"
+    },
+    {
+     "text": "Not stuck. You can borrow against it, at a pawnshop run by code.",
+     "zh": "有辙。可以拿它做抵押借钱，|在一家由代码经营的当铺。"
+    }
+   ]
+  },
+  {
+   "id": "pawn",
+   "name": "代码当铺",
+   "visual": "当铺柜台：玻璃柜里锁着抵押物（cirBTC），柜台推出一叠 USDC；墙上贴着公开的规则表。",
+   "lines": [
+    {
+     "text": "Picture a pawnshop where every rule is posted on the wall, and code enforces them.",
+     "zh": "想象一家当铺，所有规则都贴在墙上，|由代码执行。"
+    },
+    {
+     "text": "You lock up collateral first. Then you borrow USDC worth less than it.",
+     "zh": "先锁进抵押物，|再借出比它价值低的 USDC。",
+     "say": "You lock up collateral first. Then you borrow U S D C worth less than it."
+    },
+    {
+     "text": "That's called overcollateralized. Every loan starts with more collateral than debt.",
+     "zh": "这叫超额抵押：|每笔借款开始时，抵押物都比欠款多。",
+     "say": "That's called over collateralized. Every loan starts with more collateral than debt."
+    }
+   ]
+  },
+  {
+   "id": "lenders",
+   "name": "钱从哪来",
+   "visual": "当铺后门：存款人把 USDC 存进金库，拿到利息票；金库水位表显示“利用率”。",
+   "lines": [
+    {
+     "bot": "confused",
+     "dur": 1.8,
+     "text": "But whose USDC am I borrowing?",
+     "zh": "那我借的是谁的 USDC？"
+    },
+    {
+     "text": "Depositors fill the pawnshop's cash pool with USDC, and earn interest from borrowers.",
+     "zh": "存款人往当铺的现金池里存 USDC，|向借款人收利息。",
+     "say": "Depositors fill the pawnshop's cash pool with U S D C, and earn interest from borrowers."
+    },
+    {
+     "text": "The share of the pool that's lent out is called utilization.",
+     "zh": "池子里被借走的比例，|叫利用率。"
+    },
+    {
+     "text": "In most markets, the higher the utilization, the higher the borrowing rate. Scarce money costs more.",
+     "zh": "大多数市场里，利用率越高，借款利率越高。|钱越紧，越贵。"
+    }
+   ]
+  },
+  {
+   "id": "liquidation",
+   "name": "清算线",
+   "visual": "一根温度计式的刻度：抵押物价格往下跌，借款比例往上爬，碰到红色的清算线，抵押物被拍卖还债。 算例画面标“示例”。",
+   "lines": [
+    {
+     "text": "Now the scary part. Every market has a liquidation line.",
+     "zh": "接下来是吓人的部分：|每个市场都有一条清算线。"
+    },
+    {
+     "text": "Unlike a real pawnshop, there's no deadline. The price, and the interest that builds up, decide.",
+     "zh": "和真当铺不同，这里没有期限，|价格和不断累积的利息说了算。"
+    },
+    {
+     "text": "If your collateral's price falls, your loan becomes a bigger share of it.",
+     "zh": "抵押物价格一跌，|借款占它的比例就变大。"
+    },
+    {
+     "text": "Say you borrow 70 dollars against 100 dollars of cirBTC. If it drops about 19%, you hit an 86% line.",
+     "zh": "比如用 100 美元的 cirBTC 借 70 美元，|它跌约 19%，就碰到 86% 的清算线。",
+     "say": "Say you borrow seventy dollars against a hundred dollars of sir B T C. If it drops about nineteen percent, you hit an eighty-six percent line."
+    },
+    {
+     "text": "Cross the line, and a liquidator repays your debt and takes your collateral, plus a bonus.",
+     "zh": "越过清算线，清算人替你还债，|拿走你的抵押物，还要多拿一笔奖励。"
+    },
+    {
+     "bot": "confused",
+     "dur": 1.8,
+     "text": "My bitcoin, gone?!",
+     "zh": "我的比特币，没了？！"
+    },
+    {
+     "text": "Some of it, maybe all of it. So stay well below the line.",
+     "zh": "可能是一部分，也可能是全部。|所以要离那条线远一点。"
+    },
+    {
+     "text": "Rates can change any time. Prices come from oracles, and code can have bugs. Those are risks too.",
+     "zh": "利率随时会变。价格来自预言机，代码也可能有漏洞，|这些都是风险。"
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "离谱真数据",
+   "visual": "三个市场的卡片并排：cirBTC 市场（存款约 1.94 亿、借款约 6,966 万、利用率 36%、清算线 86%）；syrupUSDC 市场（利用率 90%、清算线 91.5%）；WETH 市场（利用率 76%、清算线 86%）。",
+   "boxes": [
+    "cirBTC market · ≈ 194M USDC deposited · ≈ 69.66M borrowed · 36% utilization | liquidation line 86% · Arc mainnet · Dec 9, 2026",
+    "syrupUSDC market · 90% utilization | liquidation line 91.5% · Arc mainnet · Dec 9, 2026",
+    "WETH market · 76% utilization | liquidation line 86% · Arc mainnet · Dec 9, 2026",
+    "≈ 15 user actions / hour · interest accruals not counted · Arc mainnet · Dec 9, 2026"
+   ],
+   "lines": [
+    {
+     "text": "Now some real numbers from Arc mainnet, over about two hours.",
+     "zh": "来看主网实测，|大约两个小时的数据。"
+    },
+    {
+     "text": "In that window, we saw three markets. All of them lend out USDC.",
+     "zh": "这段时间里，我们看到 3 个市场，|借出去的都是 USDC。",
+     "say": "In that window, we saw three markets. All of them lend out U S D C."
+    },
+    {
+     "text": "The biggest takes cirBTC as collateral. Lenders put in about 194 million USDC. About 70 million was borrowed.",
+     "zh": "最大的一个拿 cirBTC 作抵押。|出借人存入约 1.94 亿 USDC，借出约 7,000 万。",
+     "say": "The biggest takes sir B T C as collateral. Lenders put in about a hundred ninety-four million U S D C. About seventy million was borrowed."
+    },
+    {
+     "text": "So about a third of that money is lent out.",
+     "zh": "也就是说，这些钱约三分之一借出去了。"
+    },
+    {
+     "text": "Another takes syrupUSDC. That's a yield token from another company, not Circle.",
+     "zh": "另一个拿 syrupUSDC 作抵押，|这是另一家公司发的生息代币，不是 Circle 发的。",
+     "say": "Another takes syrup U S D C. That's a yield token from another company, not Circle."
+    },
+    {
+     "text": "Ninety percent of its USDC is lent out. Money there is tight.",
+     "zh": "那里九成的 USDC 都借出去了，|钱很紧。",
+     "say": "Ninety percent of its U S D C is lent out. Money there is tight."
+    },
+    {
+     "text": "Accounts made about 15 moves an hour on these markets.",
+     "zh": "这些市场上，|账户每小时约操作 15 次。",
+     "say": "Accounts made about fifteen moves an hour on these markets."
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "name": "城里实拍",
+   "visual": "借贷行录屏：存款、借款、还款、抵押进出各有一个窗口；清算时警示灯亮。",
+   "lines": [
+    {
+     "text": "In Night City, this is the Lending Hall.",
+     "zh": "在不夜城，这里是借贷行。"
+    },
+    {
+     "text": "Each market has a counter. Deposits, loans, repayments and collateral all play out there.",
+     "zh": "每个市场一个柜台，|存款、借款、还款、抵押进出都在那里上演。"
+    },
+    {
+     "text": "A liquidation sets off the alarm.",
+     "zh": "一旦清算，警示灯就会亮。"
+    },
+    {
+     "text": "It only shows on-chain data. None of this is lending advice.",
+     "zh": "这里只展示链上数据，|不构成任何借贷建议。"
+    }
+   ]
+  },
+  {
+   "id": "quiz",
+   "name": "下课 + 小测验",
+   "visual": "三张回顾卡；下课铃；测验卡；402 想拿测验卡作抵押借答案，被拒。",
+   "lines": [
+    {
+     "text": "Lock collateral, borrow less. Depositors earn interest. Watch the liquidation line.",
+     "zh": "锁进抵押物，借得比它少。|存款人赚利息。盯紧清算线。"
+    },
+    {
+     "text": "That's the bell. Quick quiz before you go.",
+     "zh": "下课铃响了。|走之前来道小测验。",
+     "sfx": "bell"
+    },
+    {
+     "text": "When a pool's utilization goes up, what happens to the borrowing rate?",
+     "zh": "池子的利用率上升时，|借款利率会怎样？"
+    },
+    {
+     "text": "It goes down, it goes up, or it stays the same?",
+     "zh": "下降、上升，|还是不变？"
+    },
+    {
+     "bot": "happy",
+     "dur": 2.0,
+     "text": "Can I borrow the answer? I'll pay it back!",
+     "zh": "答案能借我吗？我会还的！"
+    },
+    {
+     "text": "No collateral, no loan. Answer next class.",
+     "zh": "没有抵押，不借。|答案下节课揭晓。"
+    }
+   ]
+  }
+ ],
+ "quiz": {
+  "q": "When a pool's utilization goes up, what happens to the borrowing rate?",
+  "options": [
+   "It goes down",
+   "It goes up",
+   "It stays the same"
+  ],
+  "answer": "B"
+ },
+ "sources": [
+  [
+   "借贷行读取的借贷市场合约（Morpho 式独立市场）；片中不点协议名",
+   "openspec/specs/venue-lending；circle.com/blog（Digital asset-backed borrowing in Circle Mint）",
+   "2026-12-10 核实"
+  ],
+  [
+   "cirBTC 市场清算线 86%",
+   "circle.com/blog；借贷行实测",
+   "2026-12-10 核实"
+  ],
+  [
+   "syrupUSDC 由另一家公司（Maple Finance）发行，与 Circle 无隶属关系，不由 USDC 支持",
+   "docs.maple.finance FAQ",
+   "2026-12-10 核实"
+  ],
+  [
+   "超额抵押、利用率与利率、清算与罚金",
+   "通用借贷市场机制；片中只作说明和风险提示",
+   "—"
+  ],
+  [
+   "3 个市场、借出均为 USDC；cirBTC 市场存款约 1.94 亿、借款约 6,966 万、利用率 36%、清算线 86%；syrupUSDC 利用率 90%、清算线 91.5%；WETH 利用率 76%、清算线 86%；用户操作约每小时 15 笔",
+   "设计文档 §4 第 12 集",
+   "2026-12-09 实测（约 2 小时）"
+  ]
+ ],
+ "changes": [
+  [
+   "导演",
+   "补利率、合约、预言机风险；利用率和清算线分开讲，数据框单列清算线；U15、U17 拆句；加“没有期限，价格说了算”、清算算例（示例）、“当铺的现金池”；U18 改“操作”"
+  ],
+  [
+   "产品",
+   "U5 改“每笔借款开始时抵押物比欠款多”；清算可能是全部；1.94 亿明确是出借人存入的 USDC；风险加预言机与代码；U8 加“大多数市场”；清算改为清算人还债拿抵押加奖励；“这段时间里”看到 3 个市场；people 改 accounts；城里改“每个市场一个柜台”"
+  ],
+  [
+   "两方复核",
+   "U10 补“累积的利息”；U18 拆成三句"
+  ]
+ ]
+}

@@ -12,7 +12,7 @@ export function build(root, { U, B }) {
     h('div', { style: { font: 'italic 700 28px var(--num)', color: '#f2efe6' } }, pair), h('div', { style: { font: '700 30px Menlo, monospace', color: up ? C.ok : C.pink } }, chg))
   const board = place(h('div', { style: { padding: '26px', borderRadius: '20px', background: '#141a33', border: `4px solid ${C.cyan}`, boxShadow: '0 0 40px rgba(62,242,224,.2)' } },
     h('div', { style: { font: 'italic 700 28px var(--num)', color: C.cyan, letterSpacing: '4px', marginBottom: '14px' } }, 'MARKET BOARD · priced in USDC or EURC'),
-    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, auto)', gap: '14px' } }, cell('pair A', '▲ price', true), cell('pair B', '▼ price', false), cell('pair C', '▲ price', true), cell('volume', '∑ trades', true), cell('ups', '▲', true), cell('downs', '▼', false))), 1260, 560)
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, auto)', gap: '14px' } }, cell('pair A', '▲ price', true), cell('pair B', '▼ price', false), cell('pair C', '▲ price', true), cell('volume', '∑ trades', true), cell('ups', '▲', true), cell('downs', '▼', false))), 1260, 610)
   s.add(board, s.word(1, 'market', -.3), { anim: 'right' })
   const fresh = place(stall(200), 560, 720); fresh.fill(.3, .3); fresh.tag.textContent = 'NEW'
   s.add(fresh, s.word(2, 'new', -.3), { anim: 'pop' })
