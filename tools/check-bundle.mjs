@@ -80,7 +80,11 @@ const harbourSkylineBudget = 10_000;
 const exteriorAtmosphereBudget = 500;
 // 路面标线、倒影及岸线着色，近景陈设仍单独按需加载。
 const exteriorReflectionBudget = 1_400;
-budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget + exteriorAtmosphereBudget + exteriorReflectionBudget);
+// GPU 车流与近景加载入口随地图交付，行人与铺装仍按需加载。
+const ambientTrafficBudget = 3_600;
+budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget);
+assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -301,6 +305,11 @@ const mapFiles = related('src/scenes/city.js');
 const streetDetail = manifest['src/world/street-detail.js'];
 assert.ok(streetDetail?.isDynamicEntry && !initial.includes(streetDetail.file) && !mapFiles.includes(streetDetail.file),
   '近景街道细节须有独立分块且不可预载');
+const pedestrians = manifest['src/world/pedestrians.js'];
+assert.ok(pedestrians?.isDynamicEntry && !initial.includes(pedestrians.file) && !mapFiles.includes(pedestrians.file),
+  '近景行人须有独立分块且不可预载');
+// 过街时序与场所铺装随近景加载。
+budget('近景行人分块', [pedestrians.file], 3_700);
 
 assert.ok(interiors.includes(cinema) && manifest[player]?.isDynamicEntry, '放映厅室内与播放层应按需加载');
 const cinemaFiles = related(cinema, [...initial, ...registryFiles, ...mapFiles]);
@@ -321,5 +330,5 @@ const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map
 const exteriorFacadeBudget = 1_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
-    + exteriorFacadeBudget + exteriorReflectionBudget);
+    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

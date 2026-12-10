@@ -11,7 +11,7 @@ function northRoads(bridge) {
   const y = pts.map(([px, pz], i) => Math.max(.12, northHeight(px, pz) - .15)
     + 15 * Math.sin(Math.PI * i / 25) ** 2);
   y[0] = bridge.y.at(-1);
-  const roads = [{ pts, y, w: bridge.w, cls: 2 }];
+  const roads = [{ pts, y, w: bridge.w, cls: 2, name: 'bridge-approach' }];
   for (const setback of [20, 105, 210, 325]) {
     const avenue = Array.from({ length: 221 }, (_, i) => {
       const px = -5180 + i * 46;

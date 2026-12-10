@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { glowTex, rng } from './kit.js';
 
-export function buildStreetDetail({ road, lots, signs, traffic, zone, instances }) {
+export function buildStreetDetail({ road, lots, signs, zone, instances }) {
   const group = new THREE.Group();
   group.name = 'market-street-detail';
   const r = rng(604);
@@ -45,6 +45,25 @@ export function buildStreetDetail({ road, lots, signs, traffic, zone, instances 
       [tx + .14, 4.19, tz - .71, 1.44, 1.68, 1.53, angle, '#394e3d'],
       [tx - .51, 5.01, tz - .32, 1.45, 1.64, 1.41, angle, '#465c47']);
   }
+  // 在相邻横街间补齐路缘外的铺装。路口预留横街宽度，树池和店面立柱落在铺装上。
+  const alongAt = z => (z - c[1]) * ca + (centerX(z) - c[0]) * sa;
+  const firstBlock = Math.floor(alongAt(218) / sp);
+  const lastBlock = Math.floor(alongAt(434) / sp);
+  const joint = 7.3;
+  for (let i = firstBlock; i <= lastBlock; i++) {
+    const from = Math.max(alongAt(218), i * sp + joint);
+    const to = Math.min(alongAt(434), (i + 1) * sp - joint);
+    if (to <= from) continue;
+    const z = 218 + ((from + to) * .5 - alongAt(218)) * ca;
+    for (const side of [-1, 1]) {
+      const o = side * (road.w * .5 + 2.94);
+      put(centerX(z) + o * ca, .408, z - o * sa, 3.52, .018, to - from, '#3b3336');
+      for (let at = from + 4; at < to; at += 9) {
+        const pz = 218 + (at - alongAt(218)) * ca;
+        pools.push([centerX(pz) + o * ca, .439, pz - o * sa, 3.9, 1, 8, angle, warm]);
+      }
+    }
+  }
   for (const lot of lots) {
     const side = Math.sign(lot.x - centerX(lot.z));
     const edgeX = lot.x - side * lot.w * .5 * ca, edgeZ = lot.z + side * lot.w * .5 * sa;
@@ -87,7 +106,7 @@ export function buildStreetDetail({ road, lots, signs, traffic, zone, instances 
   const poolGeo = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
   const poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1 });
-  const fixed = pools.map(([x, , z, , , , , tint]) => [x, z, 1.25, 14, tint.clone().multiplyScalar(1.4)]);
+  const fixed = pools.filter(([, y]) => y > .8).map(([x, , z, , , , , tint]) => [x, z, 1.25, 14, tint.clone().multiplyScalar(1.4)]);
   for (const [x, , z, , , , , gain, , tint] of signs) {
     if (z < 217 || z > 435 || Math.abs(x - centerX(z)) > 6) continue;
     fixed.push([x, z, .8, 10, new THREE.Color(tint).multiplyScalar(gain * .67)]);
@@ -113,34 +132,18 @@ export function buildStreetDetail({ road, lots, signs, traffic, zone, instances 
         gl_FragColor=vec4(vLight*shine,1.);
       }`,
     side: THREE.DoubleSide,
-  }), fixed.length + traffic.length * 2);
+  }), fixed.length);
   streaks.frustumCulled = false;
   streaks.renderOrder = 3;
-  streaks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const matrix = new THREE.Matrix4(), pos = new THREE.Vector3();
-  const placeStrip = (i, x, z, w, length, tint) => {
+  const matrix = new THREE.Matrix4();
+  fixed.forEach(([x, z, w, length, tint], i) => {
     streaks.setMatrixAt(i, matrix.makeScale(w, length, 1).setPosition(x, .717, z));
-    if (tint) streaks.setColorAt(i, tint);
-  };
-  fixed.forEach(([x, z, w, length, tint], i) => placeStrip(i, x, z, w, length, tint));
-  const front = new THREE.Color('#ffdaae').multiplyScalar(.48);
-  const back = new THREE.Color('#ff353b').multiplyScalar(.85);
-  function update() {
-    for (const [i, [vehicle]] of traffic.entries()) {
-      const half = i === 0 ? 5.35 : 2.23;
-      for (const side of [-1, 1]) {
-        pos.set(0, 0, side * half).applyAxisAngle(up, vehicle.rotation.y).add(vehicle.position);
-        placeStrip(fixed.length + i * 2 + (side > 0 ? 1 : 0), pos.x, pos.z, 1.65, side > 0 ? 11 : 7, side > 0 ? front : back);
-      }
-    }
-    streaks.instanceMatrix.needsUpdate = true;
-  }
-  const up = new THREE.Vector3(0, 1, 0);
-  update();
+    streaks.setColorAt(i, tint);
+  });
   group.add(hardware, instances(poolGeo, pools, poolMat),
     instances(new THREE.IcosahedronGeometry(.5, 1), foliage),
     instances(new THREE.CylinderGeometry(.36, .5, 1, 8), poles), streaks);
-  return { group, update, dispose() {
+  return { group, dispose() {
     group.removeFromParent();
     for (const mesh of group.children) {
       mesh.dispose();

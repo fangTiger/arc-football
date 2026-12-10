@@ -339,7 +339,7 @@ function lighthouse() {
   lantern.add(beacon, cyl(.2, 3.6, 3, metal, 0, 51.8, 0, 16), sprite('#fff1c2', 7, 0, 49, 0, .9));
   g.add(lantern, cyl(5, 5, .8, metal, 0, 46, 0, 20), lightPool('#fff1c2', 30, .16));
   const beam = createLighthouseBeam(g);
-  return { group: g, anchor: V(0, 64, 0), hub: V(0, 8, 0), beam,
+  return { group: g, anchor: V(0, 64, 0), hub: V(0, 8, 0), frontage: 8, beam,
     setRoomOpen(open) { lantern.visible = !open; },
     update(time, { lighthouseStart }) { beam.update(time, lighthouseStart); },
   };
@@ -365,7 +365,7 @@ function bazaar() {
   g.add(box(96, 2.4, 2.4, dark, 0, 16, 26));
   const sg = panel(signTex([{ text: () => t('citySignBazaar'), color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 55, 7.85, 1.18); sg.position.set(0, 18.6, 27.3); g.add(sg);
   g.add(lightPool(C.market, 64, .26), lightPool(C.lantern, 46, .22));
-  return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0),
+  return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0), frontage: 29,
     activity(level) { lan.material.color.setScalar(level); },
   };
 }
@@ -545,6 +545,7 @@ function post() {
     box(6.35, 7.13, .3, doorway, 0, 1.34, 9.09),
     box(.18, 7.14, .35, metal, 0, 1.34, 9.25));
   group.add(box(12, .48, 7.6, limestone, 0, 8.6, 12),
+    box(11.5, .10, 1.45, stone, 0, .42, 15.15),
     box(11, .17, 4.65, limestone, 0, .66, 12.2));
   for (const x of [-4.85, 4.85]) {
     group.add(box(.98, 7.6, .98, limestone, x, 1.05, 14.6),
@@ -558,7 +559,7 @@ function post() {
   ], { w: 750, h: 220, bg: '#303533', border: '#ab9371', glow: 0 }), 15.5, 4.0, 1.05);
   sign.position.set(0, 11.8, 9);
   group.add(sign, lightPool('#ffd39b', 32, .37).translateZ(13));
-  return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13) };
+  return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13), frontage: 15.9 };
 }
 
 function arcade() {
@@ -590,7 +591,7 @@ function dock() {
   sign.position.set(0, 22, 4.2);
   group.add(box(69, 15, 6, dark, 0, 15, 0), sign, lightPool(ink, 48, .24).translateZ(7));
   for (const x of [-29, 29]) group.add(box(2, 19, 2, metal, x, 0, 0));
-  return { group, anchor: V(0, 44, 4), hub: V(0, 16, 4) };
+  return { group, anchor: V(0, 44, 4), hub: V(0, 16, 4), frontage: 6 };
 }
 
 export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, gold, dock, apartments, post, arcade };

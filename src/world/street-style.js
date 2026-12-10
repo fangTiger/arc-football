@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { canvas, rng, tex } from './kit.js';
-import { ZONES, zoneOf } from './world.js';
+import { distToLine, onLand, ZONES, zoneOf } from './world.js';
+import { marketCrossing } from './market-crossing.js';
 
 const signs = [
   ['酒樓', '#ff947c', '#4c1b2f', '#ffd3bb'],
@@ -70,107 +71,47 @@ function instances(geometry, specs, material = new THREE.MeshBasicMaterial()) {
   return mesh;
 }
 
-function marketVehiclePose(road, time, side, initialZ, speed) {
-  const a = road.pts[0], b = road.pts.at(-1);
-  const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
-  const margin = 12;
-  const s0 = (initialZ - a[1]) * length / dz;
-  const along = THREE.MathUtils.euclideanModulo(s0 - margin + time * speed * side, length - 2 * margin) + margin;
-  const lane = side * Math.min(2, road.w * .245);
-  return { x: a[0] + (dx * along + dz * lane) / length, z: a[1] + (dz * along - dx * lane) / length,
-    yaw: Math.atan2(dx, dz) + (side < 0 ? Math.PI : 0) };
-}
-
-function wheelMeshes(group, wheels, arches, tint) {
-  const tire = new THREE.CylinderGeometry(.5, .5, 1, 12).rotateZ(Math.PI / 2);
-  const arch = new THREE.CylinderGeometry(.5, .5, 1, 12, 1, false, Math.PI, Math.PI).rotateZ(-Math.PI / 2);
-  group.add(instances(tire, wheels), instances(arch, arches.map(spec => [...spec, 0, tint])));
-}
-
-function roof(group, w, h, depth, y, tint) {
-  const form = new THREE.CylinderGeometry(.5, .5, 1, 10, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
-  group.add(instances(form, [[0, y, 0, w, h, depth, 0, tint]]));
-}
-
-function buildBus() {
-  const bus = new THREE.Group();
-  bus.name = 'market-double-decker';
-  const parts = [], wheels = [], arches = [];
-  const put = (x, y, z, w, h, d, color) => parts.push([x, y, z, w, h, d, 0, color]);
-  put(0, 1.20, 0, 2.54, .60, 10.65, '#93464b');
-  put(0, .76, 0, 2.53, .30, 5.13, '#8c4549');
-  for (const z of [-4.56, 4.55]) put(0, .76, z, 2.53, .30, 1.35, '#8c4549');
-  put(0, 2.78, 0, 2.48, 2.82, 10.39, '#928a76');
-  roof(bus, 2.48, .54, 10.40, 4.13, '#b2a38d');
-  put(0, 2.51, 0, 2.56, .26, 10.68, '#a15555');
-  put(0, .63, 5.38, 2.46, .32, .24, '#3f3539');
-  put(0, 3.88, 5.22, 1.06, .22, .04, '#33312c');
-  for (const side of [-1, 1]) {
-    const x = side * 1.25;
-    for (const y of [1.91, 3.37]) {
-      put(x, y, -.12, .055, .97, 9.69, '#202c35');
-      for (let i = 0; i < 7; i++) {
-        const tint = (i + (y > 2 ? 2 : 0)) % 3 ? '#62625c' : '#988875';
-        put(x * 1.027, y + .04, -4.26 + i * 1.37, .02, .73, 1.22, tint);
-        put(x * 1.036, y + .47, -4.26 + i * 1.37, .02, .053, 1.12, '#aca08b');
+function nearbyDetail(scene, load, build) {
+  let detail, pending, wanted = false, failed = false;
+  function show(enabled) {
+    wanted = enabled;
+    if (!wanted) failed = false;
+    if (detail) detail.group.visible = wanted;
+    if (!wanted || detail || pending || failed) return;
+    const request = load();
+    pending = request;
+    request.then(module => {
+      if (pending !== request) return;
+      if (wanted) {
+        detail = build(module);
+        scene.add(detail.group);
       }
-    }
-    for (const wz of [-3.30, 3.24]) {
-      arches.push([side * 1.25, .53, wz, .20, 1.27, 1.38]);
-      wheels.push([side * 1.22, .53, wz, .40, 1.03, 1.03, 0, '#272630']);
-      put(side * 1.37, .53, wz, .045, .28, .28, '#635954');
-    }
-    put(side * .9, .91, 5.51, .31, .18, .04, '#ffdfae');
-    put(side * 1.13, .91, 5.50, .12, .17, .04, '#d59956');
-    put(side * .89, .91, -5.36, .25, .19, .045, '#a5504d');
-    put(side * 1.40, 2.4, 5.16, .22, .29, .22, '#584449');
-    put(side * .56, 1.90, 5.24, 1.01, .97, .1, '#45515b');
-    put(side * .56, 3.34, 5.24, 1.01, .91, .1, '#77736a');
-    put(side * .54, 3.32, -5.23, .96, .82, .1, '#5b5d57');
+      pending = null;
+    }).catch(error => {
+      if (pending !== request) return;
+      pending = null;
+      failed = wanted;
+      console.warn('近景细节加载失败', error);
+    });
   }
-  // 双扇车门、轮眉和窗间条给近景提供车辆尺度。
-  for (const z of [1.35, 2.02]) {
-    put(-1.303, 1.32, z, .035, 1.94, .63, '#3b3d3e');
-    put(-1.327, 1.63, z, .026, 1.16, .48, '#687574');
-  }
-  bus.add(instances(new THREE.BoxGeometry(), parts));
-  wheelMeshes(bus, wheels, arches, '#513236');
-  return bus;
+  return {
+    show,
+    update(time) { if (detail?.group.visible) detail.update?.(time); },
+    updateView(position, radius) { if (detail?.group.visible) detail.updateView?.(position, radius); },
+    release() {
+      wanted = failed = false;
+      pending = null;
+      detail?.dispose();
+      detail = null;
+    },
+  };
 }
 
-function buildTaxi() {
-  const taxi = new THREE.Group();
-  taxi.name = 'market-red-taxi';
-  const parts = [], wheels = [], arches = [];
-  const put = (x, y, z, w, h, d, color) => parts.push([x, y, z, w, h, d, 0, color]);
-  put(0, .73, 0, 1.81, .53, 4.38, '#b53340');
-  put(0, .44, 0, 1.75, .24, 2.31, '#892f39');
-  put(0, 1.26, -.17, 1.56, .58, 2.52, '#43495b');
-  put(0, 1.59, -.18, 1.54, .13, 2.09, '#b8b8b6');
-  roof(taxi, 1.52, .36, 2.05, 1.62, '#c3c1bb');
-  put(0, 1.83, -.12, .79, .17, .30, '#ffd397');
-  put(0, .5, 2.23, 1.67, .15, .19, '#807074');
-  put(0, .59, 2.33, .78, .18, .04, '#372830');
-  put(0, .58, -2.23, 1.43, .12, .1, '#667078');
-  for (const side of [-1, 1]) {
-    const x = side * .79;
-    for (const z of [-1.47, 1.40]) {
-      arches.push([side * .863, .36, z, .14, .84, .93]);
-      wheels.push([side * .845, .36, z, .20, .68, .68, 0, '#262431']);
-      put(side * .952, .36, z, .036, .25, .25, '#9c8f8c');
-    }
-    for (const z of [-1.34, -.40, .66, 1.03]) put(x, 1.23, z, .055, .49, .061, '#a5a0a1');
-    put(x * 1.02, 1.45, -.18, .07, .05, 2.44, '#94949a');
-    put(x * 1.16, .98, .78, .20, .15, .24, '#9f4247');
-    put(side * .63, .81, 2.213, .43, .20, .05, '#ffe2b5');
-    put(side * .64, .79, -2.21, .39, .18, .05, '#e95b5e');
-  }
-  taxi.add(instances(new THREE.BoxGeometry(), parts));
-  wheelMeshes(taxi, wheels, arches, '#66313b');
-  return taxi;
-}
+const nearDistance = 245;
+const marketCenter = [995, 320];
+const near = (position, [x, z]) => Math.hypot(position.x - x, position.y, position.z - z) < nearDistance;
 
-export function buildStreetStyle(scene, roads, lots, quality) {
+export function buildStreetStyle(scene, roads, lots, quality, places, plazaTrees, clearance = () => Infinity) {
   const r = rng(603), mounts = [], panels = [], hosts = new Set(), arcadeLots = [];
   const signTime = { value: 0 };
   const { ang, c, sp } = ZONES.mkt;
@@ -256,58 +197,27 @@ export function buildStreetStyle(scene, roads, lots, quality) {
     scene.add(faces);
   }
   const road = streets.find(item => item.line === 1 && item.pts[0][1] < 220 && item.pts.at(-1)[1] > 432);
-  const local = new THREE.Group();
-  local.name = 'market-near-street';
-  const traffic = [];
-  if (road) {
-    traffic.push([buildBus(), 1, 350, 4.0], [buildTaxi(), -1, 386, 5.6]);
-    local.add(...traffic.map(([vehicle]) => vehicle));
-    scene.add(local);
-  }
-  let detail, pending, wantsDetail = false, failed = false;
-  function releaseDetails() {
-    wantsDetail = false;
-    failed = false;
-    pending = null;
-    detail?.dispose();
-    detail = null;
-  }
-
-  function updateDetails(position, enabled) {
-    wantsDetail = Boolean(enabled && road && quality !== 'low'
-      && Math.hypot(position.x - 995, position.z - 320, position.y) < 245);
-    if (!wantsDetail) failed = false;
-    if (detail) detail.group.visible = wantsDetail;
-    if (!wantsDetail || detail || pending || failed) return;
-    const request = import('./street-detail.js');
-    pending = request;
-    request.then(({ buildStreetDetail }) => {
-      if (pending !== request) return;
-      if (wantsDetail) {
-        detail = buildStreetDetail({ road, lots: arcadeLots, signs: panels, traffic, zone: ZONES.mkt, instances });
-        scene.add(detail.group);
-      }
-      pending = null;
-    }).catch(error => {
-      if (pending !== request) return;
-      pending = null;
-      failed = wantsDetail;
-      console.warn('近景街道细节加载失败', error);
-    });
-  }
-
-  function update(time, reduced) {
-    signTime.value = reduced ? 0 : time % 1000;
-    if (!local.visible) return;
-    for (const [vehicle, side, z0, speed] of traffic) {
-      const pose = marketVehiclePose(road, time, side, z0, speed);
-      vehicle.position.set(pose.x, .56, pose.z);
-      vehicle.rotation.y = pose.yaw;
-    }
-    if (detail?.group.visible) detail.update();
-  }
-  update(0, false);
-  return { hosts, update, updateDetails, releaseDetails, updateView(position) {
-    local.visible = Math.hypot(position.x - 995, position.z - 320, position.y) < 670;
-  } };
+  const street = nearbyDetail(scene, () => import('./street-detail.js'), ({ buildStreetDetail }) =>
+    buildStreetDetail({ road, lots: arcadeLots, signs: panels, zone: ZONES.mkt, instances }));
+  const walkers = nearbyDetail(scene, () => import('./pedestrians.js'), ({ buildPedestrians }) =>
+    buildPedestrians({ roads, places, plazaTrees, marketRoad: road, crossing: road && marketCrossing(road), distToLine, onLand, clearance }));
+  let pedestrianCenters;
+  return {
+    hosts,
+    update(time, reduced) {
+      signTime.value = reduced ? 0 : time % 1000;
+      walkers.update(reduced ? 0 : time);
+    },
+    updateDetails(position, enabled) {
+      const allow = enabled && quality !== 'low';
+      street.show(Boolean(allow && road && near(position, marketCenter)));
+      pedestrianCenters ??= [marketCenter, [0, 0], ...Object.values(places).filter(p => (p.clear || p.frontage) && p.hub).map(p => p.pos)];
+      walkers.show(Boolean(allow && pedestrianCenters.some(center => near(position, center))));
+      walkers.updateView(position, nearDistance);
+    },
+    releaseDetails() {
+      street.release();
+      walkers.release();
+    },
+  };
 }

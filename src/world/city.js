@@ -14,7 +14,8 @@ import { midLots, macroLights, northTerrain, northShore, farRidges } from './mac
 import { buildShips } from './ships.js';
 import { harbourSkyline } from './harbour.js';
 import { buildStreetStyle, residentialStyle } from './street-style.js';
-import { buildFinance, heroes, HEROES, plaza, addTrees } from './cbd.js';
+import { buildAmbientTraffic, footprintClearance } from './ambient-traffic.js';
+import { buildFinance, heroes, HEROES, FIN_PARTS, plaza, addTrees } from './cbd.js';
 import { buildScreens } from './screens.js';
 import { createVenueLod } from './lod.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, PARKS, CANAL, CANAL_W, RAIL, RAIL_LINE,
@@ -396,12 +397,16 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   const fin = buildFinance(scene, lots, L);
   const leds = buildScreens(scene); // 金融区 LED 屏（一张图集、一次绘制）
   const streetLots = lots.filter((b) => !fin.used.has(b));
-  const street = buildStreetStyle(scene, net.roads, streetLots, quality);
+  const places = {}, ptrees = [];
+  const clearance = footprintClearance([...streetLots, ...FIN_PARTS.filter(b => b.y < 1),
+    ...HEROES.map(b => ({ ...b, w: b.w * 1.7, d: b.w * (b.d || 1) * 1.5 })),
+    ...skyline.lots]);
+  const street = buildStreetStyle(scene, net.roads, streetLots, quality, places, ptrees, clearance);
   buildings(scene, streetLots.map((b) => ({ ...b, style: residentialStyle(b) })));
   // 中景环带（5–15 km）：第二个 InstancedMesh，低矮楼体，窗光在着色器里自动退化成平均微光
   const mids = midLots({ quality }); buildings(scene, mids);
   heroes(scene, L, quality);
-  const ptrees = []; L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
+  L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
   const boxes = portYard(scene, L);
   darkLands(scene, L); coreDome(scene); // 西山、编组站、铁路线、内河堤岸灯；核心区光穹
   // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
@@ -427,7 +432,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   harbor.position.set(820, 0, -983);
   bake(harbor);
   scene.add(harbor);
-  const places = {}, lods = [], lod = {};
+  const lods = [], lod = {};
   const neonMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium, newsstand: buildNewsstand };
   for (const p of LAYOUT) {
@@ -461,15 +466,16 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   refl.push(...shipRefl, ...skyline.reflections);
   const bridgeTraffic = buildBridgeFlow(scene, br, places.mint.group.position);
   const aimRefl = reflections(scene, refl, skyTime);
+  const ambientTraffic = buildAmbientTraffic(scene, net.roads, skyline.roads.slice(0, 3), quality, clearance);
   applyHeightFog(scene);
   const lastLodCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lodFrames = 0;
   function updateView(camera) {
     aimRefl(camera);
+    ambientTraffic.updateView(camera.position);
     const { position } = camera;
     if (++lodFrames >= 6 || position.distanceToSquared(lastLodCamera) > 20 ** 2) {
       for (const [, exterior] of lods) exterior.update(position);
-      street.updateView(position);
       lastLodCamera.copy(position);
       lodFrames = 0;
     }
@@ -489,10 +495,9 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
       flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); street.update(t, opts.reduced); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
       skyTime.value = opts.reduced ? -1 : t;
       if (harbourTime) harbourTime.value = opts.reduced ? -1 : t;
-      if (opts.camera) {
-        updateView(opts.camera);
-        street.updateDetails(opts.camera.position, opts.streetDetails);
-      }
+      if (opts.camera) updateView(opts.camera);
+      ambientTraffic.update(opts.reduced ? 0 : t, opts.quality ?? quality, opts.trafficBodies);
+      if (opts.camera) street.updateDetails(opts.camera.position, opts.streetDetails);
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };
 }

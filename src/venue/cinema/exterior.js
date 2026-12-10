@@ -185,10 +185,11 @@ const steps = Array.from({ length: 4 }, (_, i) => [33 - i * 1.1, 29.4 - i * 1.12
 
 function addCrowd(detail) {
   const random = rng(635);
-  const people = Array.from({ length: 10 }, (_, i) => [
+  const queue = 4;
+  const people = Array.from({ length: queue }, (_, i) => [
     10.8 + i * .98, 26.1 + i * .20 + Math.sin(i * 2.2) * .45,
   ]);
-  for (const [x, z, count] of [[-23, 24, 4], [-18.5, 30, 3], [-9, 29.8, 4], [1, 30.2, 3], [25, 29, 3]]) {
+  for (const [x, z, count] of [[-24.5, 26.6, 2], [-17.8, 28.5, 2], [24.5, 27.1, 2]]) {
     for (let i = 0; i < count; i++) {
       const angle = i * Math.PI * 2 / count;
       people.push([x + Math.cos(angle) * (1 + random()), z + Math.sin(angle) * (.77 + random() * .61)]);
@@ -204,9 +205,9 @@ function addCrowd(detail) {
   const color = new THREE.Color();
   people.forEach(([x, z], i) => {
     const scale = .81 + random() * .34;
-    const yaw = i < 10 ? -1.2 + random() * .7 : random() * 6.28;
+    const yaw = i < queue ? -1.2 + random() * .7 : random() * 6.28;
     const step = steps.findLast(([width, front]) => Math.abs(x) < width / 2 && z < front);
-    const base = step ? step[2] + .385 : .38;
+    const base = step ? step[2] + .385 : .42;
     pose.rotation.y = yaw;
     pose.scale.setScalar(scale);
     pose.position.set(x, base + 1.19 * scale, z);
@@ -246,7 +247,7 @@ function addPlaza(detail, metal, dark, brass, amber) {
   }
   ctx.fillStyle = '#7a6258';
   ctx.fillRect(0, 172, 512, 2);
-  const paving = plane(57.5, 19, new THREE.MeshBasicMaterial({ map: tex(surface) }), 0, .38, 22.5);
+  const paving = plane(57.5, 19, new THREE.MeshBasicMaterial({ map: tex(surface) }), 0, .42, 22.5);
   paving.rotation.x = -Math.PI / 2;
   detail.add(paving);
   for (const [width, front, base] of steps) {
@@ -274,7 +275,7 @@ function addPlaza(detail, metal, dark, brass, amber) {
     detail.add(cyl(.10, .18, 5.15, metal, x, .37, z, 6),
       box(.95, .16, .62, metal, x, 5.5, z),
       box(.8, .13, .52, amber, x, 5.39, z));
-    pools.setMatrixAt(i, translation.makeTranslation(x, .402, z));
+    pools.setMatrixAt(i, translation.makeTranslation(x, .435, z));
   }
   detail.add(pools);
   for (const [x, z] of [[-25.1, 17.8], [25.1, 17.8]]) {
