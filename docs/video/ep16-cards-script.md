@@ -1,4 +1,4 @@
-# 第 16 集 · Your card, settled on-chain · 口播稿与字幕稿（第 3 版 · 导演、产品两方评审通过（2026-12-10））
+# 第 16 集 · Your card, recorded on-chain · 口播稿与字幕稿（第 3 版 · 导演、产品两方评审通过（2026-12-10））
 
 > 依据：`docs/plans/2026-12-09-arc-explainer-videos-design.md` §4 第 16 集。本文件由 `video/night-school/ep16-cards/script.json` 生成，改稿请改 script.json。
 > 旁白：U 老师（晓辰音色，英文）。小 402 不配音，只出气泡字和“哔哔”音效。字幕：画面烧英文；另出 `.en.vtt`、`.zh.vtt`。
