@@ -275,10 +275,12 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
 // ---------- 道路发光（一次绘制） ----------
 // 次干道采用暖白灯，支路小街保持低亮度。
 const GLOW = [['#ff9a3d', .5], ['#ffa24a', .4], ['#ffe0bc', .2], ['#cfe0ff', .035]];
+const OVERVIEW_ARTERIES = new Set(['ring', 'radial', 'stub', 'shore', 'bridge']);
 /** 直线小街只保留首尾两点（三角面省一个数量级）；弯路保持原采样 */
 function simplify(rd) { return rd.cls >= 2 && !rd.y ? [rd.pts[0], rd.pts[rd.pts.length - 1]] : rd.pts; }
 export function roadMesh(roads) {
   const P = [], UV = [], COL = [], MARK = [], IDX = []; let base = 0;
+  const classes = [];
   const c = new THREE.Color();
   roads.forEach(rd => {
     const pts = simplify(rd), n = pts.length, [hex, k] = GLOW[rd.cls]; c.set(hex).multiplyScalar(k);
@@ -294,6 +296,7 @@ export function roadMesh(roads) {
         UV.push(u, s);
         COL.push(c.r, c.g, c.b);
         MARK.push(rd.w, junctions?.sp ?? 0);
+        classes.push(rd.cls < 2 ? Number(!OVERVIEW_ARTERIES.has(rd.name)) : rd.cls);
       }
       if (i) IDX.push(base + (i - 1) * 2, base + (i - 1) * 2 + 1, base + i * 2, base + i * 2, base + (i - 1) * 2 + 1, base + i * 2 + 1);
     }
@@ -303,6 +306,7 @@ export function roadMesh(roads) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aUV', new THREE.Float32BufferAttribute(UV, 2));
   g.setAttribute('aCol', new THREE.Float32BufferAttribute(COL, 3));
   g.setAttribute('aMark', new THREE.Float32BufferAttribute(MARK, 2));
+  g.setAttribute('aRoadClass', new THREE.Float32BufferAttribute(classes, 1));
   g.setIndex(IDX);
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uCityFog: fogDensity, ...LAMP_U },

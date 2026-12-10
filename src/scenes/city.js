@@ -21,6 +21,7 @@ import { DISTRICT_INDEX, FACADE_U, LAMP_U } from '../world/facade.js';
 import { createCityHud } from '../world/labels.js';
 import { blockSeconds } from '../world/readouts.js';
 import { createTowerClock } from '../world/tower-clock.js';
+import { CITY_FOG_SCALE } from '../world/look.js';
 import { FOG_A, fogDensity } from '../world/atmos.js';
 import { createLighthouseRules } from '../venue/lighthouse/rules.js';
 import '../world/hud-common.css';
@@ -47,6 +48,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let transitionCamera = false;
+  engine.onDegrade(() => world?.appearance.disableEffects());
   let places, points, signMeshes, dust, sampler;
   const samples = {};
   const newsSample = createNewsMapSample(publishSample);
@@ -152,8 +154,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function updateFog(ratios) {
     fog = fogLevel(ratios);
-    const density = FOG_A * fogFactors[fog ?? 0];
-    scene.fog.density = fogDensity.value = density;
+    syncFogDensity();
     panelDirty = true;
   }
 
@@ -363,7 +364,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function prepare(ctx) {
     if (world) return;
     builtLow = low();
-    world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, buildNewsstand });
+    world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, buildNewsstand, renderer: engine.renderer });
     places = {};
     signMeshes = {};
     const newSigns = ['gold', 'apartments', 'dock', ...Object.keys(exteriors)];
@@ -399,7 +400,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         });
       });
     }
-    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, reduced });
+    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion });
     controls.route({ focus: null }, true);
     window.__debug.placeScreen = id => controls.screenOf(id);
     window.__debug.marketMap = () => ({
@@ -423,6 +424,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         prioritizeSample();
       }).catch(error => console.warn('地图抽样加载失败：', error.message));
     }
+  }
+
+  function syncFogDensity() {
+    const scale = loan ? 1 : CITY_FOG_SCALE;
+    scene.fog.density = fogDensity.value = FOG_A * fogFactors[fog ?? 0] * scale;
   }
 
   function stepWorld(dt, now, viewCamera, mapHud) {
@@ -457,6 +463,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function showMap() {
     hud.show(true);
     document.body.classList.add('city-active');
+    world.appearance.setEnabled(true);
+    syncFogDensity();
     engine.setGrade(CITY_GRADE);
     controls.activate();
   }
@@ -475,6 +483,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       const landmark = world.places.lighthouse;
       const token = {};
       loan = token;
+      world.appearance.setEnabled(false);
+      syncFogDensity();
       landmark.setRoomOpen(true);
       return {
         scene, landmark, quality: builtLow ? 'low' : 'high',
@@ -536,6 +546,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       controls.dispose();
       travel?.dispose();
       hud.dispose();
+      world.appearance.dispose();
       const resources = new Set([world.places.stadium.maskDisk.geometry, world.places.stadium.maskDisk.material]);
       scene.traverse(object => {
         if (object.isInstancedMesh) resources.add(object);

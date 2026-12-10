@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { rng, neon, glowTex, bake, canvas, tex, disk } from './kit.js';
 import { facade, DISTRICT_INDEX, FACADE_U, LAMP_U, LAMP_GLSL } from './facade.js';
+import { installCityLook } from './look.js';
 import { waterMaterial } from './water.js';
 import { buildStadium } from './city-stadium.js';
 import { BUILDERS, buildHarbor, setPlaceQuality } from './places.js';
@@ -127,7 +128,7 @@ function terrain(scene, SK) {
   ribbon(RIVER, RIVER_W); ribbon(CANAL, CANAL_W);
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rg.setIndex(I); rg.computeVertexNormals();
   scene.add(new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: '#03050a', side: THREE.DoubleSide })));
-  return gm;
+  return { ground: gm, water: wm };
 }
 
 // ---------- 建筑 ----------
@@ -187,13 +188,14 @@ function roofBoxes(scene, lots, quality) {
 }
 /** 单位立方体去掉底面（−y 面是 index 的第 18–23 位） */
 export function openBox() { const g = new THREE.BoxGeometry(1, 1, 1), a = g.index.array; g.setIndex([...a.slice(0, 18), ...a.slice(24)]); g.clearGroups(); return g; }
-function buildings(scene, lots, { harbour = false, windowTime } = {}) {
+function buildings(scene, lots, { harbour = false, windowTime, streetBlock = false } = {}) {
   const n = lots.length;
   // 去掉看不见的底面（每栋 12 → 10 个三角形），给船和预算腾空间
   const geo = openBox().translate(0, .5, 0), info = new Float32Array(n * 4);
   const shape = new Float32Array(n * 4);
   // 夜景：楼体本身几乎不可见（只看得见窗），所以压低环境反射与底色——否则像打了灯的模型
   const fm = facade({ base: '#141a24', metal: .4, rough: .6, harbour, windowTime }); fm.envMapIntensity = .06; // RoomEnvironment 是白色室内灯板，夜里幕墙不该反射它
+  fm.userData.streetBlock = streetBlock;
   const mesh = new THREE.InstancedMesh(geo, fm, n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   lots.forEach((b, i) => {
@@ -204,6 +206,16 @@ function buildings(scene, lots, { harbour = false, windowTime } = {}) {
   geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4)); geo.setAttribute('aShp', new THREE.InstancedBufferAttribute(shape, 4));
   scene.add(mesh);
   return mesh;
+}
+
+function streetBuildings(scene, lots) {
+  const blocks = [], towers = [];
+  for (const lot of lots) {
+    // 玻璃幕墙和高楼采用夜景反射，普通街区的楼体和屋顶保持暖中性色。
+    (lot.style === 1 || lot.h > 70 ? towers : blocks).push(lot);
+  }
+  if (blocks.length) buildings(scene, blocks, { streetBlock: true });
+  if (towers.length) buildings(scene, towers);
 }
 
 function portYard(scene, lights) {
@@ -368,7 +380,7 @@ function extraLights(L, net, lots, quality, signHosts) {
   for (const b of lots) if (b.h > 190) push(b.x, b.h + 1, b.z, '#ff3b30', .8, 1.2);
 }
 
-export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand } = {}) {
+export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, renderer } = {}) {
   const SK = SKY;
   scene.background = null;
   scene.userData.disableMSAA = quality === 'low';
@@ -379,9 +391,9 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   FACADE_U.uSkyHor.value.set(SK.hor); FACADE_U.uSkyTop.value.set(SK.mid); // 幕墙反射的天空渐变
   const stadiumLight = new THREE.PointLight('#dfe8ff', 5, 380, 1.3); stadiumLight.position.set(0, 90, 0); scene.add(stadiumLight);
   const skyTime = { value: -1 };
-  sky(scene, SK, { clouds: quality !== 'low', time: skyTime });
-  haze(scene, { k: SK.haze });
-  const ground = terrain(scene, SK);
+  const skyMesh = sky(scene, SK, { clouds: quality !== 'low', time: skyTime });
+  const cityHaze = haze(scene, { k: SK.haze });
+  const { ground, water } = terrain(scene, SK);
   const northGround = northTerrain(scene, quality);
   farRidges(scene, SK.hor);
   const clear = LAYOUT.filter((p) => p.clear).map((p) => [p.pos[0], p.pos[1], p.clear]).concat(HEROES.map((h) => [h.x, h.z, h.w * 1.2])); // 地标塔带裙楼，让出的范围加大
@@ -402,13 +414,14 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
     ...HEROES.map(b => ({ ...b, w: b.w * 1.7, d: b.w * (b.d || 1) * 1.5 })),
     ...skyline.lots]);
   const street = buildStreetStyle(scene, net.roads, streetLots, quality, places, ptrees, clearance);
-  buildings(scene, streetLots.map((b) => ({ ...b, style: residentialStyle(b) })));
+  streetBuildings(scene, streetLots.map((b) => ({ ...b, style: residentialStyle(b) })));
   // 中景环带（5–15 km）：第二个 InstancedMesh，低矮楼体，窗光在着色器里自动退化成平均微光
-  const mids = midLots({ quality }); buildings(scene, mids);
+  const mids = midLots({ quality }); streetBuildings(scene, mids);
   heroes(scene, L, quality);
   L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
   const boxes = portYard(scene, L);
-  darkLands(scene, L); coreDome(scene); // 西山、编组站、铁路线、内河堤岸灯；核心区光穹
+  darkLands(scene, L); // 西山、编组站、铁路线、内河堤岸灯
+  const dome = coreDome(scene);
   // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
   const shipRefl = [], shipInfo = buildShips(scene, L, shipRefl, quality);
   const bridgeTops = bridgeTowers(scene, br);
@@ -419,7 +432,8 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   const northLights = lampData(skyline.roads.slice(0, 1), skyline.lights);
   const harbourLights = lightPoints(northLights, { maxPx: 7, twinkle: harbourTime ? .22 : 0 });
   harbourLights.name = 'harbour-street-and-slope-lights';
-  scene.add(lightPoints(L, { maxPx: 16 }), harbourLights);
+  const cityLights = lightPoints(L, { maxPx: 16 });
+  scene.add(cityLights, harbourLights);
   if (harbourTime) {
     const towerBeacons = lightPoints(skyline.beacons, { maxPx: 5, beacon: true });
     towerBeacons.name = 'harbour-tower-beacons';
@@ -432,6 +446,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   harbor.position.set(820, 0, -983);
   bake(harbor);
   scene.add(harbor);
+  const surroundings = [...scene.children];
   const lods = [], lod = {};
   const neonMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium, newsstand: buildNewsstand };
@@ -468,6 +483,10 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   const aimRefl = reflections(scene, refl, skyTime);
   const ambientTraffic = buildAmbientTraffic(scene, net.roads, skyline.roads.slice(0, 3), quality, clearance);
   applyHeightFog(scene);
+  const appearance = installCityLook(renderer, scene, {
+    low: quality === 'low', surroundings, sky: skyMesh, haze: cityHaze, dome, ground,
+    road: roads.mesh.material, lamps: [cityLights, harbourLights], water,
+  });
   const lastLodCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lodFrames = 0;
   function updateView(camera) {
@@ -480,7 +499,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
       lodFrames = 0;
     }
   }
-  return { places, bridgeTops, bridgeTraffic, screens: leds, updateView, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + skyline.beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
+  return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + skyline.beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
     lodStats() {
       const nearIds = [];
       let keep = 0;

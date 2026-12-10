@@ -42,8 +42,11 @@ const TOUR = [
 const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
 
-export function createCityControls({ camera, scene, engine, hud, places, go, low, reduced }) {
+export function createCityControls({ camera, scene, engine, hud, places, go, low, motion }) {
   const dom = engine.renderer.domElement;
+  const reduced = motion.matches;
+  // 自动验收依赖可重复的总览机位。
+  const driftEnabled = !window.__cityE2E;
   const controls = createNavigation(camera, dom, FLY.tvSpeed);
   const ring = new Mesh(new RingGeometry(.91, 1, 64).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: .8, depthWrite: false, fog: false }));
@@ -68,6 +71,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   let district, hoveredDistrict, labelPlace, hovered, pendingEscape;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
   const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
+  const overviewPosition = vector(overview.pos), overviewTarget = vector(overview.target);
+  const driftOffset = new Vector3();
+  const heldPointers = new Set();
+  const driftAxis = new Vector3().subVectors(overviewPosition, overviewTarget).cross(new Vector3(0, 1, 0)).normalize();
+  let driftFrame, driftElapsed = 0;
   const canEnter = place => place && place.id !== 'clock' && place.status !== 'planned';
 
   function pick(x, y) {
@@ -143,8 +151,13 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     hud.touring(false);
   }
 
-  function markInput() {
+  function resetIdle() {
     lastInput = performance.now();
+    driftFrame = null;
+  }
+
+  function markInput() {
+    resetIdle();
     controls.autoRotate = false;
     stopTour();
   }
@@ -216,6 +229,9 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;
+    driftOffset.set(0, 0, 0);
+    driftElapsed = 0;
+    resetIdle();
     hud.flying(false);
     hud.panel(focus);
     hud.overview(Boolean(focus || district));
@@ -293,6 +309,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     },
     lock(value) {
       locked = value;
+      resetIdle();
       controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight;
       if (!value && pendingEscape) {
         pendingEscape = false;
@@ -303,10 +320,27 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       listeners = new AbortController();
       controls.connect();
       controls.enabled = !locked && !hud.tv();
-      lastInput = performance.now();
+      resetIdle();
       const on = (target, event, fn, options) => target.addEventListener(event, fn, { ...options, signal: listeners.signal });
       on(dom, 'pointerdown', e => { if (e.isPrimary) down = [e.clientX, e.clientY]; else down = null; markInput(); });
       on(dom, 'pointermove', e => { if (e.pointerType === 'mouse') pointer = e; });
+      if (driftEnabled) {
+        // 在捕获阶段监听，覆盖地图画布和 HUD 上的输入。
+        const capture = { capture: true, passive: true };
+        on(window, 'pointerdown', e => {
+          heldPointers.add(e.pointerId);
+          resetIdle();
+        }, capture);
+        for (const type of ['pointerup', 'pointercancel']) on(window, type, e => {
+          heldPointers.delete(e.pointerId);
+          resetIdle();
+        }, capture);
+        for (const type of ['pointermove', 'wheel', 'keydown', 'keyup']) on(window, type, resetIdle, capture);
+        on(window, 'blur', () => {
+          heldPointers.clear();
+          resetIdle();
+        });
+      }
       on(dom, 'pointerleave', () => { pointer = null; clearHover(); });
       on(dom, 'pointercancel', () => { down = null; });
       on(dom, 'wheel', markInput, { passive: true });
@@ -324,6 +358,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       });
     },
     suspend({ preserve = false } = {}) {
+      resetIdle();
+      heldPointers.clear();
       listeners?.abort(); listeners = null;
       pendingEscape = false;
       controls.disconnect();
@@ -354,12 +390,27 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         if (u === 1) arrive(f.id);
       } else {
         controls.enabled = !tv;
-        controls.autoRotate = !reduced && !tour && (tv || now - lastInput > FLY.idle * 1000);
+        controls.autoRotate = !motion.matches && !tour && tv;
         controls.update(Math.min(.05, dt));
         scratch.copy(controls.target);
         controls.target.clamp(lo, hi);
         camera.position.sub(scratch.sub(controls.target)); // 目标受限时保持镜头距离
         if (tour && now > tour.until) nextStop();
+        const drifting = driftEnabled && !motion.matches && !tv && !tour && !focus && !district && !heldPointers.size
+          && now - lastInput > FLY.idle * 1000
+          && scratch.copy(camera.position).sub(driftOffset).distanceToSquared(overviewPosition) < 40 ** 2
+          && controls.target.distanceToSquared(overviewTarget) < 7 ** 2;
+        if (drifting) {
+          driftElapsed += now - (driftFrame ?? now);
+          driftFrame = now;
+          // 48 秒一周期，最多横移 18 米、抬升 8 米，暂停后从同一相位继续。
+          const phase = driftElapsed / 48_000 * Math.PI * 2;
+          camera.position.sub(driftOffset);
+          driftOffset.copy(driftAxis).multiplyScalar(18 * Math.sin(phase));
+          driftOffset.y = 4 * (1 - Math.cos(phase));
+          camera.position.add(driftOffset);
+          camera.lookAt(controls.target);
+        } else driftFrame = null;
       }
       near();
       camera.updateMatrixWorld();

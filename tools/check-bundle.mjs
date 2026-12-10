@@ -82,8 +82,10 @@ const exteriorAtmosphereBudget = 500;
 const exteriorReflectionBudget = 1_400;
 // GPU 车流与近景加载入口随地图交付，行人与铺装仍按需加载。
 const ambientTrafficBudget = 3_600;
+// 城市夜景的着色器、程序化环境反射与总览漂移随地图加载。
+const cityLookBudget = 4_000;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
@@ -330,5 +332,5 @@ const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map
 const exteriorFacadeBudget = 1_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
-    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget);
+    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

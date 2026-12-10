@@ -43,6 +43,7 @@ export const LAMP_GLSL = `uniform sampler2D uLampMap, uAoMap; uniform vec4 uLamp
   float aoAt(vec2 xz){ vec2 u = lmUV(xz); return texture2D(uAoMap, u).r * lmIn(u); }`;
 export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, district = 0, temp = 0, occ = -1, size = null, seed = Math.random(), shp = [0, 0, 0, Math.random()], flood = [0, 0, 0, 0], harbour = false, windowTime = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: base, roughness: rough, metalness: metal });
+  m.userData.cityFacade = true;
   if (harbour) {
     m.defines = { ...m.defines, HARBOUR_WINDOWS: 1 };
     if (windowTime) m.defines.HARBOUR_TWINKLE = 1;
