@@ -66,7 +66,6 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   const raycaster = { ray: new Ray(), near: camera.near, far: camera.far };
   const hits = [];
-  const portPool = scene.getObjectByName('portPool'), portCenter = vector([820, 0, -900]);
   const scratch = new Vector3(), lo = vector([-2400, 0, -1500]), hi = vector([2200, 160, 1700]);
   let district, hoveredDistrict, labelPlace, hovered, pendingEscape;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
@@ -414,7 +413,6 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       }
       near();
       camera.updateMatrixWorld();
-      if (portPool) portPool.material.opacity = .35 + .65 * MathUtils.smoothstep(camera.position.distanceTo(portCenter), 700, 1900);
       if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
         showHover(pick(pointer.clientX, pointer.clientY), pointer);
       }

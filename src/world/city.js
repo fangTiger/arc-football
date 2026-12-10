@@ -20,6 +20,7 @@ import { buildFinance, heroes, HEROES, FIN_PARTS, plaza, addTrees } from './cbd.
 import { buildScreens } from './screens.js';
 import { createVenueLod } from './lod.js';
 import { openBox } from './static-batch.js';
+import { portYard } from './port-yard.js';
 import { buildRooftops, addRoofBeacon } from './rooftops.js';
 import { buildParkGround } from './parks.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, CANAL, CANAL_W, RAIL, RAIL_LINE,
@@ -81,9 +82,11 @@ function groundMat() {
       float hl(float d, float w){ return 1. - smoothstep(.5, 1.5, d / max(w, 1e-4)); }
       void main(){
         vec3 col = vec3(.005, .005, .006);
-        float spill = g(vec2(-860., -480.), 520.) + .2 * g(vec2(0.), 420.) + .55 * g(vec2(900., 130.), 420.) + .9 * g(vec2(820., -870.), 360.)
+        float spill = g(vec2(-860., -480.), 520.) + .2 * g(vec2(0.), 420.) + .55 * g(vec2(900., 130.), 420.)
                     + .35 * g(vec2(-60., 760.), 460.) + .3 * g(vec2(0., 300.), 2100.);
         col += vec3(.017, .0105, .006) * spill;
+        vec2 portInset = min(vW.xz - vec2(${PORT.x0}., ${PORT.z0}.), vec2(${PORT.x1}., ${PORT.z1}.) - vW.xz);
+        col += vec3(.017, .019, .023) * step(0., portInset.x) * smoothstep(0., 16., portInset.y);
         float ao = aoAt(vW.xz);
         vec3 streetLamp = lampAt(vW.xz);
         col += streetLamp * .1 * (1. - .7 * ao);
@@ -197,39 +200,6 @@ function streetBuildings(scene, lots) {
   if (towers.length) buildings(scene, towers, { streetRoof: true });
 }
 
-function portYard(scene, lights, dock) {
-  const r = rng(41), pal = ['#5d6876', '#6f5d52', '#4f6564', '#77736a', '#5a4f63'].map((c) => new THREE.Color(c));
-  const boxes = [];
-  for (let x = PORT.x0 + 30; x < PORT.x1 - 30; x += 15) for (let z = PORT.z0 + 70; z < PORT.z1 - 18; z += 3.2) {
-    if (Math.floor((x - PORT.x0) / 75) % 2 === 1 && (x - PORT.x0) % 75 < 18) continue;       // 堆场之间的车道
-    if (Math.floor((z - PORT.z0) / 40) % 3 === 2) continue;
-    const hgt = 1 + Math.floor(r() * 4); boxes.push([x, hgt, z]); // 一垛一个实例（按层数拉高），省三角面给楼顶小几何
-  }
-  const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0).scale(12, 2.6, 2.9), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .3, emissive: '#3a2410', emissiveIntensity: .55 }), boxes.length);
-  const m4 = new THREE.Matrix4();
-  let count = 0;
-  for (const [x, k, z] of boxes) {
-    const color = pal[Math.floor(r() * pal.length)];
-    // 为码头门楼留出前场，其他箱垛沿用原来的布局和颜色序列。
-    if (dock && Math.abs(x - dock[0]) < 44 && z > dock[1] - 9 && z < dock[1] + 22) continue;
-    mesh.setMatrixAt(count, m4.makeScale(1, k, 1).setPosition(x, 0, z));
-    mesh.setColorAt(count++, color);
-  }
-  mesh.count = count;
-  scene.add(mesh);
-  // 地面暖光：钠灯照亮的堆场。光池只铺在堆场范围内，不再向四周外扩到水面上。
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(PORT.x1 - PORT.x0, PORT.z1 - PORT.z0), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color('#ff9440').multiplyScalar(.24), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  pool.name = 'portPool'; // live 模式镜头贴近港口时把这层暖光调淡（近看会变成一整片橙色）
-  pool.rotation.x = -Math.PI / 2; pool.position.set((PORT.x0 + PORT.x1) / 2, .7, (PORT.z0 + PORT.z1) / 2); scene.add(pool);
-  // 高杆灯：每 52 米一根，钠灯橙
-  for (let x = PORT.x0 + 26; x < PORT.x1; x += 52) for (let z = PORT.z0 + 40; z < PORT.z1; z += 52) lights.push(x, 34, z, 2.2, 1.2, .5, 8, x, 34, z, .25, .14, .06, 30);
-  // 防波堤 + 堤上的灯
-  const bw = new THREE.Mesh(new THREE.BoxGeometry(8, 3, 1), new THREE.MeshStandardMaterial({ color: '#2a2f38', roughness: .9 }));
-  const a = [PORT.x1 - 20, PORT.z0 + 6], b = [1345, -1150], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  bw.scale.set(1, 1, L); bw.position.set((a[0] + b[0]) / 2, 1.2, (a[1] + b[1]) / 2); bw.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]); scene.add(bw);
-  for (let t = 0; t <= 1; t += 24 / L) lights.push(a[0] + (b[0] - a[0]) * t, 6, a[1] + (b[1] - a[1]) * t, 1.4, .8, .4, 6);
-  return count;
-}
 /**
  * 编组站、轨道和车厢共两次绘制，沿用内河两岸的灯点批次。
  */
@@ -402,7 +372,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
   const parkLampEnd = L.length / 7;
   addTrees(scene, parkTrees, { park: true });
   L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
-  const boxes = portYard(scene, L, quality !== 'low' && LAYOUT.find(place => place.id === 'dock').pos);
+  const boxes = portYard(scene, L, LAYOUT.find(place => place.id === 'dock').pos, quality === 'low');
   darkLands(scene, L, quality === 'low');
   const dome = coreDome(scene);
   // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
@@ -437,7 +407,16 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
     built.group.position.set(p.pos[0], 0, p.pos[1]);
     bake(built.group, neonMaterial);
     if (quality !== 'low') exteriors.dressExterior(p.id, built.group);
-    if (quality === 'low') built.group.traverse(object => { if (object.userData.groundGlow) object.visible = false; });
+    built.group.traverse(object => {
+      if (!object.userData.groundGlow) return;
+      if (quality === 'low') {
+        object.visible = false;
+        return;
+      }
+      // 缩小光斑本身，保留每盏灯的位置（包括合批光池的实例位置）。
+      object.geometry.scale(.62, .62, .62);
+      object.material.color.multiplyScalar(.44);
+    });
     scene.add(built.group);
     const exterior = createVenueLod(p.id, built.group);
     if (exterior) {

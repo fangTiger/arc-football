@@ -184,9 +184,9 @@ export function buildPedestrians(input) {
           vec2 joint = abs(fract(tile) - .5);
           float mortar = smoothstep(.46, .50, max(joint.x, joint.y)) * (1. - smoothstep(.035,.12,fwidth(tile.x)));
           vec2 fromDoor = (uv - vec2(.5, .74)) * vec2(1.45, 1.14);
-          float light = exp(-dot(fromDoor, fromDoor) * 3.5);
+          float light = exp(-dot(fromDoor, fromDoor) * 13.);
           float rim = smoothstep(.018, .035, min(edge.x, edge.y));
-          vec3 stone = mix(vec3(.046,.041,.047), vec3(.30,.212,.138), light);
+          vec3 stone = mix(vec3(.046,.041,.047), vec3(.125,.100,.081), light);
           gl_FragColor = vec4(stone * (mix(.76,1.,rim) - mortar * .24),1.);
         }`,
     }), paved);

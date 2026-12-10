@@ -86,8 +86,10 @@ const ambientTrafficBudget = 3_600;
 const cityLookBudget = 4_000;
 // 公园与铺装着色、园灯布局和街区彩灯共占约 2.7 kB gzip。
 const groundAccentsBudget = 2_800;
+// 箱垛着色、灯下光池、场桥与集卡随地图加载，实测增加约 1.92 kB gzip。
+const dockYardBudget = 1_900;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
@@ -339,5 +341,5 @@ const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget);
+    + venueDetailBudget + dockYardBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
