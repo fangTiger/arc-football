@@ -1,5 +1,5 @@
 import { withDeadline } from './deadline.js';
-import { RECENT_BLOCKS, RECENT_MAX_AGE, RECENT_MAX_EVENTS, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
+import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
 
 const hash = /^0x[\da-f]{64}$/i;
 const address = /^0x[\da-f]{40}$/i;
@@ -81,11 +81,11 @@ export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch,
             const { count, ...coverage } = entry;
             return [[id, coverage]];
           }
-          return uint(entry.count) && entry.count <= RECENT_MAX_EVENTS ? [[id, entry]] : [];
+          return uint(entry.count) && entry.count <= RECENT_LIMITS[id].events ? [[id, entry]] : [];
         }));
         return { ...data, venues };
       }
-      if (!valid(data.coverage) || !Array.isArray(data.events) || data.events.length > RECENT_MAX_EVENTS) return;
+      if (!valid(data.coverage) || !Array.isArray(data.events) || data.events.length > RECENT_LIMITS[scope].events) return;
       return { ...data, events: data.events.map(event => decodeEvent(event, scope, data.coverage)) };
     }, signal);
   } catch { return undefined; }

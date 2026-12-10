@@ -20,7 +20,8 @@ test('近期快照校验版本、网络、scope、年龄和覆盖窗口', async 
   const window = tenMinuteCoverage(now);
   const limited = await load('map', { ...base, venues: {
     bridge: { ...window, fromBlock: 800, count: 1 },
-    dock: { ...window, count: 81 },
+    // 码头上限 120 条，超过即视为无效。
+    dock: { ...window, count: 121 },
     post: { ...window, count: 80 },
     exchange: { status: 'unavailable' },
   } });

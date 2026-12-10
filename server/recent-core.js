@@ -1,13 +1,11 @@
 import { NETS } from '../src/config.js';
 import { readBoundedBody, RPC_RESPONSE_LIMIT } from '../src/chain/bounded-body.js';
 import { withDeadline } from '../src/chain/deadline.js';
-import { RECENT_BLOCKS, RECENT_MAX_AGE, RECENT_MAX_EVENTS, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
+import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
 import { recentSources } from './recent-sources.js';
 
 const FRESH_MS = 120_000;
-const MAX_UPSTREAM_BYTES = 150_000;
 const BLOCK_BYTES = 16_000;
-const MAX_LOG_REQUESTS = 3;
 const hash = /^0x[\da-f]{64}$/i;
 const hex = block => '0x' + block.toString(16);
 const quantity = value => /^0x[\da-f]+$/i.test(value) ? Number(value) : NaN;
@@ -137,16 +135,16 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
   }
 
   async function scan(scope, signal) {
-    const source = recentSources[scope];
+    const source = recentSources[scope], limit = RECENT_LIMITS[scope];
     const head = await headAt();
     const target = Math.max(0, head.block - RECENT_BLOCKS + 1);
     const at = log => head.time - (head.block - Number(log.blockNumber)) * 500;
     // 每场所扣除共享链头的响应字节，同时为核实覆盖起点预留额度。
-    const logBudget = MAX_UPSTREAM_BYTES - head.bytes - BLOCK_BYTES;
+    const logBudget = limit.bytes - head.bytes - BLOCK_BYTES;
     let fromBlock = head.block + 1, bytes = 0, requests = 0, events = [];
     const width = source.blocks;
-    while (fromBlock > target && events.length < RECENT_MAX_EVENTS
-        && bytes < logBudget && requests + source.filters.length <= MAX_LOG_REQUESTS) {
+    while (fromBlock > target && events.length < limit.events
+        && bytes < logBudget && requests + source.filters.length <= limit.requests) {
       const to = fromBlock - 1, from = Math.max(target, fromBlock - width);
       const logs = [];
       try {
@@ -163,8 +161,8 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
         break;
       }
       const page = source.adapt(pageLogs(logs, from, to), at, from);
-      if (page.length + events.length > RECENT_MAX_EVENTS) {
-        const cutoff = page[page.length + events.length - RECENT_MAX_EVENTS - 1].block;
+      if (page.length + events.length > limit.events) {
+        const cutoff = page[page.length + events.length - limit.events - 1].block;
         events = page.filter(event => event.block > cutoff).concat(events);
         fromBlock = cutoff + 1;
         break;

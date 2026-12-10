@@ -80,9 +80,10 @@ test('近期快照遵守日志次数和字节上限，交易所半页不推进�
   const recent = createRecent({ fetch: rpc.fetch, now: () => at });
   const exchange = await recent({ query: query('venue=exchange') });
   assert.equal(exchange.status, 200);
-  assert.equal(exchange.body.coverage.fromBlock, head - 119);
-  assert.equal(exchange.body.coverage.minutes, 1);
-  assert.equal(rpc.calls.filter(call => call.method === 'eth_getLogs').length, 2);
+  // 交易所上限为 4 次日志请求（两个过滤器各两页）。
+  assert.equal(exchange.body.coverage.fromBlock, head - 239);
+  assert.equal(exchange.body.coverage.minutes, 2);
+  assert.equal(rpc.calls.filter(call => call.method === 'eth_getLogs').length, 4);
   rpc.calls.length = 0;
   const post = await recent({ query: query('venue=post') });
   assert.equal(post.body.coverage.fromBlock, head - 599);
