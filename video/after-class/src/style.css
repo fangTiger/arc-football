@@ -76,3 +76,6 @@ html, body { background: #000 }
 #cover { position: absolute; left: 80px; top: 70px; z-index: 60; transform: rotate(-3deg) }
 #cover .cv-k { display: inline-block; background: #ff4fa3; color: #fff; font: 900 54px var(--num); padding: 8px 26px; border-radius: 12px; letter-spacing: 2px }
 #cover .cv-t { font: 900 210px/1.05 var(--cn); color: #ffd23f; text-shadow: 10px 10px 0 #2b2340, 0 0 40px rgba(0,0,0,.5); margin-top: 6px }
+#stage.cover .neon { display: none }
+#cover .cv-b { position: absolute; left: 1180px; top: 250px; background: #fff; color: #1d1a26; font: 900 110px var(--cn); padding: 18px 50px; border-radius: 50px; box-shadow: 0 14px 40px rgba(0,0,0,.45); white-space: nowrap; transform: rotate(5deg) }
+#cover .cv-b::after { content: ''; position: absolute; left: 60px; bottom: -40px; border: 40px solid transparent; border-top-color: #fff; border-bottom: 0 }

@@ -18,7 +18,7 @@ export function bg(kind) {
         b += `<rect x="${wx}" y="${wy}" width="16" height="22" rx="3" fill="${on ? (((wx + wy) % 3) ? '#ffd98a' : '#7fe8ff') : '#27304f'}" opacity="${on ? .75 : 1}"/>`
       }
     }
-    const sign = kind === 'alley' ? `<g transform="translate(1000 170)"><rect x="${L(-200, -330)}" y="-46" width="${L(400, 660)}" height="92" rx="18" fill="#140f24" stroke="#ff4fa3" stroke-width="5"/><text y="16" text-anchor="middle" font-family='${CN}' font-weight="800" font-size="${L(44, 40)}" fill="#ffd1ea" style="filter:drop-shadow(0 0 10px #ff4fa3)">${L('不夜城 · 售货机巷', 'NIGHT CITY · VENDING ALLEY')}</text></g>` : ''
+    const sign = kind === 'alley' ? `<g class="neon" transform="translate(1000 170)"><rect x="${L(-200, -330)}" y="-46" width="${L(400, 660)}" height="92" rx="18" fill="#140f24" stroke="#ff4fa3" stroke-width="5"/><text y="16" text-anchor="middle" font-family='${CN}' font-weight="800" font-size="${L(44, 40)}" fill="#ffd1ea" style="filter:drop-shadow(0 0 10px #ff4fa3)">${L('不夜城 · 售货机巷', 'NIGHT CITY · VENDING ALLEY')}</text></g>` : ''
     el.append(frag(`<svg class="skyline" width="1920" height="1080" viewBox="0 0 1920 1080">${b}${sign}</svg>`))
   }
   if (kind === 'alley') el.append(h('div.curb'))

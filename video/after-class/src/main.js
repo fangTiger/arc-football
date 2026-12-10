@@ -30,8 +30,8 @@ async function boot() {
   }
   if (Q.get('cover')) {   // 封面：叠加系列名和集名
     const c = document.createElement('div'); c.id = 'cover'
-    c.innerHTML = `<div class="cv-k">${LANG === 'en' ? 'AFTER CLASS · EP. 1' : '下课以后 · 第 1 集'}</div><div class="cv-t">${LANG === 'en' ? '"Here!"' : '《到！》'}</div>`
-    document.getElementById('stage').append(c); sub.style.display = 'none'
+    c.innerHTML = `<div class="cv-k">${LANG === 'en' ? 'AFTER CLASS · EP. 1' : '下课以后 · 第 1 集'}</div><div class="cv-t">${LANG === 'en' ? '"Here!"' : '《到！》'}</div><div class="cv-b">${LANG === 'en' ? '…Here?' : '……到？'}</div>`
+    document.getElementById('stage').append(c); document.getElementById('stage').classList.add('cover'); sub.style.display = 'none'
   }
   window.DURATION = TL.duration
   await window.seek(Q.get('t') ? +Q.get('t') : 0)

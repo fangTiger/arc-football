@@ -45,7 +45,7 @@ def main():
             h = hashlib.sha1(f"{l['who']}|{LANG}|{carrier}{say}".encode()).hexdigest()[:10]
             base = os.path.join(OUT, 'base', f"{l['who']}-{h}.wav")
             wav = os.path.join(OUT, key + '.wav')
-            sig = {'who': l['who'], 'say': say, 'fx': l.get('fx', ''), 'post': v['post']}
+            sig = {'who': l['who'], 'say': say, 'fx': l.get('fx', ''), 'post': v['post'], 'fxf': voices['fx'].get(l.get('fx', ''), '')}
             if key not in redo and os.path.exists(wav) and all(man.get(key, {}).get(x) == y for x, y in sig.items()):
                 continue
             bases = man.setdefault('_base', {})
