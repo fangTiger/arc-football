@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, CanvasTexture, CircleGeometry, Color, Curve, CylinderGeometry,
+  AdditiveBlending, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry,
   Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, SphereGeometry,
-  SRGBColorSpace, TubeGeometry, Vector3,
+  SRGBColorSpace, Vector3,
 } from 'three';
 
 const RIM = '#2a64c8';
@@ -124,24 +124,47 @@ export function createUTeacherBadge() {
   return canvas;
 }
 
-class NeonArc extends Curve {
-  getPoint(t, out = new Vector3()) {
-    const angle = Math.PI * (1 - t);
-    return out.set(1.08 * Math.cos(angle), .78 + .49 * Math.sin(angle), 0);
-  }
+// 霓虹弧的中心线：x 半径 1.08、y 半径 0.49 的上半椭圆，t 从左端 0 到右端 1。
+function neonPoint(t, out = new Vector3()) {
+  const angle = Math.PI * (1 - t);
+  return out.set(1.08 * Math.cos(angle), .78 + .49 * Math.sin(angle), 0);
 }
 
 function arcGeometry(radius) {
+  // 手工生成管状几何，不引入 Curve/TubeGeometry，避免扩大与城市共用的 three.js 分块。
   const lengthSegments = 24, radialSegments = 6;
-  const geometry = new TubeGeometry(new NeonArc(), lengthSegments, radius, radialSegments);
   const [cyan, white, pink] = NEON.map(color => new Color(color));
-  const color = new Color(), colors = [];
+  const color = new Color(), center = new Vector3(), ahead = new Vector3(), behind = new Vector3();
+  const positions = [], normals = [], colors = [], indices = [];
   for (let ring = 0; ring <= lengthSegments; ring++) {
     const t = ring / lengthSegments;
+    neonPoint(t, center);
+    // 中心差分求切线；法线取切线在 xy 平面内的垂线，副法线为 z 轴。
+    neonPoint(Math.min(1, t + .001), ahead);
+    neonPoint(Math.max(0, t - .001), behind);
+    const tx = ahead.x - behind.x, ty = ahead.y - behind.y, length = Math.hypot(tx, ty) || 1;
+    const nx = -ty / length, ny = tx / length;
     if (t < .5) color.copy(cyan).lerp(white, t * 2);
     else color.copy(white).lerp(pink, t * 2 - 1);
-    for (let side = 0; side <= radialSegments; side++) colors.push(color.r, color.g, color.b);
+    for (let side = 0; side <= radialSegments; side++) {
+      const angle = side / radialSegments * Math.PI * 2, cos = Math.cos(angle), sin = Math.sin(angle);
+      const ox = nx * cos, oy = ny * cos, oz = sin;
+      positions.push(center.x + ox * radius, center.y + oy * radius, oz * radius);
+      normals.push(ox, oy, oz);
+      colors.push(color.r, color.g, color.b);
+    }
   }
+  const row = radialSegments + 1;
+  for (let ring = 0; ring < lengthSegments; ring++) {
+    for (let side = 0; side < radialSegments; side++) {
+      const a = ring * row + side, b = a + row;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   return geometry;
 }
