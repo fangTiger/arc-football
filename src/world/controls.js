@@ -42,7 +42,7 @@ const TOUR = [
 const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
 
-export function createCityControls({ camera, scene, engine, hud, places, go, low, motion }) {
+export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup }) {
   const dom = engine.renderer.domElement;
   const reduced = motion.matches;
   // 自动验收依赖可重复的总览机位。
@@ -173,13 +173,16 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   function pickPlace(id) {
     if (locked || hud.tv()) return;
-    if (!low && id === (flight ? flight.id : focus?.id)) {
-      const place = places[id];
-      if (!canEnter(place)) return;
-      markInput();
-      if (flight) flight.enter = true;
-      else go(id);
-    } else if (!flight) select(id);
+    if (!low && id === (flight ? flight.id : focus?.id)) enterPlace(id);
+    else if (!flight) select(id);
+  }
+
+  function enterPlace(id, approach = false) {
+    if (locked || hud.tv() || !canEnter(places[id])) return;
+    markInput();
+    if (approach && (flight ? flight.id !== id : focus?.id !== id)) flyTo(pose(id), id);
+    if (flight?.id === id) flight.enter = true;
+    else go(id);
   }
 
   function pose(id) {
@@ -285,7 +288,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     flyTo(stop[1] ?? pose(stop[0]), stop[0]);
   }
 
-  hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: id => { if (!locked) go(id); }, tour() {
+  hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: enterPlace, tour() {
     if (tour) {
       stopTour();
       const id = new URLSearchParams(location.search).get('focus');
@@ -298,7 +301,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   } });
 
   return {
-    route, pose,
+    route, pose, enterPlace,
     target: controls.target,
     get hover() { return hovered?.id ?? hoveredDistrict ?? null; },
     /** 调试用：场所地面中心在屏幕上的像素位置（e2e 在飞行中点击建筑）。 */
@@ -351,7 +354,9 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         if (hit) pickPlace(hit.id);
       });
       on(window, 'keydown', e => {
-        if (e.key !== 'Escape' || e.defaultPrevented || !(focus || flight || tour || district)) return;
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (closeLookup?.()) { e.preventDefault(); return; }
+        if (!(focus || flight || tour || district)) return;
         if (locked) pendingEscape = true;
         else select(null);
       });

@@ -81,6 +81,7 @@ function newsResponse(url) {
   return { items: items.slice(0, limit), next_cursor: limit === 1 ? null : newsFixture.next_cursor };
 }
 const phone = { width: 390, height: 844 };
+const lookupEntryAddress = '0x' + '1234'.padStart(40, '0');
 const rpcOrigins = new Set([...MAINNET_RPC_URLS, NETS.testnet.rpc].map(url => new URL(url).origin));
 const mock = {
   eth_blockNumber: '0x100',
@@ -111,7 +112,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, cinema, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, cinema, skipCityHints = true, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -154,7 +155,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
       unexpected.push('已阻断未配置的请求 ' + url.origin + url.pathname);
       return route.abort();
     });
-    await context.addInitScript(({ webgl2, cinema }) => {
+    await context.addInitScript(({ webgl2, cinema, skipCityHints }) => {
       window.__cityE2E = { webgl2: 0, feeHistory: 0, cinema };
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -168,8 +169,8 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         if (typeof init?.body === 'string' && /"method"\s*:\s*"eth_feeHistory"/.test(init.body)) window.__cityE2E.feeHistory++;
         return fetch.call(this, input, init);
       };
-      localStorage.setItem('arc-city-hints', 'seen');
-    }, { webgl2, cinema });
+      if (skipCityHints) localStorage.setItem('arc-city-hints', 'seen');
+    }, { webgl2, cinema, skipCityHints });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await scenario(page, chunks);
@@ -188,6 +189,17 @@ const place = page => page.evaluate(() => window.__debug.place());
 const state = page => page.evaluate(() => window.__debug.state());
 const counters = page => page.evaluate(() => window.__cityE2E);
 const screenshot = (page, name) => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
+async function lookupEntryShot(page, name) {
+  const dir = process.env.CITY_LOOKUP_ENTRY_SHOTS;
+  if (dir) await page.screenshot({ path: dir + '/' + name + '.png', animations: 'disabled' });
+}
+const pasteLookup = (page, text) => page.evaluate(text => {
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', text);
+  return !(document.activeElement ?? document.body).dispatchEvent(
+    new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+  );
+}, text);
 const settled = (page, id) => page.waitForFunction(id => {
   const place = window.__debug?.place?.();
   return place?.current === id && !place.transition;
@@ -1128,6 +1140,143 @@ try {
     page => checkVenueLookup(page, lookupRpc), {
       respond: lookupRpc.respond, respondTransfers: lookupRpc.page, timezoneId: 'UTC',
     });
+
+  await test('查地址入口：地图按钮、粘贴即查和足迹飞入造币厂', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const entry = page.locator('#lookupBtn');
+    const panel = page.locator('#lookup');
+    const input = panel.getByPlaceholder('输入或粘贴 0x… 地址');
+    await entry.getByText('查地址', { exact: true }).waitFor();
+    assert.equal(await entry.locator('kbd').innerText(), '/');
+    await lookupEntryShot(page, 'map-toolbar');
+    assert.equal(await pasteLookup(page, '普通文本'), false);
+    await page.locator('#aboutBtn').click();
+    await visible(page, 'dialog:modal');
+    await page.keyboard.press('/');
+    assert.equal(await pasteLookup(page, lookupEntryAddress), false);
+    assert.equal(await panel.isVisible(), false);
+    await escape(page);
+    await page.locator('dialog:modal').waitFor({ state: 'hidden' });
+    await entry.click();
+    await input.waitFor();
+    const camera = (await place(page)).camera;
+    await page.mouse.move(300, 400);
+    await page.mouse.wheel(0, 400);
+    assert.deepEqual((await place(page)).camera, camera);
+    await page.keyboard.type('/');
+    assert.equal(await input.inputValue(), '/');
+    assert.equal(await pasteLookup(page, lookupEntryAddress), false);
+    await escape(page);
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal((await place(page)).current, 'map');
+
+    await page.keyboard.press('/');
+    await input.waitFor();
+    await escape(page);
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(await pasteLookup(page, ' \n' + lookupEntryAddress + ' '), true);
+    await panel.locator('.lookup-address').getByRole('link', { name: lookupEntryAddress }).waitFor();
+    const mint = panel.locator('.lookup-footprint').getByRole('button', { name: '造币厂', exact: true });
+    await mint.waitFor();
+    await lookupEntryShot(page, 'map-lookup');
+    await mint.click();
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal((await place(page)).current, 'map', '应先在地图上飞往造币厂');
+    await settled(page, 'mint');
+    assert.equal((await place(page)).renderPaused, false);
+  }, { respondTransfers: query => ({
+    items: query.get('dir') === 'in' ? [{
+      id: 'lookup-entry:0', hash: '0x' + '1'.repeat(64), block: 250,
+      from: ZERO, to: lookupEntryAddress, amountRaw: '5000000', kind: 'erc20',
+    }] : [],
+    cursor: null,
+  }) });
+
+  const entryCouncil = councilMock();
+  await test('查地址入口：场所按钮和快捷键、球场按钮、窄屏与 TV', async page => {
+    await page.clock.install({ time: entryCouncil.start + 1000 });
+    await open(page, '?place=council&lang=zh');
+    await settled(page, 'council');
+    const entry = page.locator('#lookupBtn');
+    const panel = page.locator('#lookup');
+    const input = panel.locator('.lookup-form input');
+    await entry.getByText('查地址', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.__debug.venue('council')?.backfill.status === 'ready');
+    await lookupEntryShot(page, 'venue-toolbar');
+    await entry.click();
+    await input.waitFor();
+    assert.equal((await place(page)).renderPaused, true);
+    await escape(page);
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal((await place(page)).current, 'council');
+    assert.equal((await place(page)).renderPaused, false);
+    await page.keyboard.press('/');
+    await panel.waitFor({ state: 'visible' });
+    await panel.locator('.lookup-close').click();
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal((await place(page)).current, 'council');
+    await page.setViewportSize(phone);
+    assert.ok(await entry.locator('svg').isVisible());
+    assert.equal(await entry.locator('span').isVisible(), false);
+    assert.equal(await entry.locator('kbd').isVisible(), false);
+    await page.setViewportSize(desktop);
+
+    await open(page, '?place=stadium&lang=en');
+    await settled(page, 'stadium');
+    await entry.getByText('Look up address', { exact: true }).waitFor();
+    await page.setViewportSize({ width: 900, height: 800 });
+    const board = await page.locator('#board').boundingBox();
+    const tools = await page.locator('#tools').boundingBox();
+    assert.ok(board.x + board.width <= tools.x, `球场工具栏左边界 ${tools.x} 应在比分牌右边界 ${board.x + board.width} 之外`);
+    await page.setViewportSize(phone);
+    assert.equal((await entry.boundingBox()).y, (await page.locator('#helpBtn').boundingBox()).y);
+    await page.setViewportSize(desktop);
+    await entry.click();
+    await panel.getByPlaceholder('Enter or paste a 0x… address').waitFor();
+    assert.equal(await panel.evaluate(el => el.classList.contains('venue-lookup')), false);
+    await panel.locator('.lookup-close').click();
+    await page.keyboard.press('/');
+    await panel.waitFor({ state: 'visible' });
+    await panel.locator('.lookup-close').click();
+    await page.keyboard.press('t');
+    assert.equal(await entry.isVisible(), false);
+    await page.keyboard.press('/');
+    assert.equal(await pasteLookup(page, lookupEntryAddress), false);
+    assert.equal(await panel.isVisible(), false);
+  }, { reducedMotion: 'reduce', respond: entryCouncil.respond });
+
+  await test('查地址入口：双语地图新手提示只出现一次', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const hint = page.locator('.city-onboard');
+    await hint.getByText('灯越亮越热', { exact: true }).waitFor();
+    for (let step = 0; step < 3; step++) await hint.getByRole('button', { name: '下一步' }).click();
+    await hint.getByText(/点右上角查地址，或直接粘贴地址/).waitFor();
+    await lookupEntryShot(page, 'map-lookup-hint');
+    await page.locator('#langBtn').click();
+    await hint.getByText(/look up an address in the top right/i).waitFor();
+    const broadcast = await page.locator('.city-broadcast').boundingBox();
+    const tools = await page.locator('#tools').boundingBox();
+    assert.ok(broadcast.x + broadcast.width <= tools.x, `英文工具栏左边界 ${tools.x} 应在广播右边界 ${broadcast.x + broadcast.width} 之外`);
+    await hint.getByRole('button').click();
+    await hint.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-hints')), 'seen');
+    await page.reload();
+    await settled(page, 'map');
+    await hint.waitFor({ state: 'hidden' });
+  }, { skipCityHints: false, reducedMotion: 'reduce' });
+
+  await test('查地址入口：无 WebGL 的放映厅仍能打开', async page => {
+    await open(page, '?place=cinema&lang=zh');
+    await settled(page, 'cinema');
+    await visible(page, '.cinema-fallback');
+    await page.getByRole('button', { name: '查地址', exact: true }).click();
+    await visible(page, '#lookup');
+    await escape(page);
+    await page.locator('#lookup').waitFor({ state: 'hidden' });
+    assert.equal((await place(page)).current, 'cinema');
+  }, { webgl2: false });
 
   const emptyWorkshop = workshopMock({ empty: true });
   await test('开发者工坊：空回填启动调试，离开时取消补读',

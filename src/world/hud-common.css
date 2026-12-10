@@ -1,5 +1,5 @@
 /* 3D 城市界面的基础样式。 */
-body.city-active > .ui,body.city-active > .tagl,body.city-active > #tip,
+body.city-active > .ui:not(.venue-lookup),body.city-active > .tagl,body.city-active > #tip,
 body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #tip{display:none!important}
 .city-hud{position:fixed;inset:0;z-index:8;pointer-events:none;color:#f2f5fb;--city-line:#ffffff24;--city-dim:#c0cbdc;--city-cyan:#8fe3ff}
 .city-hud [hidden],.city-hud[hidden]{display:none!important}

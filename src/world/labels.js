@@ -53,7 +53,9 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   overview.hidden = true;
   const watch = button('', () => actions.enter('stadium'), 'city-watch city-primary');
   brand.append(nameplate, watch, overview);
-  const tour = button('', () => actions.tour(), 'city-tour ' + glass);
+  const tour = document.querySelector('#tools .city-tour');
+  tour.onclick = () => actions.tour();
+  const lookupButton = document.getElementById('lookupBtn');
   const hint = element('p', 'city-controls-hint');
   const broadcast = createBroadcast({ element, button, select: id => actions.select(id), reduced });
   const notice = element('div', 'city-notice ' + glass);
@@ -79,7 +81,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   // 选中场所时，它的名字已隐藏，悬停建筑只在指针旁提示“再点一下进入”。
   const enterTip = element('div', 'city-enter-tip');
   enterTip.hidden = true;
-  root.append(brand, tour, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding, enterTip);
+  root.append(brand, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding, enterTip);
   document.body.append(root);
 
   const labels = Object.entries(DISTRICTS).map(([id, d]) => ({
@@ -120,21 +122,23 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     recentLabel.el.classList.add('city-pin-recent');
     recentTimer = setTimeout(() => recent(null), 3000);
   }
-  try { if (localStorage.getItem('arc-city-hints') === 'seen') step = 3; } catch { /* 界面提示仍可关闭 */ }
+  const lastHint = 3;
+  try { if (localStorage.getItem('arc-city-hints') === 'seen') step = lastHint + 1; } catch { /* 界面提示仍可关闭 */ }
   const isTv = () => document.body.classList.contains('tv');
   const projected = new Vector3();
   function advanceHint() {
     step++;
-    if (step >= 3) {
+    if (step > lastHint) {
       try { localStorage.setItem('arc-city-hints', 'seen'); } catch { /* 界面提示仍可关闭 */ }
     }
     hints();
   }
 
   function hints() {
-    onboarding.hidden = step >= 3;
-    if (step < 3) stepText.textContent = t('cityHint' + (step + 1));
-    stepNext.textContent = t(step === 2 ? 'cityHintDone' : 'cityHintNext');
+    onboarding.hidden = step > lastHint;
+    if (!onboarding.hidden) stepText.textContent = t('cityHint' + (step + 1));
+    stepNext.textContent = t(step === lastHint ? 'cityHintDone' : 'cityHintNext');
+    lookupButton.classList.toggle('lookup-guided', !root.hidden && step === lastHint);
   }
 
   function paintPanel(p, preserve = false) {
@@ -318,10 +322,12 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     interact(value) { actions = value; },
     show(value) {
       root.hidden = !value;
+      hints();
       if (!value) recent(null);
       onPanelChange?.();
     },
-    dispose() { recent(null); root.remove(); },
+    setLookupOpen(value) { root.inert = tour.inert = value; },
+    dispose() { recent(null); tour.onclick = null; root.remove(); },
     recent,
     localize,
     data: updateData,

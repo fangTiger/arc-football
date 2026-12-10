@@ -138,7 +138,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     });
   }
   const card = createCard({ net, getReceipt, goToPlace: CITY_ENABLED ? returnToCity : undefined, onLookup: openLookup, getHead, onClose: () => { cam.clearFocus(); players.select(-1, -1); lights.hover(null); } });
-  bus.on('lookup:open', () => { if (active) openLookup(); });
+  bus.on('lookup:open', addr => { if (active) openLookup(addr); });
 
   // Esc 由此统一分派，一次只关闭最上层战报、详情卡或地址面板。
   addEventListener('keydown', e => {

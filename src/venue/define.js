@@ -40,8 +40,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       const href = opener?.getAttribute('href');
       try {
         const { getSharedLookup } = await import('../ui/lookup.js');
-        if (!visit || visit.signal.aborted) return;
-        lookup = getSharedLookup(net, {
+        if (!visit || visit.signal.aborted || document.body.classList.contains('tv')) return;
+        lookup ??= getSharedLookup(net ?? pickNet(location.search), {
           context: 'venue',
           goToPlace: focus => ctx.go('map', { focus }),
           onOpenStadium: address => ctx.go('stadium', { addr: address }),
@@ -379,6 +379,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         resetHudCollapse();
         resetCameraFollow();
         handlers = new AbortController();
+        const unsubscribeLookup = bus.on('lookup:open', addr => { void openLookup(addr, ctx); });
+        handlers.signal.addEventListener('abort', unsubscribeLookup, { once: true });
         activity?.observe(Date.now());
         const exit = () => ctx.go('map');
         overlay.querySelector('button').onclick = exit;

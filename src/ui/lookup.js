@@ -720,7 +720,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   fullBtn.hidden = venue || (globalThis.innerWidth ?? 1024) <= 640;
   bus.on('lang', texts);
   bus.on('action:start', () => { if (opened) renderRecords(); });
-  bus.on('tv', value => { tv = value; autoVisibility(); });
+  bus.on('tv', value => { tv = value; if (value && venue) close(); else autoVisibility(); });
   document.addEventListener('visibilitychange', autoVisibility);
   texts();
   return {

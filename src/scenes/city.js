@@ -47,6 +47,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const running = () => active || Boolean(loan);
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
+  let lookup;
   let transitionCamera = false;
   engine.onDegrade(() => world?.appearance.disableEffects());
   let places, points, signMeshes, dust, sampler;
@@ -137,6 +138,32 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('city:status', setStatus);
   bus.on('city:events', addEvents);
   bus.on('tv', syncFeeMeter);
+  bus.on('lookup:open', async addr => {
+    if (!active || switching || loan) return;
+    const { signal } = placeContext;
+    try {
+      const { getSharedLookup } = await import('../ui/lookup.js');
+      if (signal.aborted || !active || switching || hud.tv()) return;
+      lookup ??= getSharedLookup(net, {
+        context: 'venue',
+        goToPlace: id => controls.enterPlace(id, true),
+        onOpenStadium: address => changeScene('stadium', { addr: address }),
+        onOpen() {
+          hud.setLookupOpen(true);
+          controls.lock(true);
+        },
+        onClose() {
+          lookup = undefined;
+          hud.setLookupOpen(false);
+          controls.lock(switching);
+        },
+      });
+      await lookup.open(addr);
+    } catch (error) {
+      if (!signal.aborted) lookup?.close();
+      console.warn('查地址面板打开失败：', error);
+    }
+  });
   bus.on('goal', () => {
     if (running() && !document.hidden) {
       haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
@@ -400,7 +427,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         });
       });
     }
-    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion });
+    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion,
+      closeLookup: () => lookup?.escape(),
+    });
     controls.route({ focus: null }, true);
     window.__debug.placeScreen = id => controls.screenOf(id);
     window.__debug.marketMap = () => ({
@@ -521,10 +550,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       panelDirty = true;
       warmSoon();
     },
-    onRoute(route) { visit = route; navigation++; controls.route(route); prioritizeSample(); },
+    onRoute(route) { lookup?.close(); visit = route; navigation++; controls.route(route); prioritizeSample(); },
     suspend({ to } = {}) {
       navigation++;
       active = false;
+      lookup?.close();
       epoch++;
       pendingFog?.abort();
       sampler?.stop();

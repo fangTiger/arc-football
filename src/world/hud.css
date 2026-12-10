@@ -1,10 +1,10 @@
 /* 独立的城市界面。比赛与城市共用画布。 */
 body.city-active #gl{touch-action:none}
+body.city-active.lookup-open #gl{pointer-events:none}
 .city-brand button{margin-top:8px}
 .city-brand .city-watch{margin-right:8px}
 @media(max-width:767px){.city-brand .city-watch{display:none}}
-.city-hud .city-tour{position:absolute;right:22px;top:22px;z-index:2}
-.city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;width:min(590px,46vw);z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
+.city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;width:min(590px,calc(100vw - 1040px));z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
 .city-hud .city-broadcast-message{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;background:transparent;text-align:left}
 .city-broadcast-message:disabled{pointer-events:none;color:var(--city-dim)}
 .city-broadcast-label,.city-broadcast-age{white-space:nowrap;color:var(--city-dim);font-size:11px}.city-broadcast-label{flex:0 0 64px}.city-broadcast-age{margin-right:5px}
@@ -48,31 +48,28 @@ body.city-active #gl{touch-action:none}
 .city-pulse>div:last-child b{font-family:inherit}
 .city-construction{color:#ffd166}
 .city-controls-hint{color:var(--city-dim);font-size:11px;position:absolute;bottom:15px;right:22px;margin:0;text-shadow:0 1px 4px #000}
-.city-onboard{position:absolute;left:22px;bottom:115px;padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:4}
+.city-onboard{position:absolute;left:22px;bottom:115px;max-width:min(420px,calc(100% - 44px));padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:4}
 .city-onboard p{margin:0}
+.city-onboard button{flex:none}
 .city-blackout{position:fixed;inset:0;z-index:15;background:#000;pointer-events:none}
 .city-transition .city-hud{visibility:hidden}
 .city-flying .city-labels>*{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;pointer-events:none}
 .city-enter-tip{position:fixed;z-index:6;padding:5px 10px;border:1px solid #7fe3ff66;border-radius:8px;background:#0b101ce6;color:#e8f6ff;font-size:12px;pointer-events:none;white-space:nowrap}
-body.tv .city-hud :is(.city-tour,.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse){display:none}
+body.tv .city-hud :is(.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse){display:none}
 @media(max-width:650px){
-  .city-hud .city-tour{right:12px;top:12px}
   /* 品牌牌加了 built on Arc 一行后高约 60px，带返回按钮时约 103px，广播条放在它下方 */
   .city-hud .city-broadcast{top:80px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
   .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
-  .city-onboard{left:10px;bottom:125px}
+  .city-onboard{left:10px;bottom:125px;max-width:calc(100% - 20px)}
   .city-controls-hint{display:none}
   .city-district{font-size:10px}.city-hud .city-pin{font-size:11px;padding:3px 6px}
 }
 @media(prefers-reduced-motion:reduce){.city-hud *{animation:none!important;transition:none!important}}
-.city-hud .city-tour{right:240px}
 body.tv .city-hud .city-notice{display:none}
-@media(max-width:767px){.city-hud .city-tour{right:102px}}
-@media(max-width:650px){.city-hud .city-tour{right:88px}}
 
 body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
-@media(min-width:768px) and (max-width:1050px){.city-hud .city-broadcast{top:66px}}
+@media(min-width:651px) and (max-width:1300px){.city-hud .city-broadcast{top:70px;width:46vw}}
 
 .city-cinema { display: grid; gap: 5px; }
 .city-cinema .city-cinema-episode {

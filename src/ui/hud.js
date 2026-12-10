@@ -19,6 +19,31 @@ export function kindLabel(ev) {
   return { text: ev.onPitch ? t('kQueued') : kindName('crowd'), cls: 'k-crowd' };
 }
 
+export function pastedLookupAddress(text) {
+  const address = typeof text === 'string' ? text.trim() : '';
+  return /^0x[0-9a-fA-F]{40}$/.test(address) ? address : null;
+}
+
+export function initLookupControls() {
+  const button = $('lookupBtn');
+  const editing = node => node?.isContentEditable || node?.matches?.('input,textarea,select');
+  const canOpen = event => !event.defaultPrevented && button.offsetWidth &&
+    !editing(event.composedPath()[0]) && !editing(document.activeElement) && !document.querySelector('dialog:modal');
+  button.addEventListener('click', () => bus.emit('lookup:open'));
+  addEventListener('keydown', event => {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !canOpen(event)) return;
+    event.preventDefault();
+    bus.emit('lookup:open');
+  });
+  document.addEventListener('paste', event => {
+    if (!canOpen(event)) return;
+    const address = pastedLookupAddress(event.clipboardData?.getData('text/plain'));
+    if (!address) return;
+    event.preventDefault();
+    bus.emit('lookup:open', address);
+  });
+}
+
 export function initTvControls(initialTv) {
   function toggleTv(value = !document.body.classList.contains('tv')) {
     document.body.classList.toggle('tv', value);
@@ -109,13 +134,8 @@ export function createHud({ net, onSelect }) {
   }
 
   // ---- 按钮：TV、帮助、手机动作抽屉、语言 ----
-  $('lookupBtn').addEventListener('click', () => bus.emit('lookup:open'));
   $('helpBtn').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
   $('feedBtn').addEventListener('click', () => $('feed').classList.toggle('open'));
-  addEventListener('keydown', (e) => {
-    if (e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
-    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.body.classList.contains('tv')) { e.preventDefault(); bus.emit('lookup:open'); }
-  });
 
   // ---- 语言切换：重写所有动态文字（比赛状态不变） ----
   let lastMatch = null, lastFeed = null;

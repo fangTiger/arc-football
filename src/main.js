@@ -7,7 +7,7 @@ import { createStadiumScene } from './scenes/stadium.js';
 import { applyStatic, t } from './i18n.js';
 import { createSoundControls } from './ui/sound.js';
 import { createReport } from './ui/report.js';
-import { initTvControls } from './ui/hud.js';
+import { initLookupControls, initTvControls } from './ui/hud.js';
 import { rpcPool } from './chain/rpc-pool.js';
 
 const engine = getEngine();
@@ -22,6 +22,7 @@ const openedAt = performance.timeOrigin;
 const site = {};
 const audio = createSoundControls({ bgmSrc: () => site.bgm, place: initial.place });
 initTvControls(initial.params.has('tv'));
+initLookupControls();
 const report = createReport();
 let stadium, mapModule, map, notice, feed, feedReady;
 const getFeed = () => feed;
@@ -112,7 +113,7 @@ function start(scene) {
     loadScene: CITY_ENABLED ? loadScene : undefined,
     onActivate(id) {
       if (id === 'stadium') delete document.body.dataset.audioPlace;
-      else if (engine.webgl) document.body.dataset.audioPlace = id;
+      else if (engine.webgl || id === 'cinema') document.body.dataset.audioPlace = id;
       audio.setPlace(id);
       if (first.id === 'council' && id === 'map') void startFeed();
       if (!engine.webgl && id === 'stadium') showWebglNotice(false);

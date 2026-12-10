@@ -88,8 +88,11 @@ const cityLookBudget = 4_000;
 const groundAccentsBudget = 2_800;
 // 箱垛着色、灯下光池、场桥与集卡随地图加载，实测增加约 1.92 kB gzip。
 const dockYardBudget = 1_900;
+// 全局查地址入口增加少量控制逻辑、按钮和引导文案，查询面板仍按需加载。
+const lookupEntryCityBudget = 450;
+const lookupEntryShellBudget = 200;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
@@ -331,7 +334,7 @@ budget('放映厅入场新增分块', cinemaFiles, 28_000);
 budget('播放层及其按需依赖', playerFiles, 16_000);
 // 查地址双语图例常驻首包，同一工具链复测首包增加约 110 B gzip。
 const lookupLegendBudget = 125;
-assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget, '放映厅路由与查地址图例使首包增量超出预算');
+assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget, '放映厅路由与查地址入口使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
@@ -343,5 +346,5 @@ const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + dockYardBudget);
+    + venueDetailBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
