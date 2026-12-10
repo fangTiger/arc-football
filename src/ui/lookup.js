@@ -98,8 +98,17 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   heading.id = 'lookupTitle'; closeBtn.className = 'lookup-close'; top.append(heading, fullBtn, closeBtn);
   root.setAttribute('aria-labelledby', 'lookupTitle');
   const form = el('form', 'lookup-form'), input = el('input', 'mono'), submit = el('button');
+  const field = el('div', 'lookup-field'), clear = el('button', 'lookup-clear', '×');
   input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('aria-describedby', 'lookupStatus');
-  submit.type = 'submit'; form.append(input, submit);
+  const syncClear = () => { clear.hidden = input.value === ''; };
+  clear.type = 'button'; clear.hidden = true;
+  input.addEventListener('input', syncClear);
+  clear.addEventListener('click', () => {
+    input.value = '';
+    syncClear();
+    input.focus({ preventScroll: true });
+  });
+  submit.type = 'submit'; field.append(input, clear); form.append(field, submit);
   form.addEventListener('submit', e => { e.preventDefault(); open(input.value); });
   const addressHead = el('div', 'lookup-address'), notice = el('div', 'lookup-status'); notice.id = 'lookupStatus'; notice.setAttribute('role', 'status'); notice.setAttribute('aria-live', 'polite');
   const progress = el('section', 'lookup-progress'), progressStatus = el('p', 'lookup-scan-status'), progressBar = el('div', 'lookup-progress-bar'), progressFill = el('span'), progressNumbers = el('p', 'lookup-scan-numbers mono'), scanActions = el('div', 'lookup-scan-actions');
@@ -502,6 +511,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
   function texts() {
     heading.textContent = t('lookupTitle'); input.placeholder = t('lookupPlaceholder'); input.setAttribute('aria-label', t('lookupAddress')); submit.textContent = t('lookupSearch'); closeBtn.textContent = t('close');
+    clear.title = t('lookupClear'); clear.setAttribute('aria-label', clear.title);
     renderAddress(); renderStatus(); renderSummary(); renderFootprint(); layoutTexts(); map?.texts(); renderSelection(); renderRecords();
     renderRecent(); timeline.texts(); fullBtn.textContent = t(expanded ? 'lookupCollapse' : 'lookupFull');
     disclaimer.textContent = t('lookupDisclaimer');
@@ -640,6 +650,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       ledger.setFilter({ dir: 'all', party: null, pair: null, sort: 'time-desc', maxBlock: null, cutoffTime: '', page: 1 });
     }
     input.value = normalized;
+    syncClear();
     if (!HEX40.test(normalized) || normalized === ZERO) {
       addr = ''; status = normalized === ZERO ? 'zero' : 'invalid'; if (!venue) syncUrl(''); texts(); schedule(); return Promise.resolve();
     }

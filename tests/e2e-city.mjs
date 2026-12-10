@@ -1150,6 +1150,7 @@ try {
     const entry = page.locator('#lookupBtn');
     const panel = page.locator('#lookup');
     const input = panel.getByPlaceholder('输入或粘贴 0x… 地址');
+    const clear = panel.getByRole('button', { name: '清空', exact: true });
     await entry.getByText('查地址', { exact: true }).waitFor();
     assert.equal(await entry.locator('kbd').innerText(), '/');
     await lookupEntryShot(page, 'map-toolbar');
@@ -1163,12 +1164,14 @@ try {
     await page.locator('dialog:modal').waitFor({ state: 'hidden' });
     await entry.click();
     await input.waitFor();
+    assert.equal(await clear.isVisible(), false);
     const camera = (await place(page)).camera;
     await page.mouse.move(300, 400);
     await page.mouse.wheel(0, 400);
     assert.deepEqual((await place(page)).camera, camera);
     await page.keyboard.type('/');
     assert.equal(await input.inputValue(), '/');
+    assert.equal(await clear.isVisible(), true);
     assert.equal(await pasteLookup(page, lookupEntryAddress), false);
     await escape(page);
     await panel.waitFor({ state: 'hidden' });
@@ -1183,6 +1186,11 @@ try {
     const mint = panel.locator('.lookup-footprint').getByRole('button', { name: '造币厂', exact: true });
     await mint.waitFor();
     await lookupEntryShot(page, 'map-lookup');
+    await clear.click();
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await input.evaluate(el => el === document.activeElement), true);
+    assert.equal(await clear.isVisible(), false);
+    assert.equal(await mint.isVisible(), true);
     await mint.click();
     await panel.waitFor({ state: 'hidden' });
     assert.equal((await place(page)).current, 'map', '应先在地图上飞往造币厂');

@@ -147,8 +147,9 @@ export function createPassMap(container, { onNode, onEdge, presentation } = {}) 
     }
     if (!Number.isFinite(left)) return;
     if (layout === 'pitch') { left = Math.min(left, -251); right = Math.max(right, 251); top = Math.min(top, -161); bottom = Math.max(bottom, 161); }
+    // 稀疏小图铺开到约七成，但最多放大 2 倍，避免只有两三个节点时节点和地址字号被放得过大。
     const width = fill ? viewWidth * 0.7 : viewWidth - 32, height = fill ? viewHeight * 0.7 : viewHeight - 32;
-    zoom = Math.max(0.35, Math.min(fill ? 5 : presentation?.maxZoom ?? 1, width / (right - left), height / (bottom - top)));
+    zoom = Math.max(0.35, Math.min(fill ? 2 : presentation?.maxZoom ?? 1, width / (right - left), height / (bottom - top)));
     pan = { x: -(left + right) / 2 * zoom, y: -(top + bottom) / 2 * zoom }; transform();
   }
   function resetView() {
