@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-dock. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 流动性数据
 码头 SHALL 读取 V4 `ModifyLiquidity`、V3 型池子 `Mint` 和 `Burn` 三类事件，查询条件为 `topics: [[MODIFY_V4, MINT_V3, BURN_V3]]`。流动性变化为 0 的事件 MUST 丢弃。实时轮询间隔 12 秒；进场回填最近 15 分钟，≤60 KB、≤4 次请求，回填事件只更新状态、不演动作。V3 金额取事件里的 amount0 和 amount1。V4 的交易对和金额从共享回执缓存推出：receipt 优先级，每 30 秒最多 6 笔。超出限额的事件 SHALL 排队，之后按分区优先顺序补查，补查成功后更新名牌、流水和详情；仍未查到时，交易对显示池编号缩写，金额显示“—”。查询过滤条件 MUST NOT 包含 `USDC_NATIVE_LOG`。
 
@@ -55,3 +57,13 @@ HUD SHALL 提供：
 - **WHEN** 用户点击新增的背景陈设
 - **THEN** 不打开详情卡，流水和记分牌没有变化
 
+### Requirement: 港务门楼地图地标
+
+地图中的流动性码头入口 SHALL 在原址呈现港务门楼：两座带暖金灯冠的高塔夹住桁架横梁与原有码头招牌，两侧设登记厅与门前光池，门楼最高点约为原入口的 1.3 倍以上，且不侵占堆场以外的车道。
+
+#### Scenario: 总览与聚焦码头入口
+
+- **WHEN** 访客从城市总览点击流动性码头
+- **THEN** 远景可读出双塔灯冠与横梁剪影，聚焦画面容纳门楼与介绍卡
+- **AND** 横梁上的流动光带在近景缓慢播放，减少动态效果时定格
+- **AND** 堆场集装箱、车道及相邻标注不受影响，原有进场方式继续可用

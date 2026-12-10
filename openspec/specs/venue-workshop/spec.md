@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-workshop. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 工坊数据
 开发者工坊 SHALL 只在进场后读取链上日志，过滤条件只按 topic、不限地址，读取四类事件：合约初始化（`Initialized(uint8)` 与 `Initialized(uint64)`）、代理升级（`Upgraded(address)`）、所有权设立（`OwnershipTransferred` 且原所有者为零地址）、所有权移交（原所有者非零地址）。过滤条件 MUST NOT 包含 `0xffff…fffe`。进场 SHALL 先回填最近约 60 分钟并立即显示，再在后台往回补读到浏览器本地时间当天 0 点；当天回填单页不超过 9,000 块，总计不超过 20 个请求、400 KB，所有请求串行并经过全局令牌桶。之后每 15 秒实时轮询。离场 MUST 停止所有请求。同一笔交易中初始化的多个合约 SHALL 合并为一次上线。
 
@@ -58,3 +60,13 @@ HUD SHALL 提供记分牌（今日上线交易笔数、今日新合约个数、�
 - **WHEN** 用户点击工位或背景程序员
 - **THEN** 不打开详情卡，流水和记分牌没有变化
 
+### Requirement: 造船工坊地图地标
+
+地图中的开发者工坊 SHALL 在原址呈现约为原高 2 倍的港口造船工坊大厅，以深色主体、锯齿屋顶暖光采光窗、发光拱形大门和门前台阶形成入口层次，并以横跨前庭的暖金龙门吊作为可从远景识别的剪影；入口前方 SHALL 留出不被集装箱遮挡的到达空间。
+
+#### Scenario: 总览与聚焦开发者工坊
+
+- **WHEN** 访客从城市总览点击开发者工坊
+- **THEN** 远景可读出锯齿屋顶与龙门吊剪影，聚焦画面容纳整栋建筑、龙门吊、前庭和介绍卡
+- **AND** 吊车小车在近景缓慢往返，减少动态效果时定格
+- **AND** 车道及相邻标注可正常通行和点击，原有进场方式继续可用

@@ -16,12 +16,16 @@ const APPROACH = {
   council: [[-33, 47, 94], [0, 14, 0], 42],
   agents: [[-19, 30, 70], [0, 10, 0], 42],
   cinema: [[35, 46, 120], [0, 9, 1], 43],
-  gallery: [[27, 33, 79], [0, 8, 0], 42],
+  // 沿柱廊东南侧街口避开近处楼体，收进台阶、展墙和灯笼厅。
+  gallery: [[56, 61, 112], [13, 16, 20], 43],
   // 取景从前广场到屋顶灯环，主体偏左给介绍卡留出空间。
   arcade: [[17, 58, 117], [14, 17, 1], 43],
-  launchpad: [[17, 30, 66], [0, 7, 0], 42],
-  workshop: [[22, 43, 78], [0, 8, 1], 42],
-  dock: [[126, 166, 235], [0, 0, -28], 43],
+  // 从发射圈前方同时收进左侧火箭、塔顶和右边机库。
+  launchpad: [[27, 56, 135], [15, 20, 0], 43],
+  // 向东偏转，同时看到独立的龙门吊和锯齿屋顶的暖光窗。
+  workshop: [[53, 60, 148], [23, 21, 9], 43],
+  // 越过箱垛看双塔、门下通道和登记厅，门楼置于介绍卡左侧。
+  dock: [[-4, 77, 151], [34, 19, 0], 43],
   fx: [[24, 35, 64], [0, 17, 11], 42],
   bazaar: [[39, 61, 122], [0, 11, 7], 43],
   // 从前上方同时收进门阶、两层拱窗和屋顶钥匙，向右偏置取景中心。
@@ -38,6 +42,13 @@ const APPROACH = {
   exchange: [[-130, 78, 205], [0, 70, 0], 47],
   vault: [[7, 33, 54], [0, 12, 11], 42],
   mint: [[29, 38, 56], [0, 18, 1], 47],
+};
+// 窄屏可用横幅较小，保留宽取景机位以收进前庭和建筑两翼。
+const NARROW_APPROACH = {
+  gallery: [[35, 184, 213], [14.5, 15, 20], 43],
+  launchpad: [[30, 109, 287], [16.8, 17, 3], 43],
+  workshop: [[38, 128, 277], [19, 17, 4], 43],
+  dock: [[42, 197, 358], [28, 18, 6], 43],
 };
 const TOUR = [
   ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
@@ -200,7 +211,9 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
     }
     if (APPROACH[id]) {
-      const [from, aim, fov] = APPROACH[id];
+      const width = globalThis.innerWidth ?? 1440;
+      const available = camera.aspect * (width > 650 ? (width - 362) / width : 1);
+      const [from, aim, fov] = (available < .83 && NARROW_APPROACH[id]) || APPROACH[id];
       const { base } = places[id];
       return { pos: base.clone().add(vector(from)).toArray(), target: base.clone().add(vector(aim)).toArray(), fov };
     }

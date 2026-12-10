@@ -5,6 +5,8 @@ import { setLang, lang } from '../src/i18n.js';
 import { createCityControls, OVERVIEW } from '../src/world/controls.js';
 import { LAYOUT } from '../src/world/catalog.js';
 import * as exteriors from '../src/world/exteriors.js';
+import { portYard } from '../src/world/port-yard.js';
+import { t as cityText } from '../src/world/i18n-city-common.js';
 import { bake } from '../src/world/kit.js';
 import { createVenueLod } from '../src/world/lod.js';
 import { buildFinance, FIN_PARTS, HEROES } from '../src/world/cbd.js';
@@ -20,7 +22,9 @@ function mockCanvas(t) {
   const context = {
     clearRect() {}, fillRect() {}, strokeRect() {}, putImageData() {},
     fillText(value) { strings.push(value); },
-    save() {}, restore() {}, translate() {},
+    save() {}, restore() {}, translate() {}, drawImage() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, fill() {}, arc() {}, stroke() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
     createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
     createRadialGradient: () => ({ addColorStop() {} }),
   };
@@ -28,21 +32,39 @@ function mockCanvas(t) {
   return strings;
 }
 
+const harborMarketIds = ['workshop', 'dock', 'launchpad', 'gallery'];
 const cases = [
   ['arcade', 49, [0, 22, 0], [0, 6, 13]],
   ['gold', 65, [0, 20, 0], [0, 5, 9]],
   ['keys', 41, [0, 30, 0], [0, 10, 0]],
   ['vending', 41, [0, 28, 0], [0, 9, -4]],
   ['newsstand', 17, [0, 13, 0], [0, 3, 4]],
+  ['workshop', 40, [0, 21.5, 3], [0, 6, 20]],
+  ['dock', 41.8, [0, 44, 4], [0, 16, 4]],
+  ['launchpad', 42, [0, 18.5, 3], [5, 3, 8]],
+  ['gallery', 32, [0, 24, 3], [0, 7, 17]],
 ];
 
 for (const [id, height, label, entrance] of cases) {
   test(id + ' 地标在原位置留出车道并保留远景屋顶轮廓', t => {
     mockCanvas(t);
 
-    const { group, anchor, hub } = exteriors[id]('high');
+    const { group, anchor, hub, frontage } = exteriors[id]('high');
     assert.deepEqual(anchor.toArray(), label);
     assert.deepEqual(hub.toArray(), entrance);
+    if (harborMarketIds.includes(id)) {
+      assert.ok(new Box3().setFromObject(group, true).max.y >= height, '实体高度应达到地标要求');
+    }
+    if (id === 'dock') {
+      assert.equal(frontage, 6);
+      const envelope = new Box3().setFromObject(group, true);
+      assert.ok(envelope.min.x > -44 && envelope.max.x < 44 && envelope.min.z > -9 && envelope.max.z < 22);
+    }
+    if (harborMarketIds.includes(id)) {
+      group.traverse(object => {
+        if (object.userData.groundGlow) assert.ok(object.position.y > .4, '门前光池应位于地面上方');
+      });
+    }
     // 对实际构件逐件抽样，避开会跨过不规则地块边缘的整屋包围盒。
     const [x, z] = LAYOUT.find(place => place.id === id).pos;
     const nearbyRoads = roads.filter(road => distToLine(road.pts, x, z) < 60);
@@ -167,6 +189,10 @@ for (const [id, name, readFrame] of [
   ['keys', '钥匙流光', mesh => mesh.material.map.offset.x],
   ['vending', '跨巷灯珠', mesh => mesh.material.color.r],
   ['newsstand', '环形字幕', mesh => mesh.material.map.offset.x],
+  ['workshop', '龙门吊小车', mesh => mesh.position.x],
+  ['dock', '码头流光', mesh => mesh.material.map.offset.x],
+  ['launchpad', '发射塔光脉冲', mesh => mesh.position.y],
+  ['gallery', '画作轮播', group => group.children[0].material.color.r],
 ]) {
   test(id + ' 地标动画仅在近景播放并尊重减少动态效果', t => {
     mockCanvas(t);
@@ -270,11 +296,12 @@ test('三处地标的装饰实例不参与射线拾取，低档省略人群', t 
   const raycaster = new Raycaster();
   const matrix = new Matrix4();
   const origin = new Vector3(), direction = new Vector3();
-  for (const id of ['keys', 'vending', 'newsstand']) {
+  for (const id of ['keys', 'vending', 'newsstand', ...harborMarketIds]) {
     const high = exteriors[id]('high').group;
     const low = exteriors[id]('low').group;
     const crowdCount = group => group.children.filter(object => object.userData.exteriorDetail).length;
     assert.ok(crowdCount(high) > crowdCount(low), id);
+    if (harborMarketIds.includes(id)) assert.equal(crowdCount(low), 0, id);
     const instances = [];
     high.updateMatrixWorld(true);
     high.traverse(mesh => { if (mesh.isInstancedMesh) instances.push(mesh); });
@@ -306,7 +333,7 @@ test('三处地标的聚焦机位容纳建筑和前庭并给介绍卡留位', t 
     if (originalWidth === undefined) delete globalThis.innerWidth;
     else globalThis.innerWidth = originalWidth;
   });
-  const ids = ['keys', 'vending', 'newsstand'];
+  const ids = ['keys', 'vending', 'newsstand', ...harborMarketIds];
   const places = { bridge: { base: new Vector3() } };
   for (const id of ids) {
     const [x, z] = LAYOUT.find(place => place.id === id).pos;
@@ -324,6 +351,7 @@ test('三处地标的聚焦机位容纳建筑和前庭并给介绍卡留位', t 
   });
   t.after(() => controls.dispose());
   const point = new Vector3();
+  const matrix = new Matrix4();
   const lots = buildLots(majors, clear).filter(lot => Math.hypot(lot.x + 150, lot.z - 790) < 100);
   const up = new Vector3(0, 1, 0);
   for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]]) {
@@ -356,14 +384,100 @@ test('三处地标的聚焦机位容纳建筑和前庭并给介绍卡留位', t 
       }
       const cardLeft = 1 - 2 * 362 / width;
       places[id].group.traverse(mesh => {
-        if (!mesh.isMesh || mesh.isInstancedMesh || mesh.userData.groundGlow) return;
+        if (!mesh.isMesh || mesh.userData.groundGlow || (mesh.isInstancedMesh && !harborMarketIds.includes(id))) return;
         const position = mesh.geometry.attributes.position;
-        for (let i = 0; i < position.count; i++) {
-          point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).project(camera);
-          assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1, `${id} ${width}×${height}`);
-          if (width > 650) assert.ok(point.x < cardLeft, `${id} 应位于右侧介绍卡左边`);
+        for (let instance = 0; instance < (mesh.isInstancedMesh ? mesh.count : 1); instance++) {
+          if (mesh.isInstancedMesh) {
+            mesh.getMatrixAt(instance, matrix);
+            matrix.premultiply(mesh.matrixWorld);
+          } else matrix.copy(mesh.matrixWorld);
+          for (let i = 0; i < position.count; i++) {
+            point.fromBufferAttribute(position, i).applyMatrix4(matrix).project(camera);
+            assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1, `${id} ${width}×${height}`);
+            if (width > 650) assert.ok(point.x < cardLeft, `${id} ${width}×${height} 应位于右侧介绍卡左边`);
+          }
         }
       });
     }
   }
 });
+
+test('港口与市集四处地标在桌面聚焦时至少占三成画高并避开介绍卡', t => {
+  mockCanvas(t);
+  const originalWindow = globalThis.window, originalWidth = globalThis.innerWidth;
+  globalThis.window = { __cityE2E: true };
+  globalThis.innerWidth = 1440;
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalWidth === undefined) delete globalThis.innerWidth;
+    else globalThis.innerWidth = originalWidth;
+  });
+  const base = new Vector3();
+  const places = { bridge: { base } };
+  for (const id of harborMarketIds) places[id] = { base };
+  const camera = new PerspectiveCamera(43, 1440 / 900, 3, 30_000);
+  const controls = createCityControls({
+    camera, places, scene: new Scene(), motion: { matches: true },
+    engine: { renderer: { domElement: {} } },
+    hud: { tv: () => false, interact() {} },
+  });
+  t.after(() => controls.dispose());
+  for (const id of harborMarketIds) {
+    const { group } = exteriors[id]('high');
+    const bounds = new Box3();
+    group.updateMatrixWorld(true);
+    group.traverse(mesh => {
+      if (mesh.isMesh && !mesh.userData.groundGlow) bounds.expandByObject(mesh, true);
+    });
+    const { pos, target, fov } = controls.pose(id);
+    camera.position.fromArray(pos);
+    camera.lookAt(new Vector3(...target));
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    const corners = [];
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) corners.push(new Vector3(x, y, z).project(camera));
+      }
+    }
+    const height = 450 * (Math.max(...corners.map(p => p.y)) - Math.min(...corners.map(p => p.y)));
+    const right = 720 * (1 + Math.max(...corners.map(p => p.x)));
+    assert.ok(height >= 270, `${id} 投影高度 ${height.toFixed(1)} px 应至少为 270 px`);
+    assert.ok(right <= 1078, `${id} 投影右边缘 ${right.toFixed(1)} px 应位于介绍卡左侧`);
+  }
+});
+
+test('工坊前庭在各画质下均留出完整的集装箱净空', t => {
+  mockCanvas(t);
+  const [x, z] = LAYOUT.find(place => place.id === 'workshop').pos;
+  const dock = LAYOUT.find(place => place.id === 'dock').pos;
+  for (const low of [false, true]) {
+    const scene = new Scene();
+    portYard(scene, [], dock, low);
+    const boxes = scene.getObjectByName('port-containers');
+    const matrix = new Matrix4();
+    const local = new Box3().setFromBufferAttribute(boxes.geometry.attributes.position);
+    for (let i = 0; i < boxes.count; i++) {
+      boxes.getMatrixAt(i, matrix);
+      const bounds = local.clone().applyMatrix4(matrix);
+      assert.ok(bounds.max.x <= x - 28 || bounds.min.x >= x + 28 ||
+        bounds.max.z <= z + 13 || bounds.min.z >= z + 42, '整个箱垛应位于前庭之外');
+    }
+  }
+});
+
+for (const id of ['launchpad', 'gallery']) {
+  test(id + ' 招牌沿用现有文案，原创装饰贴图不含其他文字', t => {
+    const strings = mockCanvas(t);
+    const { group } = exteriors[id]('high');
+    assert.deepEqual(strings, [cityText('cityPlace_' + id)]);
+    if (id === 'launchpad') assert.ok(group.getObjectByName('原创火箭'));
+    else {
+      const works = group.getObjectByName('画作轮播');
+      assert.equal(works?.children.length, 4);
+      assert.ok(works.children.every(art => art.material.map));
+    }
+  });
+}

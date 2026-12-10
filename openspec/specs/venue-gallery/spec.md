@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-gallery. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 铸造数据
 画廊 SHALL 用 `topics: [TRANSFER_TOPIC, ZERO_TOPIC]` 读取铸造日志，只保留带 4 个 topic 的 ERC-721 铸造，并 MUST 排除 ERC-8004 IdentityRegistry（`0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`）和 V4 头寸管理合约（`0x6049c9a0e26405c0985f9e3685c87d0ae917f82b`）。查询过滤条件 MUST NOT 包含 `USDC_NATIVE_LOG`。实时轮询 15 秒。进场回填分两段：
 1. 用上述 topics 查询最近 20 分钟，最多 120 KB 和 6 次请求。
@@ -58,3 +60,13 @@ HUD SHALL 提供记分牌（铸造数、系列数、最活跃系列、时段剩�
 - **WHEN** 用户点击新增的背景陈设
 - **THEN** 不打开详情卡，流水和记分牌没有变化
 
+### Requirement: 美术馆地图地标
+
+地图中的链上画廊 SHALL 在原址呈现美术馆：深色石材主体、宽台阶与细金柱廊，外墙展示原创画作，屋顶设发光玻璃灯笼厅作为远景剪影，最高点约为原画廊的 1.5 倍以上；画作 SHALL 为程序生成的原创图案，不使用真实艺术品或品牌。
+
+#### Scenario: 总览与聚焦链上画廊
+
+- **WHEN** 访客从城市总览点击链上画廊
+- **THEN** 远景可读出灯笼厅与柱廊轮廓，聚焦画面容纳整栋建筑、台阶和介绍卡
+- **AND** 外墙画作在近景轮流缓慢点亮，减少动态效果时定格
+- **AND** 车道及相邻标注可正常通行和点击，原有进场方式继续可用

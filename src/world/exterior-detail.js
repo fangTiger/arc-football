@@ -48,9 +48,7 @@ function batch() {
   // 各场所窗内的剪影使用相对窗格坐标，缩放后轮廓仍与室内用途一致。
   const displays = {
     parcels: [[-.29,.37,.17,.09],[-.08,.37,.19,.17],[.19,.37,.22,.11],[-.2,.60,.30,.11],[.22,.60,.25,.14]],
-    tools: [[-.18,.10,.60,.14],[-.36,.22,.14,.28],[.02,.22,.12,.40],[.28,.06,.24,.51]],
     office: [[-.15,.18,.56,.12],[-.28,.30,.16,.26],[.17,.20,.12,.36],[.33,.46,.19,.13]],
-    art: [[-.28,.19,.15,.43],[-.28,.62,.21,.08],[.23,.23,.25,.25],[.23,.48,.16,.09]],
     stall: [[0,.07,.92,.21],[-.29,.27,.19,.18],[0,.27,.20,.13],[.29,.27,.18,.22]],
   };
 
@@ -155,25 +153,6 @@ const dressers = {
     block(12.7, .12, .27, 0, 10.26, 18.05, tube);
     paving(0, 1.53, 14.82, 11.4, 4.48);
   },
-  gallery({ block, window, canopy, roof, paving, sign }) {
-    roof(0, 18.7, 0, 49.4, 31.5, .77, '#52464c');
-    for (const x of [-23.5, -14.6, 14.6, 23.5]) block(.44, 15.6, .74, x, 1.83, 15.09, edge);
-    for (const x of [-6.95, 6.95]) {
-      block(.44, 8.65, .74, x, 1.83, 15.09, edge);
-      block(.44, 1.35, .74, x, 16.1, 15.09, edge);
-    }
-    for (const x of [-18, -11, 11, 18]) {
-      block(5.8, .3, 1.10, x, 4.41, 15.24, edge);
-      block(5.75, .27, .88, x, 11.28, 15.35, bronze);
-      for (const side of [-1, 1]) block(.22, 6.8, .83, x + side * 2.64, 4.57, 15.29, bronze);
-      block(4.60, .15, .12, x, 10.68, 15.52, '#e5bb88');
-    }
-    window(0, 2.2, 16.16, 7.65, 7.24, 'art');
-    window(24.22, 4.7, 4.7, 7.2, 6.48, 'art', Math.PI / 2);
-    canopy(0, 10.07, 16.75, 12.18, 4.1, 1.8);
-    sign(0, 13.3, 15.14, 19, 4.7);
-    paving(0, 1.82, 17.7, 44.6, 5.25);
-  },
   apartments({ block, window, canopy, paving, sign }) {
     for (const x of [-12, -6, 0, 6, 12]) window(x, 2.05, 12.26, 5.04, 4.35, 'office');
     window(17.18, 1.9, 9.4, 4.9, 5.08, 'office', Math.PI / 2);
@@ -188,35 +167,6 @@ const dressers = {
     for (const x of [-7.2, 8.2]) {
       block(5.7, .42, 5.7, x, 81.08, -.8, edge);
       block(5, .26, 5, x, 85.85, -.8, bronze);
-    }
-  },
-  launchpad({ block, window, canopy, roof, paving, sign }) {
-    roof(0, 10.7, -6, 33.3, 15.6, .84, '#50514d');
-    window(7.2, 1.4, 2.15, 11.7, 4.5, 'tools');
-    window(16.13, 2.05, -5.1, 7.9, 4.6, 'tools', Math.PI / 2);
-    canopy(7, 5.97, 3.16, 16, 4.3, .56);
-    sign(7, 7.8, 2.14, 15.8, 3.73, '#8fc6b9');
-    paving(7.2, .56, 8.45, 15.7, 9.1);
-    for (const x of [-13.9, -6.4]) {
-      block(1.12, .48, 1.35, x, .57, 6.75, edge);
-      for (const y of [4.1, 8.05, 12, 16.1]) block(.74, .19, .73, x, y, 6.75, lining);
-    }
-    block(8.58, .42, 1.44, -10.15, 17.9, 6.75, bronze);
-    block(7.4, .11, .17, -10.15, 18.02, 7.49, '#abd4c3');
-  },
-  workshop({ block, window, canopy, paving, sign }) {
-    for (const x of [-13, 12]) {
-      window(x, 2.06, 17.43, 14.8, 6.2, 'tools');
-      block(18.5, .29, .8, x, 9.58, 16.94, edge);
-      block(17.5, .18, .5, x, 1.74, 17.17, bronze);
-    }
-    window(26.2, 2.45, 5.6, 13.2, 6, 'tools', Math.PI / 2);
-    canopy(-12.5, 10.45, 18.58, 21.4, 4.1, .65);
-    sign(-12.7, 13.93, 18.08, 20, 6.88, '#a4cbbc');
-    paving(0, .67, 21.25, 49, 7.2);
-    for (const x of [-17.4, 0, 17.4]) {
-      block(.49, .29, 36.8, x + 8.1, 19.56, -1.5, edge);
-      block(.22, .14, 36.2, x + 8.45, 19.52, -1.5, lining);
     }
   },
   vault({ block, drum, window, canopy, paving, sign }) {
@@ -236,25 +186,6 @@ const dressers = {
     canopy(0, 14.35, 22.45, 15.4, 5.5, .24);
     sign(0, 17.35, 20.29, 23, 5);
     paving(0, .405, 26.24, 17.1, 5.25);
-  },
-  dock({ block, window, canopy, roof, paving, sign }) {
-    roof(0, 30, -.1, 70.6, 7.7, .87, '#4c514b');
-    for (const x of [-29, 29]) {
-      block(11, 19.3, 9.2, x, .3, 2.1, stone);
-      block(11.75, .41, 9.85, x, 19.6, 2.1, edge);
-      block(11.4, .37, 9.65, x, 11.45, 2.1, bronze);
-      window(x, 11.95, 6.8, 8.6, 5.6, 'office');
-      canopy(x, 17.95, 7.35, 11.3, 3.4, 11.45, false);
-      for (const shift of [-4.8, 4.8]) block(.48, 17.8, .55, x + shift, .3, 6.87, edge);
-    }
-    block(60, .82, .82, 0, 14.75, 3.9, edge);
-    block(58, .28, .23, 0, 15.56, 4.59, tube);
-    for (const x of [-22, -11, 0, 11, 22]) {
-      block(7.7, .22, .68, x, 28.59, 4.01, lining);
-      block(.28, 2.4, .22, x, 28.46, 4.09, bronze);
-    }
-    sign(0, 22, 4.23, 66, 13, '#9bcac3');
-    paving(0, .405, 6.6, 67.1, 7.25, 2, 10);
   },
   lighthouse({ block, drum, annulus, window, paving }) {
     annulus(14.55, 15.8, 2.04, stone);
@@ -332,8 +263,7 @@ const dressers = {
 };
 
 const extraPools = {
-  bazaar: [22, .66, 54, .24], clock: [17, .68, 23, .24], dock: [10, .66, 34, .22],
-  launchpad: [7, .82, 20, .21], workshop: [22, .93, 25, .25],
+  bazaar: [22, .66, 54, .24], clock: [17, .68, 23, .24],
 };
 
 export function dressExterior(id, group) {

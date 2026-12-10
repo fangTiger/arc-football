@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng, glowTex } from './kit.js';
 import { openBox } from './static-batch.js';
+import { LAYOUT } from './catalog.js';
 import { PORT } from './world.js';
 
 const lampGrid = { x: PORT.x0 + 26, z: PORT.z0 + 40, spacing: 52, height: 34 };
@@ -8,6 +9,7 @@ const lampColumns = Math.ceil((PORT.x1 - lampGrid.x) / lampGrid.spacing);
 const lampRows = Math.ceil((PORT.z1 - lampGrid.z) / lampGrid.spacing);
 const yardBase = .4;
 const laneCenters = [PORT.z0 + 100, PORT.z0 + 220];
+const [workshopX, workshopZ] = LAYOUT.find(place => place.id === 'workshop').pos;
 
 function containerMaterial(low) {
   const material = new THREE.MeshStandardMaterial({ roughness: .76, metalness: .15 });
@@ -172,12 +174,19 @@ export function portYard(scene, lights, dock, low) {
     if (dock && Math.abs(x - dock[0]) < 44 && z > dock[1] - 9 && z < dock[1] + 22) continue;
     boxes.push([x, tiers, z]);
   }
-  const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0).scale(12, 2.6, 2.9), containerMaterial(low), boxes.length);
+  // 工坊前庭延伸到首条作业通道。按箱垛边缘留净距，保留其余箱垛的配色顺序。
+  const stacks = [];
+  for (const [x, tiers, z] of boxes) {
+    const tint = palette[Math.floor(r() * palette.length)];
+    if (Math.abs(x - workshopX) < 28 + 6 && z > workshopZ + 13 - 1.45 && z < workshopZ + 42 + 1.45) continue;
+    stacks.push([x, tiers, z, tint]);
+  }
+  const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0).scale(12, 2.6, 2.9), containerMaterial(low), stacks.length);
   mesh.name = 'port-containers';
   const matrix = new THREE.Matrix4();
-  boxes.forEach(([x, tiers, z], i) => {
+  stacks.forEach(([x, tiers, z, tint], i) => {
     mesh.setMatrixAt(i, matrix.makeScale(1, tiers, 1).setPosition(x, yardBase, z));
-    mesh.setColorAt(i, palette[Math.floor(r() * palette.length)]);
+    mesh.setColorAt(i, tint);
   });
   scene.add(mesh);
   portPools(scene, lights, low);
@@ -192,5 +201,5 @@ export function portYard(scene, lights, dock, low) {
   bw.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
   scene.add(bw);
   for (let t = 0; t <= 1; t += 24 / length) lights.push(a[0] + (b[0] - a[0]) * t, 6, a[1] + (b[1] - a[1]) * t, 1.4, .8, .4, 6);
-  return boxes.length;
+  return stacks.length;
 }

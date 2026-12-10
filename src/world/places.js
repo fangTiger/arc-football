@@ -490,15 +490,4 @@ function post() {
   return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13), frontage: 15.9 };
 }
 
-function dock() {
-  const group = new THREE.Group();
-  const ink = '#99e5ea';
-  const sign = panel(signTex([{ text: () => t('cityPlace_dock'), color: ink, blur: 0 }],
-    { w: 1024, h: 200, font: '740 111px system-ui,"PingFang SC",sans-serif', bg: '#102631', border: '#55acb4', glow: 0 }), 66, 13, 1.12);
-  sign.position.set(0, 22, 4.2);
-  group.add(box(69, 15, 6, dark, 0, 15, 0), sign, lightPool(ink, 48, .24).translateZ(7));
-  for (const x of [-29, 29]) group.add(box(2, 19, 2, metal, x, 0, 0));
-  return { group, anchor: V(0, 44, 4), hub: V(0, 16, 4), frontage: 6 };
-}
-
-export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, clock, dock, apartments, post };
+export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, clock, apartments, post };
