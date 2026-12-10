@@ -10,7 +10,7 @@ test('游戏厅可作为室内深链和地图聚焦目标', () => {
 test('街机列表过滤无效外链，并按街机位顺序列出项目', async () => {
   const { ARCADE, playableCabinets } = await import('../src/venue/arcade/catalog.js');
   const unsafe = ['http://example.test', 'javascript:alert(1)', '//example.test', '/game', 'https:'].map(url => ({ url }));
-  assert.deepEqual(playableCabinets([...unsafe, ...ARCADE]).map(({ id }) => id), ['mars-roadster', 'niuma', 'sorter', 'chain-beat', 'orbit-blades', 'yarrow']);
+  assert.deepEqual(playableCabinets([...unsafe, ...ARCADE]).map(({ id }) => id), ['mars-roadster', 'niuma', 'sorter', 'chain-beat', 'orbit-blades', 'bridge-hold', 'yarrow']);
 });
 
 test('内嵌街机只接受 games 下的同源文件，并计入可玩街机', async () => {
@@ -26,7 +26,7 @@ test('内嵌街机只接受 games 下的同源文件，并计入可玩街机', a
   assert.deepEqual(playableCabinets(embeds), [embeds[0]]);
   assert.equal(niuma?.embed, embeds[0].embed);
   assert.equal(niuma.url, undefined);
-  assert.deepEqual(arcadeCounts(), { n: 5, booths: 1 });
+  assert.deepEqual(arcadeCounts(), { n: 6, booths: 1 });
   assert.deepEqual(arcadeCounts(embeds), { n: 1, booths: 0 });
 });
 
@@ -89,7 +89,7 @@ test('游戏厅近景射线首先命中对应屏幕，并能发现新增遮挡',
   assert.ok(Array.isArray(results), '应提供近景射线检查结果');
   assert.deepEqual(results.map(({ id, clear }) => [id, clear]), [
     ['mars-roadster', true], ['niuma', true], ['sorter', true], ['chain-beat', true],
-    ['orbit-blades', true], ['coming-5', true], ['yarrow', true],
+    ['orbit-blades', true], ['bridge-hold', true], ['coming-6', true], ['yarrow', true],
   ]);
   interior.focus('niuma');
   const blocker = new THREE.Mesh(new THREE.BoxGeometry(3, 3, .2), new THREE.MeshBasicMaterial());
