@@ -52,6 +52,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   engine.onDegrade(() => world?.appearance.disableEffects());
   let places, points, signMeshes, dust, sampler;
   const samples = {};
+  let recent, recentRequest;
   const newsSample = createNewsMapSample(publishSample);
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
   let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind, haloTier;
@@ -276,7 +277,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function updateReadouts() {
-    hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, low: low() });
+    hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, recent, low: low() });
     const rate = formatFxRate(settle?.rate);
     const head = feed?.head;
     world.places.fx.setRate(t('cityPlace_fx'), rate, net.key === 'testnet' ? t('cityTestnet') : '');
@@ -441,6 +442,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     setStatus(initialStatus);
     setFeed(feedStatus());
     hud.show(false);
+    if (net.key === 'mainnet') {
+      recentRequest = new AbortController();
+      const { signal } = recentRequest;
+      void import('../chain/recent-snapshot.js').then(({ loadMapRecent }) =>
+        loadMapRecent(net.key, signal, snapshot => {
+          recent = snapshot;
+          panelDirty = true;
+          if (active) updateReadouts();
+        })).catch(() => {});
+    }
     if (!phone && net.key === 'mainnet') {
       const mounted = world;
       void import('../venue/city-samples.js').then(({ createCitySampler }) => {
@@ -567,6 +578,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       points.geometry.setDrawRange(0, 0);
     },
     dispose() {
+      recentRequest?.abort();
       document.removeEventListener('visibilitychange', syncFeeMeter);
       pendingMeter?.abort();
       pendingFog?.abort();

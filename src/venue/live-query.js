@@ -46,7 +46,7 @@ export function createLiveQuery({
   const read = logReader(net, bucket, rpc, maxBytes);
   const initialWindow = Math.min(MAX_BLOCKS, Math.max(1, Math.floor(query.intervalMs / 500)));
   const timestamps = new Map();
-  let controller, timer, cursor, pending, error, catchUp = false, started = false;
+  let controller, timer, cursor, pending, error, catchUpEnd, catchUp = false, silentCatchUp = false, started = false;
   const interval = () => query.intervalMs * (!query.fixedInterval && level() >= 1 ? 2 : 1);
 
   async function timestamped(log, signal, reserve) {
@@ -82,10 +82,11 @@ export function createLiveQuery({
         return;
       }
       const filling = catchUp;
+      const forward = filling && silentCatchUp;
       const window = query.sampleBlocks ?? (cursor == null ? initialWindow : windowBlocks);
       const first = query.sampleBlocks || cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
       if (first > to) { catchUp = false; onReady?.(); return; }
-      const end = filling ? to : Math.min(to, first + window - 1);
+      const end = forward ? (catchUpEnd ??= to) : filling ? to : Math.min(to, first + window - 1);
       metrics.rounds++;
       const initialBytes = metrics.bytes, initialRequests = metrics.requests;
       const budget = query.backfillBudget ?? { maxBytes: 120_000, maxRequests: 12 };
@@ -96,7 +97,7 @@ export function createLiveQuery({
       }
       const deferred = new Map();
       const context = {
-        now: now(), signal: active.signal, animate: !filling || query.animateCatchUp !== false,
+        now: now(), signal: active.signal, animate: !filling || !silentCatchUp && query.animateCatchUp !== false,
         defer(key, resolve) {
           if (deferred.has(key)) return true;
           if (deferred.size >= (query.deferredLimit ?? Infinity)) return false;
@@ -106,8 +107,10 @@ export function createLiveQuery({
       };
       let coveredFrom = end + 1;
       let events = [];
-      for (let pageEnd = end; pageEnd >= first; pageEnd -= window) {
-        const from = Math.max(first, pageEnd - window + 1);
+      let coveredTo = first - 1;
+      for (let edge = forward ? first : end; edge >= first && edge <= end; edge += forward ? window : -window) {
+        const from = forward ? edge : Math.max(first, edge - window + 1);
+        const pageEnd = forward ? Math.min(end, edge + window - 1) : edge;
         const logs = [], page = [], previousKeys = new Set(deferred.keys());
         try {
           for (const filter of query.filters) {
@@ -122,6 +125,22 @@ export function createLiveQuery({
         } catch (cause) {
           if (cause.code !== RPC_RESPONSE_LIMIT || active.signal.aborted) throw cause;
           for (const key of deferred.keys()) if (!previousKeys.has(key)) deferred.delete(key);
+          if (forward) {
+            if (coveredTo >= first) break;
+            if (pageEnd > from) {
+              windowBlocks = Math.max(1, Math.floor((pageEnd - from + 1) / 2));
+              cleanRounds = 0;
+              wait = 0;
+              return;
+            }
+            // 单块也读不下时记录断档，下一轮立即续读。
+            metrics.skippedBlocks++;
+            metrics.busyRounds++;
+            onSkip?.(1, now(), { from, to: pageEnd });
+            cursor = pageEnd;
+            wait = 0;
+            return;
+          }
           if (!filling && query.retryOversized && pageEnd > from) {
             windowBlocks = Math.floor((pageEnd - from + 1) / 2);
             cleanRounds = 0;
@@ -135,19 +154,26 @@ export function createLiveQuery({
           onSkip?.(skipped, now(), { from: first, to: pageEnd });
           break;
         }
-        coveredFrom = from;
-        events = page.concat(events);
+        if (forward) {
+          coveredTo = pageEnd;
+          events = events.concat(page);
+        } else {
+          coveredFrom = from;
+          events = page.concat(events);
+        }
       }
       active.signal.throwIfAborted();
-      if (coveredFrom <= end) {
-        apply(events, now(), { from: coveredFrom, to: end }, context.animate);
-        if (coveredFrom === first && windowBlocks < maxWindowBlocks && ++cleanRounds === 3) {
+      const range = forward ? { from: first, to: coveredTo } : { from: coveredFrom, to: end };
+      if (range.from <= range.to) {
+        apply(events, now(), range, context.animate);
+        if (range.from === first && range.to === end && windowBlocks < maxWindowBlocks && ++cleanRounds === 3) {
           windowBlocks = Math.min(maxWindowBlocks, windowBlocks * 2);
           cleanRounds = 0;
         }
       }
-      cursor = end;
-      catchUp = false;
+      cursor = forward ? coveredTo : end;
+      catchUp = forward && cursor < end;
+      if (catchUp) wait = 0;
       error = undefined;
       // 成交先进入状态，后续补充独立提交，也随当前场所会话中止。
       for (const resolve of deferred.values()) {
@@ -205,6 +231,8 @@ export function createLiveQuery({
       if (options) {
         cursor = options.cursor;
         catchUp = !!options.catchUp;
+        silentCatchUp = !!options.silentCatchUp;
+        catchUpEnd = undefined;
       }
       started = true;
       if (query.foregroundOnly) document?.addEventListener('visibilitychange', visibilityChanged);

@@ -14,6 +14,7 @@
     "record": "npm run build && node tools/record-video.mjs"
   },
   "dependencies": {
+    "@vercel/functions": "^3.9.8",
     "d3-force": "3.0.0",
     "three": "0.180.0"
   },

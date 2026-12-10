@@ -34,15 +34,14 @@ export function configureExchange(net, {
     return base && (TOKENS[base]?.decimals ?? pairs.getDecimals?.(base));
   }
 
-  function parse(log, context) {
-    const event = parseExchange(log, context);
+  function attachPair(event, animate) {
     if (!event) return null;
     if (event.kind === 'listing') {
       pairs.addV4?.(event.pool, event.pair);
       return event;
     }
     const pair = lookupPair(event.pool);
-    return { ...event, pair, decimals: knownDecimals(pair), animate: context.animate };
+    return { ...event, pair, decimals: knownDecimals(pair), animate };
   }
 
   async function identifyPools(state, signal, apply) {
@@ -86,11 +85,12 @@ export function configureExchange(net, {
   }
 
   return {
+    snapshot: events => events.map(event => attachPair(event, false)),
     rules: { initialState: exchangeInitial, reduce: reduceExchange },
     period: { lengthMs: HOUR_MS, snapshot: (_, state) => exchangeSummary(state) },
     liveQuery: {
       filters: mainnet ? EXCHANGE_FILTERS : [], intervalMs: 12_000, retryOversized: true,
-      animateCatchUp: false, backfillBudget: EXCHANGE_BACKFILL_BUDGET, parse,
+      animateCatchUp: false, backfillBudget: EXCHANGE_BACKFILL_BUDGET, parse: (log, context) => attachPair(parseExchange(log, context), context.animate),
     },
     backfill: mainnet ? async (_, _retained, options) => {
       const [primary, companion] = EXCHANGE_FILTERS;
@@ -101,9 +101,9 @@ export function configureExchange(net, {
       const events = logs.sort((a, b) => eventOrder(
         { block: Number(a.blockNumber), ref: { logIndex: Number(a.logIndex) } },
         { block: Number(b.blockNumber), ref: { logIndex: Number(b.logIndex) } },
-      )).map(log => parse(log, {
-        ...options, animate: false, now: options.now - (coverage.head - Number(log.blockNumber)) * coverage.blockSeconds * 1000,
-      })).filter(Boolean);
+      )).map(log => attachPair(parseExchange(log, {
+        now: options.now - (coverage.head - Number(log.blockNumber)) * coverage.blockSeconds * 1000,
+      }), false)).filter(Boolean);
       return { ...coverage, events };
     } : undefined,
     // 回填入账后按优先级同时提交两种补查，同一窗口的请求可共用一批。

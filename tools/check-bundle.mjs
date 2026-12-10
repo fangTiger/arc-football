@@ -91,8 +91,10 @@ const dockYardBudget = 1_900;
 // 全局查地址入口增加少量控制逻辑、按钮和引导文案，查询面板仍按需加载。
 const lookupEntryCityBudget = 450;
 const lookupEntryShellBudget = 200;
+// 地图近期快照请求入口与标签显示约占 0.4 kB gzip。
+const recentCityBudget = 500;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
@@ -104,7 +106,9 @@ assert.ok(!initial.includes(manifest[mint].file), '造币厂分块不能进入�
 const registryFiles = related(registry, initial);
 const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, initial)])];
 // 场所共享的放映入口及双语文案单独预留 0.8 kB。
-budget('造币厂及所需分块', venueFiles(mint), 80_800);
+// 共用场所工厂增加快照回放与实时接续，加载器另按需下载。
+const recentVenueBudget = 1200;
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
@@ -183,7 +187,8 @@ assert.deepEqual(hits.sort(), [...htmlSources.keys()].sort(), '更新已审查�
 
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
 const lock = JSON.parse(readFileSync(new URL('package-lock.json', root), 'utf8')).packages[''];
-const dependencies = { 'd3-force': '3.0.0', three: '0.180.0' };
+// Vercel 后台扫描仅在服务端入口使用。
+const dependencies = { '@vercel/functions': '^3.9.8', 'd3-force': '3.0.0', three: '0.180.0' };
 const devDependencies = { playwright: '^1.65.1', viem: '^2.57.19', vite: '^7.3.8' };
 for (const manifest of [pkg, lock]) {
   assert.deepEqual(manifest.dependencies, dependencies);
@@ -203,7 +208,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 : 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget : 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -334,7 +339,8 @@ budget('放映厅入场新增分块', cinemaFiles, 28_000);
 budget('播放层及其按需依赖', playerFiles, 16_000);
 // 查地址双语图例常驻首包，同一工具链复测首包增加约 110 B gzip。
 const lookupLegendBudget = 125;
-assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget, '放映厅路由与查地址入口使首包增量超出预算');
+const recentInitialBudget = 75;
+assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget, '放映厅路由与查地址入口使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
@@ -346,5 +352,5 @@ const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget);
+    + venueDetailBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

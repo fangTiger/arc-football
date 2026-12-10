@@ -10,6 +10,7 @@ export function configurePost(net) {
   const mainnet = net.key === 'mainnet';
   const backfillBudget = { ...POST_BACKFILL_BUDGET };
   return {
+    snapshot: true,
     rules: { initialState: postInitial, reduce: reducePost },
     period: { lengthMs: SHIFT_MS, refreshMs: 1000, snapshot: (_, state) => postSummary(state) },
     liveQuery: { filters: mainnet ? [POST_FILTER] : [], intervalMs: 12_000, foregroundOnly: true, parse: (log, { now }) => parsePost(log, now) },

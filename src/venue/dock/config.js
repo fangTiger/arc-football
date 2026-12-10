@@ -71,6 +71,7 @@ export function configureDock(net, { pairs = getBazaarPairs(net), receipt, fill 
 
   return {
     enrich: receipt ? enrich : undefined,
+    snapshot: true,
     rules: { initialState: dockInitial, reduce: reduceDock },
     period: { lengthMs: HOUR_MS, refreshMs: 1000, snapshot: (_, state) => dockSummary(state) },
     liveQuery: { intervalMs: 12_000, filters: mainnet ? DOCK_FILTERS : [], parse },

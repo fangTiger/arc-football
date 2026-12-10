@@ -52,7 +52,7 @@ export async function loadVenue(id, city, feedStatus) {
   } else if (id === 'bridge') {
     const { configureBridge } = await loadBridge();
     const { createInterior, rules, period, backfill, hud, vehicleStats, stats } = configureBridge(pickNet(location.search));
-    venue = await defineVenue({ id, load: async () => ({ createInterior }), rules, period, backfill, hud,
+    venue = await defineVenue({ id, load: async () => ({ createInterior }), rules, period, backfill, hud, snapshot: true,
       history: { kinds: ['bridge'], minutes: 60, source: 'bridge' } })();
     const debug = (window.__debug ??= {});
     const otherVenue = debug.venue;

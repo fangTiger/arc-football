@@ -65,6 +65,7 @@ async function logs(reader, filter, from, to, maxResponse) {
 
 export function configureLaunchpad(net) {
   return {
+    snapshot: true,
     rules: { initialState: launchpadInitial, reduce: reduceLaunchpad },
     period: { lengthMs: HOUR_MS, refreshMs: 15_000, paintOnRefresh: true,
       snapshot: (bounds, state) => launchpadSummary(state, bounds.end).today },

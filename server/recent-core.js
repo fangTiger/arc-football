@@ -1,0 +1,254 @@
+import { NETS } from '../src/config.js';
+import { readBoundedBody, RPC_RESPONSE_LIMIT } from '../src/chain/bounded-body.js';
+import { withDeadline } from '../src/chain/deadline.js';
+import { RECENT_BLOCKS, RECENT_MAX_AGE, RECENT_MAX_EVENTS, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
+import { recentSources } from './recent-sources.js';
+
+const FRESH_MS = 120_000;
+const MAX_UPSTREAM_BYTES = 150_000;
+const BLOCK_BYTES = 16_000;
+const MAX_LOG_REQUESTS = 3;
+const hash = /^0x[\da-f]{64}$/i;
+const hex = block => '0x' + block.toString(16);
+const quantity = value => /^0x[\da-f]+$/i.test(value) ? Number(value) : NaN;
+const fail = (status = 503) => Object.assign(new Error('近期快照暂不可用'), { status });
+
+function reply(status, body, extra) {
+  return { status, body, headers: {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': status === 200 ? 'public, max-age=0, must-revalidate' : 'no-store',
+    'Vercel-CDN-Cache-Control': status === 200 ? 'public, s-maxage=120, stale-while-revalidate=180' : 'no-store',
+    ...extra,
+  } };
+}
+
+function scopeOf(query) {
+  const entries = [...query];
+  if (entries.length !== 1) throw fail(400);
+  const [[key, value]] = entries;
+  if (key === 'map' && value === '') return 'map';
+  if (key !== 'venue' || !value) throw fail(400);
+  if (!RECENT_VENUES.includes(value)) throw fail(404);
+  return value;
+}
+
+function pageLogs(result, from, to) {
+  if (!Array.isArray(result)) throw fail();
+  const seen = new Set();
+  return result.filter(log => {
+    if (log?.removed) return false;
+    const block = quantity(log?.blockNumber), index = quantity(log?.logIndex);
+    if (!Number.isSafeInteger(block) || block < from || block > to || !Number.isSafeInteger(index)
+        || !hash.test(log?.transactionHash) || !Array.isArray(log.topics) || typeof log.data !== 'string'
+        || typeof log.address !== 'string') throw fail();
+    const key = log.transactionHash.toLowerCase() + ':' + index;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => Number(a.blockNumber) - Number(b.blockNumber) || Number(a.logIndex) - Number(b.logIndex));
+}
+
+/** 实例内共享扫描结果、链头及上游并发额度。 */
+export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350 } = {}) {
+  const latest = new Map(), flights = new Map();
+  const waiting = [];
+  let active = 0, blockedUntil = 0, id = 0, sendAfter = 0, rpcTimer;
+  let cachedHead, mapRound;
+
+  function pump() {
+    while (active < 2 && waiting.length) {
+      const { run, signal, resolve, reject } = waiting[0];
+      if (signal.aborted || now() < blockedUntil) {
+        waiting.shift();
+        reject(signal.reason ?? fail());
+        continue;
+      }
+      const time = performance.now();
+      if (time < sendAfter) {
+        rpcTimer ??= setTimeout(() => { rpcTimer = undefined; pump(); }, Math.ceil(sendAfter - time));
+        return;
+      }
+      waiting.shift();
+      sendAfter = time + minIntervalMs;
+      active++;
+      void run().then(resolve, reject).finally(() => { active--; pump(); });
+    }
+  }
+
+  function coolDown(value) {
+    const seconds = /^\d+$/.test(value) ? Number(value) : value ? (Date.parse(value) - now()) / 1000 : 45;
+    blockedUntil = Math.max(blockedUntil, now() + 1000 * Math.min(60, Math.max(30, Number.isFinite(seconds) ? seconds : 45)));
+  }
+
+  function rpc(method, params, limit, signal, onBytes) {
+    return new Promise((resolve, reject) => {
+      waiting.push({ signal, resolve, reject, async run() {
+        return withDeadline(timeoutMs, async requestSignal => {
+          const response = await fetch(NETS.mainnet.rpc, { method: 'POST', redirect: 'error',
+            headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
+            body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
+          requestSignal.throwIfAborted();
+          if (response.status === 429) coolDown(response.headers.get('Retry-After'));
+          if (!response.ok) {
+            void response.body?.cancel().catch(() => {});
+            throw fail();
+          }
+          let body;
+          try { body = await readBoundedBody(response, limit); }
+          catch (error) {
+            if (error.code === RPC_RESPONSE_LIMIT) onBytes?.(limit);
+            throw error;
+          }
+          onBytes?.(body.bytes);
+          const data = JSON.parse(body.text);
+          if (data.error?.code === -32005) coolDown(response.headers.get('Retry-After'));
+          if (data.error || !Object.hasOwn(data, 'result')) throw fail();
+          return data.result;
+        }, signal);
+      } });
+      pump();
+    });
+  }
+
+  function single(key, work) {
+    if (!flights.has(key)) {
+      const task = withDeadline(timeoutMs, work).finally(() => flights.delete(key));
+      flights.set(key, task);
+    }
+    return flights.get(key);
+  }
+
+  async function blockAt(tag, signal) {
+    let bytes;
+    const result = await rpc('eth_getBlockByNumber', [tag, false], BLOCK_BYTES, signal, used => { bytes = used; });
+    const block = quantity(result?.number), time = quantity(result?.timestamp) * 1000;
+    if (!Number.isSafeInteger(block) || !Number.isSafeInteger(time) || time <= 0
+        || (tag !== 'latest' && block !== Number(tag))) throw fail();
+    return { block, time, bytes };
+  }
+
+  function headAt() {
+    if (cachedHead && now() - cachedHead.readAt < 5000) return cachedHead;
+    return single('head', async signal => {
+      const head = await blockAt('latest', signal);
+      if (now() - head.time > RECENT_MAX_AGE || head.time > now() + 10_000) throw fail();
+      return (cachedHead = { ...head, readAt: now() });
+    });
+  }
+
+  async function scan(scope, signal) {
+    const source = recentSources[scope];
+    const head = await headAt();
+    const target = Math.max(0, head.block - RECENT_BLOCKS + 1);
+    const at = log => head.time - (head.block - Number(log.blockNumber)) * 500;
+    // 每场所扣除共享链头的响应字节，同时为核实覆盖起点预留额度。
+    const logBudget = MAX_UPSTREAM_BYTES - head.bytes - BLOCK_BYTES;
+    let fromBlock = head.block + 1, bytes = 0, requests = 0, events = [];
+    const width = source.blocks;
+    while (fromBlock > target && events.length < RECENT_MAX_EVENTS
+        && bytes < logBudget && requests + source.filters.length <= MAX_LOG_REQUESTS) {
+      const to = fromBlock - 1, from = Math.max(target, fromBlock - width);
+      const logs = [];
+      try {
+        for (const filter of source.filters) {
+          if (bytes >= logBudget) throw Object.assign(fail(), { code: RPC_RESPONSE_LIMIT });
+          requests++;
+          const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }],
+            logBudget - bytes, signal, used => { bytes += used; });
+          if (!Array.isArray(result)) throw fail();
+          for (const log of result) logs.push(log);
+        }
+      } catch (error) {
+        if (error.code !== RPC_RESPONSE_LIMIT) throw error;
+        break;
+      }
+      const page = source.adapt(pageLogs(logs, from, to), at, from);
+      if (page.length + events.length > RECENT_MAX_EVENTS) {
+        const cutoff = page[page.length + events.length - RECENT_MAX_EVENTS - 1].block;
+        events = page.filter(event => event.block > cutoff).concat(events);
+        fromBlock = cutoff + 1;
+        break;
+      }
+      events = page.concat(events);
+      fromBlock = from;
+    }
+    if (fromBlock > head.block) throw fail();
+    const start = fromBlock === head.block ? head : await blockAt(hex(fromBlock), signal);
+    const duration = head.time - start.time;
+    if (duration < 0 || duration > 45 * 60_000) throw fail();
+    const coverage = { fromBlock, toBlock: head.block, fromMs: start.time, toMs: head.time, minutes: duration / 60_000 };
+    return { generatedAt: now(), coverage, events, count: source.count ? events.filter(source.count).length : events.length };
+  }
+
+  function available(entry) {
+    return entry && now() - entry.generatedAt <= RECENT_MAX_AGE
+      && now() - entry.coverage.toMs <= RECENT_MAX_AGE;
+  }
+
+  function getVenue(scope) {
+    const previous = latest.get(scope);
+    if (available(previous) && now() - previous.generatedAt < FRESH_MS) return previous;
+    return single(scope, async signal => {
+      if (now() < blockedUntil) throw fail();
+      const entry = await scan(scope, signal);
+      signal.throwIfAborted();
+      latest.set(scope, entry);
+      return entry;
+    }).catch(error => {
+      if (available(previous)) return previous;
+      throw error;
+    });
+  }
+
+  async function aggregate(waitUntil) {
+    if (!mapRound) {
+      const results = new Map();
+      const errors = [];
+      // 场所各自单飞，上游仍统一排队；地图超时不取消场所扫描。
+      const done = Promise.all(RECENT_VENUES.map(async scope => {
+        try { results.set(scope, await getVenue(scope)); }
+        catch (error) { errors.push(error); }
+      })).finally(() => { mapRound = undefined; });
+      mapRound = { results, errors, done };
+    }
+    const { results, errors, done } = mapRound;
+    waitUntil?.(done);
+    let pending = false;
+    try { await withDeadline(mapDeadlineMs, () => done); }
+    catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      pending = true;
+    }
+    const valid = [...results.values()].filter(available);
+    if (!valid.length && !pending) throw errors[0] ?? fail();
+    const venues = Object.fromEntries(RECENT_VENUES.map(scope => {
+      const entry = results.get(scope);
+      if (!available(entry)) return [scope, { status: 'unavailable' }];
+      const { coverage, count } = entry;
+      return [scope, { ...coverage, ...(coverage.minutes >= 1 && { count }) }];
+    }));
+    return { venues, partial: valid.length < RECENT_VENUES.length,
+      generatedAt: valid.length ? Math.min(...valid.map(entry => entry.generatedAt)) : now() };
+  }
+
+  return async ({ query = new URLSearchParams(), method = 'GET', waitUntil } = {}) => {
+    if (method !== 'GET') return reply(405, { error: 'method' }, { Allow: 'GET' });
+    try {
+      const scope = scopeOf(query);
+      const { generatedAt, venues, coverage, events, partial } = scope === 'map'
+        ? await aggregate(waitUntil) : await getVenue(scope);
+      const body = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt,
+        ...(scope === 'map' ? { venues } : {
+          coverage, events: JSON.parse(JSON.stringify(events, (_key, value) => typeof value === 'bigint' ? value.toString() : value)),
+        }) };
+      return reply(200, body, partial && {
+        'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'no-store',
+      });
+    } catch (error) {
+      const status = error.status ?? (error.name === 'TimeoutError' ? 504 : 503);
+      return reply(status, { error: status < 500 ? 'params' : 'upstream_unavailable' });
+    }
+  };
+}
+
+export const handleRecent = createRecent();

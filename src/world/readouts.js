@@ -1,6 +1,7 @@
 import { allEpisodes, isReleased } from '../cinema/catalog.js';
 import { arcadeCounts } from '../venue/arcade/catalog.js';
 import { formatSummaryAmount } from '../venue/amount.js';
+import { RECENT_MAX_AGE } from '../chain/recent-contract.js';
 import { STATS_WINDOW_MS } from '../config.js';
 import { lang, newsTime, t } from './i18n-city-common.js';
 import { districtHeat, hoverNumbers } from './data.js';
@@ -13,6 +14,11 @@ export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed
 export function placeSummary(place, data, now = Date.now()) {
   const { id, status } = place;
   if (status === 'planned') return t('cityStatus_planned');
+  const recent = data.recent?.venues[id];
+  if (recent && now - recent.toMs <= RECENT_MAX_AGE && now - data.recent.generatedAt <= RECENT_MAX_AGE) {
+    if (recent.minutes >= 1) return t('cityRecentCount', { minutes: Math.floor(recent.minutes), n: count(recent.count) });
+    return id === 'bridge' ? stats() : id === 'launchpad' ? t('cityNow_launchpad') : t('cityFirstSample');
+  }
   const key = 'cityNow_' + id;
   if (id === 'cinema') return t(key, {
     n: count(allEpisodes.length), released: count(allEpisodes.filter(ep => isReleased(ep)).length),

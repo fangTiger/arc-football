@@ -37,7 +37,7 @@ a{color:#9cc8ff;text-decoration:none}a:hover{text-decoration:underline}
 @keyframes bump{30%{transform:scale(1.25);color:var(--gold)}}
 
 /* 右上：按钮与状态 */
-#tools{right:20px;top:18px;display:flex;gap:8px;align-items:center}
+#tools{right:20px;top:18px;display:flex;flex-wrap:nowrap;gap:8px;align-items:center;white-space:nowrap}
 #live{font-size:12px;color:var(--dim);text-align:center;border-top:1px solid var(--line);padding:3px 12px;white-space:nowrap}
 #live b{color:var(--txt)}
 #tools button{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
@@ -108,7 +108,7 @@ body.tv #brand,body.tv #feed,body.tv #bar .cells,body.tv #tools .opt,body.tv .he
   #board{top:136px}
   #partner{margin-top:5px;min-height:20px;gap:6px}#partner .logo,#partnerImg{height:20px;max-width:64px}#usdcMark{font-size:11px}#usdcMark svg{width:18px;height:18px}#pFallback{display:none}
   #board .team{padding:6px 10px;font-size:12px}#board .score{font-size:22px;padding:2px 12px}#board .clock{padding:0 10px;min-width:44px}
-  #tools{right:10px;top:10px;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:48vw}#tools button{padding:6px 9px;font-size:12px}#live{display:none}
+  #tools{right:10px;top:10px}#live{display:none}
   #feedBtn{display:inline-block}
   #feed{left:10px;right:10px;top:auto;bottom:calc(env(safe-area-inset-bottom) + 10px);width:auto;max-height:52vh;z-index:7}
   #feed:not(.open){display:none}
@@ -133,34 +133,34 @@ body.tv #brand,body.tv #feed,body.tv #bar .cells,body.tv #tools .opt,body.tv .he
 #tools .ico[aria-pressed=true]{color:var(--cy);border-color:rgba(127,227,255,.45)}
 #tools .ico.off{opacity:.45}
 #tools .city-tour{display:none}
-body.city-active:not(.tv) #tools .city-tour{display:block;white-space:nowrap}
+body.city-active:not(.tv) #tools .city-tour{display:block}
 #tools #lookupBtn{gap:8px;border-radius:999px;white-space:nowrap}
 #lookupBtn kbd{display:grid;place-items:center;width:18px;height:18px;margin-left:5px;border:1px solid var(--line-2);border-radius:4px;color:var(--dim);font:11px var(--mono)}
 #tools #lookupBtn.lookup-guided{color:var(--cy);border-color:var(--cy);box-shadow:0 0 14px #7fe3ff65}
 /* 城市和室内继续共用全局工具栏，TV 保持净画面。 */
 body[data-audio-place]:not(.tv,.city-transition)>#tools{display:flex!important;z-index:9}
 body[data-audio-place]>#tools>:not(.city-tour,#soundBtn,#musicBtn,#langBtn,#aboutBtn,#lookupBtn),body[data-audio-place].tv>#tools{display:none!important}
-@media(max-width:1080px){
-  body:not([data-audio-place]) #lookupBtn :is(span,kbd){display:none}
+/* 英文场所及窄屏用放大镜，辅助技术仍可读取按钮名称。 */
+html[lang=en] body[data-audio-place] #lookupBtn :is(span,kbd){display:none}
+@media(max-width:1230px){
+  #lookupBtn :is(span,kbd){display:none}
 }
-@media(min-width:821px) and (max-width:1640px){
-  /* 用两行给居中的比分牌留出空间，查地址仍在右上角。 */
-  body:not([data-audio-place]) #tools{display:grid;grid-template-columns:repeat(4,minmax(22px,1fr)) minmax(36px,1fr) minmax(28px,1fr);width:min(340px,calc(50vw - 235px));gap:4px}
-  body:not([data-audio-place]) #tools button{height:30px;min-width:0;padding:4px 2px;font-size:11px}
-  #helpBtn{grid-area:1 / 1 / auto / 4}
-  #lookupBtn{grid-area:1 / 4 / auto / 7;justify-self:end}
-  body:not([data-audio-place]) :is(#feed,#help,#lookup){top:90px}
+@media(max-width:1760px){
+  #tools{gap:3px}
+  #tools :is(button,.ico){height:30px;min-width:0;padding:4px;font-size:11px;line-height:18px}
+  #tools .ico svg{width:14px;height:14px}
+  #tools #helpBtn{font-size:0}
+  #helpBtn::before{content:"?";font-size:13px}
+}
+@media(max-width:940px){
+  #tools{gap:2px}
+  #tools :is(button,.ico){padding-inline:2px}
+}
+@media(min-width:821px) and (max-width:860px){
+  body:not([data-audio-place]) #board{top:60px}
 }
 @media(max-width:820px){
-  #lookupBtn span,#lookupBtn kbd{display:none}
-  body:not([data-audio-place]) #tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:48vw;gap:4px}
-  #feedBtn{grid-column:1 / 4}#helpBtn{grid-column:4 / 6}
-  #lookupBtn{grid-area:1 / 6}
-  body[data-audio-place]>#tools{gap:4px;flex-wrap:nowrap;max-width:none;width:auto}
-  body[data-audio-place]>#tools button{height:30px;min-width:28px;padding:4px 6px;font-size:11px}
-}
-@media(max-width:360px){
-  #tools .city-tour{position:absolute;top:calc(100% + 4px);right:0}
+  body:not([data-audio-place]) #brand{max-width:min(46vw,calc(100vw - 205px))}
 }
 #soundBtn.armed{animation:armed 1.6s ease-in-out infinite}
 @keyframes armed{50%{border-color:var(--cy);box-shadow:0 0 12px rgba(127,227,255,.4)}}
@@ -247,9 +247,6 @@ body.lookup-open #feed{display:none}
 .lookup-disclaimer{position:sticky;bottom:-18px;margin:18px -20px -18px;padding:12px 20px;border-top:1px solid var(--line);background:rgba(12,15,24,.97);font-size:10.5px;color:var(--dim)}
 body.tv #lookupBtn,body.tv #lookup{display:none}
 @media(max-width:640px){
-  #tools button,#tools .ico{min-width:0;height:30px;padding:5px 2px;font-size:11px;line-height:18px;white-space:nowrap}
-  #tools .ico svg{width:14px;height:14px}
-  #langBtn{min-width:0}
   #lookup{inset:0;width:100%;max-width:100%;height:100dvh;max-height:100%;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
   .lookup-top{position:sticky;top:-16px;z-index:1;background:rgba(12,15,24,.96);margin:-16px -16px 14px;padding:16px;border-bottom:1px solid var(--line)}
   .lookup-form input{font-size:16px}#lookup button{min-height:36px}.lookup-top button,.lookup-form button{min-height:44px}

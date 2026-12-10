@@ -52,6 +52,20 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
     .venue-shift-report{translate:-110px 0}
 }
 
+/* 工具栏下方单独留一行给邮局报告和跨链桥跟随控件。 */
+.venue-shell:is([data-venue=post],[data-venue=bridge]) .venue-hud .venue-follow,
+.venue-shell[data-venue=post] .venue-hud .venue-shift-report{
+  top:60px;translate:none
+}
+.venue-shell[data-venue=bridge] .venue-hud .venue-follow{right:22px}
+@media(min-width:651px){
+  .venue-shell:is([data-venue=post],[data-venue=bridge]) .venue-drawer{top:108px}
+}
+@media(max-width:650px){
+  .venue-shell:is([data-venue=post],[data-venue=bridge]) .venue-hud .venue-follow{right:12px}
+  .venue-shell[data-venue=post] .venue-hud .venue-shift-report{top:100px;right:12px}
+}
+
 .venue-score-quiet { margin: .6rem 0 0; max-width: 32ch; font-size: 12px; color: #b9d4dc; overflow-wrap: anywhere }
 .venue-score-quiet:empty { display: none }
 .venue-score-scope { margin: .35rem 0; font-size: 12px; color: #e6d0a8 }

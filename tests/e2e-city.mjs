@@ -1,3 +1,5 @@
+import { postIn, tenMinuteCoverage } from './fixtures/recent.mjs';
+import { parsePost } from '../src/venue/post/rules.js';
 import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpadHex, initialHead as launchpadHead,
   launchTopics, liveLaunch, metadata as launchpadMetadata, sender as launchpadSender, stamp as launchpadStamp,
   start as launchpadStart, tokens as launchpadTokens } from './fixtures/launchpad/logs.mjs';
@@ -112,7 +114,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, cinema, skipCityHints = true, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema, skipCityHints = true, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -142,6 +144,10 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
           : await respond(method, params);
         return route.fulfill({ json: { jsonrpc: '2.0', id, ...(result?.error
           ? { error: result.error } : { result: result ?? mock[method] }) } });
+      }
+      if (url.origin === base && url.pathname === '/api/recent') {
+        const json = await respondRecent?.(url.searchParams);
+        return route.fulfill(json ? { json } : { status: 503, json: { error: 'offline' } });
       }
       if (url.origin === base && url.pathname === '/api/transfers') {
         if (respondTransfers) return route.fulfill({ json: respondTransfers(url.searchParams) });
@@ -311,6 +317,107 @@ try {
       number: params[0], timestamp: mock.eth_getBlockByNumber.timestamp, transactions: [],
     } : undefined,
   });
+  const recentNow = 1_800_000_600_000;
+  const recentCoverage = { fromBlock: 583, toBlock: 1002, fromMs: recentNow - 210_000, toMs: recentNow, minutes: 3.5 };
+  const recentBase = { version: 1, net: 'mainnet', generatedAt: recentNow };
+  const recentShots = process.env.CITY_RECENT_SHOTS;
+  let mapRequests = 0;
+  await test('近期快照地图显示实际分钟和笔数', async page => {
+    await page.clock.install({ time: recentNow });
+    await open(page, '?place=map&focus=post&lang=zh');
+    await page.locator('.city-panel').getByText('近 3 分钟 7 笔', { exact: true }).waitFor({ timeout: 8000 });
+    assert.equal(mapRequests, 1);
+    if (recentShots) await page.screenshot({ path: recentShots + '/map.png', animations: 'disabled' });
+  }, { reducedMotion: 'reduce', respondRecent: params => {
+    assert.ok(params.has('map'));
+    mapRequests++;
+    return { ...recentBase, scope: 'map', venues: { post: { ...recentCoverage, count: 7 } } };
+  } });
+
+  let retryMapRequests = 0;
+  const firstRetryMapRequest = Promise.withResolvers();
+  await test('近期快照地图超时后静默重取一次', async page => {
+    await page.clock.install({ time: recentNow });
+    await open(page, '?place=map&focus=post&lang=zh');
+    await firstRetryMapRequest.promise;
+    await page.clock.fastForward(2_000);
+    await page.waitForFunction(() => document.querySelector('.city-panel')?.textContent.includes('等待首次抽样'));
+    assert.equal(retryMapRequests, 1);
+    await page.clock.fastForward(20_000);
+    await page.locator('.city-panel').getByText('近 10 分钟 80 笔', { exact: true }).waitFor({ timeout: 8000 });
+    await page.clock.fastForward(21_000);
+    assert.equal(retryMapRequests, 2);
+  }, { reducedMotion: 'reduce', async respondRecent() {
+    if (++retryMapRequests === 1) {
+      firstRetryMapRequest.resolve();
+      await new Promise(resolve => setTimeout(resolve, 2300));
+    }
+    return { ...recentBase, scope: 'map', venues: { post: { ...tenMinuteCoverage(recentNow), count: 80 } } };
+  } });
+
+  const recentLog = (block, index) => postIn(block, recentNow, index);
+  let recentHead = 1004, venueRequests = 0;
+  const ranges = [];
+  const gap = recentLog(1003);
+  const live = recentLog(1005);
+  const isPostLog = (method, params) => method === 'eth_getLogs'
+    && JSON.stringify([params[0].address].flat()) === JSON.stringify(POST_FILTER.address);
+  await test('近期快照邮局静默回放并接续实时且不重复', async page => {
+    await page.clock.install({ time: recentNow });
+    await open(page, '?place=post&lang=zh');
+    await page.waitForFunction(() => window.__debug?.venue?.('post')?.backfill?.snapshot, null, { timeout: 8000 });
+    if (recentShots) {
+      await visible(page, '[data-venue=post] .venue-feed-row');
+      await page.screenshot({ path: recentShots + '/post-first-frame.png', animations: 'disabled' });
+    }
+    const post = () => page.evaluate(() => window.__debug.venue('post'));
+    await page.waitForFunction(() => window.__debug?.venue?.('post')?.liveQuery?.cursor === 1004);
+    assert.deepEqual(ranges, [[1003, 1004]]);
+    const caughtUp = await post();
+    assert.equal(caughtUp.score.in, 2);
+    assert.ok(!caughtUp.letter);
+    assert.equal(caughtUp.cameraFollow, null);
+    recentHead = 1006;
+    await page.waitForFunction(() => window.__debug?.venue?.('post')?.liveQuery?.cursor === 1006, null, { timeout: 20_000 });
+    assert.deepEqual(ranges, [[1003, 1004], [1005, 1006]]);
+    assert.equal((await post()).score.in, 3);
+    assert.equal(venueRequests, 1);
+  }, { reducedMotion: 'reduce', respondRecent: params => {
+    assert.equal(params.get('venue'), 'post');
+    venueRequests++;
+    const event = parsePost(recentLog(1002));
+    return { ...recentBase, scope: 'post', coverage: recentCoverage, events: [
+      JSON.parse(JSON.stringify(event, (_key, value) => typeof value === 'bigint' ? value.toString() : value)),
+    ] };
+  }, respond(method, params) {
+    if (method === 'eth_blockNumber') return exchangeHex(recentHead);
+    if (!isPostLog(method, params)) return;
+    const from = Number(params[0].fromBlock), to = Number(params[0].toBlock);
+    ranges.push([from, to]);
+    return from === 1003 ? [gap, gap] : [live, live].filter(log => Number(log.blockNumber) >= from && Number(log.blockNumber) <= to);
+  } });
+
+  let delayedRequests = 0, fallbackReads = 0;
+  await test('近期快照超时回退邮局原回填', async page => {
+    await page.clock.install({ time: recentNow });
+    await open(page, '?place=post&lang=zh');
+    await page.waitForFunction(() => window.__debug?.venue?.('post')?.backfill?.status === 'ready', null, { timeout: 10_000 });
+    const post = await page.evaluate(() => window.__debug.venue('post'));
+    assert.equal(post.backfill.snapshot, undefined);
+    assert.equal(post.score.in, 1);
+    assert.equal(delayedRequests, 1);
+    assert.ok(fallbackReads > 0);
+  }, { reducedMotion: 'reduce', async respondRecent() {
+    delayedRequests++;
+    await new Promise(resolve => setTimeout(resolve, 2300));
+    return { ...recentBase, scope: 'post', coverage: recentCoverage, events: [] };
+  }, respond(method, params) {
+    if (method === 'eth_blockNumber') return exchangeHex(1004);
+    if (!isPostLog(method, params)) return;
+    fallbackReads++;
+    return Number(params[0].fromBlock) <= 1002 && Number(params[0].toBlock) >= 1002 ? [recentLog(1002)] : [];
+  } });
+
   const postSceneRpc = postMock({ empty: true });
   await test('邮局大厅阶段 B', page => verifyPostScene(page, postSceneRpc),
     { respond: postSceneRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });

@@ -1,4 +1,5 @@
 import { bus } from '../bus.js';
+import { withDeadline } from '../chain/deadline.js';
 import { lang, t } from '../world/i18n-city.js';
 import { latestCityQueryState } from '../city/query-state.js';
 import { pickNet } from '../config.js';
@@ -15,8 +16,23 @@ import './venue.css';
 
 const backfillRetryDelays = [5, 15, 30];
 
+function waitForBridgeHead(net, block, signal) {
+  const current = latestCityQueryState(net.key);
+  if (current?.head >= block) return current;
+  return withDeadline(8000, active => new Promise(resolve => {
+    const stop = bus.on('feed:status', () => {
+      const next = latestCityQueryState(net.key);
+      if (next?.head < block || next?.head == null) return;
+      active.removeEventListener('abort', stop);
+      stop();
+      resolve(next);
+    });
+    active.addEventListener('abort', stop, { once: true });
+  }), signal);
+}
+
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
-export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample }) {
+export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample, snapshot }) {
   return async function createVenue() {
     const { createInterior } = await load();
     const live = liveQuery && await import('./live-query.js');
@@ -31,6 +47,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       snapshot: bounds => period.snapshot ? period.snapshot(bounds, state) : interior?.snapshot?.(bounds, state),
     });
     let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
+    let pendingBus;
     let periodSkippedBlocks = 0;
     let backfillStatus = { status: backfill || liveQuery?.filters.length ? 'idle' : 'disabled' };
 
@@ -193,7 +210,15 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       }
       const deferred = new Map();
       const visitSignal = handlers.signal;
+      const trySnapshot = snapshot && !retry && cursor == null && net.key === 'mainnet';
+      if (trySnapshot && history) pendingBus = [];
+      let initialSnapshot = false;
       let total = 0, retrySeconds;
+      function flushBus() {
+        const buffered = pendingBus;
+        pendingBus = undefined;
+        for (const { events, range } of buffered ?? []) apply(events, Date.now(), true, range);
+      }
       function commit({ events, logs, ...status }) {
         if (active.signal.aborted) return;
         const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
@@ -201,14 +226,14 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         const to = status.endBlock ?? status.head;
         let range;
         if (from != null && Number.isSafeInteger(to) && from <= to) {
-          range = { from, to, since: from === 0 ? cycle?.current.start : undefined };
+          range = { from, to, since: status.snapshot?.fromMs ?? (from === 0 ? cycle?.current.start : undefined), until: status.snapshot?.toMs };
           Object.assign(range, blockRangeTimes(range, { head: status.head, now, blockSeconds: status.blockSeconds ?? blockSeconds }));
         }
         total += batch.length;
         const history = range || !status.error ? status : {
           ...status, historyFromBlock: previous.historyFromBlock, since: previous.since, midnight: previous.midnight,
         };
-        backfillStatus = { status: status.error ? 'error' : 'ready', ...history, events: total };
+        backfillStatus = { ...(initialSnapshot && backfillStatus.snapshot && { snapshot: backfillStatus.snapshot }), status: status.error ? 'error' : 'ready', ...history, events: total };
         apply(batch, Date.now(), false, range);
         // 即使一页都没读到，也让实时查询接过当前 head，保留不完整的口径。
         if (!range && !status.error && !status.companionFailed && Number.isSafeInteger(to) && (cursor == null || to > cursor)) {
@@ -216,16 +241,41 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         }
         paintHud();
       }
-      const readCursor = retry && previous.historyFromBlock == null ? initialCursor : cursor;
+      let readCursor = retry && previous.historyFromBlock == null ? initialCursor : cursor;
       const options = { head, blockSeconds, now, previous, signal: active.signal, fromBlock: readCursor == null ? undefined : readCursor + 1,
         progress: commit,
         defer(key, resolve) { if (!deferred.has(key)) deferred.set(key, resolve); } };
       const read = typeof backfill === 'function'
         ? () => backfill(ctx, options.fromBlock == null ? retained : [], options)
         : async () => (await import('./backfill.js')).backfill({ ...backfill, id, ...options });
-      const task = pendingBackfill = Promise.resolve().then(read).then(result => {
-        if (pendingBackfill !== task) return;
+      const task = pendingBackfill = Promise.resolve().then(async () => {
+        if (trySnapshot) {
+          const value = await withDeadline(1800, async signal => {
+            const { loadRecentSnapshot } = await import('../chain/recent-snapshot.js');
+            return loadRecentSnapshot(net.key, id, { signal });
+          }, active.signal).catch(() => undefined);
+          active.signal.throwIfAborted();
+          if (value) {
+            const { coverage, events, generatedAt } = value;
+            const batch = typeof snapshot === 'function' ? snapshot(events) : events;
+            initialSnapshot = true;
+            readCursor = coverage.toBlock;
+            commit({ events: batch, head: readCursor, coveredFromBlock: coverage.fromBlock,
+              snapshot: coverage, since: coverage.fromMs, midnight: new Date(generatedAt).setHours(0, 0, 0, 0) });
+            // 专属轮询先从快照的下一块补查。跨链桥的实时来源是城市总线，独立补读后再合入暂存事件。
+            if (query) return;
+            const current = await waitForBridgeHead(net, readCursor + 1, active.signal);
+            Object.assign(options, { fromBlock: readCursor + 1, head: current.head, blockSeconds: current.blockSeconds, now: Date.now(), snapshotGap: true });
+          } else flushBus();
+        }
+        active.signal.throwIfAborted();
+        return read();
+      }).then(result => {
+        if (pendingBackfill !== task || !result) return;
         commit(result);
+        if (initialSnapshot && result.truncated && result.endBlock >= readCursor + 1) {
+          periodSkippedBlocks += (result.coveredFromBlock ?? result.endBlock + 1) - readCursor - 1;
+        }
         if (result.error != null) throw new Error(result.error);
         for (const resolve of deferred.values()) {
           void Promise.resolve().then(() => {
@@ -246,10 +296,12 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       }).finally(() => {
         if (pendingBackfill === task) {
           pendingBackfill = backfillController = null;
+          flushBus();
           if (retrySeconds != null) {
             backfillRetryTimer = setTimeout(() => startBackfill(ctx, retry + 1, readCursor), retrySeconds * 1000);
           } else {
-            void query?.start({ cursor: retainedCycle?.cursor, catchUp: backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false });
+            void query?.start({ cursor: retainedCycle?.cursor, silentCatchUp: initialSnapshot,
+              catchUp: initialSnapshot || backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false });
           }
         }
       });
@@ -305,7 +357,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
             if (loading) backfillStatus = { status: 'ready', events: events.length };
             apply(events, now, !!handlers && animate, range);
             if (loading || range && !events.length) paintHud();
-            rules.publish?.(actions);
+            if (animate) rules.publish?.(actions);
           },
           onSkip(blocks, now, range) {
             roll(now);
@@ -397,7 +449,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         if (cycle) roll(Date.now());
         if (!subscription && rules && (!liveQuery || rules.select || history)) subscription = bus.on('city:events', ({ raw, compound, ranges }) => {
           const range = ranges?.[history?.source ?? 'primary'];
-          apply(rules.select ? rules.select(raw, compound) : [...raw, ...compound], Date.now(), !!handlers, range);
+          const events = rules.select ? rules.select(raw, compound) : [...raw, ...compound];
+          if (pendingBus) pendingBus.push({ events, range });
+          else apply(events, Date.now(), !!handlers, range);
         });
         void startBackfill(ctx);
         localize();
@@ -436,7 +490,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         query?.stop();
         if (session) { subscription?.(); subscription = undefined; }
         clearTimeout(backfillRetryTimer);
-        pendingBackfill = null;
+        pendingBackfill = pendingBus = null;
         backfillController?.abort();
         backfillController = null;
         handlers?.abort();

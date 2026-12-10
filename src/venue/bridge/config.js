@@ -1,23 +1,15 @@
-import { assemble } from '../../city/assemble.js';
-import { classify } from '../../city/classify.js';
-import { BRIDGE_BACKFILL_TOPICS, buildBridgeFilter, REGISTRY } from '../../city/registry.js';
+import { buildBridgeFilter } from '../../city/registry.js';
 import { backfill } from '../backfill.js';
+import { adaptBridgeBackfill, bridgeSnapshotFilter, BRIDGE_BACKFILL_MINUTES } from './filters.js';
 
+export { adaptBridgeBackfill } from './filters.js';
 export const BRIDGE_PERIOD_MS = 60 * 60_000;
 export const BRIDGE_LANE_INTERVAL_MS = 10 * 60_000;
-const BACKFILL_MINUTES = 30;
 
 export function bridgeBackfillConfig({ net, head, blockSeconds, ...range }) {
-  return { id: 'bridge:' + net.key, net, address: buildBridgeFilter(net)?.address ?? [], topics: [BRIDGE_BACKFILL_TOPICS],
-    head, blockSeconds, ...range, minutes: BACKFILL_MINUTES, maxBytes: 120_000, strictMaxBytes: true };
-}
-
-export function adaptBridgeBackfill(logs, { net, now, fromBlock }) {
-  const start = fromBlock == null ? now - BACKFILL_MINUTES * 60_000 : -Infinity;
-  const raw = logs.map(log => classify(log, REGISTRY[net.key]))
-    .filter(event => event?.kind.startsWith('bridge.') && (event.blockTime == null || event.blockTime >= start));
-  return assemble(raw).events.filter(event => event.kind === 'bridge')
-    .map(event => ({ ...event, backfilled: true }));
+  return { id: 'bridge:' + net.key, net, ...bridgeSnapshotFilter(net),
+    ...(range.snapshotGap && { pageBlocks: 200, keepPartialOnError: true }),
+    head, blockSeconds, ...range, minutes: BRIDGE_BACKFILL_MINUTES, maxBytes: 120_000, strictMaxBytes: true };
 }
 
 export function createBridgeBackfill({ read = backfill, now = Date.now } = {}) {

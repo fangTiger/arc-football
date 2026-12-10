@@ -34,7 +34,7 @@ async function setup() {
   const applied = [];
   const live = overrides => createLiveQuery({ ...options, ...overrides,
     query: { filters, intervalMs: 6000, parse: log => ({ kind: 'whale', ...log }), ...overrides?.query },
-    apply: events => applied.push(events),
+    apply: overrides?.apply ?? (events => applied.push(events)),
   });
   async function tick() {
     assert.equal(timers.size, 1);
@@ -367,4 +367,23 @@ test('地图立即为选中的过期场所抽样，仍消耗场所令牌', async
   assert.deepEqual(priorities, ['venue']);
   assert.deepEqual(samples, [['post', 20]]);
   sampler.stop();
+});
+
+test('近期快照补读从末块向前连续分批，交接后恢复实时动画', async () => {
+  const s = await setup();
+  const applied = [];
+  const loop = s.live({
+    query: { backfillBudget: { maxBytes: 120_000, maxRequests: 4 } },
+    apply(_events, _now, range, animate) { applied.push({ ...range, animate }); },
+    onSkip() { assert.fail('常规补读预算应留给下一批继续'); },
+  });
+  s.setHead(700);
+  await loop.start({ cursor: 100, catchUp: true, silentCatchUp: true });
+  for (let round = 0; round < 10 && loop.status().cursor < 700; round++) await s.tick();
+  assert.equal(loop.status().cursor, 700);
+  assert.deepEqual(applied, Array.from({ length: 10 }, (_, i) => ({ from: 101 + i * 60, to: 160 + i * 60, animate: false })));
+  s.setHead(710);
+  await s.tick();
+  assert.deepEqual(applied.at(-1), { from: 701, to: 710, animate: true });
+  loop.stop();
 });
