@@ -330,7 +330,9 @@ log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
 // 同时计入地图静态依赖中的立面细节。
 const exteriorFacadeBudget = 1_500;
+// 屋顶实例、楼冠和普通房屋屋面的暗部层次随地图静态依赖交付。
+const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
-    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget);
+    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

@@ -17,10 +17,10 @@ import * as THREE from 'three';
  * - 住宅（0）、底商住宅（3）仍是打孔窗：层高 3.1 m、开间 2.4 m，暖黄为主，亮窗 15–35%，每扇亮度 0.3–1.0 随机，
  *   约 5% 荧光绿白、约 1.5% 彩色；远处每格平铺成随机亮点、再远只剩平均微光，不出摩尔纹。
  * - 8 唐楼、9 屋邨：窄长窗列，檐口、窗机和晾衣随距离淡出。
- * - 5 楼冠格栅：竖向发光鳍片（塔冠灯）；6 裙楼：首层商铺暖光 + 上面几层暖白光带；7 设备间 / 屋顶机房：深色百叶；2 仓库、4 无窗。
+ * - 5 楼冠格栅：暖白檐口与暗部竖肋；6 裙楼：首层商铺暖光 + 上面几层暖白光带；7 设备间 / 屋顶机房：深色百叶；2 仓库、4 无窗。
  * - 远处：楼层光带汇成楼体的柔和亮度，幕墙保留一点天光反射。
  * - 楼体颜色来自深灰蓝天光，高塔设备层压暗，少量楼冠有细暖光收边。
- * 实例化时：aInfo = (楼型, 城区, 离地高度, 亮层比例覆盖 <0 表示随机)；aShp = (收分 0–1, 扭转弧度, 圆形平面 1/0, 变体参数 0–1)，
+ * 实例化时：aInfo = (楼型, 城区, 离地高度, 亮层比例覆盖 <0 表示随机)；aShp = (收分 0–1, 扭转弧度, 圆形平面 1/0, 变体参数，负值标记斜切冠)，
  * 收分和扭转在顶点着色器里做（几何体 y 为 0–1）。非实例化时用 uInfo / uShp（facade() 的 temp 参数即离地高度；收分扭转在 CPU 里做好）。
  */
 // 城区序号：0 中心 / 1 金融 / 2 港口 / 3 市集 / 4 市政
@@ -253,14 +253,14 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
               totalEmissiveRadiance += sc * win * shopOn * uGlow * 3.2 * (1. - .4 * (1. - smoothstep(1., 3., 1. / max(fwidth(along / shopW), 1e-4))));
             }
           } else if (st == 5) {
-            float k = vShp.w;
-            vec3 cc = k < .4 ? vec3(.85, .92, 1.) : k < .75 ? vec3(1., .82, .55) : vec3(.6, .85, 1.);
-            float fwY = fwidth(vLoc.y);
-            float waist = box1(.5, .85, vLoc.y, fwY), rim = box1(vSz.y - .9, vSz.y - .55, vLoc.y, fwY);
-            float px = 1. / max(fwY, 1e-4);
-            float lines = (waist + rim * .8) * smoothstep(.23, 1.1, px);
-            float fins = joint(along / 2.8, .09, fwidth(along / 2.8));
-            totalEmissiveRadiance += cc * (lines * .35 + fins * .055) + uSkyAmb * (.02 + .03 * fr) * hg + skyR(Rw) * F * .5;
+            // 斜切冠的侧面边线沿实际顶面走，普通楼冠沿水平檐口走。
+            float crownTop = vShp.w < 0. ? vSz.y * (.3 + .7 * vLoc.x / vSz.x) : vSz.y;
+            float crownEdge = crownTop - vLoc.y;
+            float fwY = max(fwidth(crownEdge), .01);
+            float rim = box1(.15, 1.2, crownEdge, fwY) * (1. - smoothstep(2., 8., fwY));
+            float fins = joint(along / 3.6, .11, fwidth(along / 3.6)) * edgeDetail;
+            totalEmissiveRadiance += vec3(1., .85, .69) * (rim * .37 + fins * .028)
+              + uSkyAmb * (.018 + .025 * fr) * hg + skyR(Rw) * F * .38;
             diffuseColor.rgb *= .6;
           } else if (st == 7) {
             float lv = line1(hY / .35, .12, fwidth(hY / .35)) * (1. - smoothstep(.3, 1., fwidth(hY / .35)));

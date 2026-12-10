@@ -201,6 +201,8 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
       const isFacade = material.userData.cityFacade;
       const farFacade = Boolean(material.defines?.HARBOUR_WINDOWS);
       const neutralBlock = material.userData.streetBlock;
+      const streetRoof = material.userData.streetRoof;
+      const neutralRoof = neutralBlock ? 'vNl.y > .5' : 'vNl.y > .5 && (vInf.x != 1. || vInf.y != 1.)';
       if (!low && !farFacade && !neutralBlock && (isWater || isFacade || material.metalness >= .24)) {
         reflective.set(material, {
           map: material.envMap, intensity: material.envMapIntensity, roughness: material.roughness,
@@ -227,7 +229,7 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
                 float lift = overviewLight();
                 float window = smoothstep(.004, .06, dot(totalEmissiveRadiance, ${luma}));
                 totalEmissiveRadiance *= mix(1., lookLevel(vWP.xz, vec3(.48, .83, 1.24)), lift * window * (1. - step(.5, vNl.y)));
-                ${neutralBlock ? '' : `if (lift > 0. && vNl.y > .5) {
+                ${neutralBlock ? '' : `if (lift > 0. && vNl.y > .5 && vInf.x != 5. ${streetRoof ? `&& !(${neutralRoof})` : ''}) {
                   vec2 inset = min(vLoc.xz, vSz.xz - vLoc.xz);
                   float edge = min(inset.x, inset.y);
                   float aa = max(fwidth(edge), .25);
@@ -240,10 +242,22 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
               `}
             }
             #include <lights_physical_fragment>`);
-        if (!neutralBlock) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-          if (uLook > .5) outgoingLight = cleanShadow(outgoingLight, ${farFacade ? '.55' : '1.'});
+        if (streetRoof) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if (uLook > .5 && ${neutralRoof}) {
+            vec2 inset = min(vLoc.xz, vSz.xz - vLoc.xz);
+            float edge = min(inset.x, inset.y);
+            float footprint = max(fwidth(vLoc.x), fwidth(vLoc.z));
+            float detail = ${low ? '.65' : '1.'} * (1. - smoothstep(1., 7., footprint));
+            float parapet = (1. - smoothstep(.55, 1.1 + footprint, edge)) * detail;
+            float shadow = box1(1.15, 2.8, edge, max(.1, footprint)) * detail;
+            float panel = step(.48, hh(floor(vLoc.xz / 8.) + vSeed)) * detail;
+            outgoingLight = vec3(.009, .0071, .0055) * (.86 + .30 * parapet - .23 * shadow + .16 * panel);
+          }
           #include <opaque_fragment>`);
-      }, neutralBlock ? ':street-block' : '');
+        if (!neutralBlock) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if (uLook > .5 ${streetRoof ? `&& !(${neutralRoof})` : ''}) outgoingLight = cleanShadow(outgoingLight, ${farFacade ? '.55' : '1.'});
+          #include <opaque_fragment>`);
+      }, streetRoof ? `:${neutralBlock ? 'street-block' : 'street-tower'}:${low}` : '');
     }
   });
 

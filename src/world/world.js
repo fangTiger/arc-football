@@ -117,7 +117,7 @@ const RING0 = { rx: 300, rz: 232 };
  */
 export function buildNetwork(clear = [], { quality = 'high' } = {}) {
   const roads = [], add = (pts, cls, extra = {}) => roads.push({ pts, cls, w: ROAD_W[cls], ...extra });
-  const land = (x, z) => z > coastZ(x) + 8 || onIsland(x, z);
+  const land = (x, z) => z > coastZ(x) + 8;
   // 1) 体育场环路：城市起点
   add(ellipse(0, 0, RING.rx, RING.rz), 1, { name: 'ring', v8: true });
   // 2) 放射主干道：从环路向外，带一点弯
@@ -137,14 +137,10 @@ export function buildNetwork(clear = [], { quality = 'high' } = {}) {
   for (const seg of clip(shore, (x, z) => !inRiver(x, z, -RIVER_W / 2 + 2) || true)) add(seg, 0, { name: 'shore' });
   // 4) 外环快速路（只取陆地上的一段弧）
   for (const seg of clip(ellipse(0, 700, 2450, 1980, 22), (x, z) => z > coastBase(x) + 160)) add(seg, 0, { name: 'belt' });
-  // 5) 跨海大桥：北向放射路的延长线，桥面中部拱起；岛上一条环岛路
+  // 5) 跨海大桥：北向放射路的延长线，桥面中部拱起
   const bridge = [], by = []; const z0 = coastBase(-300) + 75, z1 = ISLAND.cz + ISLAND.rz * .99;
   for (let i = 0; i <= 90; i++) { const t = i / 90; bridge.push([-300 + Math.sin(t * Math.PI) * 60, z0 + (z1 - z0) * t]); by.push(3 + 30 * Math.sin(t * Math.PI)); }
   add(bridge, 0, { y: by, name: 'bridge' });
-  // 岛上：一条贴着岸线、半径有起伏的环岛路 + 一条纵贯的中轴路（不要完美椭圆，那会像一圈光环）
-  const isl = []; for (let i = 0; i <= 64; i++) { const a = i / 64 * 6.2832, k = .74 + .1 * Math.sin(a * 3 + 1) + .06 * Math.sin(a * 7); isl.push([ISLAND.cx + Math.cos(a) * ISLAND.rx * k, ISLAND.cz + Math.sin(a) * ISLAND.rz * (k - .08)]); }
-  add(isl, 2, { name: 'island' });
-  add(Array.from({ length: 30 }, (_, i) => { const t = i / 29 - .5; return [ISLAND.cx + t * ISLAND.rx * 1.5, ISLAND.cz + Math.sin(t * 5) * 60 + 30]; }), 2, { name: 'island' });
   // 7) 不全是正交网格——沿内河两岸的弧形路（次干道）、一条斜穿城南的林荫大道、港口立交（喇叭形：一个环形匝道 + 两条弧形匝道）
   for (const side of [-1, 1]) {
     const off = [];

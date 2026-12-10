@@ -419,3 +419,10 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 总览闲置数秒后用户拖动地图
 - **THEN** 漂移立即停止，拖动按用户操作响应
 
+### Requirement: 屋顶与楼冠细节
+城市外景 SHALL 在屋顶呈现合批的水箱、空调机组、楼梯间、女儿墙与少量屋顶花园、直升机坪灯圈、屋顶灯箱，高楼顶部有慢闪障碍灯；金融区主要塔楼 SHALL 有错落的原创楼冠造型与克制的冠顶轮廓灯。细节色调 SHALL 服从城市外景整体风格。对岸岸线 MUST NOT 出现遮挡倒影的黑色楔形。低档 MAY 简化屋顶细节。
+
+#### Scenario: 默认总览
+- **WHEN** 桌面高档打开默认总览
+- **THEN** 屋顶不再是纯黑平顶，金融区天际线有高低错落的楼冠，绘制次数增加不超过 10
+

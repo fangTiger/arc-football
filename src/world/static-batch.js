@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+/** 单位立方体去掉底面（−y 面是 index 的第 18–23 位） */
+export function openBox() { const g = new THREE.BoxGeometry(1, 1, 1), a = g.index.array; g.setIndex([...a.slice(0, 18), ...a.slice(24)]); g.clearGroups(); return g; }
+
 export const staticNeon = new WeakSet();
 
 export function keepsExteriorDetail({ userData }) {

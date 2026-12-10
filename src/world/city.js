@@ -3,7 +3,7 @@
 // 主光源是路灯和车流，建筑只是背景暗点；密度场决定高度和亮度（CBD 又密又高又亮，往外变成矮的暖光住宅，再到稀疏郊区）。
 // 在 LAYOUT 中集中定义场所布局，场所模型由 BUILDERS 构建。
 import * as THREE from 'three';
-import { rng, neon, glowTex, bake, canvas, tex, disk } from './kit.js';
+import { rng, neon, glowTex, bake, canvas, tex } from './kit.js';
 import { facade, DISTRICT_INDEX, FACADE_U, LAMP_U, LAMP_GLSL } from './facade.js';
 import { installCityLook } from './look.js';
 import { waterMaterial } from './water.js';
@@ -19,6 +19,8 @@ import { buildAmbientTraffic, footprintClearance } from './ambient-traffic.js';
 import { buildFinance, heroes, HEROES, FIN_PARTS, plaza, addTrees } from './cbd.js';
 import { buildScreens } from './screens.js';
 import { createVenueLod } from './lod.js';
+import { openBox } from './static-batch.js';
+import { buildRooftops, addRoofBeacon } from './rooftops.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, PARKS, CANAL, CANAL_W, RAIL, RAIL_LINE,
   buildNetwork, buildLots, roadMesh, lampData } from './world.js';
 
@@ -110,10 +112,6 @@ function terrain(scene, SK) {
   const land = new THREE.Mesh(shoreGeometry(outline, [null, 60000]), gm);
   land.position.y = .4;
   scene.add(land);
-  // 岛的轮廓：椭圆外扩 0–10% 的起伏，不要完美椭圆
-  const ig = disk(1, 128), ip = ig.attributes.position;
-  for (let i = 1; i < ip.count; i++) { const a = Math.atan2(ip.getY(i), ip.getX(i)), k = 1.04 + .04 * Math.sin(3 * a + .5) + .02 * Math.sin(8 * a + 1.3); ip.setXY(i, ip.getX(i) * k, ip.getY(i) * k); }
-  const isl = new THREE.Mesh(ig, gm); isl.rotation.x = -Math.PI / 2; isl.scale.set(ISLAND.rx, ISLAND.rz, 1); isl.position.set(ISLAND.cx, .4, ISLAND.cz); scene.add(isl);
   const wm = waterMaterial(SK.water, 900, true);
   // 海面推后一点深度（多边形偏移）。陆地只比海面高 0.4 米，俯瞰 3 公里外深度精度约 0.2 米，海面会从地面下“穿”出来，成一条条横向的深色矩形
   wm.polygonOffset = true; wm.polygonOffsetFactor = 2; wm.polygonOffsetUnits = 8;
@@ -166,29 +164,7 @@ function lampMaps(L, nCore, lots, quality) {
   LAMP_U.uLampMap.value = mk(c); LAMP_U.uAoMap.value = mk(o); LAMP_U.uLampRect.value.set(x0, z0, 1 / W, 1 / D);
   return { size: N, lamps: n, metersPerPx: +(W / N).toFixed(2) };
 }
-/**
- * 楼顶小几何：较高的楼顶上放 1–3 个设备箱 / 水箱（一个 InstancedMesh、去底面的立方体，每个 10 个三角形），
- * 配合着色器里画的女儿墙、设备格和砾石噪声，楼顶不再是一块平黑板。
- */
-function roofBoxes(scene, lots, quality) {
-  const r = rng(61), out = [], cap = quality === 'low' ? 500 : 1500;
-  for (const b of lots) {
-    if (b.h < 16 || out.length >= cap) continue;
-    const k = 1 + Math.floor(r() * (b.h > 40 ? 3 : 2));
-    for (let i = 0; i < k; i++) {
-      const w = 2 + r() * Math.min(7, b.w * .3), d = 2 + r() * Math.min(6, b.d * .3), h = 1.2 + r() * (i === 0 ? 3.5 : 2);
-      const u = (r() - .5) * Math.max(0, b.w - w - 3), v = (r() - .5) * Math.max(0, b.d - d - 3), c = Math.cos(b.rot), s = Math.sin(b.rot);
-      out.push([b.x + u * c + v * s, b.h, b.z - u * s + v * c, w, h, d, b.rot]);
-    }
-  }
-  const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: '#2a303a', roughness: .8, metalness: .3, envMapIntensity: .05, emissive: '#0c1018' }), out.length);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
-  out.forEach(([x, y, z, w, h, d, rot], i) => { q.setFromAxisAngle(Y, rot); mesh.setMatrixAt(i, m4.compose(P.set(x, y, z), q, S.set(w, h, d))); });
-  scene.add(mesh); return out.length;
-}
-/** 单位立方体去掉底面（−y 面是 index 的第 18–23 位） */
-export function openBox() { const g = new THREE.BoxGeometry(1, 1, 1), a = g.index.array; g.setIndex([...a.slice(0, 18), ...a.slice(24)]); g.clearGroups(); return g; }
-function buildings(scene, lots, { harbour = false, windowTime, streetBlock = false } = {}) {
+function buildings(scene, lots, { harbour = false, windowTime, streetBlock = false, streetRoof = false } = {}) {
   const n = lots.length;
   // 去掉看不见的底面（每栋 12 → 10 个三角形），给船和预算腾空间
   const geo = openBox().translate(0, .5, 0), info = new Float32Array(n * 4);
@@ -196,6 +172,7 @@ function buildings(scene, lots, { harbour = false, windowTime, streetBlock = fal
   // 夜景：楼体本身几乎不可见（只看得见窗），所以压低环境反射与底色——否则像打了灯的模型
   const fm = facade({ base: '#141a24', metal: .4, rough: .6, harbour, windowTime }); fm.envMapIntensity = .06; // RoomEnvironment 是白色室内灯板，夜里幕墙不该反射它
   fm.userData.streetBlock = streetBlock;
+  fm.userData.streetRoof = streetRoof;
   const mesh = new THREE.InstancedMesh(geo, fm, n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   lots.forEach((b, i) => {
@@ -214,8 +191,8 @@ function streetBuildings(scene, lots) {
     // 玻璃幕墙和高楼采用夜景反射，普通街区的楼体和屋顶保持暖中性色。
     (lot.style === 1 || lot.h > 70 ? towers : blocks).push(lot);
   }
-  if (blocks.length) buildings(scene, blocks, { streetBlock: true });
-  if (towers.length) buildings(scene, towers);
+  if (blocks.length) buildings(scene, blocks, { streetBlock: true, streetRoof: true });
+  if (towers.length) buildings(scene, towers, { streetRoof: true });
 }
 
 function portYard(scene, lights) {
@@ -337,7 +314,7 @@ function bridgeTowers(scene, bridge) {
   return tops; // 两座桥塔塔顶（“跨链桥”地图标注的锚点）
 }
 
-// ---------- 其余光点：郊区住宅灯、远景灯海、市集霓虹、体育场广场灯、公园步道灯、航空障碍灯 ----------
+// ---------- 其余光点：郊区住宅灯、远景灯海、市集霓虹、体育场广场灯、公园步道灯 ----------
 function extraLights(L, net, lots, quality, signHosts) {
   const r = rng(17), c = new THREE.Color(), push = (x, y, z, hex, k, size) => { c.set(hex).multiplyScalar(k); L.push(x, y, z, c.r, c.g, c.b, size); };
   const low = quality === 'low';
@@ -354,14 +331,14 @@ function extraLights(L, net, lots, quality, signHosts) {
     }
   }
   // 外环以外的远郊街网、卫星城、出城高速和远景灯海移到 macro.js（三层宏观尺度）
-  // 对岸小岛：港区和住宅的零散灯
+  // 对岸桥头台地：港区和住宅的零散灯
   // 三个小镇簇（码头镇、住宅、物流园）+ 零散灯；不是均匀撒点
   const itowns = [[-.55, .25, 260], [.1, -.1, 340], [.6, .2, 220]];
   for (let i = 0; i < (low ? 400 : 1300); i++) {
     let x, z;
     if (r() < .75) { const [u, v, rad] = itowns[Math.floor(r() * 3)], a = r() * 6.283, d = Math.abs(r() + r() - 1) * rad; x = ISLAND.cx + u * ISLAND.rx + Math.cos(a) * d; z = ISLAND.cz + v * ISLAND.rz + Math.sin(a) * d * .6; }
     else { const a = r() * 6.283, d = Math.sqrt(r()); x = ISLAND.cx + Math.cos(a) * d * ISLAND.rx * .9; z = ISLAND.cz + Math.sin(a) * d * ISLAND.rz * .8; }
-    if (onIsland(x, z)) { const cc = lampColor(r, .6); L.push(x, 4, z, cc.r, cc.g, cc.b, 6.5); }
+    if (onIsland(x, z)) { const cc = lampColor(r, .6); if (z < northShore(x) - 12) L.push(x, 4, z, cc.r, cc.g, cc.b, 6.5); }
   }
   // 市集区：密集的小霓虹招牌（粉、琥珀、紫，少量青）
   for (const b of lots) {
@@ -376,8 +353,6 @@ function extraLights(L, net, lots, quality, signHosts) {
     for (let a = 0; a < 6.283; a += P.hill ? .2 : .13) { const k = .62 + .18 * Math.sin(a * 3 + 1); push(P.cx + Math.cos(a) * P.rx * k, yy(k), P.cz + Math.sin(a) * P.rz * k, '#ffe0b0', .4, 3); }
     for (let t = -1; t <= 1; t += P.hill ? .1 : .06) push(P.cx + t * P.rx * .9, yy(Math.abs(t) * .9) * (P.hill ? 1 : 1), P.cz + t * P.rz * .4, '#ffe0b0', .45, 3.5);
   }
-  // 航空障碍灯：80 米以上的楼
-  for (const b of lots) if (b.h > 190) push(b.x, b.h + 1, b.z, '#ff3b30', .8, 1.2);
 }
 
 export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, renderer } = {}) {
@@ -406,7 +381,8 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
   const lots = buildLots(net.majors, clear, { quality });
   const L = lampData(net.roads);
   // 金融区：高街区合并成“裙楼 + 塔楼”，被取代的地块不再进普通楼的实例
-  const fin = buildFinance(scene, lots, L);
+  const beacons = [...skyline.beacons];
+  const fin = buildFinance(scene, lots, L, beacons);
   const leds = buildScreens(scene); // 金融区 LED 屏（一张图集、一次绘制）
   const streetLots = lots.filter((b) => !fin.used.has(b));
   const places = {}, ptrees = [];
@@ -417,7 +393,8 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
   streetBuildings(scene, streetLots.map((b) => ({ ...b, style: residentialStyle(b) })));
   // 中景环带（5–15 km）：第二个 InstancedMesh，低矮楼体，窗光在着色器里自动退化成平均微光
   const mids = midLots({ quality }); streetBuildings(scene, mids);
-  heroes(scene, L, quality);
+  heroes(scene, beacons, quality);
+  for (const b of streetLots) if (b.h > 190) addRoofBeacon(beacons, b.x, b.h, b.z);
   L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
   const boxes = portYard(scene, L);
   darkLands(scene, L); // 西山、编组站、铁路线、内河堤岸灯
@@ -428,18 +405,17 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
   extraLights(L, net, lots, quality, street.hosts);
   const nCore = L.length / 7, macro = macroLights(L, { quality });
   const lmInfo = lampMaps(L, nCore, lots, quality); // 街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
-  const roofInfo = quality === 'low' ? 0 : roofBoxes(scene, lots.filter((b) => !fin.used.has(b)), quality);
+  const roofInfo = buildRooftops(scene, streetLots, L, quality);
   const northLights = lampData(skyline.roads.slice(0, 1), skyline.lights);
   const harbourLights = lightPoints(northLights, { maxPx: 7, twinkle: harbourTime ? .22 : 0 });
   harbourLights.name = 'harbour-street-and-slope-lights';
   const cityLights = lightPoints(L, { maxPx: 16 });
   scene.add(cityLights, harbourLights);
-  if (harbourTime) {
-    const towerBeacons = lightPoints(skyline.beacons, { maxPx: 5, beacon: true });
-    towerBeacons.name = 'harbour-tower-beacons';
-    for (const points of [harbourLights, towerBeacons]) points.material.uniforms.uTime = harbourTime;
-    scene.add(towerBeacons);
-  }
+  const towerBeacons = lightPoints(beacons, { maxPx: 5, beacon: true });
+  towerBeacons.name = 'roof-tower-beacons';
+  towerBeacons.material.uniforms.uTime = skyTime;
+  if (harbourTime) harbourLights.material.uniforms.uTime = harbourTime;
+  scene.add(towerBeacons);
   setPlaceQuality(quality);
 
   const harbor = buildHarbor().group;
@@ -499,7 +475,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
       lodFrames = 0;
     }
   }
-  return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + skyline.beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
+  return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
     lodStats() {
       const nearIds = [];
       let keep = 0;
@@ -551,8 +527,7 @@ export function reflections(scene, pts, time) {
   mesh.frustumCulled = false; scene.add(mesh); const hasFree = pts.some((p) => p[6]);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   return (cam) => {
-    const over = cam.position.z < coastZ(cam.position.x) - 5 && cam.position.z > northShore(cam.position.x) + 2
-      && !onIsland(cam.position.x, cam.position.z);
+    const over = cam.position.z < coastZ(cam.position.x) - 5 && cam.position.z > northShore(cam.position.x) + 2;
     mesh.visible = over || hasFree; if (!mesh.visible) return;
     // 倒影长度随光源到镜头的距离变长（低机位看远处灯，倒影会被水波拉成长竖条）
     // 岸线倒影最长 1100 米，远处略加宽。

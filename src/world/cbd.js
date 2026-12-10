@@ -10,6 +10,7 @@ import { rng, glowTex, neon, disk } from './kit.js';
 import { facade, DISTRICT_INDEX, LAMP_U, LAMP_GLSL } from './facade.js';
 import { STADIUM_U } from './city-stadium.js';
 import { ZONES, RING, ROAD_W } from './world.js';
+import { addRoofBeacon } from './rooftops.js';
 
 // ---------- 单位几何体（底在 y=0、顶在 y=1、平面占 [-0.5, 0.5]） ----------
 const flat = (g) => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
@@ -58,10 +59,10 @@ const SHAPES = [['box', .26], ['cham', .2], ['round', .14], ['ellip', .1], ['tri
 const pick = (r, list) => { let u = r() * list.reduce((s, [, p]) => s + p, 0); for (const [k, p] of list) if ((u -= p) <= 0) return k; return list[0][0]; };
 /**
  * @param lots buildLots 的全部地块；只处理 CBD 街区网格上的地块（朝向 = 街区方向）
- * @param L 点光数组（停机坪灯、航空障碍灯、屋顶花园灯写进去）
+ * @param L 点光数组（停机坪灯和屋顶花园灯写进去）
  * @returns { used: 被裙楼 / 塔楼取代的地块集合, ... }
  */
-export function buildFinance(scene, lots, L) {
+export function buildFinance(scene, lots, L, beacons) {
   FIN_PARTS.length = 0;
   const Z = ZONES.cbd, ca = Math.cos(Z.ang), sa = Math.sin(Z.ang), r = rng(61), C = collector();
   const toW = (u, v) => [Z.c[0] + u * ca - v * sa, Z.c[1] + u * sa + v * ca];
@@ -94,10 +95,14 @@ export function buildFinance(scene, lots, L) {
     for (const { b, u, v } of picks) {
       const s = Math.max(24, Math.min(40, Math.min(pw, pd) * (picks.length > 1 ? .42 : .6)));
       const cu = Math.max(u0 + s / 2 + 3, Math.min(u1 - s / 2 - 3, u)), cv = Math.max(v0 + s / 2 + 3, Math.min(v1 - s / 2 - 3, v)), [tx, tz] = toW(cu, cv);
-      tower(C, r, { x: tx, z: tz, s, H: Math.max(70, b.h * 1.08), y: ph, rot, L, spires, trees });
+      tower(C, r, { x: tx, z: tz, s, H: Math.max(70, b.h * 1.08), y: ph, rot, L, beacons, spires, trees });
       towersN++;
     }
   }
+  for (const H of HEROES) H.twin?.forEach((h, i) => {
+    C.add('box', { x: H.x + (i * 2 - 1) * H.w * .22, y: H.h, z: H.z,
+      w: H.w * .32, h, d: H.w * .57, style: 5, k: .6 });
+  });
   const mat = facade({ base: '#141a24', metal: .4, rough: .6 }); mat.envMapIntensity = .06;
   const st = C.build(scene, mat);
   // 尖顶（一次绘制）
@@ -110,7 +115,7 @@ export function buildFinance(scene, lots, L) {
 }
 
 /** 一座塔楼：平面形状、收分 / 退台 / 扭转、设备层（在着色器里）、楼顶 */
-function tower(C, r, { x, z, s, H, y, rot, L, spires, trees }) {
+function tower(C, r, { x, z, s, H, y, rot, L, beacons, spires, trees }) {
   let shape = pick(r, SHAPES), w = s, d = s, geo = shape;
   if (shape === 'ellip') { geo = 'round'; d = s * .68; }
   if (shape === 'L') { w = s * 1.15; d = s * 1.15; }
@@ -131,28 +136,32 @@ function tower(C, r, { x, z, s, H, y, rot, L, spires, trees }) {
     tw = w * (1 - taper); td = d * (1 - taper); twistEnd = twist;
   }
   // 楼顶
+  let bx = x, bz = z;
   const R = rot - twistEnd, roof = r(); // 着色器里的扭转方向与 Y 轴旋转相反
   if (roof < .22) { // 楼冠格栅（发光鳍片），有的再加尖顶
     const ch = 10 + r() * 14;
     C.add(geo, { x, y: top, z, w: tw * .92, h: ch, d: td * .92, rot: R, style: 5, k: r() });
     top += ch;
-    if (r() < .4) { const sh = 18 + r() * 30; spires.push([x, top, z, 1.3, sh]); L.push(x, top + sh + 1, z, 1.4, .14, .1, 1.4); }
-  } else if (roof < .36 && (geo === 'box' || geo === 'cham')) { // 斜切顶（玻璃斜面，鳍片发光）
+    if (r() < .4) { const sh = 18 + r() * 30; spires.push([x, top, z, 1.3, sh]); top += sh; }
+  } else if (roof < .36 && (geo === 'box' || geo === 'cham')) { // 斜切顶（玻璃斜面，轮廓发光）
     const ch = Math.min(28, tw * .7);
-    C.add('wedge', { x, y: top, z, w: tw, h: ch, d: td, rot: R, style: 5, k: r() });
+    C.add('wedge', { x, y: top, z, w: tw, h: ch, d: td, rot: R, style: 5, k: -1 - r() });
+    bx += Math.cos(R) * tw * .48; bz -= Math.sin(R) * tw * .48;
     top += ch;
   } else if (roof < .82) { // 机房 + 停机坪
-    C.add('box', { x: x + Math.cos(R) * tw * .18, y: top, z: z - Math.sin(R) * tw * .18, w: tw * .45, h: 5 + r() * 4, d: td * .5, rot: R, style: 7 });
+    bx += Math.cos(R) * tw * .18; bz -= Math.sin(R) * tw * .18;
+    const mh = 5 + r() * 4;
+    C.add('box', { x: bx, y: top, z: bz, w: tw * .45, h: mh, d: td * .5, rot: R, style: 7 });
     if (r() < .55) {
       const hx = x - Math.cos(R) * tw * .2, hz = z + Math.sin(R) * tw * .2, hr = Math.min(tw, td) * .32;
       C.add('round', { x: hx, y: top, z: hz, w: hr * 2, h: 1.6, d: hr * 2, rot: R, style: 4 });
-      for (let a = 0; a < 6.283; a += .785) L.push(hx + Math.cos(a) * hr, top + 2, hz + Math.sin(a) * hr, .25, 1.1, .45, .9); // 停机坪边灯（绿）
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; L.push(hx + Math.cos(a) * hr, top + 2, hz + Math.sin(a) * hr, .71, .39, .16, .92); }
     }
-    top += 6;
+    top += mh;
   } else { // 屋顶花园：几棵小树 + 暖色地灯
     for (let i = 0; i < 5; i++) { const ox = (r() - .5) * tw * .6, oz = (r() - .5) * td * .6; trees.push([x + ox, top, z + oz, 1.8 + r()]); L.push(x + ox * .8, top + .8, z + oz * .8, .8, .55, .3, .9); }
   }
-  if (top > 190) L.push(x, top + 1.5, z, 1.2, .12, .08, 1.2); // 航空障碍灯
+  if (top > 190) addRoofBeacon(beacons, bx, top, bz);
 }
 
 /** 行道树 / 树阵：一个 InstancedMesh，低多边形树冠，被路灯从下方照出一点暖色 */
@@ -184,12 +193,12 @@ function streetGlow(scene, list) {
 }
 
 // ---------- 地标塔 ----------
-/** 6 栋地标塔：楼冠灯只给其中 4 栋（加上体育场和汇兑所塔一共 6 个会发光的顶） */
+/** 金融区主要塔楼，楼冠高度、收分和轮廓各不相同。 */
 export const HEROES = [
   { x: -720, z: -612, w: 54, h: 372, prof: 'cham', taper: .32, crown: [30, 0], spire: 64, flood: [.26, .23, .18, 95] },          // 切角收分 + 塔冠格栅 + 尖顶
   { x: -1010, z: -575, w: 50, h: 292, prof: 'rtri', taper: .22, twist: 1.5, crown: [22, .6], flood: [.18, .23, .29, 80] },      // 扭转的圆角三角形
-  { x: -560, z: -500, w: 40, h: 214, prof: 'rect', d: .8, wedge: [30, .9] },                          // 斜切顶，顶部鳍片发冰蓝光
-  { x: -1180, z: -650, w: 38, h: 182, prof: 'round', helipad: true, flood: [.22, .2, .16, 60] },                                 // 圆塔 + 停机坪
+  { x: -560, z: -500, w: 40, h: 214, prof: 'rect', d: .8, wedge: 38 },                                    // 斜切顶
+  { x: -1180, z: -650, w: 38, h: 182, prof: 'round', twin: [27, 15], flood: [.22, .2, .16, 60] },                                 // 圆塔上的错高双柱冠
   { x: -880, z: -640, w: 40, h: 246, prof: 'rect', d: .85, setback: [.46, .3, .24], crown: [16, .6], spire: 28, flood: [.24, .22, .18, 70] }, // 三级退台
   { x: -620, z: -380, w: 36, h: 168, prof: 'tri', taper: .18 },                                      // 三角收分
 ];
@@ -229,7 +238,7 @@ function towerGeo(prof, w, d, h, taper = 0, twist = 0) {
   return g;
 }
 
-export function heroes(scene, L, quality) {
+export function heroes(scene, beacons, quality) {
   const g = new THREE.Group(), r = rng(13), spM = new THREE.MeshStandardMaterial({ color: '#2a3242', metalness: .7, roughness: .4 });
   const round = (p) => (p === 'round' || p === 'rtri' ? 1 : 0);
   const part = (prof, w, d, h, y, H, style, k, taper = 0, twist = 0) => {
@@ -238,34 +247,32 @@ export function heroes(scene, L, quality) {
   };
   for (const H of HEROES) {
     const w = H.w, d = H.w * (H.d || 1);
-    let top = H.h, wt = w, dt = d;
+    let top = H.h, wt = w, dt = d, bx = H.x;
     // 裙楼：所有地标塔都落在一座 5 层裙楼上
     part('rect', w * 1.7, d * 1.5, 22.5, 0, H, 6, 0);
     if (H.setback) {
       let y = 22.5; const fr = H.setback;
       fr.forEach((f, i) => { const hh = i === fr.length - 1 ? H.h - y : (H.h - 22.5) * f; part(H.prof, wt, dt, hh, y, H, 1, 0); y += hh; if (i < fr.length - 1) { wt *= .8; dt *= .8; } });
     } else {
-      const bodyH = H.h - 22.5 - (H.wedge ? H.wedge[0] : 0);
+      const bodyH = H.h - 22.5 - (H.wedge ?? 0);
       part(H.prof, w, d, bodyH, 22.5, H, 1, 0, H.taper || 0, H.twist || 0);
       wt = w * (1 - (H.taper || 0)); dt = d * (1 - (H.taper || 0)); top = 22.5 + bodyH;
     }
-    if (H.crown) { // 塔冠格栅：同样的轮廓，收进一点，竖向鳍片发光
+    if (H.crown) { // 收进一点的楼冠，沿顶部留出暖白轮廓
       const [ch, k] = H.crown, tw = H.twist || 0;
       const c = part(H.prof, wt * .94, dt * .94, ch, top, H, 5, k, .08, 0); c.rotation.y = -tw; top += ch;
     }
     if (H.wedge) { // 斜切顶
-      const [ch, k] = H.wedge, geo = unitGeos().wedge.clone().scale(wt, ch, dt).translate(0, -ch / 2, 0);
-      const m = new THREE.Mesh(geo, Object.assign(facade({ base: '#18202c', style: 5, district: 1, temp: top, size: [wt, ch, dt], seed: r(), shp: [0, 0, 0, k] }), { envMapIntensity: .1 }));
-      m.position.set(H.x, top + ch / 2, H.z); g.add(m); top += ch;
+      const ch = H.wedge, geo = unitGeos().wedge.clone().scale(wt, ch, dt).translate(0, -ch / 2, 0);
+      const m = new THREE.Mesh(geo, Object.assign(facade({ base: '#18202c', style: 5, district: 1, temp: top, size: [wt, ch, dt], seed: r(), shp: [0, 0, 0, -1] }), { envMapIntensity: .1 }));
+      m.position.set(H.x, top + ch / 2, H.z); g.add(m); top += ch; bx += wt * .48;
     }
-    if (H.helipad && quality !== 'low') {
-      const hp = new THREE.Mesh(new THREE.CylinderGeometry(w * .36, w * .36, 1.4, 32), new THREE.MeshStandardMaterial({ color: '#1c222c', roughness: .8 }));
-      hp.position.set(H.x, top + 3.5, H.z); g.add(hp);
-      for (let a = 0; a < 6.283; a += .524) L.push(H.x + Math.cos(a) * w * .36, top + 4.6, H.z + Math.sin(a) * w * .36, .25, 1.1, .45, .9);
-      const mech = part('round', w * .8, w * .8, 2.8, top, H, 7, 0); top += 4;
+    if (H.twin) {
+      bx -= H.w * .22;
+      top += H.twin[0];
     }
     if (H.spire && quality !== 'low') { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0, 1.4, H.spire, 8), spM); sp.position.set(H.x, top + H.spire / 2, H.z); g.add(sp); top += H.spire; }
-    L.push(H.x, top + 1, H.z, 1.6, .16, .12, 1.6); // 航空障碍灯
+    addRoofBeacon(beacons, bx, top, H.z);
   }
   scene.add(g);
   return g;
