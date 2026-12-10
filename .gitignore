@@ -21,3 +21,6 @@ video/**/assets/
 video/**/out/
 video/**/__pycache__/
 video/**/*.zip
+
+# 头脑风暴预览页（本地）
+.superpowers/
