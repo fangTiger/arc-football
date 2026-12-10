@@ -37,13 +37,16 @@ function coastOutline() {
 }
 
 function shoreGeometry(outline, depths, sea = false) {
-  const pos = [], uv = [], index = [];
+  const pos = [], uv = [], banks = [], index = [];
   const width = depths.length;
   outline.forEach(([x, coast], i) => {
     for (let j = 0; j < width; j++) {
       const z = typeof depths[j] === 'function' ? depths[j](x) : depths[j] ?? coast;
       pos.push(x, 0, z);
-      if (sea) uv.push(.5 + x / 160000, .5 - z / 160000);
+      if (sea) {
+        uv.push(.5 + x / 160000, .5 - z / 160000);
+        banks.push(coast - z, z - (northShore(x) - 24));
+      }
       if (!i || !j || x === outline[i - 1][0]) continue;
       const a = (i - 1) * width + j - 1, b = i * width + j - 1;
       index.push(a, a + 1, b, b, a + 1, b + 1);
@@ -52,6 +55,7 @@ function shoreGeometry(outline, depths, sea = false) {
   const geometry = new THREE.BufferGeometry().setIndex(index).setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   if (sea) {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute('banks', new THREE.Float32BufferAttribute(banks, 2));
     geometry.computeVertexNormals();
   }
   return geometry;
@@ -79,6 +83,14 @@ function groundMat() {
         col += vec3(.017, .0105, .006) * spill * (1. - park * .8);
         float ao = aoAt(vW.xz);
         col += lampAt(vW.xz) * .1 * (1. - .7 * ao) * (1. - .6 * park);
+        vec3 eye = cameraPosition - vW;
+        float dist = length(eye);
+        if (dist < 290.) {
+          float grazing = 1. - abs(eye.y / max(dist, 1.));
+          vec2 away = -normalize(eye.xz + vec2(1e-4));
+          col += lampAt(vW.xz + away * 14.) * .19 * grazing * grazing
+            * (1. - smoothstep(65., 290., dist)) * (1. - ao) * (1. - park);
+        }
         col *= 1. - .55 * ao;
         vec2 p = vW.xz, q = abs(fract(p / 24. + .5) - .5) * 24., w = fwidth(p);
         float fine = max(hl(q.x, w.x), hl(q.y, w.y)) * smoothstep(2., 6., 24. / max(w.x, w.y));
@@ -100,7 +112,7 @@ function terrain(scene, SK) {
   const ig = disk(1, 128), ip = ig.attributes.position;
   for (let i = 1; i < ip.count; i++) { const a = Math.atan2(ip.getY(i), ip.getX(i)), k = 1.04 + .04 * Math.sin(3 * a + .5) + .02 * Math.sin(8 * a + 1.3); ip.setXY(i, ip.getX(i) * k, ip.getY(i) * k); }
   const isl = new THREE.Mesh(ig, gm); isl.rotation.x = -Math.PI / 2; isl.scale.set(ISLAND.rx, ISLAND.rz, 1); isl.position.set(ISLAND.cx, .4, ISLAND.cz); scene.add(isl);
-  const wm = waterMaterial(SK.water, 900);
+  const wm = waterMaterial(SK.water, 900, true);
   // 海面推后一点深度（多边形偏移）。陆地只比海面高 0.4 米，俯瞰 3 公里外深度精度约 0.2 米，海面会从地面下“穿”出来，成一条条横向的深色矩形
   wm.polygonOffset = true; wm.polygonOffsetFactor = 2; wm.polygonOffsetUnits = 8;
   // 海面两端贴合岸线，山脊背后露出天空。
@@ -438,7 +450,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   gem.onBeforeRender = (r, s, cam) => { const d = cam.position.length(), k = Math.min(1, Math.max(0, (d - 2000) / 6000)); gem.material.opacity = k * k; };
   const flows = buildFxFlow(places.fx.world(places.fx.hub), places.stadium.world(places.stadium.hub));
   scene.add(flows.mesh);
-  // 水面倒影（只在镜头位于水面上方时显示）：岸线灯、CBD 地标塔、港口高杆灯、跨海大桥
+  // 水面倒影：本岸灯光从海上可见，对岸和船灯也能从陆上看见。
   const rr = rng(31), refl = [];
   for (let x = -2200; x <= 2400; x += 30 + rr() * 30) { if (x > PORT.x0 - 20 && x < PORT.x1 + 20) continue; refl.push([x, coastZ(x) - 4, rr() < .7 ? '#ffb468' : '#d9e6ff', 6 + rr() * 8, 200 + rr() * 220, .35 + rr() * .3]); }
   // CBD 沿岸一排暗淡的暖白倒影：密集窗光在水里的总和（像浦东外滩的水面）
@@ -448,7 +460,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   for (let i = 4; i < br.pts.length - 4; i += 4) refl.push([br.pts[i][0], br.pts[i][1], '#ffa04a', 8, 140, .4]);
   refl.push(...shipRefl, ...skyline.reflections);
   const bridgeTraffic = buildBridgeFlow(scene, br, places.mint.group.position);
-  const aimRefl = reflections(scene, refl);
+  const aimRefl = reflections(scene, refl, skyTime);
   applyHeightFog(scene);
   const lastLodCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lodFrames = 0;
@@ -462,7 +474,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
       lodFrames = 0;
     }
   }
-  return { places, bridgeTops, bridgeTraffic, screens: leds, updateView, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + skyline.beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
+  return { places, bridgeTops, bridgeTraffic, screens: leds, updateView, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + skyline.beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
     lodStats() {
       const nearIds = [];
       let keep = 0;
@@ -477,28 +489,40 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
       flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); street.update(t, opts.reduced); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
       skyTime.value = opts.reduced ? -1 : t;
       if (harbourTime) harbourTime.value = opts.reduced ? -1 : t;
-      if (opts.camera) updateView(opts.camera);
+      if (opts.camera) {
+        updateView(opts.camera);
+        street.updateDetails(opts.camera.position, opts.streetDetails);
+      }
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };
 }
 
-/** 水面倒影：在发光物体下方铺加色竖条（便宜的假反射），倒影永远从光源指向镜头 */
-let streakT;
-function streakTex() {
-  if (streakT) return streakT;
-  const [c, g] = canvas(64, 1024), r = rng(5); g.clearRect(0, 0, 64, 1024);
-  // 细波纹把倒影打碎——行距更大、约三成行直接断开、离光源越远越淡（指数 1.1 → 1.9）
-  for (let y = 0; y < 1024; y += 4 + r() * 7) {
-    if (y > 40 && r() < .3) continue;
-    const v = y / 1024, w = (.2 + r() * .8) * 64 * (1 - v * .5), a = Math.pow(1 - v, 1.9) * (.25 + r() * .75);
-    const gr = g.createLinearGradient(32 - w / 2, 0, 32 + w / 2, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(32 - w / 2 + (r() - .5) * 10, y, w, 1.5 + r() * 2.5);
-  }
-  return (streakT = tex(c, false));
-}
-export function reflections(scene, pts) {
-  // 一个 InstancedMesh：所有倒影条一次绘制，颜色放在实例色里
-  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: streakTex(), color: new THREE.Color(1.35, 1.35, 1.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), pts.length);
+/** 倒影沿视线伸展，亮带随世界坐标的波峰左右摇动。 */
+export function reflections(scene, pts, time) {
+  const material = new THREE.ShaderMaterial({ uniforms: { uTime: time },
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    vertexShader: `varying vec2 vUv,vWater; varying vec3 vLight;
+      void main() {
+        vUv=uv; vLight=instanceColor;
+        vec4 point=instanceMatrix*vec4(position,1.);
+        vWater=point.xz;
+        gl_Position=projectionMatrix*modelViewMatrix*point;
+      }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv,vWater; varying vec3 vLight;
+      void main() {
+        float t=mod(max(0.,uTime),1000.);
+        float falloff=clamp(vUv.y,0.,1.);
+        float wave=dot(vWater,vec2(.13,.57));
+        float fine=dot(vWater,vec2(-.19,1.05));
+        float wiggle=.105*sin(wave+t*1.25)+.055*sin(fine-t*1.74);
+        float x=abs(vUv.x-.5-wiggle*mix(1.,.28,falloff));
+        float body=1.-smoothstep(.035,.46,x);
+        float core=1.-smoothstep(0.,.24,x);
+        float crest=mix(smoothstep(-.26,.78,sin(wave+t*1.25)),.47,smoothstep(.45,2.4,fwidth(wave)));
+        float light=(body*.075+core*(.18+.37*crest))*falloff*(.65+.35*falloff);
+        gl_FragColor=vec4(vLight*light,1.);
+      }` });
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, pts.length);
   const c = new THREE.Color(); pts.forEach(([, , col, , , k], i) => mesh.setColorAt(i, c.set(col).multiplyScalar(k)));
   mesh.frustumCulled = false; scene.add(mesh); const hasFree = pts.some((p) => p[6]);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();

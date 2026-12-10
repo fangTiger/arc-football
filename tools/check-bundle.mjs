@@ -78,7 +78,9 @@ assert.match(city, /^assets\/city-[^/]+\.js$/);
 const harbourSkylineBudget = 10_000;
 // 低云、星空和分层雾随城市加载。
 const exteriorAtmosphereBudget = 500;
-budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget + exteriorAtmosphereBudget);
+// 路面标线、倒影及岸线着色，近景陈设仍单独按需加载。
+const exteriorReflectionBudget = 1_400;
+budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget + exteriorAtmosphereBudget + exteriorReflectionBudget);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -296,6 +298,10 @@ budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
 const mapFiles = related('src/scenes/city.js');
+const streetDetail = manifest['src/world/street-detail.js'];
+assert.ok(streetDetail?.isDynamicEntry && !initial.includes(streetDetail.file) && !mapFiles.includes(streetDetail.file),
+  '近景街道细节须有独立分块且不可预载');
+
 assert.ok(interiors.includes(cinema) && manifest[player]?.isDynamicEntry, '放映厅室内与播放层应按需加载');
 const cinemaFiles = related(cinema, [...initial, ...registryFiles, ...mapFiles]);
 const playerFiles = related(player, [...initial, ...mapFiles]);
@@ -314,5 +320,6 @@ const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map
 // 同时计入地图静态依赖中的立面细节。
 const exteriorFacadeBudget = 1_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
-  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget + exteriorFacadeBudget);
+  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
+    + exteriorFacadeBudget + exteriorReflectionBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

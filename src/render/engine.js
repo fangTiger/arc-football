@@ -23,17 +23,18 @@ export function lerpGrade(a, b, t) {
   const result = { ...STADIUM_GRADE, ...a };
   result.bloom = result.bloom.map((value, i) => blend(value, b.bloom?.[i] ?? value));
   for (const key of ['exposure', ...gradeKeys]) result[key] = blend(result[key], b[key] ?? result[key]);
+  if (a.night != null || b.night != null) result.night = blend(a.night ?? 0, b.night ?? 0);
   return result;
 }
 
 // 球场沿用原颗粒和暗角公式，黑位和缩放开启时才走对应运算。
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null }, time: { value: 0 }, flash: { value: 0 }, flashColor: { value: new THREE.Color('#ffffff') },
+    tDiffuse: { value: null }, time: { value: 0 }, night: { value: 0 }, flash: { value: 0 }, flashColor: { value: new THREE.Color('#ffffff') },
     ...Object.fromEntries(gradeKeys.map(key => [key, { value: STADIUM_GRADE[key] }])),
   },
   vertexShader: VS,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time,flash,contrast,grain,toe,zoom,vig,vigInner;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time,night,flash,contrast,grain,toe,zoom,vig,vigInner;
     uniform vec3 flashColor; varying vec2 vUv;
     float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
     void main(){ vec2 d=vUv-.5; vec3 c=texture2D(tDiffuse,vUv).rgb;
@@ -45,6 +46,13 @@ const GradeShader = {
       if(toe>0.){
         c=max(c-toe,0.)/(1.-toe);
         c=mix(c*c/(toe*4.+1e-4),c,smoothstep(0.,toe*4.,c));
+      }
+      if(night>0.){
+        float l=dot(max(c,0.),vec3(.2126,.7152,.0722));
+        float shadow=smoothstep(0.,.10,l)*(1.-smoothstep(.13,.44,l));
+        float lamp=smoothstep(.28,.73,l)*(1.-smoothstep(.81,1.,l));
+        c+=night*(shadow*vec3(-.003,.005,.020)+lamp*vec3(.019,.005,-.023)
+          +.012*smoothstep(0.,.09,l)*(1.-smoothstep(.48,.85,l)));
       }
       float v=smoothstep(.95,vigInner,length(d*vec2(1.15,1.))); c*=mix(vig,1.,v);
       c+=(rnd(vUv*917.)-.5)*grain;
@@ -118,6 +126,7 @@ function createEngine() {
     renderer.toneMappingExposure = values.exposure;
     [bloom.strength, bloom.radius, bloom.threshold] = values.bloom;
     for (const key of gradeKeys) grade.uniforms[key].value = values[key];
+    grade.uniforms.night.value = values.night ?? 0;
   }
 
   let dual;

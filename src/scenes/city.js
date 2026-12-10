@@ -313,6 +313,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     updatePoints(now);
     world.update(now / 1000, {
       camera: transitionCamera ? undefined : viewCamera, reduced,
+      streetDetails: active && !switching && !loan && !low(),
       led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
       mintHeat: signLevel(heat.mint?.ratio ?? 0),
       beatAge: (now - beatAt) / 1000,
@@ -441,6 +442,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function parkMap(preserve) {
     parked = preserve;
+    world.releaseStreetDetails();
     hud.show(false);
     document.body.classList.remove('city-active');
     controls.suspend({ preserve });
@@ -528,6 +530,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       pendingFog?.abort();
       sampler?.stop();
       sampler = null;
+      world.releaseStreetDetails();
       controls.dispose();
       travel?.dispose();
       hud.dispose();

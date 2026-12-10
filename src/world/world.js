@@ -278,16 +278,23 @@ const GLOW = [['#ff9a3d', .5], ['#ffa24a', .4], ['#ffe0bc', .2], ['#cfe0ff', .03
 /** 直线小街只保留首尾两点（三角面省一个数量级）；弯路保持原采样 */
 function simplify(rd) { return rd.cls >= 2 && !rd.y ? [rd.pts[0], rd.pts[rd.pts.length - 1]] : rd.pts; }
 export function roadMesh(roads) {
-  const P = [], UV = [], COL = [], IDX = []; let base = 0;
+  const P = [], UV = [], COL = [], MARK = [], IDX = []; let base = 0;
   const c = new THREE.Color();
   roads.forEach(rd => {
     const pts = simplify(rd), n = pts.length, [hex, k] = GLOW[rd.cls]; c.set(hex).multiplyScalar(k);
-    let u = 0;
+    const grid = ZONES[rd.zone], junctions = grid && rd.axis != null && rd.zone !== 'sub' ? grid : null;
+    const angle = (junctions?.ang ?? 0) + (rd.axis === 0 ? Math.PI / 2 : 0);
+    let u = junctions ? (pts[0][0] - grid.c[0]) * Math.cos(angle) + (pts[0][1] - grid.c[1]) * Math.sin(angle) : 0;
     for (let i = 0; i < n; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1;
       const nx = -tz / L * rd.w / 2, nz = tx / L * rd.w / 2, y = (rd.y ? rd.y[Math.round(i / (n - 1) * (rd.y.length - 1))] : 0) + .55 + rd.cls * .04;
       if (i) u += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      for (const s of [-1, 1]) { P.push(pts[i][0] + nx * s, y, pts[i][1] + nz * s); UV.push(u, s); COL.push(c.r, c.g, c.b); }
+      for (const s of [-1, 1]) {
+        P.push(pts[i][0] + nx * s, y, pts[i][1] + nz * s);
+        UV.push(u, s);
+        COL.push(c.r, c.g, c.b);
+        MARK.push(rd.w, junctions?.sp ?? 0);
+      }
       if (i) IDX.push(base + (i - 1) * 2, base + (i - 1) * 2 + 1, base + i * 2, base + i * 2, base + (i - 1) * 2 + 1, base + i * 2 + 1);
     }
     base += n * 2;
@@ -295,22 +302,44 @@ export function roadMesh(roads) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aUV', new THREE.Float32BufferAttribute(UV, 2));
   g.setAttribute('aCol', new THREE.Float32BufferAttribute(COL, 3));
+  g.setAttribute('aMark', new THREE.Float32BufferAttribute(MARK, 2));
   g.setIndex(IDX);
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uCityFog: fogDensity, ...LAMP_U },
-    vertexShader: `attribute vec2 aUV; attribute vec3 aCol; varying vec2 vUV; varying vec3 vCol; varying float vD; varying vec3 vW;
+    vertexShader: `attribute vec2 aUV,aMark; attribute vec3 aCol; varying vec2 vUV,vMark; varying vec3 vCol; varying float vD; varying vec3 vW;
       ${HFOG_GLSL}
-      void main(){ vUV = aUV; vCol = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.); vW = (modelMatrix * vec4(position, 1.)).xyz; vD = hFogT(vW); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec2 vUV; varying vec3 vCol; varying float vD; varying vec3 vW;
+      void main(){ vUV = aUV; vMark = aMark; vCol = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.); vW = (modelMatrix * vec4(position, 1.)).xyz; vD = hFogT(vW); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec2 vUV,vMark; varying vec3 vCol; varying float vD; varying vec3 vW;
       ${LAMP_GLSL}
+      float stripe(float p, float width, float aa) {
+        return 1. - smoothstep(width - aa, width + aa, abs(p));
+      }
       void main(){
         float v = vUV.y, av = abs(v);
         float ao = aoAt(vW.xz);
         vec3 c = vCol * (.42 + .58 * (1. - av * av)) * .1 + lampAt(vW.xz) * .7 * (1. - .5 * ao);
         vec3 toC = cameraPosition - vW; float dC = length(toC); vec2 dir = -toC.xz / max(length(toC.xz), 1e-3);
-        float graze = pow(1. - clamp(toC.y / dC, 0., 1.), 3.);
-        vec3 wet = lampAt(vW.xz + dir * 6.) * .9 + lampAt(vW.xz + dir * 13.) * .7 + lampAt(vW.xz + dir * 22.) * .5 + lampAt(vW.xz + dir * 34.) * .3;
-        c += wet * .3 * graze;
+        float graze = pow(1. - clamp(toC.y / max(dC, 1.), 0., 1.), 2.);
+        vec2 p = vW.xz;
+        vec3 wet = lampAt(p + dir * 5.) + lampAt(p + dir * 12.) * .85
+                 + lampAt(p + dir * 24.) * .58 + lampAt(p + dir * 42.) * .32;
+        float nearRoad = 1. - smoothstep(65., 430., dC);
+        float lateral = dot(p, vec2(dir.y, -dir.x));
+        float gloss = .56 + .31 * sin(lateral * 1.48 + sin(vUV.x * .29)) + .13 * sin(lateral * 3.7);
+        c += wet * graze * mix(.29, .37 + .62 * gloss, nearRoad) * (1. - .8 * ao);
+        // 车道标线按像素覆盖率淡出；网格街道在相邻街道两侧留出过街位置。
+        float side = v * vMark.x * .5, aa = max(fwidth(side) * .55, .025);
+        float sidewalk = smoothstep(.76, .88, av);
+        float curb = stripe(abs(side) - vMark.x * .45, .075, aa);
+        float dash = stripe(mod(vUV.x + 4., 12.) - 6., 1.35, max(fwidth(vUV.x) * .6, .03));
+        float center = stripe(side, .075, aa) * dash;
+        float spacing = max(vMark.y, 1.);
+        float junction = abs(mod(vUV.x + spacing * .5, spacing) - spacing * .5);
+        float zebra = stripe(junction - 8.3, 1.65, max(fwidth(vUV.x) * .6, .03))
+          * stripe(mod(side + .46, .92) - .46, .245, aa) * (1. - smoothstep(.65, .73, av)) * step(2., vMark.y);
+        center *= max(1. - step(2., vMark.y), smoothstep(10., 12., junction));
+        c += nearRoad * (mix(vec3(.007,.011,.017), vec3(.032,.025,.022), sidewalk)
+          + (vec3(.13,.12,.105) + wet * .23) * max(zebra, max(curb * .68, center * .58)));
         gl_FragColor = vec4(c * vD, 1.); }` });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 2;
   return { mesh: m };

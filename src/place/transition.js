@@ -7,7 +7,7 @@ import { idleFrame } from './stadium-warm.js';
 const { lerp, smoothstep } = MathUtils;
 const top = new Vector3(0, 225, 70);
 const center = new Vector3(0, 0, -4);
-export const CITY_GRADE = { exposure: 1.12, bloom: [.3, .45, .78], vig: .8, contrast: 1.07, grain: 0, toe: .012 };
+export const CITY_GRADE = { exposure: 1.12, bloom: [.3, .45, .83], vig: .8, contrast: 1.07, grain: 0, toe: .012, night: 1 };
 
 export const stadiumMix = p => [smoothstep(p, .45, .58), smoothstep(p, .84, .97)];
 

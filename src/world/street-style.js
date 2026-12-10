@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canvas, glowTex, rng, tex } from './kit.js';
+import { canvas, rng, tex } from './kit.js';
 import { ZONES, zoneOf } from './world.js';
 
 const signs = [
@@ -170,72 +170,6 @@ function buildTaxi() {
   return taxi;
 }
 
-function streetDetails(group, road, lots, r) {
-  const detail = [], pools = [], { ang, c, sp } = ZONES.mkt;
-  const angle = -ang, ca = Math.cos(angle), sa = Math.sin(angle);
-  const [start] = road.pts;
-  const centerX = z => start[0] + (z - start[1]) * sa / ca;
-  const put = (x, y, z, w, h, d, tint) => detail.push([x, y, z, w, h, d, angle, tint]);
-  const warm = new THREE.Color('#e7a95e').multiplyScalar(.32);
-  const cool = new THREE.Color('#9caac9').multiplyScalar(.24);
-  for (let z = 219; z < 432; z += 26) {
-    const x = centerX(z);
-    put(x, .465, z, road.w, .025, 26.5, '#353740');
-    put(x, .505, z + 5, .11, .026, 7.2, '#77716c');
-    for (const side of [-1, 1]) {
-      const o = side * (road.w / 2 + .65);
-      put(x + o * ca, .66, z - o * sa, 1.30, .26, 26.3, '#51494a');
-      put(x + (o - side * .57) * ca, .81, z - (o - side * .57) * sa, .12, .14, 26.28, '#72635b');
-    }
-    const side = (Math.round(z / 26) % 2) * 2 - 1;
-    const px = x + road.w * .50 * side;
-    put(px, 3.02, z, .12, 5.26, .12, '#5b5155');
-    put(px - side * .72, 5.58, z, 1.5, .11, .14, '#645652');
-    put(px - side * 1.28, 5.50, z, .52, .09, .30, '#e4b77f');
-    pools.push([px - side * 1.42, .849, z, 12, 1, 14.5, angle, side < 0 ? warm : cool]);
-  }
-  for (const block of [2, 3, 4]) {
-    const z = c[1] + block * sp * ca - sp * sa + 6;
-    if (z > 433) continue;
-    for (let k = -3; k <= 3; k++) {
-      const o = k * 1.03;
-      put(centerX(z) + o * ca, .511, z - o * sa, .53, .025, 3.4, '#8e8277');
-    }
-  }
-  for (const lot of lots) {
-    const side = Math.sign(lot.x - centerX(lot.z));
-    const edgeX = lot.x - side * lot.w * .5 * ca, edgeZ = lot.z + side * lot.w * .5 * sa;
-    const exterior = (u, y, v, w, h, d, color) =>
-      put(edgeX - side * u * ca + v * sa, y, edgeZ + side * u * sa + v * ca, w, h, d, color);
-    const length = Math.min(14, lot.d * .84);
-    exterior(1.21, 3.82, 0, 2.42, .35, length, '#70605c');
-    exterior(2.41, 3.92, 0, .14, .26, length + .12, '#8b7668');
-    for (let v = -length * .5 + .38; v < length * .5; v += 2.75) {
-      exterior(2.17, 2.08, v, .27, 3.54, .23, '#6e615b');
-      exterior(.19, 2.2, v + .74, .17, 2.40, 1.25, r() < .42 ? '#a17e56' : '#574c53');
-    }
-    for (let y = 6.5; y < Math.min(lot.h - 1, 17); y += 3.1) {
-      const v = (r() - .5) * length * .55;
-      exterior(.64, y, v, 1.3, .20, length * .61, '#736462');
-      exterior(1.27, y + .71, v, .08, .10, length * .61, '#a39889');
-      for (let i = -2; i <= 2; i++) exterior(1.27, y + .40, v + i * length * .13, .045, .66, .056, '#82726a');
-      exterior(.25, y + .89, v - .9, .51, .54, .76, '#a3a09b');
-      for (let i = -1; i <= 1; i++) exterior(.518, y + .89 + i * .10, v - .9, .024, .027, .51, '#585357');
-      if (r() < .69) {
-        exterior(.83, y + 1.73, v + .5, 1.45, .052, .052, '#80726c');
-        exterior(1.04, y + 1.38, v + .46, .57, .59, .047, r() < .5 ? '#aa7679' : '#9298aa');
-        exterior(.76, y + 1.31, v + .66, .41, .69, .047, '#d1bca4');
-      }
-    }
-  }
-  const hardware = instances(new THREE.BoxGeometry(), detail);
-  hardware.name = 'market-arcades-and-street';
-  const poolGeo = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
-  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1 });
-  group.add(hardware, instances(poolGeo, pools, poolMat));
-}
-
 export function buildStreetStyle(scene, roads, lots, quality) {
   const r = rng(603), mounts = [], panels = [], hosts = new Set(), arcadeLots = [];
   const signTime = { value: 0 };
@@ -266,7 +200,7 @@ export function buildStreetStyle(scene, roads, lots, quality) {
         const z = edgeZ - side * shift * sin + tangent[1] * offset;
         const tile = Math.floor(r() * signs.length);
         const gain = .55 + r() * .38;
-        panels.push([x, y, z, w, h, tile, layout, gain, r()]);
+        panels.push([x, y, z, w, h, tile, layout, gain, r(), signs[tile][1]]);
         mounts.push([x + side * shift * cos * .5, y + h * .31, z + side * shift * sin * .5, shift, .12, .13, -ang, '#635052']);
         mounts.push([x, y, z, w + .19, h + .18, .22, -ang, '#392c41']);
       };
@@ -311,7 +245,13 @@ export function buildStreetStyle(scene, roads, lots, quality) {
           vec2 edge = min(vSignUv, 1. - vSignUv);
           float border = 1. - smoothstep(.06, .16, min(edge.x, edge.y));
           float bulbs = smoothstep(.57, .87, sin((vSignUv.x + vSignUv.y) * 42. - uSignTime * 6. + vSign.w * 18.));
-          diffuseColor.rgb *= vSign.z * flicker * (1. + step(.64, vSign.w) * border * bulbs * .20);`);
+          // 保留灯箱底色，只有彩色边条与文字跨过泛光阈值。
+          vec3 ink = diffuseColor.rgb;
+          float brightInk = smoothstep(.12, .69, max(ink.r, max(ink.g, ink.b)));
+          float saturation = max(ink.r, max(ink.g, ink.b)) - min(ink.r, min(ink.g, ink.b));
+          float tube = brightInk * (.25 + .40 * saturation + .41 * border);
+          diffuseColor.rgb *= (vSign.z + 1.85 * tube) * flicker
+            * (1. + step(.64, vSign.w) * border * bulbs * .20);`);
     };
     scene.add(faces);
   }
@@ -322,9 +262,40 @@ export function buildStreetStyle(scene, roads, lots, quality) {
   if (road) {
     traffic.push([buildBus(), 1, 350, 4.0], [buildTaxi(), -1, 386, 5.6]);
     local.add(...traffic.map(([vehicle]) => vehicle));
-    if (quality !== 'low') streetDetails(local, road, arcadeLots, r);
     scene.add(local);
   }
+  let detail, pending, wantsDetail = false, failed = false;
+  function releaseDetails() {
+    wantsDetail = false;
+    failed = false;
+    pending = null;
+    detail?.dispose();
+    detail = null;
+  }
+
+  function updateDetails(position, enabled) {
+    wantsDetail = Boolean(enabled && road && quality !== 'low'
+      && Math.hypot(position.x - 995, position.z - 320, position.y) < 245);
+    if (!wantsDetail) failed = false;
+    if (detail) detail.group.visible = wantsDetail;
+    if (!wantsDetail || detail || pending || failed) return;
+    const request = import('./street-detail.js');
+    pending = request;
+    request.then(({ buildStreetDetail }) => {
+      if (pending !== request) return;
+      if (wantsDetail) {
+        detail = buildStreetDetail({ road, lots: arcadeLots, signs: panels, traffic, zone: ZONES.mkt, instances });
+        scene.add(detail.group);
+      }
+      pending = null;
+    }).catch(error => {
+      if (pending !== request) return;
+      pending = null;
+      failed = wantsDetail;
+      console.warn('近景街道细节加载失败', error);
+    });
+  }
+
   function update(time, reduced) {
     signTime.value = reduced ? 0 : time % 1000;
     if (!local.visible) return;
@@ -333,9 +304,10 @@ export function buildStreetStyle(scene, roads, lots, quality) {
       vehicle.position.set(pose.x, .56, pose.z);
       vehicle.rotation.y = pose.yaw;
     }
+    if (detail?.group.visible) detail.update();
   }
   update(0, false);
-  return { hosts, update, updateView(position) {
+  return { hosts, update, updateDetails, releaseDetails, updateView(position) {
     local.visible = Math.hypot(position.x - 995, position.z - 320, position.y) < 670;
   } };
 }

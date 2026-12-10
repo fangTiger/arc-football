@@ -53,3 +53,10 @@ test('双场景写入独立的半精度目标，遮罩与两侧混合参数交�
   assert.deepEqual(draws, [{ scene: a, camera: cameraA, target: output }]);
   pass.dispose();
 });
+
+test('外景色温在地图与共用引擎的中性色场景之间淡入淡出', () => {
+  const city = { ...STADIUM_GRADE, night: 1 };
+  assert.equal(lerpGrade(STADIUM_GRADE, city, .5).night, .5);
+  assert.equal(lerpGrade(city, STADIUM_GRADE, .5).night, .5);
+  assert.equal(lerpGrade(city, STADIUM_GRADE, 1).night, 0);
+});

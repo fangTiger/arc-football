@@ -12,7 +12,7 @@ export function rippleNormal(size = 256) {
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-export function waterMaterial(color, repeats) {
+export function waterMaterial(color, repeats, coastal = false) {
   const n = rippleNormal(); n.repeat.setScalar(repeats);
   const m = new THREE.MeshStandardMaterial({ color: '#04070d', roughness: .3, metalness: .9, emissive: '#000000', normalMap: n, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .05 });
   // 夜景水面不该反射 RoomEnvironment 的室内灯板，只保留 15% 的间接镜面；
@@ -23,6 +23,22 @@ export function waterMaterial(color, repeats) {
     sh.fragmentShader = 'uniform vec3 uSkyW;\n' + sh.fragmentShader
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float fr = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 5.); totalEmissiveRadiance += uSkyW * (.035 + .3 * fr) * (.55 + .9 * clamp(normal.x * 6. + .5, 0., 1.)); }')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectSpecular *= .08;');
+    if (coastal) {
+      sh.vertexShader = 'attribute vec2 banks; varying vec2 vBanks;\n' + sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vBanks = banks;');
+      sh.fragmentShader = 'varying vec2 vBanks;\n' + sh.fragmentShader
+        .replace('#include <lights_fragment_begin>', `{
+          // 在相机空间用平坦水面的法线计算远海亮度，避免法线贴图打碎地平线。
+          float grazing = pow(1. - clamp(dot(normalize(vViewPosition), nonPerturbedNormal), 0., 1.), 4.);
+          totalEmissiveRadiance += uSkyW * (.07 + .60 * grazing);
+          float nearBank = exp(-max(vBanks.x, 0.) / 15.);
+          float farBank = exp(-max(vBanks.y - 24., 0.) / 19.) * smoothstep(14., 24., vBanks.y);
+          float coast = (nearBank + farBank * .72) * (.40 + .60 * grazing);
+          totalEmissiveRadiance += vec3(.094,.056,.031) * coast;
+        }
+        #include <lights_fragment_begin>`);
+    }
   };
+  m.customProgramCacheKey = () => coastal ? 'water-coastal' : 'water';
   return m;
 }
