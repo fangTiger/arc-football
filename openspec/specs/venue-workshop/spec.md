@@ -8,7 +8,7 @@ TBD - created by archiving change add-venue-workshop. Update Purpose after archi
 
 #### Scenario: 进场先出画面
 - **WHEN** 用户在 22:00 进入工坊
-- **THEN** 最近约 1 小时的事件先显示，随后每段后台补读提交时显示“正在补读，已回溯到 HH:MM”，补读完成后显示“已回溯到 00:00”
+- **THEN** 最近约 1 小时的事件先显示，后台补读时显示“正在读取更早的记录…”，补读结束后移除等待提示
 
 #### Scenario: 一次上线多个合约
 - **WHEN** 一笔交易里有 3 条 `Initialized` 日志，来自 3 个不同地址
@@ -30,7 +30,7 @@ TBD - created by archiving change add-venue-workshop. Update Purpose after archi
 - **THEN** 工程师在调试机器，记分牌显示“距上一次上线 12 分钟”
 
 ### Requirement: 工坊 HUD 与报告
-HUD SHALL 提供记分牌（今日上线交易笔数、今日新合约个数、代理升级、所有权设立与移交、最近一小时上线数）、流水、详情卡（合约地址、交易链接、事件类型、区块时间）和回溯进度。补读时流水空态 SHALL 显示“已覆盖区间暂无记录”，确认本时段覆盖完整后才可显示“本时段没有记录”。详情卡打开时 SHALL 向 Sourcify 查询一次该合约的验证名称，查到时显示名称，查不到显示“未验证”；同一合约只查一次。界面 SHALL 说明“只展示链上事件，不代表合约安全或可信”。链上与第三方内容 MUST 用 textContent 或 Canvas 写入。中英文案齐全。
+HUD SHALL 提供记分牌（今日上线交易笔数、今日新合约个数、代理升级、所有权设立与移交、最近一小时上线数）、流水、详情卡（合约地址、交易链接、事件类型、区块时间）。补读时流水空态 SHALL 显示“正在读取更早的记录…”。详情卡打开时 SHALL 向 Sourcify 查询一次该合约的验证名称，查到时显示名称，查不到显示“未验证”；同一合约只查一次。界面 SHALL 说明“只展示链上事件，不代表合约安全或可信”。链上与第三方内容 MUST 用 textContent 或 Canvas 写入。中英文案齐全。
 
 #### Scenario: 打开详情卡
 - **WHEN** 用户点开一次上线

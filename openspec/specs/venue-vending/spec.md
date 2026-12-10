@@ -36,7 +36,7 @@ TBD - created by archiving change add-venue-vending. Update Purpose after archiv
 - **THEN** 记分牌清零，上一时段的营业小票可以打开
 
 ### Requirement: 进场数据
-第一次进入售货机巷时，系统 SHALL 先回放总线留存的 `x402`，再回填留存之前、最近 60 分钟内的授权代付：先读 USDC 的 AuthorizationUsed，再按授权人分组（每组 ≤10 个）读对应的 Transfer 并配对。回填总计 MUST NOT 超过 6 个请求、80 KB；超限时保留已配对的部分，HUD 注明“回填不完整”。
+第一次进入售货机巷时，系统 SHALL 先回放总线留存的 `x402`，再回填留存之前、最近 60 分钟内的授权代付：先读 USDC 的 AuthorizationUsed，再按授权人分组（每组 ≤10 个）读对应的 Transfer 并配对。回填总计 MUST NOT 超过 6 个请求、80 KB；超限时保留并展示已配对的事件。
 
 #### Scenario: 回填预算
 - **WHEN** 用户打开页面后立即进入售货机巷

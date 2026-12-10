@@ -277,12 +277,12 @@ body.tv #reportBtn,body.tv #reportNotice,body.tv #report{display:none}
 
 /* 扫描进度与控制沿用抽屉的玻璃、细线和青色强调。 */
 .lookup-progress{margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0;font-size:12px}
+.lookup-scan-status:empty{display:none}
 .lookup-scan-status{margin:0 0 8px;color:var(--cy);overflow-wrap:anywhere}
 .lookup-progress-bar{height:4px;overflow:hidden;background:rgba(127,227,255,.12);border-radius:4px}
 .lookup-progress-bar span{display:block;height:100%;background:var(--cy);border-radius:4px}
 .lookup-progress-bar[data-indeterminate=true] span{animation:lookupScan 1.5s ease-in-out infinite}
 .lookup-progress-bar[data-status=paused] span,.lookup-progress-bar[data-status=stopped] span,.lookup-progress-bar[data-status=error] span{animation-play-state:paused}
-.lookup-scan-numbers{font-size:10.5px;line-height:1.8;color:var(--dim);overflow-wrap:anywhere;margin:8px 0}
 .lookup-scan-actions{display:flex;flex-wrap:wrap;gap:6px}.lookup-scan-actions button{font-size:12px;max-width:100%;white-space:normal}
 @keyframes lookupScan{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
 @media(prefers-reduced-motion:reduce){.lookup-progress-bar[data-indeterminate=true] span{animation:none}}

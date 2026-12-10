@@ -2,7 +2,6 @@ import { registerTranslations } from '../i18n.js';
 
 registerTranslations({
   zh: {
-    marketSkippedBlocks: '成交过密，已跳过 {n} 块',
     marketPeriodTitle: '{place} · 第 {n} 时段', marketRemaining: '时段剩余', marketOverview: '概要', marketAmounts: '金额',
     marketChain: '链上', marketTx: '交易哈希', marketRaw: '原始数量', marketOpen: '打开详情', marketBack: '返回列表',
     bazaarReport: '夜市榜单', bazaarTrades: '成交笔数', bazaarStalls: '活跃摊位', bazaarVisitors: '独立地址',
@@ -22,7 +21,6 @@ registerTranslations({
     keysExplorer: '打开区块浏览器', keysPoolManager: '池管理器', keysV3Pool: 'v3 池子',
   },
   en: {
-    marketSkippedBlocks: 'High activity, skipped {n} blocks',
     marketPeriodTitle: '{place} · Period {n}', marketRemaining: 'Time left', marketOverview: 'Overview', marketAmounts: 'Amounts',
     marketChain: 'On-chain', marketTx: 'Transaction hash', marketRaw: 'Raw amount', marketOpen: 'Open details', marketBack: 'Back to list',
     bazaarReport: 'Bazaar rankings', bazaarTrades: 'Swaps', bazaarStalls: 'Active stalls', bazaarVisitors: 'Unique addresses',

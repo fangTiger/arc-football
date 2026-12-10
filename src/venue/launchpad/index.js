@@ -52,7 +52,6 @@ export function loadLaunchpad(net) {
       },
       resume() {
         controller = new AbortController();
-        runtime.entered = Date.now();
         runtime.page = 0;
         metadata.start(controller.signal);
         transfers.start(controller.signal);

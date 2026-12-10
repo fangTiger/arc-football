@@ -81,10 +81,9 @@ export function vendingHud({ state, period, backfill }, runtime, runners) {
   const summary = summarizeSales(sales, machines);
   const count = sales.length;
   const visits = new Set(sales.map(({ payer }) => payer));
-  const status = backfill.incomplete ? t(recent.length ? 'vdIncomplete' : 'vdLimit')
-    : backfill.status === 'loading' ? t('vdLoading')
+  const status = backfill.status === 'loading' ? t('vdLoading')
     : backfill.status === 'error' ? t('vdError')
-    : !recent.length && backfill.emptyReason ? t('vdNoSales') : '';
+    : !backfill.incomplete && !recent.length && backfill.emptyReason ? t('vdNoSales') : '';
   return {
     title: t('venuePeriodTitle', { place: t('cityPlace_vending'), n: new Date(period.start).getHours() + 1 }),
     actions, describeAction,

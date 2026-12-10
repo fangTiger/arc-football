@@ -19,8 +19,8 @@ registerTranslations({
     postAnalysis: '深挖', postCurrencies: '币种构成', postTypes: '类型分布', postPeak: '最活跃的一分钟',
     postBoard: '后台柜台告示板', postBoardSample: '后台柜台（抽样）', postSample: '近 {n} 块（抽样）', postNoIntents: '该样本无开单',
     postDeposit: '充值', postWithdraw: '提现', postSwap: '兑换', postSavings: '理财', postLoan: '借款', postPoints: '积分兑换',
-    postSlots: '信格墙', postBoardClick: '点击看统计', postCounter: '后台柜台', postFollow: '跟随信件', postSorting: '分拣台', postPartial: '回填已达预算上限，流水可能不完整',
-    postFillError: '历史流水回填失败', postBoardSkipped: '该样本过密，已跳过',
+    postSlots: '信格墙', postBoardClick: '点击看统计', postCounter: '后台柜台', postFollow: '跟随信件', postSorting: '分拣台',
+    postFillError: '历史流水回填失败',
   },
   en: {
     postBoardMinutes: 'Back office: orders placed in the app over about the last {n} minutes (sampled).',
@@ -36,7 +36,7 @@ registerTranslations({
     postAnalysis: 'Breakdown', postCurrencies: 'Currency mix', postTypes: 'Type distribution', postPeak: 'Busiest minute',
     postBoard: 'Back-office bulletin', postBoardSample: 'Back office (sampled)', postSample: 'Last {n} blocks (sampled)', postNoIntents: 'No orders opened in this sample',
     postDeposit: 'Deposit', postWithdraw: 'Withdrawal', postSwap: 'Exchange', postSavings: 'Savings', postLoan: 'Loan', postPoints: 'Points redemption',
-    postSlots: 'Mail slots', postBoardClick: 'Click for counts', postCounter: 'Back office', postFollow: 'Follow letters', postSorting: 'Sorting desk', postPartial: 'Backfill reached its budget. The log may be incomplete.',
-    postFillError: 'Could not load the recent mail log', postBoardSkipped: 'Skipped this sample due to high activity',
+    postSlots: 'Mail slots', postBoardClick: 'Click for counts', postCounter: 'Back office', postFollow: 'Follow letters', postSorting: 'Sorting desk',
+    postFillError: 'Could not load the recent mail log',
   },
 });

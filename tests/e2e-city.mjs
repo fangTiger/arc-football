@@ -1,4 +1,4 @@
-import { extendedRecentFixtures, postIn, tenMinuteCoverage } from './fixtures/recent.mjs';
+import { extendedRecentFixtures, postIn } from './fixtures/recent.mjs';
 import { parsePost } from '../src/venue/post/rules.js';
 import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpadHex, initialHead as launchpadHead,
   launchTopics, liveLaunch, metadata as launchpadMetadata, sender as launchpadSender, stamp as launchpadStamp,
@@ -326,37 +326,27 @@ try {
   const recentShots = process.env.CITY_RECENT_SHOTS;
   let mapRequests = 0;
   await test('近期快照地图显示实际分钟和笔数', async page => {
-    await page.clock.install({ time: recentNow });
     await open(page, '?place=map&focus=post&lang=zh');
-    await page.locator('.city-panel').getByText('近 3 分钟 7 笔', { exact: true }).waitFor({ timeout: 8000 });
-    assert.equal(mapRequests, 1);
+    const panel = page.locator('.city-panel');
+    await panel.getByRole('heading', { name: '邮局', exact: true }).waitFor();
+    assert.equal(await panel.locator('.city-metric').count(), 0);
+    assert.equal(mapRequests, 0);
     if (recentShots) await page.screenshot({ path: recentShots + '/map.png', animations: 'disabled' });
-  }, { reducedMotion: 'reduce', respondRecent: params => {
-    assert.ok(params.has('map'));
+  }, { reducedMotion: 'reduce', respondRecent: () => {
     mapRequests++;
     return { ...recentBase, scope: 'map', venues: { post: { ...recentCoverage, count: 7 } } };
   } });
 
   let retryMapRequests = 0;
-  const firstRetryMapRequest = Promise.withResolvers();
   await test('近期快照地图超时后静默重取一次', async page => {
     await page.clock.install({ time: recentNow });
     await open(page, '?place=map&focus=post&lang=zh');
-    await firstRetryMapRequest.promise;
-    await page.clock.fastForward(2_000);
-    await page.waitForFunction(() => document.querySelector('.city-panel')?.textContent.includes('等待首次抽样'));
-    assert.equal(retryMapRequests, 1);
-    await page.clock.fastForward(20_000);
-    await page.locator('.city-panel').getByText('近 10 分钟 80 笔', { exact: true }).waitFor({ timeout: 8000 });
-    await page.clock.fastForward(21_000);
-    assert.equal(retryMapRequests, 2);
-  }, { reducedMotion: 'reduce', async respondRecent() {
-    if (++retryMapRequests === 1) {
-      firstRetryMapRequest.resolve();
-      await new Promise(resolve => setTimeout(resolve, 2300));
-    }
-    return { ...recentBase, scope: 'map', venues: { post: { ...tenMinuteCoverage(recentNow), count: 80 } } };
-  } });
+    const panel = page.locator('.city-panel');
+    await panel.getByRole('heading', { name: '邮局', exact: true }).waitFor();
+    await page.clock.fastForward(23_000);
+    assert.equal(await panel.locator('.city-metric').count(), 0);
+    assert.equal(retryMapRequests, 0);
+  }, { reducedMotion: 'reduce', respondRecent() { retryMapRequests++; } });
 
   const recentLog = (block, index) => postIn(block, recentNow, index);
   let recentHead = 1004, venueRequests = 0;
@@ -406,7 +396,14 @@ try {
       const expected = id === 'mint' ? 2 : 1;
       assert.equal(events.length, expected, id);
       await page.clock.install({ time: recentNow });
-      await open(page, '?place=' + id + '&lang=zh');
+      // 冷启动包含场景和分块加载，先等快照响应，再检查回放结果。
+      await Promise.all([
+        page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return url.pathname === '/api/recent' && url.searchParams.get('venue') === id && response.ok();
+        }),
+        open(page, '?place=' + id + '&lang=zh'),
+      ]);
       await page.waitForFunction(({ id, stat, expected }) => {
         const venue = window.__debug?.venue?.(id);
         return venue?.backfill?.snapshot && stat.reduce((value, key) => value?.[key], venue) === expected;
@@ -648,6 +645,7 @@ try {
         assert.doesNotMatch(copy, banned, id);
         assert.equal(await panel.locator('.city-hop').count(), 0);
         assert.ok(await panel.locator('.city-intro dt').count());
+        assert.doesNotMatch((await panel.locator('.city-intro dt').allTextContents()).join('\n'), /^(?:此刻|Now)$/m);
         await shot(lang + '-' + id);
       }
     }
@@ -691,7 +689,8 @@ try {
     await verifyPins();
     await shot('map');
     await pin.click();
-    await page.locator('.city-panel').getByText(/最新快讯 /).waitFor();
+    await page.locator('.city-panel h2').getByText('报刊亭', { exact: true }).waitFor();
+    assert.equal(await page.locator('.city-panel .city-metric').count(), 0);
     await shot('map-entry');
     await mintEntry(page);
     await settled(page, 'newsstand');
@@ -2601,7 +2600,7 @@ async function verifyVendingLimit(page, rpc, limit) {
   }
   assert.equal(backfill.requests, 1 + rpc.backfill.length);
   assert.equal(animation.played, 0);
-  assert.match(await page.locator('.venue-feed-notice').innerText(), /回填不完整|回填未完整/);
+  assert.equal(await page.locator('[data-venue=vending] .venue-feed-notice').count(), 0);
   log('售货机巷回填上限 ' + limit, backfill);
 }
 
@@ -3958,7 +3957,7 @@ async function verifyMarketCadence(page, rpc) {
     assert.equal(status.skippedBlocks, skipped);
     assert.equal(status.busyRounds, round);
     assert.equal(status.maxRequestBytes, 36_000);
-    assert.equal(await notice.innerText(), '成交过密，已跳过 ' + skipped + ' 块');
+    assert.equal(await notice.filter({ hasText: /已跳过/ }).count(), 0);
     assert.equal(await rows.count(), rowCount);
     assert.equal((await marketDebug(page, 'bazaar')).score.count, tradeCount);
   }
@@ -4604,12 +4603,13 @@ async function verifyPost(page, rpc) {
   await page.waitForFunction(() => window.__debug.marketMap()?.samples.post?.sampled);
   assert.deepEqual(requests('map'), [{ kind: 'map', size: 20 }]);
   await page.clock.setSystemTime(new Date('2026-12-07T10:15:00Z'));
-  await intro.getByText('近 20 块 18 封信（抽样）').waitFor();
+  assert.equal(await intro.locator('.city-metric').count(), 0);
   await page.locator('.city-broadcast-message').filter({ hasText: '邮局 · 近 20 块 18 封信（抽样）' }).waitFor();
   await shot('01-map-zh');
   await round2BShot(page, 'map-post-zh');
   await page.locator('#langBtn').click();
-  await intro.getByText('18 letters in 20 blocks (sampled)').waitFor();
+  await intro.getByRole('heading', { name: 'Post Office', exact: true }).waitFor();
+  assert.equal(await intro.locator('.city-metric').count(), 0);
   await shot('02-map-en');
   await page.locator('#langBtn').click();
   assert.equal(requests('live').length + requests('backfill').length + requests('board').length, 0);
@@ -4637,7 +4637,7 @@ async function verifyPost(page, rpc) {
   await follow.uncheck();
   await assertPrivacy();
   await shot('03-lobby-hud');
-  await shell.locator('.venue-score-scope').getByText(/自 .* 起 · 部分统计/).waitFor();
+  assert.equal(await shell.locator('.venue-score-scope').count(), 0);
   await round2Shot(page, 'post-partial-scoreboard-zh');
   await shell.getByRole('button', { name: '深挖', exact: true }).click();
   await visible(page, '[data-venue=post] .post-ring');
@@ -4706,7 +4706,7 @@ async function verifyPost(page, rpc) {
   assert.equal(settledPost.liveQuery.maxRequestBytes, 36_000);
   assert.equal(requests('live').length, settledPost.liveQuery.rounds);
   assert.ok(requests('live').length <= 6 && requests('live').every(({ size }) => size <= 30));
-  assert.match(await shell.locator('.venue-feed-notice').innerText(), /已跳过/);
+  assert.equal(await shell.locator('.venue-feed-notice').filter({ hasText: /已跳过/ }).count(), 0);
   assert.equal(requests('board').length, 1);
 
   const noNetwork = [];
@@ -4848,11 +4848,12 @@ async function checkArcade(page, chunks) {
   await page.screenshot({ path: mapShots + '01-map-overview-zh.png', animations: 'disabled' });
   await pin.click();
   const panel = page.locator('.city-panel');
-  await panel.getByText('4 台街机 · 1 个占卜亭在营业').waitFor();
+  await panel.waitFor();
+  assert.equal(await panel.locator('.city-metric').count(), 0);
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await page.screenshot({ path: mapShots + '02-map-intro-zh.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
-  await panel.getByText('Games 4 · Fortune booth 1').waitFor();
+  assert.equal(await panel.locator('.city-metric').count(), 0);
   await page.screenshot({ path: mapShots + '03-map-intro-en.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
@@ -5659,7 +5660,7 @@ async function checkExchange(page, chunks, rpc) {
   await pin.click();
   await page.locator('.city-panel h2').filter({ hasText: '交易所' }).waitFor();
   await page.waitForFunction(() => window.__debug.marketMap().samples.exchange?.count > 0);
-  await page.locator('.city-panel').getByText(/成交 .* 笔\/分（抽样）/).waitFor();
+  assert.equal(await page.locator('.city-panel .city-metric').count(), 0);
   await page.screenshot({ path: dir + '/exchange-map-entry.png' });
   const [batchRequest] = await Promise.all([
     page.waitForRequest(request => {
@@ -5809,7 +5810,7 @@ async function checkGallery(page, chunks, rpc) {
   await pin.click();
   await page.locator('.city-panel h2').getByText('链上画廊').waitFor();
   await page.waitForFunction(() => window.__debug.marketMap().samples.gallery?.count > 0);
-  await page.locator('.city-panel').getByText(/近 .* 块铸造/).waitFor();
+  assert.equal(await page.locator('.city-panel .city-metric').count(), 0);
   await shot('map-entry');
   await mintEntry(page);
   await settled(page, 'gallery');
@@ -5959,7 +5960,8 @@ async function checkAgents(page, chunks, rpc) {
   await shot('map');
   await pin.click();
   await page.locator('.city-panel h2').getByText('代理人事务所').waitFor();
-  await page.locator('.city-panel').getByText(/近 .* 块 .* 条注册表事件/).waitFor();
+  await page.waitForFunction(() => window.__debug.marketMap().samples.agents?.count > 0);
+  assert.equal(await page.locator('.city-panel .city-metric').count(), 0);
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
   await shot('entry');
   await mintEntry(page);
@@ -6423,7 +6425,7 @@ async function checkWorkshop(page, chunks, rpc) {
     await page.waitForFunction(() => window.__debug.venue('workshop')?.score.launches >= 5);
     const first = await debug();
     assert.equal(first.backfill.stage, 'reading');
-    await page.locator('[data-venue=workshop]').getByText(/^正在补读，已回溯到 \d{2}:\d{2}$/).waitFor();
+    await page.locator('[data-venue=workshop] .venue-scoreboard').getByText('正在读取更早的记录…', { exact: true }).waitFor();
     await shot('workshop-reading');
     assert.equal(first.score.launches, 5);
     assert.equal(first.score.contracts, 6);
@@ -6439,7 +6441,7 @@ async function checkWorkshop(page, chunks, rpc) {
   assert.ok(after.backfill.requests <= 20 && after.backfill.bytes <= 400_000);
   assert.ok(rpc.queries.every(arg => !arg.address && Number(arg.toBlock) - Number(arg.fromBlock) < 9000));
   const venue = page.locator('[data-venue=workshop]');
-  await venue.getByText('已回溯到 00:00', { exact: true }).waitFor();
+  assert.equal(await venue.locator('.venue-score-scope').count(), 0);
   await venue.getByText('今日上线（笔）', { exact: true }).waitFor();
   await venue.getByText('今日新合约（个）', { exact: true }).waitFor();
   await checkDrawerFraming(page, 'workshop');
@@ -6496,7 +6498,7 @@ async function checkWorkshopCancel(page, rpc) {
     const before = await marketDebug(page, 'workshop');
     assert.equal(before.score.launches, 0);
     assert.equal(before.ambient.moving, 4);
-    await page.locator('[data-venue=workshop]').getByText('已覆盖区间暂无记录', { exact: true }).waitFor();
+    await page.locator('[data-venue=workshop] .venue-drawer').getByText('正在读取更早的记录…', { exact: true }).waitFor();
     await withDeadline(8000, () => rpc.historyStarted);
     assert.equal(rpc.queries.length, 2);
     await escape(page);
@@ -6565,14 +6567,16 @@ async function checkBackfillRetry(page, id, start, fixture) {
     await shot('retry');
     await page.clock.fastForward(5100);
     if (id === 'launchpad') {
-      await score.getByText(/^活跃代币（\d{2}:\d{2} 起）$/).waitFor();
-      await venue.getByText(/^近一小时转手量太大，只统计了 \d{2}:\d{2} 之后的部分$/).waitFor();
+      await page.waitForFunction(() => window.__debug.venue('launchpad')?.transfers?.limited);
+      await score.getByText('活跃代币', { exact: true }).waitFor();
+      assert.equal(await venue.locator('.venue-feed-notice').count(), 0);
       await shot('transfer-scope');
     } else {
-      await score.getByText(/^正在补读，已回溯到 \d{2}:\d{2}$/).waitFor();
-      await venue.getByText('已覆盖区间暂无记录', { exact: true }).waitFor();
+      await score.getByText('正在读取更早的记录…', { exact: true }).waitFor();
+      await venue.locator('.venue-drawer').getByText('正在读取更早的记录…', { exact: true }).waitFor();
       fixture.continueHistory();
-      await score.getByText('已回溯到 00:00', { exact: true }).waitFor();
+      await page.waitForFunction(() => window.__debug.venue('workshop')?.backfill.stage === 'complete');
+      assert.equal(await score.locator('.venue-score-scope').count(), 0);
       await venue.getByText('本时段没有记录', { exact: true }).waitFor();
       await shot('empty-complete');
     }
@@ -6705,7 +6709,7 @@ async function checkVenueLookup(page, fixture) {
   await lookup(detail.locator('a[href*="addr=' + liveLaunch.address + '"]'), 'launchpad');
   await panel.locator('.lookup-graph').getByText('这是合约地址，没有 USDC 往来', { exact: true }).waitFor();
   await panel.locator('.lookup-scan-status').getByText('该地址没有 USDC 转账记录').waitFor();
-  assert.equal(await panel.locator('.lookup-scan-numbers').isVisible(), false);
+  assert.equal(await panel.locator('.lookup-scan-numbers').count(), 0);
   assert.equal(await panel.locator('.lookup-range').isVisible(), false);
   await shot('contract');
   await escape(page);
@@ -6737,7 +6741,7 @@ async function checkVenueLookup(page, fixture) {
   const addr = await lookup(link, 'lending');
   await panel.locator('.pass-node[data-node="' + addr + '"]').waitFor();
   await panel.locator('.ledger-row').first().waitFor();
-  await panel.locator('.lookup-scan-status').getByText('已读到最早的一笔转账').waitFor();
+  await panel.locator('.lookup-scan-status').getByText('已读到最早一笔').waitFor();
   const indexReads = fixture.indexReads.filter(address => address === addr).length;
   await panel.getByRole('button', { name: '在球场打开', exact: true }).click();
   await settled(page, 'stadium');

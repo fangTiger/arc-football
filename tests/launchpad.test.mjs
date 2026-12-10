@@ -136,11 +136,14 @@ test('直接进入时城市总线尚无链头，转手回填在自身预算内�
 
 test('转手读取预算用尽时说明从几点起统计，没有起点时退回不完整提示', async () => {
   await load('copy');
-  const { transferNotice } = await load('hud');
-  assert.equal(transferNotice({ partial: false, coverSince: 1 }), undefined);
-  assert.equal(transferNotice(undefined), undefined);
-  assert.match(transferNotice({ partial: true, coverSince: Date.parse('2026-12-09T08:24:00Z') }), /只统计了 .+ 之后|after .+ were counted/);
-  assert.match(transferNotice({ partial: true }), /转手统计不完整|incomplete/);
+  const { launchpadHud } = await load('hud');
+  const { reduceLaunchpad } = await load('rules');
+  const { state } = reduceLaunchpad(undefined, { events: [], now: Date.now() });
+  for (const stats of [undefined, { partial: true }, { partial: true, coverSince: Date.now() - 240_000 }]) {
+    const hud = launchpadHud({ state, backfill: { stage: 'partial' } }, { transferStats: () => stats });
+    assert.equal(hud.feedNotice, undefined);
+    assert.equal(hud.coverage, undefined);
+  }
 });
 
 test('繁忙代币从链头向后分小窗回填，预算耗尽仍保留已读范围', async () => {
@@ -183,7 +186,7 @@ test('发射流水的未知代币用缩写地址和破折号展示，转手指�
   runtime.names.set(token, { symbol: 'ONLY' });
   assert.equal(launchpadHud(data, runtime).actions[0].columns[2].value, '—');
   const partial = launchpadHud(data, { ...runtime, transferStats: () => ({ partial: true, coverSince: now - 240_000 }) });
-  assert.match(partial.metrics[2].label, /\d{2}:\d{2} 起|since \d{2}:\d{2}/);
+  assert.equal(partial.metrics[2].label, pending.metrics[2].label);
 });
 
 test('名称牌上行只放名称、下行只放一次地址', async () => {

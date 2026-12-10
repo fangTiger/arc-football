@@ -36,7 +36,7 @@ TBD - created by archiving change add-venue-fx. Update Purpose after archive.
 - **THEN** 简报仍可生成，显示“本时段无成交”，并给出 EURC 转账统计
 
 ### Requirement: 进场回填
-第一次进入汇兑所时，系统 SHALL 以 10,000 块一页回填最近 3 小时的 FxEscrow 日志（只按地址过滤），以及相关区块内转入或转出 FxEscrow 的 USDC、EURC Transfer，用来配对两腿。回填总计 MUST NOT 超过 12 个请求、80 KB；超限时保留已读部分，HUD 注明“回填不完整”并展示原因。
+第一次进入汇兑所时，系统 SHALL 以 10,000 块一页回填最近 3 小时的 FxEscrow 日志（只按地址过滤），以及相关区块内转入或转出 FxEscrow 的 USDC、EURC Transfer，用来配对两腿。回填总计 MUST NOT 超过 12 个请求、80 KB；超限时保留并展示已读事件。
 
 #### Scenario: 一进门就有成交
 - **WHEN** 最近 3 小时内有 8 笔成交，用户第一次进入汇兑所

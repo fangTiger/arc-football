@@ -10,7 +10,7 @@ import { runRules } from './rules.js';
 import { createAmbientCues } from './hud/ambient-cues.js';
 import { elapsedMinutes, quietLine, venueIdle } from './hud/quiet.js';
 import { createVenueHud } from './hud/index.js';
-import { blockRangeTimes, coverageLabel, getVenueSession } from './session.js';
+import { blockRangeTimes, getVenueSession } from './session.js';
 import { createPicker } from './interact.js';
 import './venue.css';
 
@@ -51,7 +51,6 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
     });
     let actions = [], subscription, pendingBackfill, ruleEpoch, pendingPeriod, replayed = 0;
     let pendingBus;
-    let periodSkippedBlocks = 0;
     let backfillStatus = { status: backfill || liveQuery?.filters.length ? 'idle' : 'disabled' };
 
     async function openLookup(addr, ctx) {
@@ -118,9 +117,8 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
 
     function paintHud() {
       if (!display) return;
-      const data = { state, actions, period: cycle?.current, backfill: backfillStatus, periodSkippedBlocks };
+      const data = { state, actions, period: cycle?.current, backfill: backfillStatus };
       const loading = backfillStatus.status === 'loading';
-      const partialSince = coverageStart();
       const model = hud(data);
       quietPeriod = model.quietPeriod;
       quietOverride = model.quiet;
@@ -134,7 +132,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
           metrics: model.metrics?.filter(metric => metric.value !== '').map(metric => ({ ...metric, value: '—' })),
           feedEmpty: failure,
         }),
-        coverage: failure || (model.coverage ?? (!loading && partialSince != null ? coverageLabel(partialSince, lang()) : undefined)) });
+        coverage: failure || model.coverage });
     }
 
     let enteredAt;
@@ -173,7 +171,6 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
           // 各 reducer 在换周期时保留场景所需的滚动状态。
           state = previousState;
         }
-        periodSkippedBlocks = 0;
       }
       const epoch = period?.refreshMs && Math.floor(now / period.refreshMs);
       const refreshing = epoch != null && epoch !== ruleEpoch;
@@ -294,12 +291,6 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         return read?.();
       }).then(result => {
         if (pendingBackfill !== task || !result) return;
-        if (initialSnapshot) {
-          const end = result.endBlock ?? result.head;
-          if ((result.truncated || result.incomplete) && end > readCursor) {
-            periodSkippedBlocks += (result.coveredFromBlock ?? end + 1) - readCursor - 1;
-          }
-        }
         commit(result);
         if (result.error != null) throw new Error(result.error);
         startDetails();
@@ -376,9 +367,8 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
             if (loading || range && !events.length) paintHud();
             if (animate) rules.publish?.(actions);
           },
-          onSkip(blocks, now, range) {
+          onSkip(_blocks, now, range) {
             roll(now);
-            periodSkippedBlocks += blocks;
             retainedCycle?.skip(range.to, now);
             if (backfillStatus.status === 'loading') backfillStatus = { status: 'ready', truncated: true };
             paintHud();

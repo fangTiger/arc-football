@@ -22,7 +22,7 @@ Alchemy 密钥 SHALL 只存在于服务端环境变量 `ALCHEMY_API_KEY`（本�
 - **THEN** `dist/` 中任何文件都不包含密钥字符串
 
 ### Requirement: 每日额度
-系统 SHALL 用函数内存计数实施每日额度：全站每日调用上限（默认 7,000）和每个 IP 每日上限（默认 300），按 UTC 日期清零；IP 只以哈希形式计数，MUST NOT 持久化。超限返回 429 `{ error: 'quota', scope }`；上游限流或额度耗尽返回 503 `{ error: 'upstream' }`。每个成功响应带当前额度信息，供前端显示剩余百分比。系统 MUST NOT 引入数据库或持久化存储。
+系统 SHALL 用函数内存计数实施每日额度：全站每日调用上限（默认 7,000）和每个 IP 每日上限（默认 300），按 UTC 日期清零；IP 只以哈希形式计数，MUST NOT 持久化。超限返回 429 `{ error: 'quota', scope }`；上游限流或额度耗尽返回 503 `{ error: 'upstream' }`。每个成功响应带当前额度信息，供调用方读取，页面可通过调试接口查看。系统 MUST NOT 引入数据库或持久化存储。
 
 #### Scenario: 单 IP 超限
 - **WHEN** 同一 IP 当天第 301 次请求

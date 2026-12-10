@@ -27,7 +27,6 @@ const entries = {
   vaultMaxIn: ['Largest deposit', '最大存入'], vaultMaxOut: ['Largest transfer', '最大转出'],
   vaultNonUsdc: ['Non-USDC entries', '非 USDC 笔数'], vaultFollow: ['Follow the action', '镜头跟随'],
   vaultLoading: ['Reading recent public logs…', '正在读取近期公开日志…'],
-  vaultLimited: ['Backfill reached its byte limit', '回填已达到字节上限'],
   vaultBackfillError: ['Recent logs unavailable', '近期日志读取失败'],
   vaultIdle: ['Last entry {n} min ago', '距上一笔 {n} 分钟'],
   vaultNoEntry: ['No activity observed', '尚无流水'],

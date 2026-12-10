@@ -38,7 +38,7 @@ TBD - created by archiving change add-venue-post. Update Purpose after archive.
 - **THEN** 记分牌清零，上一个邮班的邮戳统计可以打开，里面没有任何地址
 
 ### Requirement: 邮局读取预算
-邮局 SHALL 只在前台运行专属查询：每 12 秒 1 个合并过滤条件（FundsManagement 与 Accounts，限定 3 个 topic0），单次响应 MUST NOT 超过 36 KB，超出时按 VenueKit 规则跳块并提示。第一次进入时回填最近 10 分钟，严格 ≤120 KB、≤4 个请求。后台柜台告示板每 120 秒查询 1 次委托单开单事件，按 intentType 过滤掉返现，区块范围 ≤200，单次 ≤36 KB，只计数。地图抽样每 120 秒最多 1 次。
+邮局 SHALL 只在前台运行专属查询：每 12 秒 1 个合并过滤条件（FundsManagement 与 Accounts，限定 3 个 topic0），单次响应 MUST NOT 超过 36 KB，超出时按 VenueKit 规则跳块。第一次进入时回填最近 10 分钟，严格 ≤120 KB、≤4 个请求。后台柜台告示板每 120 秒查询 1 次委托单开单事件，按 intentType 过滤掉返现，区块范围 ≤200，单次 ≤36 KB，只计数。地图抽样每 120 秒最多 1 次。
 
 #### Scenario: 专属查询节奏
 - **WHEN** 用户在邮局停留 60 秒

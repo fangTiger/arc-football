@@ -362,7 +362,7 @@ try {
     check(firstRequests?.[0]?.type === 'index' && firstRequests?.[0]?.dir === 'out' && firstRequests?.[1]?.type === 'index' && firstRequests?.[1]?.dir === 'in'
       && firstRequests.slice(0, 2).every(r => r.limit === '500')
       && firstRequests.every(r => r.type !== 'logs'), '前两个数据请求为索引 out/in 首页，各取 500 笔，首屏无该地址 getLogs');
-    check(first.scan.quota != null && /quota remaining/.test(await page.textContent('#lookup .lookup-source')), '索引共享额度已显示');
+    check(first.scan.quota != null && await page.textContent('#lookup .lookup-source') === 'Source: Index', '索引来源可见，共享额度仅在调试状态');
     if (LOOKUP_ONLY) {
       await page.waitForFunction(() => window.__debug.lookup().scan.status === 'confirm');
       check(dataRequests.length === 2 && await page.isVisible('#lookup [data-action="confirm"]'), '活跃地址首批只读两页并显示加载更早');
@@ -420,7 +420,7 @@ try {
     await page.evaluate(a => window.__debug.openLookup(a), small);
     await page.waitForFunction(() => window.__debug.lookup().scan?.status === 'done' && window.__debug.lookup().scan?.source === 'index', null, { timeout: 45000 });
     await page.click('#langBtn');
-    check(/已读到最早的一笔转账/.test(await page.textContent('#lookup .lookup-scan-status')), '普通地址索引读完显示首笔转账完成文案');
+    check(/已读到最早一笔/.test(await page.textContent('#lookup .lookup-scan-status')), '普通地址索引读完显示首笔转账完成文案');
     const zhDate = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/;
     check(zhDate.test(await page.locator('#lookup .ledger-time').first().textContent()), '中文明细的日期时间显示到秒');
     check(zhDate.test(await page.locator('#lookup .timeline-readout').textContent()), '中文时间轴的截至时间显示到秒');

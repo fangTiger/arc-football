@@ -140,8 +140,7 @@ export function fxHud({ state, period, backfill }, runtime) {
       const step = Object.values(trade.steps).sort((a, b) => b.block - a.block || b.idx - a.idx)[0];
       return step ? [{ tradeId: trade.id, ref: { tx: step.tx, logIndex: step.idx }, block: step.block }] : [];
     });
-  const backfillReason = backfill.incompleteReason ?? backfill.emptyReason;
-  const reason = backfillReason && t('fxBackfill_' + backfillReason);
+  const reason = ['noLogs', 'unsupported'].includes(backfill.emptyReason) ? t('fxBackfill_' + backfill.emptyReason) : undefined;
   const transfers = state.transfers.filter(action => !action.exchange).slice(-20).map(action => ({
     ...action, detailTitle: t('fxEurcTransfer'), reason: undefined,
     label: [clockText(action.at), t('fxEurcTransfer'), formatAmount(action.amount) + ' EURC'].join(' · '),
@@ -162,8 +161,8 @@ export function fxHud({ state, period, backfill }, runtime) {
     actions: [...[...state.settlements.slice(-60), ...unsettled].map(action => tradeAction(state, action)), ...transfers]
       .sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     feedTitle: t('fxFeed'),
-    feedNotice: backfill.incomplete || backfill.status === 'error' ? [t('fxIncomplete'), reason].filter(Boolean).join(' · ') :
-      backfill.status === 'loading' ? t('fxLoading') : !state.trades.size ? reason : undefined,
+    feedNotice: backfill.status === 'loading' ? t('fxLoading')
+      : backfill.status === 'error' ? t('fxBackfillError') : !state.trades.size ? reason : undefined,
     describeAction: action => action.kind === 'lantern' ? transfers.find(row => row.ref === action.ref) : tradeAction(state, action),
     follow: cameraFollow,
     tabs: [

@@ -14,7 +14,7 @@ registerTranslations({
     vdReceipt: '营业小票', vdDisclaimer: '个人实验 · 非官方作品 · 只读公开链上数据', vdRoll: '营业时段结束 · 查看小票', vdRanking: '机器销量排行',
     vdPrices: '价位分布', vdOtherPrices: '其他价位', vdTopCustomer: '最常客', vdNew: '新顾客数',
     vdComposition: '顾客构成', vdRegulars: '熟客', vdOthers: '其他顾客', vdRecent: '最近交易',
-    vdFollow: '镜头跟随', vdIncomplete: '回填不完整', vdLimit: '0 条 · 回填未完整取回',
+    vdFollow: '镜头跟随',
     vdNoSales: '0 条 · 未发现留存前的近期授权代付', vdLoading: '正在读取近期流水…', vdError: '0 条 · 回填读取失败',
   },
   en: {
@@ -30,7 +30,7 @@ registerTranslations({
     vdReceipt: 'Sales receipt', vdDisclaimer: 'Personal experiment · Unofficial · Public chain data only', vdRoll: 'Hour closed · View receipt', vdRanking: 'Machine sales ranking',
     vdPrices: 'Price distribution', vdOtherPrices: 'Other prices', vdTopCustomer: 'Most frequent', vdNew: 'New customers',
     vdComposition: 'Customer mix', vdRegulars: 'Regulars', vdOthers: 'Other customers', vdRecent: 'Recent sales',
-    vdFollow: 'Follow camera', vdIncomplete: 'Backfill incomplete', vdLimit: '0 sales · Backfill incomplete',
+    vdFollow: 'Follow camera',
     vdNoSales: '0 sales · No earlier authorized payments found', vdLoading: 'Loading recent sales…', vdError: '0 sales · Backfill failed',
   },
 });

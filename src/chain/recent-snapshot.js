@@ -1,5 +1,5 @@
 import { withDeadline } from './deadline.js';
-import { RECENT_BLOCKS, RECENT_INITIAL_VENUES, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
+import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
 
 const hash = /^0x[\da-f]{64}$/i;
 const address = /^0x[\da-f]{40}$/i;
@@ -168,49 +168,19 @@ export function isRecentSnapshotFresh(snapshot, now = Date.now()) {
 }
 
 /** 每次调用至多发出一个同源请求，取消或超时后不提交结果。 */
-export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = 1800, legacyOnly = false } = {}) {
-  if (net !== 'mainnet' || (scope !== 'map' && !RECENT_VENUES.includes(scope))) return;
+export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = 1800 } = {}) {
+  if (net !== 'mainnet' || !RECENT_VENUES.includes(scope)) return;
   try {
     return await withDeadline(timeoutMs, async active => {
-      const response = await fetch('/api/recent?' + (scope === 'map' ? 'map' : 'venue=' + scope), { signal: active });
+      const response = await fetch('/api/recent?venue=' + scope, { signal: active });
       if (!response.ok) return;
       const data = await response.json();
       active.throwIfAborted();
       const time = now();
       if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== scope || !isRecentSnapshotFresh(data, time)) return;
       const valid = range => validCoverage(range, data.generatedAt, time);
-      if (scope === 'map') {
-        if (!data.venues || typeof data.venues !== 'object' || Array.isArray(data.venues)) return;
-        const venues = Object.fromEntries((legacyOnly ? RECENT_INITIAL_VENUES : RECENT_VENUES).flatMap(id => {
-          const entry = data.venues[id];
-          if (!valid(entry)) return [];
-          if (entry.minutes < 1) {
-            const { count, ...coverage } = entry;
-            return [[id, coverage]];
-          }
-          return uint(entry.count) && entry.count <= RECENT_LIMITS[id].events ? [[id, entry]] : [];
-        }));
-        return { ...data, venues };
-      }
       if (!valid(data.coverage) || !Array.isArray(data.events) || data.events.length > RECENT_LIMITS[scope].events) return;
       return { ...data, events: data.events.map(event => decodeEvent(event, scope, data.coverage)) };
     }, signal);
   } catch { return undefined; }
-}
-
-
-/** 地图冷启动超时或缺项时，仅静默重取一次。 */
-export async function loadMapRecent(net, signal, publish, legacyOnly = false) {
-  const load = () => loadRecentSnapshot(net, 'map', { signal, legacyOnly });
-  const snapshot = await load();
-  if (signal.aborted) return;
-  if (snapshot) publish(snapshot);
-  if (Object.keys(snapshot?.venues ?? {}).length === (legacyOnly ? RECENT_INITIAL_VENUES : RECENT_VENUES).length) return;
-  const retry = setTimeout(async () => {
-    signal.removeEventListener('abort', cancel);
-    const refreshed = await load();
-    if (!signal.aborted && refreshed && Object.keys(refreshed.venues).length) publish(refreshed);
-  }, 20_000);
-  const cancel = () => clearTimeout(retry);
-  signal.addEventListener('abort', cancel, { once: true });
 }

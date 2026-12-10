@@ -41,7 +41,7 @@ export function councilHud(state, source, period, report, open) {
     metrics: metrics(score), actions: state.recent.map(blockRow),
     feedTitle: t('councilFeed'), ticker: false, preserveDrawerScroll: true,
     feedNotice: source.error ? t('councilRetry') : ['idle', 'loading', undefined].includes(source.backfill.status)
-      ? t('councilLoading') : source.backfill.truncated ? t('councilPartial') : undefined,
+      ? t('councilLoading') : undefined,
     tabs: [{ label: t('councilSeats'), draw: document => seatTable(document, score.rows) }],
     countdown: {
       label: t('councilRemaining'),

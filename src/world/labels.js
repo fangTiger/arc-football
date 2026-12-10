@@ -109,7 +109,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     tags.append(label.el);
   }
 
-  let actions, data = {}, focused, hovering, panelMetric, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
+  let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let meterSummary, meterBody;
   let step = 0, hoverPointer, hoverData, recentLabel, recentTimer, flightLabel;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
@@ -145,7 +145,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     const expanded = preserve && panel.querySelector('details')?.open;
     focused = p;
     panel.hidden = !p;
-    panelMetric = aboutStatus = clockStatus = clockUpdated = null;
+    aboutStatus = clockStatus = clockUpdated = null;
     meterBody = null;
     if (!p) {
       onPanelChange?.();
@@ -161,7 +161,6 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
       content.push(element('p', 'city-planned-note', t('cityPlannedNote')));
     } else {
       introRow(intro, p.id === 'clock' ? 'SeeClock' : 'See', t('citySee_' + p.id));
-      if (p.id !== 'council' || data.samples?.council) panelMetric = introRow(intro, 'Now', '', 'city-metric');
       const episodes = episodesForVenue(p.id);
       if (episodes.length) {
         const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
@@ -246,7 +245,6 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   }
 
   function updateDetails() {
-    if (panelMetric) panelMetric.textContent = placeSummary(focused, data);
     if (aboutStatus) aboutStatus.textContent = t(data.status?.level > 0 ? 'cityNetworkSlow' : 'cityNetworkNormal') +
       (data.fog == null ? '' : ' · ' + t('cityFog' + data.fog));
     if (clockStatus) {

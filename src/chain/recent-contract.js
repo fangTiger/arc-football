@@ -1,6 +1,5 @@
 export const RECENT_VERSION = 1;
 export { RECENT_MAX_AGE } from '../config.js';
-export const RECENT_INITIAL_VENUES = Object.freeze(['launchpad', 'bridge', 'post', 'dock', 'exchange']);
 export const RECENT_BLOCKS = 1200;
 // 每场所按画面需要封顶（条数 / 上游字节 / 日志请求次数，先到为止）：
 // 冷清场所 80 条足够；邮局、码头需要填满信格与堆场；交易所多交易对行情图需要更多点位。

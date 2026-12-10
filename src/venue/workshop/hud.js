@@ -1,4 +1,4 @@
-import { lang, t } from '../../world/i18n-city.js';
+import { t } from '../../world/i18n-city.js';
 import { elapsedMinutes } from '../hud/quiet.js';
 import { shortAddress } from '../log-fields.js';
 import { bulletin, field, getRows, time } from '../market-hud.js';
@@ -33,9 +33,7 @@ function row(event, runtime) {
 export function workshopHud({ state, backfill }, runtime) {
   const now = Date.now();
   const score = workshopSummary(state, now);
-  const since = backfill?.since == null ? undefined : new Date(Math.max(backfill.since, backfill.midnight)).toLocaleTimeString(lang() === 'zh' ? 'zh-CN' : 'en-GB', {
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
+  const readingNotice = backfill?.stage === 'reading' ? t('workshopReading') : undefined;
   return {
     metrics: [
       field('workshopTodayLaunches', score.launches), field('workshopTodayContracts', score.contracts),
@@ -43,14 +41,10 @@ export function workshopHud({ state, backfill }, runtime) {
       ...(Number.isFinite(state.lastLaunch) && now - state.lastEvent > 600_000
         ? [{ label: t('workshopLast', { n: elapsedMinutes(now, state.lastLaunch) }), value: '' }] : []),
     ],
-    coverage: since && t(backfill.stage === 'reading' ? 'workshopReading'
-      : backfill.stage === 'complete' ? 'workshopSince' : 'workshopSinceEstimate', { time: since }),
-    feedEmpty: backfill?.stage === 'reading' || backfill?.stage === 'partial'
-      ? t(since ? 'workshopEmptyCoverage' : 'workshopEmptyUnknown') : undefined,
+    coverage: readingNotice, feedEmpty: readingNotice,
     actions: getRows(state.recent, event => row(event, runtime)),
     ticker: false, preserveDrawerScroll: true,
-    feedNotice: [t('workshopNotice'), (backfill?.stage === 'partial' && backfill?.status !== 'error') && t('workshopPartial')]
-      .filter(Boolean).join(' '),
+    feedNotice: t('workshopNotice'),
     describeAction: event => row(event, runtime),
     onSelect: event => runtime.lookup?.(event.address),
   };

@@ -107,14 +107,13 @@ export function postHud({ state, backfill }, runtime) {
       field('postTopType', score.topType ? t(types[score.topType]) : '—'), field('postAccounts', score.accounts)],
     feedTitle: t('postFeed'), actions: rows, ticker: rows.slice(0, 6).map(row => row.label), tickerSeparator: ' ｜ ', describeAction,
     ...(runtime.follow && { follow: { ...runtime.follow, label: t('postFollow') } }),
-    ...(backfill?.truncated && { feedNotice: t('postPartial') }),
     ...(backfill?.status === 'error' && { feedNotice: t('postFillError') }),
     tabs: [{ label: t('postAnalysis'), draw: document => showAnalysis(document, currencyEntries(score), typeEntries(score)) },
       { label: t('postBoard'), draw: document => renderNode(document, node('section', null, [
         node('h3', t('postBoard')),
         ...(runtime.board?.counts ? [node('p', t('postBoardMinutes', {
           n: Math.max(1, Math.round(runtime.board.blocks * (runtime.board.blockSeconds ?? .55) / 60)),
-        }))] : [node('p', t(runtime.board?.skipped ? 'postBoardSkipped' : 'venueNoSamples'))]),
+        }))] : [node('p', t('venueNoSamples'))]),
         node('ul', null, postIntentCards(runtime.board).map(([label, value]) => node('li', label + ' · ' + value))),
       ])) }],
   };

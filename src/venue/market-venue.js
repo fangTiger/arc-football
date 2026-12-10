@@ -25,7 +25,6 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
       const model = hud(data, runtime);
       return {
         ...model,
-        ...(data.periodSkippedBlocks && { feedNotice: [model.feedNotice, t('marketSkippedBlocks', { n: data.periodSkippedBlocks })].filter(Boolean).join(' ') }),
         title: t(periodTitle, {
           place: t('cityPlace_' + id),
           n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),

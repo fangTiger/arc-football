@@ -119,7 +119,7 @@ export function vaultHud({ state, period, backfill }, runtime, net) {
     } },
     feedTitle: t('vaultFeed'),
     feedNotice: backfill.status === 'loading' ? t('vaultLoading') : backfill.status === 'error' ? t('vaultBackfillError')
-      : backfill.truncated ? t('vaultLimited') : !ledger.length && backfill.emptyReason === 'noLogs' ? t('vaultNoRecent') : undefined,
+      : !ledger.length && backfill.emptyReason === 'noLogs' ? t('vaultNoRecent') : undefined,
     actions: visible.map(decorate),
     ticker: visible.slice(0, 7).map(row =>
       [t(keys[row.type]), amountLabel(row), domain(row) == null ? null : domainName(domain(row))].filter(Boolean).join(' · ')),

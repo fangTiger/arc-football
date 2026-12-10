@@ -72,7 +72,7 @@ test('查地址缓存合约检测，扫描结束无转账时在图谱内显示�
     assert.ok(find(root, node => node.className === 'mono lookup-range'));
     test.entries.get(b).emit({ status: 'done' });
     assert.match(find(root, node => node.className === 'lookup-scan-status').textContent, /This address has no USDC transfers/);
-    assert.equal(find(root, node => node.className === 'lookup-scan-numbers mono').hidden, true);
+    assert.equal(find(root, node => node.className === 'lookup-scan-numbers mono'), undefined);
     assert.equal(find(root, node => node.className === 'mono lookup-range'), undefined);
     test.lookup.close();
     await test.lookup.open(a.toUpperCase());
@@ -127,8 +127,9 @@ test('非法和零地址零请求；第一段立即出图，真实日期和累�
   await t.lookup.open('0x123'); assert.equal(t.lookup.state().status, 'invalid');
   await t.lookup.open(ZERO); assert.equal(t.calls.length, 0);
   await t.lookup.open(a); assert.equal(t.lookup.state().scan.status, 'first');
+  assert.equal(find(t.dom.get('lookup'), e => e.className === 'lookup-scan-status').textContent, '正在读取更早的记录…');
   t.ready(); const s = t.lookup.state(); assert.equal(s.nodes, 2); assert.equal(s.segments, 1); assert.equal(s.scan.requests, 28);
-  assert.match(t.dom.get('lookup').textContent, /已停在最近 1 笔（.+ 起），需要更早的记录请点“加载更早”/);
+  assert.doesNotMatch(t.dom.get('lookup').textContent, /已停在最近|已扫描到/);
   assert.equal(t.action('confirm').textContent, '加载更早');
   assert.match(find(t.dom.get('lookup'), e => e.className?.includes('lookup-range')).textContent, /2023-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   assert.equal(t.action('extend'), undefined); assert.equal(new URL(location.href).searchParams.get('addr'), a);
@@ -224,10 +225,10 @@ test('每 1.5 秒重绘累计图、汇总与最近列表，重复状态不重写
   const place = find(footprint, n => n.textContent === 'Central Stadium');
   assert.equal(place.tagName, 'span');
   assert.match(footprint.textContent, /Sent 1 transfer/);
-  const numbers = find(root, n => n.className === 'lookup-scan-numbers mono');
+  const scanStatus = find(root, n => n.className === 'lookup-scan-status');
   let writes = 0;
-  const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(numbers), 'textContent');
-  Object.defineProperty(numbers, 'textContent', { get() { return descriptor.get.call(this); }, set(v) { writes++; descriptor.set.call(this, v); } });
+  const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(scanStatus), 'textContent');
+  Object.defineProperty(scanStatus, 'textContent', { get() { return descriptor.get.call(this); }, set(v) { writes++; descriptor.set.call(this, v); } });
   e.emit({ status: 'confirm' }); assert.equal(writes, 0); assert.equal(summary.children[0], summaryNode);
   assert.equal(find(footprint, n => n.textContent === 'Central Stadium'), place);
   e.acc.add([transfer(a, c, 10000)]); e.emit({ status: 'scanning', segments: 2, transfers: 2 });
@@ -297,12 +298,16 @@ test('索引来源、额度、确认与完成文案和估算日期，调试字�
   const t = setup(); setLang('zh'); await t.lookup.open(a); t.ready();
   const e = t.entries.get(a); e.emit({ source: 'index', quota: 72, pages: 5, timeEstimated: true });
   const root = t.dom.get('lookup');
-  assert.match(root.textContent, /数据源：索引/); assert.match(root.textContent, /今日共享额度剩余 72%/);
-  assert.match(root.textContent, /已停在最近 1 笔（约.+ 起）/); assert.match(root.textContent, /约/);
+  assert.match(root.textContent, /数据源：索引/); assert.doesNotMatch(root.textContent, /今日共享额度/);
+  assert.equal(find(root, n => n.className === 'lookup-scan-status').textContent, '');
+  e.emit({ status: 'scanning', requests: 12, bytes: 2_000_000 });
+  assert.equal(find(root, n => n.className === 'lookup-scan-status').textContent, '正在读取更早的记录…');
+  assert.doesNotMatch(root.textContent, /已扫描到|已读 \d+ 笔|请求 12|已下载|剩余约/);
+  assert.match(root.textContent, /约/);
   assert.equal(t.lookup.state().scan.source, 'index'); assert.equal(t.lookup.state().scan.quota, 72); assert.equal(t.lookup.state().scan.pages, 5);
-  e.emit({ status: 'done' }); assert.match(root.textContent, /已读到最早的一笔转账/); assert.equal(t.action('genesis'), undefined);
+  e.emit({ status: 'done' }); assert.match(root.textContent, /已读到最早一笔/); assert.equal(t.action('genesis'), undefined);
   e.emit({ source: 'rpc', fallbackReason: 'unavailable' }); assert.match(root.textContent, /改用公共 RPC 扫描/);
-  assert.match(root.textContent, /已追溯到首次活动/); assert.equal(t.lookup.state().scan.fallbackReason, 'unavailable');
+  assert.match(root.textContent, /已读到最早一笔/); assert.equal(t.lookup.state().scan.fallbackReason, 'unavailable');
   t.lookup.close(); setLang('en');
 });
 test('双语索引和 RPC 共用加载更早与上限状态，达到上限时隐藏创世按钮', async () => {
@@ -310,15 +315,15 @@ test('双语索引和 RPC 共用加载更早与上限状态，达到上限时隐
   const e = t.entries.get(a), root = t.dom.get('lookup');
   for (const source of ['index', 'rpc']) {
     e.emit({ source, status: 'confirm', limited: false });
-    assert.match(root.textContent, /Stopped at the latest 1 transfers \(.+ onward\)/);
+    assert.doesNotMatch(root.textContent, /Stopped at the latest/);
     assert.equal(t.action('confirm').textContent, 'Load earlier');
     e.emit({ status: 'done', bound: 10000 });
     assert.equal(Boolean(t.action('genesis')), source === 'rpc');
     e.emit({ limited: true });
-    assert.match(root.textContent, /Only the latest 50,000 transfers are counted \(.+ onward\)/);
+    assert.doesNotMatch(root.textContent, /Only the latest 50,000 transfers are counted|Read the earliest transfer/);
     assert.equal(t.action('genesis'), undefined);
     setLang('zh');
-    assert.match(root.textContent, /只统计最近 5 万笔（.+ 起）/);
+    assert.doesNotMatch(root.textContent, /只统计最近|已读到最早一笔/);
     setLang('en');
   }
   t.lookup.close();

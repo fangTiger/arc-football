@@ -1,18 +1,10 @@
-import { lang, t } from '../../world/i18n-city.js';
+import { t } from '../../world/i18n-city.js';
 import { elapsedMinutes } from '../hud/quiet.js';
 import { copyField, field, getRows, percent, time } from '../market-hud.js';
-import { coverageLabel } from '../session.js';
 import { tokenLabel } from './names.js';
 import { launchpadSummary } from './rules.js';
 
 export const PAGE_SIZE = 4;
-
-// 转手回填受字节预算限制；读不满一小时时说明实际从几点开始统计。
-export function transferNotice(stats) {
-  if (!stats?.partial || stats.reading && !stats.limited) return undefined;
-  if (stats.pending || stats.limited === false || !Number.isFinite(stats.coverSince)) return t('launchpadTransferPartial');
-  return t('launchpadTransferSince', { time: time(stats.coverSince).slice(0, 5) });
-}
 
 function describe(event, runtime, score, handoffField) {
   const { name, symbol } = tokenLabel(runtime.names, event.address);
@@ -77,17 +69,13 @@ export function launchpadHud({ state, backfill }, runtime) {
   const now = Date.now(), stats = runtime.transferStats?.();
   const score = launchpadSummary(state, now, stats?.coverSince);
   const pending = !stats || stats.pending || !score.today && backfill?.stage !== 'complete';
-  const scope = Number.isFinite(stats?.coverSince) && !pending ? time(stats.coverSince).slice(0, 5) : null;
   function transferField(key, value) {
     return {
-      label: scope ? t('launchpadTransferMetric', { label: t(key), time: scope }) : t(key),
+      label: t(key),
       value: pending ? t('launchpadTransferPending') : value,
     };
   }
-  const from = Number.isFinite(backfill?.since) ? Math.max(backfill.midnight, backfill.since) : runtime.entered;
-  const coverage = backfill?.stage === 'complete' ? t('launchpadSince')
-    : backfill?.stage === 'reading' ? t('launchpadReading')
-      : [t('launchpadPartial'), Number.isFinite(from) && coverageLabel(from, lang())].filter(Boolean).join(' · ');
+  const coverage = backfill?.stage === 'reading' ? t('launchpadReading') : undefined;
   const describeAction = event => describe(event, runtime, score, transferField);
   const last = Number.isFinite(score.lastLaunch);
   return {
@@ -100,7 +88,6 @@ export function launchpadHud({ state, backfill }, runtime) {
     coverage, quiet: last ? '' : undefined,
     actions: getRows(state.recent.slice(-40), describeAction), feedTab: t('launchpadFeed'), feedTitle: t('launchpadFeed'),
     tabs: [{ label: t('launchpadBoard'), draw: (document, select) => drawBoard(document, select, score, runtime, describeAction) }],
-    feedNotice: transferNotice(stats),
     ticker: false, preserveDrawerScroll: true,
     describeAction,
     onSelect: event => runtime.sender(event.ref.tx),

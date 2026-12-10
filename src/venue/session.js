@@ -114,10 +114,3 @@ export function blockRangeTimes(range, { head, now, blockSeconds }) {
     until: range.until ?? blockTimeAt(range.to, anchor, now, blockSeconds),
   };
 }
-
-export function coverageLabel(since, language) {
-  const time = new Date(since).toLocaleTimeString(language === 'zh' ? 'zh-CN' : 'en-GB', {
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  return language === 'zh' ? '自 ' + time + ' 起 · 部分统计' : 'Since ' + time + ' · partial';
-}

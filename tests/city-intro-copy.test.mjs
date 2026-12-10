@@ -15,6 +15,7 @@ samples.council = { proposers: 15 };
 samples.lending = { utilization: .9 };
 const newsTime = locale => new Date(0).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 const mock = {
+  recent: { generatedAt: 120_000, venues: { post: { minutes: 2, toMs: 120_000, count: 999 } } },
   samples, feed: { lastBlock: 256, head: 256, window: { count: 42 } },
   status: { counts: { vault: 7 } },
   heat: { mint: { rate: .4 }, burn: { rate: .1 }, whale: { rate: 2 }, x402: { rate: 3 }, bridge: { rate: 0 } },

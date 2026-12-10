@@ -16,10 +16,9 @@ import { buildTimeline, cutoffState } from '../graph/timeline.js';
 import { createTimeline } from './timeline.js';
 import { bus } from '../bus.js';
 import { lang, t } from '../i18n.js';
-import { fmtUsd, fmtInt, fmtDate, fmtDateTime, fmtSpan, fmtMB, fmtMinutes, shortA } from './format.js';
+import { fmtUsd, fmtInt, fmtDate, fmtDateTime, fmtSpan, shortA } from './format.js';
 
 const scanEmpty = state => state?.status === 'done' && !state.transfers && !state.limited;
-const scanDate = ms => lang() === 'zh' ? fmtDateTime(ms) : fmtDate(ms);
 const HEX40 = /^0x[0-9a-f]{40}$/;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function button(key, action, attr) {
@@ -111,11 +110,11 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   submit.type = 'submit'; field.append(input, clear); form.append(field, submit);
   form.addEventListener('submit', e => { e.preventDefault(); open(input.value); });
   const addressHead = el('div', 'lookup-address'), notice = el('div', 'lookup-status'); notice.id = 'lookupStatus'; notice.setAttribute('role', 'status'); notice.setAttribute('aria-live', 'polite');
-  const progress = el('section', 'lookup-progress'), progressStatus = el('p', 'lookup-scan-status'), progressBar = el('div', 'lookup-progress-bar'), progressFill = el('span'), progressNumbers = el('p', 'lookup-scan-numbers mono'), scanActions = el('div', 'lookup-scan-actions');
+  const progress = el('section', 'lookup-progress'), progressStatus = el('p', 'lookup-scan-status'), progressBar = el('div', 'lookup-progress-bar'), progressFill = el('span'), scanActions = el('div', 'lookup-scan-actions');
   const sourceLine = el('p', 'lookup-source'), fallbackNotice = el('p', 'lookup-fallback');
   progress.append(sourceLine, fallbackNotice);
   progressBar.setAttribute('role', 'progressbar'); progressBar.setAttribute('aria-valuemin', '0'); progressBar.setAttribute('aria-valuemax', '100');
-  progressBar.append(progressFill); progress.append(progressStatus, progressBar, progressNumbers, scanActions);
+  progressBar.append(progressFill); progress.append(progressStatus, progressBar, scanActions);
   const summary = el('div', 'lookup-summary'), footprintBox = el('section', 'lookup-footprint');
   const controls = el('div', 'lookup-layout'), graphBox = el('div', 'lookup-graph');
   const graphTitle = el('h3'); controls.append(graphTitle);
@@ -502,19 +501,13 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     attr(root, 'aria-busy', String(status === 'loading'));
     progress.hidden = !entry;
     if (!s) return;
-    const approx = s.timeEstimated ? t('timeApprox') : '';
-    const date = approx + scanDate(s.fromTime);
-    let statusKey = 'scan_' + s.status;
-    if (s.status === 'done') {
-      if (empty) statusKey = 'lookupScanEmpty';
-      else if (s.limited) statusKey = 'scan_limited';
-      else if (s.source === 'index') statusKey = 'index_done';
-    }
-    const fromTime = (s.status === 'confirm' || s.limited) && drawnTransfers === s.transfers ? result?.range.fromTime : null;
-    text(progressStatus, t(statusKey, { date: fromTime == null ? date : approx + scanDate(fromTime), n: fmtInt(s.transfers) }));
-    text(sourceLine, t('lookupSource', { source: t(s.source === 'index' ? 'sourceIndex' : 'sourceRpc') }) + (s.quota != null ? ' · ' + t('lookupQuota', { n: s.quota }) : ''));
-    fallbackNotice.hidden = !s.fallbackReason; text(fallbackNotice, s.fallbackReason ? t('indexFallback') : '');
-    progressNumbers.hidden = progressBar.hidden = empty;
+    const reading = ['first', 'bound', 'scanning'].includes(s.status);
+    const statusKey = empty ? 'lookupScanEmpty' : reading ? 'scan_scanning' : 'scan_' + s.status;
+    text(progressStatus, s.status === 'confirm' || s.limited ? '' : t(statusKey));
+    text(sourceLine, t('lookupSource', { source: t(s.source === 'index' ? 'sourceIndex' : 'sourceRpc') }));
+    fallbackNotice.hidden = !s.fallbackReason;
+    text(fallbackNotice, s.fallbackReason ? t('indexFallback') : '');
+    progressBar.hidden = empty;
     // 本批读完停在“加载更早”或已全部读完时，进度条固定为 100%，不再滚动。
     const settled = s.status === 'confirm' || s.status === 'done';
     const known = settled || (s.bound != null && s.frontier != null);
@@ -526,11 +519,9 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       if (known) progressBar.setAttribute('aria-valuenow', fmtInt(fraction * 100)); else progressBar.removeAttribute('aria-valuenow');
       progressFill.style.width = known ? `${fraction * 100}%` : '35%';
     }
-    // 首批或每批读完后已停下等用户确认，不再显示剩余时间，避免看起来仍在扫描。
-    text(progressNumbers, empty ? '' : t(s.status === 'confirm' ? 'scanNumbersHeld' : 'scanNumbers', { date, block: s.frontier == null ? '—' : fmtInt(s.frontier), n: fmtInt(s.transfers), requests: fmtInt(s.requests), mb: fmtMB(s.bytes), m: fmtMinutes(s.etaMs) }));
     if (!changed('scanActions', [s.status, s.bound, s.source, s.limited, t('scanPause')])) return;
     scanActions.replaceChildren();
-    if (['first', 'bound', 'scanning'].includes(s.status)) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
+    if (reading) scanActions.append(button('scanPause', () => { entry.autoPaused = false; entry.manualPaused = true; entry.handle.pause(); update(true); }, 'pause'));
     if (['paused', 'error'].includes(s.status)) scanActions.append(button('scanResume', resume, 'resume'));
     if (s.status === 'confirm') scanActions.append(button('scanConfirm', () => { entry.handle.confirm(); update(true); }, 'confirm'));
     if (s.status === 'done' && !s.limited && s.source !== 'index' && s.bound > 0) scanActions.append(button('scanGenesis', () => { entry.handle.toGenesis(); update(true); }, 'genesis'));
