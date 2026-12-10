@@ -15,7 +15,7 @@ import { buildLots, buildNetwork, distToLine } from '../src/world/world.js';
 const clear = LAYOUT.filter(place => place.clear).map(({ pos, clear }) => [...pos, clear])
   .concat(HEROES.map(({ x, z, w }) => [x, z, w * 1.2]));
 const { roads, majors } = buildNetwork(clear);
-function mockCanvas(t) {
+function mockCanvas(t, arcs) {
   const original = globalThis.document;
   t.after(() => { globalThis.document = original; });
   const strings = [];
@@ -23,7 +23,9 @@ function mockCanvas(t) {
     clearRect() {}, fillRect() {}, strokeRect() {}, putImageData() {},
     fillText(value) { strings.push(value); },
     save() {}, restore() {}, translate() {}, drawImage() {},
-    beginPath() {}, moveTo() {}, lineTo() {}, fill() {}, arc() {}, stroke() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, fill() {}, stroke() {},
+    arc(...args) { arcs?.push(args); },
+    getImageData() { return {}; },
     createLinearGradient: () => ({ addColorStop() {} }),
     createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -33,6 +35,7 @@ function mockCanvas(t) {
 }
 
 const harborMarketIds = ['workshop', 'dock', 'launchpad', 'gallery'];
+const civicIds = ['post', 'agents'];
 const cases = [
   ['arcade', 49, [0, 22, 0], [0, 6, 13]],
   ['gold', 65, [0, 20, 0], [0, 5, 9]],
@@ -43,6 +46,8 @@ const cases = [
   ['dock', 41.8, [0, 44, 4], [0, 16, 4]],
   ['launchpad', 42, [0, 18.5, 3], [5, 3, 8]],
   ['gallery', 32, [0, 24, 3], [0, 7, 17]],
+  ['post', 43, [0, 22, 0], [0, 5, 13]],
+  ['agents', 55, [0, 28, 3], [0, 7, 18]],
 ];
 
 for (const [id, height, label, entrance] of cases) {
@@ -52,15 +57,16 @@ for (const [id, height, label, entrance] of cases) {
     const { group, anchor, hub, frontage } = exteriors[id]('high');
     assert.deepEqual(anchor.toArray(), label);
     assert.deepEqual(hub.toArray(), entrance);
-    if (harborMarketIds.includes(id)) {
+    if (harborMarketIds.includes(id) || civicIds.includes(id)) {
       assert.ok(new Box3().setFromObject(group, true).max.y >= height, '实体高度应达到地标要求');
     }
+    if (id === 'post') assert.equal(frontage, 15.9);
     if (id === 'dock') {
       assert.equal(frontage, 6);
       const envelope = new Box3().setFromObject(group, true);
       assert.ok(envelope.min.x > -44 && envelope.max.x < 44 && envelope.min.z > -9 && envelope.max.z < 22);
     }
-    if (harborMarketIds.includes(id)) {
+    if (harborMarketIds.includes(id) || civicIds.includes(id)) {
       group.traverse(object => {
         if (object.userData.groundGlow) assert.ok(object.position.y > .4, '门前光池应位于地面上方');
       });
@@ -185,6 +191,51 @@ test('金冠在默认总览的金融塔楼间露出', t => {
   }
 });
 
+test('代理人事务所聚焦时普通楼块不遮挡门厅、台阶和招牌', t => {
+  mockCanvas(t);
+  const originalWindow = globalThis.window;
+  globalThis.window = { __cityE2E: true };
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  });
+  const [x, z] = LAYOUT.find(place => place.id === 'agents').pos;
+  const base = new Vector3(x, 0, z);
+  const { hub } = exteriors.agents('high');
+  const camera = new PerspectiveCamera(43, 1440 / 900, 3, 30_000);
+  const controls = createCityControls({
+    camera, places: { bridge: { base: new Vector3() }, agents: { base } },
+    scene: new Scene(), motion: { matches: true },
+    engine: { renderer: { domElement: {} } },
+    hud: { tv: () => false, interact() {} },
+  });
+  t.after(() => controls.dispose());
+  const origin = new Vector3(...controls.pose('agents').pos);
+  const up = new Vector3(0, 1, 0);
+  // 沿台阶与招牌宽度取样，避免只测中心时漏掉从画面一侧伸入的楼体。
+  const targets = [['门厅', hub]];
+  for (const offset of [-1, 0, 1]) {
+    targets.push(['台阶', new Vector3(offset * 8, .66, 23.4)],
+      ['招牌', new Vector3(offset * 7, 12.31, 18.36)]);
+  }
+  for (const quality of ['high', 'low']) {
+    const network = buildNetwork(clear, { quality });
+    const lots = buildLots(network.majors, clear, { quality });
+    for (const { x, z, w, d, h, rot } of lots) {
+      const at = new Vector3(x, 0, z);
+      const localOrigin = origin.clone().sub(at).applyAxisAngle(up, -rot);
+      const bounds = new Box3(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2));
+      for (const [name, point] of targets) {
+        const delta = point.clone().add(base).sub(at).applyAxisAngle(up, -rot).sub(localOrigin);
+        const ray = new Ray(localOrigin, delta.clone().normalize());
+        const hit = ray.intersectBox(bounds, new Vector3());
+        assert.ok(!hit || hit.distanceToSquared(localOrigin) >= delta.lengthSq(),
+          `${quality} 画质的${name}被普通楼块遮挡（${x.toFixed(1)}, ${z.toFixed(1)}）`);
+      }
+    }
+  }
+});
+
 for (const [id, name, readFrame] of [
   ['keys', '钥匙流光', mesh => mesh.material.map.offset.x],
   ['vending', '跨巷灯珠', mesh => mesh.material.color.r],
@@ -193,6 +244,8 @@ for (const [id, name, readFrame] of [
   ['dock', '码头流光', mesh => mesh.material.map.offset.x],
   ['launchpad', '发射塔光脉冲', mesh => mesh.position.y],
   ['gallery', '画作轮播', group => group.children[0].material.color.r],
+  ['post', '信封徽灯', mesh => mesh.material.color.r],
+  ['agents', '档案墙', mesh => mesh.instanceColor.array[0]],
 ]) {
   test(id + ' 地标动画仅在近景播放并尊重减少动态效果', t => {
     mockCanvas(t);
@@ -296,12 +349,12 @@ test('三处地标的装饰实例不参与射线拾取，低档省略人群', t 
   const raycaster = new Raycaster();
   const matrix = new Matrix4();
   const origin = new Vector3(), direction = new Vector3();
-  for (const id of ['keys', 'vending', 'newsstand', ...harborMarketIds]) {
+  for (const id of ['keys', 'vending', 'newsstand', ...harborMarketIds, ...civicIds]) {
     const high = exteriors[id]('high').group;
     const low = exteriors[id]('low').group;
     const crowdCount = group => group.children.filter(object => object.userData.exteriorDetail).length;
     assert.ok(crowdCount(high) > crowdCount(low), id);
-    if (harborMarketIds.includes(id)) assert.equal(crowdCount(low), 0, id);
+    if (harborMarketIds.includes(id) || civicIds.includes(id)) assert.equal(crowdCount(low), 0, id);
     const instances = [];
     high.updateMatrixWorld(true);
     high.traverse(mesh => { if (mesh.isInstancedMesh) instances.push(mesh); });
@@ -415,7 +468,8 @@ test('港口与市集四处地标在桌面聚焦时至少占三成画高并避�
   });
   const base = new Vector3();
   const places = { bridge: { base } };
-  for (const id of harborMarketIds) places[id] = { base };
+  const ids = [...harborMarketIds, ...civicIds];
+  for (const id of ids) places[id] = { base };
   const camera = new PerspectiveCamera(43, 1440 / 900, 3, 30_000);
   const controls = createCityControls({
     camera, places, scene: new Scene(), motion: { matches: true },
@@ -423,7 +477,7 @@ test('港口与市集四处地标在桌面聚焦时至少占三成画高并避�
     hud: { tv: () => false, interact() {} },
   });
   t.after(() => controls.dispose());
-  for (const id of harborMarketIds) {
+  for (const id of ids) {
     const { group } = exteriors[id]('high');
     const bounds = new Box3();
     group.updateMatrixWorld(true);
@@ -432,7 +486,12 @@ test('港口与市集四处地标在桌面聚焦时至少占三成画高并避�
     });
     const { pos, target, fov } = controls.pose(id);
     camera.position.fromArray(pos);
-    camera.lookAt(new Vector3(...target));
+    const aim = new Vector3(...target);
+    camera.lookAt(aim);
+    if (civicIds.includes(id)) {
+      const distance = camera.position.distanceTo(aim);
+      assert.ok(distance >= 110 && distance <= 170, `${id} 聚焦距离 ${distance.toFixed(1)} 米`);
+    }
     camera.fov = fov;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
@@ -445,6 +504,9 @@ test('港口与市集四处地标在桌面聚焦时至少占三成画高并避�
     const height = 450 * (Math.max(...corners.map(p => p.y)) - Math.min(...corners.map(p => p.y)));
     const right = 720 * (1 + Math.max(...corners.map(p => p.x)));
     assert.ok(height >= 270, `${id} 投影高度 ${height.toFixed(1)} px 应至少为 270 px`);
+    if (civicIds.includes(id)) {
+      assert.ok(corners.every(p => p.x >= -1 && Math.abs(p.y) <= 1), `${id} 主体应完整入镜`);
+    }
     assert.ok(right <= 1078, `${id} 投影右边缘 ${right.toFixed(1)} px 应位于介绍卡左侧`);
   }
 });
@@ -481,3 +543,66 @@ for (const id of ['launchpad', 'gallery']) {
     }
   });
 }
+
+test('钟楼保持原高度与锚点，石板节间的光缝为暖金', t => {
+  mockCanvas(t);
+  const { group, anchor, hub } = exteriors.clock('high');
+  assert.deepEqual(anchor.toArray(), [0, 117.60000000000001, 0]);
+  assert.deepEqual(hub.toArray(), [0, 81.30000000000001, 0]);
+  assert.ok(Math.abs(new Box3().setFromObject(group, true).max.y - 111.6784) < .001);
+  const seam = group.children.find(mesh => mesh.material?.isMeshBasicMaterial && Math.abs(mesh.position.y - 9.15) < .001);
+  assert.ok(seam && seam.material.color.r > seam.material.color.b, '塔身光缝应为暖色');
+  const rings = group.children.filter(mesh => mesh.geometry?.type === 'RingGeometry');
+  const spokes = group.children.filter(mesh => mesh.geometry?.parameters?.width === 9 &&
+    mesh.geometry.parameters.height === .12);
+  const lamps = group.children.filter(mesh => mesh.geometry?.parameters?.radiusTop === .42);
+  assert.equal(rings.length, 2);
+  assert.equal(spokes.length, 24);
+  assert.equal(lamps.length, 4);
+  assert.ok([...rings, ...spokes].every(mesh => mesh.position.y > .4), '广场标线应高于地表');
+  assert.ok(rings.every(mesh => mesh.material.color.r >= .8 && mesh.material.color.r <= 1 &&
+    mesh.material.color.r > mesh.material.color.g), '两道环线应为清晰的暖金色');
+  assert.ok(spokes.every(mesh => Math.abs(mesh.material.color.r - .45) < .02 &&
+    mesh.material.color.r > mesh.material.color.b), '放射线应为低亮度暖白');
+  assert.ok(lamps.every(mesh => mesh.material.color.r > 1.12), '四角灯头应比原来更亮');
+});
+
+test('钟面绘制区块读数和秒数，只在收到更新时推进刻度', t => {
+  const arcs = [];
+  const strings = mockCanvas(t, arcs);
+  const { group, setHead, update } = exteriors.clock('high');
+  let texture;
+  group.traverse(mesh => {
+    if (mesh.isMesh && mesh.material.map?.image.width === 1024) texture = mesh.material.map;
+  });
+  assert.ok(texture, '钟面应使用画布贴图');
+  const version = texture.version;
+  setHead(1234, '区块', '2.4 秒', true);
+  assert.equal(texture.version, version + 1);
+  assert.deepEqual(strings, ['区块', '#' + (1234).toLocaleString(), '2.4 秒']);
+  const tick = arcs.at(-1)[3];
+  setHead(1235, '区块', '2.5 秒', false);
+  assert.equal(texture.version, version + 2);
+  assert.equal(arcs.at(-1)[3], tick);
+  setHead(1236, '区块', '2.6 秒', true);
+  assert.equal(texture.version, version + 3);
+  assert.notEqual(arcs.at(-1)[3], tick);
+  update(2, { reduced: false });
+  assert.equal(texture.version, version + 3);
+});
+
+test('邮局保留原招牌并使用无字的原创信封徽灯', t => {
+  const strings = mockCanvas(t);
+  const { group } = exteriors.post('high');
+  assert.deepEqual(strings, ['邮局', 'POST OFFICE']);
+  const badge = group.getObjectByName('信封徽灯');
+  assert.ok(badge && !badge.material.map, '徽灯应由无字几何构成');
+  const faces = group.children.filter(child => child.name === '塔亭分格');
+  assert.equal(faces.length, 4, '塔亭四面均应分格');
+  for (const face of faces) {
+    const levels = face.children.filter(mesh => mesh.name === '塔亭光板').map(mesh => mesh.material.color.r);
+    assert.equal(levels.length, 3);
+    assert.ok(levels.every(level => level > 0 && level < .25) &&
+      levels[1] > levels[0] && levels[1] > levels[2], '光板保持低亮度，中央一格略亮');
+  }
+});

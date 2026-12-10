@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { keccak256, toHex } from 'viem';
-import { Box3, Vector3 } from 'three';
+import { Box3, MeshBasicMaterial } from 'three';
 import { NETS, TRANSFER_TOPIC } from '../src/config.js';
 import { decodeReceipt } from '../src/chain/anatomy.js';
 import { AGENT_TOPICS, AGENT_REGISTRIES, parseAgent } from '../src/venue/agents/filters.js';
@@ -19,24 +19,30 @@ test('事务所地图外墙在原地块内提供两层窗光并保留合批预�
     createRadialGradient: () => ({ addColorStop() {} }),
   };
   globalThis.document = { createElement: () => ({ getContext: () => context }) };
-  const { group, anchor } = buildAgents();
+  const { group, anchor } = buildAgents('high');
   const solid = [];
   group.traverse(mesh => { if (mesh.isMesh && !mesh.userData.groundGlow) solid.push(mesh); });
   const bounds = new Box3();
   for (const mesh of solid) bounds.union(new Box3().setFromObject(mesh));
   assert.ok(bounds.min.x >= -26 && bounds.max.x <= 26);
-  assert.ok(bounds.min.z >= -18 && bounds.max.z <= 21);
-  assert.ok(bounds.max.y > 24 && bounds.max.y <= anchor.y);
+  assert.ok(bounds.min.z >= -21 && bounds.max.z <= 24);
+  assert.ok(bounds.max.y >= 52 && bounds.max.y <= 58);
+  assert.deepEqual(anchor.toArray(), [0, 28, 3]);
   const lights = solid.filter(mesh => mesh.material.isMeshBasicMaterial && !mesh.material.map);
   assert.ok(lights.some(mesh => {
-    const { x, y, z } = mesh.getWorldPosition(new Vector3());
-    return x > 5 && y < 10 && z > 12.5;
-  }));
-  const archive = lights.filter(mesh => mesh.position.y > 16 && mesh.position.y < 22 && mesh.position.z > 10);
-  assert.ok(archive.length > 4 && archive.length < 24, '档案格栅只点亮部分格子');
+    const pane = new Box3().setFromObject(mesh);
+    return pane.min.y < 3 && pane.max.y > 10 && pane.max.z > 14 && pane.max.x - pane.min.x > 13;
+  }), '门厅应有通高的暖色玻璃');
+  const archive = group.getObjectByName('档案墙');
+  assert.ok(archive?.isInstancedMesh);
+  assert.equal(archive.count, 8 * 11);
+  const lit = archive.instanceColor.array.filter((value, i) => i % 3 === 1 && value > .15).length;
+  assert.ok(lit >= 40 && lit <= 48, '常态约一半档案格亮起');
   assert.ok(solid.some(mesh => mesh.userData.sign));
-  bake(group);
-  assert.ok(group.children.filter(mesh => mesh.isMesh).length <= 6, '含招牌和地面光池共最多六次绘制');
+  bake(group, new MeshBasicMaterial({ vertexColors: true }));
+  const draws = [];
+  group.traverse(mesh => { if (mesh.isMesh) draws.push(mesh); });
+  assert.ok(draws.length <= 8, '六次楼体、招牌与光池绘制，加两批装饰实例');
 });
 
 const word = n => '0x' + BigInt(n).toString(16).padStart(64, '0');

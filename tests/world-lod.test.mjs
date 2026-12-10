@@ -116,7 +116,7 @@ test('装饰批次只在近景显示，保留原始切换范围与拾取面', as
   group.add(original);
   bake(group);
   const picked = group.children[0];
-  dressExterior('post', group);
+  dressExterior('apartments', group);
   const details = group.children[1];
   assert.ok(details.userData.exteriorDetail);
   assert.ok(details.children.length >= 1 && details.children.length <= 2);
@@ -126,7 +126,7 @@ test('装饰批次只在近景显示，保留原始切换范围与拾取面', as
   assert.ok(ray.intersectObject(picked).length > 0);
   for (const mesh of details.children) mesh.raycast(ray, intersections);
   noHits(intersections, '外观细节不应参与射线拾取');
-  const { near, far, update } = lod.createVenueLod('post', group);
+  const { near, far, update } = lod.createVenueLod('apartments', group);
   assert.ok(near.children.includes(details));
   assert.equal(far.children[0].geometry.attributes.position.count, 36);
   update(new THREE.Vector3(0, 4000, 1301));

@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-agents. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 代理身份数据
 代理人事务所 SHALL 读取 ERC-8004 IdentityRegistry、ReputationRegistry、ValidationRegistry 的事件，在本地按 topic0 分为登记、资料变更、评价、验证四类；ERC-721 Transfer 与 Approval MUST 不单独计数。界面只显示代理编号、所有者地址缩写和事件类型，MUST NOT 读取或显示 tokenURI、元数据键值等字符串内容。实时轮询 15 秒；进场回填最近 30 分钟，≤80 KB、≤4 次请求，回填只更新状态。
 
@@ -53,3 +55,14 @@ HUD SHALL 提供记分牌（登记、资料变更、评价、疑似批量登记�
 - **WHEN** 用户点开一条“登记”记录
 - **THEN** 详情卡显示完整的代理所有者地址和操作地址，均可复制和查地址
 
+### Requirement: 代理人办公楼地图地标
+
+地图中的代理人事务所 SHALL 在原址呈现约为原高 2 倍的深色办公楼：正面整面档案墙由格子组成并逐个点亮，门厅设雨棚与台阶，楼顶设信标天线冠作为远景剪影。
+
+#### Scenario: 总览与聚焦代理人事务所
+
+- **WHEN** 访客从城市总览点击代理人事务所
+- **THEN** 远景可读出楼体与信标天线冠，聚焦画面容纳整栋建筑、门厅和介绍卡
+- **AND** 聚焦时邻近普通楼块不遮挡门厅、台阶和招牌，机位距注视点 110–170 米，1440×900 画布上主体投影高度至少占画高三成，右缘不超过 1078 像素
+- **AND** 档案墙格子在近景逐个点亮，减少动态效果时定格
+- **AND** 车道及相邻标注可正常通行和点击，原有进场方式继续可用

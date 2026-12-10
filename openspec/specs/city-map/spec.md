@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-city-map. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 3D 城市地图
 系统 SHALL 在 `?place=map` 渲染程序化生成的 3D 夜景城市：中央体育场、四个城区（金融、港口、市集、市政）、跨海大桥（跨链桥）、对岸小岛、港区和各场所的建筑本体。系统 MUST NOT 加载外部模型、HDR 或字体文件。城市模块 SHALL 作为独立分块按需加载，首页 `/` 不下载它。
 
@@ -485,3 +487,14 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **THEN** 静态外观仍包含游戏厅双色灯环和金店金冠，默认总览可辨认两处轮廓，金冠经邻近塔楼之间的视线通道可见，灯环与场所标注错开
 - **AND** 默认总览的相邻场所标注和点击仍可用
 
+### Requirement: 钟楼地图外观
+
+地图中的钟楼 SHALL 保持原有高度与区块塔结构，采用暖金夜景配色：深色石板塔身与暖金节间光缝，钟面为暖金刻度、暖白区块读数与金色边框，塔基为带四面台阶与角灯的大基台，广场环线为暖金色；钟面实时区块读数、心跳同步与点击打开城市说明的行为 SHALL 保持不变。
+
+#### Scenario: 总览与聚焦钟楼
+
+- **WHEN** 访客在总览中查看或点击钟楼
+- **THEN** 钟楼以暖金配色融入夜景，钟面区块读数清晰可读
+- **AND** 深色广场铺面上可见两道细暖金环线与 24 条低亮度暖白放射线，基台四角灯头清晰可辨
+- **AND** 区块推进时钟面照常更新，减少动态效果时只更新数字
+- **AND** 点击钟楼仍打开城市说明面板，不进入室内

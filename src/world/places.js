@@ -4,7 +4,7 @@ import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, boxOutline, prism, torus, disk } from './kit.js';
+import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, prism, torus } from './kit.js';
 import { fbox } from './facade.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
@@ -377,62 +377,6 @@ function bazaar() {
   };
 }
 // ---------------- 市政区 ----------------
-function clock() {
-  // v3：区块塔。塔身是一节节错位堆叠的石板（每一节 = 一个区块，节间一道细光缝），整体微微扭转；
-  //     塔顶是一块向鸟瞰镜头后仰 13° 的钟面板，区块高度是塔上最醒目的读数。
-  const g = new THREE.Group(), civ = C.civic;
-  const plaza = new THREE.Mesh(disk(46, 96), new THREE.MeshStandardMaterial({ color: '#1a2333', roughness: .45, metalness: .35 }));
-  plaza.rotation.x = -Math.PI / 2; plaza.position.y = .1; g.add(plaza);
-  for (const [r0, k] of [[45.6, .9], [36, .5]]) { const rim = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + .35, 128), neon(civ, k, { side: THREE.DoubleSide })); rim.rotation.x = -Math.PI / 2; rim.position.y = .16; g.add(rim); }
-  // 广场铺地的放射细线（指向塔心）
-  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, l = new THREE.Mesh(new THREE.PlaneGeometry(9, .12), neon('#cfeee0', .35)); l.rotation.set(-Math.PI / 2, 0, -a); l.position.set(Math.cos(a) * 31, .17, Math.sin(a) * 31); g.add(l); }
-  g.add(box(22, 1.2, 22, stone, 0, 0, 0)); g.add(box(18, 1.2, 18, stone, 0, 1.2, 0));
-  const slabM = new THREE.MeshStandardMaterial({ color: '#3a4659', roughness: .42, metalness: .35 });
-  const seamM = neon('#d8f5e6', .95);
-  let y = 2.4;
-  for (let i = 0; i < 9; i++) {
-    const w = 12 - i * .35, h = 6.4, rot = i * .07;
-    const sl = box(w, h, w, slabM, 0, y, 0); sl.rotation.y = rot; g.add(sl);
-    const se = box(w - 1.6, .7, w - 1.6, seamM, 0, y + h, 0); se.rotation.y = rot; g.add(se);
-    y += h + .7;
-  }
-  // 塔顶钟面板：后仰 13°，放大约 30%（22 → 22×1.3 ≈ 28.6）
-  const head = new THREE.Group(); head.position.set(0, y + 15, 0); head.rotation.x = -.23; head.userData.dynamic = true; g.add(head);
-  const S = 28.6;
-  head.add(new THREE.Mesh(new THREE.BoxGeometry(S + 2, S + 2, 2.4), new THREE.MeshStandardMaterial({ color: '#1e2838', roughness: .35, metalness: .7 })));
-  const frame = new THREE.LineSegments(boxOutline(S + 2.05, S + 2.05, 2.45), new THREE.LineBasicMaterial({ color: new THREE.Color(civ).multiplyScalar(1.4) })); head.add(frame);
-  const [c, x] = canvas(1024, 1024);
-  x.fillStyle = '#06100d'; x.fillRect(0, 0, 1024, 1024);
-  x.strokeStyle = 'rgba(127,214,160,.25)'; x.lineWidth = 3; x.beginPath(); x.arc(512, 512, 440, 0, 7); x.stroke();
-  for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2 - Math.PI / 2, r0 = i % 5 ? 420 : 400; x.strokeStyle = i % 5 ? 'rgba(220,240,230,.35)' : 'rgba(234,247,239,.8)'; x.lineWidth = i % 5 ? 3 : 6; x.beginPath(); x.moveTo(512 + Math.cos(a) * r0, 512 + Math.sin(a) * r0); x.lineTo(512 + Math.cos(a) * 436, 512 + Math.sin(a) * 436); x.stroke(); }
-  const marks = x.getImageData(0, 0, 1024, 1024);
-  const faceM = new THREE.MeshBasicMaterial({ map: tex(c), color: new THREE.Color().setScalar(1.3) });
-  let tick = 0;
-  function setHead(height, label, seconds, animate = true) {
-    if (animate) tick = (tick + 1) % 60;
-    x.putImageData(marks, 0, 0);
-    const a = tick * Math.PI / 30 - Math.PI / 2;
-    x.strokeStyle = civ; x.lineWidth = 16; x.beginPath(); x.arc(512, 512, 466, a, a + .08); x.stroke();
-    x.textAlign = 'center'; x.fillStyle = civ; x.font = '54px sans-serif'; x.fillText(label, 512, 355, 740);
-    x.fillStyle = '#f4fff9'; x.font = 'bold 110px monospace'; x.fillText(height ? '#' + height.toLocaleString() : '—', 512, 565, 790);
-    x.fillStyle = civ; x.font = '52px monospace'; x.fillText(seconds ?? '—', 512, 725, 720);
-    faceM.map.needsUpdate = true;
-  }
-  for (const side of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(S, S), faceM); f.position.z = side * 1.25; if (side < 0) f.rotation.y = Math.PI; head.add(f); }
-  // 支撑：塔顶到面板的两根细杆 + 顶部细针与航灯
-  for (const dx of [-4, 4]) head.add(box(.5, 10, .5, metal, dx, -S / 2 - 11, 0));
-  head.add(cyl(.12, .12, 14, neon('#eaf7ef', 1.5), 0, S / 2 + 1, 0, 6));
-  head.add(sprite('#ff3b30', 3, 0, S / 2 + 15.4, 0, 1.6));
-  // 广场洗地灯缓慢扫过铺地。链头读数与钟面刻度仍只响应真实区块。
-  const wash = lightPool('#a4bdb2', 43, .42);
-  g.add(wash);
-  return { group: g, anchor: V(0, y + 15 + S / 2 + 22, 0), hub: V(0, y + 15, 0), setHead,
-    update(time, { reduced }) {
-      const angle = reduced ? 0 : time * .54;
-      wash.position.set(21 * Math.cos(angle), .66, 21 * Math.sin(angle));
-    },
-  };
-}
 function apartments() {
   const group = new THREE.Group();
   group.add(box(45, 1.4, 29, stone));
@@ -455,39 +399,4 @@ function apartments() {
   return { group, anchor: V(0, 91, 0), hub: V(0, 8, 14) };
 }
 
-function post() {
-  const group = new THREE.Group();
-  const masonry = new THREE.MeshStandardMaterial({ color: '#78534c', roughness: .8, emissive: '#3b241b', emissiveIntensity: .48 });
-  const limestone = new THREE.MeshStandardMaterial({ color: '#a39480', roughness: .69, emissive: '#564335', emissiveIntensity: .65 });
-  const glass = neon('#ffcf8d', .84), doorway = neon('#948480', .65);
-  group.add(box(38, .9, 27, stone), box(33, 14.3, 21, masonry, 0, .9, -1.8));
-  group.add(box(35.5, .67, 23, limestone, 0, 15.2, -1.8));
-  group.add(box(34, 1.2, 21, metal, 0, 15.87, -1.8));
-  for (const x of [-12.5, -7, 7, 12.5]) {
-    group.add(box(4.2, 6, .38, limestone, x, 3.25, 8.77),
-      box(3.57, 5.35, .32, glass, x, 3.55, 9.02),
-      box(.17, 5.36, .32, masonry, x, 3.55, 9.2),
-      box(3.57, .16, .32, masonry, x, 6.1, 9.2));
-  }
-  group.add(box(7.2, 7.6, .38, limestone, 0, 1.3, 8.83),
-    box(6.35, 7.13, .3, doorway, 0, 1.34, 9.09),
-    box(.18, 7.14, .35, metal, 0, 1.34, 9.25));
-  group.add(box(12, .48, 7.6, limestone, 0, 8.6, 12),
-    box(11.5, .10, 1.45, stone, 0, .42, 15.15),
-    box(11, .17, 4.65, limestone, 0, .66, 12.2));
-  for (const x of [-4.85, 4.85]) {
-    group.add(box(.98, 7.6, .98, limestone, x, 1.05, 14.6),
-      box(1.42, .45, 1.42, limestone, x, 1.03, 14.6),
-      box(1.42, .45, 1.42, limestone, x, 8.18, 14.6),
-      box(.32, .52, .24, glass, x, 6.64, 15.17));
-  }
-  const sign = panel(signTex([
-    { text: '邮局', color: '#f9dfa3', font: '760 90px system-ui,"PingFang SC",sans-serif', y: 78, blur: 0 },
-    { text: 'POST OFFICE', color: '#f9dfa3', font: '700 50px system-ui,sans-serif', y: 163, blur: 0 },
-  ], { w: 750, h: 220, bg: '#303533', border: '#ab9371', glow: 0 }), 15.5, 4.0, 1.05);
-  sign.position.set(0, 11.8, 9);
-  group.add(sign, lightPool('#ffd39b', 32, .37).translateZ(13));
-  return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13), frontage: 15.9 };
-}
-
-export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, clock, apartments, post };
+export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, apartments };

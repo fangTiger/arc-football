@@ -287,3 +287,9 @@ src/main.js   启动入口：读取路由，创建宿主，挂载初始场景
   - `tx`、`hash`、`0x`、`x402`、`gateway`、`cctp`、`permit2`、`entrypoint`、`erc-20`；
   - 形如 `#\d+ @` 的写法。
 - 汇兑所的“此刻”写作“1 EURC ≈ 1.0803 USDC · 2 分钟前”；抽样场所写作“近 20 块 18 笔成交（抽样）”。
+
+### D10 钟楼地图外观（暖金配色）
+- 代码：`src/venue/clock/exterior.js`，经 `src/world/exteriors.js` 注册（旧 `places.js` `clock()` 已删除）；风格遵循 `src/world/look.js` F 方案。
+- 结构与高度不变（最高点约 111.68 米，FRAME 机位不变）：深色石板塔身沿用逐节扭转，节间光缝改暖金；钟面深墨底、暖白刻度与读数、暖金主刻度和标签，外框金色描边。
+- 塔基为四面台阶的大基台，四角暖金灯柱；广场深色铺面，两道暖金环线与 24 条低亮度暖白放射线，洗地灯暖白。
+- 行为不变：`setHead(height, label, seconds, animate)` 只在区块推进时重画钟面画布；`update(time, { reduced })` 只移动洗地灯；点击打开城市说明，不进入室内。
