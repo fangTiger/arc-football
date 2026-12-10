@@ -212,8 +212,11 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
       }
       if (!isFacade) continue;
       facades.add(material);
+      const accent = material.userData.facadeAccent;
       patch(material, shader => {
+        if (accent) shader.uniforms.uFacadeAccent = { value: color(accent).multiplyScalar(.52) };
         shader.fragmentShader = `uniform float uLook; uniform vec3 uWindowLevels;
+          ${accent ? 'uniform vec3 uFacadeAccent;' : ''}
           ${regionShader}
           ${shadowShader}
           ${overviewShader}
@@ -223,6 +226,17 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
               vec3(1.55, 1.05, .58) * uLook * overviewLight() * lookZone(vWP.xz, vec2(-900., -430.), vec2(640., 450.), 1.))
           `).replace('#include <lights_physical_fragment>', `
             if (uLook > .5) {
+              ${accent ? `vec3 facadeFootprint = fwidth(vLoc);
+              if (abs(vNl.y) < .5) {
+                // 窄灯带嵌在幕墙竖梃上，次像素处按覆盖面积衰减。
+                bool front = abs(vNl.z) > .58;
+                float along = front ? vLoc.x - .5 * vSz.x : vLoc.z - .5 * vSz.z;
+                float edge = min(abs(along - 5.0), abs(along + 5.0));
+                float aa = max(.2, (front ? facadeFootprint.x : facadeFootprint.z) * .55);
+                float strip = clamp((1.2 - edge) / aa + .5, 0., 1.) * min(1., 2.4 / (aa * 2.));
+                float ends = box1(4., vSz.y - 4., vLoc.y, max(1., facadeFootprint.y));
+                totalEmissiveRadiance += uFacadeAccent * strip * ends;
+              }` : ''}
               float lit = smoothstep(.025, .12, dot(totalEmissiveRadiance, ${luma}));
               totalEmissiveRadiance *= mix(1., lookLevel(vWP.xz, uWindowLevels), lit);
               ${farFacade ? '' : `
@@ -257,7 +271,7 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
         if (!neutralBlock) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
           if (uLook > .5 ${streetRoof ? `&& !(${neutralRoof})` : ''}) outgoingLight = cleanShadow(outgoingLight, ${farFacade ? '.55' : '1.'});
           #include <opaque_fragment>`);
-      }, streetRoof ? `:${neutralBlock ? 'street-block' : 'street-tower'}:${low}` : '');
+      }, streetRoof ? `:${neutralBlock ? 'street-block' : 'street-tower'}:${low}` : accent ? ':accent' : '');
     }
   });
 

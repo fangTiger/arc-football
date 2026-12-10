@@ -137,7 +137,7 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
     }
   };
 
-  const sloped = [];
+  const sloped = [], crownColors = [null, '#a17ed2', '#59a9b9', '#ba6d99'];
   for (const [i, [x, h, w, setback, crownRatio, tint]] of towers.entries()) {
     const z = northShore(x) - setback, y = northHeight(x, z) - 1;
     const d = 35 + r() * 6, crown = h * crownRatio, shoulder = y + h - crown;
@@ -148,6 +148,7 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
       lots.push({ ...base, x: x + dx, y: bottom, w: width, d: depth, h: height, style, occ: .50 });
       accents.push([x + dx, bottom + height - 1.6, z, width + 2, 3.2, depth + 2, 0, tint]);
     };
+    const firstAccent = accents.length;
     let beaconX = x, beaconY = y + h;
     if (i === 0) {
       tier(0, shoulder, w * .86, d * .84, crown * .43, 1);
@@ -171,6 +172,14 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
       tier(-w * .23, shoulder + crown * .45, w * .30, d * .55, crown * .55);
       tier(w * .23, shoulder + crown * .45, w * .30, d * .55, crown * .43);
       beaconX -= w * .23;
+    }
+    if (!low && crownColors[i]) {
+      let crownBand = accents[firstAccent];
+      for (let j = firstAccent + 1; j < accents.length; j++) {
+        if (accents[j][1] > crownBand[1]) crownBand = accents[j];
+      }
+      crownBand[4] *= 1.5;
+      crownBand[7] = crownColors[i];
     }
     if (!low) beacons.push(beaconX, beaconY + 1.5, z, 1.65, .18, .09, 16);
   }

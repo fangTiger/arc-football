@@ -113,7 +113,7 @@ const near = (position, [x, z]) => Math.hypot(position.x - x, position.y, positi
 
 export function buildStreetStyle(scene, roads, lots, quality, places, plazaTrees, clearance = () => Infinity) {
   const r = rng(603), mounts = [], panels = [], hosts = new Set(), arcadeLots = [];
-  const signTime = { value: 0 };
+  const signTime = { value: 0 }, neonPanels = [];
   const { ang, c, sp } = ZONES.mkt;
   const sin = Math.sin(ang), cos = Math.cos(ang);
   const streets = roads.filter(road => road.zone === 'mkt' && road.axis === 0 && road.pts.length >= 7);
@@ -147,10 +147,27 @@ export function buildStreetStyle(scene, roads, lots, quality, places, plazaTrees
       };
       const w = 1.37 + r() * 1.22;
       addSign(Math.min(lot.h - 3, 7.2 + r() * 6.2), w, w * (2.35 + r() * .54), 0, 0);
-      if (mainStreet) arcadeLots.push(lot);
+      if (mainStreet) {
+        arcadeLots.push(lot);
+        if (quality !== 'low') neonPanels.push([lot, edgeX, edgeZ, side, gap]);
+      }
       if (r() < (mainStreet ? .87 : .30)) addSign(5.45 + r() * 2.1, 2.6 + r() * 2.35, .82 + r() * .77, (r() - .5) * lot.d * .70, 1);
       hosts.add(lot);
     }
+  }
+  // 商铺转角少量横向灯箱沿用同一图集与支架批次。
+  const neonTiles = [2, 5, 3, 5, 2];
+  for (const [i, tile] of neonTiles.entries()) {
+    const site = neonPanels[Math.floor((i + .5) * neonPanels.length / neonTiles.length)];
+    if (!site || neonPanels.length < neonTiles.length) break;
+    const [lot, edgeX, edgeZ, side, gap] = site;
+    const offset = lot.d * .30, reach = gap + 1.4;
+    const x = edgeX - side * reach * cos - sin * offset, z = edgeZ - side * reach * sin + cos * offset;
+    const y = Math.min(lot.h - 2.5, 8.5), w = 6.8, h = 2.4;
+    panels.push([x, y, z, w, h, tile, 1, .78, 0, signs[tile][1]]);
+    mounts.push([x + side * reach * cos * .5, y + h * .31, z + side * reach * sin * .5,
+      reach, .12, .13, -ang, '#635052']);
+    mounts.push([x, y, z, w + .19, h + .18, .22, -ang, '#392c41']);
   }
   const hardware = instances(new THREE.BoxGeometry(), mounts);
   hardware.name = 'market-sign-mounts';

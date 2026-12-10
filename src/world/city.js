@@ -21,7 +21,8 @@ import { buildScreens } from './screens.js';
 import { createVenueLod } from './lod.js';
 import { openBox } from './static-batch.js';
 import { buildRooftops, addRoofBeacon } from './rooftops.js';
-import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, PARKS, CANAL, CANAL_W, RAIL, RAIL_LINE,
+import { buildParkGround } from './parks.js';
+import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, CANAL, CANAL_W, RAIL, RAIL_LINE,
   buildNetwork, buildLots, roadMesh, lampData } from './world.js';
 
 import { LAYOUT } from './catalog.js';
@@ -82,18 +83,17 @@ function groundMat() {
         vec3 col = vec3(.005, .005, .006);
         float spill = g(vec2(-860., -480.), 520.) + .2 * g(vec2(0.), 420.) + .55 * g(vec2(900., 130.), 420.) + .9 * g(vec2(820., -870.), 360.)
                     + .35 * g(vec2(-60., 760.), 460.) + .3 * g(vec2(0., 300.), 2100.);
-        float park = 0.;
-        ${PARKS.map((P) => `park = max(park, 1. - smoothstep(.85, 1.05, length((vW.xz - vec2(${P.cx.toFixed(1)}, ${P.cz.toFixed(1)})) / vec2(${P.rx.toFixed(1)}, ${P.rz.toFixed(1)}))));`).join('\n        ')}
-        col += vec3(.017, .0105, .006) * spill * (1. - park * .8);
+        col += vec3(.017, .0105, .006) * spill;
         float ao = aoAt(vW.xz);
-        col += lampAt(vW.xz) * .1 * (1. - .7 * ao) * (1. - .6 * park);
+        vec3 streetLamp = lampAt(vW.xz);
+        col += streetLamp * .1 * (1. - .7 * ao);
         vec3 eye = cameraPosition - vW;
         float dist = length(eye);
         if (dist < 290.) {
           float grazing = 1. - abs(eye.y / max(dist, 1.));
           vec2 away = -normalize(eye.xz + vec2(1e-4));
           col += lampAt(vW.xz + away * 14.) * .19 * grazing * grazing
-            * (1. - smoothstep(65., 290., dist)) * (1. - ao) * (1. - park);
+            * (1. - smoothstep(65., 290., dist)) * (1. - ao);
         }
         col *= 1. - .55 * ao;
         vec2 p = vW.xz, q = abs(fract(p / 24. + .5) - .5) * 24., w = fwidth(p);
@@ -135,7 +135,7 @@ function terrain(scene, SK) {
  * 街灯投影贴图：把核心区每盏街灯在地面上的暖色光斑画进一张俯视贴图（约 1.5 米 / 像素），
  * 同时把建筑占地画成一张模糊的遮蔽贴图。两张图都是一次性 Canvas 2D 绘制，运行时只是纹理取样（0 次额外绘制）。
  */
-function lampMaps(L, nCore, lots, quality) {
+function lampMaps(L, nCore, lots, quality, parkLampRange) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   // 范围取建筑地块的包围盒（再外扩 150 米）：贴图精度集中在有楼的核心区
   for (const b of lots) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x); z0 = Math.min(z0, b.z); z1 = Math.max(z1, b.z); }
@@ -151,7 +151,9 @@ function lampMaps(L, nCore, lots, quality) {
   };
   let n = 0;
   for (let i = 0; i < nCore; i++) {
-    const k = i * 7, y = L[k + 1]; if (y > 15) continue;
+    const k = i * 7, y = L[k + 1];
+    // 山腰和山顶的园路灯也需要照亮脚下地面。
+    if (y > 15 && (i < parkLampRange[0] || i >= parkLampRange[1])) continue;
     const r = L[k + 3], gg = L[k + 4], b = L[k + 5], m = Math.max(r, gg, b, 1e-3), rad = 14 + L[k + 6] * 2;
     g.globalAlpha = Math.min(1, m * .2); const px = (L[k] - x0) * sx, pz = (L[k + 2] - z0) * sz, rx = rad * sx, rz = rad * sz;
     g.drawImage(sprite(r / m, gg / m, b / m), px - rx, pz - rz, rx * 2, rz * 2); n++;
@@ -220,19 +222,10 @@ function portYard(scene, lights) {
   return boxes.length;
 }
 /**
- * 暗区的内容：西山（一座低矮暗丘）、铁路编组站（暗色道砟 + 反光的钢轨 + 成排车厢 + 几根高杆灯）、向东出城的铁路线。
- * 三次绘制：山、轨道面（编组站 + 铁路线合成一个网格）、车厢（实例化）。
+ * 编组站、轨道和车厢共两次绘制，沿用内河两岸的灯点批次。
  */
-function darkLands(scene, L) {
+function darkLands(scene, L, low) {
   const r = rng(77), c = new THREE.Color(), push = (x, y, z, hex, k, size) => { c.set(hex).multiplyScalar(k); L.push(x, y, z, c.r, c.g, c.b, size); };
-  // 西山：起伏的半球，顶部略平；暗绿近黑，只被天光勾出一点轮廓
-  for (const P of PARKS.filter((q) => q.hill)) {
-    const g = new THREE.SphereGeometry(1, 48, 10, 0, Math.PI * 2, 0, Math.PI / 2), a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), n = 1 + .12 * Math.sin(x * 5 + z * 3) + .08 * Math.sin(z * 9 - x * 4); a.setXYZ(i, x * n, Math.pow(Math.max(0, y), 1.4) * n, z * n); }
-    g.computeVertexNormals();
-    const hill = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#05070a', roughness: 1, metalness: 0 }));
-    hill.scale.set(P.rx * .82, P.hill, P.rz * .82); hill.position.set(P.cx, .2, P.cz); scene.add(hill);
-  }
   // 轨道面：编组站（局部坐标 u 沿长边、v 沿短边）+ 铁路线（u = 里程、v = 横向）；片元里画钢轨，钢轨反射附近的灯
   const Pos = [], UV = [], Idx = [];
   { const c0 = Math.cos(RAIL.ang), s0 = Math.sin(RAIL.ang), q = (u, v) => [RAIL.cx + u * c0 - v * s0, RAIL.cz + u * s0 + v * c0];
@@ -261,7 +254,13 @@ function darkLands(scene, L) {
         rails = mix(rails, .12, smoothstep(.15, .5, fw));
         if (line && abs(v) > 5.) rails = 0.;
         vec3 lamp = lampAt(vW.xz);
-        vec3 c = vec3(.012, .011, .01) + lamp * .25 + (vec3(.05, .055, .06) + lamp * 1.4) * rails;
+        vec3 c = vec3(.024, .025, .025) + lamp * .32 + (vec3(.05, .055, .06) + lamp * 1.4) * rails;
+        ${low ? '' : `
+          float ballast = sin(vUV.x * 1.8) * cos(v * 2.5) * (1. - smoothstep(.4, 1.6, fwidth(vUV.x)));
+          float apron = smoothstep(38., 46., abs(v)) * (line ? 0. : 1.);
+          c += vec3(.009, .007, .004) * apron;
+          c *= 1. + .12 * ballast;
+        `}
         gl_FragColor = vec4(c, 1.);
         #include <fog_fragment>
       }` });
@@ -346,13 +345,6 @@ function extraLights(L, net, lots, quality, signHosts) {
     const k = 1 + Math.floor(r() * 3);
     for (let j = 0; j < k; j++) push(b.x + (r() - .5) * b.w, 3 + r() * Math.min(10, b.h), b.z + (r() - .5) * b.d, ['#ff4fa3', '#ffb04a', '#c06bff', '#ff7a4a', '#6fe3ff'][Math.floor(r() * (r() < .9 ? 4 : 5))], .8, 4);
   }
-  // 体育场外的停车场灯阵取消，改成广场（cbd.js 的 plaza：铺装、树阵、步道灯、入口广场）
-  // 公园：几条步道上的暖白小灯（公园本身是暗的）
-  for (const P of PARKS) { // 每座公园都只有稀疏的步道灯（山丘上的步道灯放在山坡高度上）
-    const yy = (k) => 3 + (P.hill ? P.hill * Math.pow(Math.max(0, 1 - k * k / .67), .7) : 0);
-    for (let a = 0; a < 6.283; a += P.hill ? .2 : .13) { const k = .62 + .18 * Math.sin(a * 3 + 1); push(P.cx + Math.cos(a) * P.rx * k, yy(k), P.cz + Math.sin(a) * P.rz * k, '#ffe0b0', .4, 3); }
-    for (let t = -1; t <= 1; t += P.hill ? .1 : .06) push(P.cx + t * P.rx * .9, yy(Math.abs(t) * .9) * (P.hill ? 1 : 1), P.cz + t * P.rz * .4, '#ffe0b0', .45, 3.5);
-  }
 }
 
 export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, renderer } = {}) {
@@ -395,16 +387,21 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
   const mids = midLots({ quality }); streetBuildings(scene, mids);
   heroes(scene, beacons, quality);
   for (const b of streetLots) if (b.h > 190) addRoofBeacon(beacons, b.x, b.h, b.z);
+  const parkLampStart = L.length / 7;
+  const parkTrees = [];
+  buildParkGround(scene, ground, { roads: net.roads, clearance, clear, lamps: L, trees: parkTrees, quality });
+  const parkLampEnd = L.length / 7;
+  addTrees(scene, parkTrees, { park: true });
   L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
   const boxes = portYard(scene, L);
-  darkLands(scene, L); // 西山、编组站、铁路线、内河堤岸灯
+  darkLands(scene, L, quality === 'low');
   const dome = coreDome(scene);
   // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
   const shipRefl = [], shipInfo = buildShips(scene, L, shipRefl, quality);
   const bridgeTops = bridgeTowers(scene, br);
   extraLights(L, net, lots, quality, street.hosts);
   const nCore = L.length / 7, macro = macroLights(L, { quality });
-  const lmInfo = lampMaps(L, nCore, lots, quality); // 街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
+  const lmInfo = lampMaps(L, nCore, lots, quality, [parkLampStart, parkLampEnd]); // 街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
   const roofInfo = buildRooftops(scene, streetLots, L, quality);
   const northLights = lampData(skyline.roads.slice(0, 1), skyline.lights);
   const harbourLights = lightPoints(northLights, { maxPx: 7, twinkle: harbourTime ? .22 : 0 });

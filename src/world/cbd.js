@@ -165,10 +165,14 @@ function tower(C, r, { x, z, s, H, y, rot, L, beacons, spires, trees }) {
 }
 
 /** 行道树 / 树阵：一个 InstancedMesh，低多边形树冠，被路灯从下方照出一点暖色 */
-export function addTrees(scene, trees) {
+export function addTrees(scene, trees, { park = false } = {}) {
   if (!trees.length) return 0;
   const g = new THREE.IcosahedronGeometry(1, 0).scale(1, 1.15, 1).translate(0, 1.6, 0);
-  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: '#183c2a', roughness: 1, metalness: 0, emissive: '#274632', emissiveIntensity: .85, flatShading: true }), trees.length);
+  const material = new THREE.MeshStandardMaterial({
+    color: park ? '#26382e' : '#183c2a', roughness: 1, flatShading: true,
+    emissive: '#274632', emissiveIntensity: park ? 0 : .85,
+  });
+  const m = new THREE.InstancedMesh(g, material, trees.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = rng(8);
   const tc = new THREE.Color(); // v8：第 5 个数 = 树冠提亮倍数（体育场广场的树被地灯 / 立面照亮，不是黑块）
   trees.forEach(([x, y, z, s, k = 1], i) => { q.setFromEuler(e.set(0, r() * 6.28, 0)); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)); m.setMatrixAt(i, m4); m.setColorAt(i, tc.setScalar(k)); });
@@ -195,11 +199,11 @@ function streetGlow(scene, list) {
 // ---------- 地标塔 ----------
 /** 金融区主要塔楼，楼冠高度、收分和轮廓各不相同。 */
 export const HEROES = [
-  { x: -720, z: -612, w: 54, h: 372, prof: 'cham', taper: .32, crown: [30, 0], spire: 64, flood: [.26, .23, .18, 95] },          // 切角收分 + 塔冠格栅 + 尖顶
-  { x: -1010, z: -575, w: 50, h: 292, prof: 'rtri', taper: .22, twist: 1.5, crown: [22, .6], flood: [.18, .23, .29, 80] },      // 扭转的圆角三角形
-  { x: -560, z: -500, w: 40, h: 214, prof: 'rect', d: .8, wedge: 38 },                                    // 斜切顶
+  { x: -720, z: -612, w: 54, h: 372, prof: 'cham', taper: .32, crown: [30, 0], spire: 64, accent: '#42cbd6', flood: [.26, .23, .18, 95] },          // 切角收分 + 塔冠格栅 + 尖顶
+  { x: -1010, z: -575, w: 50, h: 292, prof: 'rtri', taper: .22, twist: 1.5, crown: [22, .6], accent: '#d058a4', flood: [.18, .23, .29, 80] },      // 扭转的圆角三角形
+  { x: -560, z: -500, w: 40, h: 214, prof: 'rect', d: .8, wedge: 38, accent: '#8a75de' },                                    // 斜切顶
   { x: -1180, z: -650, w: 38, h: 182, prof: 'round', twin: [27, 15], flood: [.22, .2, .16, 60] },                                 // 圆塔上的错高双柱冠
-  { x: -880, z: -640, w: 40, h: 246, prof: 'rect', d: .85, setback: [.46, .3, .24], crown: [16, .6], spire: 28, flood: [.24, .22, .18, 70] }, // 三级退台
+  { x: -880, z: -640, w: 40, h: 246, prof: 'rect', d: .85, setback: [.46, .3, .24], crown: [16, .6], spire: 28, accent: '#e7a05a', flood: [.24, .22, .18, 70] }, // 三级退台
   { x: -620, z: -380, w: 36, h: 168, prof: 'tri', taper: .18 },                                      // 三角收分
 ];
 /** 塔身几何：任意平面轮廓，沿高度收分和扭转；y 居中（与 facade 非实例化路径的 vLoc 约定一致） */
@@ -243,6 +247,7 @@ export function heroes(scene, beacons, quality) {
   const round = (p) => (p === 'round' || p === 'rtri' ? 1 : 0);
   const part = (prof, w, d, h, y, H, style, k, taper = 0, twist = 0) => {
     const m = new THREE.Mesh(towerGeo(prof, w, d, h, taper, twist), Object.assign(facade({ base: '#18202c', style, district: 1, temp: y, occ: style === 1 ? .34 + r() * .12 : -1, size: [w, h, d], seed: r(), shp: [0, 0, round(prof), k], flood: H.flood || [0, 0, 0, 0] }), { envMapIntensity: .1 }));
+    if (quality !== 'low' && style === 1 && H.accent) m.material.userData.facadeAccent = H.accent;
     m.position.set(H.x, y + h / 2, H.z); g.add(m); return m;
   };
   for (const H of HEROES) {
