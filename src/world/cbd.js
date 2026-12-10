@@ -11,6 +11,7 @@ import { facade, DISTRICT_INDEX, LAMP_U, LAMP_GLSL } from './facade.js';
 import { STADIUM_U } from './city-stadium.js';
 import { ZONES, RING, ROAD_W } from './world.js';
 import { addRoofBeacon } from './rooftops.js';
+import { LAYOUT } from './catalog.js';
 
 // ---------- 单位几何体（底在 y=0、顶在 y=1、平面占 [-0.5, 0.5]） ----------
 const flat = (g) => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
@@ -28,6 +29,7 @@ function unitGeos() {
   return UNIT;
 }
 const ROUND = { round: 1 };
+const [goldX, goldZ] = LAYOUT.find(place => place.id === 'gold').pos;
 
 /** 金融区所有楼体部件的记录（v7.1：LED 屏按这里的尺寸和朝向贴到指定楼面上） */
 export const FIN_PARTS = [];
@@ -95,7 +97,9 @@ export function buildFinance(scene, lots, L, beacons) {
     for (const { b, u, v } of picks) {
       const s = Math.max(24, Math.min(40, Math.min(pw, pd) * (picks.length > 1 ? .42 : .6)));
       const cu = Math.max(u0 + s / 2 + 3, Math.min(u1 - s / 2 - 3, u)), cv = Math.max(v0 + s / 2 + 3, Math.min(v1 - s / 2 - 3, v)), [tx, tz] = toW(cu, cv);
-      tower(C, r, { x: tx, z: tz, s, H: Math.max(70, b.h * 1.08), y: ph, rot, L, beacons, spires, trees });
+      // 紧邻金店东南角的塔身在本裙房内收分，留出总览看向金冠的街廊。
+      const width = Math.hypot(tx - goldX, tz - goldZ) < 60 ? Math.min(s, 29) : s;
+      tower(C, r, { x: tx, z: tz, s: width, H: Math.max(70, b.h * 1.08), y: ph, rot, L, beacons, spires, trees });
       towersN++;
     }
   }
@@ -110,7 +114,9 @@ export function buildFinance(scene, lots, L, beacons) {
     const sm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0, 1, 1, 6).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: '#2a3242', metalness: .7, roughness: .4 }), spires.length);
     const m4 = new THREE.Matrix4(); spires.forEach(([x, y, z, rr, hh], i) => sm.setMatrixAt(i, m4.makeScale(rr, hh, rr).setPosition(x, y, z))); scene.add(sm);
   }
-  const nt = addTrees(scene, trees), ng = streetGlow(scene, glow);
+  // 金楼地块和前庭入口留给建筑、台阶与红毯，原行道树在两侧继续成列。
+  const frontageTrees = trees.filter(([x, y, z]) => y > 0 || Math.abs(x - goldX) > 21 || z < goldZ - 17 || z > goldZ + 30);
+  const nt = addTrees(scene, frontageTrees), ng = streetGlow(scene, glow);
   return { used, towers: towersN, instances: st.instances, calls: st.calls + (spires.length ? 1 : 0) + 2, trees: nt, podiums: ng };
 }
 

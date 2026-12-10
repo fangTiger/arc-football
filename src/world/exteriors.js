@@ -7,4 +7,6 @@ export { buildExchange as exchange } from '../venue/exchange/exterior.js';
 export { buildWorkshop as workshop } from '../venue/workshop/exterior.js';
 export { buildLaunchpad as launchpad } from '../venue/launchpad/exterior.js';
 export { buildCinema as cinema } from '../venue/cinema/exterior.js';
+export { buildArcade as arcade } from '../venue/arcade/exterior.js';
+export { buildGold as gold } from '../venue/gold/exterior.js';
 export { dressExterior } from './exterior-detail.js';

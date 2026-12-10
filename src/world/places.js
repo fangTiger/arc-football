@@ -499,30 +499,6 @@ function clock() {
     },
   };
 }
-function gold() {
-  const group = new THREE.Group(), brass = neon('#e6bb6c', .63);
-  const oak = new THREE.MeshStandardMaterial({ color: '#523124', roughness: .52 });
-  group.add(box(30, 1, 23, stone), box(26, 13, 18, oak, 0, 1, -1));
-  group.add(box(27.5, 1.52, 19.5, metal, 0, 13.1, -.7));
-  group.add(box(26.4, .24, 2, brass, 0, 12.87, 8.57));
-  for (const x of [-11.2, -5.45, 5.45, 11.2]) {
-    group.add(box(.36, 9.2, .41, brass, x, 1, 8.03));
-  }
-  for (const x of [-8.25, 8.25]) {
-    group.add(box(5.58, 5.5, .32, metal, x, 2, 8.18));
-    group.add(box(4.92, 4.9, .2, neon('#eabc78', .76), x, 2.3, 8.41));
-    group.add(box(.16, 4.93, .38, oak, x, 2.3, 8.54));
-  }
-  group.add(box(8.8, 7.9, .4, dark, 0, 1.05, 8.16));
-  group.add(box(7.56, 7.25, .25, neon('#b9a087', .5), 0, 1.1, 8.43));
-  group.add(box(.18, 7.25, .37, oak, 0, 1.1, 8.59));
-  const sign = panel(signTex([{ text: () => t('citySignGold'), color: '#ffe9ad', font: '750 104px system-ui,"PingFang SC",sans-serif', blur: 0 }],
-    { w: 860, h: 186, bg: '#260f0b', border: '#b18b50', glow: 0 }), 23.2, 4.26, 1.14);
-  sign.position.set(0, 10.75, 8.65);
-  group.add(sign, lightPool('#ffc777', 28, .35).translateZ(10));
-  return { group, anchor: V(0, 20, 0), hub: V(0, 5, 9) };
-}
-
 function apartments() {
   const group = new THREE.Group();
   group.add(box(45, 1.4, 29, stone));
@@ -580,27 +556,6 @@ function post() {
   return { group, anchor: V(0, 22, 0), hub: V(0, 5, 13), frontage: 15.9 };
 }
 
-function arcade() {
-  const group = new THREE.Group();
-  const pink = neon('#ff5895', 1.7), ice = neon('#6ce8e5', 1.3), warm = neon('#ffb765', .92);
-  group.add(box(39, .7, 28, stone), box(35, 13, 23, dark, 0, .7, -1),
-    box(37, .6, 25, metal, 0, 13.7, -1), box(37.2, .25, .35, pink, 0, 14.35, 11.4),
-    box(35, 1.2, 4.4, metal, 0, 7.5, 10.8), box(35, .15, .35, ice, 0, 7.5, 13.1));
-  group.add(box(9, 6.5, .3, ice, 0, .8, 10.6), box(8.4, 6.15, .32, metal, 0, .8, 10.8));
-  for (const side of [-1, 1]) {
-    group.add(box(10.5, 4.7, .32, warm, 11 * side, 1.8, 10.7),
-      box(.16, 4.7, .34, metal, 11 * side, 1.8, 10.9),
-      box(.25, 5.4, .25, pink, 16.1 * side, 1.6, 11));
-  }
-  const sign = panel(signTex([
-    { text: '游戏厅', color: '#ffe4ef', font: '800 87px system-ui,sans-serif', y: 78 },
-    { text: 'A R C A D E', color: '#91fff2', font: '800 43px monospace', y: 154 },
-  ], { w: 780, h: 226, bg: '#201127', border: '#f87bb2', glow: 9 }), 25, 6.5, 1.25);
-  sign.position.set(0, 11.2, 12.1);
-  group.add(sign, lightPool('#e75baf', 28, .4).translateZ(10));
-  return { group, anchor: V(0, 22, 0), hub: V(0, 6, 13) };
-}
-
 function dock() {
   const group = new THREE.Group();
   const ink = '#99e5ea';
@@ -612,4 +567,4 @@ function dock() {
   return { group, anchor: V(0, 44, 4), hub: V(0, 16, 4), frontage: 6 };
 }
 
-export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, gold, dock, apartments, post, arcade };
+export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, dock, apartments, post };

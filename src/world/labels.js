@@ -9,10 +9,10 @@ import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
-// 港口区标签移到码头下方，发射台标签放在游戏厅和画廊之间。
+// 港口区标签移到码头下方，游戏厅标签放在灯环右侧。
 const OVERVIEW_OFFSETS = {
   finance: [-42, 27], gold: [-30, -78], exchange: [64, 13], lending: [101, 12], post: [-36, 0],
-  newsstand: [18, 0], harbor: [40, 90], workshop: [27, 40], civic: [0, 25], council: [0, 18], launchpad: [42, 39],
+  newsstand: [18, 0], harbor: [40, 90], workshop: [27, 40], civic: [0, 25], council: [0, 18], launchpad: [42, 39], arcade: [59, 1],
 };
 const NO_OFFSET = [0, 0];
 
