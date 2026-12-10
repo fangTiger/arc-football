@@ -1,6 +1,7 @@
 import { lang, t } from '../world/i18n-city.js';
 import { formatTokenAmount } from './amount.js';
-import { copyValue, node, renderNode } from './hud/nodes.js';
+import { node, renderNode } from './hud/nodes.js';
+import { describeHexChip, isHexAddress } from '../ui/hex-chip.js';
 
 export const time = at => new Date(at).toLocaleTimeString(lang() === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 export const field = (label, value) => ({ label: t(label), value });
@@ -16,11 +17,10 @@ export const getRows = (rows, describe) => rows.slice().reverse().map(describe);
 export const transaction = tx => ({ ...field('marketTx', tx), copy: tx });
 
 export function copyField(label, value, { prefix, href } = {}) {
-  const full = [prefix, value].filter(Boolean).join(' · ');
-  if (/^0x[0-9a-f]{40}$/i.test(value)) return { label: t(label), value: full, address: value };
+  if (isHexAddress(value) && !href) return { label: t(label), value: prefix ? prefix + ' · ' + value : value, address: value };
   return { label: t(label), content: net => [
-    href ? link(full, href(net)) : node('code', full),
-    { ...node('span', null, [copyValue(value, t)]), className: 'venue-detail-actions' },
+    ...(prefix ? [node('span', prefix + ' · ')] : []),
+    describeHexChip(value, { href: href?.(net), transaction: Boolean(href) }),
   ] };
 }
 

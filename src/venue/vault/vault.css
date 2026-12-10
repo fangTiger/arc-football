@@ -18,16 +18,12 @@
 .venue-shell[data-venue=vault] :is(.vault-credit,.vault-deposit) {color: var(--vault-mint)}
 .venue-shell[data-venue=vault] :is(.vault-batch,.vault-withdraw) {color: var(--vault-brass)}
 
-.venue-shell[data-venue=vault] .venue-detail dl {grid-template-columns: 77px minmax(0,1fr);gap: 7px 10px}
-.venue-shell[data-venue=vault] .venue-drawer:has(.venue-detail) {width: min(390px, calc(100% - 44px))}
-.venue-shell[data-venue=vault] .vault-copy-field {display: inline-flex;align-items: center;gap: 6px;white-space: nowrap}
-.venue-shell[data-venue=vault] .vault-copy-field .vault-code {margin: 0;font: 12px/1.45 ui-monospace,monospace}
-.venue-shell[data-venue=vault] .vault-copy {padding: 3px 6px;font-size: 12px}
+.venue-shell[data-venue=vault] .venue-detail dl {gap: 7px 10px}
 .venue-shell[data-venue=vault] .venue-detail-note {color: #c0cecc;line-height: 1.48;margin: 8px 0}
 .venue-shell[data-venue=vault] .vault-flow {width: 100%;height: auto;display: block}
 .venue-shell[data-venue=vault] .vault-pairs {width: 100%;border-collapse: collapse;font-size: 13px;text-align: left}
 .venue-shell[data-venue=vault] .vault-pairs :is(th,td) {padding: 7px 4px;border-bottom: 1px solid var(--vault-border)}
-.venue-shell[data-venue=vault] .vault-pairs :is(a,td span) {display: block;color: #c5e6df;white-space: nowrap}
+.venue-shell[data-venue=vault] .vault-pairs td > span:where(:not(.hex-chip)) {display: block;color: #c5e6df;white-space: nowrap}
 .venue-shell[data-venue=vault] .venue-shift-report {position: absolute;top: 22px;pointer-events: auto;font: inherit;font-size: 13px;padding: 8px 12px;cursor: pointer;color: #f6ead3}
 .venue-shell[data-venue=vault] .venue-shift-report {right: 245px;bottom: auto;color: var(--vault-brass)}
 .venue-shell[data-venue=vault] .vault-pairs :is(th,td):last-child {white-space: nowrap}

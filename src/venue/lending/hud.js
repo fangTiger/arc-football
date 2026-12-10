@@ -1,3 +1,4 @@
+import { describeHexChip, isHexAddress, lookupAddress } from '../../ui/hex-chip.js';
 import { t } from '../../world/i18n-city.js';
 import { formatSummaryAmount, formatTokenAmount } from '../amount.js';
 import { node, renderNode } from '../hud/nodes.js';
@@ -23,7 +24,7 @@ const amount = (raw, id, exact = false) => {
   return id ? value + ' ' + lendingLabel(id) : value;
 };
 const totals = values => values?.size ? [...values].map(([id, raw]) => amount(raw, id)).join(' / ') : '—';
-const abbreviate = (label, value) => ({ ...field(label, lendingLabel(value)), address: false, copy: value });
+const abbreviate = (label, value) => ({ ...field(label, lendingLabel(value)), address: false, transaction: false, copy: value });
 
 export function lendingRow(event, state) {
   const title = t(event.kind);
@@ -47,9 +48,11 @@ export function lendingRow(event, state) {
   };
 }
 
+const tokenField = (label, id) => field(label, TOKENS[id]?.symbol ?? id ?? '—');
+
 function marketFields({ params, status, accrual }) {
   return [
-    field('lendingLoan', lendingLabel(params?.loanToken)), field('lendingCollateral', lendingLabel(params?.collateralToken)),
+    tokenField('lendingLoan', params?.loanToken), tokenField('lendingCollateral', params?.collateralToken),
     field('lendingDeposits', amount(status?.totalSupplyAssets, params?.loanToken)),
     field('lendingLoans', amount(status?.totalBorrowAssets, params?.loanToken)),
     field('lendingUtilization', lendingPercent(utilization(status))),
@@ -67,10 +70,11 @@ function drawMarkets(document, state) {
       { ...node('small', percent(change, true)), className: 'lending-price-change', title: t('lendingPriceChange') },
     ]);
     return node('section', null, [
-      node('h4', shortAddress(id)),
+      node('h4', null, [describeHexChip(id, { transaction: false })]),
       ...(!params || !status || failed ? [node('p', t('lendingLoadingMarket'))] : []),
       node('dl', null, [
-        ...fields.flatMap(({ label, value }) => [node('dt', label), node('dd', value)]),
+        ...fields.flatMap(({ label, value }) => [node('dt', label), isHexAddress(value)
+          ? node('dd', null, [describeHexChip(value, { lookup: true, openLookup: lookupAddress })]) : node('dd', value)]),
         node('dt', t('lendingCollateralPrice')), quote,
       ]),
     ]);

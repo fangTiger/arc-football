@@ -23,10 +23,9 @@
 .venue-drawer :is(button,a):focus-visible{outline:2px solid #8fe3ff;outline-offset:2px}
 .venue-feed ol,.venue-detail ul{padding-left:20px;margin:6px 0;overflow-wrap:anywhere}
 .venue-feed li+li{margin-top:5px}
-.venue-detail dl{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-.venue-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;margin-top:3px}
-.venue-detail :is(.venue-detail-actions a,button){white-space:nowrap;overflow-wrap:normal}
-.venue-detail-actions button{padding:2px 6px;font-size:12px}
+.venue-detail dl{grid-template-columns:fit-content(min(10em,36%)) minmax(0,1fr)}
+/* 只有显示详情卡时放宽，流水列表保持原宽，避免挤占场景主体取景 */
+@media(min-width:651px){.venue-drawer:has(.venue-detail){width:min(420px,calc(100% - 44px))}}
 .venue-hud .venue-follow{position:absolute;top:22px;right:112px;display:flex;align-items:center;gap:7px;padding:8px 12px;pointer-events:auto;cursor:pointer;border:1px solid #ffffff24;border-radius:999px;background:#0b101ce8;font-size:13px}
 .venue-hud .venue-follow input{margin:0;accent-color:#8fe3ff}
 @media(min-width:768px){.venue-hud .venue-drawer:has(.venue-detail){max-height:calc(100dvh - 114px);overflow:auto}}
@@ -86,7 +85,7 @@ body.tv .venue-hud,.venue-hud[hidden]{display:none}
 .venue-detail .tx-anatomy ol{padding-left:22px;margin:6px 0}
 .venue-detail .tx-anatomy li+li{margin-top:3px}
 .venue-detail .tx-anatomy :is(code,.tx-anatomy-number){font-family:var(--mono);font-variant-numeric:tabular-nums}
-.venue-detail .tx-anatomy button{font-size:inherit;padding:1px 6px;vertical-align:baseline}
+.venue-detail .tx-anatomy button:where(:not(.hex-icon)){font-size:inherit;padding:1px 6px;vertical-align:baseline}
 
 .venue-pick-tip {
   position: fixed;

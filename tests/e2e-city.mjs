@@ -1,3 +1,4 @@
+import { shortHex } from '../src/ui/hex-chip.js';
 import { extendedRecentFixtures, postIn } from './fixtures/recent.mjs';
 import { parsePost } from '../src/venue/post/rules.js';
 import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpadHex, initialHead as launchpadHead,
@@ -183,6 +184,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await scenario(page, chunks);
+    await checkCompactDetails(page);
     assert.deepEqual(errors, [], '页面错误');
     log('通过 ' + name);
   } catch (error) {
@@ -193,7 +195,16 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
   }
 }
 
-const fixShot = (page, name) => page.screenshot({ path: fixShots + name + '.png', animations: 'disabled' });
+async function checkCompactDetails(page) {
+  const visibleDetails = page.locator('.venue-detail:visible, #card:visible');
+  for (const text of await visibleDetails.evaluateAll(cards => cards.map(card => card.innerText))) {
+    assert.doesNotMatch(text, /[0-9a-f]{40,}/i, '详情卡显示了完整地址或哈希');
+  }
+}
+async function fixShot(page, name) {
+  await checkCompactDetails(page);
+  return page.screenshot({ path: fixShots + name + '.png', animations: 'disabled' });
+}
 const place = page => page.evaluate(() => window.__debug.place());
 const state = page => page.evaluate(() => window.__debug.state());
 const counters = page => page.evaluate(() => window.__cityE2E);
@@ -1200,7 +1211,7 @@ try {
     assert.equal(await page.locator('.city-about').evaluate(details => details.open), false);
     await fixShot(page, '10-clock-summary');
     await page.locator('.city-about summary').click();
-    assert.ok(await page.locator('.city-about').getByRole('button', { name: 'Copy' }).count());
+    assert.ok(await page.locator('.city-about').getByRole('button', { name: 'Copy address', exact: true }).count());
     await fixShot(page, '11-clock-technical');
     const technical = page.locator('.city-about');
     await technical.getByText('Network status · normal').waitFor();
@@ -1463,7 +1474,7 @@ try {
     const panel = page.locator('#lookup');
     const input = panel.getByPlaceholder('输入或粘贴 0x… 地址');
     const clear = panel.getByRole('button', { name: '清空', exact: true });
-    await entry.getByText('查地址', { exact: true }).waitFor();
+    await entry.and(page.getByRole('button', { name: '查地址', exact: true })).waitFor();
     assert.equal(await entry.locator('kbd').innerText(), '/');
     await lookupEntryShot(page, 'map-toolbar');
     assert.equal(await pasteLookup(page, '普通文本'), false);
@@ -1494,7 +1505,7 @@ try {
     await escape(page);
     await panel.waitFor({ state: 'hidden' });
     assert.equal(await pasteLookup(page, ' \n' + lookupEntryAddress + ' '), true);
-    await panel.locator('.lookup-address').getByRole('link', { name: lookupEntryAddress }).waitFor();
+    await panel.locator('.lookup-address').getByRole('link', { name: shortHex(lookupEntryAddress) }).waitFor();
     const mint = panel.locator('.lookup-footprint').getByRole('button', { name: '造币厂', exact: true });
     await mint.waitFor();
     await lookupEntryShot(page, 'map-lookup');
@@ -1524,7 +1535,7 @@ try {
     const entry = page.locator('#lookupBtn');
     const panel = page.locator('#lookup');
     const input = panel.locator('.lookup-form input');
-    await entry.getByText('查地址', { exact: true }).waitFor();
+    await entry.and(page.getByRole('button', { name: '查地址', exact: true })).waitFor();
     await page.waitForFunction(() => window.__debug.venue('council')?.backfill.status === 'ready');
     await lookupEntryShot(page, 'venue-toolbar');
     await entry.click();
@@ -1547,7 +1558,7 @@ try {
 
     await open(page, '?place=stadium&lang=en');
     await settled(page, 'stadium');
-    await entry.getByText('Look up address', { exact: true }).waitFor();
+    await entry.and(page.getByRole('button', { name: 'Look up address', exact: true })).waitFor();
     await page.setViewportSize({ width: 900, height: 800 });
     const board = await page.locator('#board').boundingBox();
     const tools = await page.locator('#tools').boundingBox();
@@ -2092,8 +2103,8 @@ async function verifyBridge(page, rpc) {
   assert.deepEqual(await detail.locator('dt').allTextContents(),
     ['方向', '协议与车型', '去向链', '金额', '手续费', '发送方', '接收方', '配对记录']);
   assert.match(await detail.innerText(), /5,000\.012345 USDC/);
-  assert.equal(await detail.locator('dd').nth(6).locator('code').innerText(), '0x' + 'ab'.repeat(32));
-  assert.equal(await detail.locator('dd').nth(6).getByRole('button', { name: '复制' }).count(), 1);
+  assert.equal(await detail.locator('dd').nth(6).locator('code').innerText(), shortHex('0x' + 'ab'.repeat(32)));
+  assert.equal(await detail.locator('dd').nth(6).getByRole('button', { name: '复制十六进制值', exact: true }).count(), 1);
   assert.equal(await detail.locator('dd').nth(6).locator('a').count(), 0);
   assert.equal(await detail.locator('dd').nth(5).locator('a[href*="addr="]').count(), 1);
   await snap('06-detail-non-evm');
@@ -2699,10 +2710,10 @@ async function verifyVending(page, rpc) {
   await selected.waitFor();
   assert.match(await selected.innerText(), /熟客（第 5 次）/);
   assert.match(await selected.innerText(), /EIP-3009 授权代付，常见于 x402/);
-  await selected.getByText(rpc.runner, { exact: true }).waitFor();
+  await selected.getByText(shortHex(rpc.runner), { exact: true }).waitFor();
   await page.locator('.venue-detail-close').click();
   await row.click();
-  await selected.getByText(rpc.runner, { exact: true }).waitFor();
+  await selected.getByText(shortHex(rpc.runner), { exact: true }).waitFor();
   assert.equal((await vendingDebug(page)).runnerCache, 1);
   assert.deepEqual(rpc.runnerReads, [fifth]);
   await page.locator('.venue-detail-close').click();
@@ -2721,13 +2732,13 @@ async function verifyVending(page, rpc) {
   await page.waitForFunction(() => window.__debug.venue('vending').animation.dispensing[0]);
   await shot('02-dispensing');
   await row.evaluate(button => button.click());
-  await selected.getByText(rpc.runner, { exact: true }).waitFor();
+  await selected.getByText(shortHex(rpc.runner), { exact: true }).waitFor();
   await shot('05-transaction');
   await fixShot(page, '15-vending-detail');
   await page.locator('.venue-detail-close').click();
   await page.getByRole('button', { name: '机器详情' }).click();
   const firstMachine = page.locator('.vd-machine-details');
-  assert.equal(await firstMachine.locator('.vd-address').innerText(), rpc.payee);
+  assert.equal(await firstMachine.locator('.vd-address').innerText(), shortHex(rpc.payee));
   assert.ok(await firstMachine.locator('meter').count() >= 2);
   await shot('06-machine');
   await page.getByRole('button', { name: '交易流水' }).click();
@@ -2741,7 +2752,7 @@ async function verifyVending(page, rpc) {
   const after = (await vendingDebug(page)).machines.slice(0, 2).map(({ queue, ...machine }) => machine);
   assert.deepEqual(after, before.toReversed());
   await page.getByRole('button', { name: '机器详情' }).click();
-  assert.equal(await firstMachine.locator('.vd-address').innerText(), second);
+  assert.equal(await firstMachine.locator('.vd-address').innerText(), shortHex(second));
   assert.equal(await firstMachine.locator('.venue-feed-row').filter({ hasText: '0.0095 USDC' }).count(), 15);
   await page.getByRole('button', { name: '交易流水' }).click();
 
@@ -2988,13 +2999,13 @@ async function verifyFx(page, rpc) {
   const links = section('步骤').locator('a');
   assert.equal(await links.count(), 4);
   for (const link of await links.all()) {
-    assert.match(await link.innerText(), /^0x[0-9a-f]{4}…[0-9a-f]{4}$/);
+    assert.match(await link.innerText(), /^0x[0-9a-f]{6}…[0-9a-f]{4}$/);
     assert.match(await link.getAttribute('href'), /0x[0-9a-f]{64}$/);
   }
-  assert.match(await section('双方实际支付').innerText(), /买方付出.*EURC[\s\S]*0x[0-9a-f]{40} → 0x[0-9a-f]{40}[\s\S]*卖方付出.*USDC[\s\S]*1 EURC ≈ 1\.08032 USDC/s);
+  assert.match(await section('双方实际支付').innerText(), /买方付出.*EURC[\s\S]*0x[0-9a-f]{4}…[0-9a-f]{4}\s*→\s*0x[0-9a-f]{4}…[0-9a-f]{4}[\s\S]*卖方付出.*USDC[\s\S]*1 EURC ≈ 1\.08032 USDC/s);
   assert.match(await section('结果').innerText(), /手续费.*0\.000000 (EURC|USDC) \/ 0\.000000 (EURC|USDC)[\s\S]*状态.*完成[\s\S]*结算用时/s);
   assert.doesNotMatch(await detail.innerText(), /映射原因/);
-  await detail.getByRole('button', { name: '复制', exact: true }).first().click();
+  await detail.getByRole('button', { name: '复制十六进制值', exact: true }).first().click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), rpc.template('TradeRecorded', 7590).topics[2]);
   await fxShot(page, '06-trade-details');
   await fixShot(page, '16-fx-detail');
@@ -3328,16 +3339,17 @@ async function verifyVault(page, rpc) {
   live.push(await stageShot('06-detail', 'credit-van', .42, true));
   await fixShot(page, '19-vault-detail');
   const hash = vaultField(detail, '批次哈希');
-  assert.equal(await hash.locator('code').innerText(), '#6047AB · 0x6047…94b4');
+  assert.equal(await hash.locator('code').innerText(), shortHex(batch.topics[1]));
+  assert.match(await hash.innerText(), /#6047AB/);
   assert.equal(await hash.locator('button').count(), 1);
   assert.ok(!(await detail.innerText()).includes(batch.topics[1]));
-  assert.equal(await hash.locator('.vault-copy-field').evaluate(line => {
+  assert.equal(await hash.locator('.hex-chip').evaluate(line => {
     const [value, button] = [...line.children].map(item => item.getBoundingClientRect());
     const drawer = line.closest('.venue-drawer').getBoundingClientRect();
     return button.right < drawer.right && value.right < button.left &&
       value.top < button.bottom && button.top < value.bottom;
   }), true, '哈希与复制按钮应同排且容纳在字段中');
-  await hash.getByRole('button', { name: '复制', exact: true }).click();
+  await hash.getByRole('button', { name: '复制十六进制值', exact: true }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), batch.topics[1]);
   await escape(page);
   await add('Deposited', { nonUsdc: true });
@@ -4240,6 +4252,7 @@ async function captureTransaction(page, id, transaction) {
   await marker.click({ force: true });
   const detail = page.locator('.venue-detail:visible');
   await detail.waitFor();
+  await checkCompactDetails(page);
   assert.ok(await detail.locator('a[href*="' + transaction + '"]').count());
   await batchBShot(page, id + '-transaction');
   await escape(page);
@@ -4551,13 +4564,16 @@ function postMock({ empty = false, at = Date.parse('2026-12-07T10:15:00Z') } = {
 async function checkPostDetailLinks(shell, detail, lookupLabel) {
   const postWalletPattern = /0x[0-9a-f]{40}(?![0-9a-f])/i;
   const main = detail.locator(':scope > section').first();
-  const address = (await main.innerText()).match(postWalletPattern)?.[0];
-  assert.ok(address, '邮局详情缺少钱包地址');
   const lookup = main.getByRole('link', { name: lookupLabel, exact: true });
   const href = await lookup.getAttribute('href');
-  assert.equal(new URLSearchParams(href.slice(1)).get('addr'), address);
-  const tx = main.getByRole('link', { name: /^0x[0-9a-f]{64}$/i });
-  const hash = await tx.innerText();
+  const address = new URLSearchParams(href.slice(1)).get('addr');
+  assert.match(address, postWalletPattern, '邮局详情缺少钱包地址');
+  const wallet = main.locator('.hex-value').filter({ hasText: shortHex(address) });
+  assert.equal(await wallet.getAttribute('title'), address);
+  const tx = main.getByRole('link', { name: /^0x[0-9a-f]{6}…[0-9a-f]{4}$/i });
+  const hash = await tx.getAttribute('title');
+  assert.match(hash, /^0x[0-9a-f]{64}$/i);
+  assert.equal(await tx.innerText(), shortHex(hash));
   assert.equal(await tx.getAttribute('href'), NETS.mainnet.tx + hash);
   assert.equal(await tx.getAttribute('target'), '_blank');
   assert.equal(await tx.getAttribute('rel'), 'noopener noreferrer');
@@ -5992,8 +6008,8 @@ async function checkAgents(page, chunks, rpc) {
   } finally {
     rpc.releaseSender();
   }
-  await detail.getByText(rpc.sender, { exact: true }).waitFor();
-  const lookup = detail.locator('a[href*="addr=0x"]').filter({ hasText: '查地址' });
+  await detail.getByText(shortHex(rpc.sender), { exact: true }).waitFor();
+  const lookup = detail.getByRole('link', { name: '查地址', exact: true });
   const senderLink = lookup.and(detail.locator('a[href*="addr=' + rpc.sender + '"]'));
   await lookup.and(detail.locator('a[href*="addr=' + AGENT_REGISTRIES.identity + '"]')).waitFor();
   await shot('detail-metadata');
@@ -6001,14 +6017,14 @@ async function checkAgents(page, chunks, rpc) {
   await senderLink.click();
   const lookupPanel = page.locator('#lookup');
   await lookupPanel.waitFor({ state: 'visible' });
-  await lookupPanel.locator('.lookup-address').getByRole('link', { name: rpc.sender, exact: true }).waitFor();
+  await lookupPanel.locator('.lookup-address').getByRole('link', { name: shortHex(rpc.sender), exact: true }).waitFor();
   assert.equal(page.url(), venueUrl);
   assert.equal((await place(page)).current, 'agents');
   await escape(page);
   await lookupPanel.waitFor({ state: 'hidden' });
   await detail.getByRole('button', { name: '关闭', exact: true }).click();
   await metadataRow.click();
-  await detail.getByText(rpc.sender, { exact: true }).waitFor();
+  await detail.getByText(shortHex(rpc.sender), { exact: true }).waitFor();
   assert.equal(rpc.senderRequests.length, 1);
   await detail.getByRole('button', { name: '关闭', exact: true }).click();
   assert.doesNotMatch(await metadataRow.innerText(), /0x[0-9a-f]{40}/i);
@@ -6027,8 +6043,8 @@ async function checkAgents(page, chunks, rpc) {
   const row = marketRows(page, 'agents').filter({ hasText: '登记' }).filter({ hasText: '#999' });
   await row.click();
   const owner = '0x' + '123456'.padStart(40, '0');
-  await detail.getByText(owner, { exact: true }).waitFor();
-  await detail.getByText(rpc.sender, { exact: true }).waitFor();
+  await detail.getByText(shortHex(owner), { exact: true }).waitFor();
+  await detail.getByText(shortHex(rpc.sender), { exact: true }).waitFor();
   await detail.locator('a[href*="addr=' + owner + '"]').waitFor();
   await shot('detail-registration');
   assert.ok(!(await detail.innerText()).includes('UNTRUSTED_URI'));
@@ -6144,9 +6160,9 @@ async function checkCouncil(page, chunks, rpc) {
   const detail = venue.locator('.venue-detail');
   await detail.getByText('Gas 用量', { exact: true }).waitFor();
   await detail.locator('a[href="' + new URL('/block/' + next, NETS.mainnet.tx).href + '"]').waitFor();
-  assert.match(await detail.innerText(), /0x[0-9a-f]{40}/);
+  assert.match(await detail.innerText(), /0x[0-9a-f]{4}…[0-9a-f]{4}/);
   await detail.getByRole('link', { name: '查地址' }).waitFor();
-  await detail.getByRole('button', { name: '复制' }).waitFor();
+  await detail.getByRole('button', { name: '复制地址', exact: true }).waitFor();
   assert.doesNotMatch(await detail.innerText(), /UNTRUSTED_PROPOSER/);
   await venue.getByText('未观察到的区块', { exact: true }).waitFor();
   await shot('detail');
@@ -6848,7 +6864,7 @@ async function checkLaunchpad(page, chunks, fixture) {
   await page.mouse.click(x, y);
   const detail = venue.locator('.venue-detail');
   await detail.locator('a[href="' + NETS.mainnet.tx + liveLaunch.transactionHash + '"]').waitFor();
-  await detail.getByText(launchpadSender, { exact: true }).waitFor();
+  await detail.getByText(shortHex(launchpadSender), { exact: true }).waitFor();
   assert.ok(await detail.locator('a[href*="addr="]').count() >= 2);
   assert.equal(await detail.locator('img').count(), 0);
   assert.equal(fixture.requests.filter(row => row.method === 'eth_getTransactionByHash').length, 1);

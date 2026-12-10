@@ -1,11 +1,12 @@
 import { USDC } from '../../config.js';
 import { fmtInt } from '../../ui/format.js';
-import { copyField as marketCopyField } from '../market-hud.js';
+import { copyField } from '../market-hud.js';
+import { describeHexChip } from '../../ui/hex-chip.js';
 import { t } from '../../world/i18n-city.js';
 import { formatAmountDetail } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
 import { node, renderNode } from '../hud/nodes.js';
-import { batchPrefix, dayNumber, domainName, drawSankey, money, short } from './report.js';
+import { batchPrefix, dayNumber, domainName, drawSankey, money } from './report.js';
 import { pairVault, summarizeVault, vaultRows } from './rules.js';
 
 const keys = { deposit: 'vaultDeposit', withdraw: 'vaultWithdraw', batch: 'vaultBatch', credit: 'vaultCredit' };
@@ -13,21 +14,6 @@ const clock = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minut
 const field = (key, value) => ({ label: t(key), value });
 const link = (text, href) => ({ ...node('a', text), href, external: true });
 const domain = row => row.destinationDomain ?? row.sourceDomain;
-
-function copyValue(value, text, href) {
-  return { ...node('span', null, [
-    { ...(href ? link(text, href) : node('code', text)), className: 'vault-code' },
-    { ...node('button', t('copy')), className: 'vault-copy', async onClick({ currentTarget }) {
-      try { await navigator.clipboard.writeText(value); currentTarget.textContent = t('copied'); }
-      catch { currentTarget.textContent = t('copyFail'); }
-    } },
-  ]), className: 'vault-copy-field' };
-}
-
-function copyField(key, value, prefix) {
-  if (/^0x[0-9a-f]{40}$/i.test(value)) return marketCopyField(key, value, { prefix });
-  return { label: t(key), content: () => [copyValue(value, prefix ? prefix + ' · ' + short(value) : short(value))] };
-}
 
 function amountLabel(row) {
   if (row.type === 'batch') return '#' + batchPrefix(row.batchHash);
@@ -41,17 +27,17 @@ function describe(row, supplyRef) {
   if (row.recipient || row.destinationRecipient) steps.push(copyField('vaultRecipient', row.recipient ?? row.destinationRecipient.address));
   if (domain(row) != null) steps.push(field(row.type === 'credit' ? 'vaultSource' : 'vaultDestination', domainName(domain(row))));
   if (row.batchHash) {
-    steps.push(copyField('vaultHash', row.batchHash, '#' + batchPrefix(row.batchHash)),
+    steps.push(copyField('vaultHash', row.batchHash, { prefix: '#' + batchPrefix(row.batchHash) }),
       copyField('vaultRawTopic', row.topic2), { label: '', value: t('vaultUnverified') });
   }
   const amounts = [
-    ...(row.token ? [copyField('vaultToken', row.token, row.usdc || row.token === USDC ? 'USDC' : null)] : []),
+    ...(row.token ? [copyField('vaultToken', row.token, { prefix: row.usdc || row.token === USDC ? 'USDC' : null })] : []),
     ...(row.value != null ? [{ label: t(keys[row.type]), value: row.usdc ? formatAmountDetail(null, row.value) + ' USDC' : row.value.toString() }] : []),
     ...(row.fee != null ? [field('vaultFee', row.usdc ? formatAmountDetail(null, row.fee) + ' USDC' : row.fee.toString())] : []),
   ];
   const { tx, logIndex } = row.ref;
   const result = [
-    { label: t('venueTransaction'), content: net => [copyValue(tx, short(tx) + ' · #' + logIndex, net?.tx && net.tx + tx)] },
+    { label: t('venueTransaction'), content: net => [describeHexChip(tx, { net }), node('span', ' · #' + logIndex)] },
     { label: t('block'), content: net => [net?.tx ? link('#' + fmtInt(row.block), new URL('/block/' + row.block, net.tx).href) : node('span', fmtInt(row.block))] },
     ...(row.usdc && ['credit', 'withdraw'].includes(row.type) ? [field('vaultPairs', t(supplyRef ? 'vaultPaired' : 'vaultUnpaired'))] : []),
     { label: 'Gateway', content: () => [link(t('vaultDocs'), 'https://developers.circle.com/gateway')] },
@@ -91,7 +77,7 @@ function pairTab(document, pairs, net, select) {
       node('td', null, [{ ...node('button', t(keys[row.type]) + ' · ' + amountLabel(row)), onClick: () => select(describe(row, supplyRef)) }]),
       node('td', null, supplyRef ? [
         node('span', t(row.type === 'credit' ? 'vaultMint' : 'vaultBurn') + ' · #' + supplyRef.logIndex),
-        net?.tx ? link(short(supplyRef.tx), net.tx + supplyRef.tx) : node('span', short(supplyRef.tx)),
+        describeHexChip(supplyRef.tx, { net }),
       ] : [node('span', '—')]),
       { ...node('td', t(supplyRef ? 'vaultPaired' : 'vaultUnpaired')), className: supplyRef ? 'vault-credit' : 'vault-withdraw' },
     ]))),

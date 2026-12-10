@@ -1,4 +1,5 @@
 import './i18n.js';
+import { lookupAddress, renderHexChip } from '../../ui/hex-chip.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { formatAmountDetail, formatSummaryAmount } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
@@ -55,7 +56,7 @@ function drawMachines(document, state, runtime, describe, select) {
     });
     body.replaceChildren(
       renderNode(document, node('h3', machineName(machine))),
-      ...(payee ? [renderNode(document, { ...node('code', payee), className: 'vd-address' })] : []),
+      ...(payee ? [renderHexChip(document, payee, { lookup: true, openLookup: lookupAddress, className: 'vd-address' })] : []),
       renderNode(document, node('h4', t('vdPrices'))),
       prices.length ? histogram : renderNode(document, node('p', '—')),
       renderNode(document, node('h4', t('vdComposition'))),

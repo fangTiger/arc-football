@@ -18,7 +18,10 @@
   max-width: 52vw;
   width: max-content;
 }
-[data-venue=council] .venue-hud .venue-drawer { width: 260px; max-height: min(42vh, 380px) }
+[data-venue=council] .venue-hud .venue-drawer { max-height: min(42vh, 380px) }
+@media (min-width:651px) {
+  [data-venue=council] .venue-hud .venue-drawer:not(:has(.venue-detail)) { width: 260px }
+}
 [data-venue=council] .venue-hud .venue-scoreboard { min-width: 184px }
 [data-venue=council] .venue-feed-row {
   display: grid;
@@ -31,7 +34,7 @@
   color: #d4b98a;
   font-size: 11px;
 }
-[data-venue=council] .venue-detail dl { clear: both; grid-template-columns: 86px minmax(0, 1fr) }
+[data-venue=council] .venue-detail dl { clear: both }
 .council-seats { width: 100%; border-collapse: collapse; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums }
 .council-seats :is(th, td) { padding: 5px 3px; border-bottom: 1px solid var(--line) }
 .council-seats :is(th, td):first-child { text-align: left }

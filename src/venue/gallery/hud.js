@@ -14,7 +14,7 @@ export function galleryRow(event) {
     columns: [node('time', time(event.at)), node('span', series), node('span', title)]
       .map(({ tag, text: value }) => ({ tag, value })),
     fields: [
-      { ...field('galleryCollection', series), address: false, copy: event.series },
+      event.series ? copyField('galleryCollection', event.series) : field('galleryCollection', series),
       field('galleryToken', event.tokenId), copyField('galleryRecipient', event.recipient),
     ],
     note: t('galleryNotice'),

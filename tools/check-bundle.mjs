@@ -364,7 +364,10 @@ const lookupLegendBudget = 125;
 const recentInitialBudget = 75;
 // 球场共享详情卡的关闭与点击穿透，首包实测增加约 50 B gzip。
 const lookupDetailJsBudget = 100;
-assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget + lookupDetailJsBudget, '放映厅路由与查地址入口使首包增量超出预算');
+// 公共地址和哈希组件首次实测增加约 0.5 kB gzip，沿用现有余量并补 180 B。
+const compactHexJsBudget = 180;
+assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget
+  + lookupDetailJsBudget + compactHexJsBudget, '放映厅路由、查地址入口与十六进制组件使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。

@@ -1,7 +1,8 @@
 // 明细查询不依赖 DOM；金额比较与导出均保持六位整数精度。
 import { ZERO, TEAM, LEDGER_PAGE } from '../config.js';
 import { teamOfAddr } from '../match/rules.js';
-import { renderNode, txLink } from '../venue/hud/nodes.js';
+import { renderHexChip } from './hex-chip.js';
+import { HASH_RE } from '../chain/parse.js';
 import { fmtDateTime, shortA, fmtRaw6 } from './format.js';
 
 export function rowDirection(row, center) {
@@ -93,12 +94,11 @@ export function createLedger(host, { net, onOpen, onChange, onExport, t }) {
         el('span', 'num ledger-amount', fmtRaw6(row.amountRaw)), el('span', 'ledger-type', t(typeKey(row))));
       if (!next.neutral) b.append(el('span', 'ledger-kind', t('k_' + rowKind(row))));
       li.append(b);
-      const reference = txLink(net, row.hash);
-      if (reference) {
-        const link = renderNode(document, { ...reference, text: shortA(row.hash), className: 'ledger-hash mono', title: row.hash });
-        link.setAttribute('data-ledger-hash', key);
-        li.append(link);
-        if (focusedHash === key) restoreFocus = link;
+      if (HASH_RE.test(row.hash)) {
+        const chip = renderHexChip(document, row.hash, { net, t, className: 'ledger-hash',
+          valueAttrs: { 'data-ledger-hash': key } });
+        li.append(chip);
+        if (focusedHash === key) restoreFocus = chip.children[0];
       }
       list.append(li);
       if (focusedRow === key) restoreFocus = b;

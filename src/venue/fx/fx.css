@@ -6,10 +6,10 @@
 .venue-shell[data-venue=fx] .venue-scoreboard dd {font-variant-numeric:tabular-nums}
 
 .venue-shell[data-venue=fx] .venue-drawer:has(.fx-trend) {width:428px}
-.venue-shell[data-venue=fx] .venue-drawer:has(.venue-detail) {width:min(510px,calc(100% - 48px));max-height:84%}
+.venue-shell[data-venue=fx] .venue-drawer:has(.venue-detail) {max-height:84%}
 .venue-shell[data-venue=fx] .venue-detail {display:flex;flex-direction:column}
 .venue-shell[data-venue=fx] .venue-detail-close {position:absolute;top:14px;right:14px}
-.venue-shell[data-venue=fx] .venue-detail dl {grid-template-columns:108px minmax(0,1fr);gap:6px 12px}
+.venue-shell[data-venue=fx] .venue-detail dl {gap:6px 12px}
 .venue-shell[data-venue=fx] .venue-detail dd span {font:12px/1.35 ui-monospace,"PingFang SC",monospace}
 
 .venue-shell[data-venue=fx] .venue-shift-report {
@@ -33,11 +33,10 @@
 .fx-trend {width:100%;display:block}
 .fx-seats details {border:1px solid #ad90584f;margin:8px 0;padding:9px}
 .fx-seats summary {cursor:pointer;color:#f7dba9}
-.fx-seats code {display:block;overflow-wrap:anywhere;margin:6px 0}
-.fx-seats button {display:block;margin:5px 0}
+.fx-seats .hex-chip {margin:6px 0}
+.fx-seats button:where(:not(.hex-icon)) {display:block;margin:5px 0}
 
 .venue-shell[data-venue=fx] .venue-detail h3 {margin-bottom:7px}
-.venue-shell[data-venue=fx] .venue-detail .fx-copy {margin-inline-start:8px;padding:2px 7px}
 @media(max-width:650px) {
   .venue-shell[data-venue=fx] .venue-drawer {
     top:auto;right:12px;left:12px;bottom:59px;width:auto;max-height:38dvh;

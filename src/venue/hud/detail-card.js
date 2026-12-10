@@ -1,7 +1,8 @@
 import { t } from '../../world/i18n-city.js';
 import { fmtInt } from '../../ui/format.js';
 import { isTxHash } from '../rules.js';
-import { copyValue, node, txLink } from './nodes.js';
+import { node } from './nodes.js';
+import { describeHexChip, describeHexText, isHexAddress, shortHex } from '../../ui/hex-chip.js';
 import { createLazyTxAnatomy as createTxAnatomy } from './tx-anatomy-lazy.js';
 
 function display(value) {
@@ -10,49 +11,45 @@ function display(value) {
   return JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v, 2);
 }
 
-function lookupHref(value, search) {
-  if (typeof value !== 'string' || !/^0x[0-9a-f]{40}$/i.test(value)) return null;
-  // 使用球场现有的 ?addr= 入口，保留当前网络和语言。
-  const query = new URLSearchParams(search);
-  const params = new URLSearchParams();
-  for (const key of ['net', 'lang']) {
-    if (query.has(key)) params.set(key, query.get(key));
-  }
-  params.set('addr', value);
-  return '?' + params.toString();
-}
-
 function details(title, content) {
-  return node('section', null, [node('h3', title), content]);
+  return node('section', null, [describeHexText('h3', title), content]);
 }
 
 export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy, openLookup } = {}) {
   const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy, transaction }) => {
-    const addr = address ?? value;
-    const href = address === false ? null : lookupHref(addr, search);
-    const hash = transaction === false ? null : txLink(net, value);
-    const copied = hash ? value : copy ?? (href ? addr : null);
-    const lookup = href && { ...node('a', t('venueLookup')), href, onClick: openLookup && (event => {
-      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      openLookup(addr);
-    }) };
-    const full = href && address && !String(value).includes(address) ? [value, address].filter(Boolean).join(' · ') : value;
-    return [node('dt', label), node('dd', null, content?.(net) ?? [
-      hash ?? node(copied ? 'code' : 'span', display(full)),
-      ...(copied ? [{ ...node('span', null, [copyValue(copied, t), ...(lookup ? [lookup] : [])]),
-        className: 'venue-detail-actions' }] : []),
-    ])];
+    const title = describeHexText('dt', label);
+    const custom = content?.(net);
+    if (custom) return [title, node('dd', null, custom)];
+    const full = display(value);
+    const copied = isHexAddress(address) ? address : copy ?? (shortHex(full) !== full ? full : null);
+    if (typeof copied !== 'string' || !copied) return [title, node('dd', null, [describeHexText('span', full)])];
+    const lookup = address !== false && isHexAddress(copied);
+    const chip = describeHexChip(copied, { net, transaction, lookup, openLookup, search });
+    const offset = full.indexOf(copied);
+    let parts = [chip];
+    if (offset >= 0) {
+      const before = full.slice(0, offset), after = full.slice(offset + copied.length);
+      if (before) parts.unshift(describeHexText('span', before));
+      if (after) parts.push(describeHexText('span', after));
+    } else if (value != null && full !== shortHex(copied)) {
+      parts.unshift(describeHexText('span', full + ' · '));
+    }
+    return [title, node('dd', null, parts)];
   }));
   const reason = action.reason && typeof action.reason === 'object'
-    ? node('dl', null, Object.entries(action.reason).flatMap(([key, value]) => [node('dt', key), node('dd', display(value))]))
-    : node('p', display(action.reason));
-  const evidence = action.evidence?.map(value => node('li', display(value))) ?? [];
+    ? node('dl', null, Object.entries(action.reason).flatMap(([key, value]) => [
+      describeHexText('dt', key), describeHexText('dd', display(value)),
+    ]))
+    : describeHexText('p', display(action.reason));
+  const evidence = action.evidence?.map(value => describeHexText('li', display(value))) ?? [];
   const related = action.related?.();
   const tx = action.ref?.tx;
   const txAnatomy = net && isTxHash(tx)
     ? anatomy ?? createTxAnatomy({ net, hash: tx, t, goToPlace, venue: true }) : null;
-  const transaction = txLink(net, tx, action.transactionLabel ?? t('venueTransaction')) ?? node('span', '—');
+  const transaction = isTxHash(tx) ? [
+    ...(action.transactionLabel && action.transactionLabel !== tx ? [describeHexText('span', action.transactionLabel + ' · ')] : []),
+    describeHexChip(tx, { net }),
+  ] : [node('span', '—')];
   const block = Number.isSafeInteger(action.block) && action.block >= 0 && net?.tx
     ? { ...node('a', t('block') + ' #' + fmtInt(action.block)), href: new URL('/block/' + action.block, net.tx).href, external: true } : null;
   const showBlock = block && !action.sections?.some(section => section.fields.some(field => field.label === t('block')));
@@ -61,16 +58,16 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
       ...(close ? [{ ...node('button', t('close')), className: 'venue-detail-close', onClick: close }] : []),
       details(action.detailTitle ?? t('venueFields'), list(action.fields)),
       ...(action.sections ?? []).map(({ title, fields, collapsed }) => collapsed
-        ? node('details', null, [node('summary', title), list(fields)]) : details(title, list(fields))),
+        ? node('details', null, [describeHexText('summary', title), list(fields)]) : details(title, list(fields))),
       ...(action.reason != null ? [details(t('venueReason'), reason)] : []),
       ...(action.evidence ? [details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—'))] : []),
-      ...(action.note ? [{ ...node('p', action.note), className: 'venue-detail-note' }] : []),
-      ...(action.sections || action.footer ? [] : [node('p', null, [transaction])]),
+      ...(action.note ? [describeHexText('p', action.note, 'venue-detail-note')] : []),
+      ...(action.sections || action.footer ? [] : [node('p', null, transaction)]),
       ...(showBlock ? [node('p', null, [block])] : []),
       ...(action.footer ?? []),
       ...(related && select ? [details(related.label, {
         ...node('ul', null, related.entries.map(({ action, label }) => node('li', null, [
-          { ...node('button', label), onClick: () => select(action) },
+          { ...describeHexText('button', label), onClick: () => select(action) },
         ]))),
         label: related.label,
       })] : []),

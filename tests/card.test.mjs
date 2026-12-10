@@ -14,8 +14,13 @@ test('详情卡仅为非零地址提供图谱入口并传给回调', () => {
     card.open({ from: ZERO, to: addr, hash: '0x' + 'a'.repeat(64), amountRaw: 1000000n, block: 1, seenAt: Date.now() });
     const buttons = [];
     const walk = e => { if (e.attrs['data-lookup']) buttons.push(e); e.children.forEach(walk); }; walk(dom.get('card'));
-    assert.equal(buttons.length, 1); buttons[0].fire('click'); assert.deepEqual(opened, [addr]);
-    assert.ok(find(dom.get('card'), e => e.attrs.href === NETS.mainnet.addr + addr));
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].getAttribute('aria-label'), 'Look up address');
+    assert.equal(buttons[0].textContent, '');
+    assert.ok(buttons[0].href?.endsWith('addr=' + addr));
+    buttons[0].fire('click', { button: 0 });
+    assert.deepEqual(opened, [addr]);
+    assert.ok(find(dom.get('card'), e => e.href === NETS.mainnet.addr + addr && e.title === addr));
   } finally { card.hide(); }
 });
 

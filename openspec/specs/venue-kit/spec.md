@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-city-map. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 场所定义与室内生命周期
 系统 SHALL 提供 `defineVenue()`，把一个场所的规则、周期、回填、HUD 和按需加载的室内场景组装成符合场景契约的对象。室内场景模块 SHALL 按需加载（单个场所分块 ≤60 KB gzip），进入室内前 MUST NOT 下载。进入时 SHALL 先在城市里飞到建筑前，再推近并交叉淡入室内，约 1.7 秒；返回时倒放。
 
@@ -241,3 +243,17 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 快照已缓存且用户进入造币厂
 - **THEN** 场景立即呈现最近铸造与销毁事件，实时事件随后接续且不重复
 
+### Requirement: 地址与交易哈希的紧凑显示和图标复制
+系统 SHALL 在场所详情卡、交易解剖、查地址面板、地图与球场卡片等所有界面中，把链上地址显示为 `0x` 加前 4 位、省略号、后 4 位（如 `0x1234…abcd`），把交易哈希显示为 `0x` 加前 6 位、省略号、后 4 位（如 `0xabcdef…1234`），使用等宽字体，并在 `title` 中保留完整值。每个地址或哈希后 SHALL 跟一个仅有图标的复制按钮，复制完整值，成功时图标短暂变为对勾、失败时变为叉；可查询的地址 SHALL 另有仅有图标的查地址按钮。图标按钮 MUST NOT 显示文字，SHALL 以 `aria-label` 与 `title` 提供随界面语言切换的名称。交易哈希缩写后 SHALL 仍链接到区块浏览器交易页。纯文本说明中出现的完整地址或哈希 SHALL 同样缩写，完整原文放在 `title`。桌面端场所详情抽屉宽度 SHALL 为 420px（不超过视口宽度减边距），手机底部抽屉保持全宽。
+
+#### Scenario: 售货机详情
+- **WHEN** 用户在售货机巷打开一笔售卖的详情
+- **THEN** 付款方、收款方显示为 `0x1234…abcd` 形式，各带复制与查地址图标，卡片中不出现 40 位以上连续十六进制文本
+
+#### Scenario: 复制完整值
+- **WHEN** 用户点击某个缩写地址后的复制图标
+- **THEN** 剪贴板得到完整的 42 位地址，图标短暂变为对勾
+
+#### Scenario: 读屏与悬停
+- **WHEN** 读屏软件聚焦复制图标，或鼠标悬停缩写地址
+- **THEN** 读屏读出“复制地址”（英文界面为 Copy address），悬停提示显示完整地址

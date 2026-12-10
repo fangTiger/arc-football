@@ -1,3 +1,4 @@
+import { describeHexChip, lookupAddress } from '../../ui/hex-chip.js';
 import { t } from '../../world/i18n-city.js';
 import { USDC } from '../../config.js';
 import { cameraFollow } from '../camera-follow.js';
@@ -94,7 +95,7 @@ function stallPanel(state, runtime, document, select) {
     const trades = stall.trades.slice().sort((a, b) => a.at - b.at);
     for (const { sender } of trades) addresses.set(sender, 1 + (addresses.get(sender) ?? 0));
     const list = [...addresses].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([address, count]) =>
-      node('li', shortAddress(address) + ' · ' + count));
+      node('li', null, [describeHexChip(address, { lookup: true, openLookup: lookupAddress }), node('span', ' · ' + count)]));
     root.replaceChildren(renderNode(document, node('h3', pairName(stall.last))), back);
     const graph = trend(document, trades);
     if (graph) root.append(graph);

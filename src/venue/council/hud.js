@@ -2,6 +2,7 @@ import { t } from '../../world/i18n-city.js';
 import { bulletin, field, percent, time } from '../market-hud.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { proposerLabel } from './rules.js';
+import { describeHexChip, lookupAddress } from '../../ui/hex-chip.js';
 
 export const intervalText = value => value == null ? '—' : value.toFixed(2) + ' s';
 
@@ -22,7 +23,7 @@ function seatTable(document, rows) {
   const table = node('table', null, [
     node('thead', null, [node('tr', null, fields.map(key => node('th', t(key))))]),
     node('tbody', null, rows.map(({ proposer, count, share }) => node('tr', null, [
-      node('td', proposerLabel(proposer)), node('td', count), node('td', percent(share)),
+      node('td', null, [proposer ? describeHexChip(proposer, { lookup: true, openLookup: lookupAddress }) : node('span', '—')]), node('td', count), node('td', percent(share)),
     ]))),
   ]);
   return renderNode(document, { ...table, className: 'council-seats' });

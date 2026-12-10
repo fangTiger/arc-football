@@ -1,7 +1,8 @@
 import { lang, t } from '../../world/i18n-city.js';
+import { describeHexChip } from '../../ui/hex-chip.js';
 import { shortAddress } from '../log-fields.js';
 import { node, renderNode } from '../hud/nodes.js';
-import { copyField, field, getRows, link, percent, section, time, transaction } from '../market-hud.js';
+import { copyField, field, getRows, percent, section, time, transaction } from '../market-hud.js';
 import { exchangeSummary, exchangeTokenLabel, rankQuotes } from './rules.js';
 
 const name = id => exchangeTokenLabel(id, t('exchangeUnknown'));
@@ -79,7 +80,7 @@ function drawListings(document, state, select, net) {
   const rows = state.listings.map(event => ({
     ...node('li', null, [
       { ...node('button', [time(event.at), tradePair(event), shortAddress(event.pool)].join(' · ')), onClick: () => select(exchangeRow(event)) },
-      link(t('venueTransaction'), net.tx + event.ref.tx),
+      describeHexChip(event.ref.tx, { net }),
     ]), className: 'exchange-listing',
   }));
   return renderNode(document, rows.length ? node('ul', null, rows) : node('p', t('exchangeAwaitListing')));

@@ -468,7 +468,7 @@ test('中心地址的转入边仍以查询地址作为详情方向参照', async
   const row = find(root, node => node.className === 'lookup-transfer');
   const link = find(row.parentNode, node => node.tagName === 'a');
   assert.ok(link?.href.startsWith(NETS.mainnet.tx));
-  assert.equal(link.parentNode, row.parentNode);
+  assert.ok(link.parentNode.parentNode === row.parentNode, '交易链接应与详情按钮位于同一行');
   assert.equal(link.rel, 'noopener noreferrer');
   row.fire('click');
   assert.equal(options.center, a); t.lookup.close();

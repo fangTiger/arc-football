@@ -1,5 +1,6 @@
 import { createHudCollapse } from '../venue/hud/collapse.js';
 import { renderNode } from '../venue/hud/nodes.js';
+import { describeHexText, renderHexChip } from './hex-chip.js';
 import { createLazyTxAnatomy } from '../venue/hud/tx-anatomy-lazy.js';
 import { receiptFee } from '../chain/receipt.js';
 import { HASH_RE } from '../chain/parse.js';
@@ -26,15 +27,9 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
     const dd = el('dd', 'addr');
     if (addr === ZERO) { dd.append(el('span', 'mono', t(label === 'From' ? 'zeroMint' : 'zeroBurn'))); return [el('dt', null, label), dd]; }
     const team = teamOfAddr(addr), dot = el('i', 'teamdot'); dot.style.background = TEAM[team].color; dot.title = teamName(team);
-    const a = el('a', null, addr); if (HEX40.test(addr)) { a.setAttribute('href', net.addr + addr); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); }
-    const copy = el('button', 'copy', t('copy')); copy.type = 'button';
-    copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(addr); copy.textContent = t('copied'); } catch { copy.textContent = t('copyFail'); }
-      setTimeout(() => { copy.textContent = t('copy'); }, 1400);
-    });
-    const lookup = el('button', 'copy', t('layout_graph')); lookup.type = 'button'; lookup.setAttribute('data-lookup', addr);
-    lookup.addEventListener('click', () => onLookup?.(addr));
-    dd.append(dot, a, copy, lookup);
+    dd.append(dot, renderHexChip(document, addr, {
+      href: net.addr && HEX40.test(addr) ? net.addr + addr : undefined, lookup: true, openLookup: onLookup,
+    }));
     return [el('dt', null, label), dd];
   }
 
@@ -64,11 +59,10 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
     dl.append(el('dt', null, t('cardBlock')), el('dd', 'num mono', fmtInt(ev.block)));
     dl.append(...addrRow('From', ev.from), ...addrRow('To', ev.to));
     const fee = el('dd', 'num mono', t(receipt ? 'loading' : 'na')); dl.append(el('dt', null, t('cardFee')), fee);
-    const link = el('a', 'mono', ev.hash.slice(0, 18) + '…' + ev.hash.slice(-6));
-    if (HASH_RE.test(ev.hash)) { link.setAttribute('href', net.tx + ev.hash); link.setAttribute('target', '_blank'); link.setAttribute('rel', 'noopener noreferrer'); }
-    const txDd = el('dd'); txDd.append(link); dl.append(el('dt', null, t('cardTx')), txDd);
+    const txDd = el('dd'); txDd.append(renderHexChip(document, ev.hash, { net }));
+    dl.append(el('dt', null, t('cardTx')), txDd);
     const reason = reasonText(ev, action || 'crowd', lookup ? {} : ev.reasonArgs);
-    dl.append(el('dd', 'reason', t('why') + reason));
+    dl.append(renderNode(document, describeHexText('dd', t('why') + reason, 'reason')));
     const wasOpen = detail?.open ?? false;
     detail = anatomy ? renderNode(document, anatomy.describe()) : null;
     card.replaceChildren(collapse.button, close, eyebrow, big, when, dl);

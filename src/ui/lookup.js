@@ -4,7 +4,8 @@ import { latestCityQueryState } from '../city/query-state.js';
 import { rpcText } from '../chain/rpc.js';
 import { getReceipt } from '../chain/receipt.js';
 import { createLazyTxAnatomy } from '../venue/hud/tx-anatomy-lazy.js';
-import { copyValue, renderNode, txLink } from '../venue/hud/nodes.js';
+import { renderNode } from '../venue/hud/nodes.js';
+import { describeHexText, renderHexChip } from './hex-chip.js';
 import { isTxHash } from '../venue/rules.js';
 import { createHistory } from '../chain/history.js';
 import { createIndexSource, xkey } from '../chain/index-source.js';
@@ -16,18 +17,13 @@ import { buildTimeline, cutoffState } from '../graph/timeline.js';
 import { createTimeline } from './timeline.js';
 import { bus } from '../bus.js';
 import { lang, t } from '../i18n.js';
-import { fmtUsd, fmtInt, fmtDate, fmtDateTime, fmtSpan, shortA } from './format.js';
+import { fmtUsd, fmtInt, fmtDate, fmtDateTime, fmtSpan } from './format.js';
 
 const scanEmpty = state => state?.status === 'done' && !state.transfers && !state.limited;
 const HEX40 = /^0x[0-9a-f]{40}$/;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function button(key, action, attr) {
   const b = el('button', null, t(key)); b.type = 'button'; if (attr) b.setAttribute('data-action', attr); b.addEventListener('click', action); return b;
-}
-function link(text, value, prefix, pattern) {
-  const a = el('a', 'mono', text);
-  if (prefix && pattern.test(value)) { a.setAttribute('href', prefix + value); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); }
-  return a;
 }
 function syncUrl(addr, expanded = false) {
   const url = new URL(location.href);
@@ -188,13 +184,12 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     const details = renderNode(document, anatomy.describe());
     details.open = true;
     const card = el('article', 'venue-detail');
-    const reference = txLink(net, ev.hash);
-    const hash = reference ? renderNode(document, { ...reference, className: 'mono' }) : el('span', 'mono', ev.hash);
-    const copy = renderNode(document, copyValue(ev.hash, t));
     const amount = ev.amount ?? Number(ev.amountRaw) / 1e6;
+    const route = el('p');
+    route.append(addressChip(ev.from), el('span', null, ' → '), addressChip(ev.to));
     card.append(closeBtn, el('h3', null, t('txAnatomyTitle')),
       el('p', null, `${fmtUsd(amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`),
-      el('p', 'mono', ev.from + ' → ' + ev.to), hash, copy, details);
+      route, renderHexChip(document, ev.hash, { net }), details);
     txDetail.setAttribute('aria-label', t('txAnatomyTitle'));
     txDetail.replaceChildren(card);
     txDetail.style.top = (root.scrollTop ?? 0) + 'px';
@@ -322,13 +317,14 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       if (layout) { b.textContent = t('layout_' + layout); b.setAttribute('aria-pressed', String((map?.state().layout ?? 'graph') === layout)); }
     }
   }
+  function addressChip(value, lookup = true) {
+    return renderHexChip(document, value, { href: net.addr && HEX40.test(value) ? net.addr + value : undefined,
+      lookup: lookup && value !== ZERO, openLookup: open });
+  }
+
   function renderAddress() {
     addressHead.replaceChildren(); if (!HEX40.test(addr) || addr === ZERO) return;
-    const full = link(addr, addr, net.addr, HEX40), copy = button('copy', async () => {
-      try { await navigator.clipboard.writeText(addr); copy.textContent = t('copied'); } catch { copy.textContent = t('copyFail'); }
-    });
-    const line = el('div', 'lookup-address-line'); line.append(full, copy);
-    addressHead.append(line);
+    addressHead.append(addressChip(addr, false));
     if (!venue && contractNotice.hidden) {
       const { team, idx } = seat(addr);
       addressHead.append(el('div', 'lookup-seat team-' + team, t('lookupSeat', { team: t('team' + team), n: idx, role: t('role_' + roleOf(idx)) })));
@@ -413,16 +409,13 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   function transferList(host, transfers, limit = 20) {
     const list = el('ul', 'lookup-transfers');
     for (const ev of transfers.slice(0, limit)) {
-      const hash = shortA(ev.hash);
-      const reference = txLink(net, ev.hash, hash);
       const row = el('li'), b = el('button', 'lookup-transfer'); b.type = 'button';
-      b.append(el('span', 'mono', `${shortA(ev.from)} → ${shortA(ev.to)}`), el('span', 'num', `${fmtUsd(ev.amount ?? Number(ev.amountRaw) / 1e6)} USDC`));
+      b.append(renderNode(document, describeHexText('span', `${ev.from} → ${ev.to}`, 'mono')), el('span', 'num', `${fmtUsd(ev.amount ?? Number(ev.amountRaw) / 1e6)} USDC`));
       b.addEventListener('click', () => {
         const edge = selected?.edge, source = edge?.source.id ?? edge?.source, target = edge?.target.id ?? edge?.target;
         openTransfer(ev, edge && source !== addr && target !== addr ? source : addr);
       });
-      row.append(b, reference
-        ? renderNode(document, { ...reference, className: 'mono', title: ev.hash }) : el('span', 'mono', hash));
+      row.append(b, renderHexChip(document, ev.hash, { net }));
       list.append(row);
     }
     host.append(list);
@@ -450,7 +443,8 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     const dismiss = button('close', closeSelection); dismiss.className = 'lookup-dismiss'; selection.append(dismiss);
     if (selected.node) {
       const n = selected.node;
-      selection.append(el('p', 'mono', n.other ? t('otherN', { n: n.otherCount }) : venue && n.address ? shortA(n.address) : n.team == null ? t('outside') : n.address));
+      if (n.address) selection.append(addressChip(n.address, n.address !== addr));
+      else selection.append(el('p', null, n.other ? t('otherN', { n: n.otherCount }) : t('outside')));
       if (!venue && n.team != null) selection.append(el('p', null, t('lookupSeat', { team: t('team' + n.team), n: n.idx, role: t('role_' + n.role) })));
       selection.append(el('p', null, t('lookupCountAmount', { n: fmtInt(n.sent.count + n.received.count), amount: fmtUsd(n.sent.amount + n.received.amount) })));
       if (!n.other && n.id !== addr) selection.append(button('lookupFilter', () => ledger.setFilter({ party: n.id, pair: null }), 'filter-party'));

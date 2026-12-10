@@ -27,5 +27,5 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
 }
 
 .city-about .city-contracts{list-style:none;padding:0}
-.city-contracts li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin-block:4px}
+.city-contracts li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-block:4px}
 .city-contracts code,.city-contracts button{white-space:nowrap}

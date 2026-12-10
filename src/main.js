@@ -1,4 +1,5 @@
 // 启动唯一的场所宿主。地图和室内分别按需导入。
+import './ui/hex-chip.css';
 import { getEngine } from './render/engine.js';
 import { CITY_ENABLED, HOME_PLACE, pickNet } from './config.js';
 import { createHost } from './place/host.js';

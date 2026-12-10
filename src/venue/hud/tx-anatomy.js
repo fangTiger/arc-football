@@ -2,14 +2,13 @@ import { decodeReceipt, summarize } from '../../chain/anatomy.js';
 import { getReceipt } from '../../chain/receipt.js';
 import { RPC_RESPONSE_LIMIT } from '../../chain/rpc.js';
 import { ZERO } from '../../config.js';
-import { shortAddress } from '../log-fields.js';
-import { copyValue, node, renderNode, txLink } from './nodes.js';
+import { describeHexChip, lookupAddress } from '../../ui/hex-chip.js';
+import { node, renderNode } from './nodes.js';
 // 场所名（cityPlace_*）随交易解剖一起按需加载，不进首包。
 import '../../world/i18n-city-common.js';
 import './tx-anatomy-copy.js';
 
 const amount = text => ({ ...node('span', text), className: 'tx-anatomy-number' });
-const address = value => ({ ...node('code', shortAddress(value)), title: value });
 const text = value => node('span', value);
 
 function template(t, key, values) {
@@ -17,6 +16,7 @@ function template(t, key, values) {
 }
 
 function renderStep(step, t) {
+  const address = value => describeHexChip(value, { lookup: true, openLookup: lookupAddress, t });
   const { kind, token, domain, count } = step;
   const money = amount([step.amount, token].filter(Boolean).join(' '));
   const args = { amount: money, count: amount(count), address: address(step.address) };
@@ -123,8 +123,7 @@ export function createTxAnatomy({ net, hash, t, goToPlace, read = getReceipt, ve
   const rendered = new WeakMap();
   const message = key => t((venue ? 'venueTx' : 'txAnatomy') + key);
 
-  const transaction = txLink(net, hash);
-  const reference = transaction ? [node('p', null, [transaction, text(' '), copyValue(hash, t)])] : [];
+  const reference = [node('p', null, [describeHexChip(hash, { net, t })])];
 
   function content() {
     if (decoded) return [

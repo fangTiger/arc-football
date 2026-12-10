@@ -103,9 +103,10 @@ test('金店流水、记分牌和跑马灯展示本日买入与卖出', () => {
       const [poolField] = buyRow.sections[0].fields;
       assert.deepEqual(poolField, { label: pool, value: buy.pool, address: buy.pool });
       const net = NETS.mainnet;
-      const chain = describeDetailCard(buyRow, { net }).children.find(child => child.tag === 'section'
-        && child.children[1].children.some(node => node.children?.some(item => item.href === net.tx + buy.ref.tx)));
-      assert.ok(chain, '金店详情缺少区块浏览器交易链接');
+      const nodes = [describeDetailCard(buyRow, { net })];
+      for (const node of nodes) nodes.push(...(node.children ?? []));
+      assert.ok(nodes.some(node => node.href === net.tx + buy.ref.tx && node.title === buy.ref.tx),
+        '金店详情缺少区块浏览器交易链接');
       assert.deepEqual(ticker, [sellRow, buyRow].map(row => row.label + ' · ' + row.tooltip));
     }
   } finally { setLang(language); }

@@ -1,3 +1,4 @@
+import { describeHexChip, lookupAddress, renderHexChip } from '../../ui/hex-chip.js';
 import { fmtInt } from '../../ui/format.js';
 import { t } from '../../world/i18n-city.js';
 import { formatSummaryAmount as formatAmount, formatAmountDetail, formatFxRate } from '../amount.js';
@@ -10,34 +11,29 @@ export const counterLabels = ['fxRecorded', 'fxTakerFunded', 'fxMakerFunded', 'f
 const stepFields = ['recorded', 'takerFunded', 'makerFunded', 'settled'];
 const quote = id => t('fxTrade', { id });
 const missing = () => t('fxMissing');
-const shortHash = hash => hash.slice(0, 6) + '…' + hash.slice(-4);
 const field = (key, value) => ({ label: t(key), value });
 
 function stepField(label, step) {
   return { label, value: missing(), content: step ? net => [
     node('span', '#' + fmtInt(step.block) + ' · '),
-    { ...node(net?.tx ? 'a' : 'span', shortHash(step.tx)), ...(net?.tx && { href: net.tx + step.tx, external: true }) },
+    describeHexChip(step.tx, { net }),
   ] : undefined };
 }
 
 function quoteField(hash) {
   return { ...field('fxQuote', missing()), content: hash ? () => [
-    node('span', shortHash(hash)),
-    { ...node('button', t('copy')), className: 'fx-copy', async onClick({ currentTarget: button }) {
-      try {
-        await navigator.clipboard.writeText(hash);
-        button.textContent = t('copied');
-      } catch {
-        button.textContent = t('copyFail');
-      }
-    } },
+    describeHexChip(hash, { transaction: false }),
   ] : undefined };
 }
 
 function paymentField(key, leg) {
   if (!leg) return field(key, missing());
-  return field(key, formatAmountDetail(leg.amount, leg.raw) + ' ' + leg.symbol + '\n' +
-    (leg.from ?? missing()) + ' → ' + (leg.to ?? missing()));
+  return { label: t(key), content: () => [
+    node('span', formatAmountDetail(leg.amount, leg.raw) + ' ' + leg.symbol + '\n'),
+    leg.from ? describeHexChip(leg.from, { lookup: true, openLookup: lookupAddress }) : node('span', missing()),
+    node('span', ' → '),
+    leg.to ? describeHexChip(leg.to, { lookup: true, openLookup: lookupAddress }) : node('span', missing()),
+  ] };
 }
 
 function tradeAction(state, action) {
@@ -113,8 +109,7 @@ function seats(document, state, select, selectedSeats) {
     const details = document.createElement('details');
     const title = document.createElement('summary');
     title.textContent = seatText(seat) + ' · ' + ((data?.share ?? 0) * 100).toFixed(1) + '%';
-    const address = document.createElement('code');
-    address.textContent = maker;
+    const address = renderHexChip(document, maker, { lookup: true, openLookup: lookupAddress });
     details.open = selectedSeats.has(seat);
     details.ontoggle = () => details.open ? selectedSeats.add(seat) : selectedSeats.delete(seat);
     details.append(title, address);

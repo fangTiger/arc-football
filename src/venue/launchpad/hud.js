@@ -12,6 +12,7 @@ function describe(event, runtime, score, handoffField) {
   const feedSymbol = metadata?.name ? metadata.symbol ?? '—' : '—';
   const at = time(event.at);
   const handoffs = score.counts.get(event.address) ?? 0;
+  const sender = runtime.senders.get(event.ref.tx);
   return {
     ...event, label: name, detailTitle: name,
     columns: [{ tag: 'time', value: at }, { tag: 'span', value: name }, { tag: 'span', value: feedSymbol }],
@@ -21,8 +22,8 @@ function describe(event, runtime, score, handoffField) {
       { ...field('launchpadSymbol', symbol), address: false, transaction: false },
       copyField('launchpadAddress', event.address),
       field('launchpadTime', event.timeEstimated ? t('launchpadEstimated', { time: at }) : at),
-      copyField('launchpadCreator', runtime.senders.get(event.ref.tx) ??
-        (runtime.senderLoading(event.ref.tx) ? t('launchpadLookingUp') : '—')),
+      sender ? copyField('launchpadCreator', sender)
+        : field('launchpadCreator', runtime.senderLoading(event.ref.tx) ? t('launchpadLookingUp') : '—'),
       handoffField('launchpadHandoffs', handoffs),
     ],
   };

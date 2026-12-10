@@ -21,7 +21,7 @@ export function fmtRaw6(raw) {
   const s = raw.toString().padStart(7, '0'), int = s.slice(0, -6), dec = s.slice(-6);
   return BigInt(int).toLocaleString('en-US') + '.' + dec;
 }
-export function shortA(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
+export { shortHex as shortA } from './hex-chip.js';
 export function fmtInt(n) { return Math.round(n).toLocaleString('en-US'); }
 export function ago(ms) { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? t('agoS', { s }) : t('agoM', { m: Math.floor(s / 60), s: s % 60 }); }
 /** 扫描日期缺失时显示占位，不将空值解释成创世日期。 */

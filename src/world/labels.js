@@ -1,3 +1,4 @@
+import { lookupAddress, renderHexChip } from '../ui/hex-chip.js';
 // 地图 HUD 的节点和定位都局限在自己的根节点内。
 import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
@@ -189,12 +190,8 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         const list = element('ul', 'city-contracts');
         for (const [address, { role }] of Object.entries(contracts)) {
           const row = element('li');
-          row.append(element('span', '', role.toUpperCase()), element('code', '', address.slice(0, 6) + '…' + address.slice(-4)));
-          row.append(button(t('copy'), async event => {
-            const control = event.currentTarget;
-            try { await navigator.clipboard.writeText(address); control.textContent = t('copied'); }
-            catch { control.textContent = t('copyFail'); }
-          }));
+          row.append(element('span', '', role.toUpperCase()),
+            renderHexChip(document, address, { lookup: true, openLookup: lookupAddress }));
           list.append(row);
         }
         aboutStatus = element('p');

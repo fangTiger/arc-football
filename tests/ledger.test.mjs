@@ -58,13 +58,13 @@ test('明细里可独立打开交易链接和本地详情，刷新后保留链�
   assert.equal(link?.href, net.tx + hash);
   assert.equal(link.target, '_blank');
   assert.equal(link.rel, 'noopener noreferrer');
-  assert.equal(link.parentNode, row.parentNode);
+  assert.ok(link.parentNode.parentNode === row.parentNode);
   assert.equal(find(row, element => element.tagName === 'a'), undefined);
   row.fire('click');
   assert.deepEqual(opened, [event]);
   link.focus();
   ui.render(view);
-  assert.equal(document.activeElement, find(host, element => element.tagName === 'a'));
+  assert.ok(document.activeElement === find(host, element => element.tagName === 'a'));
 });
 
 test('刷新行在挂入 DOM 后恢复键盘焦点', () => {

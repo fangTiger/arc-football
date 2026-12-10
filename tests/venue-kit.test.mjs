@@ -101,7 +101,7 @@ test('详情卡中的恶意字段、原因和证据只作为文本，跳转只�
     assert.ok(nodes.every(node => node.tag !== 'img'));
     assert.equal(nodes.filter(node => node.text === payload).length, 4);
     assert.ok(nodes.some(node => node.href === NETS.testnet.tx + tx));
-    assert.ok(nodes.some(node => node.text === '查地址' && node.href === '?net=testnet&lang=zh&addr=' + addr));
+    assert.ok(nodes.some(node => node.label === '查地址' && node.text === undefined && node.href === '?net=testnet&lang=zh&addr=' + addr));
     const invalid = describeDetailCard({ ref: { tx: 'javascript:alert(1)' } }, { net: NETS.testnet });
     assert.ok(!JSON.stringify(invalid).includes('javascript:'));
   } finally {
@@ -114,13 +114,19 @@ test('详情字段中的交易哈希链接到当前网络的浏览器并保留�
   const hash = '0x' + 'aB'.repeat(32);
   const fields = [{ label: '交易哈希', value: hash }];
   const row = net => describeDetailCard({ fields }, { net }).children[0].children[1].children[1];
-  const [link, actions] = row(NETS.testnet).children;
-  assert.deepEqual(link, { tag: 'a', text: hash, href: NETS.testnet.tx + hash, external: true });
-  assert.equal(actions.children[0].tag, 'button');
-  assert.equal(row({}).children[0].text, hash);
-  assert.equal(row({}).children[0].href, undefined);
+  const chip = net => row(net).children.find(node => node.className === 'hex-chip');
+  const [link, copy] = chip(NETS.testnet).children;
+  assert.equal(link.tag, 'a');
+  assert.equal(link.text, '0xaBaBaB…aBaB');
+  assert.equal(link.href, NETS.testnet.tx + hash);
+  assert.equal(link.title, hash);
+  assert.equal(link.external, true);
+  assert.equal(copy.tag, 'button');
+  assert.equal(copy.text, undefined);
+  assert.equal(chip({}).children[0].text, link.text);
+  assert.equal(chip({}).children[0].href, undefined);
   fields[0].transaction = false;
-  assert.equal(row(NETS.testnet).children[0].href, undefined);
+  assert.equal(chip(NETS.testnet).children[0].href, undefined);
 
 });
 

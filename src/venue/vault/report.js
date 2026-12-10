@@ -6,7 +6,7 @@ import { rankFlows, summarizeVault } from './rules.js';
 
 export const money = raw => formatAmount(Number(raw) / 1e6) + ' USDC';
 export const domainName = domain => domain == null ? '—' : CCTP_DOMAINS[domain] ?? t('vaultDomain', { n: domain });
-export const short = value => value.slice(0, 6) + '…' + value.slice(-4);
+export { shortHex as short } from '../../ui/hex-chip.js';
 export const batchPrefix = value => value.slice(2, 8).toUpperCase();
 export const dayNumber = start => new Date(start).getHours() + 1;
 

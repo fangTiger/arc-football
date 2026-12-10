@@ -4,9 +4,9 @@ import { lang, t } from '../../world/i18n-city.js';
 import { formatSummaryAmount as formatAmount, formatAmountDetail } from '../amount.js';
 import { lighthouseFollow } from '../camera-follow.js';
 import { summarizeWatch } from './report.js';
+import { lookupAddress, renderHexChip, shortHex } from '../../ui/hex-chip.js';
 
 const tierKeys = { blue: 'lhBlue', white: 'lhWhite', gold: 'lhGold' };
-const short = address => address.slice(0, 6) + '…' + address.slice(-4);
 export const destination = place => t(place === 'sea' ? 'lhSea' : 'cityPlace_' + place);
 export const watchNumber = start => new Date(start).getHours() + 1;
 export const dollars = value => formatAmount(value) + ' USD';
@@ -53,7 +53,8 @@ function atlas(document, whales, actions, select) {
       grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
       button.setAttribute('aria-pressed', 'true');
       const title = document.createElement('h3');
-      title.textContent = name.textContent + ' · ' + short(whale.address);
+      title.textContent = name.textContent + ' · ';
+      title.append(renderHexChip(document, whale.address, { lookup: true, openLookup: lookupAddress }));
       history.replaceChildren(title);
       for (const action of actions.filter(action => action.from === whale.address || action.to === whale.address)) {
         const row = document.createElement('button');
@@ -85,7 +86,7 @@ export function lighthouseHud({ state, period }, { net, report }) {
     const item = ROLES[net.key]?.[address] ?? contracts?.[address];
     return item?.name ?? (item?.role === 'fx' ? 'FxEscrow' : item?.symbol);
   };
-  const addressLabel = address => role(address) ?? short(address);
+  const addressLabel = address => role(address) ?? shortHex(address);
   const { watch, totals, whales } = state;
 
   function describeAction(action) {

@@ -332,7 +332,7 @@ test('未知池只在流水显示缩写，识别为非计价池后才计入其�
   const hud = () => exchangeHud({ state }, {}, NETS.mainnet);
   assert.equal(state.identifying, 1);
   assert.equal(state.other, 0);
-  assert.equal(tradePair(state.recent.at(-1)), '0x4242…4242');
+  assert.equal(tradePair(state.recent.at(-1)), '0x424242…4242');
   assert.equal(hud().ticker.length, 1);
   assert.equal(hud().actions.length, 2);
   const { DICT } = await import('../src/i18n.js');
