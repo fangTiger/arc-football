@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>U 老师 · 角色预览</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #080f1d;
+      color: #eef6ff;
+      --surface: #0c1729;
+      --line: #263c58;
+      --accent: #9cc8ff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1440px; margin: auto; padding: clamp(18px, 3.6vw, 48px); }
+    header { padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+    h1 { margin: 0; font-size: clamp(30px, 4vw, 48px); font-weight: 700; letter-spacing: -.035em; }
+    h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+    .views, .moods, .details { display: grid; gap: 12px; }
+    .views { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .details { grid-template-columns: 5fr 3fr; margin-top: 24px; }
+    .moods { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    figure { margin: 0; min-width: 0; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+    canvas { display: block; width: 100%; aspect-ratio: 1.55; background: #101d32; }
+    figcaption { padding: 10px 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--accent); }
+    .moods { gap: 8px; }
+    .moods canvas { aspect-ratio: 1; }
+    .moods figcaption { text-align: center; padding-inline: 4px; }
+    .soldiers canvas { position: absolute; inset: 0; height: 100%; }
+    .soldiers { display: flex; flex-direction: column; }
+    .soldiers figure { position: relative; flex: 1; min-height: 150px; }
+    [role="alert"] { color: #ffb3cc; }
+    @media (max-width: 760px) {
+      .details { grid-template-columns: 1fr; }
+      .soldiers figure { aspect-ratio: 2.3; }
+    }
+    @media (max-width: 500px) {
+      .views { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>U 老师 · 角色预览</h1></header>
+    <p role="alert" hidden></p>
+    <section aria-labelledby="views-heading">
+      <h2 id="views-heading">相机视角</h2>
+      <div class="views">
+        <figure><canvas id="rear" aria-label="追尾机位下的蓝色币背与美元符号"></canvas><figcaption>追尾 · 正面朝前</figcaption></figure>
+        <figure><canvas id="turned" aria-label="追尾机位下回头的 U 老师"></canvas><figcaption>追尾 · 回头看镜头</figcaption></figure>
+        <figure><canvas id="overhead" aria-label="六十度俯视下后仰的 U 老师"></canvas><figcaption>俯视 · 60°</figcaption></figure>
+      </div>
+    </section>
+    <div class="details">
+      <section aria-labelledby="moods-heading">
+        <h2 id="moods-heading">表情</h2>
+        <div class="moods">
+          <figure><canvas id="idle" aria-label="平常微笑表情"></canvas><figcaption>平常</figcaption></figure>
+          <figure><canvas id="happy" aria-label="开心表情"></canvas><figcaption>开心</figcaption></figure>
+          <figure><canvas id="surprised" aria-label="惊讶表情"></canvas><figcaption>惊讶</figcaption></figure>
+          <figure><canvas id="hurt" aria-label="受击表情"></canvas><figcaption>受击</figcaption></figure>
+        </div>
+      </section>
+      <section class="soldiers" aria-labelledby="soldiers-heading">
+        <h2 id="soldiers-heading">小币兵 · 12 个实例</h2>
+        <figure><canvas id="soldiers" aria-label="以四列三行排布的十二个小币兵"></canvas></figure>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="./preview-u-teacher.js"></script>
+</body>
+</html>
