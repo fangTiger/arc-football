@@ -292,6 +292,21 @@ assert.ok(Object.keys(standalone).every(key => !/^src\/(?:scenes|world|place)\//
 assert.ok(standaloneInitial.every(file => !initial.includes(file)), '城市首包不能预载独立游戏入口');
 budget('独立游戏页入口与样式', standaloneInitial, 8_000);
 
+const bridgeHold = 'src/minigames/bridge-hold/index.js';
+const bridgeHoldEntry = manifest[bridgeHold];
+assert.ok(bridgeHoldEntry?.isDynamicEntry && Object.values(manifest).some(asset =>
+  arcadeFiles.includes(asset.file) && asset.dynamicImports?.includes(bridgeHold)), '守桥人应从街机动态导入');
+const bridgeHoldFiles = [bridgeHoldEntry.file, ...(bridgeHoldEntry.css ?? [])];
+for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', registry, arcade]) {
+  assert.ok(related(entry).every(file => !bridgeHoldFiles.includes(file)),
+    '守桥人进入了 ' + entry + ' 的静态依赖');
+}
+assert.ok(standalone[bridgeHold]?.isDynamicEntry && !standaloneInitial.includes(standalone[bridgeHold].file),
+  '守桥人独立游戏页应按需加载');
+// 第三轮的护盾、Boss 攻击与提示队列计入按需预算；独立页含自己的共享 Three.js。
+budget('守桥人城市按需分块', related(bridgeHold, initial), 29_500);
+budget('守桥人独立页按需分块', related(bridgeHold, standaloneInitial, { entries: standalone }), 158_500);
+
 const agents = 'src/venue/agents/index.js';
 assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
 assert.ok(!initial.includes(manifest[agents].file) && !related('src/scenes/city.js').includes(manifest[agents].file),

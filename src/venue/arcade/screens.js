@@ -308,6 +308,7 @@ export function createScreen(entry, color) {
       else if (entry.screen === 'sorter') sorter(ctx, t, language, entry.name[language]);
       else if (entry.screen === 'yarrow') yarrow(ctx, t, language);
       else if (entry.screen === 'beat') beat(ctx, t, language);
+      else if (entry.screen === 'bridge-hold') bridgeHold(ctx, t, language);
       else {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);
@@ -320,4 +321,40 @@ export function createScreen(entry, color) {
       for (let y = 1; y < 320; y += 4) rect(ctx, '#08051928', 0, y, 480, 1);
     });
   } };
+}
+
+function bridgeHold(ctx, t, language) {
+  rect(ctx, '#152243', 0, 0, 480, 320);
+  for (let i = 0; i < 26; i++) {
+    const top = 120 - (i * 37 % 46), x = i * 19;
+    rect(ctx, '#212a48', x, top, 15, 26 + 122 - top);
+    rect(ctx, i % 3 ? '#9a7357' : '#69b1ba', x + 3, top + 6, 3, 10);
+  }
+  polygon(ctx, '#343448', [[207, 113], [273, 113], [414, 263], [66, 263]]);
+  polygon(ctx, '#e7ad65', [[207, 113], [211, 113], [74, 263], [66, 263]]);
+  polygon(ctx, '#e7ad65', [[269, 113], [273, 113], [414, 263], [406, 263]]);
+  const gate = (t * .39) % 1;
+  const half = 24 + gate * 111, y = 114 + gate * 105;
+  rect(ctx, '#58ddb9aa', 240 - half, y - 24 - gate * 23, half - 2, 24 + gate * 23);
+  rect(ctx, '#ec7099aa', 242, y - 24 - gate * 23, half - 2, 24 + gate * 23);
+  type(ctx, '+3', 240 - half / 2, y - 7, 13 + gate * 13, '#fff3cf');
+  type(ctx, '×.7', 240 + half / 2, y - 7, 13 + gate * 13, '#fff3cf');
+  const player = 240 + Math.round(Math.sin(t * 1.7) * 11) * 5;
+  for (let i = 0; i < 7; i++) {
+    const z = (t * .73 + i * .16) % 1;
+    const x = 240 + (i % 3 - 1) * (15 + z * 53);
+    rect(ctx, '#ff8d92', x, 121 + z * 109, 7 + z * 9, 6 + z * 8);
+  }
+  for (let i = 0; i < 5; i++) {
+    const z = (t * 2.1 + i * .18) % 1;
+    rect(ctx, '#ffe1a0', player - 2, 221 - z * 93, 4, 10);
+    rect(ctx, '#dcb776', player - 22 + i * 9, 246, 7, 8);
+  }
+  rect(ctx, '#72d9ff', player - 13, 222, 26, 20);
+  rect(ctx, '#275a91', player - 9, 225, 18, 15);
+  rect(ctx, '#ffe5ad', player - 2, 227, 4, 10);
+  rect(ctx, '#7aefee', player - 13, 217, 10, 4);
+  rect(ctx, '#fff2da', player - 3, 215, 10, 4);
+  rect(ctx, '#ff9cd4', player + 7, 217, 8, 4);
+  type(ctx, language === 'zh' ? '守桥人' : 'BRIDGE HOLD', 240, 51, 44, '#ffe1ae');
 }

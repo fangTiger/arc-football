@@ -49,6 +49,15 @@ export const ARCADE = [
     wallet: { zh: '每次 ' + yarrowFee + '（Arc 主网）', en: yarrowFee + ' per reading (Arc mainnet)' },
     subtitle: { zh: '分蓍草，起一卦。', en: 'Cast a hexagram with yarrow.' },
     screen: 'yarrow' },
+  { id: 'bridge-hold', group: 'game', inline: () => import('../../minigames/bridge-hold/index.js'), author: 'Captain@mycndota',
+    name: { zh: '守桥人', en: 'Bridge Hold' },
+    kind: { zh: '无尽射击', en: 'Endless shooter' },
+    pitch: { zh: '跟 U 老师守住跨链桥，穿过加成门，带着小币兵迎击怪潮。',
+             en: 'Hold the cross-chain bridge with Teacher U. Pick gates, rally coin soldiers and face the incoming waves.' },
+    wallet: { zh: '不需要钱包', en: 'No wallet needed' },
+    subtitle: { zh: '招兵 · 升级 · 守住桥头', en: 'Recruit. Upgrade. Hold the bridge.' },
+    controls: { zh: 'A / D、← / → 或横向拖动，自动射击', en: 'A / D, ← / → or drag sideways. Firing is automatic.' },
+    screen: 'bridge-hold' },
 ];
 
 const isHttps = url => typeof url === 'string' && /^https:\/\//i.test(url) && URL.canParse(url);
