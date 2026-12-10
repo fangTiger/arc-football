@@ -83,8 +83,14 @@ function createEngine() {
   document.body.prepend(renderer.domElement);
 
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+  const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false });
   const composer = new EffectComposer(renderer, rt);
+  composer.setSize(innerWidth, innerHeight);
+  // RenderPass 始终写入第二个目标。灯塔透镜还要在同一目标上读取底图并继续深度测试。
+  const sceneTarget = composer.renderTarget2;
+  sceneTarget.depthBuffer = true;
+  const samples = context.getInternalformatParameter(context.RENDERBUFFER, context.RGBA16F, context.SAMPLES);
+  const highSamples = samples?.find(count => count <= 4) ?? 0;
   const view = new RenderPass(null, null);
   const renderView = view.render.bind(view);
   view.render = (renderer, write, read) => {
@@ -97,7 +103,9 @@ function createEngine() {
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), ...STADIUM_GRADE.bloom);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  const grade = new ShaderPass(GradeShader); composer.addPass(grade);
+  const grade = new ShaderPass(GradeShader);
+  grade.needsSwap = false; // 最后一级直接写屏幕，保留两次中间交换后的读写顺序。
+  composer.addPass(grade);
 
   function fitCamera(camera) {
     if (!camera?.isPerspectiveCamera) return;
@@ -121,6 +129,12 @@ function createEngine() {
 
   // 低帧率降级：连续 2 秒低于 40fps → 关闭 MSAA、泛光降分辨率、像素比降到 1
   let slow = 0, quality = 'high';
+  function syncSamples() {
+    const next = quality === 'high' && !view.scene?.userData.disableMSAA ? highSamples : 0;
+    if (sceneTarget.samples === next) return;
+    sceneTarget.samples = next;
+    sceneTarget.dispose();
+  }
   const degradeListeners = [];
   function watch(dt) {
     if (quality === 'low' || capture) return;
@@ -128,11 +142,9 @@ function createEngine() {
     if (slow < 2) return;
     slow = 0;
     quality = quality === 'high' ? 'medium' : 'low';
-    for (const target of [composer.renderTarget1, composer.renderTarget2]) {
-      target.samples = quality === 'medium' ? 2 : 0;
-      target.dispose();
-    }
+    syncSamples();
     renderer.setPixelRatio(quality === 'medium' ? Math.min(devicePixelRatio, 1.25) : 1);
+    composer.setPixelRatio(renderer.getPixelRatio());
     resize();
     if (quality === 'low') {
       bloom.setSize(innerWidth / 2, innerHeight / 2);
@@ -141,10 +153,10 @@ function createEngine() {
     console.info('帧率偏低，已降低画质');
   }
   return {
-    webgl: true, renderer, composer, bloom, grade, watch, setGrade,
+    webgl: true, renderer, composer, sceneTarget, bloom, grade, watch, setGrade,
     get degraded() { return quality === 'low'; },
     onDegrade(fn) { degradeListeners.push(fn); if (quality === 'low') fn(); },
-    setView(scene, camera) { view.scene = scene; view.camera = camera; fitCamera(camera); },
+    setView(scene, camera) { view.scene = scene; view.camera = camera; fitCamera(camera); syncSamples(); },
     setDual(pass) {
       if (dual) composer.removePass(dual);
       dual = pass;

@@ -76,7 +76,9 @@ assert.match(city, /^assets\/city-[^/]+\.js$/);
 // 地图介绍卡、放映入口和取景逻辑新增 0.5 kB 余量。
 // 对岸天际线、港湾船只与市集街景同随地图加载，首包另有独立检查。
 const harbourSkylineBudget = 10_000;
-budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget);
+// 低云、星空和分层雾随城市加载。
+const exteriorAtmosphereBudget = 500;
+budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget + exteriorAtmosphereBudget);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -309,6 +311,8 @@ log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
 const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
+// 同时计入地图静态依赖中的立面细节。
+const exteriorFacadeBudget = 1_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
-  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000);
+  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget + exteriorFacadeBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

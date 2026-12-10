@@ -115,10 +115,10 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
   const clump = (x, center, spread) => Math.exp(-(((x - center) / spread) ** 2));
   // 从西向东依次是阶梯冠、斜切冠、尖顶和双柱冠。塔身沿岸线前后错开。
   const towers = [
-    [-2790, 251, 91, 62, .24, '#e9cda3'],
-    [-1545, 372, 107, 158, .18, '#edd8b7'],
-    [310, 503, 116, 62, .14, '#f2debf'],
-    [1090, 458, 98, 155, .20, '#e5cca6'],
+    [-2790, 251, 91, 62, .24, '#dec29d'],
+    [-1545, 372, 107, 158, .18, '#e0cdb0'],
+    [310, 503, 116, 62, .14, '#e6d5bd'],
+    [1090, 458, 98, 155, .20, '#d9c19c'],
   ];
   const heightScale = x => (.32 + .68 * THREE.MathUtils.smoothstep(x, -3350, -1350))
     * (1 - .18 * THREE.MathUtils.smoothstep(x, -150, 300));

@@ -358,13 +358,15 @@ function extraLights(L, net, lots, quality, signHosts) {
 export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand } = {}) {
   const SK = SKY;
   scene.background = null;
-  // 指数高度雾：雾色 = 天空在地平线处的颜色；贴地 8 km 外约 60% 被吞没（atmos.js installHeightFog）
+  scene.userData.disableMSAA = quality === 'low';
+  // 从地平线的冷蓝色出发，在低空近处混入市灯暖色。
   scene.fog = new THREE.FogExp2(SK.hor, FOG_A);
   // 楼体颜色来自天光：半球光（天 = 灰蓝，地 = 近黑），楼体是深灰蓝而不是黑块
   scene.add(new THREE.HemisphereLight(...SK.hemi)); FACADE_U.uSkyAmb.value.set(SK.hemi[0]).multiplyScalar(SK.hemi[2] / .3);
   FACADE_U.uSkyHor.value.set(SK.hor); FACADE_U.uSkyTop.value.set(SK.mid); // 幕墙反射的天空渐变
   const stadiumLight = new THREE.PointLight('#dfe8ff', 5, 380, 1.3); stadiumLight.position.set(0, 90, 0); scene.add(stadiumLight);
-  sky(scene, SK);
+  const skyTime = { value: -1 };
+  sky(scene, SK, { clouds: quality !== 'low', time: skyTime });
   haze(scene, { k: SK.haze });
   const ground = terrain(scene, SK);
   const northGround = northTerrain(scene, quality);
@@ -473,6 +475,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
     },
     update(t, opts = {}) {
       flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); street.update(t, opts.reduced); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
+      skyTime.value = opts.reduced ? -1 : t;
       if (harbourTime) harbourTime.value = opts.reduced ? -1 : t;
       if (opts.camera) updateView(opts.camera);
       for (const p of Object.values(places)) p.update?.(t, opts);

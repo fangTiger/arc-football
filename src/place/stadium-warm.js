@@ -6,7 +6,7 @@ export function idleFrame() {
   }));
 }
 
-export async function warmStadium({ renderer, composer }, stadium, active) {
+export async function warmStadium({ renderer, sceneTarget: target }, stadium, active) {
   const start = performance.now();
   do {
     await idleFrame();
@@ -14,7 +14,6 @@ export async function warmStadium({ renderer, composer }, stadium, active) {
   } while (!stadium.prepareStep());
 
   // 使用正式后期缓冲的精度和 MSAA，预热首帧实际使用的管线。
-  const target = composer.renderTarget1;
   function offscreen(action) {
     const previous = renderer.getRenderTarget();
     const counts = { ...renderer.info.render };

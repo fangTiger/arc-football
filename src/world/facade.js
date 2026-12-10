@@ -12,14 +12,14 @@ import * as THREE from 'three';
  * 程序化立面
  * - 写字楼（楼型 1）是**玻璃幕墙**，不是打孔窗：层高 4 m，每层下部 0.9 m 是层间窗槛（深色），上面整片是玻璃；
  *   亮着的楼层是一整条连续的横向光带（能看到天花板灯带、每 9 m 一根室内柱子），暗着的楼层是深色玻璃、反射蓝调天空（越高越亮、掠射角更亮）；
- *   竖梃每 1.5 m 一条，很淡。每栋楼 20–45% 的楼层亮着（另有约 12% 只亮一部分），光带以冷白（4000–5000K）为主，约两成楼是暖白；
+ *   竖梃每 1.5 m 一条，层间加细分缝。亮窗以租户为单位分冷暖色，接近时可见室内柱子和窗帘；
  *   楼身每 16–25 层一个设备层：一条暗带，约三分之一的楼在设备层做一圈灯带。
  * - 住宅（0）、底商住宅（3）仍是打孔窗：层高 3.1 m、开间 2.4 m，暖黄为主，亮窗 15–35%，每扇亮度 0.3–1.0 随机，
  *   约 5% 荧光绿白、约 1.5% 彩色；远处每格平铺成随机亮点、再远只剩平均微光，不出摩尔纹。
  * - 8 唐楼、9 屋邨：窄长窗列，檐口、窗机和晾衣随距离淡出。
  * - 5 楼冠格栅：竖向发光鳍片（塔冠灯）；6 裙楼：首层商铺暖光 + 上面几层暖白光带；7 设备间 / 屋顶机房：深色百叶；2 仓库、4 无窗。
  * - 远处：楼层光带汇成楼体的柔和亮度，幕墙保留一点天光反射。
- * - 楼体颜色来自天光（深灰蓝），楼顶不描边。
+ * - 楼体颜色来自深灰蓝天光，高塔设备层压暗，少量楼冠有细暖光收边。
  * 实例化时：aInfo = (楼型, 城区, 离地高度, 亮层比例覆盖 <0 表示随机)；aShp = (收分 0–1, 扭转弧度, 圆形平面 1/0, 变体参数 0–1)，
  * 收分和扭转在顶点着色器里做（几何体 y 为 0–1）。非实例化时用 uInfo / uShp（facade() 的 temp 参数即离地高度；收分扭转在 CPU 里做好）。
  */
@@ -46,7 +46,6 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
   if (harbour) {
     m.defines = { ...m.defines, HARBOUR_WINDOWS: 1 };
     if (windowTime) m.defines.HARBOUR_TWINKLE = 1;
-    m.fog = false;
   }
   m.onBeforeCompile = (sh) => {
     if (windowTime) sh.uniforms.uWindowTime = windowTime;
@@ -83,6 +82,13 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float box1(float a, float b, float x, float w){ return clamp((x - a) / w + .5, 0., 1.) * clamp((b - x) / w + .5, 0., 1.); }
       float line1(float x, float w, float fw){ float d = min(fract(x), 1. - fract(x)); return 1. - smoothstep(w, w + fw * 1.5, d); }
+      // 窄线按像素覆盖率变细，低于半像素的格栅逐渐融进底色。
+      float joint(float x, float halfWidth, float footprint) {
+        float d = abs(fract(x + .5) - .5);
+        float aa = max(footprint * .5, .001);
+        return (smoothstep(-aa, aa, halfWidth - d) - smoothstep(-aa, aa, -halfWidth - d))
+          * (1. - smoothstep(.22, .65, footprint));
+      }
       vec3 kTemp(float t){ return t < .38 ? vec3(1., .69, .42) : t < .82 ? vec3(1., .8, .6) : vec3(1., .9, .78); }
       #ifdef HARBOUR_TWINKLE
         uniform float uWindowTime;
@@ -128,19 +134,24 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
             float lit = step(hh(cell + vSeed * 31. + face), occupancy);
             float bay = box1(tower ? .24 : .13, tower ? .76 : .87, uv.x, max(.012, footprint.x));
             float floorBand = box1(tower ? .05 : .17, tower ? .95 : .79, uv.y, max(.012, footprint.y));
-            float detail = 1. - smoothstep(.52, 1.06, footprint.x);
-            float window = mix(.74 * occupancy, bay * lit, detail);
+            float detail = 1. - smoothstep(.32, .93, max(footprint.x, footprint.y));
+            float mullion = joint(grid.x - .5, .022, footprint.x);
+            float slab = joint(grid.y, .06, footprint.y);
+            float window = bay * lit;
             // 地标的亮窗在同一竖向开间内连续，层间留细缝。
             if (tower) window = bay * mix(.70, 1., lit);
-            float energy = window * floorBand * (tower ? .245 : .167);
+            float coverage = tower ? .42 : .46 * occupancy;
+            float energy = mix(coverage, window * floorBand * (1. - mullion * .35), detail) * (tower ? .245 : .167);
             #ifdef HARBOUR_TWINKLE
-              energy *= windowTwinkle(cell + face);
+              energy *= mix(1., windowTwinkle(cell + face), detail);
             #endif
             float trim = step(1.5, vLoc.y) * step(vLoc.y, vSz.y - 1.8);
             float tint = hh(vec2(tower ? cell.x : floor(cell.x / 2.), tower ? 0. : floor(cell.y / 4.)) + vSeed * 7. + face);
             vec3 colour = tint > .93 ? vec3(.76, .86, 1.) : mix(vec3(1., .61, .34), vec3(1., .84, .63), tint);
+            colour = mix(vec3(1., .73, .49), colour, detail);
             colour = mix(colour, vec3(.70, .77, 1.), haze * .27);
             totalEmissiveRadiance += colour * energy * mix(1., .43, haze) * trim;
+            totalEmissiveRadiance += vec3(.030, .025, .021) * slab * detail * (1. - .55 * haze);
           }
         #else
         int st = int(vInf.x + .5), di = int(vInf.y + .5);
@@ -155,12 +166,15 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
         if (vNl.y > .5) {
           vec2 q = vLoc.xz, sz = vSz.xz;
           float e = min(min(q.x, sz.x - q.x), min(q.y, sz.y - q.y)), we = fwidth(e) + 1e-3;
-          float para = 1. - smoothstep(.3, .3 + max(we, .35), e), inner = smoothstep(.7, 1.1, e) * (1. - smoothstep(1.1, 2.4, e));
+          float para = 1. - smoothstep(.55, .55 + max(we, .35), e), inner = smoothstep(.7, 1.1, e) * (1. - smoothstep(1.1, 2.4, e));
           vec2 gc = floor(q / 5.5), gf = fract(q / 5.5), gw = fwidth(q / 5.5) + 1e-3;
           float hv = step(.6, hh(gc + vSeed * 3.)) * box1(.15, .8, gf.x, gw.x) * box1(.2, .72, gf.y, gw.y) * step(3., e);
-          float grav = .85 + .3 * hh(floor(q * 1.3) + vSeed);
+          float roofPx = max(fwidth(q.x), fwidth(q.y));
+          float grav = 1. + (.3 * hh(floor(q * 1.3) + vSeed) - .15) * (1. - smoothstep(.3, .8, roofPx));
+          hv *= 1. - smoothstep(.2, .48, max(gw.x, gw.y));
           diffuseColor.rgb *= .27 * grav * (1. + .6 * para - .35 * inner + .5 * hv);
-          totalEmissiveRadiance += uSkyAmb * (.012 + .022 * para + .016 * hv) * grav * .45;
+          float roofDetail = 1. - smoothstep(.9, 3., roofPx);
+          totalEmissiveRadiance += uSkyAmb * vec3(1.16, 1.08, .76) * (.006 + roofDetail * .074 * para + .056 * hv) * grav;
         } else if (abs(vNl.y) < .6) {
           float along, face;
           if (vShp.z > .5) { vec2 c = vLoc.xz - vSz.xz * .5; along = (atan(c.y, c.x) + 3.1416) * (vSz.x + vSz.z) * .25 + 4096.; face = 0.; }
@@ -169,7 +183,12 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
           float aX = dFdx(along), aY = dFdy(along), bX = -dot(dFdx(vViewPosition), Tv), bY = -dot(dFdy(vViewPosition), Tv);
           Tv *= (abs(bX) > abs(bY) ? aX * bX : aY * bY) < 0. ? -1. : 1.;
           vec3 rdL = vec3(dot(rdV, Tv), dot(rdV, Uv), -dot(rdV, Nv));
-          float pn = .86 + .28 * hh(floor(vec2(along / 1.5, hY / 1.5)) + vSeed * 7.);
+          float floorFootprint = max(fwidth(hY), .01);
+          float surface = 1. - smoothstep(.45, 1.45, max(fwidth(along), floorFootprint));
+          float pn = 1. + (.28 * hh(floor(vec2(along / 1.5, hY / 1.5)) + vSeed * 7.) - .14) * surface;
+          float head = vSz.y - vLoc.y;
+          float edgeDetail = 1. - smoothstep(.7, 2.7, floorFootprint);
+          float street = smoothstep(.06, .22, dot(lamp, vec3(.33)));
           float tier = hh(vec2(vSeed, 3.1));
           float typical = tier < .1 ? 0. : tier > .85 ? min(.9, 2.2 * uOcc[di]) : uOcc[di];
           float occ = vInf.w >= 0. ? vInf.w : typical;
@@ -180,7 +199,7 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
           } else if (st == 1 || st == 6) {
             bool pod = st == 6;
             float flH = pod ? 4.5 : 4., gy = hY / flH, fi = floor(gy), fy = fract(gy), wy = fwidth(gy), rowPx = 1. / max(wy, 1e-4);
-            float top = step(vLoc.y, vSz.y - 1.3);
+            float top = box1(1.3, vSz.y + 2., head, floorFootprint);
             float glass = box1(.23, 1.02, fy, wy);
             occ *= .88;
             float tq = hh(vec2(vSeed, 13.)); vec3 tint = tq < .45 ? vec3(1.) : tq < .65 ? vec3(.82, 1.05, 1.) : tq < .85 ? vec3(1.2, .95, .78) : vec3(1.15);
@@ -195,31 +214,42 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
             float bayOn = step(.1, hh(vec2(floor(along / 4.5) + face * 13., fi + vSeed)));
             float lit = step(cl, occ) * flOn * bayOn * (1. - mech);
             float blk = hh(vec2(seg * 1.7 + vSeed, ten * 2.3));
-            vec3 lc = pod ? vec3(1., .82, .6) : kTemp(hh(vec2(seg * .37 + vSeed * 5., ten + 7.)));
+            float temperature = hh(vec2(seg * .37 + vSeed * 5., ten + 7.));
+            vec3 lc = pod ? vec3(1., .82, .6) : mix(vec3(1.16, .79, .48), vec3(.80, 1.02, 1.20), smoothstep(.48, .86, temperature));
             float bright = (.6 + .8 * blk) * (.9 + .2 * hh(vec2(floor(along / 4.5), fi + vSeed)));
             float blind = step(.85, hh(vec2(seg * 2.1 + vSeed, ten * 1.3 + 5.)));
             float ax = along / 1.5, wa = fwidth(ax);
-            float mull = line1(ax, .02, wa) * (1. - smoothstep(.6, 2., wa));
+            float mull = joint(ax, .075, wa);
+            float slab = joint(gy - .19, .055, wy);
             float det = smoothstep(2.5, 7., rowPx);
             vec3 inr = room(vec2(mod(along + face * 37., 9.), fy * flH), rdL, vec3(9., flH - .35, 9.), vSeed + seg);
-            inr = mix(inr * 1.55, vec3(.6 + .25 * fy), blind);
-            vec3 litE = lc * lit * bright * mix(vec3(.8), inr, det) * glass * (1. - mull * .6);
+            float curtain = blind * box1(.10, .58, fract(ax), wa);
+            inr = mix(inr * 1.28 + .36, vec3(.63 + .22 * fy), curtain);
+            vec3 litE = lc * lit * bright * mix(vec3(.88), inr, det) * glass * (1. - mull * .52);
             float Fg = .12 + .88 * pow(1. - clamp(dot(-rdV, Nv), 0., 1.), 5.);
             vec3 refl = skyR(Rw) * Fg * tint * glass * (1. - lit * .6) * (.85 + .3 * hh(vec2(fi, vSeed))) * 2. + uSkyAmb * .012 * mull;
-            vec3 mechE = lc * mech * mechLit * .45 * box1(.45, .62, fy, wy);
-            vec3 avgE = lc * occ * .72 * .85 * .77 * .82;
+            float grille = joint(along / 2.8, .12, fwidth(along / 2.8));
+            vec3 mechE = mech * box1(.29, .72, fy, wy) * (uSkyAmb * (.06 + .15 * grille) + lc * mechLit * .34);
+            vec3 avgE = (pod ? vec3(1., .82, .6) : vec3(.96, .8, .66)) * occ * .72 * .85 * .77 * .82;
             float sRow = smoothstep(.7, 1.6, rowPx);
-            totalEmissiveRadiance += (mix(avgE, litE + mechE, sRow) * uGlow * 1.05 + refl) * top;
+            vec3 blurredReflection = skyR(Rw) * Fg * tint * .76 * (1. - occ * .6) * 2.;
+            totalEmissiveRadiance += (mix(avgE, litE + mechE, sRow) * uGlow * 1.05 + mix(blurredReflection, refl, sRow)) * top;
             totalEmissiveRadiance += lamp * up * .35 * (1. - glass * .6);
             if (uFlood.w > 0.) { float fh = hY - 23.; float fl = smoothstep(-1., 3., fh) * exp(-max(fh, 0.) / uFlood.w) * (.62 + .38 * pow(abs(cos(along / 5.5 * 3.1416)), 2.)); totalEmissiveRadiance += uFlood.rgb * fl * (1. - .35 * glass); }
-            diffuseColor.rgb *= mix(pn, .55, glass * top) * foot;
+            diffuseColor.rgb *= mix(pn, .55, glass * top) * foot * (1. - max(slab * .35, mech * sRow * .38));
+            totalEmissiveRadiance += uSkyAmb * (.071 * slab + .065 * mull * glass) * top;
+            float trim = box1(.18, .93, head, floorFootprint);
+            totalEmissiveRadiance += trim * edgeDetail * (uSkyAmb * .094 + vec3(.09, .068, .04) * step(.76, vSeed));
+            if (y0 < .5 && hY < 6.) {
+              float canopy = box1(3.85, 4.58, hY, floorFootprint);
+              totalEmissiveRadiance += vec3(1., .61, .28) * canopy * (pod ? 1. : street) * uGlow * 1.7 * edgeDetail;
+            }
             if (pod) {
               float shopW = 6. + 2. * hh(vec2(vSeed, 9.)), sx = floor(along / shopW), sf = fract(along / shopW);
               float shopOn = step(.25, hh(vec2(sx, vSeed * 5.)));
               float win = box1(.08, .92, sf, fwidth(along / shopW)) * box1(.4, 4.2, hY, fwidth(hY));
               vec3 sc = hh(vec2(sx, 3.)) > .88 ? vec3(1., .45, .6) : vec3(1., .72, .42);
               totalEmissiveRadiance += sc * win * shopOn * uGlow * 3.2 * (1. - .4 * (1. - smoothstep(1., 3., 1. / max(fwidth(along / shopW), 1e-4))));
-              totalEmissiveRadiance += vec3(1., .8, .55) * box1(4.6, 5.1, hY, fwidth(hY)) * uGlow * 1.6;
             }
           } else if (st == 5) {
             float k = vShp.w;
@@ -227,12 +257,14 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
             float fwY = fwidth(vLoc.y);
             float waist = box1(.5, .85, vLoc.y, fwY), rim = box1(vSz.y - .9, vSz.y - .55, vLoc.y, fwY);
             float px = 1. / max(fwY, 1e-4);
-            float lines = (waist + rim * .7) * min(1., px * .5 + .35);
-            totalEmissiveRadiance += cc * lines * .32 + uSkyAmb * (.02 + .03 * fr) * hg + skyR(Rw) * F * .5;
+            float lines = (waist + rim * .8) * smoothstep(.23, 1.1, px);
+            float fins = joint(along / 2.8, .09, fwidth(along / 2.8));
+            totalEmissiveRadiance += cc * (lines * .35 + fins * .055) + uSkyAmb * (.02 + .03 * fr) * hg + skyR(Rw) * F * .5;
             diffuseColor.rgb *= .6;
           } else if (st == 7) {
             float lv = line1(hY / .35, .12, fwidth(hY / .35)) * (1. - smoothstep(.3, 1., fwidth(hY / .35)));
-            totalEmissiveRadiance += uSkyAmb * (.012 + .03 * fr + .015 * lv) * hg;
+            float rim = box1(.15, .72, head, floorFootprint) * edgeDetail;
+            totalEmissiveRadiance += uSkyAmb * ((.021 + .03 * fr + .056 * lv) * hg + rim * .065);
             diffuseColor.rgb *= .7;
           } else {
             bool tong = st == 8, estate = st == 9;
@@ -258,29 +290,33 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
             float on = floorK > 0. ? onRun * onWin : 0.;
             float b = (.6 + .8 * hh(cell * vec2(2.9, 1.7) + vSeed * 5.)) * .62;
             float tc = hh(cell * vec2(.37, 1.9) + vSeed * 17.);
-            vec3 wc = kTemp(tc * mix(.85, .3, sleepy));
+            vec3 wc = mix(kTemp(tc * mix(.85, .3, sleepy)), vec3(.79, .97, 1.17), smoothstep(.74, .98, tc) * (1. - sleepy));
             if (estate && di == 2 && tc > .58) wc = mix(wc, vec3(.63, .82, 1.), .82);
             float curtain = step(.6, hh(cell * vec2(3.1, .7) + vSeed * 11.));
             float tv = (1. - curtain) * step(.93, hh(cell * vec2(.9, 5.3) + vSeed * 2.));
             vec3 inr = room(vec2(f.x * bay, f.y * flH), rdL, vec3(bay, flH - .25, 4.2), hh(cell + vSeed));
-            vec3 nearC = mix(inr * 1.7, vec3(.62 + .3 * smoothstep(R.z, R.w, f.y)), curtain);
-            nearC = mix(nearC, vec3(.32, .48, 1.) * 1.2 / max(wc, vec3(.4)), tv * .7);
+            float drape = curtain * box1(R.x, mix(R.x, R.y, .56), f.x, wx);
+            vec3 nearC = mix(inr * 1.46 + .38, vec3(.72 + .23 * f.y), drape);
+            nearC = mix(nearC, vec3(.49, .69, 1.16) / max(wc, vec3(.4)), tv * .68);
             vec3 avgC = estate && di == 2 ? vec3(.87, .81, .71) : vec3(1., .7, .44);
             float cpx = min(1. / max(wx, 1e-4), 1. / max(wy, 1e-4)), rowPx = 1. / max(wy, 1e-4);
-            float sShape = smoothstep(1.6, 3.2, cpx), sRow = smoothstep(.5, 1.2, rowPx);
-            vec3 near = wc * on * b * m * nearC;
-            vec3 mid = wc * on * b * area * 1.5;
+            float sShape = smoothstep(1.6, 3.2, cpx), sRow = smoothstep(.5, 1.2, rowPx) * smoothstep(.42, .9, cpx);
+            float frame = joint(gx - (R.x + R.y) * .5, .035, wx);
+            vec3 near = wc * on * b * m * nearC * (1. - .30 * frame);
+            vec3 mid = wc * on * b * area * mix(1.5, 1.74, sRow);
             vec3 far = avgC * occR * .64 * area * 1.5;
             totalEmissiveRadiance += mix(mix(far, mid, sRow), near, sShape) * uGlow * inside;
             totalEmissiveRadiance += skyR(Rw) * F * m * (1. - on) * inside * sShape * .9;
-            float seam = line1(gy, .025, wy) * (1. - smoothstep(.3, 1., wy));
+            float seam = joint(gy, .075, wy);
             float wall = pn * (1. - .3 * seam);
             diffuseColor.rgb *= (1. - m * sShape * .25 * inside) * wall * foot;
             totalEmissiveRadiance += uSkyAmb * (.006 + .03 * fr) * hg * .8 * wall * foot + lamp * up * .5 * wall;
+            float surround = box1(R.x - .055, R.y + .055, f.x, wx) * box1(R.z - .06, R.w + .06, f.y, wy) - m;
+            float parapet = box1(.25, .97, head, floorFootprint) * edgeDetail;
+            totalEmissiveRadiance += uSkyAmb * (.065 * seam + .069 * parapet + .086 * (surround + frame * m * .34) * inside * sShape);
             if (tong || estate) {
               float module = hh(vec2(floor((cell.x + face * 7.) / 3.), vSeed));
               vec3 plaster = mix(vec3(.47, .43, .40), vec3(.26, .43, .44), module);
-              float rim = line1(gy, tong ? .055 : .04, wy);
               float propK = hh(cell + vec2(face, vSeed) * 6.);
               float ac = step(.66, propK) * box1(.68, .96, f.x, wx) * box1(.12, .32, f.y, wy);
               float vent = ac * line1(f.y * 36., .18, wy * 36.);
@@ -289,19 +325,22 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
               float dim = sShape * inside;
               float column = box1(.07, .15, fract(gx / 3.), wx / 3.) * (1. - m);
               totalEmissiveRadiance += plaster * (.025 + .021 * foot) * (1. - m * .83) * wall;
+              float ledge = box1(.02, .13, f.y, wy) * (1. - smoothstep(.24, .62, wy));
+              totalEmissiveRadiance += vec3(.029, .035, .04) * ledge * inside;
               totalEmissiveRadiance += dim * (vec3(.09,.085,.076) * ac * (1. - .63 * vent)
-                    + vec3(.022,.028,.036) * (rim + column + rack)
+                    + vec3(.022,.028,.036) * (column + rack)
                     + vec3(.095,.067,.058) * laundry);
             }
             if (y0 < .5 && hY < 4.8) {
-              float street = smoothstep(.06, .22, dot(lamp, vec3(.33)));
               float shopW = 5. + 3. * hh(vec2(vSeed, 9.)), sx = floor(along / shopW), sf = fract(along / shopW), sw = fwidth(along / shopW);
               float shopOn = step(.35, hh(vec2(sx, vSeed * 5.))) * (tong ? .22 + .64 * street : street);
               float win = box1(.06, .94, sf, sw) * box1(.3, 3.3, hY, fwidth(hY));
               float sg = box1(3.65, 4.35, hY, fwidth(hY)) * box1(.12, .88, sf, sw) * step(.45, hh(vec2(sx, 7.)));
+              float awning = box1(3.35, 4.04, hY, floorFootprint) * edgeDetail;
               float sk = hh(vec2(sx, 8.));
               vec3 signC = sk < .3 ? vec3(1., .25, .2) : sk < .55 ? vec3(.2, .85, .8) : sk < .8 ? vec3(1., .66, .2) : vec3(.95, .95, 1.);
               totalEmissiveRadiance += (kTemp(.2 + .5 * hh(vec2(sx, 4.))) * win * (.7 + .3 * smoothstep(.3, 3.3, hY)) + signC * sg * (tong ? .26 : .7)) * shopOn * uGlow * 2.4;
+              totalEmissiveRadiance += vec3(1., .62, .29) * awning * (st == 3 || tong ? .43 + .57 * street : street) * uGlow * 1.75;
             }
           }
         }

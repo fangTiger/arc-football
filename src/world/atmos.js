@@ -1,7 +1,7 @@
 // 大气与光点：真实城市夜景的“光”和“空气”
-// - installHeightFog：把 three 的雾改成指数高度雾（越低越浓、越远越浓），所有内置材质自动生效
+// - applyHeightFog：给城市材质加上指数高度雾和近暖远冷的散射色
 // - lightPoints：所有点光共用的点精灵材质，一次绘制；远处小于 1 像素时用亮度补偿，随距离变淡、偏冷
-// - sky：A 蓝调时刻 / B 深夜两套天空；雾色取天空在地平线处的颜色
+// - sky：蓝调天空，含暖色城市光晕、薄云和分级星点
 // - haze：城市上空一层低空霾，被城市灯光从下面照亮
 import * as THREE from 'three';
 import { rng } from './kit.js';
@@ -10,7 +10,7 @@ import { rng } from './kit.js';
  * 天空预设。hor 同时是雾色（地平线处的天色）；water = 水面反射的天色。
  * A 的数值比目标色（天顶 #0b1630 / 中段 #1c2c52 / 地平线 #4a4f6e / 暖带 #b0705a）略偏青：ACES 会把饱和的蓝推向紫，这里预先补偿。
  */
-export const SKY = { name: '蓝调时刻', top: '#0a1830', mid: '#19304f', hor: '#465472', warm: '#b8784f', warmK: .42, warmH: .006, water: '#1c2c52', stars: 60, haze: .05, hemi: ['#6f82b0', '#0b0e14', .3], exposure: 1.0 };
+export const SKY = { name: '蓝调时刻', top: '#0a1830', mid: '#19304f', hor: '#465472', warm: '#d08b56', warmK: .49, warmH: .055, water: '#1c2c52', stars: 125, haze: .05, hemi: ['#6f82b0', '#0b0e14', .3], exposure: 1.0 };
 
 // ---------- 指数高度雾 ----------
 /** 高度雾衰减高度（米）：雾密度随海拔按 exp(-y/H) 衰减 */
@@ -43,10 +43,17 @@ export function applyHeightFog(scene) {
       float fK = fD * fDy / ${FOG_H.toFixed(1)};
       float fAmt = fogDensity * fD * exp(-max(cameraPosition.y, 0.) / ${FOG_H.toFixed(1)}) * (abs(fK) < 1e-3 ? 1. : (1. - exp(-fK)) / fK);
       float fogFactor = 1. - exp(-fAmt);
+      float localWarmth = (1. - smoothstep(450., 3400., fD)) * (1. - smoothstep(60., 600., vFogWorld.y));
+      vec3 fogTint = fogColor * mix(vec3(.91, .99, 1.04), vec3(1.38, 1.02, .68), localWarmth);
+      #ifdef HARBOUR_WINDOWS
+        // 对岸已有坡面冷色衰减，轻叠一层远雾，让岸线融进同一片空气。
+        fogFactor *= .18;
+      #endif
     #else
       float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+      vec3 fogTint = fogColor;
     #endif
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, fogFactor);
   #endif`;
   scene.traverse(object => {
     for (const material of [].concat(object.material ?? [])) {
@@ -127,25 +134,67 @@ export function lampColor(r, k = 1, sodium = false) {
 }
 
 // ---------- 天空 ----------
-export function sky(scene, preset) {
+export function sky(scene, preset, { clouds, time }) {
   const P = preset;
   const s = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { hor: { value: new THREE.Color(P.hor) }, warm: { value: new THREE.Color(P.warm) }, mid: { value: new THREE.Color(P.mid) }, top: { value: new THREE.Color(P.top) }, wk: { value: P.warmK }, wh: { value: P.warmH } },
+    defines: clouds ? { LOW_CLOUDS: 1 } : {},
+    uniforms: { hor: { value: new THREE.Color(P.hor) }, warm: { value: new THREE.Color(P.warm) }, mid: { value: new THREE.Color(P.mid) }, top: { value: new THREE.Color(P.top) }, wk: { value: P.warmK }, wh: { value: P.warmH }, uTime: time },
     vertexShader: 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w; }',
-    fragmentShader: `uniform vec3 hor, warm, mid, top; uniform float wk, wh; varying vec3 vp;
+    fragmentShader: `uniform vec3 hor, warm, mid, top; uniform float wk, wh, uTime; varying vec3 vp;
+      #ifdef LOW_CLOUDS
+        float hashCloud(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noiseCloud(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(hashCloud(i), hashCloud(i + vec2(1., 0.)), f.x),
+                     mix(hashCloud(i + vec2(0., 1.)), hashCloud(i + 1.), f.x), f.y);
+        }
+      #endif
       void main(){ float h = vp.y;
         vec3 c = mix(hor, mid, smoothstep(0., .2, h));
         c = mix(c, top, smoothstep(.14, .7, h));
-        float toward = .45 + .55 * smoothstep(-.5, .8, vp.z);
-        c = mix(c, warm, clamp(exp(-max(h, 0.) / wh) * wk * toward, 0., 1.));
-        if (h < 0.) c = hor;
+        float toward = .76 + .24 * smoothstep(-.8, .9, vp.z);
+        float glow = exp(-max(h, 0.) / wh) * smoothstep(-.125, .009, h) * toward;
+        c = mix(c, warm, wk * glow);
+        #ifdef LOW_CLOUDS
+          if (h > .015 && h < .27) {
+            vec2 p = vp.xz / (h + .085) * vec2(.78, 1.3) + vec2(.012, -.005) * max(uTime, 0.);
+            float cloud = smoothstep(.43, .78, noiseCloud(p) * .7 + noiseCloud(p * 2.6 + 7.) * .3);
+            float band = smoothstep(.015, .047, h) * (1. - smoothstep(.10, .27, h));
+            vec3 lit = mix(hor * .78, warm * .47, exp(-h * 6.) * toward);
+            c = mix(c, lit, cloud * band * .22);
+          }
+        #endif
         gl_FragColor = vec4(c, 1.); }` }));
-  s.renderOrder = -10; scene.add(s);
+  s.name = 'city-sky'; s.renderOrder = -10; scene.add(s);
   if (P.stars) {
-    const r = rng(3), n = P.stars, pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { const th = r() * Math.PI * 2, ph = Math.acos(0.25 + r() * 0.75); pos.set([Math.sin(ph) * Math.cos(th) * 50000, Math.cos(ph) * 50000, Math.sin(ph) * Math.sin(th) * 50000], i * 3); }
+    const r = rng(3), n = P.stars, pos = new Float32Array(n * 3), levels = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const th = r() * Math.PI * 2, y = .095 + r() * .905, radius = Math.sqrt(1 - y * y) * 50000;
+      pos.set([radius * Math.cos(th), y * 50000, radius * Math.sin(th)], i * 3);
+      const magnitude = r();
+      levels[i] = magnitude < .69 ? .31 : magnitude < .94 ? .62 : 1;
+    }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const st = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfd8ff', size: 1.2, sizeAttenuation: false, fog: false, transparent: true, opacity: .18, depthWrite: false }));
+    g.setAttribute('level', new THREE.BufferAttribute(levels, 1));
+    const st = new THREE.Points(g, new THREE.ShaderMaterial({ fog: false, transparent: true, depthWrite: false,
+      uniforms: { uTime: time, uDpr: { value: 1 } },
+      // 与天空球使用同一深度，保留建筑遮挡，也不会被远裁剪面截掉。
+      vertexShader: `attribute float level; uniform float uTime, uDpr; varying float vLight;
+        void main() {
+          float phase = position.x * .047 + position.z * .019;
+          float pulse = uTime < 0. ? 1. : 1. + .11 * step(.9, level) * sin(uTime * 1.1 + phase);
+          vLight = level * pulse * smoothstep(.075, .27, position.y / 50000.);
+          gl_PointSize = (1.3 + level * 1.4) * uDpr;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+          gl_Position.z = gl_Position.w;
+        }`,
+      fragmentShader: `varying float vLight;
+        void main() {
+          vec2 q = gl_PointCoord * 2. - 1.;
+          float falloff = 1. - smoothstep(0., 1., dot(q, q));
+          gl_FragColor = vec4(.56, .68, .92, falloff * vLight * .22);
+        }` }));
+    st.onBeforeRender = renderer => { st.material.uniforms.uDpr.value = renderer.getPixelRatio(); };
     st.frustumCulled = false; scene.add(st);
   }
   return s;
