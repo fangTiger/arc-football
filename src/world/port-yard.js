@@ -12,6 +12,7 @@ const laneCenters = [PORT.z0 + 100, PORT.z0 + 220];
 function containerMaterial(low) {
   const material = new THREE.MeshStandardMaterial({ roughness: .76, metalness: .15 });
   material.customProgramCacheKey = () => 'port-container:' + low;
+  // 冷色漫反射底光保留背光箱面的颜色，箱顶多接收一点天光。
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 vBox, vBoxNormal, vYard; varying float vTier;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `
@@ -36,22 +37,22 @@ function containerMaterial(low) {
         float faceAA = max(.012, fwidth(side) * .5);
         float tierAA = max(.009, fwidth(vTier) * .5);
         float floorY = fract(vTier);
-        float seam = boxLine(min(floorY, 1. - floorY), .024, tierAA);
-        float rail = boxLine(min(abs(floorY - .06), abs(floorY - .94)), .023, tierAA);
+        float tierEdge = min(floorY, 1. - floorY);
+        float seam = boxLine(tierEdge, .024, tierAA);
+        float rail = boxLine(abs(tierEdge - .06), .023, tierAA);
         float post = boxLine(edge, .15, faceAA);
-        float rim = boxLine(min(6. - abs(vBox.x), 1.45 - abs(vBox.z)), .10,
-          max(.012, max(fwidth(vBox.x), fwidth(vBox.z)) * .5));
-        float paint = mix(1. - .55 * seam + .26 * rail + .24 * post, .92 + .38 * rim, roof);
+        float roofEdge = min(6. - abs(vBox.x), 1.45 - abs(vBox.z));
+        float rim = boxLine(roofEdge, .10, max(.012, fwidth(roofEdge) * .5));
+        float paint = mix(1. - .26 * seam - .08 * rail - .10 * post, 1. - .10 * rim, roof);
         ${low ? '' : `
           float ridge = side * 2.5;
-          float corrugation = sin(ridge * 6.28318) * (1. - smoothstep(.22, .65, fwidth(ridge)));
-          float panel = smoothstep(.19, .31, edge) * smoothstep(.065, .11, min(floorY, 1. - floorY));
+          float corrugation = sin(ridge * 6.28318) * (1. - smoothstep(.18, .50, fwidth(ridge)));
+          float panel = smoothstep(.19, .31, edge) * smoothstep(.065, .11, tierEdge);
           float rod = boxLine(abs(abs(side) - .40), .048, faceAA) +
             boxLine(abs(abs(side) - 1.02), .042, faceAA);
           float split = boxLine(abs(side), .038, faceAA);
-          float door = -.16 * panel - .53 * split + .60 * rod * panel;
-          paint += mix(.31 * corrugation * panel, door, end) * (1. - roof);
-          diffuseColor.rgb += vec3(.023, .027, .030) * rod * panel * end * (1. - roof);
+          float door = (-.07 - .23 * split + .13 * rod) * panel;
+          paint += mix(.13 * corrugation * panel, door, end) * (1. - roof);
         `}
         diffuseColor.rgb *= paint;
       `).replace('#include <lights_fragment_end>', `
@@ -64,8 +65,9 @@ function containerMaterial(low) {
         vec3 lampDir = vec3(offset.x, ${lampGrid.height}. - vYard.y, offset.y);
         float falloff = 1. - smoothstep(3., 38., length(offset));
         float facing = max(0., dot(vBoxNormal, normalize(lampDir)));
+        float skyFacing = 1. + .16 * roof - .08 * end;
         reflectedLight.directDiffuse += diffuseColor.rgb *
-          (vec3(.14, .17, .22) + vec3(.76, .60, .43) * falloff * (.25 + .75 * facing));
+          (vec3(.42, .44, .48) * skyFacing + vec3(.66, .52, .39) * falloff * (.18 + .82 * facing));
       `);
   };
   return material;
