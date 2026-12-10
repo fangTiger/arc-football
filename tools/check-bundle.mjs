@@ -329,7 +329,9 @@ for (const files of [initial, mapFiles]) {
 }
 budget('放映厅入场新增分块', cinemaFiles, 28_000);
 budget('播放层及其按需依赖', playerFiles, 16_000);
-assert.ok(initialGzip - 198_412 <= 800, '放映厅路由使首包增量超出预算');
+// 查地址双语图例常驻首包，同一工具链复测首包增加约 110 B gzip。
+const lookupLegendBudget = 125;
+assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget, '放映厅路由与查地址图例使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。

@@ -180,15 +180,36 @@ body.lookup-open #feed{display:none}
 .lookup-layout button[aria-pressed=true]{color:var(--cy);border-color:var(--cy);background:rgba(127,227,255,.08)}
 .lookup-graph{min-width:0;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.2);overflow:hidden}
 .pass-map{width:100%;height:auto;aspect-ratio:4/3;display:block;touch-action:none;user-select:none;cursor:grab}
+.pass-map:not(.pass-custom){
+  background:
+    radial-gradient(ellipse at center,transparent 35%,#03050bd9 100%),
+    radial-gradient(circle at 28px 39px,#ccdfff36 0.7px,transparent 1.4px) center/137px 151px,
+    linear-gradient(90deg,#a6c9ff0b 1px,transparent 1px) center/24px 24px,
+    linear-gradient(#a6c9ff0b 1px,transparent 1px) center/24px 24px,
+    radial-gradient(ellipse at 28% 64%,#14435599,transparent 58%),
+    radial-gradient(ellipse at 72% 29%,#39275bba,transparent 60%),
+    #0a1020;
+}
+.pass-markings{filter:drop-shadow(0 0 2px #7bdcb8)}
 .pass-map:active{cursor:grabbing}.pass-pitch{pointer-events:none}.pass-node{cursor:pointer}.pass-role{font:700 9px var(--mono);fill:#071019;pointer-events:none}.pass-address{font:9px var(--mono);fill:var(--dim);pointer-events:none}.pass-ball{font-size:15px;pointer-events:none}
 /* 大图按需显示地址；球场用号位识别，完整地址仍可通过提示和聚焦读取。 */
 .pass-map[data-dense=true] .pass-address{visibility:hidden}
 .pass-map[data-dense=true] .pass-node:hover .pass-address,.pass-map[data-dense=true] .pass-node:focus .pass-address{visibility:visible}
 .pass-map[data-layout=pitch] .pass-address{display:none}
 .pass-map[data-layout=pitch] .pass-role{font-size:7px}
-.pass-edge{cursor:pointer;pointer-events:stroke}.pass-edge:hover,.pass-edge:focus{stroke:var(--cy);opacity:.85;outline:none}.pass-node:focus{outline:none}.pass-node:focus circle{stroke:var(--cy);stroke-width:3px}
+.pass-edge{cursor:pointer;pointer-events:stroke}.pass-edge[aria-hidden=false]:is(:hover,:focus){filter:brightness(1.5);outline:none}.pass-map:not([data-node-highlight=true]) .pass-edge[aria-hidden=false]:is(:hover,:focus){opacity:.85}.pass-node:focus{outline:none}.pass-node:focus .pass-core{stroke:var(--cy);stroke-width:3px}
+.pass-halo{mix-blend-mode:screen}
+.pass-flow{stroke:color-mix(in srgb,currentColor 72%,white);stroke-linecap:round;stroke-dasharray:4 28;animation:passFlow linear infinite}
+.pass-flow-steal{stroke-dasharray:3 35;animation-name:passStealFlow}
+.pass-pulse{stroke-width:1.4;opacity:.45;transform-box:fill-box;transform-origin:center;animation:passPulse 2.8s linear infinite}
+.pass-pulse-late{animation-delay:-1.4s}
+@keyframes passFlow{to{stroke-dashoffset:-32}}
+@keyframes passStealFlow{to{stroke-dashoffset:-38}}
+@keyframes passPulse{from{opacity:.85;transform:scale(1)}to{opacity:0;transform:scale(1.9)}}
+@media(prefers-reduced-motion:reduce){.pass-flow,.pass-pulse{animation:none}.pass-pulse-late{transform:scale(1.45);opacity:.25}}
 .pass-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px 10px;font-size:10px;color:var(--dim);border-top:1px solid var(--line)}
-.pass-legend span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#788593;margin-right:5px}.pass-legend .teal:before{background:var(--t0)}.pass-legend .orange:before{background:var(--t1)}.pass-legend .solid:before,.pass-legend .dashed:before{width:14px;height:0;border-top:1px solid var(--dim);border-radius:0;vertical-align:3px;background:none}.pass-legend .dashed:before{border-top-style:dashed}.pass-legend .encoding{flex-basis:100%;font-size:9.5px}.pass-legend .encoding:before{display:none}
+.pass-legend[hidden]{display:none}
+.pass-legend span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pass-swatch,#788593);margin-right:5px}.pass-legend .teal:before{background:var(--t0)}.pass-legend .orange:before{background:var(--t1)}.pass-legend .solid:before,.pass-legend .dashed:before{width:14px;height:0;border-top:1px solid var(--dim);border-radius:0;vertical-align:3px;background:none}.pass-legend .dashed:before{border-top-style:dashed}.pass-legend .encoding{flex-basis:100%;font-size:9.5px}.pass-legend .encoding:before{display:none}
 .lookup-selection{margin:10px 0;padding:10px;border:1px solid var(--line-2);border-radius:10px;background:rgba(127,227,255,.04);font-size:11px;overflow-wrap:anywhere}.lookup-selection p{margin:4px 0 8px}.lookup-selection button{font-size:11px;padding:5px 9px;margin-right:6px}.lookup-dismiss{float:right}
 #lookup button:disabled{opacity:.4;cursor:default}
 .lookup-records,.lookup-recent{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}.lookup-record{display:block;text-align:left;width:100%;font-size:11px;margin-top:5px;padding:7px 8px}.lookup-muted{font-size:11px;color:var(--faint)}
@@ -343,17 +364,17 @@ body.lookup-expanded #feed,body.lookup-expanded #mstats{display:none}
 .ledger-follow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:10.5px;color:var(--cy);margin:8px 0;overflow-wrap:anywhere}
 .ledger-follow button{font-size:10.5px;padding:4px 8px}
 .pass-appearing{animation:passAppear 300ms ease-out}
-.pass-appearing circle{transform-box:fill-box;transform-origin:center;animation:passGrow 300ms ease-out}
+.pass-appearing .pass-core{transform-box:fill-box;transform-origin:center;animation:passGrow 300ms ease-out}
 .pass-edge.pass-recent{animation:passRecent 600ms ease-out}
-@keyframes passAppear{from{opacity:0}to{opacity:1}}
+@keyframes passAppear{from{opacity:0}}
 @keyframes passGrow{from{transform:scale(.3)}to{transform:scale(1)}}
-@keyframes passRecent{from{stroke:var(--cy);filter:drop-shadow(0 0 4px var(--cy))}to{stroke:#a4b4c5;filter:none}}
+@keyframes passRecent{from{filter:brightness(1.6) drop-shadow(0 0 4px #e6f1ff88)}to{filter:none}}
 @media(max-width:640px){
   .timeline-bars{height:20px}.timeline-controls{gap:6px;flex-wrap:nowrap}
   .timeline-controls .timeline-label{display:none}.timeline-controls button{flex:1;justify-content:center;padding:5px;min-width:0}
   .timeline-readout{font-size:10px}
 }
-@media(prefers-reduced-motion:reduce){.pass-appearing,.pass-appearing circle,.pass-edge.pass-recent{animation:none}}
+@media(prefers-reduced-motion:reduce){.pass-appearing,.pass-appearing .pass-core,.pass-edge.pass-recent{animation:none}}
 
 #city-entry{display:inline-flex;align-items:center;margin:0 0 10px;padding:7px 14px;border:1px solid #7fe3ff66;border-radius:10px;background:#0b101ccc;color:#e8f6ff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 #city-entry:hover,#city-entry:focus-visible{border-color:var(--cy);box-shadow:0 0 14px #7fe3ff55;outline:none}

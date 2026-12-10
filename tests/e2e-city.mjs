@@ -6107,11 +6107,11 @@ function venueLookupMock(launchpad, lending) {
       if (addr === liveLaunch.address) return { items: [], cursor: null };
       assert.equal(query.get('limit'), '500');
       const sent = query.get('dir') === 'out';
-      const items = [1, 2].map(i => {
-        const block = indexedHead - (sent ? i : i + 2);
-        const peer = whaleAddress(i + (sent ? 50 : 65));
+      const items = (sent ? [51, 52] : [66, 67, 51]).map((index, i) => {
+        const block = indexedHead - i - (sent ? 1 : 3);
+        const peer = whaleAddress(index);
         return { id: 'venue:' + block, hash: '0x' + block.toString(16).padStart(64, '0'), block,
-          from: sent ? addr : peer, to: sent ? peer : addr, amountRaw: String(i * 1_250_000), kind: 'erc20' };
+          from: sent ? addr : peer, to: sent ? peer : addr, amountRaw: String((i % 2 + 1) * 1_250_000), kind: 'erc20' };
       });
       return { items, cursor: null };
     },
@@ -6120,9 +6120,12 @@ function venueLookupMock(launchpad, lending) {
 
 async function checkVenueLookup(page, fixture) {
   const panel = page.locator('#lookup');
-  const shot = name => process.env.CITY_LOOKUP_SHOTS && page.screenshot({
-    path: process.env.CITY_LOOKUP_SHOTS + '/' + name + '.png', animations: 'disabled',
-  });
+  const shot = async name => {
+    const dir = process.env.CITY_LOOKUP_SHOTS;
+    if (!dir) return;
+    const graph = name.endsWith('-lookup');
+    await page.screenshot({ path: dir + '/' + name + '.png', animations: graph ? 'allow' : 'disabled' });
+  };
   async function lookup(link, id) {
     const href = await link.getAttribute('href');
     const addr = new URL(href, page.url()).searchParams.get('addr');
@@ -6153,11 +6156,37 @@ async function checkVenueLookup(page, fixture) {
   await panel.locator('.ledger-row').first().waitFor();
   assert.equal(await panel.locator('.pass-node').count(), 5);
   await panel.getByRole('heading', { name: '转账关系图' }).waitFor();
-  assert.equal(await panel.locator('.pass-legend').isVisible(), false);
+  const legend = panel.locator('.pass-legend');
+  await legend.waitFor();
+  assert.deepEqual(await legend.locator('span').allTextContents(), ['中心', '收款方', '付款方', '双向', '其他', '颜色 = 方向 · 粗细 = 金额']);
+  const flow = panel.locator('.pass-flow').first(), pulses = panel.locator('.pass-pulse'), pulse = pulses.first();
+  assert.equal(await pulses.count(), 2);
+  assert.notEqual(await pulse.evaluate(el => getComputedStyle(el).animationDelay),
+    await pulses.last().evaluate(el => getComputedStyle(el).animationDelay));
+  assert.equal(await flow.evaluate(el => getComputedStyle(el).animationName), 'passFlow');
+  assert.equal(await pulse.evaluate(el => getComputedStyle(el).animationName), 'passPulse');
+  assert.equal(await panel.locator('.pass-node[data-relation="both"]').count(), 1);
   assert.ok((await panel.locator('.pass-role').allTextContents()).every(label => label === ''));
   assert.doesNotMatch(await panel.locator('.lookup-summary').innerText(), /传球|抢断/);
   assert.match(await panel.locator('.ledger-time').first().innerText(), /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  await page.clock.runFor(5_000);
+  const coverage = await panel.locator('.pass-map').evaluate(svg => {
+    const area = svg.getBoundingClientRect();
+    const halos = Array.from(svg.querySelectorAll('.pass-halo'), halo => halo.getBoundingClientRect());
+    const fraction = (start, end, size) => (Math.max(...halos.map(rect => rect[end])) - Math.min(...halos.map(rect => rect[start]))) / area[size];
+    return [fraction('left', 'right', 'width'), fraction('top', 'bottom', 'height')];
+  });
+  assert.ok(coverage.every(value => value >= 0.60 && value <= 0.75), JSON.stringify(coverage));
+  assert.ok(await pulses.evaluateAll(rings => rings.every(ring => {
+    const core = ring.closest('.pass-node').querySelector('.pass-core').getBoundingClientRect();
+    const rect = ring.getBoundingClientRect();
+    return Math.hypot(rect.x + rect.width / 2 - core.x - core.width / 2, rect.y + rect.height / 2 - core.y - core.height / 2) < 1;
+  })));
   await shot('launchpad-lookup');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await flow.evaluate(el => getComputedStyle(el).animationName), 'none');
+  assert.equal(await pulse.evaluate(el => getComputedStyle(el).animationName), 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const receipt = page.waitForResponse(response => response.request().method() === 'POST'
     && response.request().postDataJSON()?.method === 'eth_getTransactionReceipt');
   await panel.locator('.ledger-row').first().click();
@@ -6218,6 +6247,12 @@ async function checkVenueLookup(page, fixture) {
   assert.equal((await place(page)).renderPaused, false);
   assert.equal(fixture.codeReads.filter(address => address === addr).length, 1, '切换到球场复用同页合约检测');
   assert.equal(fixture.indexReads.filter(address => address === addr).length, indexReads, '切换到球场复用地址扫描结果');
+  await panel.locator('.lookup-layout button[data-layout=pitch]').click();
+  await panel.locator('.pass-map[data-layout=pitch] .pass-pitch').waitFor();
+  assert.deepEqual((await legend.locator('span').allTextContents()).slice(0, 4), ['青队', '橙队', '实线：传球', '虚线：抢断']);
+  assert.ok(await panel.locator('.pass-edge[stroke-dasharray="6 4"]').count() > 0);
+  if (process.env.CITY_LOOKUP_SHOTS) await page.clock.runFor(5_000);
+  await shot('stadium-lookup');
 }
 
 async function checkLaunchpad(page, chunks, fixture) {

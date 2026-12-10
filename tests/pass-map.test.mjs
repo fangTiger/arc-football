@@ -1,10 +1,54 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pitchTarget, edgePath, createPassMap } from '../src/graph/pass-map.js';
+import * as passMap from '../src/graph/pass-map.js';
 import { installDom, Element } from './helpers/dom.mjs';
 import { aggregate } from '../src/graph/aggregate.js';
 import { setLang } from '../src/i18n.js';
 const a = '0x' + '1'.repeat(40), b = '0x' + '2'.repeat(40);
+const { pitchTarget, edgePath, createPassMap } = passMap;
+
+test('按中心往来金额划分五类，双向需要两边都至少占四分之一', () => {
+  const node = (sent, received) => ({ sent: { amount: sent, count: 1 }, received: { amount: received, count: 1 } });
+  for (const [input, relation] of [
+    [{ ...node(10, 10), center: true }, 'center'],
+    [{ ...node(10, 10), other: true }, 'other'],
+    [node(0, 20), 'payee'], [node(20, 0), 'payer'],
+    [node(25, 75), 'both'], [node(75, 25), 'both'],
+    [node(24, 76), 'payee'], [node(76, 24), 'payer'],
+    [node(0, 0), 'other'],
+  ]) assert.equal(passMap.relationOf?.(Object.freeze(input)), relation);
+});
+
+test('中性模式按中心边分类，方向箭头同色，邻接以外淡至四分之一', () => {
+  installDom(); const root = new Element('div'), map = createPassMap(root);
+  const c = '0x' + '3'.repeat(40), d = '0x' + '4'.repeat(40);
+  const graph = aggregate([{ from: a, to: b, amount: 25, hash: '1' }, { from: c, to: a, amount: 80, hash: '2' }], a);
+  graph.nodes.push({ ...graph.nodes.find(n => n.id === b), id: d, address: d });
+  graph.edges.push({ source: b, target: d, amount: 100, count: 1, kind: 'steal' });
+  // 展开产生的非中心转账会改变节点累计值，但中心关系应只取中心边。
+  graph.nodes.find(n => n.id === b).sent.amount = 100;
+  map.setNeutral(true); map.setGraph(graph);
+  const { viewport } = view(root), [out, into, between] = viewport.children[1].children;
+  const node = id => viewport.children[2].children.find(el => el.getAttribute('data-node') === id);
+  assert.equal(node(b).getAttribute('data-relation'), 'payee');
+  assert.equal(node(d).getAttribute('data-relation'), 'other');
+  assert.notEqual(out.getAttribute('stroke'), into.getAttribute('stroke'));
+  assert.equal(out.getAttribute('stroke'), between.getAttribute('stroke'));
+  assert.notEqual(out.getAttribute('marker-end'), into.getAttribute('marker-end'));
+  assert.ok(Number(out.getAttribute('stroke-width')) < Number(into.getAttribute('stroke-width')));
+  const [outFlow, inFlow] = viewport.children[1].children.at(-1).children;
+  assert.equal(outFlow.getAttribute('d'), out.getAttribute('d'));
+  assert.equal(outFlow.getAttribute('stroke'), out.getAttribute('stroke'));
+  assert.ok(Number(outFlow.getAttribute('stroke-opacity')) < Number(inFlow.getAttribute('stroke-opacity')));
+  node(b).fire('focus'); node(c).fire('pointerenter'); node(c).fire('pointerleave');
+  assert.equal(node(d).getAttribute('opacity'), '1');
+  assert.equal(node(c).getAttribute('opacity'), '0.25');
+  assert.equal(into.getAttribute('opacity'), '0.25');
+  node(b).fire('blur');
+  assert.equal(node(c).getAttribute('opacity'), '1');
+  assert.equal(root.children[1].hidden, false);
+  assert.match(root.children[1].textContent, /Payee/);
+});
 
 test('球场目标复用阵型并镜像，场外位于边线外', () => {
   const teal = pitchTarget({ team: 0, idx: 0 }), orange = pitchTarget({ team: 1, idx: 0 });
@@ -37,6 +81,13 @@ test('67 个节点自动适配视野，包含半径、地址与边距，小图�
   }
   assert.equal(root.children[0].getAttribute('data-dense'), 'true');
   map.setGraph(crowdedGraph(2)); assert.equal(view(root).zoom, 1);
+  map.setNeutral(true); map.setGraph(crowdedGraph(5));
+  assert.ok(view(root).zoom > 1);
+  const svg = root.children[0];
+  svg.fire('wheel', { clientX: 240, clientY: 180, deltaY: -100 });
+  const manual = view(root).viewport.getAttribute('transform');
+  map.setGraph(crowdedGraph(6), { incremental: true });
+  assert.equal(view(root).viewport.getAttribute('transform'), manual);
 });
 
 test('手动滚轮、空白平移及双指后停止适配，新图或切布局恢复', () => {
