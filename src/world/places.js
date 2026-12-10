@@ -376,72 +376,6 @@ function bazaar() {
     activity(level) { lan.material.color.setScalar(level); },
   };
 }
-function vending() {
-  const g = new THREE.Group();
-  const facade = { base: '#1a1822', style: 3, district: 3, temp: 0 };
-  g.add(fbox(70, 12, 6, { ...facade, seed: .21 }, 0, 0, -10));
-  const streetWall = fbox(70, 9, 6, { ...facade, seed: .77 }, 0, 0, 12);
-  g.add(streetWall);
-  if (!LOW) {
-    // 招牌下方打开街巷，原街墙仍提供同一片拾取范围。
-    streetWall.material.visible = false;
-    const wing = new THREE.MeshStandardMaterial({
-      color: '#53464c', emissive: '#55403a', emissiveIntensity: .45, roughness: .72,
-    });
-    for (const x of [-30.5, 30.5]) g.add(box(9, 9, 6, wing, x, 0, 12));
-  }
-  const cols = [C.market, '#8fe3ff', '#f2f5fb', C.market, '#8fe3ff', C.market, '#f2f5fb', '#8fe3ff'];
-  // 8 台售货机的正面画在一张图集上，正面合成一个网格（一次绘制），机身走静态合批
-  const [c, x] = canvas(256 * 8, 512), fronts = [], lights = [];
-  cols.forEach((col, i) => {
-    x.save(); x.translate(i * 256, 0);
-    x.fillStyle = '#0a0d16'; x.fillRect(0, 0, 256, 512); x.fillStyle = col; x.globalAlpha = .9; x.fillRect(16, 16, 224, 300); x.globalAlpha = 1;
-    for (let r = 0; r < 5; r++) for (let q = 0; q < 4; q++) { x.fillStyle = ['#ffe9f3', '#fff6c8', '#d8fbff', '#ffd0b0'][(r + q + i) % 4]; x.fillRect(30 + q * 52, 30 + r * 56, 36, 40); }
-    x.font = '800 52px ui-monospace,Menlo,monospace'; x.fillStyle = '#f2f5fb'; x.textAlign = 'center'; x.fillText('x402', 128, 390); x.font = '600 30px ui-monospace'; x.fillStyle = col; x.fillText('USDC', 128, 432);
-    x.restore();
-    g.add(box(3.6, 7, 2.6, dark, -28 + i * 8, 0, -5.6));
-    const pg = new THREE.PlaneGeometry(3.6, 7), uv = pg.attributes.uv;
-    for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / 8);
-    pg.translate(-28 + i * 8, 3.5, -5.6 + 1.31); fronts.push(pg);
-    lights.push([col, 5, -28 + i * 8, 3.5, -3, .35]);
-  });
-  if (!LOW) g.add(glowBillboards(lights));
-  const fm = new THREE.Mesh(mergeGeometries(fronts), new THREE.MeshBasicMaterial({ map: tex(c), color: new THREE.Color(1, 1, 1).multiplyScalar(1.05) }));
-  fm.userData.dynamic = true; g.add(fm);
-  g.add(box(54, 7.2, 1.2, dark, 0, 10.8, 16));
-  for (const x of [-25.8, 25.8]) g.add(box(.45, 7.2, .24, neon(C.market, 1.5), x, 10.8, 16.66));
-  const sg = panel(signTex([{ text: () => t('citySignVending'), color: '#fff0f6', glow: C.market, blur: 10 }],
-    { w: 1440, h: 240, font: '700 96px system-ui, sans-serif', border: 'rgba(255,135,188,.9)', glow: 8 }), 50, 8.3, 1.32);
-  sg.position.set(0, 14.55, 16.68); g.add(sg);
-  g.add(lightPool(C.market, 40, .3));
-  return { group: g, anchor: V(0, 28, 0), hub: V(0, 9, -4) };
-}
-function keys() {
-  const g = new THREE.Group();
-  const oak = new THREE.MeshStandardMaterial({ color: '#634235', roughness: .72 });
-  g.add(fbox(18, 9, 14, { base: '#332126', style: 3, district: 3, temp: 0, seed: .44 }, 0, 0, 0));
-  g.add(box(19.4, .8, 15.6, oak, 0, 9, 0));
-  g.add(box(19.5, .18, .23, neon('#d4a678', .78), 0, 9.19, 7.81));
-  g.add(box(18.6, .7, 3.5, oak, 0, 0, 7.55));
-  for (const x of [-6.1, 5.9]) {
-    g.add(box(4.7, 3.3, .25, oak, x, 1.23, 7.15), box(4.2, 2.86, .27, neon('#df9e64', .66), x, 1.45, 7.3));
-    g.add(box(.22, 2.86, .33, oak, x, 1.45, 7.5), box(4.2, .19, .35, oak, x, 3, 7.5));
-  }
-  g.add(box(3.18, 4.24, .24, oak, 0, .58, 7.18), box(2.59, 2.31, .32, neon('#ddad76', .6), 0, 1.84, 7.34));
-  const key = new THREE.Group(), keyMaterial = neon(C.lantern, 1.5);
-  key.add(new THREE.Mesh(torus(2.3, .85, 6, 24), keyMaterial));
-  key.add(box(11, 1.4, .8, keyMaterial, 8.2, -.7), box(1.7, 2, .8, keyMaterial, 13, -2.5), box(1.5, 1.6, .8, keyMaterial, 10.3, -2.2));
-  key.position.set(-7, 16, 0); key.rotation.z = .2; key.userData.dynamic = true; g.add(key); g.add(sprite(C.lantern, 10, 0, 16, 0, .35));
-  const sg = panel(signTex([
-    { text: () => t('citySignKeys'), color: '#fff1c8', font: '750 92px system-ui,sans-serif', y: 64 },
-    { text: () => lang() === 'zh' ? 'KEY CUTTER' : '', color: '#edbc83', font: '700 58px system-ui,sans-serif', y: 145 },
-  ], { w: 768, h: 208, border: '#be8c61', bg: '#271a16', glow: 4 }), 17, 4.6, 1.24);
-  sg.position.set(0, 6.8, 7.57);
-  g.add(sg);
-  g.add(lightPool(C.market, 24, .3));
-  return { group: g, anchor: V(0, 30, 0), hub: V(0, 10, 0), activity(level) { keyMaterial.color.set(C.lantern).multiplyScalar(level * 1.5); },
-    update: (t) => { key.rotation.y = Math.sin(t * .7) * .5; } };
-}
 // ---------------- 市政区 ----------------
 function clock() {
   // v3：区块塔。塔身是一节节错位堆叠的石板（每一节 = 一个区块，节间一道细光缝），整体微微扭转；
@@ -567,4 +501,4 @@ function dock() {
   return { group, anchor: V(0, 44, 4), hub: V(0, 16, 4), frontage: 6 };
 }
 
-export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, vending, keys, clock, dock, apartments, post };
+export const BUILDERS = { fx, mint, vault, lighthouse, bazaar, clock, dock, apartments, post };

@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-vending. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 投币出货映射
 每一笔 `x402` 事件 SHALL 映射为一次出货：顾客（付款方）走到对应的售货机，跑腿员投币，机器出货。售货机按本营业时段收款方出现次数排名：前 3 名各占一台，其余归杂货机，每 10 分钟按真实时钟重排。系统 MUST NOT 把背景路人画成交易顾客：背景路人只经过巷口或驻足看机器屏，不投币、不触发出货、不带交易高亮、不可点击。每个动作 MUST 带 `ref` 和 `reason`，reducer MUST 是纯函数，同一 ref 只计一次。
 
@@ -83,3 +85,12 @@ TBD - created by archiving change add-venue-vending. Update Purpose after archiv
 - **WHEN** 处于空闲画面时来了一笔真实事件
 - **THEN** 立即恢复正常画面并播放该事件的动作
 
+### Requirement: 自贩长廊地图地标
+
+地图中的售货机巷 SHALL 在原址呈现带发光牌楼的步行长廊，两侧布置二至三层暖色售货格，以少量粉青点缀，跨巷布置串灯和灯箱，巷尾设主机塔，巷内可见地面反光和人流。
+
+#### Scenario: 从总览聚焦售货机巷
+
+- **WHEN** 访客从城市总览点击售货机巷
+- **THEN** 牌楼和主机塔在简化远景中可辨，聚焦画面同时容纳牌楼、长廊和主机塔
+- **AND** 介绍卡、相邻标注及原有入口可照常操作，建筑位于车道外

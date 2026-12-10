@@ -10,7 +10,7 @@ export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov:
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
   blur: .27, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
 
-const FRAME = { stadium: [30, 500], vending: [15, 330], clock: [40, 560], newsstand: [5, 52] };
+const FRAME = { stadium: [30, 500], clock: [40, 560] };
 const APPROACH = {
   lending: [[23, 39, 87], [0, 12, 3], 44],
   council: [[-33, 47, 94], [0, 14, 0], 42],
@@ -24,7 +24,12 @@ const APPROACH = {
   dock: [[126, 166, 235], [0, 0, -28], 43],
   fx: [[24, 35, 64], [0, 17, 11], 42],
   bazaar: [[39, 61, 122], [0, 11, 7], 43],
-  keys: [[15, 23, 53], [0, 8, 3], 43],
+  // 从前上方同时收进门阶、两层拱窗和屋顶钥匙，向右偏置取景中心。
+  keys: [[30, 57, 140], [11, 18, 1], 43],
+  // 沿巷口往里看，抬高机位越过横梁看到售货墙和巷尾主机塔。
+  vending: [[61, 84, 228], [16.5, 17, -1], 43],
+  // 从东南侧街口绕过沿街楼体，收进八角铺装和穹顶。
+  newsstand: [[54, 43, 76], [9, 8, 0], 43],
   post: [[17, 36, 45], [1, 8, 1], 42],
   // 焦点落在塔身中段，把台阶和穹顶尖一同收入画面。
   gold: [[-12, 78, 140], [5, 31, -4], 44],
@@ -229,7 +234,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     const enter = flight?.id === id && flight?.enter;
     flight = null;
     focus = places[id] ?? null;
-    controls.minDistance = ({ newsstand: 23, cinema: 35, lending: 39, workshop: 39, launchpad: 34, council: 58, agents: 34, gallery: 35, exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
+    controls.minDistance = ({ keys: 36, vending: 55, newsstand: 23, cinema: 35, lending: 39, workshop: 39, launchpad: 34, council: 58, agents: 34, gallery: 35, exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

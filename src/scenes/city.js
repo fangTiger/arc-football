@@ -32,7 +32,7 @@ const signBrightness = [.42, .62, .83, 1.02, 1.22];
 const pointLife = 2100;
 const fogInterval = 60_000;
 
-export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stadiumScene, exteriors, buildNewsstand, createNewsMapSample }) {
+export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stadiumScene, exteriors, createNewsMapSample }) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, innerWidth / innerHeight, 3, 30_000);
   const net = pickNet(location.search);
@@ -391,7 +391,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function prepare(ctx) {
     if (world) return;
     builtLow = low();
-    world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, buildNewsstand, renderer: engine.renderer });
+    world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, renderer: engine.renderer });
     places = {};
     signMeshes = {};
     const newSigns = ['gold', 'apartments', 'dock', ...Object.keys(exteriors)];

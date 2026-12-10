@@ -80,9 +80,9 @@ async function loadScene(id) {
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
   }
   if (id === 'map') {
-    const [{ createCityScene }, { buildNewsstand, createNewsMapSample }, exteriors] = await preload();
+    const [{ createCityScene }, { createNewsMapSample }, exteriors] = await preload();
     return map ??= createCityScene(engine, {
-      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, exteriors, buildNewsstand, createNewsMapSample,
+      openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, exteriors, createNewsMapSample,
     });
   }
   const { loadVenue } = await import('./venue/registry.js');

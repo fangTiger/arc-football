@@ -326,7 +326,7 @@ function extraLights(L, net, lots, quality, signHosts) {
   }
 }
 
-export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, renderer } = {}) {
+export function buildCity(scene, { quality = 'high', exteriors, renderer } = {}) {
   const SK = SKY;
   scene.background = null;
   scene.userData.disableMSAA = quality === 'low';
@@ -401,7 +401,7 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand, 
   const surroundings = [...scene.children];
   const lods = [], lod = {};
   const neonMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium, newsstand: buildNewsstand };
+  const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium };
   for (const p of LAYOUT) {
     const built = builders[p.id](quality);
     built.group.position.set(p.pos[0], 0, p.pos[1]);

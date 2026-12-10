@@ -329,7 +329,9 @@ const cinemaExteriorBudget = 2_500;
 const venueDetailBudget = 4_950;
 // 游戏厅像素幕墙与灯光动画、金店柱廊与金冠随地图外观分块加载。
 const landmarkExteriorBudget = 5_400;
-budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget + landmarkExteriorBudget);
+// 第二批外观第二轮补充钥匙光晕、机墙格子和报刊陈列，实测外观分块为 26.748 kB gzip。
+const secondLandmarkExteriorBudget = 5_700;
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget);
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
@@ -370,5 +372,5 @@ const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

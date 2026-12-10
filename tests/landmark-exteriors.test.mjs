@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, MeshBasicMaterial, Ray, Scene, Vector3 } from 'three';
-import { OVERVIEW } from '../src/world/controls.js';
+import { Box3, Color, InstancedMesh, Matrix4, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Scene, Vector3 } from 'three';
+import { setLang, lang } from '../src/i18n.js';
+import { createCityControls, OVERVIEW } from '../src/world/controls.js';
 import { LAYOUT } from '../src/world/catalog.js';
-import { BUILDERS } from '../src/world/places.js';
 import * as exteriors from '../src/world/exteriors.js';
 import { bake } from '../src/world/kit.js';
 import { createVenueLod } from '../src/world/lod.js';
@@ -16,33 +16,38 @@ const { roads, majors } = buildNetwork(clear);
 function mockCanvas(t) {
   const original = globalThis.document;
   t.after(() => { globalThis.document = original; });
+  const strings = [];
   const context = {
-    clearRect() {}, fillRect() {}, strokeRect() {}, fillText() {}, putImageData() {},
+    clearRect() {}, fillRect() {}, strokeRect() {}, putImageData() {},
+    fillText(value) { strings.push(value); },
+    save() {}, restore() {}, translate() {},
     createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
     createRadialGradient: () => ({ addColorStop() {} }),
   };
   globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  return strings;
 }
 
 const cases = [
   ['arcade', 49, [0, 22, 0], [0, 6, 13]],
   ['gold', 65, [0, 20, 0], [0, 5, 9]],
+  ['keys', 41, [0, 30, 0], [0, 10, 0]],
+  ['vending', 41, [0, 28, 0], [0, 9, -4]],
+  ['newsstand', 17, [0, 13, 0], [0, 3, 4]],
 ];
 
 for (const [id, height, label, entrance] of cases) {
   test(id + ' 地标在原位置留出车道并保留远景屋顶轮廓', t => {
     mockCanvas(t);
 
-    const { group, anchor, hub } = (exteriors[id] ?? BUILDERS[id])('high');
+    const { group, anchor, hub } = exteriors[id]('high');
     assert.deepEqual(anchor.toArray(), label);
     assert.deepEqual(hub.toArray(), entrance);
     // 对实际构件逐件抽样，避开会跨过不规则地块边缘的整屋包围盒。
     const [x, z] = LAYOUT.find(place => place.id === id).pos;
     const nearbyRoads = roads.filter(road => distToLine(road.pts, x, z) < 60);
     group.updateMatrixWorld(true);
-    group.traverse(mesh => {
-      if (!mesh.isMesh || mesh.userData.groundGlow || mesh.isInstancedMesh) return;
-      const bounds = new Box3().setFromObject(mesh, true);
+    function checkRoadClearance(bounds) {
       const width = Math.max(1, Math.ceil(bounds.max.x - bounds.min.x));
       const depth = Math.max(1, Math.ceil(bounds.max.z - bounds.min.z));
       for (let i = 0; i <= width; i++) for (let j = 0; j <= depth; j++) {
@@ -50,6 +55,19 @@ for (const [id, height, label, entrance] of cases) {
         const pz = z + bounds.min.z + j / depth * (bounds.max.z - bounds.min.z);
         for (const road of nearbyRoads) {
           assert.ok(distToLine(road.pts, px, pz) > road.w / 2, `外观应避开车道 ${px - x} ${pz - z}`);
+        }
+      }
+    }
+    const instance = new Matrix4();
+    group.traverse(mesh => {
+      if (!mesh.isMesh || mesh.userData.groundGlow || mesh.userData.bigGlow) return;
+      if (!mesh.isInstancedMesh) {
+        checkRoadClearance(new Box3().setFromObject(mesh, true));
+      } else {
+        const bounds = new Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, instance);
+          checkRoadClearance(bounds.clone().applyMatrix4(instance.premultiply(mesh.matrixWorld)));
         }
       }
     });
@@ -141,6 +159,211 @@ test('金冠在默认总览的金融塔楼间露出', t => {
       const ray = new Ray(origin, local(point).sub(origin).normalize());
       const hit = ray.intersectBox(new Box3(new Vector3(-w / 2, y, -d / 2), new Vector3(w / 2, y + h, d / 2)), new Vector3());
       assert.ok(!hit || hit.distanceTo(origin) >= distance, `金冠被金融楼遮挡 ${x}, ${z}`);
+    }
+  }
+});
+
+for (const [id, name, readFrame] of [
+  ['keys', '钥匙流光', mesh => mesh.material.map.offset.x],
+  ['vending', '跨巷灯珠', mesh => mesh.material.color.r],
+  ['newsstand', '环形字幕', mesh => mesh.material.map.offset.x],
+]) {
+  test(id + ' 地标动画仅在近景播放并尊重减少动态效果', t => {
+    mockCanvas(t);
+    const { group, update } = exteriors[id]('high');
+    bake(group, new MeshBasicMaterial({ vertexColors: true }));
+    const { near, update: updateLod } = createVenueLod(id, group);
+    const mesh = near.getObjectByName(name);
+    assert.ok(mesh, '动画构件应随近景显示');
+    const opening = readFrame(mesh);
+    update(2, { reduced: false });
+    assert.notEqual(readFrame(mesh), opening);
+
+    update(3, { reduced: true });
+    const staticFrame = readFrame(mesh);
+    update(6, { reduced: true });
+    assert.equal(readFrame(mesh), staticFrame);
+
+    updateLod(new Vector3(0, 1000, 1500));
+    assert.equal(near.visible, false);
+    update(10, { reduced: false });
+    assert.equal(readFrame(mesh), staticFrame);
+  });
+}
+
+test('钥匙亮度随场所活跃度变化', t => {
+  mockCanvas(t);
+  const { group, activity } = exteriors.keys('high');
+  const key = group.getObjectByName('钥匙流光');
+  assert.ok(key);
+  assert.ok(key.material.color.r > 1, '流光峰值应高于泛光阈值');
+  const outline = group.getObjectByName('钥匙暖金描边');
+  const glow = group.getObjectByName('钥匙柔光');
+  assert.ok(outline?.parent === group, '描边应随主体进入远景合批');
+  assert.ok(glow?.parent === key.parent, '柔光应随近景显示');
+  activity(.8);
+  const dim = key.material.color.r;
+  activity(1.4);
+  assert.ok(key.material.color.r > dim);
+});
+
+test('自贩长廊使用原创商品图案和灯牌文字', t => {
+  const strings = mockCanvas(t);
+  const { group } = exteriors.vending('high');
+  assert.ok(strings.includes('NIGHT'));
+  assert.ok(strings.every(text => !/x402|usdc/i.test(text)));
+  const panels = group.getObjectByName('内外售货机格');
+  assert.ok(panels?.material.map);
+  group.updateMatrixWorld(true);
+  const tint = new Color();
+  for (const side of [-1, 1]) {
+    const brightness = (x, direction) => {
+      const ray = new Raycaster(new Vector3(x, 7.5, 1.7), new Vector3(direction, 0, 0));
+      const hits = [];
+      InstancedMesh.prototype.raycast.call(panels, ray, hits);
+      assert.ok(hits.length, '面向街道和巷内的中层机格均应可见');
+      panels.getColorAt(hits[0].instanceId, tint);
+      return tint.r;
+    };
+    const ratio = brightness(side * 20, -side) / brightness(side * 9, side);
+    assert.ok(ratio >= .55 && ratio <= .65, '外墙机格亮度应约为内墙的六成');
+  }
+  assert.ok(group.getObjectByName('主机塔冠环')?.parent === group, '冠环应进入远景合批');
+});
+
+test('报刊亭字幕随语言切换重绘一次并连续滚动', t => {
+  const strings = mockCanvas(t);
+  const document = globalThis.document;
+  const language = lang();
+  function selectLanguage(value) {
+    delete globalThis.document;
+    try { setLang(value); } finally { globalThis.document = document; }
+  }
+  t.after(() => {
+    const activeDocument = globalThis.document;
+    delete globalThis.document;
+    try { setLang(language); } finally { globalThis.document = activeDocument; }
+  });
+  selectLanguage('zh');
+  const { group, update } = exteriors.newsstand('high');
+  const texture = group.getObjectByName('环形字幕')?.material.map;
+  assert.ok(texture);
+  const covers = group.getObjectByName('报架和橱窗封面');
+  assert.ok(covers?.isInstancedMesh);
+  covers.computeBoundingBox();
+  assert.ok(covers.boundingBox.max.y > 4, '封面应延伸到下层橱窗内');
+  assert.ok(group.getObjectByName('穹顶灯环'));
+  assert.ok(strings.some(text => text.includes('钟楼准点报时')));
+  selectLanguage('en');
+  const count = strings.length;
+  texture.userData.localize();
+  assert.ok(strings.slice(count).some(text => text.includes('The clock tower strikes on time')));
+  const version = texture.version;
+  texture.userData.localize();
+  update(2, { reduced: false });
+  update(4, { reduced: false });
+  assert.equal(texture.version, version, '滚动时只更新偏移');
+});
+
+test('三处地标的装饰实例不参与射线拾取，低档省略人群', t => {
+  mockCanvas(t);
+  const raycaster = new Raycaster();
+  const matrix = new Matrix4();
+  const origin = new Vector3(), direction = new Vector3();
+  for (const id of ['keys', 'vending', 'newsstand']) {
+    const high = exteriors[id]('high').group;
+    const low = exteriors[id]('low').group;
+    const crowdCount = group => group.children.filter(object => object.userData.exteriorDetail).length;
+    assert.ok(crowdCount(high) > crowdCount(low), id);
+    const instances = [];
+    high.updateMatrixWorld(true);
+    high.traverse(mesh => { if (mesh.isInstancedMesh) instances.push(mesh); });
+    assert.ok(instances.length, id);
+    for (const mesh of instances) {
+      assert.ok(Object.hasOwn(mesh, 'raycast'), id);
+      mesh.getMatrixAt(0, matrix);
+      matrix.premultiply(mesh.matrixWorld);
+      origin.set(0, 0, 0).applyMatrix4(matrix);
+      direction.set(0, 0, 1).transformDirection(matrix);
+      raycaster.set(origin.addScaledVector(direction, 2), direction.negate());
+      const nativeHits = [];
+      InstancedMesh.prototype.raycast.call(mesh, raycaster, nativeHits);
+      assert.ok(nativeHits.length > 0, id);
+      const hits = [];
+      mesh.raycast(raycaster, hits);
+      assert.equal(hits.length, 0, id);
+    }
+  }
+});
+
+test('三处地标的聚焦机位容纳建筑和前庭并给介绍卡留位', t => {
+  mockCanvas(t);
+  const originalWindow = globalThis.window, originalWidth = globalThis.innerWidth;
+  globalThis.window = { __cityE2E: true };
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalWidth === undefined) delete globalThis.innerWidth;
+    else globalThis.innerWidth = originalWidth;
+  });
+  const ids = ['keys', 'vending', 'newsstand'];
+  const places = { bridge: { base: new Vector3() } };
+  for (const id of ids) {
+    const [x, z] = LAYOUT.find(place => place.id === id).pos;
+    const { group } = exteriors[id]('high');
+    const base = new Vector3(x, 0, z);
+    group.position.copy(base);
+    group.updateMatrixWorld(true);
+    places[id] = { id, base, group };
+  }
+  const camera = new PerspectiveCamera(43, 1, 3, 30_000);
+  const controls = createCityControls({
+    camera, places, scene: new Scene(), motion: { matches: true },
+    engine: { renderer: { domElement: {} } },
+    hud: { tv: () => false, interact() {} },
+  });
+  t.after(() => controls.dispose());
+  const point = new Vector3();
+  const lots = buildLots(majors, clear).filter(lot => Math.hypot(lot.x + 150, lot.z - 790) < 100);
+  const up = new Vector3(0, 1, 0);
+  for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]]) {
+    globalThis.innerWidth = width;
+    camera.aspect = width / height;
+    for (const id of ids) {
+      const { pos, target, fov } = controls.pose(id);
+      camera.position.fromArray(pos);
+      camera.lookAt(new Vector3(...target));
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      if (id === 'newsstand') {
+        // 复核报刊亭沿街的楼体是否挡住售卖窗和穹顶。
+        for (const [x, y, z] of [[0, 16, 0], [0, 4, 6], [0, .34, 9]]) {
+          const dest = new Vector3(x, y, z).add(places[id].base);
+          for (const lot of lots) {
+            const at = new Vector3(lot.x, 0, lot.z);
+            const origin = camera.position.clone().sub(at).applyAxisAngle(up, -lot.rot);
+            const target = dest.clone().sub(at).applyAxisAngle(up, -lot.rot);
+            const ray = new Ray(origin, target.clone().sub(origin).normalize());
+            const hit = ray.intersectBox(new Box3(
+              new Vector3(-lot.w / 2, 0, -lot.d / 2),
+              new Vector3(lot.w / 2, lot.h, lot.d / 2),
+            ), new Vector3());
+            assert.ok(!hit || hit.distanceTo(origin) >= target.distanceTo(origin),
+              `报刊亭应避开沿街楼体遮挡 ${width}×${height}`);
+          }
+        }
+      }
+      const cardLeft = 1 - 2 * 362 / width;
+      places[id].group.traverse(mesh => {
+        if (!mesh.isMesh || mesh.isInstancedMesh || mesh.userData.groundGlow) return;
+        const position = mesh.geometry.attributes.position;
+        for (let i = 0; i < position.count; i++) {
+          point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).project(camera);
+          assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1, `${id} ${width}×${height}`);
+          if (width > 650) assert.ok(point.x < cardLeft, `${id} 应位于右侧介绍卡左边`);
+        }
+      });
     }
   }
 });
