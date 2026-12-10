@@ -7,7 +7,7 @@ import { disposeMarket, sign } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { createDockCrane } from './crane.js';
 import { dressDock } from './dressing.js';
-import { dockRow } from './hud.js';
+import { dockLegendLabels, dockRow } from './hud.js';
 import { addDockProps, containerMaterial, createContainerGeometry, SHIP_LIFT } from './props.js';
 import { dockDuration, dockInitial, dockStack, dockZones, queueDock } from './rules.js';
 import { cargoColor, createDockYard, dockSlot } from './yard.js';
@@ -131,6 +131,7 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
 
   return {
     scene, camera, ambient, grade: GRADE,
+    ambientHint: () => dockLegendLabels().join(' · '),
     apply(actions, next, { active } = {}) {
       if (next === state) return;
       if (next.start !== state.start) clearMotion();

@@ -23,9 +23,9 @@ export function dockSlot(zone, index, type = 'add') {
     .56 + Math.floor(index / 4) * 1.065, z + (Math.floor(index / 2) % 2 - .5) * 2.96);
 }
 
-// 用十二根细梁拼成可拾取的空箱，所有空箱共享同一几何体。
-function frameGeometry() {
-  const beams = [];
+// 箱面略低于十二根钢梁，纹理左下角的纯色区域用于钢梁。
+function removalGeometry() {
+  const parts = [new THREE.BoxGeometry(...CONTAINER.map(length => length - .024))];
   for (let axis = 0; axis < 3; axis++) {
     const size = CONTAINER.map((length, i) => i === axis ? length : .052);
     const sides = CONTAINER.map(length => (length - .052) / 2);
@@ -33,12 +33,35 @@ function frameGeometry() {
       const offset = [0, 0, 0];
       offset[(axis + 1) % 3] = a * sides[(axis + 1) % 3];
       offset[(axis + 2) % 3] = b * sides[(axis + 2) % 3];
-      beams.push(new THREE.BoxGeometry(...size).translate(...offset));
+      const beam = new THREE.BoxGeometry(...size).translate(...offset);
+      beam.attributes.uv.array.fill(0);
+      parts.push(beam);
     }
   }
-  const geometry = mergeGeometries(beams);
-  beams.forEach(beam => beam.dispose());
+  const geometry = mergeGeometries(parts);
+  parts.forEach(part => part.dispose());
   return geometry;
+}
+
+function removalMaterial() {
+  const { texture } = canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#30363c';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ed453f';
+    for (let x = -h; x < w; x += 38) {
+      ctx.beginPath();
+      ctx.moveTo(x, h);
+      ctx.lineTo(x + 17, h);
+      ctx.lineTo(x + 17 + h, 0);
+      ctx.lineTo(x + h, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#47545c';
+    ctx.fillRect(0, h - 4, 4, 4);
+  });
+  texture.anisotropy = 4;
+  return surface('#ffffff', { map: texture, metalness: .22 });
 }
 
 function board(scene, x, y, z, backs, legs) {
@@ -102,8 +125,8 @@ export function createDockYard(scene, cargo, container) {
   });
   const capacity = PADS.length * DOCK_STACK_LIMIT;
   const boxes = batch(scene, container, cargo, capacity);
-  const frames = batch(scene, frameGeometry(), surface('#ffffff', { metalness: .22 }), capacity);
-  // 空箱的空白内部也能点击，拾取体不加入场景。
+  const frames = batch(scene, removalGeometry(), removalMaterial(), capacity);
+  // 保留撤箱原有的整箱拾取范围，拾取体不加入场景。
   const hitGeometry = new THREE.BoxGeometry(...CONTAINER);
   const frameHit = new THREE.InstancedMesh(hitGeometry, frames.material, capacity);
   frameHit.instanceMatrix = frames.instanceMatrix;
@@ -126,8 +149,7 @@ export function createDockYard(scene, cargo, container) {
         for (const [type, object] of Object.entries(stacks)) {
           dockStack(zone, type, pending).forEach((row, i) => {
             const { x, y, z } = dockSlot(index, i, type);
-            const color = cargoColor(row.latest);
-            if (type === 'remove') color.multiplyScalar(.58);
+            const color = type === 'add' ? cargoColor(row.latest) : undefined;
             instance(object, object.count, x, y, z, 1, 1, 1, color);
             owners.get(object).push(row);
           });

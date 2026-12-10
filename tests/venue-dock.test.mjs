@@ -2,6 +2,7 @@ import { isMulticall, mockMulticall } from './helpers/multicall.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 import * as dock from '../src/venue/dock/filters.js';
 import * as rules from '../src/venue/dock/rules.js';
 import * as config from '../src/venue/dock/config.js';
@@ -10,6 +11,9 @@ import { decodeReceipt } from '../src/chain/anatomy.js';
 import { USDC, USDC_NATIVE_LOG } from '../src/config.js';
 import { runRules } from '../src/venue/rules.js';
 import { createBackfill } from '../src/venue/backfill.js';
+import { CONTAINER } from '../src/venue/dock/props.js';
+import { createDockYard, dockSlot } from '../src/venue/dock/yard.js';
+import { disposeMarket } from '../src/venue/market-scene.js';
 
 const fixture = name => JSON.parse(readFileSync(new URL('./fixtures/dock/' + name + '.json', import.meta.url)));
 const logs = fixture('logs');
@@ -128,6 +132,24 @@ test('待演动作只推迟各自的堆高，撤箱不会扣减彩箱', () => {
   assert.deepEqual(rules.projectedCounts(zone, pending), { add: 3, remove: 1, net: 2 });
   assert.equal(rules.dockStack(zone, 'add', pending).length, 3);
   assert.equal(rules.dockStack(zone, 'remove', pending).length, 1);
+});
+
+test('撤流动性箱的箱面可见，原拾取体仍对应同一事件', context => {
+  const previous = globalThis.document;
+  const canvas = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
+  globalThis.document = { createElement: () => ({ getContext: () => canvas }) };
+  context.after(() => { globalThis.document = previous; });
+  const scene = new THREE.Scene();
+  const yard = createDockYard(scene, new THREE.MeshStandardMaterial(), new THREE.BoxGeometry(...CONTAINER));
+  context.after(() => { yard.dispose(); disposeMarket(scene); });
+  const latest = dock.parseLiquidity(logs[0]);
+  yard.render(rules.dockZones([{ pool: latest.pool, latest, add: 0, remove: 1 }]), new Map());
+  const ray = new THREE.Raycaster(dockSlot(0, 0, 'remove').add(new THREE.Vector3(0, 0, 3)), new THREE.Vector3(0, 0, -1));
+  assert.equal(yard.frames.count, 1);
+  assert.ok(ray.intersectObject(yard.frames).length > 0, '从正面应命中箱面');
+  assert.ok(yard.frames.material.map, '撤箱实例共享警示纹理');
+  const [hit] = ray.intersectObject(yard.targets[1]);
+  assert.equal(yard.row(hit), latest);
 });
 
 test('“其他”两堆分别截断，箱子保留所属池子', () => {

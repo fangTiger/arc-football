@@ -10,6 +10,7 @@ import { dockDetails, dockNet, dockSummary, rankDockPools } from './rules.js';
 export const signedBoxes = net => net > 0 ? '+' + net : String(net).replace('-', '−');
 const tokenName = token => TOKENS[token]?.symbol ?? shortAddress(token);
 export const dockPairName = ({ pair, pool }) => pair ? [pair.token0, pair.token1].map(tokenName).join(' / ') : shortAddress(pool);
+export const dockLegendLabels = () => [t('dockLegendAdd'), t('dockLegendRemove'), t('dockLegendDetail')];
 
 function amounts({ pair, amount0, amount1 }, compact) {
   if (!pair || amount0 == null || amount1 == null) return '—';
@@ -61,10 +62,16 @@ function drawYard(document, state, select) {
 export function dockHud({ state }) {
   const { add, remove, net, busiest } = dockSummary(state);
   const rows = getRows(state.recent, dockRow);
+  const [addLabel, removeLabel, detailLabel] = dockLegendLabels();
   return {
     metrics: [field('dockAdd', add), field('dockRemove', remove), field('dockNet', signedBoxes(net)),
       field('dockBusiest', busiest ? dockPairName(state.pools.get(busiest).latest) : '—')],
     actions: rows, ticker: rows.slice(0, 6).map(row => row.label),
+    legend: { ...node('p', null, [
+      { ...node('span', addLabel + ' · '), className: 'dock-legend-add' },
+      { ...node('span', removeLabel + ' · '), className: 'dock-legend-remove' },
+      node('span', detailLabel),
+    ]), className: 'dock-legend' },
     feedNotice: t('dockNotice'),
     describeAction(action) {
       return action.version ? dockRow(dockDetails(state, action)) : action;

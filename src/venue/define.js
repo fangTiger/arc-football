@@ -362,7 +362,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
             openLookup: addr => openLookup(addr, ctx),
           });
           overlay.append(display.root);
-          if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action));
+          if (rules && interior.ambient) cues = createAmbientCues(overlay, action => display.select(action), interior.ambientHint);
         }
         interior.mountHud?.(overlay);
         document.body.append(overlay);

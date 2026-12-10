@@ -30,6 +30,26 @@
 }
 .dock-yard-header { color:#a8c4cd; font-size:11px; padding:6px 8px; border-bottom:1px solid var(--venue-rule) }
 
+.dock-legend {
+  position:absolute; left:22px; bottom:73px; max-width:calc(100% - 44px);
+  margin:0; padding:7px 11px; border:1px solid var(--venue-rule); border-radius:9px;
+  background:var(--venue-bg); color:#c2d9dc; font-size:12px; line-height:1.6;
+}
+.dock-legend > span { display:inline-block }
+.dock-legend :is(.dock-legend-add,.dock-legend-remove)::before {
+  content:""; display:inline-block; width:11px; height:8px; margin-inline-end:5px;
+  border:1px solid #9bb7bd88; border-radius:2px;
+}
+.dock-legend-add::before { background:linear-gradient(90deg,#dca35a 50%,#60aea0 50%) }
+.dock-legend-remove::before { background:repeating-linear-gradient(130deg,#30363c 0 3px,#ed453f 3px 6px) }
+.venue-shell[data-venue=dock] > .venue-ambient-hint {
+  bottom:120px; max-width:min(590px,calc(100% - 44px)); white-space:pre-line;
+}
+
+@media(max-width:650px) {
+  .dock-legend { left:12px; bottom:calc(52dvh + 8px); max-width:calc(100% - 24px) }
+}
+
 @media(min-width:1000px) {
   .venue-shell[data-venue=dock] .venue-drawer:not(:has(.venue-detail)) { width:min(330px,29vw); max-height:45vh }
   .venue-shell[data-venue=dock] .venue-drawer[data-collapsed=true] { width:max-content; max-height:none }

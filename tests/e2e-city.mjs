@@ -628,6 +628,9 @@ try {
     await page.clock.install({ time: dock.time });
     await open(page, '?place=dock&lang=zh');
     await settled(page, 'dock');
+    const hint = page.locator('.venue-ambient-hint', { hasText: '红纹箱 = 撤流动性' });
+    await hint.waitFor();
+    await page.locator('.dock-legend', { hasText: '红纹箱 = 撤流动性' }).waitFor();
     const row = marketRows(page, 'dock').filter({ hasText: 'USDC / cirBTC' });
     await row.waitFor();
     assert.equal((await marketDebug(page, 'dock')).backfill.events, 1);

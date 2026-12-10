@@ -4,7 +4,7 @@ import { t } from '../../world/i18n-city.js';
 const seenKey = 'arc-venue-ambient-hint';
 let seen = false;
 
-export function createAmbientCues(overlay, select) {
+export function createAmbientCues(overlay, select, hintDetail) {
   const markers = [];
   const layer = document.createElement('div');
   layer.className = 'venue-transaction-markers';
@@ -20,7 +20,7 @@ export function createAmbientCues(overlay, select) {
   }
 
   function localize() {
-    if (hint) hint.textContent = t('venueAmbientHint');
+    if (hint) hint.textContent = [t('venueAmbientHint'), hintDetail?.()].filter(Boolean).join('\n');
     for (const { button } of markers) button.setAttribute('aria-label', t('venueTransactionMarker'));
   }
 

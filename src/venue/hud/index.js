@@ -32,7 +32,7 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
   drawerToggle.attach(drawer);
   const scoreToggle = createHudCollapse('scoreboard', document);
   const tickerToggle = createHudCollapse('ticker', document);
-  let cleanupChart, anatomy, anatomyTx;
+  let cleanupChart, anatomy, anatomyTx, legend;
   let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status, quietScore, quietFeed;
   const render = description => renderNode(document, description);
 
@@ -161,6 +161,10 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
       previousTicker?.remove();
       lastTicker = message;
     } else if (entries.length) tickerToggle.refresh();
+
+    legend?.remove();
+    legend = state.legend ? render(state.legend) : null;
+    if (legend) root.append(legend);
 
     if (follow) {
       if (!controls) {
