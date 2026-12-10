@@ -264,7 +264,8 @@ function addLightPools(scene) {
 }
 
 function addStorage(scene, cargo, container) {
-  const colors = ['#62696d', '#716966', '#795444', '#696e73', '#545f68', '#857a68', '#534642'];
+  // 装饰箱只用偏灰的中性色，不带红褐，避免和“撤流动性”的红纹箱混淆。
+  const colors = ['#62696d', '#6d6f6e', '#5c6266', '#696e73', '#545f68', '#74736d', '#4f5458'];
   const boxes = batch(scene, container, cargo, 170);
   // 箱列留出吊运位、轨道和前沿行车道。
   const rows = [

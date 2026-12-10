@@ -8,7 +8,8 @@ import { CONTAINER } from './props.js';
 import { DOCK_STACK_LIMIT, dockStack, projectedCounts } from './rules.js';
 
 const PADS = [[2, 6.65], [9.75, 6.65], [17.5, -.85], [9.75, -.85], [2, -.85], [4.1, -8.35], [14.65, -8.35]];
-const hues = [.095, .46, .56, .024, .68, .33, .81, .17];
+// 加流动性箱色避开红、橙、品红，红色只留给“撤流动性”的红纹箱，避免混淆。
+const hues = [.14, .46, .56, .33, .68, .25, .75, .62];
 export const cargoColor = event => {
   const key = event.pair ? [event.pair.token0, event.pair.token1].sort().join('/') : event.pool;
   const code = hash(key);

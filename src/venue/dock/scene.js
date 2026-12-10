@@ -12,6 +12,9 @@ import { addDockProps, containerMaterial, createContainerGeometry, SHIP_LIFT } f
 import { dockDuration, dockInitial, dockStack, dockZones, queueDock } from './rules.js';
 import { cargoColor, createDockYard, dockSlot } from './yard.js';
 
+// 撤流动性吊运箱的颜色：红纹箱暗灰底与红纹的折中暗红。
+const removalCargo = new THREE.Color('#7a3b38');
+
 const GRADE = { ...VENUE_GRADE, exposure: .96, bloom: [.29, .52, .88], vig: .74, contrast: 1.05 };
 
 export function createInterior({ engine, showDetail, markTransaction, enrich, applyDetails }) {
@@ -79,7 +82,8 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
 
   function paintCargo(action) {
     const pair = state.pools.get(action.pool)?.latest.pair ?? action.pair;
-    crane.setColor(cargoColor({ ...action, pair }));
+    // 撤流动性吊运的箱子用红纹箱的暗红灰，和堆场里的撤箱一致；加流动性用交易对颜色。
+    crane.setColor(action.type === 'add' ? cargoColor({ ...action, pair }) : removalCargo);
   }
 
   function clearMotion() {
