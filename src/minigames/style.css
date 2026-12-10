@@ -72,3 +72,8 @@
   .minigame > header h2 { font-size: 14px; }
   .minigame-controls { flex-wrap: wrap; justify-content: end; gap: 4px; }
 }
+
+.minigame-notice { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+#game-return { position: fixed; inset: 0; background: #161426; color: #fff1dd; font: 16px system-ui, sans-serif; }
+#game-return:not([hidden]) { display: grid; justify-items: center; align-content: center; gap: 12px; }
+#game-back { padding: 8px 14px; border: 1px solid #56617e; border-radius: 6px; background: #252039; color: #8fe3ff; font: inherit; cursor: pointer; }

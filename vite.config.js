@@ -21,7 +21,12 @@ export function recentSnapshotPlugin(handle) {
   }
   return { name: 'recent-snapshot', configureServer: mount, configurePreviewServer: mount };
 }
-export default defineConfig(({ mode }) => ({ base: './', build: { target: 'es2022', manifest: true, chunkSizeWarningLimit: 1200 },
+const build = { target: 'es2022', chunkSizeWarningLimit: 1200 };
+// 独立入口单独构建，保留城市首包的分块和预算。
+export default defineConfig(({ mode }) => mode === 'arcade-play' ? {
+  base: './',
+  build: { ...build, emptyOutDir: false, manifest: '.vite/play-manifest.json', rollupOptions: { input: 'play.html' } },
+} : ({ base: './', build: { ...build, manifest: true },
   plugins: [recentSnapshotPlugin(), transferIndexPlugin(() => {
     const loaded = loadEnv(mode, process.cwd(), '');
     const env = Object.fromEntries(Object.entries(loaded).filter(([key]) => key === 'ALCHEMY_API_KEY' || key.startsWith('INDEX_')));

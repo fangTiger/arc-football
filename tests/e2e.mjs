@@ -535,7 +535,6 @@ try {
     await ledgerRows.first().press('Enter');
     const graphFromCard = page.locator('#card [data-lookup]').first();
     const graphAddress = await graphFromCard.getAttribute('data-lookup');
-    await page.click('#lookup .lookup-close');
     await graphFromCard.click();
     check((await L()).addr === graphAddress && (await L()).expanded && new URL(page.url()).searchParams.get('view') === 'full', '详情卡图谱入口默认展开并同步 view=full');
     await page.keyboard.press('Escape');

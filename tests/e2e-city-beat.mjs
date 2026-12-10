@@ -54,8 +54,9 @@ function fixture(count, { refill = false, screenshot = false } = {}) {
   };
 }
 
-export async function testBeat({ test, open, settled, budget, log, shot }) {
+export async function testBeat({ test, open, settled, budget, log, blockArcadeGamePopups, shot }) {
   async function cabinet(page, language = 'zh') {
+    await blockArcadeGamePopups(page);
     await open(page, '?place=arcade&capture&lang=' + language);
     await settled(page, 'arcade');
     await page.waitForFunction(head => window.__debug.feed()?.lastBlock === head && !window.__debug.feed().inFlight, CITY_HEAD);

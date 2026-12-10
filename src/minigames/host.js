@@ -1,8 +1,6 @@
 import { bus as pageBus } from '../bus.js';
 import { getNetworkBucket } from '../city/budget.js';
 import { pickNet } from '../config.js';
-import { soundControls } from '../ui/sound.js';
-import { t } from '../world/i18n-city.js';
 import { readVenueRecent } from '../venue/session.js';
 import { isMiniGameEmbed } from './embed.js';
 import './style.css';
@@ -10,7 +8,7 @@ import './style.css';
 let active, closed;
 const bestScores = new Map();
 
-export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit }) {
+export function openMiniGame(entry, { lang, net, bus = pageBus, place, audio, backLabel, notice, onBack, onExit }) {
   const inline = typeof entry.inline === 'function';
   if (active || (!inline && !isMiniGameEmbed(entry.embed))) return;
   closed = undefined;
@@ -26,7 +24,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
   const header = document.createElement('header');
   const back = document.createElement('button');
   back.type = 'button';
-  back.textContent = lang === 'zh' ? '← 回到游戏厅' : '← Back to arcade';
+  back.textContent = backLabel ?? (zh ? '← 回到游戏厅' : '← Back to arcade');
   const title = document.createElement('h2');
   title.id = 'minigame-title';
   title.textContent = name;
@@ -45,7 +43,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
     const mute = document.createElement('button');
     mute.className = 'minigame-mute';
     mute.type = 'button';
-    const muted = () => !soundControls?.state().enabled;
+    const muted = () => !audio?.state().enabled;
     function onMute(fn) {
       if (signal.aborted) return () => {};
       const unsubscribe = pageBus.on('mute', fn);
@@ -61,7 +59,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
     }
     paintMute(muted());
     onMute(paintMute);
-    mute.addEventListener('click', () => soundControls?.enable(muted()), { signal });
+    mute.addEventListener('click', () => audio?.enable(muted()), { signal });
     controls.append(score, mute);
     header.append(controls);
     container = document.createElement('div');
@@ -69,7 +67,7 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
     dialog.append(container);
     net ??= pickNet(globalThis.location?.search);
     const best = () => bestScores.get(entry.id) ?? 0;
-    ctx = { lang, t, muted, onMute, net, bus, signal, budget: getNetworkBucket(net.key), exit, setScore,
+    ctx = { lang, muted, onMute, net, bus, signal, budget: getNetworkBucket(net.key), exit, setScore,
       readVenueRecent: id => readVenueRecent(net.key, id),
       score: { best, submit(n) {
         if (Number.isFinite(n) && n > best()) bestScores.set(entry.id, n);
@@ -84,10 +82,17 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
     frame.addEventListener('load', () => { if (dialog.open) frame.focus(); }, { once: true });
     dialog.append(frame);
   }
+  if (notice) {
+    const message = document.createElement('p');
+    message.className = 'minigame-notice';
+    message.setAttribute('role', 'status');
+    message.textContent = notice;
+    header.append(message);
+  }
   document.body.append(dialog);
   dialog.showModal();
 
-  const resume = place.pauseRendering();
+  const resume = place?.pauseRendering();
   active = { id: entry.id, debug: () => mounted?.debug?.() };
   function exit() {
     if (signal.aborted) return;
@@ -103,12 +108,15 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, onExit })
       dialog.close();
       dialog.remove();
       active = undefined;
-      resume();
+      resume?.();
       onExit?.(loadFailure);
     }
   }
 
-  back.addEventListener('click', exit);
+  back.addEventListener('click', () => {
+    exit();
+    onBack?.();
+  });
   dialog.addEventListener('close', exit);
   dialog.addEventListener('cancel', event => {
     event.preventDefault();

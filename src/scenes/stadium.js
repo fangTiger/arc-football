@@ -132,7 +132,9 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
       if (!module || visit !== requestedVisit) return;
       lookup ??= module.getSharedLookup(net, {
         context: 'stadium', getHead, getBlockSeconds, getRegistry: () => registry,
-        onOpenTx: select, goToPlace: CITY_ENABLED ? returnToCity : undefined,
+        onOpenTx: select, closeTransferCard: () => card.hide(),
+        getTransferCard: () => card.lookupCard,
+        goToPlace: CITY_ENABLED ? returnToCity : undefined,
       });
       return lookup.open(addr);
     });
@@ -143,8 +145,9 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   // Esc 由此统一分派，一次只关闭最上层战报、详情卡或地址面板。
   addEventListener('keydown', e => {
     if (!active || e.key !== 'Escape') return;
-    if (report.isOpen()) report.close(); else if (card.current) card.hide(); else if (lookup?.collapse()) return;
-    else if (!document.getElementById('lookup').hidden) lookup?.close();
+    if (report.isOpen()) report.close();
+    else if (card.current && !card.lookupCard) card.hide();
+    else if (lookup?.escape()) return;
     else if (!document.getElementById('help').hidden) document.getElementById('help').hidden = true;
     else if (document.getElementById('feed').classList.contains('open')) document.getElementById('feed').classList.remove('open');
     else returnToCity();

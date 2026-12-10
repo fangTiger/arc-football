@@ -22,13 +22,13 @@ function budget(label, files, max) {
 }
 
 // 递归统计构建清单记录的依赖。深挖检查还会跟随按需加载的分块。
-function related(entry, shared = [], { followDynamic = () => false } = {}) {
+function related(entry, shared = [], { followDynamic = () => false, entries = manifest } = {}) {
   const seen = new Set();
   const files = new Set();
   function visit(key) {
     if (seen.has(key)) return;
     seen.add(key);
-    const asset = manifest[key];
+    const asset = entries[key];
     assert.ok(asset, '构建清单缺少 ' + key);
     if (shared.includes(asset.file)) return;
     for (const file of [asset.file, ...(asset.css ?? []), ...(asset.assets ?? [])]) files.add(file);
@@ -280,6 +280,18 @@ for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', arca
 }
 budget('链上节拍按需分块', related(beat, initial), 40_000);
 
+const standalone = JSON.parse(readFileSync(new URL('.vite/play-manifest.json', dist), 'utf8'));
+const standaloneInitial = related('play.html', [], { entries: standalone });
+assert.ok(standalone['play.html'].isEntry, '独立游戏页应有自己的入口');
+for (const key of [sorter, beat, 'src/minigames/host.js']) {
+  assert.ok(standalone[key]?.isDynamicEntry && !standaloneInitial.includes(standalone[key].file),
+    '独立游戏页必须按需加载 ' + key);
+}
+assert.ok(Object.keys(standalone).every(key => !/^src\/(?:scenes|world|place)\//.test(key)),
+  '独立游戏页不能依赖城市和场所路由');
+assert.ok(standaloneInitial.every(file => !initial.includes(file)), '城市首包不能预载独立游戏入口');
+budget('独立游戏页入口与样式', standaloneInitial, 8_000);
+
 const agents = 'src/venue/agents/index.js';
 assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
 assert.ok(!initial.includes(manifest[agents].file) && !related('src/scenes/city.js').includes(manifest[agents].file),
@@ -342,7 +354,9 @@ budget('播放层及其按需依赖', playerFiles, 16_000);
 // 查地址双语图例常驻首包，同一工具链复测首包增加约 110 B gzip。
 const lookupLegendBudget = 125;
 const recentInitialBudget = 75;
-assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget, '放映厅路由与查地址入口使首包增量超出预算');
+// 球场共享详情卡的关闭与点击穿透，首包实测增加约 50 B gzip。
+const lookupDetailJsBudget = 100;
+assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget + lookupDetailJsBudget, '放映厅路由与查地址入口使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
@@ -354,5 +368,5 @@ const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget);
+    + venueDetailBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

@@ -30,15 +30,35 @@ test('内嵌街机只接受 games 下的同源文件，并计入可玩街机', a
   assert.deepEqual(arcadeCounts(embeds), { n: 1, booths: 0 });
 });
 
-test('外部游戏通过隔离 opener 的新标签页打开', async () => {
-  const { ARCADE, openCabinet } = await import('../src/venue/arcade/catalog.js');
-  const yarrow = ARCADE.find(({ id }) => id === 'yarrow');
+test('隔离 opener 的新标签须由游戏页确认，null 返回值不视为拦截', async () => {
+  const { openCabinet } = await import('../src/venue/arcade/launch.js');
   const calls = [];
-  const browser = { open: (...args) => calls.push(args) };
-  openCabinet(yarrow, browser);
-  openCabinet({ url: 'http://example.test' }, browser);
-  openCabinet({ ...ARCADE.find(entry => entry.id === 'chain-beat'), url: 'https://example.test' }, browser);
-  assert.deepEqual(calls, [[yarrow.url, '_blank', 'noopener,noreferrer']]);
+  let channel, timeout;
+  const browser = {
+    location: { href: 'https://city.test/sub/?place=arcade' },
+    crypto: { randomUUID: () => 'test-token' },
+    BroadcastChannel: class {
+      constructor(name) { this.name = name; channel = this; }
+      postMessage(value) { this.reply = value; }
+      close() { this.closed = true; }
+    },
+    setTimeout: callback => { timeout = callback; },
+    clearTimeout() {},
+    open(...args) { calls.push(args); return null; },
+  };
+  const options = { lang: 'zh', net: 'mainnet', signal: new AbortController().signal };
+  const launch = openCabinet({ id: 'yarrow' }, options, browser);
+  assert.deepEqual(calls, [['https://city.test/sub/play.html?play=yarrow&lang=zh&net=mainnet#test-token',
+    '_blank', 'noopener,noreferrer']]);
+  assert.equal(channel.name, 'arcade-launch:test-token');
+  channel.onmessage({ data: 'ready' });
+  assert.equal(await launch, true);
+  assert.equal(channel.reply, 'open');
+  assert.equal(channel.closed, true);
+  const blocked = openCabinet({ id: 'niuma' }, options, browser);
+  timeout();
+  assert.equal(await blocked, false);
+  assert.equal(channel.closed, true);
 });
 
 test('页面内游戏以动态导入函数作为入口，并计入可玩街机', async () => {

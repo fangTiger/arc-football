@@ -74,7 +74,7 @@ TBD - created by archiving change add-minigame-beat. Update Purpose after archiv
 - **AND** 再来一局从第 1 章开始
 
 ### Requirement: 节拍的数据预算与隐私
-系统 SHALL 优先使用城市总线已经收到的转账，不增加游戏请求；仅首章开局不足 120 笔时 SHALL 两步自适应回填，总计最多 2 次请求、60,000 字节，查询过滤条件里 MUST NOT 使用 `0xffff…fffe`。界面和结算卡 MUST NOT 显示地址和交易哈希。
+原页弹层中的游戏 SHALL 优先使用城市总线已经收到的转账，不增加游戏请求；独立游戏页从空缓存开始，按相同预算回填。首章开局不足 120 笔时 SHALL 两步自适应回填，总计最多 2 次请求、60,000 字节，查询过滤条件里 MUST NOT 使用 `0xffff…fffe`。界面和结算卡 MUST NOT 显示地址和交易哈希。
 
 #### Scenario: 总线数据足够
 - **WHEN** 会话里已缓存 300 笔转账

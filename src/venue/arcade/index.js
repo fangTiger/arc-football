@@ -4,7 +4,8 @@ import { node } from '../hud/nodes.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { miniGameStatus, openMiniGame } from '../../minigames/host.js';
 import { soundControls } from '../../ui/sound.js';
-import { arcadeCounts, openCabinet, playableCabinets } from './catalog.js';
+import { arcadeCounts, playableCabinets } from './catalog.js';
+import { openCabinet } from './launch.js';
 import { createInterior } from './scene.js';
 import './style.css';
 
@@ -48,7 +49,7 @@ function lineup(interior) {
         { ...node('button', words.embed), className: 'arcade-play', onClick: () => interior.play(entry) },
       ] : [
         { ...node('p', words.external), className: 'arcade-external' },
-        { ...node('button', entry.group === 'fortune' ? words.reading : words.play), className: 'arcade-play', onClick: () => openCabinet(entry) },
+        { ...node('button', entry.group === 'fortune' ? words.reading : words.play), className: 'arcade-play', onClick: () => interior.play(entry) },
       ],
     }),
   };
@@ -59,7 +60,7 @@ export async function loadArcade() {
   const venue = await defineVenue({
     id,
     load: async () => ({ createInterior(context) {
-      let exit, notice, noticeTimer;
+      let exit, launch, notice, noticeTimer;
       function clearNotice() {
         clearTimeout(noticeTimer);
         notice = undefined;
@@ -73,16 +74,32 @@ export async function loadArcade() {
           context.refreshHud();
         }, 4000);
       }
-      function play(entry) {
-        if (exit) return;
+      async function play(entry, direct = false) {
+        if (exit || launch) return;
         if (notice) {
           clearNotice();
           context.refreshHud();
         }
-        // 玩游戏时收起游戏厅环境声，免得和游戏自己的音乐叠在一起。
+        const request = launch = new AbortController();
+        const language = lang();
+        const opened = await openCabinet(entry, { lang: language, net: context.net.key, signal: request.signal });
+        if (request.signal.aborted) return;
+        launch = undefined;
+        if (opened || direct) {
+          if (!context.closeDetail()) mounted.focus(null);
+        }
+        if (opened) return;
+
+        if (!inApp(entry)) {
+          showNotice(language === 'zh' ? '新标签页被拦截。允许弹窗后请重试。' : 'New tab blocked. Allow pop-ups and try again.');
+          return;
+        }
+        const blocked = language === 'zh' ? '新标签页被拦截，已在本页打开。' : 'New tab blocked. The game opened here instead.';
+        // 在本页回退时收起游戏厅环境声。
         soundControls?.setPlace('minigame');
         exit = openMiniGame(entry, {
-          lang: lang(), net: context.net, bus, place: context.place,
+          lang: language, net: context.net, bus, place: context.place, audio: soundControls,
+          notice: blocked,
           onExit(message) {
             exit = undefined;
             soundControls?.setPlace('arcade');
@@ -92,23 +109,23 @@ export async function loadArcade() {
         });
         if (!exit) soundControls?.setPlace('arcade');
       }
-      const mounted = createInterior(context, entries, entry => {
-        // 屏幕直达：站内游戏（embed、inline）先收起介绍卡再开弹层，外链在新标签页打开。
-        if (inApp(entry)) {
-          context.closeDetail();
-          arcade.play(entry);
-        } else openCabinet(entry);
-      });
+      function cancelLaunch() {
+        launch?.abort();
+        launch = undefined;
+      }
+      const mounted = createInterior(context, entries, entry => play(entry, true));
       const arcade = {
         ...mounted, resetHudOnSuspend: true,
         play,
         notice: () => notice,
         suspend() {
+          cancelLaunch();
           exit?.();
           clearNotice();
           mounted.suspend();
         },
         dispose() {
+          cancelLaunch();
           exit?.();
           clearNotice();
           mounted.dispose();

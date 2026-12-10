@@ -66,7 +66,3 @@ export function arcadeCounts(entries = ARCADE) {
     booths: playable.filter(entry => entry.group === 'fortune').length,
   };
 }
-
-export function openCabinet({ url, inline }, browser = window) {
-  if (typeof inline !== 'function' && isHttps(url)) browser.open(url, '_blank', 'noopener,noreferrer');
-}

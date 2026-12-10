@@ -66,11 +66,13 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
           goToPlace: focus => ctx.go('map', { focus }),
           onOpenStadium: address => ctx.go('stadium', { addr: address }),
           onOpen() {
-            overlay.inert = true;
+            for (const child of overlay.children) {
+              if (child.tagName !== 'BUTTON') child.inert = true;
+            }
             releaseLookupRender = ctx.place.pauseRendering();
           },
           onClose() {
-            overlay.inert = false;
+            for (const child of overlay.children) child.inert = false;
             releaseLookupRender?.();
             releaseLookupRender = undefined;
             lookup = undefined;

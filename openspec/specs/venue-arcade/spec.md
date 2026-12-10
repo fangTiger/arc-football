@@ -15,11 +15,11 @@ TBD - created by archiving change add-venue-arcade. Update Purpose after archive
 - **THEN** 显示“4 台街机 · 1 个占卜亭在营业”
 
 ### Requirement: 介绍卡与跳转
-点击一台街机、占卜亭或列表中的一行（行尾写“看介绍 →”）时，系统 SHALL 推近镜头并显示介绍卡，内容包括名称、类型、一句话介绍、钱包或付费说明和作者。外链项目 SHALL 显示“外部网站，将在新标签页打开”，其按钮 SHALL 在新标签页打开链接（noopener、noreferrer），保留当前页面。内嵌项目 SHALL 显示“开始玩 →”并在用户点击后才加载游戏。系统 MUST NOT 嵌入外部页面，也 MUST NOT 在用户点击前向外部街机或占卜网站发出请求。
+点击一台街机、占卜亭或列表中的一行（行尾写“看介绍 →”）时，系统 SHALL 推近镜头并显示介绍卡，内容包括名称、类型、一句话介绍、钱包或付费说明和作者。外链项目 SHALL 显示“外部网站，将在新标签页打开”，站内项目 SHALL 显示“开始玩 →”。所有可玩项目 SHALL 在用户点击后以 `noopener,noreferrer` 打开新标签页。打开后原标签页 SHALL 保留在游戏厅、收起介绍卡并退回总览机位。弹窗受阻时，站内游戏 SHALL 在本页弹层打开并提示，外链 SHALL 提示允许弹窗后重试。系统 MUST NOT 嵌入外部页面，也 MUST NOT 在用户点击前向外部街机或占卜网站发出请求。
 
 #### Scenario: 打开 Yarrow
 - **WHEN** 用户点 Yarrow 占卜亭，再点“去起卦 →”
-- **THEN** 新标签页打开 https://yarrow-six.vercel.app/，介绍卡上写有“每次 0.05 USDC（Arc 主网）”
+- **THEN** 新标签页打开 https://yarrow-six.vercel.app/，原页收起写有“每次 0.05 USDC（Arc 主网）”的介绍卡并退回总览
 
 #### Scenario: 重新进入
 - **WHEN** 用户打开某台街机的介绍卡后返回城市，再次进入游戏厅
@@ -52,22 +52,22 @@ TBD - created by archiving change add-venue-arcade. Update Purpose after archive
 - **THEN** `__debug.place().render.calls` ≤ 200，`triangles` ≤ 200000
 
 ### Requirement: 街机内嵌游戏
-游戏厅 SHALL 支持带 `embed` 字段（同源相对路径）的街机项。介绍卡按钮写“开始玩 →”，点击后打开全屏弹层，用同源 iframe 加载该游戏，并把当前语言作为 `?lang=` 传入。iframe SHALL 允许全屏并在加载后获得焦点。弹层打开期间，城市和场所的渲染 SHALL 暂停。弹层顶栏 SHALL 持续显示游戏名和“← 回到游戏厅”，父页有焦点时 SHALL 支持 Esc 关闭弹层。关闭时 SHALL 将 iframe 指向 `about:blank` 后移除，并恢复游戏厅，场所的统计和回填 MUST NOT 被重置。内嵌游戏 MUST NOT 引入外部请求。
+游戏厅 SHALL 支持带 `embed` 字段（同源相对路径）的街机项。独立游戏页 SHALL 用同源 iframe 加载游戏，把当前语言作为 `?lang=` 传入。iframe SHALL 允许全屏并在加载后获得焦点。内嵌游戏 MUST NOT 引入外部请求。弹窗受阻时，以原游戏厅的全屏弹层为宿主；弹层打开期间暂停渲染，关闭时将 iframe 指向 `about:blank` 后移除并恢复渲染，场所统计和回填 MUST NOT 被重置。
 
 #### Scenario: 开始玩合成大牛马
 - **WHEN** 用户在游戏厅点“合成大牛马”街机，再点“开始玩 →”
-- **THEN** 全屏弹层加载 `games/niuma/index.html?lang=zh`，城市渲染暂停
+- **THEN** 新标签页的独立宿主加载 `games/niuma/index.html?lang=zh`，保留游戏内引导，原标签页回到游戏厅总览
 
-#### Scenario: 回到游戏厅
-- **WHEN** 用户点“← 回到游戏厅”
-- **THEN** 弹层关闭，iframe 被移除，游戏厅恢复渲染，镜头回到街机排
+#### Scenario: 返回游戏厅
+- **WHEN** 用户在独立游戏页点“返回游戏厅”
+- **THEN** 关闭当前标签页；浏览器禁止关闭时，当前标签页跳转到 `?place=arcade`
 
 ### Requirement: 街机上的直达按钮
-游戏厅里每台可玩的街机 SHALL 在屏幕位置直接显示一个发光的“▶ PLAY”按钮（DOM 按钮，跟随 3D 投影，被遮挡或离开画面时隐藏）。点击按钮 SHALL 直接启动：`embed` 和 `inline` 项打开全屏弹层，外链项在新标签页打开，不需要经过介绍卡。占卜亭的按钮 SHALL 写“▶ 起卦 · 0.05 USDC”（英文 "▶ Reading · 0.05 USDC"），把付费金额写在按钮上。点击街机的其他位置时，仍然打开介绍卡。“即将上架”的街机不显示按钮。
+游戏厅里每台可玩的街机 SHALL 在屏幕位置直接显示一个发光的“▶ PLAY”按钮（DOM 按钮，跟随 3D 投影，被遮挡或离开画面时隐藏）。点击按钮 SHALL 直接在新标签页启动游戏，无需打开介绍卡。占卜亭的按钮 SHALL 写“▶ 起卦 · 0.05 USDC”（英文 "▶ Reading · 0.05 USDC"），把付费金额写在按钮上。点击街机的其他位置时，仍然打开介绍卡。“即将上架”的街机不显示按钮。
 
 #### Scenario: 一键开玩
 - **WHEN** 用户进入游戏厅，直接点“合成大牛马”屏幕上的“▶ PLAY”
-- **THEN** 全屏弹层打开游戏，介绍卡不出现
+- **THEN** 独立游戏页打开游戏，介绍卡不出现
 
 #### Scenario: 付费项写明金额
 - **WHEN** 用户查看占卜亭
@@ -75,18 +75,18 @@ TBD - created by archiving change add-venue-arcade. Update Purpose after archive
 
 #### Scenario: 直达分拣邮差
 - **WHEN** 用户点《分拣邮差》街机屏幕上的“▶ PLAY”
-- **THEN** 宿主按需加载游戏模块并打开弹层
+- **THEN** 独立游戏页按需加载分拣邮差模块
 
-### Requirement: 页面内小游戏
-游戏厅 SHALL 支持带 `inline` 字段的街机项：介绍卡按钮写“开始玩 →”，点击后在全屏弹层里运行游戏，不打开新标签页。弹层打开期间，城市和场所渲染 SHALL 暂停。用户按 Esc 或点“← 回到游戏厅”时，系统 SHALL 退出游戏、释放游戏的计时器、请求、几何体、纹理和音频节点，并恢复游戏厅。游戏的网络请求 SHALL 经过城市的网络令牌桶。最高分只保存在本次页面会话的内存里。游戏打开期间游戏厅环境声 SHALL 收起，退出后恢复。游戏内容区 SHALL 是定位容器，游戏可以用绝对定位铺满内容区而不盖住顶栏。游戏可以提供关闭后的资源快照，退出后 `__debug.minigame()` 在 `open: false` 之外附带该快照。
+### Requirement: 独立小游戏宿主
+游戏厅 SHALL 支持带 `inline` 字段的街机项。独立游戏页 SHALL 按需加载所选游戏、当前语言及音频偏好，不启动城市、球场、场所或城市总线。页首 SHALL 提供“返回游戏厅”按钮。退出游戏时 SHALL 释放计时器、请求、几何体、纹理和音频节点，并保留可用的返回按钮。游戏请求 SHALL 继续使用网络令牌桶和各自的读取预算；最高分只保存在本次页面会话的内存里。游戏内容区 SHALL 是定位容器。弹窗受阻时，游戏厅 SHALL 在原弹层运行游戏，期间暂停场所渲染并收起环境声，关闭后恢复二者。游戏可以提供退出后的资源快照，`__debug.minigame()` 在 `open: false` 之外附带该快照。
 
 #### Scenario: 开始与退出
-- **WHEN** 用户在游戏厅点一台 inline 街机的“开始玩 →”，玩 10 秒后按 Esc
-- **THEN** 弹层关闭，游戏厅恢复渲染，`__debug.minigame().open` 为 `false`，没有残留的计时器和请求
+- **WHEN** 用户在游戏厅点一台 inline 街机的“开始玩 →”，并在独立游戏页从游戏菜单退出
+- **THEN** 游戏释放资源，独立页显示“返回游戏厅”，原页仍停留在游戏厅
 
 #### Scenario: 小游戏加载失败
-- **WHEN** 用户启动页面内小游戏，动态导入或挂载失败
-- **THEN** 弹层关闭，游戏厅恢复渲染，HUD 显示当前语言的非阻塞提示并自动清除
+- **WHEN** 用户启动站内小游戏，动态导入或挂载失败
+- **THEN** 独立页显示当前语言的提示及返回按钮；若正在原页弹层回退，弹层关闭、游戏厅恢复渲染，HUD 显示当前语言的非阻塞提示并自动清除
 
 #### Scenario: 关闭后的资源快照
 - **WHEN** 用户玩《链上节拍》后点“退出”

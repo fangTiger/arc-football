@@ -42,6 +42,8 @@ const batchBShots = root + 'output/fix-b/';
 mkdirSync(batchBShots, { recursive: true });
 const batchBShot = (page, id) => page.screenshot({ path: batchBShots + id + '.png' });
 mkdirSync(fixShots, { recursive: true });
+const interactionShots = process.env.CITY_INTERACTION_SHOTS;
+const interactionShot = (page, name) => interactionShots && page.screenshot({ path: interactionShots + '/' + name + '.png' });
 const uxShots = root + 'output/ux/';
 const homeShots = root + 'output/home-map/';
 const bridgeShots = root + 'output/venue-bridge-c/';
@@ -1211,6 +1213,82 @@ try {
     await round2Shot(page, 'clock-technical-zh');
   });
 
+  const standalonePost = postMock();
+  await test('交互修复：站内街机在独立标签页可玩并返回游戏厅', async page => {
+    await open(page, '?place=arcade&lang=zh');
+    await settled(page, 'arcade');
+    const original = page.url();
+    const shell = page.locator('[data-venue=arcade]');
+    for (const [id, title] of [['niuma', '合成大牛马'], ['sorter', '分拣邮差'], ['chain-beat', '链上节拍']]) {
+      await marketRows(page, 'arcade').filter({ hasText: title }).click();
+      await page.waitForFunction(id => window.__debug.venue('arcade').framed === id, id);
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup', { timeout: 6000 }),
+        shell.getByRole('button', { name: '开始玩 →' }).click(),
+      ]);
+      await popup.waitForURL(url => url.searchParams.get('play') === id);
+      assert.deepEqual(await popup.evaluate(() => [window.opener, document.referrer]), [null, '']);
+      await popup.getByRole('heading', { name: title, exact: true }).first().waitFor();
+      assert.equal(await popup.locator('#gl, .venue-shell, #lookup').count(), 0);
+      const game = id === 'niuma' ? popup.frameLocator('iframe') : popup;
+      if (id === 'niuma') {
+        await game.getByRole('heading', { name: title, exact: true }).waitFor();
+        await game.getByRole('button', { name: /^上班 →/ }).click();
+      }
+      if (id === 'sorter') await game.getByRole('button', { name: '开始分拣', exact: true }).click();
+      if (id === 'chain-beat') {
+        await game.getByRole('button', { name: '开始', exact: true }).click();
+        await game.getByRole('button', { name: '跳过', exact: true }).waitFor();
+      }
+      await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
+      assert.equal(page.url(), original);
+      assert.equal(await page.locator('.minigame, [data-venue=arcade] .venue-detail').count(), 0);
+      await interactionShot(popup, 'game-' + id);
+      const closed = popup.waitForEvent('close');
+      await popup.getByRole('button', { name: '返回游戏厅', exact: true }).click();
+      await closed;
+    }
+    await interactionShot(page, 'arcade-overview');
+  }, { respond: standalonePost.respond, reducedMotion: 'reduce' });
+
+  await test('交互修复：独立游戏结束及浏览器拒绝关闭时可返回', async page => {
+    await page.addInitScript(() => { window.close = () => {}; });
+    await page.goto(base + '/play.html?play=chain-beat&lang=zh');
+    const game = page.locator('dialog.minigame');
+    await game.locator('.beat-panel').waitFor();
+    await game.getByRole('button', { name: '返回游戏厅', exact: true }).focus();
+    await escape(page);
+    await game.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: '返回游戏厅', exact: true }).click();
+    await settled(page, 'arcade');
+    assert.equal(new URL(page.url()).searchParams.get('place'), 'arcade');
+  }, { reducedMotion: 'reduce' });
+
+  await test('交互修复：外链街机打开新标签且原页返回内景', async page => {
+    const url = 'https://mars-roadster.vercel.app/';
+    await page.context().route(url, route => route.fulfill({ body: 'Mars Roadster' }));
+    await open(page, '?place=arcade&lang=zh');
+    await settled(page, 'arcade');
+    const original = page.url();
+    await marketRows(page, 'arcade').filter({ hasText: 'Mars Roadster' }).click();
+    await page.waitForFunction(() => window.__debug.venue('arcade').framed === 'mars-roadster');
+    const [popup] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 6000 }),
+      page.locator('[data-venue=arcade]').getByRole('button', { name: '去玩 →' }).click(),
+    ]);
+    await popup.waitForURL(url);
+    assert.deepEqual(await popup.evaluate(() => [window.opener, document.referrer]), [null, '']);
+    assert.equal(page.url(), original);
+    await page.waitForFunction(() => window.__debug.venue('arcade').framed === null, null, { timeout: 6000 });
+    assert.equal(await page.locator('[data-venue=arcade] .venue-detail').count(), 0);
+    await popup.close();
+    await page.evaluate(() => { window.open = () => null; });
+    await marketRows(page, 'arcade').filter({ hasText: 'Mars Roadster' }).click();
+    await page.locator('[data-venue=arcade]').getByRole('button', { name: '去玩 →' }).click();
+    await page.getByText('新标签页被拦截。允许弹窗后请重试。', { exact: true }).waitFor();
+    assert.equal(page.url(), original);
+  }, { reducedMotion: 'reduce' });
+
   await test('游戏厅地图、街机动画和离线外链', checkArcade);
   await test('游戏厅内嵌合成大牛马（中英离线）', checkNiuma);
   for (const lang of ['zh', 'en']) {
@@ -1228,8 +1306,8 @@ try {
   const sorterCacheRpc = postMock();
   await test('分拣邮差复用邮局缓存并立即追链', page => checkSorterCache(page, sorterCacheRpc),
     { respond: sorterCacheRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
-  await testBeat({ test, open, settled, budget, log,
-    shot: (page, name) => page.screenshot({ path: root + 'log/screens/beat-' + name + '.png' }),
+  await testBeat({ test, open, settled, budget, log, blockArcadeGamePopups,
+    shot: (page, name) => page.screenshot({ path: (interactionShots ?? root + 'log/screens') + '/beat-' + name + '.png' }),
   });
   await test('地图标注避让与体育场导览', verifyRound2Map);
   const gallery = galleryMock();
@@ -1276,6 +1354,108 @@ try {
     page => checkVenueLookup(page, lookupRpc), {
       respond: lookupRpc.respond, respondTransfers: lookupRpc.page, timezoneId: 'UTC',
     });
+
+  const interactionTransfers = query => ({
+    items: query.get('dir') === 'in' ? [0, 1].map(i => ({
+      id: 'interaction:' + i, hash: '0x' + String(i + 1).repeat(64), block: 250 - i,
+      from: ZERO, to: lookupEntryAddress, amountRaw: String((i + 1) * 1000000), kind: 'erc20',
+    })) : [],
+    cursor: null,
+  });
+  for (const id of ['launchpad', 'map', 'stadium']) {
+    await test('交互修复：查地址详情卡可切换、点外关闭并离开 ' + id, async page => {
+      await open(page, '?place=' + id + '&lang=zh');
+      await settled(page, id);
+      const panel = page.locator('#lookup');
+      const rows = panel.locator('.ledger-row');
+      const detail = page.locator('.lookup-tx .venue-detail, #card.lookup-transfer-card');
+      const close = panel.locator('.lookup-close');
+      const openPanel = async () => {
+        await page.locator('#lookupBtn').click();
+        const input = panel.locator('.lookup-form input');
+        await input.fill(lookupEntryAddress);
+        await input.press('Enter');
+        await rows.nth(1).waitFor();
+      };
+      const hitTargets = () => page.evaluate(() => {
+        return ['#lookup .lookup-close', '#langBtn', '.venue-shell > button'].map(selector => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const { x, y, width, height } = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+          return { selector, hit: hit?.className, inert: !!element.closest('[inert]'),
+            reachable: element.contains(hit) };
+        });
+      });
+      await openPanel();
+      await rows.nth(0).click();
+      await page.waitForFunction(() => document.querySelector('.lookup-tx:not([hidden]), #card:not([hidden])'));
+      const hits = await hitTargets();
+      for (const hit of hits.filter(Boolean)) assert.ok(hit.reachable, JSON.stringify(hits));
+      await detail.waitFor({ timeout: 4000 });
+      await interactionShot(page, 'lookup-' + id);
+      const hash = () => detail.locator('a[href*="/tx/"]').first().getAttribute('href');
+      const first = await hash();
+      await detail.locator(id === 'stadium' ? '.eyebrow' : 'h3').click();
+      assert.equal(await hash(), first);
+      await rows.nth(1).click();
+      assert.notEqual(await hash(), first);
+      await panel.locator('.lookup-layout h3').click();
+      await detail.waitFor({ state: 'hidden' });
+      const graph = panel.locator('.pass-map');
+      await rows.nth(0).click();
+      await graph.click({ position: { x: 8, y: 8 } });
+      await detail.waitFor({ state: 'hidden' });
+      await rows.nth(0).click();
+      const node = panel.locator('.pass-node[data-node="' + lookupEntryAddress + '"]');
+      await node.click();
+      await detail.waitFor({ state: 'hidden' });
+      const graphDetail = panel.locator('.lookup-selection.venue-detail');
+      await graphDetail.waitFor();
+      await panel.locator('.pass-edge').first().press('Enter');
+      await graphDetail.locator('.lookup-transfer').first().waitFor();
+      await panel.locator('.lookup-layout h3').click();
+      await graphDetail.waitFor({ state: 'hidden' });
+      await rows.nth(0).click();
+      await page.locator('#langBtn').click();
+      await detail.waitFor({ state: 'hidden' });
+      await page.locator('#langBtn').click();
+      await rows.nth(0).click();
+      await close.click();
+      await panel.waitFor({ state: 'hidden' });
+      await openPanel();
+      await rows.nth(0).click();
+      if (id === 'launchpad') {
+        await page.locator('.venue-shell[data-venue=launchpad] > button').first().click();
+        await panel.waitFor({ state: 'hidden' });
+        await settled(page, 'map');
+      } else {
+        await escape(page);
+        await detail.waitFor({ state: 'hidden' });
+        assert.equal(await panel.isVisible(), true);
+        if (id === 'stadium') await escape(page);
+        await escape(page);
+        await panel.waitFor({ state: 'hidden' });
+      }
+    }, { respondTransfers: interactionTransfers, reducedMotion: 'reduce' });
+  }
+
+  await test('交互修复：手机查地址详情打开时仍可返回城市', async page => {
+    await open(page, '?place=launchpad&lang=zh');
+    await settled(page, 'launchpad');
+    await page.locator('#lookupBtn').click();
+    const panel = page.locator('#lookup');
+    const input = panel.locator('.lookup-form input');
+    await input.fill(lookupEntryAddress);
+    await input.press('Enter');
+    await panel.locator('.ledger-row').first().click();
+    const detail = panel.locator('.lookup-tx .venue-detail');
+    await detail.getByText(/^1(?:\.0+)? USDC · 区块/).waitFor({ timeout: 2500 });
+    await interactionShot(page, 'lookup-launchpad-mobile');
+    await page.locator('.venue-shell[data-venue=launchpad] > button').first().click();
+    await panel.waitFor({ state: 'hidden' });
+    await settled(page, 'map');
+  }, { viewport: phone, respondTransfers: interactionTransfers, reducedMotion: 'reduce' });
 
   await test('查地址入口：地图按钮、粘贴即查和足迹飞入造币厂', async page => {
     await open(page, '?place=map&lang=zh');
@@ -4645,7 +4825,9 @@ function arcadePlayLit(page) {
 }
 
 async function checkArcade(page, chunks) {
-  const shots = root + 'output/arcade-play2/';
+  await blockArcadeGamePopups(page);
+  const shots = (interactionShots ?? root + 'output') + '/arcade-play2/';
+  const mapShots = (interactionShots ?? root + 'output') + '/venue-arcade/';
   mkdirSync(shots, { recursive: true });
   const shot = name => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
   const context = page.context();
@@ -4663,15 +4845,15 @@ async function checkArcade(page, chunks) {
   await pin.waitFor();
   await pin.hover();
   await page.locator('.city-hover').getByText('4 台街机 · 1 个占卜亭在营业').waitFor();
-  await page.screenshot({ path: root + 'output/venue-arcade/01-map-overview-zh.png', animations: 'disabled' });
+  await page.screenshot({ path: mapShots + '01-map-overview-zh.png', animations: 'disabled' });
   await pin.click();
   const panel = page.locator('.city-panel');
   await panel.getByText('4 台街机 · 1 个占卜亭在营业').waitFor();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });
-  await page.screenshot({ path: root + 'output/venue-arcade/02-map-intro-zh.png', animations: 'disabled' });
+  await page.screenshot({ path: mapShots + '02-map-intro-zh.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   await panel.getByText('Games 4 · Fortune booth 1').waitFor();
-  await page.screenshot({ path: root + 'output/venue-arcade/03-map-intro-en.png', animations: 'disabled' });
+  await page.screenshot({ path: mapShots + '03-map-intro-en.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
   assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
 
@@ -4701,8 +4883,13 @@ async function checkArcade(page, chunks) {
   assert.equal(await shell.getByText('看介绍 →', { exact: true }).count(), 5);
   await arcadePlayLit(page);
   await shot('overview-zh');
-  await round2BShot(page, 'arcade-overview-zh');
-  await round2Shot(page, 'arcade-list-zh');
+  if (interactionShots) {
+    await shot('arcade-overview-zh');
+    await shot('arcade-list-zh');
+  } else {
+    await round2BShot(page, 'arcade-overview-zh');
+    await round2Shot(page, 'arcade-list-zh');
+  }
   await page.locator('#langBtn').click();
   await shell.getByRole('button', { name: 'Cabinet list', exact: true }).waitFor();
   assert.deepEqual(await shell.locator('.venue-feed h3').allTextContents(), ['Games', 'Fortune']);
@@ -4771,7 +4958,6 @@ async function checkArcade(page, chunks) {
   assert.deepEqual(intercepted, [yarrowUrl]);
   await popup.close();
 
-  await escape(page);
   await page.waitForFunction(() => window.__debug.venue('arcade').framed === null);
   const marsUrl = 'https://mars-roadster.vercel.app/';
   const [marsPopup] = await Promise.all([page.waitForEvent('popup'), point('mars-roadster').then(coords => page.mouse.click(...coords))]);
@@ -4808,7 +4994,8 @@ async function checkArcade(page, chunks) {
 }
 
 async function checkNiuma(page) {
-  const shots = root + 'output/arcade-niuma/';
+  await blockArcadeGamePopups(page);
+  const shots = (interactionShots ?? root + 'output') + '/arcade-niuma/';
   const shot = (name, style) => page.screenshot({ path: shots + name + '.png', animations: 'disabled', style });
   const context = page.context();
   const external = [];
@@ -4864,6 +5051,7 @@ async function checkNiuma(page) {
     if (lang === 'zh') await playButton.click();
     else await page.mouse.click(...await arcadePoint(page, 'niuma'));
     const dialog = page.getByRole('dialog', { name, exact: true });
+    await dialog.getByRole('status').filter({ hasText: lang === 'zh' ? '新标签页被拦截，已在本页打开。' : 'New tab blocked. The game opened here instead.' }).waitFor();
     const frame = dialog.locator('iframe');
     const backButton = dialog.getByRole('button', { name: back, exact: true });
     await dialog.frameLocator('iframe').getByRole('heading', { name, exact: true }).waitFor();
@@ -4905,6 +5093,15 @@ async function checkNiuma(page) {
   assert.deepEqual(external, [], '游戏厅内嵌流程有外部请求');
 }
 
+// 保留旧弹层的验收场景，模拟浏览器拦截站内街机的新标签。
+async function blockArcadeGamePopups(page) {
+  await page.addInitScript(() => {
+    const open = window.open;
+    window.open = (url, ...args) => ['niuma', 'sorter', 'chain-beat'].includes(new URL(url, location.href).searchParams.get('play'))
+      ? null : open.call(window, url, ...args);
+  });
+}
+
 function sorterDebug(page) {
   return page.evaluate(() => window.__debug.minigame());
 }
@@ -4914,10 +5111,11 @@ function sorterWait(page, check, arg) {
 }
 
 async function checkSorter(page, chunks, rpc, lang) {
+  await blockArcadeGamePopups(page);
   const zh = lang === 'zh';
   const name = zh ? '分拣邮差' : 'Mail Sorter';
   const shot = (step, style) => page.screenshot({
-    path: root + 'output/arcade-sorter/' + lang + '-' + step + '.png', animations: 'disabled', style,
+    path: (interactionShots ?? root + 'output') + '/arcade-sorter/' + lang + '-' + step + '.png', animations: 'disabled', style,
   });
   await page.clock.install({ time: new Date('2026-12-07T10:15:10Z') });
   await open(page, '?place=arcade&lang=' + lang);
@@ -5120,6 +5318,7 @@ async function checkSorter(page, chunks, rpc, lang) {
 }
 
 async function checkSorterCache(page, rpc) {
+  await blockArcadeGamePopups(page);
   await page.clock.install({ time: new Date('2026-12-07T10:15:10Z') });
   await open(page, '?place=map&focus=post&lang=zh');
   await settled(page, 'map');
@@ -5164,6 +5363,7 @@ async function checkSorterCache(page, rpc) {
 }
 
 async function checkSorterCompact(page) {
+  await blockArcadeGamePopups(page);
   await page.clock.install({ time: new Date('2026-12-07T10:15:10Z') });
   await open(page, '?place=arcade&lang=zh');
   await settled(page, 'arcade');
@@ -5172,7 +5372,7 @@ async function checkSorterCompact(page) {
   await start.waitFor();
   await page.keyboard.press('Enter');
   await sorterWait(page, () => window.__debug.minigame().state?.current && window.__debug.minigame().state.beltElapsedMs >= 235);
-  await page.screenshot({ path: root + 'output/arcade-sorter/zh-06-1280.png', animations: 'disabled' });
+  await page.screenshot({ path: (interactionShots ?? root + 'output') + '/arcade-sorter/zh-06-1280.png', animations: 'disabled' });
   const dialog = page.locator('dialog.minigame');
   const hud = await dialog.locator('.sorter-hud').boundingBox();
   for (const button of await dialog.locator('.sorter-bags button').all()) {
@@ -5188,6 +5388,7 @@ async function checkSorterCompact(page) {
 }
 
 async function checkSorterFrameRate(page) {
+  await blockArcadeGamePopups(page);
   await open(page, '?place=arcade&lang=zh&capture');
   await settled(page, 'arcade');
   await page.mouse.click(...await arcadePoint(page, 'sorter'));
@@ -5218,6 +5419,7 @@ async function checkSorterFrameRate(page) {
 }
 
 async function checkSorterMountFailure(page) {
+  await blockArcadeGamePopups(page);
   await page.route(/\/assets\/sorter-[^/]+\.js$/, route => route.fulfill({
     contentType: 'text/javascript',
     body: `export async function mount(_container, { signal }) {

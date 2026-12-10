@@ -127,7 +127,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   const contractNotice = el('p', 'lookup-contract');
   contractNotice.setAttribute('role', 'status');
   graphBox.append(contractNotice);
-  const selection = el('div', 'lookup-selection'), records = el('section', 'lookup-records'), recent = el('section', 'lookup-recent'), disclaimer = el('p', 'lookup-disclaimer');
+  const selection = el('div', 'lookup-selection venue-detail'), records = el('section', 'lookup-records'), recent = el('section', 'lookup-recent'), disclaimer = el('p', 'lookup-disclaimer');
   const body = el('div', 'lookup-body'), visual = el('div', 'lookup-visual'), details = el('div', 'lookup-details');
   const timelineBox = el('section', 'lookup-timeline');
   const stadiumBtn = button('lookupTitle', () => {
@@ -139,6 +139,9 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   const txDetail = el('section', 'lookup-tx');
   txDetail.setAttribute('role', 'dialog');
   txDetail.hidden = true;
+  root.addEventListener('scroll', () => {
+    if (transfer) txDetail.style.top = root.scrollTop + 'px';
+  });
   visual.append(controls, graphBox, timelineBox); details.append(progress, summary, footprintBox, selection, records, recent, disclaimer); body.append(visual, details);
   root.replaceChildren(top, form, addressHead, notice, body, footer, txDetail);
   let ledgerCenter = '';
@@ -147,20 +150,32 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
     close();
     go?.(id);
   }
-  function closeTransfer() {
-    if (!transfer) return false;
+  function closeTransfer(restoreFocus = true) {
+    if (!transfer) {
+      if (!options.getTransferCard?.()) return false;
+      options.closeTransferCard?.();
+      return true;
+    }
     const { receipt, focus } = transfer;
     receipt.abort();
     transfer = null;
     txDetail.hidden = true;
     txDetail.replaceChildren();
-    focus?.focus?.({ preventScroll: true });
+    if (restoreFocus) focus?.focus?.({ preventScroll: true });
     return true;
   }
+  // 捕获阶段只收起旧卡，原点击仍交给按钮、图谱或明细行。
+  document.addEventListener('click', event => {
+    const card = transfer ? txDetail : options.getTransferCard?.();
+    if (card?.contains(event.target)) return;
+    if (card) closeTransfer(false);
+    if (opened && selected && !selection.contains(event.target)) closeSelection();
+  }, true);
   function openTransfer(ev, center = addr) {
-    if (!venue) return options.onOpenTx?.(ev, { source: 'lookup', center });
+    closeSelection();
+    if (options.onOpenTx && !venue) return options.onOpenTx(ev, { source: 'lookup', center });
     if (!isTxHash(ev.hash)) return;
-    closeTransfer();
+    closeTransfer(false);
     const focus = document.activeElement, receipt = new AbortController();
     const { signal } = receipt;
     transfer = { ev, focus, receipt, anatomy: createLazyTxAnatomy({ net, hash: ev.hash, t, goToPlace,
@@ -170,15 +185,16 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   function renderTransfer(focus = false) {
     if (!transfer) return;
     const { ev, anatomy } = transfer;
-    const closeBtn = button('close', closeTransfer, 'close-transfer');
+    const closeBtn = button('close', () => closeTransfer(), 'close-transfer');
     const details = renderNode(document, anatomy.describe());
     details.open = true;
     const card = el('article', 'venue-detail');
     const reference = txLink(net, ev.hash);
     const hash = reference ? renderNode(document, { ...reference, className: 'mono' }) : el('span', 'mono', ev.hash);
     const copy = renderNode(document, copyValue(ev.hash, t));
+    const amount = ev.amount ?? Number(ev.amountRaw) / 1e6;
     card.append(closeBtn, el('h3', null, t('txAnatomyTitle')),
-      el('p', null, `${fmtUsd(ev.amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`),
+      el('p', null, `${fmtUsd(amount)} USDC · ${t('block')} ${fmtInt(ev.block)}`),
       el('p', 'mono', ev.from + ' → ' + ev.to), hash, copy, details);
     txDetail.setAttribute('aria-label', t('txAnatomyTitle'));
     txDetail.replaceChildren(card);
@@ -205,7 +221,12 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   function loadMap() {
     if (map || loadingMap) return loadingMap;
     return loadingMap = import('../graph/pass-map.js').then(({ createPassMap }) => {
-      map = createPassMap(graphBox, { onNode: node => { selected = { node }; renderSelection(); }, onEdge: edge => {
+      map = createPassMap(graphBox, { onNode: node => {
+        closeTransfer(false);
+        selected = { node };
+        renderSelection();
+      }, onEdge: edge => {
+        closeTransfer(false);
         selected = { edge };
         const source = edge.source.id, target = edge.target.id;
         if (source !== 'other' && target !== 'other') {
@@ -419,9 +440,15 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       b.type = 'button'; b.addEventListener('click', () => options.onOpenTx?.(ev)); records.append(b);
     }
   }
+  function closeSelection() {
+    if (!selected) return false;
+    selected = null;
+    renderSelection();
+    return true;
+  }
   function renderSelection() {
     selection.replaceChildren(); selection.hidden = !selected; if (!selected) return;
-    const dismiss = button('close', () => { selected = null; renderSelection(); }); dismiss.className = 'lookup-dismiss'; selection.append(dismiss);
+    const dismiss = button('close', closeSelection); dismiss.className = 'lookup-dismiss'; selection.append(dismiss);
     if (selected.node) {
       const n = selected.node;
       selection.append(el('p', 'mono', n.other ? t('otherN', { n: n.otherCount }) : venue && n.address ? shortA(n.address) : n.team == null ? t('outside') : n.address));
@@ -707,6 +734,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   function close() {
     if (!opened) return;
     closeTransfer();
+    closeSelection();
     requests?.abort(); requests = null;
     timeline.pause(); autoPause(venue); clearTimeout(timer); opened = false; revision++; root.hidden = true; document.body.classList.remove('lookup-open'); setExpanded(false); setMapVisible(false);
     options.onClose?.();
@@ -715,7 +743,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
   function escape() {
     if (!opened) return false;
-    if (!closeTransfer()) close();
+    if (!closeTransfer() && !closeSelection() && !collapse()) close();
     return true;
   }
   function setExpanded(value) {

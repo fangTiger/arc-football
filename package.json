@@ -6,7 +6,7 @@
   "description": "不夜城 · Night City（built on Arc）：把 Arc 链上实时 USDC 转账演成一座 3D 夜城（个人实验，只读公开数据）",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8941",
-    "build": "vite build",
+    "build": "vite build && vite build --mode arcade-play",
     "preview": "vite preview --host 127.0.0.1 --port 8942 --strictPort",
     "test": "node --test tests/*.test.mjs",
     "e2e": "npm run build && node tests/e2e.mjs",

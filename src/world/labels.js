@@ -326,7 +326,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
       if (!value) recent(null);
       onPanelChange?.();
     },
-    setLookupOpen(value) { root.inert = tour.inert = value; },
+    setLookupOpen(value) { root.inert = value; },
     dispose() { recent(null); tour.onclick = null; root.remove(); },
     recent,
     localize,

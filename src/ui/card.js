@@ -50,6 +50,8 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
 
   function paint(ev, options) {
     const lookup = options.source === 'lookup', action = lookup ? rowKind(ev) : ev.kind;
+    card.classList.toggle('lookup-transfer-card', lookup);
+    card.classList.toggle('venue-detail', lookup);
     const close = el('button', 'close', '×'); close.type = 'button'; close.setAttribute('aria-label', t('close')); close.addEventListener('click', hide);
     const k = lookup ? { text: t('k_' + action), cls: 'k-' + action } : kindLabel(ev);
     const eyebrow = el('div', 'eyebrow', t(lookup ? 'cardLookup' : ev.onPitch || ev.kind ? 'cardPitch' : 'cardCrowd'));
@@ -94,5 +96,5 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
     if (toggleFocused) collapse.button.focus({ preventScroll: true });
     else if (card.dataset.collapsed !== 'true') close.focus({ preventScroll: true });
   });
-  return { open, hide, get current() { return current; } };
+  return { open, hide, get current() { return current; }, get lookupCard() { return currentOptions.source === 'lookup' && current ? card : null; } };
 }
