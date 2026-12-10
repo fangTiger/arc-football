@@ -64,3 +64,17 @@ test('英文台词更长时镜头跟着变长', () => {
   const a = buildTimeline(script, durs, 'en'), b = buildTimeline(script, long, 'en')
   assert.ok(b.shots[1].end - b.shots[1].start > a.shots[1].end - a.shots[1].start)
 })
+
+test('音效时间点：数字为镜头内秒数，c/e 钉在台词开头/结尾，~ 取台词中间比例', () => {
+  const sc = { shots: [{ id: 's01', min: 3, lines: [], sfx: [['hah', 0.5]] },
+    { id: 's02', min: 2, lines: [{ who: 'bot402', zh: '到！', en: 'Here!' }, { who: 'vendo', zh: '不是叫你。', en: 'Not you.' }],
+      sfx: [['beep', 'c0-0.1'], ['thud', 'e1+0.2'], ['coin', 'c1~0.5'], ['mute', 'c0', 1.5]] }] }
+  const tl = buildTimeline(sc, durs, 'zh')
+  const [a, b] = tl.lines
+  const at = k => tl.sfx.find(x => x.kind === k)
+  assert.equal(at('hah').at, 0.5)
+  assert.equal(at('beep').at, +(a.start - .1).toFixed(3))
+  assert.equal(at('thud').at, +(b.end + .2).toFixed(3))
+  assert.equal(at('coin').at, +((b.start + b.end) / 2).toFixed(3))
+  assert.equal(at('mute').dur, 1.5)
+})

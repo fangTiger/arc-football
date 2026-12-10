@@ -1,0 +1,16 @@
+{
+ "_说明": "角色音色：ref 为参考录音（不带扩展名，同名 .txt 为原文；xiaochen 指本机晓辰复刻目录）；post 为每句的后期滤镜；carrier 为单字台词的前缀（合成后剪掉）；fx 为同一句的后期变体。声音样本来自 AISHELL-3（Apache-2.0）",
+ "U": { "ref": "xiaochen", "post": "atempo=1.15" },
+ "bot402": { "ref": "aishell3/ref/SSB0393", "post": "asetrate=48000*1.22,aresample=48000,atempo=0.82,acrusher=bits=10:mode=log:aa=1",
+   "carrier": { "zh": "一二三，" } },
+ "vendo": { "ref": "aishell3/ref/SSB0261", "post": "anull" },
+ "uncleb": { "ref": "aishell3/ref/SSB0434", "post": "anull" },
+ "zap": { "ref": "aishell3/ref/SSB0394", "post": "atempo=1.15" },
+ "moonie": { "ref": "aishell3/ref/SSB0018", "post": "asetrate=48000*1.15,aresample=48000,atempo=0.87" },
+ "fx": {
+  "x2": "asetrate=48000*1.06,aresample=48000,atempo=0.94,volume=1.5",
+  "x3": "asetrate=48000*1.12,aresample=48000,atempo=0.62,volume=2.0",
+  "cut": "atrim=0:0.2,afade=t=out:st=0.08:d=0.12",
+  "muffle": "lowpass=f=380,lowpass=f=380,volume=2.2,atempo=1.25"
+ }
+}

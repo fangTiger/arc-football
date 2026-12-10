@@ -1,82 +1,695 @@
 {
- "_说明": "第 1 集《到！》分镜数据（依据 docs/video/after-class/ep01-here-script.md v4）。min 为镜头最短秒数；台词 who 为角色，zh/en 为字幕文本，sayZh/sayEn 为朗读文本（缺省同字幕）；at 为镜头内开始秒数；bubble 为小 402 的气泡（不配音，dur 秒）；fx 为同一句基础录音的后期变体；vo 为画外音",
+ "_说明": "第 1 集《到！》分镜数据（依据 docs/video/after-class/ep01-here-script.md v4）。min 为镜头最短秒数；台词 who 为角色，zh/en 为字幕文本，sayZh/sayEn 为朗读文本（缺省同字幕）；at 为镜头内开始秒数；bubble 为小 402 的气泡（不配音，dur 秒）；fx 为同一句基础录音的后期变体；vo 为画外音；sfx 为音效 [类型, 时间点, 时长?]：时间点可写镜头内秒数或 c1+0.2 / e0-0.1 / c1~0.5（台词开头/结尾/中间）；mute 为本段压掉背景音乐",
  "episode": "ep01-here",
- "title": { "zh": "下课以后 · 第 1 集《到！》", "en": "After Class · Ep. 1 \"Here!\"" },
+ "title": {
+  "zh": "下课以后 · 第 1 集《到！》",
+  "en": "After Class · Ep. 1 \"Here!\""
+ },
  "shots": [
-  { "id": "s01", "min": 3.2, "lines": [] },
-  { "id": "s02", "min": 4.6, "lines": [
-    { "who": "bot402", "zh": "到！", "en": "Here!", "at": 1.7 },
-    { "who": "vendo", "zh": "不是叫你。", "en": "Not you.", "gap": 0.45 }
-  ] },
-  { "id": "s03", "min": 2.4, "lines": [] },
-  { "id": "s04", "min": 3.2, "lines": [] },
-  { "id": "s05", "min": 7.6, "lines": [
-    { "who": "vendo", "zh": "402。", "en": "402.", "sayZh": "四零二。", "sayEn": "Four-oh-two.", "at": 0.8 },
-    { "who": "bot402", "zh": "到！", "en": "Here!", "gap": 0.2 },
-    { "who": "vendo", "zh": "402。", "en": "402.", "sayZh": "四零二。", "sayEn": "Four-oh-two.", "gap": 0.35 },
-    { "who": "bot402", "zh": "到！！", "en": "HERE!!", "sayZh": "到！", "sayEn": "Here!", "fx": "x2", "gap": 0.2 },
-    { "who": "vendo", "zh": "402。", "en": "402.", "sayZh": "四零二。", "sayEn": "Four-oh-two.", "gap": 0.35 },
-    { "who": "bot402", "zh": "到——！！！", "en": "HEEERE!!!", "sayZh": "到！", "sayEn": "Here!", "fx": "x3", "gap": 0.25 }
-  ] },
-  { "id": "s06", "min": 6, "lines": [
-    { "who": "U", "zh": "它不是在点你名。", "en": "It's not calling your name.", "at": 1.5 },
-    { "who": "U", "zh": "402 就是机器在说：先给钱。", "en": "402 is robot for \"Pay first.\"", "sayZh": "四零二，就是机器在说：先给钱。", "sayEn": "Four-oh-two is robot for: pay first.", "gap": 0.35 }
-  ] },
-  { "id": "s07", "min": 5, "lines": [
-    { "who": "bot402", "zh": "我的名字……是张账单？", "en": "My NAME… is a bill?", "bubble": true, "dur": 2.2, "at": 0.5 }
-  ] },
-  { "id": "s08", "min": 4.2, "lines": [
-    { "who": "vendo", "zh": "规定里没写安慰。", "en": "Rules don't say \"comfort.\"", "sayEn": "Rules don't say comfort.", "at": 1.3 }
-  ] },
-  { "id": "s09", "min": 5, "lines": [
-    { "who": "uncleb", "zh": "孩子别哭，你这名字有来头。", "en": "Don't cry, kid. That name's got history.", "at": 1.9 }
-  ] },
-  { "id": "s10", "min": 5, "lines": [
-    { "who": "uncleb", "zh": "早年间，网站不会说话，只会报号。", "en": "Back in the day, websites couldn't talk. They just yelled numbers.", "at": 0.6 }
-  ] },
-  { "id": "s11", "min": 3.4, "lines": [
-    { "who": "U", "zh": "1997 年？您在场？", "en": "You were there in '97?", "sayZh": "一九九七年？您在场？", "sayEn": "You were there in ninety-seven?", "at": 0.3 },
-    { "who": "uncleb", "zh": "那当然！……听人说的。", "en": "Course I was! …I heard about it.", "gap": 0.25 }
-  ] },
-  { "id": "s12", "min": 9, "lines": [
-    { "who": "uncleb", "vo": true, "zh": "就它，坐了 28 年冷板凳。", "en": "That one sat on the bench for 28 years.", "sayZh": "就它，坐了二十八年冷板凳。", "sayEn": "That one sat on the bench for twenty-eight years.", "at": 5.2 }
-  ] },
-  { "id": "s13", "min": 4.6, "lines": [
-    { "who": "uncleb", "vo": true, "zh": "后来派了活：机器看见 402，自己就掏钱。", "en": "Then it got a job: robots see 402, robots pay.", "sayZh": "后来派了活：机器看见四零二，自己就掏钱。", "sayEn": "Then it got a job: robots see four-oh-two, robots pay.", "at": 0.4 }
-  ] },
-  { "id": "s14", "min": 4.2, "lines": [
-    { "who": "bot402", "zh": "我……有工作了？", "en": "I… have a JOB?", "bubble": true, "dur": 1.7, "at": 0.5 },
-    { "who": "U", "zh": "这本来就是你的工作。", "en": "That's literally your job.", "gap": 0.15 }
-  ] },
-  { "id": "s15", "min": 6.2, "lines": [
-    { "who": "bot402", "zh": "$1.00 😱　$0.006 😍", "en": "$1.00 😱　$0.006 😍", "bubble": true, "dur": 2.4, "at": 0.3 },
-    { "who": "vendo", "zh": "402。", "en": "402.", "sayZh": "四零二。", "sayEn": "Four-oh-two.", "at": 3.3 },
-    { "who": "bot402", "zh": "到——", "en": "He—", "sayZh": "到！", "sayEn": "Here!", "fx": "cut", "gap": 0.2 }
-  ] },
-  { "id": "s16", "min": 7.2, "lines": [
-    { "who": "zap", "zh": "叮！盖章，算数！", "en": "Ding! No backsies!", "at": 0.7 },
-    { "who": "uncleb", "zh": "我还没——", "en": "I wasn't even—", "gap": 0.15 }
-  ] },
-  { "id": "s17", "min": 8, "lines": [] },
-  { "id": "s18", "min": 6, "lines": [] },
-  { "id": "s19", "min": 5, "lines": [
-    { "who": "vendo", "zh": "找零 $0.002。规定里没写找零。", "en": "Change: $0.002. Rules don't say \"give change.\"", "sayZh": "找零，零点零零二美元。规定里没写找零。", "sayEn": "Change: zero point zero zero two dollars. Rules don't say give change.", "at": 0.7 }
-  ] },
-  { "id": "s20", "min": 6, "lines": [] },
-  { "id": "s21", "min": 4, "lines": [
-    { "who": "vendo", "zh": "……到？", "en": "…Here?", "sayZh": "到？", "sayEn": "Here?", "at": 1.7 }
-  ] },
-  { "id": "s22", "min": 7, "lines": [
-    { "who": "vendo", "zh": "找零……规定里没写。见了 402 掏钱……规定里写了。", "en": "Giving change… not in the rules. Paying a 402… is.", "sayZh": "找零……规定里没写。见了四零二掏钱……规定里写了。", "sayEn": "Giving change... not in the rules. Paying a four-oh-two... is.", "at": 0.4 },
-    { "who": "zap", "zh": "叮！盖章，算数！", "en": "Ding! No backsies!", "gap": 0.7 }
-  ] },
-  { "id": "s23", "min": 5, "lines": [
-    { "who": "uncleb", "zh": "想当年，转一笔账要等——", "en": "Back in my day, sending money took—", "at": 0.9 },
-    { "who": "uncleb", "zh": "唔唔！", "en": "Mmph!", "sayZh": "我还没说完呢！", "sayEn": "I am not done yet!", "fx": "muffle", "gap": 0.25 }
-  ] },
-  { "id": "s24", "min": 6.5, "lines": [] },
-  { "id": "s25", "min": 5.5, "lines": [
-    { "who": "moonie", "zh": "改名啦！叫我 404！", "en": "New name, who dis? 404!", "sayZh": "改名啦！叫我四零四！", "sayEn": "New name, who dis? Four-oh-four!", "at": 1.1 }
-  ] }
+  {
+   "id": "s01",
+   "min": 3.2,
+   "lines": [],
+   "sfx": [
+    [
+     "hah",
+     0.15
+    ],
+    [
+     "squeak",
+     0.95
+    ],
+    [
+     "sparkle",
+     1.95
+    ]
+   ]
+  },
+  {
+   "id": "s02",
+   "min": 4.6,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "到！",
+     "en": "Here!",
+     "at": 1.7
+    },
+    {
+     "who": "vendo",
+     "zh": "不是叫你。",
+     "en": "Not you.",
+     "gap": 0.45
+    }
+   ],
+   "sfx": [
+    [
+     "click",
+     0.95
+    ],
+    [
+     "beep",
+     1.0
+    ],
+    [
+     "pop",
+     1.55
+    ]
+   ]
+  },
+  {
+   "id": "s03",
+   "min": 2.4,
+   "lines": [],
+   "sfx": [
+    [
+     "chalk",
+     0.15
+    ],
+    [
+     "thud",
+     1.25
+    ]
+   ]
+  },
+  {
+   "id": "s04",
+   "min": 3.2,
+   "lines": [],
+   "sfx": [
+    [
+     "growl",
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "s05",
+   "min": 6.6,
+   "lines": [
+    {
+     "who": "vendo",
+     "zh": "402。",
+     "en": "402.",
+     "sayZh": "四零二。",
+     "sayEn": "Four-oh-two.",
+     "at": 0.8
+    },
+    {
+     "who": "bot402",
+     "zh": "到！",
+     "en": "Here!",
+     "gap": 0.2
+    },
+    {
+     "who": "vendo",
+     "zh": "402。",
+     "en": "402.",
+     "sayZh": "四零二。",
+     "sayEn": "Four-oh-two.",
+     "gap": 0.35
+    },
+    {
+     "who": "bot402",
+     "zh": "到！！",
+     "en": "HERE!!",
+     "sayZh": "到！",
+     "sayEn": "Here!",
+     "fx": "x2",
+     "gap": 0.2
+    },
+    {
+     "who": "vendo",
+     "zh": "402。",
+     "en": "402.",
+     "sayZh": "四零二。",
+     "sayEn": "Four-oh-two.",
+     "gap": 0.35
+    },
+    {
+     "who": "bot402",
+     "zh": "到——！！！",
+     "en": "HEEERE!!!",
+     "sayZh": "到！",
+     "sayEn": "Here!",
+     "fx": "x3",
+     "gap": 0.25
+    }
+   ],
+   "sfx": [
+    [
+     "click",
+     "c0-0.35"
+    ],
+    [
+     "beep",
+     "c0-0.3"
+    ],
+    [
+     "click",
+     "c2-0.3"
+    ],
+    [
+     "beep",
+     "c2-0.25"
+    ],
+    [
+     "click",
+     "c4-0.3"
+    ],
+    [
+     "beep",
+     "c4-0.25"
+    ]
+   ]
+  },
+  {
+   "id": "s06",
+   "min": 6,
+   "lines": [
+    {
+     "who": "U",
+     "zh": "它不是在点你名。",
+     "en": "It's not calling your name.",
+     "at": 1.5
+    },
+    {
+     "who": "U",
+     "zh": "402 就是机器在说：先给钱。",
+     "en": "402 is robot for \"Pay first.\"",
+     "sayZh": "四零二，就是机器在说：先给钱。",
+     "sayEn": "Four-oh-two is robot for: pay first.",
+     "gap": 0.35
+    }
+   ],
+   "sfx": [
+    [
+     "sip",
+     0.95
+    ]
+   ]
+  },
+  {
+   "id": "s07",
+   "min": 5,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "我的名字……是张账单？",
+     "en": "My NAME… is a bill?",
+     "bubble": true,
+     "dur": 2.2,
+     "at": 0.5
+    }
+   ],
+   "sfx": [
+    [
+     "register",
+     0.3
+    ],
+    [
+     "crash",
+     1.0
+    ],
+    [
+     "error",
+     1.25
+    ]
+   ]
+  },
+  {
+   "id": "s08",
+   "min": 4.2,
+   "lines": [
+    {
+     "who": "vendo",
+     "zh": "规定里没写安慰。",
+     "en": "Rules don't say \"comfort.\"",
+     "sayEn": "Rules don't say comfort.",
+     "at": 1.3
+    }
+   ],
+   "sfx": [
+    [
+     "fan",
+     0.2
+    ],
+    [
+     "thud",
+     "e0+0.1"
+    ]
+   ]
+  },
+  {
+   "id": "s09",
+   "min": 5,
+   "lines": [
+    {
+     "who": "uncleb",
+     "zh": "孩子别哭，你这名字有来头。",
+     "en": "Don't cry, kid. That name's got history.",
+     "at": 1.9
+    }
+   ],
+   "sfx": [
+    [
+     "crackle",
+     1.4
+    ]
+   ]
+  },
+  {
+   "id": "s10",
+   "min": 5,
+   "lines": [
+    {
+     "who": "uncleb",
+     "zh": "早年间，网站不会说话，只会报号。",
+     "en": "Back in the day, websites couldn't talk. They just yelled numbers.",
+     "at": 0.6
+    }
+   ],
+   "sfx": [
+    [
+     "rustle",
+     0.3
+    ],
+    [
+     "clang",
+     2.4
+    ]
+   ]
+  },
+  {
+   "id": "s11",
+   "min": 3.4,
+   "lines": [
+    {
+     "who": "U",
+     "zh": "1997 年？您在场？",
+     "en": "You were there in '97?",
+     "sayZh": "一九九七年？您在场？",
+     "sayEn": "You were there in ninety-seven?",
+     "at": 0.3
+    },
+    {
+     "who": "uncleb",
+     "zh": "那当然！……听人说的。",
+     "en": "Course I was! …I heard about it.",
+     "gap": 0.25
+    }
+   ],
+   "sfx": [
+    [
+     "cricket",
+     "e1+0.1"
+    ]
+   ]
+  },
+  {
+   "id": "s12",
+   "min": 9,
+   "lines": [
+    {
+     "who": "uncleb",
+     "vo": true,
+     "zh": "就它，坐了 28 年冷板凳。",
+     "en": "That one sat on the bench for 28 years.",
+     "sayZh": "就它，坐了二十八年冷板凳。",
+     "sayEn": "That one sat on the bench for twenty-eight years.",
+     "at": 5.2
+    }
+   ],
+   "sfx": [
+    [
+     "dingdong",
+     0.6
+    ],
+    [
+     "dingdong",
+     1.5
+    ],
+    [
+     "flip",
+     2.6
+    ]
+   ]
+  },
+  {
+   "id": "s13",
+   "min": 4.6,
+   "lines": [
+    {
+     "who": "uncleb",
+     "vo": true,
+     "zh": "后来派了活：机器看见 402，自己就掏钱。",
+     "en": "Then it got a job: robots see 402, robots pay.",
+     "sayZh": "后来派了活：机器看见四零二，自己就掏钱。",
+     "sayEn": "Then it got a job: robots see four-oh-two, robots pay.",
+     "at": 0.4
+    }
+   ],
+   "sfx": [
+    [
+     "coin",
+     1.1
+    ],
+    [
+     "dingdong",
+     1.6
+    ]
+   ]
+  },
+  {
+   "id": "s14",
+   "min": 4.2,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "我……有工作了？",
+     "en": "I… have a JOB?",
+     "bubble": true,
+     "dur": 1.7,
+     "at": 0.5
+    },
+    {
+     "who": "U",
+     "zh": "这本来就是你的工作。",
+     "en": "That's literally your job.",
+     "gap": 0.15
+    }
+   ],
+   "sfx": [
+    [
+     "choir",
+     0,
+     0
+    ],
+    [
+     "scratch",
+     "c1+0.22"
+    ],
+    [
+     "thud",
+     "c1+0.5"
+    ]
+   ]
+  },
+  {
+   "id": "s15",
+   "min": 6.2,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "$1.00 😱　$0.006 😍",
+     "en": "$1.00 😱　$0.006 😍",
+     "bubble": true,
+     "dur": 2.4,
+     "at": 0.3
+    },
+    {
+     "who": "vendo",
+     "zh": "402。",
+     "en": "402.",
+     "sayZh": "四零二。",
+     "sayEn": "Four-oh-two.",
+     "at": 3.3
+    },
+    {
+     "who": "bot402",
+     "zh": "到——",
+     "en": "He—",
+     "sayZh": "到！",
+     "sayEn": "Here!",
+     "fx": "cut",
+     "gap": 0.2
+    }
+   ],
+   "sfx": [
+    [
+     "click",
+     2.6
+    ],
+    [
+     "gulp",
+     "e2"
+    ],
+    [
+     "coin",
+     "e2+0.5"
+    ]
+   ]
+  },
+  {
+   "id": "s16",
+   "min": 7.2,
+   "lines": [
+    {
+     "who": "zap",
+     "zh": "叮！盖章，算数！",
+     "en": "Ding! No backsies!",
+     "at": 0.7
+    },
+    {
+     "who": "uncleb",
+     "zh": "我还没——",
+     "en": "I wasn't even—",
+     "gap": 0.15
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     0.4
+    ],
+    [
+     "ding",
+     0.6
+    ],
+    [
+     "stamp",
+     0.72
+    ],
+    [
+     "squeak",
+     2.6
+    ],
+    [
+     "squeak",
+     3.5
+    ],
+    [
+     "squeak",
+     4.4
+    ]
+   ]
+  },
+  {
+   "id": "s17",
+   "min": 8,
+   "lines": [],
+   "sfx": [
+    [
+     "dingroll",
+     0.2,
+     6.6
+    ],
+    [
+     "whoosh",
+     0.3
+    ]
+   ]
+  },
+  {
+   "id": "s18",
+   "min": 6,
+   "lines": [],
+   "sfx": [
+    [
+     "printer",
+     1.3
+    ],
+    [
+     "scratch",
+     3.0
+    ],
+    [
+     "mute",
+     3.0,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "s19",
+   "min": 5,
+   "lines": [
+    {
+     "who": "vendo",
+     "zh": "找零 $0.002。规定里没写找零。",
+     "en": "Change: $0.002. Rules don't say \"give change.\"",
+     "sayZh": "找零，零点零零二美元。规定里没写找零。",
+     "sayEn": "Change: zero point zero zero two dollars. Rules don't say give change.",
+     "at": 0.7
+    }
+   ],
+   "sfx": [
+    [
+     "beep",
+     "e0+0.2"
+    ]
+   ]
+  },
+  {
+   "id": "s20",
+   "min": 6,
+   "lines": [],
+   "sfx": [
+    [
+     "mute",
+     0,
+     0
+    ],
+    [
+     "whistle",
+     0.3
+    ],
+    [
+     "click",
+     1.9
+    ],
+    [
+     "wind",
+     2.4
+    ]
+   ]
+  },
+  {
+   "id": "s21",
+   "min": 4,
+   "lines": [
+    {
+     "who": "vendo",
+     "zh": "……到？",
+     "en": "…Here?",
+     "sayZh": "嗯……到？",
+     "sayEn": "Here?",
+     "at": 1.7
+    }
+   ],
+   "sfx": [
+    [
+     "mute",
+     0,
+     0
+    ],
+    [
+     "lonebeep",
+     "e0+0.35"
+    ]
+   ]
+  },
+  {
+   "id": "s22",
+   "min": 7,
+   "lines": [
+    {
+     "who": "vendo",
+     "zh": "找零……规定里没写。见了 402 掏钱……规定里写了。",
+     "en": "Giving change… not in the rules. Paying a 402… is.",
+     "sayZh": "找零……规定里没写。见了四零二掏钱……规定里写了。",
+     "sayEn": "Giving change... not in the rules. Paying a four-oh-two... is.",
+     "at": 0.4
+    },
+    {
+     "who": "zap",
+     "zh": "叮！盖章，算数！",
+     "en": "Ding! No backsies!",
+     "gap": 0.7
+    }
+   ],
+   "sfx": [
+    [
+     "coin2",
+     "c0~0.62"
+    ],
+    [
+     "fizz",
+     "e0+0.15"
+    ],
+    [
+     "whoosh",
+     "c1-0.4"
+    ],
+    [
+     "stamp",
+     "c1-0.1"
+    ]
+   ]
+  },
+  {
+   "id": "s23",
+   "min": 5,
+   "lines": [
+    {
+     "who": "uncleb",
+     "zh": "想当年，转一笔账要等——",
+     "en": "Back in my day, sending money took—",
+     "at": 0.9
+    },
+    {
+     "who": "uncleb",
+     "zh": "唔唔！",
+     "en": "Mmph!",
+     "sayZh": "我还没说完呢！",
+     "sayEn": "I am not done yet!",
+     "fx": "muffle",
+     "gap": 0.25
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     "e0-0.25"
+    ],
+    [
+     "stamp",
+     "e0-0.05"
+    ]
+   ]
+  },
+  {
+   "id": "s24",
+   "min": 6.5,
+   "lines": []
+  },
+  {
+   "id": "s25",
+   "min": 5.5,
+   "lines": [
+    {
+     "who": "moonie",
+     "zh": "改名啦！叫我 404！",
+     "en": "New name, who dis? 404!",
+     "sayZh": "改名啦！叫我四零四！",
+     "sayEn": "New name, who dis? Four-oh-four!",
+     "at": 1.1
+    }
+   ],
+   "sfx": [
+    [
+     "rise",
+     0
+    ],
+    [
+     "stamp",
+     0.9
+    ],
+    [
+     "boom",
+     "e0+0.25"
+    ]
+   ]
+  }
  ]
 }
