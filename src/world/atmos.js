@@ -1,4 +1,4 @@
-// 大气与光点（v5）：真实城市夜景的“光”和“空气”
+// 大气与光点：真实城市夜景的“光”和“空气”
 // - installHeightFog：把 three 的雾改成指数高度雾（越低越浓、越远越浓），所有内置材质自动生效
 // - lightPoints：所有点光共用的点精灵材质，一次绘制；远处小于 1 像素时用亮度补偿，随距离变淡、偏冷
 // - sky：A 蓝调时刻 / B 深夜两套天空；雾色取天空在地平线处的颜色
@@ -16,7 +16,7 @@ export const SKY = { name: '蓝调时刻', top: '#0a1830', mid: '#19304f', hor: 
 /** 高度雾衰减高度（米）：雾密度随海拔按 exp(-y/H) 衰减 */
 export const FOG_H = 500;
 /** 海平面处的雾消光系数（与 city.js 的 FogExp2 密度一致） */
-export const FOG_A = 4.5e-5; // v7：9e-5 → 4.5e-5，雾减半，近景、中景不再发灰
+export const FOG_A = 4.5e-5; // 低雾密度保留近景和中景的明暗。
 const fogMaterials = new WeakSet();
 export const fogDensity = { value: FOG_A };
 /**
@@ -79,14 +79,14 @@ export const HFOG_GLSL = `uniform float uCityFog; float hFogT(vec3 w){ vec3 r = 
  * - 透过率用高度雾公式的 0.6 次方（灯比楼面亮得多，穿透力更强），越远越淡、越偏冷（大气散射把暖光吃掉）。
  * @param {number[]} data 每 7 个数一盏灯：x, y, z, r, g, b, size
  */
-export function lightPoints(data, { minPx = 1, maxPx = 14, ext = 18000 } = {}) {
+export function lightPoints(data, { minPx = 1, maxPx = 14, ext = 18000, twinkle = 0, beacon = false } = {}) {
   const n = data.length / 7, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), sz = new Float32Array(n);
   for (let i = 0; i < n; i++) { const k = i * 7; pos[i * 3] = data[k]; pos[i * 3 + 1] = data[k + 1]; pos[i * 3 + 2] = data[k + 2]; col[i * 3] = data[k + 3]; col[i * 3 + 1] = data[k + 4]; col[i * 3 + 2] = data[k + 5]; sz[i] = data[k + 6]; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(sz, 1));
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uCityFog: fogDensity, uScale: { value: 500 }, uMinPx: { value: minPx }, uMaxPx: { value: maxPx }, uExt: { value: ext } },
-    vertexShader: `attribute vec3 color; attribute float size; uniform float uScale, uMinPx, uMaxPx, uExt; varying vec3 vC;
+    uniforms: { uCityFog: fogDensity, uTime: { value: 0 }, uScale: { value: 500 }, uMinPx: { value: minPx }, uMaxPx: { value: maxPx }, uExt: { value: ext } },
+    vertexShader: `attribute vec3 color; attribute float size; uniform float uScale, uMinPx, uMaxPx, uExt, uTime; varying vec3 vC;
       ${HFOG_GLSL}
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); float d = max(-mv.z, 1.);
         float px = size * uScale / d, a = 1.;
@@ -95,20 +95,26 @@ export function lightPoints(data, { minPx = 1, maxPx = 14, ext = 18000 } = {}) {
         vec3 c = color * a * T;
         float l = dot(c, vec3(.2126, .7152, .0722));
         vC = mix(c, l * vec3(.8, .92, 1.1), (1. - T) * .35);
+        ${twinkle || beacon ? `if (uTime >= 0.) {
+          float phase = fract(sin(dot(position.xz, vec2(.079, .118))) * 43758.5453);
+          ${beacon
+            ? 'float cycle = fract(uTime / 3.8 + phase); vC *= .14 + .86 * (1. - smoothstep(.09, .22, cycle));'
+            : `vC *= 1. + ${twinkle.toFixed(3)} * sin(uTime * (.9 + phase * 1.4) + phase * 6.28318);`}
+        }` : ''}
         gl_PointSize = min(px, uMaxPx); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC;
       void main(){ vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; float a = exp(-r * r * 4.) * (1. - smoothstep(.8, 1., r));
         gl_FragColor = vec4(vC * a, 1.); }` });
   const pts = new THREE.Points(g, mat); pts.frustumCulled = false;
   // 像素换算：投影矩阵的 [5] 已经包含 FOV 和镜头平移（setViewOffset），乘以半个画布高度即可
-  // v7：最小 / 最大像素按“2 倍像素比”为基准换算——超采样（像素比 4）时灯点的视觉大小和能量与 2 倍时一致，缩小后不会变暗
+  // 最小 / 最大像素按“2 倍像素比”为基准换算——超采样（像素比 4）时灯点的视觉大小和能量与 2 倍时一致，缩小后不会变暗
   pts.onBeforeRender = (r, s, cam) => { const k = r.getPixelRatio() / 2; mat.uniforms.uScale.value = cam.projectionMatrix.elements[5] * r.getDrawingBufferSize(_v2).y / 2; mat.uniforms.uMinPx.value = minPx * k; mat.uniforms.uMaxPx.value = maxPx * k; };
   return pts;
 }
 const _v2 = new THREE.Vector2();
 
 /**
- * 灯色构成（v5）：钠灯橙约 55%、LED 冷白约 35%、荧光白绿约 7%、彩色约 3%；
+ * 灯色构成：钠灯橙约 55%、LED 冷白约 35%、荧光白绿约 7%、彩色约 3%；
  * 亮度是幂律分布：大多数暗、少数很亮（平均约 0.72）。
  */
 const LAMP_MIX = [[.55, ['#ffa04a', '#ffb260', '#ff9a3e']], [.9, ['#dfe8ff', '#eef2ff', '#cfdcff']], [.97, ['#d8ffe0', '#e6ffd0']], [1, ['#ff5a8a', '#6a8cff', '#ffcf40', '#b070ff']]];
@@ -153,7 +159,7 @@ export function haze(scene, { k = .06, cx = 0, cz = 1800, r = 7500, h = 1400, co
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 96, 1, true).translate(0, h / 2, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
     uniforms: { c: { value: new THREE.Color(color).multiplyScalar(k) } },
     vertexShader: 'varying float vY, vWy; varying vec3 vN, vV; void main(){ vY = uv.y; vWy = (modelMatrix * vec4(position, 1.)).y; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    // v6.1：高机位俯看时，光幕底边和海面相交处会切出一条硬弧线；底部按镜头高度的 40% 渐入，低机位（全景、主图）几乎不受影响
+    // 高机位俯看时，光幕底边和海面相交处会切出一条硬弧线；底部按镜头高度的 40% 渐入，低机位（全景、主图）几乎不受影响
     fragmentShader: 'uniform vec3 c; varying float vY, vWy; varying vec3 vN, vV; void main(){ float e = 1. - abs(dot(normalize(vN), normalize(vV))); float a = exp(-vY * 3.2) * (.35 + .65 * e) * smoothstep(0., max(cameraPosition.y * .4, 1.), vWy); gl_FragColor = vec4(c * a, 1.); }' }));
   m.position.set(cx, 0, cz); m.renderOrder = 3; scene.add(m);
   return m;

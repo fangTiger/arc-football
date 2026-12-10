@@ -74,7 +74,9 @@ const city = manifest['src/scenes/city.js'].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 // 城市原预算加上远景合批、贴图采样和切换逻辑的 1.5 kB；外观及内景仍分别计算。
 // 地图介绍卡、放映入口和取景逻辑新增 0.5 kB 余量。
-budget('3D 城市分块', [city], 60_500 + 2_000 + 500);
+// 对岸天际线、港湾船只与市集街景同随地图加载，首包另有独立检查。
+const harbourSkylineBudget = 10_000;
+budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -305,7 +307,8 @@ budget('播放层及其按需依赖', playerFiles, 16_000);
 assert.ok(initialGzip - 198_412 <= 800, '放映厅路由使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
-// 与放映厅改动前同一工具链的构建比较，计入地图加载时的全部静态 JS。
+// 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
 const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
-const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')), 307_430 + 5_000 + cinemaExteriorBudget);
+const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
+  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

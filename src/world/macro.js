@@ -1,12 +1,12 @@
-// 宏观尺度（v5）：城市分三层，让画面“一眼望不到头”
+// 宏观尺度：城市分三层，让画面“一眼望不到头”
 // - 核心区（约 5 km）：world.js 的路网、街区和地标，逐栋建模
 // - 中景环带（3–15 km）：实例化的低矮楼体（窗光在 facade 着色器里自动退化成平均微光）+ 街灯点阵
 // - 远景（15–40 km）：只有光点。沿程序生成的高速公路、环路和城镇街网分布，按密度场取舍——
 //   参考东京卫星夜景：中心密、外围稀，河流和山地是暗色脉络，一直铺到地平线
-// 另外两块地形：北岸岬角（主图的前景暗色山体，零星灯光）和南面远山（地平线上的暗色山脊）
+// 另外两块地形：北岸海滨（沿岸台地和长山脊）和南面远山（地平线上的暗色山脊）
 import * as THREE from 'three';
 import { rng } from './kit.js';
-import { onLand, onIsland, distToLine, RIVER } from './world.js';
+import { onLand, distToLine, ISLAND, RIVER } from './world.js';
 import { lampColor } from './atmos.js';
 
 // ---------- 噪声 ----------
@@ -19,15 +19,37 @@ function vnoise(x, y) {
 export const fbm = (x, y, o = 4) => { let s = 0, a = .5, f = 1; for (let i = 0; i < o; i++) { s += a * vnoise(x * f, y * f); f *= 2.03; a *= .5; } return s / (1 - Math.pow(.5, o)); };
 
 // ---------- 地理 ----------
-/** 北岸：海湾对面（主图机位所在的岬角）。返回该 x 处的北岸线 z（更北是陆地） */
-export const northShore = (x) => -8600 + 520 * Math.sin(x / 2600 + 1) + 260 * Math.sin(x / 1050 + .4) + (Math.abs(x - 2200) < 2600 ? 900 * Math.cos((x - 2200) / 2600 * Math.PI / 2) ** 2 : 0);
-export const onNorth = (x, z, pad = 0) => z < northShore(x) - pad;
-/** 岬角地形高度（米）：离岸越远越高，机位附近有一座约 420 米的山 */
+const baseNorthShore = x => -3550 + 100 * Math.sin(x / 1500) + 62 * Math.sin(x / 570 + .4)
+  + 545 * Math.exp(-(((x + 3710) / 2100) ** 2))
+  + 2220 * (1 - THREE.MathUtils.smoothstep(x, -7300, -2680));
+const hill = (x, center, width) => Math.exp(-(((x - center) / width) ** 2));
+const westernRidge = x => THREE.MathUtils.smoothstep(x, -5400, -4040);
+export const northFoothill = x => THREE.MathUtils.lerp(baseNorthShore(x), northShore(x), .12)
+  - (110 + 255 * westernRidge(x));
+export const NORTH_SUMMIT_X = -310;
+const northCrest = x => 120 + westernRidge(x) * (190 + 195 * hill(x, NORTH_SUMMIT_X, 940)
+  + 38 * Math.sin(x / 675) + 15 * Math.sin(x / 275 + .6));
+export const northSlopeZ = (x, fraction) => northFoothill(x) - northCrest(x) * fraction;
+
+/** 岸线在北桥头向水面伸出，连接原有岛地。 */
+export function northShore(x) {
+  const base = baseNorthShore(x);
+  const reach = Math.exp(-(((x - ISLAND.cx) / 1280) ** 4));
+  return base + (ISLAND.cz + ISLAND.rz + 19 - base) * reach;
+}
+
 export function northHeight(x, z) {
-  const d = northShore(x) - z; if (d <= 0) return -4;
-  const rise = Math.min(1, d / 1400);
-  const peak = 330 * Math.exp(-(((x - 2300) / 1500) ** 2 + ((z + 9300) / 900) ** 2));
-  return rise ** .8 * (80 + 240 * fbm(x / 3800 + 7, z / 3800 + 3)) + peak;
+  if (z > northShore(x)) return -4;
+  const shore = northShore(x), foot = northFoothill(x), depth = foot - z;
+  const terrace = 46 * THREE.MathUtils.smoothstep(shore - z, 90, shore - foot);
+  if (depth < 0) return .4 + terrace;
+  const crest = northCrest(x);
+  const mass = 25 + 51 * hill(x, -4010, 720) + 98 * hill(x, -2340, 770)
+    + 327 * hill(x, NORTH_SUMMIT_X, 730) + 113 * hill(x, 1160, 790);
+  const folds = (fbm(x / 475 + 5, depth / 390 + 3, 3) - .5) * 20;
+  const rise = THREE.MathUtils.smoothstep(depth, 0, crest);
+  const descent = THREE.MathUtils.smoothstep(depth, crest, crest + 135);
+  return .4 + (terrace + rise * (mass + folds)) * (1 - descent);
 }
 /** 远景里的暗色河流（东京卫星图里那种黑色脉络） */
 export const RIVERS_FAR = [
@@ -47,13 +69,12 @@ export function macroD(x, z) {
   if (mountain(x, z)) D *= .04;
   return Math.min(1, D);
 }
-const landAny = (x, z, pad = 0) => onLand(x, z, pad) || onNorth(x, z, pad) || onIsland(x, z);
 const coreR = (x, z) => Math.hypot(x / 1.15, z - 300);
 
 // ---------- 中景楼体 ----------
 /** 3–15 km 的实例化低矮楼：返回与 buildLots 同格式的地块（style 0 住宅为主，少量 1 写字楼） */
 export function midLots({ quality = 'high', avoid = [] } = {}) {
-  const r = rng(77), out = [], sp = quality === 'low' ? 230 : 185; // v6.1：150 → 185 m，实例约少三分之一（远处只是暗块，灯海由 macroLights 负责）
+  const r = rng(77), out = [], sp = quality === 'low' ? 230 : 185; // 中景楼体只提供暗色体块，灯海单独生成。
   for (let x = -15000; x <= 15000; x += sp) for (let z = -1000; z <= 17000; z += sp) {
     const jx = x + (r() - .5) * sp * .6, jz = z + (r() - .5) * sp * .6, cr = coreR(jx, jz);
     if (cr < 5300 || cr > 15500 || !onLand(jx, jz, 40) || inFarRiver(jx, jz)) continue;
@@ -66,7 +87,7 @@ export function midLots({ quality = 'high', avoid = [] } = {}) {
 }
 
 // ---------- 光点 ----------
-/** 中景街灯 + 远景灯海 + 北岸灯：全部写进 out（每 7 个数一盏：x, y, z, r, g, b, size） */
+/** 本岸中景街灯及远景灯海，按顺序写进 out（每 7 个数一盏：x, y, z, r, g, b, size） */
 export function macroLights(out, { quality = 'high' } = {}) {
   const r = rng(53), low = quality === 'low', put = (x, y, z, c, s) => out.push(x, y, z, c.r, c.g, c.b, s);
   let n0 = out.length;
@@ -109,36 +130,47 @@ export function macroLights(out, { quality = 'high' } = {}) {
     if (!onLand(x, z, 20) || inFarRiver(x, z) || r() > macroD(x, z) * 1.8 + .02) continue;
     put(x, 6, z, lampColor(r, .8), 8);
   }
-  const nFar = (out.length - n0) / 7; n0 = out.length;
-  // 6) 北岸：岬角上一条蜿蜒的山路 + 零星住宅；两侧远处的北岸小镇
-  for (let t = 0; t < 1; t += low ? .004 : .0022) {
-    const x = -3000 + t * 11000 + Math.sin(t * 19) * 500, z = northShore(x) - 260 - Math.sin(t * 13) * 160 - t * 200;
-    if (r() < .55) put(x, northHeight(x, z) + 7, z, lampColor(r, .9, true), 6);
-  }
-  for (let i = 0; i < (low ? 500 : 1400); i++) {
-    const x = (r() - .5) * 40000, z = northShore(x) - 150 - Math.pow(r(), 2) * 5000;
-    if (Math.abs(x - 2300) < 1800 && r() < .85) continue; // 机位附近的山上很暗
-    if (r() > .25 + .75 * Math.exp(-(((x + 9000) / 4000) ** 2)) + .6 * Math.exp(-(((x - 11000) / 3500) ** 2))) continue;
-    put(x, northHeight(x, z) + 5, z, lampColor(r, .8), 6);
-  }
-  const nNorth = (out.length - n0) / 7;
-  return { mid: nMid, far: nFar, north: nNorth };
+  return { mid: nMid, far: (out.length - n0) / 7 };
 }
 
 // ---------- 地形 ----------
-/** 北岸岬角：前景暗色山体（雾会把远处的山推淡） */
-export function northTerrain(scene, { color = '#0b0f15' } = {}) {
-  const W = 46000, D = 16000, g = new THREE.PlaneGeometry(W, D, 160, 64).rotateX(-Math.PI / 2); // v6.1：230×90 → 160×64 网格（远山，省约 2 万三角形）
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) - 8000 - D / 2 + 2600; p.setZ(i, z); p.setY(i, northHeight(x, z)); }
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0 }));
-  scene.add(m); return m;
+/** 平台采样跟随岸线，后方采样跟随山脚。 */
+export function northTerrain(scene, quality) {
+  const low = quality === 'low';
+  const columns = low ? 100 : 216;
+  // 两档都保留岸线、山脚和谷背取样，低档拉大中间采样的间距。
+  const terraces = low ? [0, .12, .36, .66, 1] : [0, .02, .07, .14, .22, .30, .38, .46, .54, .62, .70, .78, .86, .94, 1];
+  const slopes = low ? [.2, .4, .6, .8, 1, 1.21, 1.46] : [.13, .26, .39, .52, .65, .78, .90, 1, 1.18, 1.46];
+  const rows = terraces.length + slopes.length;
+  const geometry = new THREE.PlaneGeometry(1, 1, columns, rows).rotateX(-Math.PI / 2);
+  const positions = geometry.attributes.position, colors = [];
+  const lowland = new THREE.Color('#111825'), shadow = new THREE.Color('#121c2a');
+  const rim = new THREE.Color('#303f52'), color = new THREE.Color();
+  for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) {
+    const u = column / columns * 2 - 1;
+    const x = u * (5800 + 17000 * u ** 4);
+    const coast = northShore(x), foot = northFoothill(x), crest = northCrest(x);
+    const inland = rows - row;
+    const z = inland === 0 ? coast + 12 : inland <= terraces.length
+      ? THREE.MathUtils.lerp(coast, foot, terraces[inland - 1])
+      : foot - crest * slopes[inland - terraces.length - 1];
+    positions.setXYZ(row * (columns + 1) + column, x, northHeight(x, z), z);
+    const depth = foot - z;
+    const skyLight = THREE.MathUtils.smoothstep(depth / crest, .63, 1) * .85;
+    const folds = fbm(x / 410 + z / 690, z / 290, 3);
+    color.copy(lowland).lerp(shadow, THREE.MathUtils.smoothstep(depth, -80, 130))
+      .lerp(rim, skyLight * (.75 + .25 * folds));
+    colors.push(color.r, color.g, color.b);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  // 对岸山坡保留轮廓天光，避免地平线雾色抬亮楼脚。
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'harbour-mountain';
+  scene.add(mesh);
+  return mesh;
 }
-/**
- * 主图前景：机位脚下的山脊（10 米精度的局部地形，叠几座小土包，轮廓不是一条直线）+ 山脊上零星的住宅灯。
- * 返回灯光数组（并入全城点光）。
- */
+
 export function farRidges(scene, horizon) {
   const P = [], I = [], segs = 260;
   for (let i = 0; i <= segs; i++) {

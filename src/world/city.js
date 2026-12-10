@@ -1,27 +1,30 @@
-// 城市总装（v5：真实尺度 + 宏观城市 + 大气；v4 的路网、城区、地理骨架不变）
+// 总装城市地形、路网、场所和大气。
 // 骨架是路网（world.js）：体育场环路 + 8 条放射主干道 + 滨海快速路 + 外环 + 跨海大桥 + 各城区自己方向的支路小街；
 // 主光源是路灯和车流，建筑只是背景暗点；密度场决定高度和亮度（CBD 又密又高又亮，往外变成矮的暖光住宅，再到稀疏郊区）。
-// buildCity() 搭城市、places.js 的 BUILDERS 逐个构建场所的结构保持不变：场所布局仍集中在 LAYOUT。
+// 在 LAYOUT 中集中定义场所布局，场所模型由 BUILDERS 构建。
 import * as THREE from 'three';
-import { C, rng, neon, glowTex, facade, bake, canvas, tex, signTex, DISTRICT_INDEX, FACADE_U, LAMP_U, LAMP_GLSL, disk } from './kit.js';
+import { rng, neon, glowTex, bake, canvas, tex, disk } from './kit.js';
+import { facade, DISTRICT_INDEX, FACADE_U, LAMP_U, LAMP_GLSL } from './facade.js';
 import { waterMaterial } from './water.js';
 import { buildStadium } from './city-stadium.js';
 import { BUILDERS, buildHarbor, setPlaceQuality } from './places.js';
 import { buildBridgeFlow, buildFxFlow } from './flows.js';
 import { lightPoints, sky, haze, SKY, applyHeightFog, lampColor, FOG_A } from './atmos.js';
-import { midLots, macroLights, northTerrain, farRidges } from './macro.js';
+import { midLots, macroLights, northTerrain, northShore, farRidges } from './macro.js';
 import { buildShips } from './ships.js';
+import { harbourSkyline } from './harbour.js';
+import { buildStreetStyle, residentialStyle } from './street-style.js';
 import { buildFinance, heroes, HEROES, plaza, addTrees } from './cbd.js';
 import { buildScreens } from './screens.js';
 import { createVenueLod } from './lod.js';
-import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, PARK, inPark, RING, onLand, zoneOf, density, districtOf, PARKS, CANAL, CANAL_W, RAIL, RAIL_LINE, distToLine,
+import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, PARKS, CANAL, CANAL_W, RAIL, RAIL_LINE,
   buildNetwork, buildLots, roadMesh, lampData } from './world.js';
 
 import { LAYOUT } from './catalog.js';
 export { LAYOUT, DISTRICTS } from './catalog.js';
 
-// ---------- 地面、水、河、岛 ----------
-function landGeometry() {
+// ---------- 地面、水、河 ----------
+function coastOutline() {
   const pts = [];
   for (let x = -9000; x <= 9000; x += 40) pts.push([x, coastZ(x)]);
   // 港口突堤的直角边
@@ -30,12 +33,28 @@ function landGeometry() {
   out.sort((a, b) => a[0] - b[0] || (a[0] === PORT.x0 ? b[1] - a[1] : a[1] - b[1]));
   out.unshift([-60000, coastBase(-9000)]);
   out.push([60000, coastBase(9000)]);
-  const pos = [], index = [];
-  out.forEach(([x, z], i) => {
-    pos.push(x, 0, z, x, 0, 60000);
-    if (i && x !== out[i - 1][0]) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+  return out;
+}
+
+function shoreGeometry(outline, depths, sea = false) {
+  const pos = [], uv = [], index = [];
+  const width = depths.length;
+  outline.forEach(([x, coast], i) => {
+    for (let j = 0; j < width; j++) {
+      const z = typeof depths[j] === 'function' ? depths[j](x) : depths[j] ?? coast;
+      pos.push(x, 0, z);
+      if (sea) uv.push(.5 + x / 160000, .5 - z / 160000);
+      if (!i || !j || x === outline[i - 1][0]) continue;
+      const a = (i - 1) * width + j - 1, b = i * width + j - 1;
+      index.push(a, a + 1, b, b, a + 1, b + 1);
+    }
   });
-  return new THREE.BufferGeometry().setIndex(index).setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const geometry = new THREE.BufferGeometry().setIndex(index).setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (sea) {
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.computeVertexNormals();
+  }
+  return geometry;
 }
 function groundMat() {
   // 地面：几乎全黑；城市灯光在地面的暖色溢出；账本细网格只作极淡底纹，出块心跳扫过时短暂显现
@@ -73,17 +92,23 @@ function groundMat() {
 }
 function terrain(scene, SK) {
   const gm = groundMat();
-  const land = new THREE.Mesh(landGeometry(), gm); land.position.y = .4; scene.add(land);
+  const outline = coastOutline();
+  const land = new THREE.Mesh(shoreGeometry(outline, [null, 60000]), gm);
+  land.position.y = .4;
+  scene.add(land);
   // 岛的轮廓：椭圆外扩 0–10% 的起伏，不要完美椭圆
   const ig = disk(1, 128), ip = ig.attributes.position;
   for (let i = 1; i < ip.count; i++) { const a = Math.atan2(ip.getY(i), ip.getX(i)), k = 1.04 + .04 * Math.sin(3 * a + .5) + .02 * Math.sin(8 * a + 1.3); ip.setXY(i, ip.getX(i) * k, ip.getY(i) * k); }
   const isl = new THREE.Mesh(ig, gm); isl.rotation.x = -Math.PI / 2; isl.scale.set(ISLAND.rx, ISLAND.rz, 1); isl.position.set(ISLAND.cx, .4, ISLAND.cz); scene.add(isl);
   const wm = waterMaterial(SK.water, 900);
-  // v8：海面推后一点深度（多边形偏移）。陆地只比海面高 0.4 米，俯瞰 3 公里外深度精度约 0.2 米，海面会从地面下“穿”出来，成一条条横向的深色矩形
+  // 海面推后一点深度（多边形偏移）。陆地只比海面高 0.4 米，俯瞰 3 公里外深度精度约 0.2 米，海面会从地面下“穿”出来，成一条条横向的深色矩形
   wm.polygonOffset = true; wm.polygonOffsetFactor = 2; wm.polygonOffsetUnits = 8;
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000), wm); sea.rotation.x = -Math.PI / 2; sea.position.y = 0; scene.add(sea);
+  // 海面两端贴合岸线，山脊背后露出天空。
+  const sea = new THREE.Mesh(shoreGeometry(outline, [x => northShore(x) - 24, null], true), wm);
+  sea.name = 'harbour-water';
+  scene.add(sea);
   // 河：一条贴地的水面带
-  // 河 + 内河（v8）：同一个网格（一次绘制）
+  // 河 + 内河：同一个网格（一次绘制）
   const P = [], I = [];
   const ribbon = (L, W) => { const b0 = P.length / 3; L.forEach(([x, z], i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1; P.push(x - tz / l * W / 2, .5, z + tx / l * W / 2, x + tz / l * W / 2, .5, z - tx / l * W / 2); if (i) I.push(b0 + i * 2 - 2, b0 + i * 2 - 1, b0 + i * 2, b0 + i * 2, b0 + i * 2 - 1, b0 + i * 2 + 1); }); };
   ribbon(RIVER, RIVER_W); ribbon(CANAL, CANAL_W);
@@ -93,9 +118,9 @@ function terrain(scene, SK) {
 }
 
 // ---------- 建筑 ----------
-/** 街区楼：一个 InstancedMesh（一次绘制）；楼型、城区、色温放在实例属性 aInfo，窗灯规则沿用 v2/v3 */
+/** 街区楼共用一次绘制，以实例属性 aInfo 记录各楼的立面和窗灯参数。 */
 /**
- * 街灯投影贴图（v7）：把核心区每盏街灯在地面上的暖色光斑画进一张俯视贴图（约 1.5 米 / 像素），
+ * 街灯投影贴图：把核心区每盏街灯在地面上的暖色光斑画进一张俯视贴图（约 1.5 米 / 像素），
  * 同时把建筑占地画成一张模糊的遮蔽贴图。两张图都是一次性 Canvas 2D 绘制，运行时只是纹理取样（0 次额外绘制）。
  */
 function lampMaps(L, nCore, lots, quality) {
@@ -128,7 +153,7 @@ function lampMaps(L, nCore, lots, quality) {
   return { size: N, lamps: n, metersPerPx: +(W / N).toFixed(2) };
 }
 /**
- * 楼顶小几何（v7）：较高的楼顶上放 1–3 个设备箱 / 水箱（一个 InstancedMesh、去底面的立方体，每个 10 个三角形），
+ * 楼顶小几何：较高的楼顶上放 1–3 个设备箱 / 水箱（一个 InstancedMesh、去底面的立方体，每个 10 个三角形），
  * 配合着色器里画的女儿墙、设备格和砾石噪声，楼顶不再是一块平黑板。
  */
 function roofBoxes(scene, lots, quality) {
@@ -149,19 +174,21 @@ function roofBoxes(scene, lots, quality) {
 }
 /** 单位立方体去掉底面（−y 面是 index 的第 18–23 位） */
 export function openBox() { const g = new THREE.BoxGeometry(1, 1, 1), a = g.index.array; g.setIndex([...a.slice(0, 18), ...a.slice(24)]); g.clearGroups(); return g; }
-function buildings(scene, lots) {
-  const r = rng(5), n = lots.length;
-  // v6.1：去掉看不见的底面（每栋 12 → 10 个三角形），给船和预算腾空间
+function buildings(scene, lots, { harbour = false, windowTime } = {}) {
+  const n = lots.length;
+  // 去掉看不见的底面（每栋 12 → 10 个三角形），给船和预算腾空间
   const geo = openBox().translate(0, .5, 0), info = new Float32Array(n * 4);
+  const shape = new Float32Array(n * 4);
   // 夜景：楼体本身几乎不可见（只看得见窗），所以压低环境反射与底色——否则像打了灯的模型
-  const fm = facade({ base: '#141a24', metal: .4, rough: .6 }); fm.envMapIntensity = .06; // RoomEnvironment 是白色室内灯板，夜里幕墙不该反射它
+  const fm = facade({ base: '#141a24', metal: .4, rough: .6, harbour, windowTime }); fm.envMapIntensity = .06; // RoomEnvironment 是白色室内灯板，夜里幕墙不该反射它
   const mesh = new THREE.InstancedMesh(geo, fm, n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   lots.forEach((b, i) => {
-    q.setFromAxisAngle(Y, b.rot); m4.compose(P.set(b.x, 0, b.z), q, S.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m4);
-    info.set([b.style, DISTRICT_INDEX[b.district], 0, -1], i * 4);
+    q.setFromAxisAngle(Y, b.rot); m4.compose(P.set(b.x, b.y ?? 0, b.z), q, S.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m4);
+    info.set([b.style, DISTRICT_INDEX[b.district], b.y ?? 0, b.occ ?? -1], i * 4);
+    shape[i * 4 + 3] = b.atmosphere ?? 0;
   });
-  geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4)); geo.setAttribute('aShp', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+  geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4)); geo.setAttribute('aShp', new THREE.InstancedBufferAttribute(shape, 4));
   scene.add(mesh);
   return mesh;
 }
@@ -172,7 +199,7 @@ function portYard(scene, lights) {
   for (let x = PORT.x0 + 30; x < PORT.x1 - 30; x += 15) for (let z = PORT.z0 + 70; z < PORT.z1 - 18; z += 3.2) {
     if (Math.floor((x - PORT.x0) / 75) % 2 === 1 && (x - PORT.x0) % 75 < 18) continue;       // 堆场之间的车道
     if (Math.floor((z - PORT.z0) / 40) % 3 === 2) continue;
-    const hgt = 1 + Math.floor(r() * 4); boxes.push([x, hgt, z]); // v7：一垛一个实例（按层数拉高），省三角面给楼顶小几何
+    const hgt = 1 + Math.floor(r() * 4); boxes.push([x, hgt, z]); // 一垛一个实例（按层数拉高），省三角面给楼顶小几何
   }
   const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0).scale(12, 2.6, 2.9), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .3, emissive: '#3a2410', emissiveIntensity: .55 }), boxes.length);
   const m4 = new THREE.Matrix4(); boxes.forEach(([x, k, z], i) => { mesh.setMatrixAt(i, m4.makeScale(1, k, 1).setPosition(x, 0, z)); mesh.setColorAt(i, pal[Math.floor(r() * pal.length)]); });
@@ -191,7 +218,7 @@ function portYard(scene, lights) {
   return boxes.length;
 }
 /**
- * v8 暗区的内容：西山（一座低矮暗丘）、铁路编组站（暗色道砟 + 反光的钢轨 + 成排车厢 + 几根高杆灯）、向东出城的铁路线。
+ * 暗区的内容：西山（一座低矮暗丘）、铁路编组站（暗色道砟 + 反光的钢轨 + 成排车厢 + 几根高杆灯）、向东出城的铁路线。
  * 三次绘制：山、轨道面（编组站 + 铁路线合成一个网格）、车厢（实例化）。
  */
 function darkLands(scene, L) {
@@ -260,7 +287,7 @@ function darkLands(scene, L) {
   }
   return { cars: cars.length };
 }
-/** 核心区上空极淡的光穹（v8）：城市灯光把低空的薄雾照亮——暖色、非常克制，鸟瞰时只是一层若有若无的暖晕 */
+/** 核心区上空极淡的光穹：城市灯光把低空的薄雾照亮——暖色、非常克制，鸟瞰时只是一层若有若无的暖晕 */
 function coreDome(scene) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uK: { value: .03 }, uC: { value: new THREE.Color('#ffb784') } },
@@ -282,11 +309,11 @@ function bridgeTowers(scene, bridge) {
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
   g.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: new THREE.Color('#e8eeff').multiplyScalar(.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
   scene.add(g);
-  return tops; // 两座桥塔塔顶（v7.1：“跨链桥”地图标注的锚点）
+  return tops; // 两座桥塔塔顶（“跨链桥”地图标注的锚点）
 }
 
-// ---------- 其余光点：郊区住宅灯、远景灯海、对岸小岛、市集霓虹、体育场广场灯、公园步道灯、航空障碍灯 ----------
-function extraLights(L, net, lots, quality) {
+// ---------- 其余光点：郊区住宅灯、远景灯海、市集霓虹、体育场广场灯、公园步道灯、航空障碍灯 ----------
+function extraLights(L, net, lots, quality, signHosts) {
   const r = rng(17), c = new THREE.Color(), push = (x, y, z, hex, k, size) => { c.set(hex).multiplyScalar(k); L.push(x, y, z, c.r, c.g, c.b, size); };
   const low = quality === 'low';
   // 郊区：沿郊区小街两侧零散的暖灯（住宅门灯、窗灯），越往外越稀
@@ -301,7 +328,7 @@ function extraLights(L, net, lots, quality) {
       const cc = lampColor(r, .5); L.push(x + nx * o * side, 3 + r() * 4, z + nz * o * side, cc.r, cc.g, cc.b, 4.5);
     }
   }
-  // v5：外环以外的远郊街网、卫星城、出城高速和远景灯海移到 macro.js（三层宏观尺度）
+  // 外环以外的远郊街网、卫星城、出城高速和远景灯海移到 macro.js（三层宏观尺度）
   // 对岸小岛：港区和住宅的零散灯
   // 三个小镇簇（码头镇、住宅、物流园）+ 零散灯；不是均匀撒点
   const itowns = [[-.55, .25, 260], [.1, -.1, 340], [.6, .2, 220]];
@@ -313,13 +340,13 @@ function extraLights(L, net, lots, quality) {
   }
   // 市集区：密集的小霓虹招牌（粉、琥珀、紫，少量青）
   for (const b of lots) {
-    if (b.style !== 3 || r() < .35) continue;
+    if (b.style !== 3 || r() < .35 || signHosts.has(b)) continue;
     const k = 1 + Math.floor(r() * 3);
     for (let j = 0; j < k; j++) push(b.x + (r() - .5) * b.w, 3 + r() * Math.min(10, b.h), b.z + (r() - .5) * b.d, ['#ff4fa3', '#ffb04a', '#c06bff', '#ff7a4a', '#6fe3ff'][Math.floor(r() * (r() < .9 ? 4 : 5))], .8, 4);
   }
-  // v6：体育场外的停车场灯阵取消，改成广场（cbd.js 的 plaza：铺装、树阵、步道灯、入口广场）
+  // 体育场外的停车场灯阵取消，改成广场（cbd.js 的 plaza：铺装、树阵、步道灯、入口广场）
   // 公园：几条步道上的暖白小灯（公园本身是暗的）
-  for (const P of PARKS) { // v8：每座公园都只有稀疏的步道灯（山丘上的步道灯放在山坡高度上）
+  for (const P of PARKS) { // 每座公园都只有稀疏的步道灯（山丘上的步道灯放在山坡高度上）
     const yy = (k) => 3 + (P.hill ? P.hill * Math.pow(Math.max(0, 1 - k * k / .67), .7) : 0);
     for (let a = 0; a < 6.283; a += P.hill ? .2 : .13) { const k = .62 + .18 * Math.sin(a * 3 + 1); push(P.cx + Math.cos(a) * P.rx * k, yy(k), P.cz + Math.sin(a) * P.rz * k, '#ffe0b0', .4, 3); }
     for (let t = -1; t <= 1; t += P.hill ? .1 : .06) push(P.cx + t * P.rx * .9, yy(Math.abs(t) * .9) * (P.hill ? 1 : 1), P.cz + t * P.rz * .4, '#ffe0b0', .45, 3.5);
@@ -335,35 +362,51 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   scene.fog = new THREE.FogExp2(SK.hor, FOG_A);
   // 楼体颜色来自天光：半球光（天 = 灰蓝，地 = 近黑），楼体是深灰蓝而不是黑块
   scene.add(new THREE.HemisphereLight(...SK.hemi)); FACADE_U.uSkyAmb.value.set(SK.hemi[0]).multiplyScalar(SK.hemi[2] / .3);
-  FACADE_U.uSkyHor.value.set(SK.hor); FACADE_U.uSkyTop.value.set(SK.mid); // v7：幕墙反射的天空渐变
+  FACADE_U.uSkyHor.value.set(SK.hor); FACADE_U.uSkyTop.value.set(SK.mid); // 幕墙反射的天空渐变
   const stadiumLight = new THREE.PointLight('#dfe8ff', 5, 380, 1.3); stadiumLight.position.set(0, 90, 0); scene.add(stadiumLight);
   sky(scene, SK);
   haze(scene, { k: SK.haze });
   const ground = terrain(scene, SK);
-  northTerrain(scene); farRidges(scene, SK.hor);
-  const clear = LAYOUT.filter((p) => p.clear).map((p) => [p.pos[0], p.pos[1], p.clear]).concat(HEROES.map((h) => [h.x, h.z, h.w * 1.2])); // v6：地标塔带裙楼，让出的范围加大
+  const northGround = northTerrain(scene, quality);
+  farRidges(scene, SK.hor);
+  const clear = LAYOUT.filter((p) => p.clear).map((p) => [p.pos[0], p.pos[1], p.clear]).concat(HEROES.map((h) => [h.x, h.z, h.w * 1.2])); // 地标塔带裙楼，让出的范围加大
   const net = buildNetwork(clear, { quality });
-  const roads = roadMesh(net.roads); scene.add(roads.mesh);
+  const br = net.majors.find(m => m.name === 'bridge');
+  const skyline = harbourSkyline(scene, quality, br, northGround);
+  const harbourTime = quality === 'low' ? null : { value: 0 };
+  buildings(scene, skyline.lots, { harbour: true, windowTime: harbourTime }).name = 'harbour-skyline';
+  const roads = roadMesh([...net.roads, ...skyline.roads]); scene.add(roads.mesh);
   const lots = buildLots(net.majors, clear, { quality });
   const L = lampData(net.roads);
-  // 金融区（v6）：高街区合并成“裙楼 + 塔楼”，被取代的地块不再进普通楼的实例
+  // 金融区：高街区合并成“裙楼 + 塔楼”，被取代的地块不再进普通楼的实例
   const fin = buildFinance(scene, lots, L);
-  const leds = buildScreens(scene); // v7.1：金融区 LED 屏（一张图集、一次绘制）
-  buildings(scene, lots.filter((b) => !fin.used.has(b)));
+  const leds = buildScreens(scene); // 金融区 LED 屏（一张图集、一次绘制）
+  const streetLots = lots.filter((b) => !fin.used.has(b));
+  const street = buildStreetStyle(scene, net.roads, streetLots, quality);
+  buildings(scene, streetLots.map((b) => ({ ...b, style: residentialStyle(b) })));
   // 中景环带（5–15 km）：第二个 InstancedMesh，低矮楼体，窗光在着色器里自动退化成平均微光
   const mids = midLots({ quality }); buildings(scene, mids);
   heroes(scene, L, quality);
   const ptrees = []; L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
   const boxes = portYard(scene, L);
-  darkLands(scene, L); coreDome(scene); // v8：西山、编组站、铁路线、内河堤岸灯；核心区光穹
-  // 港湾里的船（v6.1）：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
-  const shipRefl = [], shipInfo = buildShips(scene, L, shipRefl);
-  const bridgeTops = bridgeTowers(scene, net.majors.find((m) => m.name === 'bridge'));
-  extraLights(L, net, lots, quality);
+  darkLands(scene, L); coreDome(scene); // 西山、编组站、铁路线、内河堤岸灯；核心区光穹
+  // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
+  const shipRefl = [], shipInfo = buildShips(scene, L, shipRefl, quality);
+  const bridgeTops = bridgeTowers(scene, br);
+  extraLights(L, net, lots, quality, street.hosts);
   const nCore = L.length / 7, macro = macroLights(L, { quality });
-  const lmInfo = lampMaps(L, nCore, lots, quality); // v7：街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
+  const lmInfo = lampMaps(L, nCore, lots, quality); // 街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
   const roofInfo = quality === 'low' ? 0 : roofBoxes(scene, lots.filter((b) => !fin.used.has(b)), quality);
-  scene.add(lightPoints(L, { maxPx: 16 }));
+  const northLights = lampData(skyline.roads.slice(0, 1), skyline.lights);
+  const harbourLights = lightPoints(northLights, { maxPx: 7, twinkle: harbourTime ? .22 : 0 });
+  harbourLights.name = 'harbour-street-and-slope-lights';
+  scene.add(lightPoints(L, { maxPx: 16 }), harbourLights);
+  if (harbourTime) {
+    const towerBeacons = lightPoints(skyline.beacons, { maxPx: 5, beacon: true });
+    towerBeacons.name = 'harbour-tower-beacons';
+    for (const points of [harbourLights, towerBeacons]) points.material.uniforms.uTime = harbourTime;
+    scene.add(towerBeacons);
+  }
   setPlaceQuality(quality);
 
   const harbor = buildHarbor().group;
@@ -400,8 +443,8 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
   for (let x = -1500; x <= 100; x += 12 + rr() * 10) refl.push([x, coastZ(x) - 4, rr() < .6 ? '#ffd8a8' : '#cfe0ff', 8 + rr() * 8, 300, .2 + rr() * .2]);
   for (const H of HEROES) refl.push([H.x, coastZ(H.x) - 6, H.crown ? '#e6eeff' : '#cfe0ff', H.w * .6, 520, H.crown ? .5 : .3]);
   for (let x = PORT.x0 + 26; x < PORT.x1; x += 52) refl.push([x, PORT.z0 - 4, '#ffa04a', 14, 320, .55]);
-  const br = net.majors.find((m) => m.name === 'bridge'); for (let i = 4; i < br.pts.length - 4; i += 4) refl.push([br.pts[i][0], br.pts[i][1], '#ffa04a', 8, 140, .4]);
-  refl.push(...shipRefl);
+  for (let i = 4; i < br.pts.length - 4; i += 4) refl.push([br.pts[i][0], br.pts[i][1], '#ffa04a', 8, 140, .4]);
+  refl.push(...shipRefl, ...skyline.reflections);
   const bridgeTraffic = buildBridgeFlow(scene, br, places.mint.group.position);
   const aimRefl = reflections(scene, refl);
   applyHeightFog(scene);
@@ -412,11 +455,12 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
     const { position } = camera;
     if (++lodFrames >= 6 || position.distanceToSquared(lastLodCamera) > 20 ** 2) {
       for (const [, exterior] of lods) exterior.update(position);
+      street.updateView(position);
       lastLodCamera.copy(position);
       lodFrames = 0;
     }
   }
-  return { places, bridgeTops, bridgeTraffic, screens: leds, updateView, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: L.length / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: macro.north, roads: net.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
+  return { places, bridgeTops, bridgeTraffic, screens: leds, updateView, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + skyline.beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
     lodStats() {
       const nearIds = [];
       let keep = 0;
@@ -428,7 +472,8 @@ export function buildCity(scene, { quality = 'high', exteriors, buildNewsstand }
       return { near: nearIds.length, far: lods.length - nearIds.length, keep, nearIds };
     },
     update(t, opts = {}) {
-      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
+      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); street.update(t, opts.reduced); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
+      if (harbourTime) harbourTime.value = opts.reduced ? -1 : t;
       if (opts.camera) updateView(opts.camera);
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };
@@ -439,7 +484,7 @@ let streakT;
 function streakTex() {
   if (streakT) return streakT;
   const [c, g] = canvas(64, 1024), r = rng(5); g.clearRect(0, 0, 64, 1024);
-  // v6.1：细波纹把倒影打碎——行距更大、约三成行直接断开、离光源越远越淡（指数 1.1 → 1.9）
+  // 细波纹把倒影打碎——行距更大、约三成行直接断开、离光源越远越淡（指数 1.1 → 1.9）
   for (let y = 0; y < 1024; y += 4 + r() * 7) {
     if (y > 40 && r() < .3) continue;
     const v = y / 1024, w = (.2 + r() * .8) * 64 * (1 - v * .5), a = Math.pow(1 - v, 1.9) * (.25 + r() * .75);
@@ -455,11 +500,12 @@ export function reflections(scene, pts) {
   mesh.frustumCulled = false; scene.add(mesh); const hasFree = pts.some((p) => p[6]);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   return (cam) => {
-    const over = cam.position.z < coastZ(cam.position.x) - 5 && !onIsland(cam.position.x, cam.position.z);
+    const over = cam.position.z < coastZ(cam.position.x) - 5 && cam.position.z > northShore(cam.position.x) + 2
+      && !onIsland(cam.position.x, cam.position.z);
     mesh.visible = over || hasFree; if (!mesh.visible) return;
     // 倒影长度随光源到镜头的距离变长（低机位看远处灯，倒影会被水波拉成长竖条）
-    // v6.1：倒影缩短（下限 len·.55、随距离 D·.6 增长、上限 1100 m，v5/v6 是 len、D·.88、2600 m），宽度增长放缓（D/800 → D/1200）；
-    // 船的倒影（free）：固定短长度（50–120 m，不随距离拉长），镜头在陆上也显示；岸线倒影只在镜头位于水面上方时显示
+    // 岸线倒影最长 1100 米，远处略加宽。
+    // 标记为固定长度的倒影包括船灯和对岸灯光，从陆上也可见。
     pts.forEach(([x, z, , w, len, , free], i) => { if (!over && !free) { mesh.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; } const a = Math.atan2(cam.position.x - x, cam.position.z - z), D = Math.hypot(cam.position.x - x, cam.position.z - z), l = free ? len : Math.min(Math.max(len * .55, D * .6), 1100), ww = w * Math.max(1, D / 1200); q.setFromAxisAngle(Y, a); m4.compose(P.set(x + Math.sin(a) * l * .5, .3, z + Math.cos(a) * l * .5), q, S.set(ww, 1, l)); mesh.setMatrixAt(i, m4); });
     mesh.instanceMatrix.needsUpdate = true;
   };

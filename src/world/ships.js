@@ -1,24 +1,37 @@
-// 港湾里的船（v6.1）：几艘亮灯的船只做点缀，不做新主体。
-// 真实尺度：集装箱船约 300 m 靠在岸桥下，邮轮约 250 m 靠在 CBD 西侧邮轮码头，2–3 艘渡轮 / 拖轮 / 游艇在海峡里，1 艘锚泊船只亮锚灯。
-// 绘制开销：所有船体 + 箱垛合成 1 个网格（顶点色），所有舷窗灯带合成 1 个网格（一张窗格贴图），所有航迹合成 1 个网格；
-// 甲板灯、航行灯（左舷红、右舷绿、桅顶白）、锚灯并入城市统一的灯点（lightPoints，0 次额外绘制）。
+// 港湾里的船：几艘亮灯的船只做点缀，不做新主体。
+// 真实尺度：集装箱船约 300 m 靠在岸桥下，邮轮约 250 m 靠在 CBD 西侧邮轮码头，三艘渡轮与两艘红帆船在海峡里，1 艘锚泊船只亮锚灯。
+// 靠泊船共用网格。航行船单独合批，舷灯、航迹与倒影随船体同步。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rng, canvas, tex, hullGeometry } from './kit.js';
+import { rng, canvas, tex, hullGeometry, prism } from './kit.js';
+import { lightPoints } from './atmos.js';
 import { coastZ, PORT } from './world.js';
 
 // 船的布置：x/z 为船中心，rot 为船首朝向（0 = 朝 +x）。船体局部坐标：+x 船首，+z 右舷（绿灯），−z 左舷（红灯）
 // 邮轮码头：大桥东侧、港区西侧的一段岸线（x −5…245），船身顺着岸线方向
 const terminal = (() => { const x0 = -5, x1 = 245, a = Math.atan2(-(coastZ(x1) - coastZ(x0)), x1 - x0);
   return { x: (x0 + x1) / 2, z: (coastZ(x0) + coastZ(x1)) / 2 - 34, rot: a }; })();
-export const SHIPS = [
+const SHIPS = [
   { kind: 'box', len: 300, beam: 42, x: 845, z: PORT.z0 - 25, rot: 0 },                      // 集装箱船：靠在港区三台岸桥下
   { kind: 'cruise', len: 250, beam: 34, ...terminal },                                       // 邮轮：大桥东侧的邮轮码头
-  { kind: 'ferry', len: 55, beam: 13, x: -620, z: -1650, rot: -Math.PI / 2 + .15, wake: 1 }, // 双层渡轮：从岛上开回城里
-  { kind: 'tug', len: 32, beam: 11, x: -480, z: -1300, rot: Math.PI + .35, wake: .7 },       // 拖轮：在大桥西侧往西走
-  { kind: 'yacht', len: 42, beam: 9, x: -850, z: -1800, rot: 2.6, wake: .8 },                // 游艇：岛边慢速往西
+  { kind: 'ferry', len: 52, beam: 12.5, x: 240, z: -1430, rot: .08, wake: .90, route: [185, 85, .045, -.28] },
+  { kind: 'ferry', len: 46, beam: 11.5, x: 540, z: -1630, rot: -.38, wake: .65, route: [177, 104, .041, -.46] },
+  { kind: 'ferry', len: 49, beam: 12, x: -1670, z: -1530, rot: 2.82, wake: .65, route: [285, 106, .028, .30] },
+  { kind: 'junk', len: 31, beam: 8, x: -20, z: -1190, rot: .03, wake: .34, route: [112, 54, .042, -.12] },
+  { kind: 'junk', len: 34, beam: 9, x: -1080, z: -1770, rot: 2.93, wake: .30, route: [157, 70, .036, .25] },
   { kind: 'anchor', len: 190, beam: 30, x: 600, z: -1650, rot: -.5 },                        // 锚泊散货船：只亮首尾锚灯
 ];
+
+function sailPose(ship, time) {
+  const [along, across, rate, drift] = ship.route;
+  // 在椭圆长边横渡，靠近转向区时缓慢掉头。
+  const phase = time * rate + drift;
+  const u = along * Math.sin(phase), v = across * (1 - Math.cos(phase));
+  const ca = Math.cos(ship.rot), sa = Math.sin(ship.rot);
+  const du = along * Math.cos(phase), dv = across * Math.sin(phase);
+  return { x: ship.x + u * ca + v * sa, z: ship.z - u * sa + v * ca,
+    rot: ship.rot - Math.atan2(dv, du) };
+}
 
 let winT;
 /** 舷窗贴图：上半是密排的客舱窗（约 65% 亮），下半是稀疏的驾驶楼窗（约 30% 亮）；每格亮度随机 */
@@ -50,16 +63,25 @@ function wakeTex() {
 /**
  * 建船：返回统计和每帧更新函数，灯点追加到 L（每灯 7 个数），倒影追加到 refl（free=true：镜头在陆上也显示）
  */
-export function buildShips(scene, L, refl) {
-  const r = rng(303), hulls = [], wins = [], wakes = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3(), col = new THREE.Color();
+export function buildShips(scene, L, refl, quality) {
+  const r = rng(303), docked = { hulls: [], wins: [], wakes: [] }, movers = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3(), col = new THREE.Color();
   const tint = (geo, hex, k = 1) => { col.set(hex).multiplyScalar(k); const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
   const strip = (geo) => { geo.deleteAttribute('normal'); return geo; };
-  for (const S of SHIPS) {
+  const ships = quality === 'low' ? SHIPS.filter(ship => !ship.route) : SHIPS;
+  for (const S of ships) {
     const { len, beam } = S, hw = beam / 2;
-    m4.makeRotationY(S.rot).setPosition(S.x, 0, S.z);
+    const moving = Boolean(S.route);
+    const batch = moving ? { hulls: [], wins: [], wakes: [], lights: [], refs: [] } : docked;
+    const { hulls, wins, wakes } = batch;
+    if (moving) movers.push({ ...batch, ship: S });
+    if (moving) m4.identity();
+    else m4.makeRotationY(S.rot).setPosition(S.x, 0, S.z);
     const P = (x, y, z) => v.set(x, y, z).applyMatrix4(m4);
-    const light = (x, y, z, hex, k, size) => { P(x, y, z); col.set(hex).multiplyScalar(k); L.push(v.x, v.y, v.z, col.r, col.g, col.b, size); };
-    const ref = (x, z, hex, k, w, l) => { P(x, 0, z); refl.push([v.x, v.z, hex, w, l, k, true]); };
+    const light = (x, y, z, hex, k, size) => { P(x, y, z); col.set(hex).multiplyScalar(k); (moving ? batch.lights : L).push(v.x, v.y, v.z, col.r, col.g, col.b, size); };
+    const ref = (x, z, hex, k, w, l) => { P(x, 0, z);
+      const entry = [v.x, v.z, hex, w, l, k, true];
+      refl.push(entry);
+      if (moving) batch.refs.push({ entry, x, z }); };
     const add = (geo, hex, k) => hulls.push(tint(geo, hex, k).applyMatrix4(m4));
     const blk = (w, h, d, x, y, z, hex, k = 1) => add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex, k);
     // 舷窗灯带：两侧各一条朝外的面片；half=0 密排客舱窗，1 稀疏驾驶楼窗
@@ -73,11 +95,33 @@ export function buildShips(scene, L, refl) {
       }
     };
     // 船体：尖船首 + 方船尾的平面轮廓挤出
-    const fb = { box: 12, cruise: 13, ferry: 5, tug: 4.5, yacht: 3.5, anchor: 9 }[S.kind];
+    const fb = { box: 12, cruise: 13, ferry: 5, anchor: 9, junk: 3.4 }[S.kind];
     const hull = hullGeometry(len, hw, fb + 2).rotateX(-Math.PI / 2).translate(0, -2, 0);
-    add(hull, S.kind === 'cruise' || S.kind === 'yacht' ? '#c9ced6' : '#1a2130', S.kind === 'cruise' || S.kind === 'yacht' ? .09 : .6);
+    add(hull, S.kind === 'cruise' ? '#c9ced6' : '#1a2130', S.kind === 'cruise' ? .09 : .6);
     const red = '#ff3b2e', green = '#3dff7a', white = '#fff4e2';
-    if (S.kind === 'box') {
+    if (S.kind === 'junk') {
+      // 扇形红帆由折面和帆骨构成。深棕船身与两组帆均并入原有船体批次。
+      blk(len * .51, 1.7, beam * .68, -1, fb, 0, '#4a352b', .7);
+      for (const [x, h, span] of [[-5, 24, 15], [8, 18, 10]]) {
+        blk(.35, h + 2, .36, x, fb, 0, '#5c4138');
+        const profile = [[-.9, h], [-span, h * .72]];
+        for (let i = 3; i > 0; i--) {
+          const t = i / 4, u = 1 - t;
+          profile.push([-span * (.76 * u * u + 2 * 1.17 * u * t + t * t),
+            h * (.04 * u * u + 2 * .42 * u * t + .72 * t * t)]);
+        }
+        profile.push([-span * .76, h * .04], [0, 0]);
+        const sail = prism(profile, .24).translate(x, fb + 2.5, 0);
+        add(sail, '#c0443a', 1.06);
+        for (let i = 1; i <= 4; i++) {
+          const width = span * (.93 + .09 * Math.sin(i * .8) - .07 * i);
+          add(new THREE.BoxGeometry(width, .18, .39).translate(x - width / 2, fb + 3 + h * (.13 + i * .136), .12), '#4d2424');
+        }
+      }
+      light(8, fb + 22.5, 0, white, .76, 2.3);
+      light(-12, fb + 2, hw - 1, '#ffd09f', .58, 2.4);
+      ref(-8, hw, '#ca7861', .13, 3.5, 40);
+    } else if (S.kind === 'box') {
       // 箱垛：每 13 m 一个贝位，横向 14 列，高 4–7 层；颜色压暗（夜里只靠甲板灯照到一点）
       const pal = ['#56606c', '#6b5a4f', '#4c605f', '#6f6b62', '#584d60', '#6a3b33'];
       for (let x = -len / 2 + 20; x < len / 2 - 40; x += 13.4) {
@@ -114,34 +158,85 @@ export function buildShips(scene, L, refl) {
       light(len / 2 - 6, fb + 10, 0, white, 1.1, 2.8); light(-len / 2 + 3, fb + 6, 0, white, .9, 2.6);
       ref(len / 2 - 6, 0, '#fff4e2', .1, 5, 60);
     } else {
-      // 小船：渡轮两层客舱、拖轮一个驾驶室、游艇两层流线上层建筑
-      const decks = S.kind === 'ferry' ? 2 : S.kind === 'yacht' ? 2 : 1, dl = S.kind === 'tug' ? len * .3 : len * .62, dx = S.kind === 'tug' ? len * .1 : -len * .05;
-      for (let k = 0; k < decks; k++) { blk(dl - k * len * .12, 2.8, beam - 2 - k, dx - k * len * .04, fb + k * 2.8, 0, S.kind === 'yacht' ? '#cfd4dc' : '#2a3140', S.kind === 'yacht' ? .2 : 1);
-        band(dx - dl / 2 + 1, dx + dl / 2 - 1 - k * len * .12, fb + 1.4 + k * 2.8, 1.1, [hw - 1 - k * .5, -(hw - 1 - k * .5)], S.kind === 'tug' ? 1 : 0, '#ffd6a6', S.kind === 'ferry' ? .8 : .6, 1.1, 3, .9, 2.8); }
-      const mh = fb + decks * 2.8 + (S.kind === 'tug' ? 7 : 4);
+      // 双层渡轮：绿白船身与两层暖光客舱。
+      add(hullGeometry(len * .98, hw * 1.022, 1.4).rotateX(-Math.PI / 2).translate(0, fb - 1.6, 0), '#426b62', .79);
+      blk(5, 3.5, 4.4, -9, fb + 5.6, 0, '#627269', .87);
+      const decks = 2, dl = len * .62, dx = -len * .05;
+      for (let k = 0; k < decks; k++) { blk(dl - k * len * .12, 2.8, beam - 2 - k, dx - k * len * .04, fb + k * 2.8, 0, '#c2c5b0', .56);
+        band(dx - dl / 2 + 1, dx + dl / 2 - 1 - k * len * .12, fb + 1.4 + k * 2.8, 1.1, [hw - 1 - k * .5, -(hw - 1 - k * .5)], 0, '#ffd6a6', .8, 1.1, 3, .9, 2.8); }
+      const mh = fb + decks * 2.8 + 4;
       blk(.6, mh - fb, .6, dx + dl * .2, fb, 0, '#2a3140');
       light(dx + dl * .2, mh, 0, white, 1.4, 3.2);                     // 桅顶白灯
       light(dx + dl * .1, fb + decks * 2.8 + .5, -hw + .5, red, 1.5, 3); // 左舷红
       light(dx + dl * .1, fb + decks * 2.8 + .5, hw - .5, green, 1.5, 3); // 右舷绿
       light(-len / 2 + 1, fb + 1.5, 0, white, .8, 1.8);               // 尾灯
       ref(dx, -hw - 2, '#ffd6a6', .16, 6, 70); ref(dx + dl * .1, -hw - 1, red, .12, 3, 50); ref(dx + dl * .1, hw + 1, green, .12, 3, 50);
-      // 航迹：船尾向后约 3.5 倍船长、2.5 倍船宽，极淡
-      const wl = len * 2.6, ww = beam * 2, g = new THREE.BufferGeometry();
-      const q = [[-len / 2 + 2, -hw * .7], [-len / 2 + 2, hw * .7], [-len / 2 - wl, -ww], [-len / 2 - wl, ww]].map(([x, z]) => P(x, .5, z).toArray());
-      g.setAttribute('position', new THREE.Float32BufferAttribute(q.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
-      g.setIndex([0, 2, 1, 1, 2, 3]); wakes.push(tint(g, '#d6e8ff', .12 * S.wake));
+    }
+    if (moving) {
+      const wl = len * 2.6, ww = beam * 1.5, g = new THREE.BufferGeometry();
+      const q = [[-len / 2 + 2, -hw * .7], [-len / 2 + 2, hw * .7], [-len / 2 - wl, -ww], [-len / 2 - wl, ww]];
+      g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap(([x, z]) => [x, .5, z]), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
+      g.setIndex([0, 2, 1, 1, 2, 3]);
+      wakes.push(tint(g, '#d6e8ff', .34 * S.wake));
     }
   }
-  const hullMesh = new THREE.Mesh(mergeGeometries(hulls.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (!g.attributes.normal) g.computeVertexNormals(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g; })),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .2, envMapIntensity: .05 }));
-  const winMesh = new THREE.Mesh(mergeGeometries(wins), new THREE.MeshBasicMaterial({ map: windowTex(), vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const wakeMesh = new THREE.Mesh(mergeGeometries(wakes), new THREE.MeshBasicMaterial({ map: wakeTex(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  for (const m of [hullMesh, winMesh, wakeMesh]) scene.add(m);
-  const tri = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
-  return { ships: SHIPS.length, calls: 3, tris: Math.round(tri(hullMesh) + tri(winMesh) + tri(wakeMesh)),
-    update(time) {
-      hullMesh.position.y = winMesh.position.y = .13 * Math.sin(time * .84);
-      wakeMesh.material.opacity = .82 + .18 * Math.sin(time * 1.4);
-    },
+  const hullMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .2, envMapIntensity: .05 });
+  hullMaterial.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .23;');
   };
+  const windowMaterial = new THREE.MeshBasicMaterial({ map: windowTex(), vertexColors: true, side: THREE.DoubleSide,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const wakeMaterial = new THREE.MeshBasicMaterial({ map: movers.length ? wakeTex() : null, vertexColors: true,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  let calls = 0, tris = 0;
+  function addMeshes(parent, { hulls, wins, wakes }) {
+    const meshes = [];
+    const hullsWithNormals = hulls.map(source => {
+      const g = source.index ? source.toNonIndexed() : source;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+      return g;
+    });
+    for (const [parts, material] of [[hullsWithNormals, hullMaterial], [wins, windowMaterial], [wakes, wakeMaterial]]) {
+      if (!parts.length) continue;
+      const g = mergeGeometries(parts);
+      const mesh = new THREE.Mesh(g, material);
+      if (material === wakeMaterial) mesh.name = 'ship-wake';
+      parent.add(mesh);
+      meshes.push(mesh);
+      calls++;
+      tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    }
+    return meshes;
+  }
+  addMeshes(scene, docked);
+  for (const mover of movers) {
+    const group = new THREE.Group();
+    group.name = 'harbour-' + mover.ship.kind;
+    const meshes = addMeshes(group, mover);
+    if (mover.lights.length) { group.add(lightPoints(mover.lights, { maxPx: 12 })); calls++; }
+    mover.group = group;
+    mover.wake = meshes.find(mesh => mesh.name === 'ship-wake');
+    scene.add(group);
+  }
+  function update(time) {
+    if (!movers.length) return;
+    wakeMaterial.opacity = .83 + .17 * Math.sin(time * 1.4);
+    for (const { ship, group, wake, refs } of movers) {
+      const { x, z, rot } = sailPose(ship, time);
+      const lift = .14 * Math.sin(time * 1.2 + ship.x);
+      group.position.set(x, lift, z);
+      group.rotation.y = rot;
+      wake.position.y = -lift;
+      const ca = Math.cos(rot), sa = Math.sin(rot);
+      for (const ref of refs) {
+        ref.entry[0] = x + ref.x * ca + ref.z * sa;
+        ref.entry[1] = z - ref.x * sa + ref.z * ca;
+      }
+    }
+  }
+  update(0);
+  return { ships: ships.length, calls, tris, update };
 }

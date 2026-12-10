@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { t } from '../../world/i18n-city-common.js';
-import { box, canvas, fbox, neon, panel, signTex, tex } from '../../world/kit.js';
+import { box, canvas, neon, panel, signTex, tex } from '../../world/kit.js';
+import { fbox } from '../../world/facade.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
 const stone = new THREE.MeshStandardMaterial({ color: '#1d2333', roughness: .55, metalness: .2 });

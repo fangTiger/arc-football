@@ -1,7 +1,8 @@
-// 城市骨架（v4）：地理（海岸线、河、公园、城区分区）+ 路网（环路、放射主干道、滨海快速路、跨海大桥、外环、支路、小街）
+// 城市骨架：地理（海岸线、河、公园、城区分区）+ 路网（环路、放射主干道、滨海快速路、跨海大桥、外环、支路、小街）
 // 单位：米。体育场在原点；北（-z）是海。路网是整座城市的骨架，街区和楼都按路网切分。
 import * as THREE from 'three';
-import { rng , LAMP_U, LAMP_GLSL } from './kit.js';
+import { rng } from './kit.js';
+import { LAMP_U, LAMP_GLSL } from './facade.js';
 import { lampColor, HFOG_GLSL, fogDensity } from './atmos.js';
 
 // ---------- 地理 ----------
@@ -21,7 +22,7 @@ export const RIVER_W = 64;
 /** 公园（暗区）：体育场东北、港口南侧 */
 export const PARK = { cx: 560, cz: -360, rx: 190, rz: 120 };
 export const inPark = (x, z) => ((x - PARK.cx) / PARK.rx) ** 2 + ((z - PARK.cz) / PARK.rz) ** 2 < 1;
-/** v8：城市里的大片暗区（真实夜景航拍里“亮度分布很不均匀”的来源）：
+/** 城市里的大片暗区（真实夜景航拍里“亮度分布很不均匀”的来源）：
  *  - 西山公园：河东岸一座低矮山丘（暗、只有零星步道灯）；
  *  - 内河（运河）：从大河分出，从体育场以南约 500 米处蜿蜒向东出城（不绕体育场成环），两岸是暖色堤岸灯和沿河弧形路；
  *  - 铁路编组站：港口南侧一片暗场，几根高杆灯、成排的货车车厢，一条铁路线向东出城。 */
@@ -42,9 +43,9 @@ export const RAIL = { cx: 1010, cz: -545, len: 500, wid: 96, ang: .05 };
 export const RAIL_LINE = smooth([[1255, -560], [1700, -470], [2200, -280], [2800, 20], [3500, 420], [4400, 820]], 30);
 const railUV = (x, z) => { const dx = x - RAIL.cx, dz = z - RAIL.cz, c = Math.cos(RAIL.ang), s = Math.sin(RAIL.ang); return [dx * c + dz * s, -dx * s + dz * c]; };
 export const inRail = (x, z, pad = 0) => { const [u, v] = railUV(x, z); return (Math.abs(u) < RAIL.len / 2 + pad && Math.abs(v) < RAIL.wid / 2 + pad); };
-/** v8 新增暗区（公园 / 运河 / 编组站 / 铁路线）；pad = 额外留白 */
+/** 新增暗区（公园 / 运河 / 编组站 / 铁路线）；pad = 额外留白 */
 export const inDark = (x, z, pad = 0) => inParks(x, z, pad) || inRail(x, z, pad) || distToLine(CANAL, x, z) < CANAL_W / 2 + pad || distToLine(RAIL_LINE, x, z) < 7 + pad;
-/** 体育场内环（环路以内是体育场广场）；v8：缩小约 40%（300×232 → 190×150），广场不再是一大片空地 */
+/** 体育场内环包围入口广场。 */
 export const RING = { rx: 190, rz: 150 };
 export const inRing = (x, z, k = 1) => (x / (RING.rx * k)) ** 2 + (z / (RING.rz * k)) ** 2 < 1;
 
@@ -107,7 +108,7 @@ function clip(pts, keep, minLen = 40) {
 }
 /** 环路上朝某方向的出发点 */
 const ringPt = (dx, dz, R = RING) => { const a = Math.atan2(dz / R.rz, dx / R.rx); return [Math.cos(a) * R.rx, Math.sin(a) * R.rz]; };
-/** v7 的环路尺寸：放射路仍从这里起（保证金融区的路网、地块和楼与 v7 完全一致），新环路与旧起点之间用一段短直路接上 */
+/** 放射路的起点沿用外侧环线，内环通过短直路接入各放射路。 */
 const RING0 = { rx: 300, rz: 232 };
 
 /**
@@ -144,7 +145,7 @@ export function buildNetwork(clear = [], { quality = 'high' } = {}) {
   const isl = []; for (let i = 0; i <= 64; i++) { const a = i / 64 * 6.2832, k = .74 + .1 * Math.sin(a * 3 + 1) + .06 * Math.sin(a * 7); isl.push([ISLAND.cx + Math.cos(a) * ISLAND.rx * k, ISLAND.cz + Math.sin(a) * ISLAND.rz * (k - .08)]); }
   add(isl, 2, { name: 'island' });
   add(Array.from({ length: 30 }, (_, i) => { const t = i / 29 - .5; return [ISLAND.cx + t * ISLAND.rx * 1.5, ISLAND.cz + Math.sin(t * 5) * 60 + 30]; }), 2, { name: 'island' });
-  // 7) v8：不全是正交网格——沿内河两岸的弧形路（次干道）、一条斜穿城南的林荫大道、港口立交（喇叭形：一个环形匝道 + 两条弧形匝道）
+  // 7) 不全是正交网格——沿内河两岸的弧形路（次干道）、一条斜穿城南的林荫大道、港口立交（喇叭形：一个环形匝道 + 两条弧形匝道）
   for (const side of [-1, 1]) {
     const off = [];
     for (let i = 0; i < CANAL.length; i++) {
@@ -187,9 +188,8 @@ export function buildNetwork(clear = [], { quality = 'high' } = {}) {
  */
 export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = {}) {
   let r = rng(seed); const out = [], low = quality === 'low';
-  // v8：先按 v7 的规则原样生成（同一条随机数流：v7 的环路 300×232 作为“幻影”参与避让，v8 新增的路不参与），
-  //   金融区的楼、LED 屏的宿主楼与 v7.1 完全一致；然后：① 新环路与旧环路之间腾出的带状区用另一条随机数流补楼；
-  //   ② 删掉落进新暗区（公园 / 内河 / 编组站 / 铁路线）或压到新路上的楼。
+  // 先按外侧环线生成街区，固定金融区和屏幕所在楼宇的位置。
+  // 用独立种子填充内环外侧的带状区，最后剔除压到暗区或道路的楼宇。
   const v8roads = majors.filter((m) => m.v8), phantom = { pts: ellipse(0, 0, RING0.rx, RING0.rz), w: ROAD_W[1], name: 'ring' };
   let list = [phantom, ...majors.filter((m) => !m.v8)];
   const nearMajor = (x, z, pad, skip) => list.some((m) => m !== skip && m.name !== 'bridge' && distToLine(m.pts, x, z) < m.w / 2 + pad);
@@ -203,7 +203,7 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
     if (zn === 'city') return r() < .05 * (1 + 4 * D) ? 56 + q * 80 * (.4 + D) : 7 + q * (10 + 46 * D);
     return 5 + q * 6;
   };
-  // v8：体育场周边（约 2 倍环路范围内）限高，楼不挡体育场；越近越矮
+  // 体育场周边（约 2 倍环路范围内）限高，楼不挡体育场；越近越矮
   const capNear = (h, x, z) => { const e = Math.hypot(x / RING.rx, z / RING.rz); return e < 2.3 ? Math.min(h, 14 + (e - 1) * 16) : h; };
   const style = (zn, h) => zn === 'cbd' ? (h > 60 || r() < .6 ? 1 : 0) : zn === 'mkt' ? 3 : zn === 'port' ? 2 : (h > 70 && r() < .5 ? 1 : 0);
   // 1) 街区地块
@@ -245,7 +245,7 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
       }
     }
   }
-  // 3) v8 补楼：旧环路以内、新环路以外的带状区（城区方格 + 新环路外侧沿街楼），另一条随机数流
+  // 3) 补楼：旧环路以内、新环路以外的带状区（城区方格 + 新环路外侧沿街楼），另一条随机数流
   r = rng(seed + 101); list = majors; inR = (x, z) => inRing(x, z, 1.1);
   const band = (x, z) => (x / (RING0.rx * 1.1)) ** 2 + (z / (RING0.rz * 1.1)) ** 2 < 1;
   { const Z = ZONES.city, ca = Math.cos(Z.ang), sa = Math.sin(Z.ang), inner = Z.sp - ROAD_W[3] - 6, ls = inner / Z.lots, n = Math.ceil(RING0.rx * 1.2 / Z.sp);
@@ -268,15 +268,15 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
       const h = capNear(height('city', x, z), x, z);
       out.push({ x, z, w, d, h, rot: -Math.atan2(tz, tx), style: style('city', h), district: districtOf(x, z) });
     } }
-  // 4) v8 删楼：新暗区、新路
+  // 4) 删楼：新暗区、新路
   return out.filter((b) => { const rad = Math.max(b.w, b.d) * .5; return !inDark(b.x, b.z, rad + 4) && !v8roads.some((m) => m.name !== 'ring' && distToLine(m.pts, b.x, b.z) < m.w / 2 + 6 + rad); });
 }
 
 // ---------- 道路发光（一次绘制） ----------
-// v8：道路分级更拉开——支路小街几乎全黑（.1 → .035），次干道暖白 LED
+// 次干道采用暖白灯，支路小街保持低亮度。
 const GLOW = [['#ff9a3d', .5], ['#ffa24a', .4], ['#ffe0bc', .2], ['#cfe0ff', .035]];
 /** 直线小街只保留首尾两点（三角面省一个数量级）；弯路保持原采样 */
-function simplify(rd) { return rd.cls >= 2 ? [rd.pts[0], rd.pts[rd.pts.length - 1]] : rd.pts; }
+function simplify(rd) { return rd.cls >= 2 && !rd.y ? [rd.pts[0], rd.pts[rd.pts.length - 1]] : rd.pts; }
 export function roadMesh(roads) {
   const P = [], UV = [], COL = [], IDX = []; let base = 0;
   const c = new THREE.Color();
@@ -317,7 +317,7 @@ export function roadMesh(roads) {
 }
 
 /** 路灯光点：按道路等级区分颜色、亮度和间距（主干道钠灯橙、密；小街冷白 LED、稀） */
-// v8：快速路 / 主干道钠灯橙（连续、明亮），次干道暖白 LED（统一色），支路小街更暗更稀（.8 → .42，42 → 54 米）
+// 快速路和主干道采用连续明亮的橙色钠灯，次干道用暖白灯，支路灯更暗也更稀。
 const LAMP = [['#ffab55', 2.2, 24, 2, 5.5], ['#ffb562', 1.8, 28, 2, 4.8], ['#ffe2bf', 1.15, 34, 1, 3.6], ['#d9e6ff', .42, 54, 1, 3]];
 export function lampData(roads, out = []) {
   const c = new THREE.Color(), r = rng(9);
@@ -331,7 +331,7 @@ export function lampData(roads, out = []) {
         const y = (rd.y ? rd.y[Math.round((i - 1 + t) / (P.length - 1) * (rd.y.length - 1))] : 0) + 9;
         for (let s = 0; s < sides; s++) {
           const o = (sides === 2 ? (s ? 1 : -1) : 1) * (rd.w / 2 - 1.5);
-          // v5：快速路 / 主干道是钠灯（亮度轻微起伏）；支路、小街按全城灯色构成（钠灯 55% / LED 35% / 荧光 7% / 彩色 3%）和幂律亮度
+          // 快速路 / 主干道是钠灯（亮度轻微起伏）；支路、小街按全城灯色构成（钠灯 55% / LED 35% / 荧光 7% / 彩色 3%）和幂律亮度
           const cc = rd.cls < 2 ? c.clone().multiplyScalar(.75 + r() * .5) : rd.cls === 2 ? c.clone().multiplyScalar(.8 + r() * .4) : lampColor(r, k * .9);
           out.push(x + nx * o, y, z + nz * o, cc.r, cc.g, cc.b, size);
         }

@@ -6,7 +6,8 @@
 // - plaza：体育场广场——铺装、树阵、几条步道灯、四个入口广场；不再是停车场式的规整灯阵。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rng, facade, glowTex, neon, DISTRICT_INDEX, LAMP_U, LAMP_GLSL, disk } from './kit.js';
+import { rng, glowTex, neon, disk } from './kit.js';
+import { facade, DISTRICT_INDEX, LAMP_U, LAMP_GLSL } from './facade.js';
 import { STADIUM_U } from './city-stadium.js';
 import { ZONES, RING, ROAD_W } from './world.js';
 

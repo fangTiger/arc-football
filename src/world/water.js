@@ -15,9 +15,9 @@ export function rippleNormal(size = 256) {
 export function waterMaterial(color, repeats) {
   const n = rippleNormal(); n.repeat.setScalar(repeats);
   const m = new THREE.MeshStandardMaterial({ color: '#04070d', roughness: .3, metalness: .9, emissive: '#000000', normalMap: n, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .05 });
-  // 夜景水面不该反射 RoomEnvironment 的室内灯板（v3 收尾查出的白斑来源），只保留 15% 的间接镜面；
-  // v5：水面反射天色——掠射角（菲涅尔）越大越接近天空颜色，俯视时接近黑
-  // v6.1：天光反射压到 v5 的约 35%（.12+.88·fr → .035+.30·fr），并用细波纹法线把连续亮带打碎成碎片（±45%），远海几乎全暗
+  // 夜景水面不该反射 RoomEnvironment 的室内灯板，只保留 15% 的间接镜面；
+  // 水面反射天色——掠射角（菲涅尔）越大越接近天空颜色，俯视时接近黑
+  // 细波纹法线把连续亮带打碎成碎片，远海几乎全暗。
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSkyW = { value: new THREE.Color(color) };
     sh.fragmentShader = 'uniform vec3 uSkyW;\n' + sh.fragmentShader

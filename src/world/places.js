@@ -4,7 +4,8 @@ import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, boxOutline, fbox, prism, torus, disk } from './kit.js';
+import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, boxOutline, prism, torus, disk } from './kit.js';
+import { fbox } from './facade.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
 const stone = new THREE.MeshStandardMaterial({ color: '#1d2333', roughness: .55, metalness: .2 });
