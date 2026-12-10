@@ -38,7 +38,7 @@ test('广场近景共享 245 米阈值，远处隐藏并可释放行人实例', 
   const near = new Vector3(0, 20, 0);
   const far = new Vector3(0, 246, 0);
   street.updateDetails(far, true);
-  assert.equal(scene.getObjectByName('city-pedestrians'), undefined);
+  assert.ok(scene.getObjectByName('city-pedestrians') === undefined, '不应有行人组');
   street.updateDetails(near, true);
   for (let attempt = 0; attempt < 40 && !scene.getObjectByName('city-pedestrians'); attempt++) {
     await new Promise(resolve => setTimeout(resolve, 10));
@@ -49,7 +49,7 @@ test('广场近景共享 245 米阈值，远处隐藏并可释放行人实例', 
   street.updateDetails(far, true);
   assert.equal(people.visible, false);
   street.releaseDetails();
-  assert.equal(people.parent, null);
+  assert.ok(people.parent === null, '行人组应已移除');
 });
 
 test('楼体遮挡沿车道留出整辆车的安全距离', async () => {

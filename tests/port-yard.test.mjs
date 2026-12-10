@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { same } from './helpers/same.mjs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { LAYOUT } from '../src/world/catalog.js';
@@ -43,7 +44,7 @@ test('堆场光池与高杆灯共用坐标，箱垛与设备各用一个实例�
       for (const name of ['port-gantries', 'port-trucks']) {
         const equipment = scene.getObjectByName(name);
         assert.ok(equipment.isInstancedMesh);
-        assert.equal(equipment.parent, scene);
+        same(equipment.parent, scene, '设备应挂在场景根上');
         assert.ok(equipment.count > 0);
       }
       assert.equal(scene.children.length, low ? 5 : 6);

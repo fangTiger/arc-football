@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { noHits } from './helpers/same.mjs';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Box3, Vector3 } from 'three';
@@ -211,7 +212,7 @@ test('工坊背景工位滚动抽象屏幕，只对正在装配的上线作出�
   assert.ok(people.children.length > 0 && people.children.every(object => object.isInstancedMesh && object.count > 0));
   for (const object of desks.children) object.raycast(null, intersections);
   for (const object of people.children) object.raycast(null, intersections);
-  assert.deepEqual(intersections, []);
+  noHits(intersections, '工位与人群不应参与射线拾取');
   assert.ok(interior.interaction.targets().every(object => !desks.children.includes(object)));
 
   interior.apply([launch], idle, { active: true });

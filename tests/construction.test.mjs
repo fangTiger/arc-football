@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { same } from './helpers/same.mjs';
 import * as players from '../src/render/players.js';
 import { rng } from '../src/render/textures.js';
 
 test('工人和球员共用人形关节、部件及姿态应用', () => {
   assert.equal(typeof players.createHumanRig, 'function');
   const actor = players.createHumanRig(rng(23));
-  assert.equal(actor.shL.parent, actor.chest);
-  assert.equal(actor.elL.parent, actor.shL);
+  same(actor.shL.parent, actor.chest, '左肩应挂在胸部');
+  same(actor.elL.parent, actor.shL, '左肘应挂在左肩');
   assert.ok(actor.slots.every(slot => slot.userData.part === 'num' || players.HUMAN_PARTS[slot.userData.part]));
   players.poseHuman(actor, .1, 1, 4);
   assert.notEqual(actor.knL.rotation.z, 0);

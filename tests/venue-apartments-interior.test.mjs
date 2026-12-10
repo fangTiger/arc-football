@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { noHits } from './helpers/same.mjs';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Raycaster, Vector3 } from 'three';
@@ -57,7 +58,7 @@ test('公寓大堂、立面和站亭陈设由不可拾取的背景网格组成',
         // 先验证每件网格都显式退出拾取，再从默认视角发射射线。
         assert.notEqual(mesh.raycast, Object.getPrototypeOf(mesh).raycast);
       });
-      assert.deepEqual(ray.intersectObject(group), []);
+      noHits(ray.intersectObject(group));
     }
     assert.deepEqual(cues, []);
     assert.deepEqual(state.recent, []);

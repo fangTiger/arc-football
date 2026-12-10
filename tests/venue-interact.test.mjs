@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { same } from './helpers/same.mjs';
 import test from 'node:test';
 import * as THREE from 'three';
 
@@ -55,7 +56,7 @@ test('悬停仅提亮可点根，离开复原且不改共享材质', async () =>
   assert.equal(canvas.style.cursor, 'pointer');
   assert.equal([...tips][0].textContent, 'Click for details');
   assert.equal([...tips][0].style.pointerEvents, 'none');
-  assert.equal(mesh.material, background.material);
+  same(mesh.material, background.material, '应共用背景材质');
   assert.equal(root.children.length, 1);
   assert.equal(scene.children.length, 3);
   event('pointerleave');
@@ -78,7 +79,7 @@ test('超过五像素的拖动即使回到起点也不打开详情', async () =>
 test('点击回弹在约 180 毫秒恢复，选中保留到关闭', async () => {
   const { event, frame, scene, root, selected, picker } = await setup();
   event('pointerdown'); event('pointerup');
-  assert.deepEqual(selected, [root]);
+  same(selected, [root], '应选中根对象');
   frame(90);
   assert.ok(Math.abs(root.scale.x - 1.12) < .001);
   event('pointerleave');
@@ -153,7 +154,7 @@ test('合批只提亮命中的实例，槽位换记录时取消高亮', async ()
   assert.equal(glow.userData.target.instanceId, 0);
   record = { id: 'second' };
   frame();
-  assert.equal(glow.parent, null);
+  assert.ok(glow.parent === null, '光晕应已移除');
   picker.dispose();
 });
 

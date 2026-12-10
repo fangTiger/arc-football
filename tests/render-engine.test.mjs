@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { same } from './helpers/same.mjs';
 import { HalfFloatType, Scene, PerspectiveCamera, Texture, WebGLRenderTarget } from 'three';
 import { getEngine, lerpGrade, STADIUM_GRADE } from '../src/render/engine.js';
 import { DualPass } from '../src/render/dual-pass.js';
@@ -33,24 +34,24 @@ test('双场景写入独立的半精度目标，遮罩与两侧混合参数交�
     render(scene, camera) { draws.push({ scene, camera, target }); },
   };
   pass.render(renderer, null, output);
-  assert.deepEqual(draws.slice(0, 2).map(({ scene, camera }) => [scene, camera]), [[a, cameraA], [b, cameraB]]);
+  same(draws.slice(0, 2).map(({ scene, camera }) => [scene, camera]), [[a, cameraA], [b, cameraB]], '两个场景应各用自己的相机');
   const [rtA, rtB] = draws.map(draw => draw.target);
-  assert.notEqual(rtA, rtB);
+  assert.ok(rtA !== rtB, '两个场景应使用不同的渲染目标');
   for (const rt of [rtA, rtB]) {
     assert.equal(rt.texture.type, HalfFloatType);
     assert.equal(rt.width, 320);
     assert.equal(rt.height, 160);
   }
-  assert.equal(draws[2].target, output);
+  same(draws[2].target, output, '合成应输出到目标');
   const uniforms = draws[2].scene.material.uniforms;
-  assert.equal(uniforms.mask.value, mask);
+  same(uniforms.mask.value, mask, '遮罩贴图应传入合成');
   assert.equal(uniforms.inside.value, 0.8);
   assert.equal(uniforms.outside.value, 0.2);
   assert.equal(renderer.autoClear, true);
   draws.length = 0;
   pass.setMix(0);
   pass.render(renderer, null, output);
-  assert.deepEqual(draws, [{ scene: a, camera: cameraA, target: output }]);
+  same(draws, [{ scene: a, camera: cameraA, target: output }], '单场景应直接绘制到目标');
   pass.dispose();
 });
 

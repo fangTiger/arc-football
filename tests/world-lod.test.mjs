@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { same, noHits } from './helpers/same.mjs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { bake, neon } from '../src/world/kit.js';
@@ -28,7 +29,7 @@ test('只分类一级子对象，保留指定效果及半径至少 8 米的动�
   nested.add(landmark.clone());
   const glass = box(24, new THREE.MeshBasicMaterial({ transparent: true }));
   group.add(pool, glow, landmark, small, large, sign, opaque, instances, nested, glass);
-  assert.deepEqual(lod.classify(group), {
+  same(lod.classify(group), {
     near: [small, sign, opaque, nested, glass],
     keep: [pool, glow, landmark, large, instances],
   });
@@ -87,8 +88,8 @@ test('近远景按水平距离滞回切换，只改变容器且保留原有引�
   bake(group);
   const position = child.getWorldPosition(new THREE.Vector3());
   const { near, far, update } = lod.createVenueLod('clock', group);
-  assert.equal(near.children[0], child);
-  assert.equal(retained.parent, group);
+  same(near.children[0], child, '近景组应收纳子对象');
+  same(retained.parent, group, '保留对象应留在原组');
   assert.ok(child.getWorldPosition(new THREE.Vector3()).equals(position));
   for (const [distance, isNear] of [[1150, true], [1250, true], [1300, true], [1301, false],
     [1250, false], [1150, false], [1250, false], [1100, false], [1099, true]]) {
@@ -105,7 +106,7 @@ test('体育场沿用原外观', () => {
   const group = new THREE.Group(), child = box(2);
   group.add(child);
   assert.equal(lod.createVenueLod('stadium', group), undefined);
-  assert.deepEqual(group.children, [child]);
+  same(group.children, [child], '组内应只剩该子对象');
 });
 
 test('装饰批次只在近景显示，保留原始切换范围与拾取面', async () => {
@@ -124,7 +125,7 @@ test('装饰批次只在近景显示，保留原始切换范围与拾取面', as
   group.updateMatrixWorld(true);
   assert.ok(ray.intersectObject(picked).length > 0);
   for (const mesh of details.children) mesh.raycast(ray, intersections);
-  assert.deepEqual(intersections, []);
+  noHits(intersections, '外观细节不应参与射线拾取');
   const { near, far, update } = lod.createVenueLod('post', group);
   assert.ok(near.children.includes(details));
   assert.equal(far.children[0].geometry.attributes.position.count, 36);
