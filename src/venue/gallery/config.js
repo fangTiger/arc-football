@@ -19,7 +19,25 @@ function historicalEvents(logs, { head, blockSeconds }, now) {
 
 export function configureGallery(net, fill = backfill) {
   const liveSeries = new Map();
+  const readSeries = (address, beforeBlock, { head, blockSeconds }, signal) => (
+    address.length && Number.isSafeInteger(beforeBlock) && beforeBlock > 0
+      ? fill({ net, ...GALLERY_FILTERS[0], ...targetedHistory, address, signal, head, blockSeconds, beforeBlock })
+      : { logs: [], bytes: 0, requests: 0, truncated: false }
+  );
   return {
+    desktopSnapshot(events, { coverage, defer }) {
+      for (const { series, block } of events) {
+        liveSeries.delete(series);
+        liveSeries.set(series, block);
+        if (liveSeries.size > SERIES_LIMIT) liveSeries.delete(liveSeries.keys().next().value);
+      }
+      if (liveSeries.size && coverage.fromBlock > 0) defer('series', async signal => {
+        const window = { head: coverage.toBlock, blockSeconds: .5 };
+        const { logs } = await readSeries([...liveSeries.keys()], coverage.fromBlock, window, signal);
+        return historicalEvents(logs, window, coverage.toMs);
+      });
+      return events;
+    },
     rules: { initialState: galleryInitial, reduce: reduceGallery },
     period: { lengthMs: HOUR_MS, snapshot: (_, state) => gallerySummary(state) },
     liveQuery: {
@@ -45,12 +63,7 @@ export function configureGallery(net, fill = backfill) {
       const address = [...new Set(candidates.map(([series]) => series))].slice(0, SERIES_LIMIT);
       const discovery = { ...coverage, events: events.length };
       const beforeBlock = coverage.coveredFromBlock ?? coverage.endBlock + 1;
-      const targeted = address.length && Number.isSafeInteger(beforeBlock) && beforeBlock > 0
-        ? await fill({
-          net, ...filter, ...targetedHistory, address, signal,
-          head: coverage.head, blockSeconds: coverage.blockSeconds, beforeBlock,
-        })
-        : { logs: [], bytes: 0, requests: 0, truncated: false };
+      const targeted = await readSeries(address, beforeBlock, coverage, signal);
       const { logs: oldLogs, ...targetedStats } = targeted;
       const oldEvents = historicalEvents(oldLogs, coverage, options.now);
       // 定向查询只能补展品，不能扩大所有系列的完整统计区间。

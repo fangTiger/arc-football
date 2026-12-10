@@ -156,7 +156,7 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
       const now = Date.now(), ms = performance.now();
       attach(next, now, ms);
       const nextHeat = next.stalls.reduce((sum, row) => sum + row.brightness, next.cluster?.brightness ?? 0);
-      if (heat !== nextHeat) {
+      if (heat !== nextHeat && (!nextHeat || actions.some(action => action.animate !== false))) {
         heat = nextHeat;
         bus.emit('market:sound', { place: 'bazaar', kind: 'crowd', heat });
       }

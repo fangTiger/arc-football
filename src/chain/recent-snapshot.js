@@ -1,5 +1,5 @@
 import { withDeadline } from './deadline.js';
-import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
+import { RECENT_BLOCKS, RECENT_INITIAL_VENUES, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
 
 const hash = /^0x[\da-f]{64}$/i;
 const address = /^0x[\da-f]{40}$/i;
@@ -7,6 +7,26 @@ const pool = /^0x(?:[\da-f]{40}|[\da-f]{64})$/i;
 const uint = n => Number.isSafeInteger(n) && n >= 0;
 const age = (at, now) => uint(at) && now - at <= RECENT_MAX_AGE && at <= now + 10_000;
 const kinds = { launchpad: ['launch'], post: ['in', 'out', 'account'], bridge: ['bridge'], exchange: [undefined, 'listing'] };
+
+const cityKinds = {
+  mint: ['mint', 'burn'],
+  vault: ['vault'],
+  fx: ['fx.step1', 'fx.step2', 'fx.step3', 'fx.makerDelegate', 'fx.step4', 'fx.step5'],
+  lighthouse: ['whale'],
+  vending: ['x402'],
+};
+const logKinds = {
+  bazaar: [undefined], keys: [undefined], gold: ['price', 'mint', 'burn', 'transfer'],
+  apartments: ['before', 'operation', 'deploy'],
+  workshop: ['workshopLaunch', 'workshopUpgrade', 'workshopEstablish', 'workshopHandover'],
+  lending: ['lendingSupply', 'lendingWithdraw', 'lendingBorrow', 'lendingRepay',
+    'lendingSupplyCollateral', 'lendingWithdrawCollateral', 'lendingLiquidate', 'lendingAccrueInterest'],
+  agents: ['agentRegistration', 'agentMetadata', 'agentFeedback', 'agentValidation'],
+  gallery: ['galleryMint'],
+};
+const validAddresses = (...values) => values.every(value => address.test(value));
+const decimal = value => typeof value === 'string' && /^\d{1,78}$/.test(value);
+const amountFields = ['amount0', 'amount1', 'sqrtPriceX96'];
 
 function validCoverage(range, generatedAt, now) {
   if (!range) return false;
@@ -23,11 +43,97 @@ function restoreAmounts(event, fields) {
   }
 }
 
+function decodeCityEvent(event, scope) {
+  const { kind, payload } = event;
+  if (!cityKinds[scope].includes(kind) || !hash.test(event.hash) || !uint(event.idx)
+      || !uint(event.blockTime) || !address.test(event.address) || !payload) throw new TypeError('近期快照城市事件无效');
+  switch (scope) {
+    case 'mint':
+      if (!['USDC', 'EURC'].includes(payload.symbol) || !Number.isFinite(payload.amount)
+          || !(kind === 'mint' ? validAddresses(payload.to, payload.minter) : address.test(payload.from))) break;
+      restoreAmounts(payload, ['amountRaw']);
+      return event;
+    case 'vault': {
+      const { type, token } = payload;
+      if (!address.test(token) || !['deposit', 'withdraw', 'batch', 'credit'].includes(type)) break;
+      if (type !== 'batch') restoreAmounts(payload, type === 'withdraw' ? ['value', 'fee'] : ['value']);
+      return event;
+    }
+    case 'fx':
+      restoreAmounts(payload, ['tradeId']);
+      if (kind === 'fx.step4') {
+        if (payload.fees?.length !== 2 || !Array.isArray(payload.fees)) break;
+        restoreAmounts(payload.fees, [0, 1]);
+      }
+      if (kind === 'fx.step1' && !hash.test(payload.quoteId)
+          || kind === 'fx.step2' && !address.test(payload.taker)
+          || ['fx.step3', 'fx.makerDelegate'].includes(kind) && !address.test(payload.maker)
+          || kind === 'fx.makerDelegate' && !address.test(payload.delegate)
+          || kind === 'fx.step5' && !uint(payload.newStatus)) break;
+      return event;
+    case 'lighthouse':
+      if (!validAddresses(payload.from, payload.to) || !['blue', 'white', 'gold'].includes(payload.tier)
+          || !Number.isFinite(payload.amount) || !Number.isFinite(payload.amountUsd) || !['USDC', 'EURC'].includes(payload.symbol)) break;
+      restoreAmounts(payload, ['amountRaw']);
+      return event;
+    case 'vending':
+      if (!validAddresses(payload.payer, payload.payee) || !hash.test(payload.nonce) || !Number.isFinite(payload.amount)) break;
+      return event;
+  }
+  throw new TypeError('近期快照城市事件载荷无效');
+}
+
+function decodeVenueLog(event, scope) {
+  const { kind } = event;
+  if (!logKinds[scope].includes(kind)) throw new TypeError('近期快照场所事件类型无效');
+  switch (scope) {
+    case 'bazaar':
+      if (!pool.test(event.pool) || !['v3', 'v4'].includes(event.version) || !address.test(event.sender)
+          || event.version === 'v3' && !address.test(event.recipient)) break;
+      restoreAmounts(event, amountFields);
+      return event;
+    case 'keys':
+      if (!validAddresses(event.owner, event.token, event.spender) || typeof event.permit2 !== 'boolean') break;
+      restoreAmounts(event, ['amount']);
+      return event;
+    case 'gold':
+      if (!validAddresses(event.from, event.to) || kind === 'price' && (!pool.test(event.pool) || !Number.isFinite(event.price))) break;
+      restoreAmounts(event, kind === 'price' ? ['amount', ...amountFields] : ['amount']);
+      return event;
+    case 'apartments':
+      if (kind === 'before') return event;
+      if (!validAddresses(event.sender, event.paymaster) || !hash.test(event.userOpHash)) break;
+      if (kind === 'deploy' && !address.test(event.factory) || kind === 'operation' && typeof event.success !== 'boolean') break;
+      if (kind === 'operation') restoreAmounts(event, ['nonce', 'gasCost', 'gasUsed']);
+      return event;
+    case 'workshop':
+      if (!address.test(event.address) || !Array.isArray(event.evidence?.topics)
+          || !event.evidence.topics.every(value => hash.test(value)) || !/^0x(?:[\da-f]{64})?$/i.test(event.evidence.data)
+          || kind === 'workshopUpgrade' && !address.test(event.implementation)
+          || ['workshopEstablish', 'workshopHandover'].includes(kind) && !validAddresses(event.owner, event.previousOwner)) break;
+      if (kind === 'workshopLaunch') restoreAmounts(event, ['version']);
+      return event;
+    case 'lending':
+      if (!hash.test(event.market) || kind !== 'lendingAccrueInterest' && !address.test(event.actor)) break;
+      restoreAmounts(event, kind === 'lendingAccrueInterest' ? ['raw', 'rate'] : ['raw']);
+      return event;
+    case 'agents':
+      if (!address.test(event.registry) || event.agentId != null && !decimal(event.agentId)
+          || kind === 'agentRegistration' && (!decimal(event.agentId) || !address.test(event.owner))) break;
+      return event;
+    case 'gallery':
+      if (!validAddresses(event.series, event.recipient) || !decimal(event.tokenId)) break;
+      return event;
+  }
+  throw new TypeError('近期快照场所事件载荷无效');
+}
+
 function decodeEvent(event, scope, range) {
   const { block, kind, at, ref, payload } = event;
   if (!uint(block) || block < range.fromBlock || block > range.toBlock || (kinds[scope] && !kinds[scope].includes(kind))) {
     throw new TypeError('近期快照事件类型或区块无效');
   }
+  if (cityKinds[scope]) return { ...decodeCityEvent(event, scope), backfilled: true, animate: false };
   if (scope === 'bridge') {
     if (!hash.test(event.hash) || !uint(event.idx) || !uint(event.blockTime) || !payload
         || !['in', 'out'].includes(payload.direction) || !['cctp', 'gateway'].includes(payload.protocol)) {
@@ -37,6 +143,7 @@ function decodeEvent(event, scope, range) {
     return { ...event, backfilled: true, animate: false };
   }
   if (!hash.test(ref?.tx) || !uint(ref.logIndex) || !uint(at) || at > 8.64e15) throw new TypeError('近期快照事件标识无效');
+  if (logKinds[scope]) return { ...decodeVenueLog(event, scope), animate: false };
   if (scope === 'post') {
     if (!address.test(event.wallet)) throw new TypeError('近期快照邮局事件无效');
     if (kind !== 'account') restoreAmounts(event, ['amount', 'settlementAmount']);
@@ -61,7 +168,7 @@ export function isRecentSnapshotFresh(snapshot, now = Date.now()) {
 }
 
 /** 每次调用至多发出一个同源请求，取消或超时后不提交结果。 */
-export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = 1800 } = {}) {
+export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = 1800, legacyOnly = false } = {}) {
   if (net !== 'mainnet' || (scope !== 'map' && !RECENT_VENUES.includes(scope))) return;
   try {
     return await withDeadline(timeoutMs, async active => {
@@ -74,7 +181,7 @@ export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch,
       const valid = range => validCoverage(range, data.generatedAt, time);
       if (scope === 'map') {
         if (!data.venues || typeof data.venues !== 'object' || Array.isArray(data.venues)) return;
-        const venues = Object.fromEntries(RECENT_VENUES.flatMap(id => {
+        const venues = Object.fromEntries((legacyOnly ? RECENT_INITIAL_VENUES : RECENT_VENUES).flatMap(id => {
           const entry = data.venues[id];
           if (!valid(entry)) return [];
           if (entry.minutes < 1) {
@@ -93,12 +200,12 @@ export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch,
 
 
 /** 地图冷启动超时或缺项时，仅静默重取一次。 */
-export async function loadMapRecent(net, signal, publish) {
-  const load = () => loadRecentSnapshot(net, 'map', { signal });
+export async function loadMapRecent(net, signal, publish, legacyOnly = false) {
+  const load = () => loadRecentSnapshot(net, 'map', { signal, legacyOnly });
   const snapshot = await load();
   if (signal.aborted) return;
   if (snapshot) publish(snapshot);
-  if (Object.keys(snapshot?.venues ?? {}).length === RECENT_VENUES.length) return;
+  if (Object.keys(snapshot?.venues ?? {}).length === (legacyOnly ? RECENT_INITIAL_VENUES : RECENT_VENUES).length) return;
   const retry = setTimeout(async () => {
     signal.removeEventListener('abort', cancel);
     const refreshed = await load();

@@ -16,6 +16,7 @@ const launch = (block, index = 0) => ({
   address: '0x' + 'a'.repeat(40), topics: LAUNCH_FILTER.topics, data: hash(1),
 });
 const query = scope => new URLSearchParams(scope);
+const isLaunchFilter = arg => JSON.stringify(arg?.topics) === JSON.stringify(LAUNCH_FILTER.topics);
 
 function fixture(logs = () => []) {
   const calls = [];
@@ -53,7 +54,7 @@ test('近期快照只接受单一白名单参数，错误不缓存', async () =>
 });
 
 test('近期快照按完整区块剪裁事件，地图与单场所共享扫描及真实覆盖', async () => {
-  const rpc = fixture(arg => arg.topics[0] === LAUNCH_FILTER.topics[0]
+  const rpc = fixture(arg => isLaunchFilter(arg)
     ? [...Array.from({ length: 155 }, (_, i) => launch(head - i)), launch(head - 79, 1), launch(head)]
     : []);
   const recent = createRecent({ fetch: rpc.fetch, now: () => at });
@@ -71,7 +72,7 @@ test('近期快照按完整区块剪裁事件，地图与单场所共享扫描�
   assert.equal(map.body.venues.bridge.fromBlock, head - 1199);
   assert.ok(gzipSync(JSON.stringify(map.body)).length < 10_000);
   assert.equal(rpc.calls.filter(call => call.arg === 'latest').length, 1);
-  assert.equal(rpc.calls.filter(call => call.arg?.topics?.[0] === LAUNCH_FILTER.topics[0]).length, 1);
+  assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
   assert.ok(rpc.peak() <= 2);
 });
 
@@ -142,7 +143,7 @@ test('近期快照由 Vite 开发和预览共享适配，保留白名单和缓�
 });
 
 test('近期快照地图覆盖不到一分钟时仅返回覆盖信息', async () => {
-  const rpc = fixture(arg => arg.topics[0] === LAUNCH_FILTER.topics[0]
+  const rpc = fixture(arg => isLaunchFilter(arg)
     ? [...Array.from({ length: 80 }, (_, i) => launch(head - 4, i)), launch(head)] : []);
   const recent = createRecent({ fetch: rpc.fetch, now: () => at });
   const map = await recent({ query: query('map') });
@@ -173,7 +174,7 @@ test('近期快照地图截止时返回已完成项，场所复用后台扫描�
   const slow = new Promise(resolve => { release = resolve; });
   const recent = createRecent({ now: () => at, mapDeadlineMs: 60, async fetch(url, request) {
     const { method, params: [arg] } = JSON.parse(request.body);
-    if (method === 'eth_getLogs' && arg.topics[0] === LAUNCH_FILTER.topics[0]) await slow;
+    if (method === 'eth_getLogs' && isLaunchFilter(arg)) await slow;
     return rpc.fetch(url, request);
   } });
   const request = (search, waitUntil) => recent({ query: query(search), waitUntil });
@@ -191,7 +192,66 @@ test('近期快照地图截止时返回已完成项，场所复用后台扫描�
     const calls = rpc.calls.length;
     const warm = await request('map');
     assert.deepEqual(warm.body.venues.launchpad, { ...launch.body.coverage, count: 0 });
-    assert.equal(rpc.calls.filter(call => call.arg?.topics?.[0] === LAUNCH_FILTER.topics[0]).length, 1);
+    assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
     assert.equal(rpc.calls.length, calls);
   } finally { release(); }
+});
+
+test('近期快照扩展白名单，冷地图每场所最多两次日志请求', async () => {
+  const scopes = ['mint', 'vault', 'fx', 'lighthouse', 'vending', 'bazaar', 'keys', 'gold',
+    'apartments', 'workshop', 'lending', 'agents', 'gallery'];
+  const rpc = fixture();
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const map = await recent({ query: query('map') });
+  assert.equal(map.status, 200);
+  for (const scope of scopes) assert.equal(map.body.venues[scope]?.count, 0, scope);
+  assert.ok(rpc.calls.filter(({ method }) => method === 'eth_getLogs').length <= 20);
+  assert.ok(gzipSync(JSON.stringify(map.body)).length <= 10_000);
+  for (const scope of scopes) assert.equal((await recent({ query: query('venue=' + scope) })).status, 200, scope);
+  for (const scope of ['cinema', 'arcade', 'newsstand', 'clock', 'council', 'stadium']) {
+    assert.equal((await recent({ query: query('venue=' + scope) })).status, 404, scope);
+  }
+});
+
+test('近期快照热地图复用新计数，即使曾缓存过更老的场所明细', async () => {
+  let now = at;
+  const rpc = fixture();
+  const recent = createRecent({ fetch: rpc.fetch, now: () => now });
+  await recent({ query: query('venue=keys') });
+  now += 121_000;
+  assert.equal((await recent({ query: query('map') })).status, 200);
+  const count = rpc.calls.length;
+  now += 6_000;
+  assert.equal((await recent({ query: query('map') })).status, 200);
+  assert.equal(rpc.calls.length, count);
+});
+
+test('近期快照金店用短页和事件主题读取，避免繁忙代币日志耗尽第一整页', async () => {
+  const rpc = fixture(arg => {
+    if (!Array.isArray(arg.address) || !arg.address.includes('0x171a4217b86a807a64eb94757db6849fb4bdbaa0')) return [];
+    if (Number(arg.toBlock) - Number(arg.fromBlock) >= 240 || !arg.topics?.length) {
+      return new Response('{"result":[]}' + ' '.repeat(320_000));
+    }
+    return [];
+  });
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const map = await recent({ query: query('map') });
+  assert.equal(map.body.venues.gold.minutes, 2);
+  const gold = await recent({ query: query('venue=gold') });
+  assert.equal(gold.status, 200);
+  assert.equal(gold.body.coverage.minutes, 6);
+});
+
+test('近期快照地图加入明细扫描后遇限流也复用旧覆盖', async () => {
+  let now = at, limited = false;
+  const rpc = fixture(() => limited ? new Response(null, { status: 429 }) : []);
+  const recent = createRecent({ fetch: rpc.fetch, now: () => now });
+  const request = scope => recent({ query: query(scope) });
+  const previous = await request('venue=launchpad');
+  now += 121_000;
+  limited = true;
+  const [detail, map] = await Promise.all([request('venue=launchpad'), request('map')]);
+  assert.deepEqual(detail.body, previous.body);
+  assert.equal(map.status, 200);
+  assert.deepEqual(map.body.venues.launchpad, { ...previous.body.coverage, count: 0 });
 });

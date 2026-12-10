@@ -1,4 +1,4 @@
-import { postIn, tenMinuteCoverage } from './fixtures/recent.mjs';
+import { extendedRecentFixtures, postIn, tenMinuteCoverage } from './fixtures/recent.mjs';
 import { parsePost } from '../src/venue/post/rules.js';
 import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpadHex, initialHead as launchpadHead,
   launchTopics, liveLaunch, metadata as launchpadMetadata, sender as launchpadSender, stamp as launchpadStamp,
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { MULTICALL3 } from '../src/chain/multicall.js';
+import { withDeadline } from '../src/chain/deadline.js';
 import { MAINNET_RPC_URLS } from '../src/chain/rpc-pool.js';
 import { isMulticall, mockMulticall, multicallItems } from './helpers/multicall.mjs';
 import { reportBudgetOverages, warnOverBudget } from './helpers/render-budget.mjs';
@@ -396,6 +397,31 @@ try {
     ranges.push([from, to]);
     return from === 1003 ? [gap, gap] : [live, live].filter(log => Number(log.blockNumber) >= from && Number(log.blockNumber) <= to);
   } });
+
+  for (const { id, title, stat, events } of extendedRecentFixtures(recentCoverage.toBlock, recentNow)) {
+    let hits = 0;
+    await test('近期快照命中：' + title, async page => {
+      const expected = id === 'mint' ? 2 : 1;
+      assert.equal(events.length, expected, id);
+      await page.clock.install({ time: recentNow });
+      await open(page, '?place=' + id + '&lang=zh');
+      await page.waitForFunction(({ id, stat, expected }) => {
+        const venue = window.__debug?.venue?.(id);
+        return venue?.backfill?.snapshot && stat.reduce((value, key) => value?.[key], venue) === expected;
+      }, { id, stat, expected }, { timeout: 8000 });
+      assert.equal(hits, 1);
+    }, {
+      reducedMotion: 'reduce',
+      respondRecent(params) {
+        if (params.get('venue') !== id) return;
+        hits++;
+        return { ...recentBase, scope: id, coverage: recentCoverage, events };
+      },
+      respond(method) {
+        if (method === 'eth_blockNumber') return exchangeHex(recentCoverage.toBlock);
+      },
+    });
+  }
 
   let delayedRequests = 0, fallbackReads = 0;
   await test('近期快照超时回退邮局原回填', async page => {
@@ -6133,8 +6159,9 @@ function workshopMock({ empty = false } = {}) {
   const queries = [], names = [];
   let head = initial, hold;
   const olderPage = new Promise(resolve => { hold = resolve; });
+  const { promise: historyStarted, resolve: markHistoryStarted } = Promise.withResolvers();
   return {
-    start, queries, names, continueHistory: hold,
+    start, queries, names, historyStarted, continueHistory: hold,
     advance() {
       head += 35;
       const entry = { ...logs[0], blockNumber: hex(head), blockTimestamp: timestamp(head), transactionHash: '0x' + 'cd'.repeat(32) };
@@ -6146,7 +6173,10 @@ function workshopMock({ empty = false } = {}) {
       if (method === 'eth_getBlockByNumber') return { timestamp: timestamp(Number(arg)) };
       if (method === 'eth_getLogs' && JSON.stringify(arg.topics) === JSON.stringify(WORKSHOP_FILTER.topics)) {
         queries.push(arg);
-        if (Number(arg.toBlock) < initial) await olderPage;
+        if (Number(arg.toBlock) < initial) {
+          markHistoryStarted();
+          await olderPage;
+        }
         return logs.filter(entry => Number(entry.blockNumber) >= Number(arg.fromBlock) && Number(entry.blockNumber) <= Number(arg.toBlock));
       }
     },
@@ -6265,6 +6295,7 @@ async function checkWorkshopCancel(page, rpc) {
     assert.equal(before.score.launches, 0);
     assert.equal(before.ambient.moving, 4);
     await page.locator('[data-venue=workshop]').getByText('已覆盖区间暂无记录', { exact: true }).waitFor();
+    await withDeadline(8000, () => rpc.historyStarted);
     assert.equal(rpc.queries.length, 2);
     await escape(page);
     await settled(page, 'map');

@@ -15,6 +15,7 @@ export function configureGold(net, pairs = getBazaarPairs(net)) {
   const backfillBudget = { ...GOLD_BACKFILL_BUDGET };
   const parse = (log, { now }) => parseGold(log, { now, pair: pool => pairs.get(pool) ?? GOLD_PAIR });
   return {
+    desktopSnapshot: true,
     rules: { initialState: goldInitial, reduce: reduceGold },
     period: { lengthMs: HOUR_MS, refreshMs: 1000, snapshot: (_, state) => goldSummary(state) },
     liveQuery: { intervalMs: 12_000, filters: mainnet ? GOLD_FILTERS : [], parse },

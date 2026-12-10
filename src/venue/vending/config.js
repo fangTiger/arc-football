@@ -1,9 +1,6 @@
-import { assemble } from '../../city/assemble.js';
 import { getNetworkBucket } from '../../city/budget.js';
-import { classify } from '../../city/classify.js';
-import { REGISTRY } from '../../city/registry.js';
 import { rpc as readRpc, RPC_RESPONSE_LIMIT } from '../../chain/rpc.js';
-import { USDC, TRANSFER_TOPIC } from '../../config.js';
+import { adaptVendingEvents, classifyVendingLogs, vendingAuthorizationFilter, vendingTransferFilters } from './filters.js';
 import { ADDRESS, PERIOD_MS } from './rules.js';
 
 const MAX_BYTES = 80_000;
@@ -14,8 +11,6 @@ const hex = n => '0x' + n.toString(16);
 
 export function createVendingBackfill({ rpc = readRpc, bucket = getNetworkBucket, now = Date.now } = {}) {
   return async function read({ net, history = [], head: observedHead, fromBlock, blockSeconds = BLOCK_MS / 1000, now: requestedAt, signal }) {
-    const registry = REGISTRY[net.key];
-    const authTopic = Object.keys(registry.events).find(topic => registry.events[topic] === 'AuthorizationUsed');
     const result = { events: [], requests: 0, bytes: 0, incomplete: false };
     const started = requestedAt ?? now(), cutoff = started - PERIOD_MS;
     const blockMs = blockSeconds * 1000;
@@ -50,20 +45,15 @@ export function createVendingBackfill({ rpc = readRpc, bucket = getNetworkBucket
     const anchor = earliest?.blockTime ?? earliest?.seenAt ?? started;
     const from = Math.max(0, fromBlock ?? head + 1 - Math.ceil((anchor - cutoff) / blockMs));
     if (Number.isSafeInteger(head) && head >= from) {
-      const filter = { address: USDC, fromBlock: hex(from), toBlock: hex(head) };
-      const readLogs = topics => request('eth_getLogs', [{ ...filter, topics }]);
-      const classifyLogs = logs => (logs ?? []).filter(log => !log?.removed).map(log => classify(log, registry))
-        .filter(event => event && (fromBlock != null || (event.blockTime ?? anchor - (head - event.block) * blockMs) >= cutoff));
-      const authorizations = classifyLogs(await readLogs([authTopic])).filter(event => event.kind === 'usdc.auth');
-      const payers = [...new Set(authorizations.map(({ payload }) => '0x' + payload.authorizer.slice(2).padStart(64, '0')))];
-      for (let i = 0; i < payers.length && !result.incomplete; i += 10) {
-        const group = payers.slice(i, i + 10);
-        const transfers = classifyLogs(await readLogs([TRANSFER_TOPIC, group])).filter(event => event.kind === 'usdc.transfer');
-        const selected = new Set(group.map(topic => '0x' + topic.slice(-40)));
-        const paired = assemble([...authorizations.filter(event => selected.has(event.payload.authorizer)), ...transfers]).events;
-        result.events.push(...paired.filter(({ kind }) => kind === 'x402').map(event => ({
-          ...event, blockTime: event.blockTime ?? anchor - (head - event.block) * blockMs, backfilled: true,
-        })));
+      const readLogs = filter => request('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(head) }]);
+      const classifyLogs = logs => classifyVendingLogs(logs ?? [], { net,
+        at: block => anchor - (head - block) * blockMs, since: fromBlock == null ? cutoff : undefined });
+      const authorizations = classifyLogs(await readLogs(vendingAuthorizationFilter(net))).filter(event => event.kind === 'usdc.auth');
+      for (const filter of vendingTransferFilters(authorizations)) {
+        if (result.incomplete) break;
+        const transfers = classifyLogs(await readLogs(filter)).filter(event => event.kind === 'usdc.transfer');
+        const selected = new Set(filter.topics[1].map(topic => '0x' + topic.slice(-40)));
+        result.events.push(...adaptVendingEvents([...authorizations.filter(event => selected.has(event.payload.authorizer)), ...transfers]));
       }
     } else if (!Number.isSafeInteger(head)) result.incomplete = true;
     if (signal && Number.isSafeInteger(head)) Object.assign(result, { head, blockSeconds,

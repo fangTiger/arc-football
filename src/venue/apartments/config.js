@@ -11,6 +11,7 @@ export function configureApartments(net) {
   const mainnet = net.key === 'mainnet';
   const backfillBudget = { ...APARTMENT_BACKFILL_BUDGET };
   return {
+    desktopSnapshot: true,
     rules: { initialState: apartmentInitial, reduce: reduceApartments },
     period: { lengthMs: HOUR_MS, refreshMs: 1000, snapshot: (_, state) => apartmentSummary(state) },
     liveQuery: { intervalMs: 12_000, filters: mainnet ? APARTMENT_FILTERS : [], parse: parseApartment },

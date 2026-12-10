@@ -1,9 +1,9 @@
 import { rpc as readRpc, RPC_RESPONSE_LIMIT } from '../../chain/rpc.js';
 import { assemble } from '../../city/assemble.js';
 import { getNetworkBucket } from '../../city/budget.js';
-import { classify } from '../../city/classify.js';
 import { REGISTRY } from '../../city/registry.js';
 import { TRANSFER_TOPIC } from '../../config.js';
+import { classifyFxLogs, fxFilter } from './filters.js';
 
 export const FX_BLOCK_SECONDS = .55;
 const LOOKBACK = 3 * 60 * 60;
@@ -15,7 +15,7 @@ const order = (a, b) => a.block - b.block || a.idx - b.idx;
 export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = {}) {
   return async function read({ net, head, now = Date.now(), blockSeconds = FX_BLOCK_SECONDS, fromBlock: resumeFrom, signal }) {
     const registry = REGISTRY[net.key];
-    const address = Object.keys(registry.contracts).find(key => registry.contracts[key].role === 'fx');
+    const { address } = fxFilter(net);
     const result = { events: [], requests: 0, bytes: 0, incomplete: false };
     if (!address) return { ...result, emptyReason: 'unsupported' };
 
@@ -65,12 +65,8 @@ export function createFxBackfill({ rpc = readRpc, bucket = getNetworkBucket } = 
     const fromBlock = Math.max(0, resumeFrom ?? head + 1 - Math.ceil(LOOKBACK / blockSeconds));
     if (signal) Object.assign(result, { head, blockSeconds });
     const events = new Map();
-    function classifyLogs(logs) {
-      return (logs ?? []).filter(log => !log?.removed).map(log => classify(log, registry)).filter(Boolean)
-        .map(event => ({ ...event, backfilled: true,
-          blockTime: event.blockTime ?? now - (head - event.block) * blockSeconds * 1000 }))
-        .filter(event => resumeFrom != null || event.blockTime >= cutoff);
-    }
+    const classifyLogs = logs => classifyFxLogs(logs ?? [], { net,
+      at: block => now - (head - block) * blockSeconds * 1000, since: resumeFrom == null ? cutoff : undefined });
     function append(batch) {
       for (const event of batch) events.set(event.id, event);
     }

@@ -13,6 +13,7 @@ const history = {
 
 export function configureLending(net, fill = backfill) {
   return {
+    desktopSnapshot: true,
     rules: { initialState: lendingInitial, reduce: reduceLending },
     period: { lengthMs: HOUR_MS, snapshot: (_, state) => lendingSummary(state) },
     liveQuery: {

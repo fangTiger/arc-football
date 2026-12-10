@@ -48,7 +48,7 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
     const { state, period, history, liveQuery, backfill } = venue.stats();
     const place = debug.place?.();
     if (place?.current === id && !place.transition) lastRender = place.render;
-    return { period, history, score: summarize(state, period), liveQuery, ...(config.backfill && { backfill }), render: lastRender, ...runtime.stats?.() };
+    return { period, history, score: summarize(state, period), liveQuery, ...(config.backfill || backfill.snapshot ? { backfill } : {}), render: lastRender, ...runtime.stats?.() };
   };
   return venue;
 }

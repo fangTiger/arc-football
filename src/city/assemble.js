@@ -1,10 +1,9 @@
 import { assembleBridge, assembleVault } from './bridge-assemble.js';
-import { CITY_WHALE_THRESHOLDS, EURC_FALLBACK_RATE, ZERO } from '../config.js';
+import { ZERO } from '../config.js';
+import { whale } from './whale.js';
 
 const SCALE = 1_000_000n;
 const PRICE_TAGS = new Set([6000n, 8500n, 10000n]);
-const tiers = Object.entries(CITY_WHALE_THRESHOLDS).reverse()
-  .map(([tier, threshold]) => [tier, BigInt(threshold) * SCALE * SCALE]);
 
 function compound(event, kind, payload) {
   const { id, hash, block, idx, address } = event;
@@ -41,21 +40,6 @@ function supply(event, kind, transfers, reason) {
       t.payload.to === ZERO && t.payload.from === payload.from));
   const timing = event.blockTime == null ? {} : { blockTime: event.blockTime };
   return { ...compound(event, kind, { ...payload, reason: 'pending', ...reason, crossChecked }), ...timing };
-}
-
-function whale(event, lastSettle) {
-  const eurc = event.kind === 'eurc.transfer';
-  const knownRate = lastSettle?.rate;
-  const estimated = eurc && !(Number.isFinite(knownRate) && knownRate > 0);
-  const rate = eurc ? (estimated ? EURC_FALLBACK_RATE : knownRate) : 1;
-  const usdRaw = event.payload.amountRaw * BigInt(Math.round(rate * Number(SCALE)));
-  const tier = tiers.find(([, threshold]) => usdRaw >= threshold)?.[0];
-  if (!tier) return null;
-  const large = compound(event, 'whale', {
-    ...event.payload, tier, amountUsd: Number(usdRaw) / Number(SCALE * SCALE), estimated,
-  });
-  if (event.blockTime != null) large.blockTime = event.blockTime;
-  return large;
 }
 
 const chainOrder = (a, b) => a.block - b.block || a.idx - b.idx;

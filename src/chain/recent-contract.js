@@ -1,14 +1,30 @@
 export const RECENT_VERSION = 1;
-export const RECENT_MAX_AGE = 300_000;
+export { RECENT_MAX_AGE } from '../config.js';
+export const RECENT_INITIAL_VENUES = Object.freeze(['launchpad', 'bridge', 'post', 'dock', 'exchange']);
 export const RECENT_BLOCKS = 1200;
 // 每场所按画面需要封顶（条数 / 上游字节 / 日志请求次数，先到为止）：
 // 冷清场所 80 条足够；邮局、码头需要填满信格与堆场；交易所多交易对行情图需要更多点位。
+const limit = (events, bytes, requests) => Object.freeze({ events, bytes, requests });
+
 export const RECENT_LIMITS = Object.freeze({
-  launchpad: Object.freeze({ events: 80, bytes: 150_000, requests: 3 }),
-  bridge: Object.freeze({ events: 80, bytes: 150_000, requests: 3 }),
-  post: Object.freeze({ events: 120, bytes: 220_000, requests: 3 }),
-  dock: Object.freeze({ events: 120, bytes: 200_000, requests: 3 }),
-  exchange: Object.freeze({ events: 200, bytes: 320_000, requests: 4 }),
+  launchpad: limit(80, 150_000, 3),
+  bridge: limit(80, 150_000, 3),
+  post: limit(120, 220_000, 3),
+  dock: limit(120, 200_000, 3),
+  exchange: limit(200, 320_000, 4),
+  mint: limit(80, 150_000, 3),
+  vault: limit(80, 150_000, 3),
+  fx: limit(80, 150_000, 3),
+  lighthouse: limit(80, 320_000, 4), // 大额转账须从全部候选转账筛选。
+  vending: limit(80, 200_000, 4), // 授权之后还要读对应付款人的资金腿。
+  bazaar: limit(200, 320_000, 4), // 多个摊位同时展示成交。
+  keys: limit(200, 280_000, 4), // 授权填充钥匙墙。
+  gold: limit(80, 200_000, 3), // 代币候选日志比实际展示事件更密。
+  apartments: limit(200, 320_000, 4), // 操作批次为公寓窗格提供住户和活动。
+  workshop: limit(80, 150_000, 3),
+  lending: limit(80, 150_000, 3),
+  agents: limit(120, 200_000, 3), // 登记档案填充 96 个抽屉。
+  gallery: limit(80, 200_000, 4), // 零地址转账候选含其他代币，展墙容纳 40 件。
 });
 export const RECENT_MAX_EVENTS = Math.max(...Object.values(RECENT_LIMITS).map(limit => limit.events));
-export const RECENT_VENUES = ['launchpad', 'bridge', 'post', 'dock', 'exchange'];
+export const RECENT_VENUES = Object.freeze(Object.keys(RECENT_LIMITS));

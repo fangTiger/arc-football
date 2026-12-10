@@ -1,3 +1,4 @@
+import { eventKey } from '../hourly.js';
 import { describeSwap, swapVolumeUsdc } from './swap.js';
 
 export const NIGHT_MS = 30 * 60_000;
@@ -15,12 +16,13 @@ function identifyTrade(trade, pair) {
 }
 
 export function createBazaarRules() {
-  const initialState = {
+  const initialState = { seen: new Set(),
     pools: new Map(), rankAt: null, order: [], stalls: [], cluster: null, night: emptyNight(null), recent: [],
   };
 
   function reduce(state = initialState, { events, now }) {
     const pools = new Map(state.pools);
+    const seen = events.length ? new Set(state.seen) : state.seen;
     const actions = [];
     const start = Math.floor(now / NIGHT_MS) * NIGHT_MS;
     const sameNight = state.night.start === start;
@@ -61,6 +63,9 @@ export function createBazaarRules() {
         updatePair(event);
         continue;
       }
+      const key = eventKey(event);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const { pool, at, block } = event;
       const previous = pools.get(pool);
       const action = { ...event, ...describeSwap(event), type: 'spark', opened: !previous };
@@ -122,7 +127,7 @@ export function createBazaarRules() {
     const smallTrades = overflow.flatMap(pool => recentMinute.get(pool));
     const cluster = overflow.length ? { label: '小摊群', pools: overflow, brightness: smallTrades.length, crowd: crowd(smallTrades) } : null;
     recent = [...recent, ...actions.filter(action => action.type === 'spark')].slice(-50);
-    return { state: { pools, rankAt: epoch, order, stalls, cluster, night, recent }, actions };
+    return { state: { seen: seen.size > 4096 ? new Set([...seen].slice(-4096)) : seen, pools, rankAt: epoch, order, stalls, cluster, night, recent }, actions };
   }
   return { initialState, reduce };
 }

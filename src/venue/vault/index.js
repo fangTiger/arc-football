@@ -15,7 +15,7 @@ export async function loadVault(net) {
   const id = 'vault', runtime = {};
   let replaySupply;
   const venue = await defineVenue({
-    id,
+    id, desktopSnapshot: true,
     load: async () => ({ createInterior: context => {
       replaySupply = true;
       const interior = createInterior({ ...context, runtime });

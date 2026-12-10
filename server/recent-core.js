@@ -6,6 +6,8 @@ import { recentSources } from './recent-sources.js';
 
 const FRESH_MS = 120_000;
 const BLOCK_BYTES = 16_000;
+const MAP_BACKGROUND_MS = 18_000;
+const MAP_RETRY_MS = 5_000;
 const hash = /^0x[\da-f]{64}$/i;
 const hex = block => '0x' + block.toString(16);
 const quantity = value => /^0x[\da-f]+$/i.test(value) ? Number(value) : NaN;
@@ -48,10 +50,10 @@ function pageLogs(result, from, to) {
 
 /** 实例内共享扫描结果、链头及上游并发额度。 */
 export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350 } = {}) {
-  const latest = new Map(), flights = new Map();
+  const latest = new Map(), mapLatest = new Map(), flights = new Map(), starts = new Map();
   const waiting = [];
   let active = 0, blockedUntil = 0, id = 0, sendAfter = 0, rpcTimer;
-  let cachedHead, mapRound;
+  let cachedHead, mapRound, mapFinishedAt = -Infinity;
 
   function pump() {
     while (active < 2 && waiting.length) {
@@ -78,9 +80,9 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     blockedUntil = Math.max(blockedUntil, now() + 1000 * Math.min(60, Math.max(30, Number.isFinite(seconds) ? seconds : 45)));
   }
 
-  function rpc(method, params, limit, signal, onBytes) {
+  function rpc(method, params, limit, signal, onBytes, priority = false) {
     return new Promise((resolve, reject) => {
-      waiting.push({ signal, resolve, reject, async run() {
+      const request = { signal, resolve, reject, priority, async run() {
         return withDeadline(timeoutMs, async requestSignal => {
           const response = await fetch(NETS.mainnet.rpc, { method: 'POST', redirect: 'error',
             headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
@@ -103,14 +105,17 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
           if (data.error || !Object.hasOwn(data, 'result')) throw fail();
           return data.result;
         }, signal);
-      } });
+      } };
+      const next = priority ? waiting.findIndex(item => !item.priority) : -1;
+      if (next < 0) waiting.push(request);
+      else waiting.splice(next, 0, request);
       pump();
     });
   }
 
-  function single(key, work) {
+  function single(key, work, deadline = timeoutMs) {
     if (!flights.has(key)) {
-      const task = withDeadline(timeoutMs, work).finally(() => flights.delete(key));
+      const task = withDeadline(deadline, work).finally(() => flights.delete(key));
       flights.set(key, task);
     }
     return flights.get(key);
@@ -118,7 +123,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
 
   async function blockAt(tag, signal) {
     let bytes;
-    const result = await rpc('eth_getBlockByNumber', [tag, false], BLOCK_BYTES, signal, used => { bytes = used; });
+    const result = await rpc('eth_getBlockByNumber', [tag, false], BLOCK_BYTES, signal, used => { bytes = used; }, true);
     const block = quantity(result?.number), time = quantity(result?.timestamp) * 1000;
     if (!Number.isSafeInteger(block) || !Number.isSafeInteger(time) || time <= 0
         || (tag !== 'latest' && block !== Number(tag))) throw fail();
@@ -134,28 +139,53 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     });
   }
 
-  async function scan(scope, signal) {
+  function startAt(block, head) {
+    if (block === head.block) return head;
+    if (starts.has(block)) return starts.get(block);
+    return single('block:' + block, async signal => {
+      const start = await blockAt(hex(block), signal);
+      if (starts.size >= 128) starts.delete(starts.keys().next().value);
+      starts.set(block, start);
+      return start;
+    });
+  }
+
+  async function scan(scope, signal, { map = false, seed } = {}) {
     const source = recentSources[scope], limit = RECENT_LIMITS[scope];
-    const head = await headAt();
+    const head = seed?.head ?? await headAt();
     const target = Math.max(0, head.block - RECENT_BLOCKS + 1);
-    const at = log => head.time - (head.block - Number(log.blockNumber)) * 500;
+    const at = block => head.time - (head.block - block) * 500;
     // 每场所扣除共享链头的响应字节，同时为核实覆盖起点预留额度。
     const logBudget = limit.bytes - head.bytes - BLOCK_BYTES;
-    let fromBlock = head.block + 1, bytes = 0, requests = 0, events = [];
-    const width = source.blocks;
+    const requestLimit = map ? source.mapRequests ?? source.filters.length : limit.requests;
+    const width = map ? source.mapBlocks ?? source.blocks : source.blocks;
+    let fromBlock = seed?.coverage.fromBlock ?? head.block + 1;
+    let { bytes = 0, requests = 0, events = [] } = seed ?? {};
+    let capped = false;
     while (fromBlock > target && events.length < limit.events
-        && bytes < logBudget && requests + source.filters.length <= limit.requests) {
+        && bytes < logBudget && requests + source.filters.length <= requestLimit) {
       const to = fromBlock - 1, from = Math.max(target, fromBlock - width);
       const logs = [];
+      let firstFilter = true;
+      async function read(filter) {
+        if (bytes >= logBudget) throw Object.assign(fail(), { code: RPC_RESPONSE_LIMIT });
+        requests++;
+        const finishPage = !firstFilter;
+        firstFilter = false;
+        const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }],
+          logBudget - bytes, signal, used => { bytes += used; }, !map || finishPage);
+        if (!Array.isArray(result)) throw fail();
+        for (const log of result) logs.push(log);
+      }
       try {
-        for (const filter of source.filters) {
-          if (bytes >= logBudget) throw Object.assign(fail(), { code: RPC_RESPONSE_LIMIT });
-          requests++;
-          const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }],
-            logBudget - bytes, signal, used => { bytes += used; });
-          if (!Array.isArray(result)) throw fail();
-          for (const log of result) logs.push(log);
+        for (const filter of source.filters) await read(filter);
+        const extra = source.extraFilters?.(pageLogs(logs, from, to), at) ?? [];
+        if (requests + extra.length > requestLimit) {
+          // 只有授权与资金腿都读齐，售货机巷才能声称覆盖了这页。
+          // 地图遇到多组付款人时留给明细重读，明细耗尽额度时保留上一完整页。
+          break;
         }
+        for (const filter of extra) await read(filter);
       } catch (error) {
         if (error.code !== RPC_RESPONSE_LIMIT) throw error;
         break;
@@ -165,17 +195,25 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
         const cutoff = page[page.length + events.length - limit.events - 1].block;
         events = page.filter(event => event.block > cutoff).concat(events);
         fromBlock = cutoff + 1;
+        capped = true;
         break;
       }
       events = page.concat(events);
       fromBlock = from;
     }
-    if (fromBlock > head.block) throw fail();
-    const start = fromBlock === head.block ? head : await blockAt(hex(fromBlock), signal);
-    const duration = head.time - start.time;
-    if (duration < 0 || duration > 45 * 60_000) throw fail();
-    const coverage = { fromBlock, toBlock: head.block, fromMs: start.time, toMs: head.time, minutes: duration / 60_000 };
-    return { generatedAt: now(), coverage, events, count: source.count ? events.filter(source.count).length : events.length };
+    return finish(!map || fromBlock <= target || capped || events.length >= limit.events || bytes >= logBudget
+      || requests + source.filters.length > limit.requests);
+
+    async function finish(complete) {
+      if (fromBlock > head.block) throw fail();
+      const start = await startAt(fromBlock, head);
+      signal.throwIfAborted();
+      const duration = head.time - start.time;
+      if (duration < 0 || duration > 45 * 60_000) throw fail();
+      const coverage = { fromBlock, toBlock: head.block, fromMs: start.time, toMs: head.time, minutes: duration / 60_000 };
+      return { generatedAt: now(), coverage, events, count: source.count ? events.filter(source.count).length : events.length,
+        complete, head, requests, bytes };
+    }
   }
 
   function available(entry) {
@@ -183,16 +221,44 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
       && now() - entry.coverage.toMs <= RECENT_MAX_AGE;
   }
 
+  const fresh = entry => available(entry) && now() - entry.generatedAt < FRESH_MS;
+
+  function cachedForMap(scope) {
+    const detail = latest.get(scope), sampled = mapLatest.get(scope);
+    return detail && detail.generatedAt >= (sampled?.generatedAt ?? 0) ? detail : sampled;
+  }
+
   function getVenue(scope) {
     const previous = latest.get(scope);
-    if (available(previous) && now() - previous.generatedAt < FRESH_MS) return previous;
+    if (fresh(previous)) return previous;
     return single(scope, async signal => {
+      const cached = mapLatest.get(scope);
+      const sampled = fresh(cached) ? cached : await flights.get('map:' + scope)?.catch(() => undefined);
+      signal.throwIfAborted();
+      if (fresh(sampled) && sampled.complete) return sampled;
       if (now() < blockedUntil) throw fail();
-      const entry = await scan(scope, signal);
+      const entry = await scan(scope, signal, { seed: fresh(sampled) ? sampled : undefined });
       signal.throwIfAborted();
       latest.set(scope, entry);
       return entry;
     }).catch(error => {
+      const cached = cachedForMap(scope);
+      if (available(cached)) return cached;
+      throw error;
+    });
+  }
+
+  function getMapVenue(scope) {
+    const previous = cachedForMap(scope);
+    if (fresh(previous)) return previous;
+    const task = flights.get(scope) ?? single('map:' + scope, async signal => {
+      if (now() < blockedUntil) throw fail();
+      const entry = await scan(scope, signal, { map: true });
+      signal.throwIfAborted();
+      mapLatest.set(scope, entry);
+      return entry;
+    }, MAP_BACKGROUND_MS);
+    return task.catch(error => {
       if (available(previous)) return previous;
       throw error;
     });
@@ -202,11 +268,18 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     if (!mapRound) {
       const results = new Map();
       const errors = [];
-      // 场所各自单飞，上游仍统一排队；地图超时不取消场所扫描。
+      // 场所各自单飞，上游仍统一排队；地图截止后继续填充地图和明细可复用的缓存。
+      const cooldown = now() - mapFinishedAt < MAP_RETRY_MS;
       const done = Promise.all(RECENT_VENUES.map(async scope => {
-        try { results.set(scope, await getVenue(scope)); }
-        catch (error) { errors.push(error); }
-      })).finally(() => { mapRound = undefined; });
+        try {
+          const cached = cachedForMap(scope);
+          const entry = cooldown ? cached : await getMapVenue(scope);
+          if (entry) results.set(scope, entry);
+        } catch (error) { errors.push(error); }
+      })).finally(() => {
+        if (!cooldown) mapFinishedAt = now();
+        mapRound = undefined;
+      });
       mapRound = { results, errors, done };
     }
     const { results, errors, done } = mapRound;

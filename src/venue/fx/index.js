@@ -16,6 +16,14 @@ export async function loadFx(net, feedStatus) {
       runtime.animation = interior.stats;
       return interior;
     } }),
+    desktopSnapshot(events, { coverage, defer }) {
+      if (events.length) defer('funding', async signal => {
+        const { events: funding } = await read({ net, fromBlock: coverage.fromBlock, head: coverage.toBlock,
+          now: coverage.toMs, signal });
+        return funding;
+      });
+      return events;
+    },
     rules: {
       ...createFxRules(),
       context: () => ({ blockSeconds: feedStatus?.()?.blockTime }),

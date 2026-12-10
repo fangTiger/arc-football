@@ -7,6 +7,7 @@ export const GOLD_PAIR = Object.freeze({ token0: CIRBTC, token1: USDC });
 export const MINT = '0xab8530f87dc9b59234c4623bf917212bb2536d647574c8e7e5da92c2ede0c9f8';
 export const BURN = '0xcc16f5dbb4873280815c1ee09dbd06736cffcc184412cf7a71a0fdb75d397ca5';
 export const GOLD_FILTERS = [{ address: [CIRBTC, ...GOLD_POOLS] }];
+export const GOLD_RECENT_FILTER = { ...GOLD_FILTERS[0], topics: [[TRANSFER_TOPIC, MINT, BURN, SWAP_V3]] };
 
 export function matchesGold(log) {
   const emitter = typeof log?.address === 'string' && log.address.toLowerCase();

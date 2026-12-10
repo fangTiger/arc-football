@@ -15,7 +15,25 @@ function replay(logs, { head, blockSeconds }, now) {
 }
 
 export function configureAgents(net, fill = backfill) {
+  async function readArchives(coverage, now, signal, maxBytes, maxRequests) {
+    const { logs, ...stats } = await fill({
+      ...history, net, signal, address: AGENT_REGISTRIES.identity, topics: [AGENT_TOPICS.Registered],
+      head: coverage.head, blockSeconds: coverage.blockSeconds, beforeBlock: coverage.coveredFromBlock,
+      minutes: 90, pageBlocks: 2000, maxBytes, maxRequests,
+    });
+    const events = replay(logs, coverage, now).map(event => ({ ...event, archiveOnly: true }));
+    return { events, stats };
+  }
+
   return {
+    desktopSnapshot(events, { coverage, defer }) {
+      if (coverage.fromBlock > 0 && events.filter(event => event.kind === 'agentRegistration').length < 10) {
+        defer('registrations', async signal => (await readArchives({
+          head: coverage.toBlock, coveredFromBlock: coverage.fromBlock, blockSeconds: .5,
+        }, coverage.toMs, signal, history.maxBytes, history.maxRequests)).events);
+      }
+      return events;
+    },
     rules: { initialState: agentInitial, reduce: reduceAgents },
     period: { lengthMs: HOUR_MS, snapshot: (_, state) => agentSummary(state) },
     liveQuery: {
@@ -34,15 +52,9 @@ export function configureAgents(net, fill = backfill) {
       if (!coverage.truncated && options.fromBlock == null && coverage.coveredFromBlock > 0 &&
           remainingBytes >= 2_000 && remainingRequests > 0 &&
           recent.filter(event => event.kind === 'agentRegistration').length < 10) {
-        const { logs: older, ...supplement } = await fill({
-          ...history, net, signal, address: AGENT_REGISTRIES.identity, topics: [AGENT_TOPICS.Registered],
-          head: coverage.head, blockSeconds: coverage.blockSeconds, beforeBlock: coverage.coveredFromBlock,
-          minutes: 90, pageBlocks: 2000, maxBytes: remainingBytes, maxRequests: remainingRequests,
-          keepEmptyOnError: true,
-        });
-        const archives = replay(older, coverage, options.now);
-        events.unshift(...archives.map(event => ({ ...event, archiveOnly: true })));
-        stages.supplement = { ...supplement, events: archives.length };
+        const { events: archives, stats } = await readArchives(coverage, options.now, signal, remainingBytes, remainingRequests);
+        events.unshift(...archives);
+        stages.supplement = { ...stats, events: archives.length };
       }
       return { ...coverage, events, stages, bytes: coverage.bytes + (stages.supplement?.bytes ?? 0),
         requests: coverage.requests + (stages.supplement?.requests ?? 0) };

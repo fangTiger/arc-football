@@ -450,7 +450,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           recent = snapshot;
           panelDirty = true;
           if (active) updateReadouts();
-        })).catch(() => {});
+        }, phone)).catch(() => {});
     }
     if (!phone && net.key === 'mainnet') {
       const mounted = world;

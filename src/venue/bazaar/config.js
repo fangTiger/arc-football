@@ -12,7 +12,26 @@ export { summarizeBazaar } from './report.js';
 export { bazaarMapSample };
 
 export function configureBazaar(net, { pairs = getBazaarPairs(net), url = globalThis.location?.href } = {}) {
+  function attachPair(event, defer) {
+    const { pool } = event;
+    const pair = pairs.get(pool);
+    const pairPending = pair === undefined && defer(pool, async signal => ({
+      kind: 'pair', pool, pair: await pairs.resolve(event, { signal }),
+    }));
+    return { ...event, pair: pair ?? null, pairPending };
+  }
+
   return {
+    desktopSnapshot(events, { defer }) {
+      const pending = new Set();
+      return events.map(event => attachPair(event, (pool, resolve) => {
+        if (pending.has(pool)) return true;
+        if (pending.size >= 8) return false;
+        pending.add(pool);
+        defer(pool, resolve);
+        return true;
+      }));
+    },
     rules: createBazaarRules(),
     period: { lengthMs: NIGHT_MS, refreshMs: 1000, snapshot: (bounds, state) => summarizeBazaar(state, bounds, { net, url }) },
     liveQuery: {
@@ -22,13 +41,7 @@ export function configureBazaar(net, { pairs = getBazaarPairs(net), url = global
       deferredLimit: 8,
       parse(log, context) {
         const event = parseSwap(log, context);
-        if (!event) return null;
-        const { pool } = event;
-        const pair = pairs.get(pool);
-        const pairPending = pair === undefined && context.defer(pool, async () => ({
-          kind: 'pair', pool, pair: await pairs.resolve(event, context),
-        }));
-        return { ...event, pair: pair ?? null, pairPending };
+        return event && attachPair(event, (pool, resolve) => context.defer(pool, () => resolve(context.signal)));
       },
     },
     mapSample: net.key === 'mainnet' ? bazaarMapSample : undefined,

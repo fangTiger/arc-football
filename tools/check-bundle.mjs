@@ -108,7 +108,9 @@ const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, ini
 // 场所共享的放映入口及双语文案单独预留 0.8 kB。
 // 共用场所工厂增加快照回放与实时接续，加载器另按需下载。
 const recentVenueBudget = 1200;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget);
+// 二期增加桌面接续、造币厂原因补查和共用的静默回放处理。
+const extendedRecentVenueBudget = 450;
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
@@ -208,7 +210,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget : 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget : 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 

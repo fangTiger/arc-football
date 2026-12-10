@@ -19,6 +19,7 @@ export const MAX_BLOCKS = 30;      // 最多看最近 30 个区块
 export const PICK = 3;             // 每轮只挑最大的 3 笔上场（平均仍为每 6 秒 6 笔）
 export const QUEUE_MAX = 12;       // 等待上场的队列上限
 export const RPC_TIMEOUT_MS = 8000;
+export const RECENT_MAX_AGE = 300_000;
 export const STATS_WINDOW_MS = 10 * 60 * 1000; // 底部统计：最近 10 分钟
 
 // 地址查询：按需读取，限制请求频率、缓存和图谱规模

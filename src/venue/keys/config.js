@@ -13,6 +13,7 @@ export { keysMapSample };
 
 export function configureKeys(net, { pairs = getBazaarPairs(net), url = globalThis.location?.href } = {}) {
   return {
+    desktopSnapshot: true,
     rules: { ...createKeysRules({ net }), context: () => ({ knownPools: pairs.knownV3Pools() }), publish: publishKeyHints },
     period: { lengthMs: SHIFT_MS, refreshMs: 1000, snapshot: (bounds, state) => summarizeKeys(state, bounds, { net, url }) },
     liveQuery: { filters: net.key === 'mainnet' ? KEYS_FILTERS : [], intervalMs: 12_000, blockTimestamps: true, parse: parseApproval },

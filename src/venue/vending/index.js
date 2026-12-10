@@ -10,7 +10,7 @@ export async function loadVending(net) {
   const runtime = {};
   const runners = createRunnerCache(net), readBackfill = createVendingBackfill();
   const venue = await defineVenue({
-    id, load: async () => ({ createInterior: context => createInterior({ ...context, runtime, runners }) }),
+    id, desktopSnapshot: true, load: async () => ({ createInterior: context => createInterior({ ...context, runtime, runners }) }),
     rules: createVendingRules(), period: { lengthMs: PERIOD_MS, refreshMs: RANK_MS },
     history: { kinds: ['x402'] },
     backfill: (_, history, options) => readBackfill({ net, history, ...options }),

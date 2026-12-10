@@ -16,7 +16,7 @@ import './venue.css';
 
 const backfillRetryDelays = [5, 15, 30];
 
-function waitForBridgeHead(net, block, signal) {
+function waitForCityHead(net, block, signal) {
   const current = latestCityQueryState(net.key);
   if (current?.head >= block) return current;
   return withDeadline(8000, active => new Promise(resolve => {
@@ -32,9 +32,12 @@ function waitForBridgeHead(net, block, signal) {
 }
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
-export function defineVenue({ id, load, rules, period, backfill, history, hud, sign, liveQuery, mapSample, snapshot }) {
+export function defineVenue({ id, load, rules, period, backfill: defaultBackfill, history, hud, sign,
+  liveQuery, mapSample, snapshot, desktopSnapshot, snapshotGap }) {
   return async function createVenue() {
     const { createInterior } = await load();
+    const replaySnapshot = snapshot ?? (!globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches && desktopSnapshot);
+    const backfill = defaultBackfill ?? (replaySnapshot && snapshotGap);
     const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked;
     let lookup, releaseLookupRender;
@@ -191,7 +194,9 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
     }
 
     function startBackfill(ctx, retry = 0, initialCursor) {
-      if (!backfill || !rules) {
+      const cursor = retainedCycle?.cursor;
+      const trySnapshot = replaySnapshot && !retry && cursor == null && net.key === 'mainnet';
+      if ((!backfill && !trySnapshot) || !rules) {
         if (liveQuery?.filters.length) backfillStatus = { status: 'loading' };
         return session ? query?.start({ cursor: retainedCycle?.cursor, catchUp: true }) : query?.start();
       }
@@ -202,7 +207,6 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       } else backfillStatus = { status: 'loading' };
       const active = backfillController = new AbortController();
       const now = Date.now();
-      const cursor = retainedCycle?.cursor;
       const { head, blockSeconds } = latestCityQueryState(net.key) ?? {};
       if (!retry && previous.status !== 'error' && head != null && cursor >= head && (!previous.stage || previous.stage === 'complete')) {
         backfillStatus = previous.stage ? previous : { status: 'ready', events: 0 };
@@ -210,7 +214,6 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       }
       const deferred = new Map();
       const visitSignal = handlers.signal;
-      const trySnapshot = snapshot && !retry && cursor == null && net.key === 'mainnet';
       if (trySnapshot && history) pendingBus = [];
       let initialSnapshot = false;
       let total = 0, retrySeconds;
@@ -221,7 +224,7 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
       }
       function commit({ events, logs, ...status }) {
         if (active.signal.aborted) return;
-        const batch = events ?? backfill.adapt?.(logs, ctx) ?? [];
+        const batch = events ?? backfill?.adapt?.(logs, ctx, status) ?? [];
         const from = status.coveredFromBlock;
         const to = status.endBlock ?? status.head;
         let range;
@@ -242,12 +245,27 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
         paintHud();
       }
       let readCursor = retry && previous.historyFromBlock == null ? initialCursor : cursor;
+      function defer(key, resolve) {
+        if (!deferred.has(key)) deferred.set(key, resolve);
+      }
+      function startDetails() {
+        for (const resolve of deferred.values()) {
+          void Promise.resolve().then(() => !visitSignal.aborted && resolve(visitSignal)).then(result => {
+            if (result && !visitSignal.aborted) apply([result].flat(), Date.now(), false);
+          }).catch(error => {
+            if (!visitSignal.aborted) console.warn('场所回填补充数据失败：', error);
+          });
+        }
+        deferred.clear();
+      }
       const options = { head, blockSeconds, now, previous, signal: active.signal, fromBlock: readCursor == null ? undefined : readCursor + 1,
-        progress: commit,
-        defer(key, resolve) { if (!deferred.has(key)) deferred.set(key, resolve); } };
+        progress: commit, defer };
       const read = typeof backfill === 'function'
         ? () => backfill(ctx, options.fromBlock == null ? retained : [], options)
-        : async () => (await import('./backfill.js')).backfill({ ...backfill, id, ...options });
+        : backfill && (async () => {
+          if (!defaultBackfill && !options.snapshotGap && !previous.snapshot) return { events: [] };
+          return (await import('./backfill.js')).backfill({ net, ...backfill, id, ...options });
+        });
       const task = pendingBackfill = Promise.resolve().then(async () => {
         if (trySnapshot) {
           const value = await withDeadline(1800, async signal => {
@@ -257,36 +275,32 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
           active.signal.throwIfAborted();
           if (value) {
             const { coverage, events, generatedAt } = value;
-            const batch = typeof snapshot === 'function' ? snapshot(events) : events;
+            const batch = typeof replaySnapshot === 'function' ? replaySnapshot(events, { coverage, defer }) : events;
             initialSnapshot = true;
             readCursor = coverage.toBlock;
             commit({ events: batch, head: readCursor, coveredFromBlock: coverage.fromBlock,
               snapshot: coverage, since: coverage.fromMs, midnight: new Date(generatedAt).setHours(0, 0, 0, 0) });
-            // 专属轮询先从快照的下一块补查。跨链桥的实时来源是城市总线，独立补读后再合入暂存事件。
+            startDetails();
+            // 专属轮询从快照下一块补查。总线场所独立补读后再合入暂存事件。
             if (query) return;
-            const current = await waitForBridgeHead(net, readCursor + 1, active.signal);
+            const current = await waitForCityHead(net, readCursor, active.signal);
+            if (current.head === readCursor) return;
             Object.assign(options, { fromBlock: readCursor + 1, head: current.head, blockSeconds: current.blockSeconds, now: Date.now(), snapshotGap: true });
           } else flushBus();
         }
         active.signal.throwIfAborted();
-        return read();
+        return read?.();
       }).then(result => {
         if (pendingBackfill !== task || !result) return;
+        if (initialSnapshot) {
+          const end = result.endBlock ?? result.head;
+          if ((result.truncated || result.incomplete) && end > readCursor) {
+            periodSkippedBlocks += (result.coveredFromBlock ?? end + 1) - readCursor - 1;
+          }
+        }
         commit(result);
-        if (initialSnapshot && result.truncated && result.endBlock >= readCursor + 1) {
-          periodSkippedBlocks += (result.coveredFromBlock ?? result.endBlock + 1) - readCursor - 1;
-        }
         if (result.error != null) throw new Error(result.error);
-        for (const resolve of deferred.values()) {
-          void Promise.resolve().then(() => {
-            visitSignal.throwIfAborted();
-            return resolve(visitSignal);
-          }).then(event => {
-            if (event && !visitSignal.aborted) apply([event], Date.now(), false);
-          }).catch(error => {
-            if (!visitSignal.aborted) console.warn('场所回填补充数据失败：', error);
-          });
-        }
+        startDetails();
       }).catch(error => {
         if (pendingBackfill !== task || active.signal.aborted) return;
         retrySeconds = backfillRetryDelays[retry];
@@ -301,7 +315,8 @@ export function defineVenue({ id, load, rules, period, backfill, history, hud, s
             backfillRetryTimer = setTimeout(() => startBackfill(ctx, retry + 1, readCursor), retrySeconds * 1000);
           } else {
             void query?.start({ cursor: retainedCycle?.cursor, silentCatchUp: initialSnapshot,
-              catchUp: initialSnapshot || backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false });
+              catchUp: initialSnapshot || (!backfill ? !!session
+                : backfillStatus.status === 'error' && liveQuery?.catchUpOnBackfillError !== false) });
           }
         }
       });

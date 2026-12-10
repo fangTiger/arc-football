@@ -13,6 +13,7 @@ const hex = number => '0x' + number.toString(16);
 
 export function configureWorkshop(net, { fill = readBackfill, rpc = readRpc, bucket = getNetworkBucket(net.key) } = {}) {
   return {
+    desktopSnapshot: true,
     rules: { initialState: workshopInitial, reduce: reduceWorkshop },
     period: { lengthMs: HOUR_MS, refreshMs: 30_000, paintOnRefresh: true, snapshot: (bounds, state) => workshopSummary(state, bounds.end, bounds) },
     liveQuery: {

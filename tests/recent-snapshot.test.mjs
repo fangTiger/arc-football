@@ -55,3 +55,39 @@ test('近期快照还原邮局事件金额，回放与实时复用稳定 ID 去�
   assert.equal(live.state.shift.in, 1);
   assert.equal(live.actions.length, 0);
 });
+
+test('近期快照还原造币厂的日志金额，拒绝不属于该场所的事件', async () => {
+  const now = Date.now();
+  const coverage = { fromBlock: 1, toBlock: 120, fromMs: now - 60_000, toMs: now, minutes: 1 };
+  const event = { kind: 'mint', block: 120, blockTime: now, hash: '0x' + 'a'.repeat(64),
+    idx: 0, address: '0x' + 'b'.repeat(40), payload: { symbol: 'USDC', amount: 1,
+      amountRaw: '1000000', to: '0x' + 'b'.repeat(40), minter: '0x' + 'b'.repeat(40), reason: 'backfill' } };
+  const read = value => loadRecentSnapshot('mainnet', 'mint', { now: () => now,
+    fetch: async () => Response.json({ version: 1, net: 'mainnet', scope: 'mint', generatedAt: now, coverage, events: [value] }) });
+  const snapshot = await read(event);
+  assert.equal(snapshot?.events[0].payload.amountRaw, 1000000n);
+  assert.equal(snapshot.events[0].animate, false);
+  assert.equal(await read({ ...event, kind: 'vault' }), undefined);
+  assert.equal(await read({ ...event, payload: { ...event.payload, amountRaw: 1000000 } }), undefined);
+});
+
+test('近期快照与后续日志使用同一笔成交或授权的稳定标识去重', async () => {
+  const { extendedRecentFixtures } = await import('./fixtures/recent.mjs');
+  const { createBazaarRules } = await import('../src/venue/bazaar/rules.js');
+  const { createKeysRules } = await import('../src/venue/keys/rules.js');
+  const now = Date.now();
+  const coverage = { fromBlock: 1, toBlock: 120, fromMs: now - 60_000, toMs: now, minutes: 1 };
+  const fixtures = extendedRecentFixtures(120, now);
+  for (const [scope, rules, count] of [
+    ['bazaar', createBazaarRules(), state => state.night.count],
+    ['keys', createKeysRules(), state => state.shift.made],
+  ]) {
+    const events = fixtures.find(value => value.id === scope).events;
+    const decoded = await loadRecentSnapshot('mainnet', scope, { now: () => now,
+      fetch: async () => Response.json({ version: 1, net: 'mainnet', scope, generatedAt: now, coverage, events }) });
+    const first = rules.reduce(rules.initialState, { events: decoded.events, now }).state;
+    assert.equal(count(first), 1, scope);
+    const replayed = rules.reduce(first, { events: decoded.events, now }).state;
+    assert.equal(count(replayed), 1, scope);
+  }
+});

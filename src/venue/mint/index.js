@@ -24,6 +24,11 @@ export function configureMint(net) {
       runtime.report = undefined;
       return buildScene({ ...context, runtime });
     },
+    desktopSnapshot(events, { coverage, defer }) {
+      if (events.length) defer('reason', signal => readBackfill({ net, fromBlock: coverage.fromBlock,
+        head: coverage.toBlock, now: coverage.toMs, signal }).then(result => result.events));
+      return events;
+    },
     rules: createMintRules({ net, roles }),
     period: { lengthMs: MINT_SHIFT_MS },
     backfill: (_, _retained, options) => readBackfill({ net, ...options }),

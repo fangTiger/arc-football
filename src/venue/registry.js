@@ -32,8 +32,8 @@ export async function loadVenue(id, city, feedStatus) {
   let venue;
   if (id === 'mint') {
     const { configureMint } = await loadMint();
-    const { createInterior, rules, period, backfill, hud, animationStats, interiorStats } = configureMint(pickNet(location.search));
-    venue = await defineVenue({ id, load: async () => ({ createInterior }), rules, period, backfill, hud,
+    const { createInterior, rules, period, backfill, hud, desktopSnapshot, animationStats, interiorStats } = configureMint(pickNet(location.search));
+    venue = await defineVenue({ id, load: async () => ({ createInterior }), rules, period, backfill, hud, desktopSnapshot,
       history: { kinds: ['mint', 'burn', 'supply.reason'], minutes: 60 } })();
     const debug = (window.__debug ??= {});
     const otherVenue = debug.venue;
