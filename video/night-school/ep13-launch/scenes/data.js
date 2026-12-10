@@ -6,8 +6,8 @@ import { flyer } from './art.js'
 export function build(root, { U, B }) {
   const s = new Scene('data', root)
   sectionTitle(s, 'Real numbers', s.cue(0, -.2))
-  s.add(pill(830, 145, 'ARC MAINNET', 'dark'), s.word(0, 'mainnet', -.2), { anim: 'pop' })
-  s.add(dataBox(640, 420, 620, { n: '≈ 770', d: 'new coins in 48 hours · one launch contract', x: '≈ 16 / hour · every 4-hour stretch had new ones', s: 'Arc mainnet · Dec 8–10, 2026' }), s.cue(1, -.1))
+  s.add(pill(830, 145, 'ARC MAINNET', 'dark'), s.word(0, 'real', -.2), { anim: 'pop' })
+  s.add(dataBox(640, 420, 620, { n: '≈ 770', d: 'new coins in 48 hours · one launch contract', x: '≈ 16 / hour · every 4-hour stretch had new ones', s: 'Arc mainnet · Dec 8–10, 2026' }), s.word(0, 'numbers', -.2))
   s.add(place(flyer('United States Dollar Coin 2', C.usdc, 300, -3), 1300, 470), s.word(3, 'named', -.3), { anim: 'pop' })
   s.add(pill(1300, 650, 'NOT USDC', 'dark', [ic('stamp', 34, C.pink, 2.6)]), s.cue(4, -.1), { anim: 'pop' })
   s.add(pill(1300, 750, 'name seen · Arc mainnet · Dec 10, 2026', 'ghost'), s.cue(4, .2), { anim: 'fade' })

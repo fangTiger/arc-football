@@ -13,9 +13,9 @@ export function build(root, { U, B }) {
   const wrap = h('div', { style: { position: 'relative' } }, bar,
     h('div', { style: { position: 'absolute', left: '860px', top: '-30px', width: '8px', height: '130px', background: C.fire, borderRadius: '4px' } }),
     h('div', { style: { position: 'absolute', left: '800px', top: '-80px', font: 'italic 700 34px var(--num)', color: C.fire } }, 'line 86%'))
-  const pct = h('div', { style: { position: 'absolute', left: '0', top: '90px', font: 'italic 700 34px var(--num)', color: '#f2efe6' } }, 'loan ÷ collateral 70%')
+  const pct = h('div', { style: { position: 'absolute', left: '0', top: '90px', font: 'italic 700 34px var(--num)', color: '#f2efe6' } }, 'loan / collateral 70%')
   wrap.append(pct)
-  s.add(place(wrap, 1000, 420), s.word(0, 'line', -.3), { anim: 'fade' })
+  s.add(place(wrap, 1000, 420), s.word(0, 'Every', -.2), { anim: 'fade' })
   const cn = place(coin(150, 'cirBTC', BTC), 620, 680)
   s.add(cn, s.word(2, 'price', -.4), { anim: 'pop' })
   s.add(pill(1000, 250, 'no deadline · price + interest decide', 'ghost', [ic('clock', 28, '#4a4558', 2.4)]), s.word(1, 'deadline', -.3), { out: s.cue(3, -.1), anim: 'pop' })
@@ -35,7 +35,7 @@ export function build(root, { U, B }) {
         const r = lerp(.70, .78, prog(t, TF, 1.4)) + .08 * prog(t, TX, 2.4) + .05 * prog(t, TL, .8)
         fill.style.width = (r * 100).toFixed(1) + '%'
         fill.style.background = r >= .86 ? C.fire : C.yellow
-        pct.textContent = 'loan ÷ collateral ' + Math.round(r * 100) + '%'
+        pct.textContent = 'loan / collateral ' + Math.round(r * 100) + '%'
         const shrink = 1 - .2 * (prog(t, TF, 1.4) * .5 + prog(t, TX, 2.4) * .5)
         const eaten = prog(t, TL + .4, 1)
         cn.dataset.tf = ` scale(${(shrink * (1 - .45 * eaten)).toFixed(3)})`

@@ -2,7 +2,7 @@
 import { h, Scene, place, prog } from '../../src/core.js'
 import { ic, C, sectionTitle, endCredits } from '../../src/ui.js'
 
-const L = ['What is Arc?', 'A transaction', 'Where USDC comes from', 'CCTP', 'Gateway', 'x402', 'Agent IDs', 'StableFX', 'DEX', 'Approvals', 'Smart accounts', 'Lending', 'Launching a coin', 'Contracts', 'Assets & NFTs', 'Cards']
+const L = ['What is Arc?', 'A transaction', 'Mint & burn', 'CCTP', 'Gateway', 'x402', 'Agent IDs', 'StableFX', 'DEX', 'Approvals', 'Smart accounts', 'Lending', 'Launching a coin', 'Contracts', 'Assets & NFTs', 'Cards']
 export function build(root, { U, B }) {
   const s = new Scene('finale', root)
   sectionTitle(s, 'Graduation night', s.cue(0, -.2))

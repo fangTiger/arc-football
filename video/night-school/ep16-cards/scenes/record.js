@@ -6,6 +6,10 @@ export function build(root, { U, B }) {
   const s = new Scene('record', root)
   sectionTitle(s, 'What one line says', s.start + .2)
   const stamp = (t, col) => h('div', { style: { padding: '14px 20px', border: `4px dashed ${col}`, borderRadius: '8px', background: '#fbfaf6', font: 'italic 700 30px var(--num)', color: col } }, t)
+  // 开场先放一行账单，念到“shop”时换成类型邮票
+  const row = h('div', { style: { display: 'flex', gap: '48px', padding: '22px 40px', borderRadius: '16px', background: '#fbfaf6', boxShadow: '0 12px 30px rgba(0,0,0,.35)', font: '700 34px Menlo, monospace', color: '#1d1a26' } },
+    h('span', {}, 'Card · shop'), h('span', { style: { color: C.validator } }, 'EUR'), h('span', {}, '3.00'))
+  s.add(place(row, 960, 480), s.start + .3, { out: s.word(0, 'shop', -.4), anim: 'pop' })
   const types = [['Shop', C.pink], ['Online', C.validator], ['ATM', C.fire], ['Bank transfer', C.usdc], ['…more', '#6b6577']]
   types.forEach(([t, c], i) => s.add(place(stamp(t, c), 520 + i * 230, 360), s.word(0, i < 4 ? ['shop', 'online', 'cash machine', 'bank transfer'][i] : 'more', -.3), { anim: 'pop' }))
   const cur = ['EUR', 'USD', 'GBP', 'SGD', 'AUD']

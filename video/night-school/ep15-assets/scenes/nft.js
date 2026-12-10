@@ -8,6 +8,8 @@ export function build(root, { U, B }) {
   sectionTitle(s, 'Tickets with their own numbers', s.start + .2)
   const ids = ['0041', '0042', '0043', '0044']
   ids.forEach((n, i) => s.add(place(numTicket(n, [C.validator, C.pink, C.cyan, C.yellow][i], 170), 500 + i * 200, 330), s.word(0, 'tickets', -.2) + i * .2, { anim: 'pop' }))
+  // 对照：三张一模一样的 cirBTC 票叠在右侧，到“每个都独一无二”时退场
+  ;[0, 1, 2].forEach(i => s.add(place(claimTicket(200), 1460 + i * 34, 310 + i * 26), s.word(1, 'cirBTC', -.3) + i * .15, { out: s.word(2, 'unique', -.2), anim: 'pop' }))
   s.add(pill(800, 460, 'cirBTC: all the same · NFT: each unique', 'ghost', [ic('hash', 28, '#4a4558', 2.4)]), s.word(1, 'NFTs', -.3), { anim: 'pop' })
   s.add(pill(800, 540, 'standard: ERC-721', 'cyan', [ic('tag', 28, '#0f2b2a', 2.4)]), s.word(2, 'ERC-721', -.3), { anim: 'pop' })
   s.add(pill(800, 620, 'the picture lives elsewhere · the ticket points to it', 'dark', [ic('link', 30, C.yellow, 2.4)]), s.word(3, 'picture', -.3), { anim: 'pop' })

@@ -7,9 +7,9 @@ const APAC = [12, 21, 17, 18, 15, 12, 11, 8, 3, 3, 3, 2, 2, 1, 3, 1, 1, 2, 1, 2,
 export function build(root, { U, B }) {
   const s = new Scene('data', root)
   sectionTitle(s, 'Real numbers', s.cue(0, -.2))
-  s.add(pill(830, 145, 'ARC MAINNET · 24 HOURS', 'dark'), s.word(0, 'mainnet', -.2), { anim: 'pop' })
+  s.add(pill(830, 145, 'ARC MAINNET · 24 HOURS', 'dark'), s.word(0, 'real', -.2), { anim: 'pop' })
   const OUT = s.cue(3, -.3)
-  s.add(dataBox(640, 420, 600, { n: '≈ 28,800', d: 'card & bank records', x: '≈ 20 / min · ≈ 9,500 wallets', s: 'Arc mainnet · 24 h to Dec 10, 2026' }), s.cue(1, -.1), { out: OUT })
+  s.add(dataBox(640, 420, 600, { n: '≈ 28,800', d: 'card & bank records', x: '≈ 20 / min · ≈ 9,500 wallets', s: 'Arc mainnet · 24 h to Dec 10, 2026' }), s.word(0, 'numbers', -.2), { out: OUT })
   s.add(dataBox(1280, 420, 600, { n: 'EUR 84%', d: 'of records', x: '≈ 3 in 4 are card payments, in shops & online', s: 'Arc mainnet · 24 h to Dec 10, 2026' }), s.cue(2, -.1), { out: OUT })
   // 24 小时时钟环：每个整点一根柱，长度 = 亚太占比
   const cx = 960, cy = 520, r0 = 130
@@ -19,7 +19,7 @@ export function build(root, { U, B }) {
   s.add(clock, s.cue(3, -.2), { anim: 'fade' })
   const lines = clock.querySelectorAll('.b')
   s.add(pill(1460, 330, '1 a.m. UTC · Asia-Pacific ≈ 21%', 'cyan', [ic('clock', 28, '#0f2b2a', 2.4)]), s.word(4, 'fifth', -.3), { anim: 'pop' })
-  s.add(pill(1460, 760, 'European daytime · only 1–3%', 'ghost', [ic('eye', 28, '#4a4558', 2.4)]), s.word(5, 'daytime', -.3), { anim: 'pop' })
+  s.add(pill(1460, 430, 'European daytime · only 1–3%', 'ghost', [ic('eye', 28, '#4a4558', 2.4)]), s.word(5, 'daytime', -.3), { anim: 'pop' })
   s.add(pill(470, 300, 'Europe sleeps · Asia-Pacific is busy', 'dark', [ic('bolt', 30, C.yellow, 2.4)]), s.cue(6, -.1), { anim: 'pop' })
   const TC = s.cue(3, .2)
   U.key(s.start, 200, 930, { mood: 'explain' })
