@@ -117,7 +117,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema, skipCityHints = true, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema = { mediaBase: '' }, skipCityHints = true, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });

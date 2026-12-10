@@ -83,7 +83,7 @@ rclone check out/$EP/web r2:night-school-web/night-school/$EP --one-way
 
 R2 不能原地改已上传文件的缓存头：要改就先服务端复制到临时前缀并用 `-M --metadata-set "cache-control=…"` 写新值，再复制回原路径，最后删掉临时前缀。
 
-放映厅（`src/cinema/catalog.js`）目前按 `<VITE_CINEMA_MEDIA_BASE>/<slug>.mp4` 平铺取片，而桶里是按集分目录，且第 13、15、16 集的 slug 与成片目录名不同（`ep13-token-launch` / `ep13-launch`、`ep15-assets-nft` / `ep15-assets`、`ep16-card-payments` / `ep16-cards`）。接入时二者要先对齐。
+放映厅（`src/cinema/catalog.js`）默认从上表地址取片。构建变量 `VITE_CINEMA_MEDIA_BASE` 可覆盖 `night-school` 根地址，显式设为空字符串时暂停所有集的放映。第 13、15、16 集的深链仍用 `ep13-token-launch`、`ep15-assets-nft`、`ep16-card-payments`，取片分别用 `ep13-launch`、`ep15-assets`、`ep16-cards`。
 
 ## 这台电脑的环境
 

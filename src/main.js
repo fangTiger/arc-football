@@ -9,6 +9,7 @@ import { createSoundControls } from './ui/sound.js';
 import { createReport } from './ui/report.js';
 import { initLookupControls, initTvControls } from './ui/hud.js';
 import { rpcPool } from './chain/rpc-pool.js';
+import { cinemaEnabled } from './cinema/media-config.js';
 
 const engine = getEngine();
 const routeOptions = {
@@ -119,8 +120,7 @@ function start(scene) {
       if (!engine.webgl && id === 'stadium') showWebglNotice(false);
     },
     onRoute({ route, go, place }) {
-      const stadiumTool = CITY_ENABLED && route.place === 'stadium' &&
-        (import.meta.env.VITE_CINEMA_MEDIA_BASE || window.__cityE2E?.cinema);
+      const stadiumTool = CITY_ENABLED && route.place === 'stadium' && cinemaEnabled();
       if (!stadiumTool) return;
       const { signal } = place;
       void import('./cinema/open.js').then(({ cinemaTool }) => {

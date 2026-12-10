@@ -76,26 +76,26 @@
 
 ## 3. 集目总览
 
-| 集 | 标题 | 英文标题 | 预计时长 | 对应场所 |
+| 集 | 标题 | 英文标题 | 成片实测时长 | 对应场所 |
 |---|---|---|---|---|
-| 1 | Arc 是什么 | What is Arc? | 约 150 秒 | 出块议事厅、钟楼 |
-| 2 | 一笔链上交易里有什么 | What's inside a transaction? | 约 150 秒 | 体育场、灯塔 |
-| 3 | USDC 从哪来、到哪去 | Where does USDC come from? | 约 120 秒 | 造币厂 |
-| 4 | 跨链（上）：CCTP 先销毁再铸造 | Cross-chain I: CCTP burns and mints | 约 120 秒 | 跨链桥 |
-| 5 | 跨链（下）：Gateway 一份余额到处用 | Cross-chain II: Gateway, one balance everywhere | 约 120 秒 | 金库 |
-| 6 | 机器之间怎么付钱：x402 | How machines pay: x402 | 约 150 秒 | 售货机巷（游戏厅作为例子） |
-| 7 | AI 代理人的身份证：ERC-8004 | ID cards for AI agents: ERC-8004 | 约 150 秒 | 代理人事务所 |
-| 8 | 链上换外汇：StableFX | FX on-chain: StableFX | 约 150 秒 | 汇兑所 |
-| 9 | 去中心化交易所：成交、流动性、行情 | DEX: swaps, liquidity, prices | 约 180 秒 | 夜市、码头、交易所 |
-| 10 | 授权（approve）是什么，为什么有风险 | What does "Approve" really give away? | 约 150 秒 | 钥匙铺 |
-| 11 | 智能账户：ERC-4337 | Smart accounts: ERC-4337 | 约 180 秒 | 公寓楼 |
-| 12 | 链上借贷 | Borrowing on-chain | 约 180 秒 | 借贷行 |
-| 13 | 发币：谁都能发，名字随便起 | Launching a token | 约 120 秒 | 发射台 |
-| 14 | 部署合约：初始化、升级、所有权 | Deploying contracts: init, upgrade, owner | 约 120 秒 | 工坊 |
-| 15 | 资产上链和 NFT | Real assets and NFTs | 约 180 秒 | 金店、画廊 |
-| 16 | 链上支付进入现实：卡组织 | Card payments on Arc | 约 150 秒 | 邮局 |
+| 1 | Arc 是什么 | What is Arc? | 148 秒 | 出块议事厅、钟楼 |
+| 2 | 一笔链上交易里有什么 | What's inside a transaction? | 132 秒 | 体育场、灯塔 |
+| 3 | USDC 从哪来、到哪去 | Where does USDC come from? | 122 秒 | 造币厂 |
+| 4 | 跨链（上）：CCTP 先销毁再铸造 | Cross-chain I: CCTP burns and mints | 121 秒 | 跨链桥 |
+| 5 | 跨链（下）：Gateway 一份余额到处用 | Cross-chain II: Gateway, one balance everywhere | 118 秒 | 金库 |
+| 6 | 机器之间怎么付钱：x402 | How machines pay: x402 | 133 秒 | 售货机巷（游戏厅作为例子） |
+| 7 | AI 代理人的身份证：ERC-8004 | ID cards for AI agents: ERC-8004 | 129 秒 | 代理人事务所 |
+| 8 | 链上换外汇：StableFX | FX on-chain: StableFX | 124 秒 | 汇兑所 |
+| 9 | 去中心化交易所：成交、流动性、行情 | DEX: swaps, liquidity, prices | 135 秒 | 夜市、码头、交易所 |
+| 10 | 授权（approve）是什么，为什么有风险 | What does "Approve" really give away? | 129 秒 | 钥匙铺 |
+| 11 | 智能账户：ERC-4337 | Smart accounts: ERC-4337 | 126 秒 | 公寓楼 |
+| 12 | 链上借贷 | Borrowing on-chain | 155 秒 | 借贷行 |
+| 13 | 发币：谁都能发，名字随便起 | Launching a token | 130 秒 | 发射台 |
+| 14 | 部署合约：初始化、升级、所有权 | Deploying contracts: init, upgrade, owner | 127 秒 | 工坊 |
+| 15 | 资产上链和 NFT | Real assets and NFTs | 157 秒 | 金店、画廊 |
+| 16 | 链上支付进入现实：卡组织 | Card payments on Arc | 124 秒 | 邮局 |
 
-合计约 2,370 秒，约 40 分钟。第一季为第 1–8 集（Arc 底层），第二季为第 9–16 集（Arc 上的生态）。报刊亭是新闻，不是链上概念，没有对应的一集。
+各集时长四舍五入到秒，合计 2,110 秒，约 35 分钟。第一季为第 1–8 集（Arc 底层），第二季为第 9–16 集（Arc 上的生态）。报刊亭是新闻，不是链上概念，没有对应的一集。
 
 建议制作顺序：先做第 1 集，用它把角色、画面风格和节奏定下来，再批量做后面几集。
 

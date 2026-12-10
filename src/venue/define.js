@@ -3,6 +3,7 @@ import { withDeadline } from '../chain/deadline.js';
 import { lang, t } from '../world/i18n-city.js';
 import { latestCityQueryState } from '../city/query-state.js';
 import { pickNet } from '../config.js';
+import { cinemaEnabled } from '../cinema/media-config.js';
 import { resetCameraFollow } from './camera-follow.js';
 import { resetHudCollapse } from './hud/collapse.js';
 import { createPeriod } from './period.js';
@@ -462,7 +463,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         });
         void startBackfill(ctx);
         localize();
-        if (import.meta.env?.VITE_CINEMA_MEDIA_BASE || globalThis.__cityE2E?.cinema) {
+        if (cinemaEnabled()) {
           const visitSignal = handlers.signal;
           void import('../cinema/open.js').then(({ cinemaTool }) => {
             if (visitSignal.aborted) return;

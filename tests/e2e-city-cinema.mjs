@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { allEpisodes } from '../src/cinema/catalog.js';
 
 const episode = 'ep03-usdc-mint-burn';
-const media = '/cinema-fixture/' + episode;
+const media = `/cinema-fixture/${episode}/${episode}`;
 const shots = process.env.CITY_CINEMA_SHOTS;
 async function shot(page, name) {
   if (!shots) return;
@@ -291,8 +291,8 @@ export async function testCinema(test, open, settled) {
 async function serveMedia(page) {
   const requests = [];
   const clip = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=darkgreen:s=320x180:r=24',
-    '-t', '16', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1']);
-  await page.route('**/cinema-fixture/*', async route => {
+    '-t', '16', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'], { timeout: 15_000 });
+  await page.route('**/cinema-fixture/**', async route => {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
     if (path.endsWith('.mp4')) return route.fulfill({ contentType: 'video/mp4', body: clip });

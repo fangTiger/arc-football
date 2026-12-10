@@ -86,6 +86,9 @@ async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRe
   const errs = [];
   page.on('pageerror', (e) => { errs.push(e.message); log('  [页面错误]', e.message); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  if (LOOKUP_ONLY) await page.addInitScript(() => {
+    window.__cityE2E = { cinema: { mediaBase: '' } };
+  });
   if (lookupMock) await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin === new URL(BASE).origin && url.pathname === '/api/transfers') {
