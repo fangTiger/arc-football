@@ -47,7 +47,7 @@ for (const locale of ['zh', 'en']) {
       council: '上次观察到 15 位提议者', lending: '上次离场最高利用率 90%', workshop: '进场后读取今日记录。',
       launchpad: '进场后读取今日发射记录。', cinema: '共 16 集 · 已上映 16 集',
       gold: '近 20 块 18 笔（抽样）', apartments: '近 20 块 18 次操作（抽样）',
-      newsstand: '最新快讯 ' + newsTime(locale), clock: '区块高度 256', post: '近 20 块 18 封信（抽样）', arcade: '4 台街机 · 1 个占卜亭在营业',
+      newsstand: '最新快讯 ' + newsTime(locale), clock: '区块高度 256', post: '近 20 块 18 封信（抽样）', arcade: '5 台街机 · 1 个占卜亭在营业',
     } : {
       stadium: '42 transfers in the last 10 min', mint: '0.4 mints/min · 0.1 burns/min',
       bridge: '0.0 crossings/min', fx: '1 EURC ≈ 1.0803 USDC · 2 min ago',
@@ -58,7 +58,7 @@ for (const locale of ['zh', 'en']) {
       council: '15 proposers last visit', lending: 'Peak utilization at last exit 90%', workshop: 'Today’s records load after entry.',
       launchpad: 'Today’s launches load after entry.', cinema: '16 episodes · 16 released',
       gold: '18 in 20 blocks (sampled)', apartments: '18 actions in 20 blocks (sampled)',
-      newsstand: 'Latest headline ' + newsTime(locale), clock: 'Block height 256', post: '18 letters in 20 blocks (sampled)', arcade: 'Games 4 · Fortune booth 1',
+      newsstand: 'Latest headline ' + newsTime(locale), clock: 'Block height 256', post: '18 letters in 20 blocks (sampled)', arcade: 'Games 5 · Fortune booth 1',
     };
     for (const place of places) {
       const text = placeSummary(place, mock, 120_000);

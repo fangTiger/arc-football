@@ -292,6 +292,20 @@ assert.ok(Object.keys(standalone).every(key => !/^src\/(?:scenes|world|place)\//
 assert.ok(standaloneInitial.every(file => !initial.includes(file)), '城市首包不能预载独立游戏入口');
 budget('独立游戏页入口与样式', standaloneInitial, 8_000);
 
+const orbit = 'src/minigames/orbit-blades/index.js';
+const orbitEntry = manifest[orbit];
+assert.ok(orbitEntry?.isDynamicEntry && Object.values(manifest).some(asset =>
+  arcadeFiles.includes(asset.file) && asset.dynamicImports?.includes(orbit)), '飞刀夜巷应随机台按需加载');
+const orbitOwn = [orbitEntry.file, ...(orbitEntry.css ?? [])];
+for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', registry, arcade]) {
+  assert.ok(orbitOwn.every(file => !related(entry).includes(file)), '飞刀夜巷进入了 ' + entry + ' 的静态依赖');
+}
+const orbitStandalone = standalone[orbit];
+assert.ok(orbitStandalone?.isDynamicEntry && [orbitStandalone.file, ...(orbitStandalone.css ?? [])]
+  .every(file => !standaloneInitial.includes(file)), '独立游戏页应按需加载飞刀夜巷');
+// 含 U 老师的管状描边几何与独立页链上读取依赖。
+budget('飞刀夜巷按需分块', related(orbit, initial), 48_000);
+
 const agents = 'src/venue/agents/index.js';
 assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
 assert.ok(!initial.includes(manifest[agents].file) && !related('src/scenes/city.js').includes(manifest[agents].file),

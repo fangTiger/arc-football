@@ -34,6 +34,7 @@ import { hex as exchangeHex, listingLog, swapLog, POOL as EXCHANGE_POOL, TOKEN a
 import { dockMapSample, MINT_V3 } from '../src/venue/dock/filters.js';
 import { testCinema } from './e2e-city-cinema.mjs';
 import { testBeat } from './e2e-city-beat.mjs';
+import { testOrbitBlades } from './e2e-city-orbit-blades.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -179,7 +180,9 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         if (typeof init?.body === 'string' && /"method"\s*:\s*"eth_feeHistory"/.test(init.body)) window.__cityE2E.feeHistory++;
         return fetch.call(this, input, init);
       };
-      if (skipCityHints) localStorage.setItem('arc-city-hints', 'seen');
+      if (skipCityHints) {
+        try { localStorage.setItem('arc-city-hints', 'seen'); } catch { /* 跳过不透明来源。 */ }
+      }
     }, { webgl2, cinema, skipCityHints });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
@@ -1319,6 +1322,7 @@ try {
   await testBeat({ test, open, settled, budget, log, blockArcadeGamePopups,
     shot: (page, name) => page.screenshot({ path: (interactionShots ?? root + 'log/screens') + '/beat-' + name + '.png' }),
   });
+  await testOrbitBlades({ test, open, settled, log });
   await test('地图标注避让与体育场导览', verifyRound2Map);
   const gallery = galleryMock();
   await test('画廊：市集入口、回填、实时挂画、详情和高档预算',

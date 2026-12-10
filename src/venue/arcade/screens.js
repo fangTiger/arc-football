@@ -308,6 +308,7 @@ export function createScreen(entry, color) {
       else if (entry.screen === 'sorter') sorter(ctx, t, language, entry.name[language]);
       else if (entry.screen === 'yarrow') yarrow(ctx, t, language);
       else if (entry.screen === 'beat') beat(ctx, t, language);
+      else if (entry.screen === 'orbit-blades') orbitBlades(ctx, t, entry.name[language]);
       else {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);
@@ -320,4 +321,27 @@ export function createScreen(entry, color) {
       for (let y = 1; y < 320; y += 4) rect(ctx, '#08051928', 0, y, 480, 1);
     });
   } };
+}
+
+function orbitBlades(ctx, t, title) {
+  rect(ctx, '#101b2e', 0, 0, 480, 320);
+  for (let x = 0; x < 480; x += 24) rect(ctx, '#243246', x, 58, 1, 202);
+  for (let y = 68; y < 260; y += 24) rect(ctx, '#243246', 0, y, 480, 1);
+  for (let i = 0; i < 9; i++) {
+    const x = i * 55 + 9;
+    rect(ctx, '#1e3147', x, 70 + (i % 2) * 15, 34, 44);
+    rect(ctx, i % 2 ? '#76dad3' : '#c978a0', x + 3, 95 + (i % 2) * 15, 22, 3);
+  }
+  for (let i = 0; i < 7; i++) {
+    const angle = t * 2.2 + Math.PI * 2 * i / 7;
+    const x = 240 + Math.cos(angle) * 113, y = 174 + Math.sin(angle) * 54;
+    polygon(ctx, '#ffdda2', [[x, y], [x - Math.sin(angle) * 16, y + Math.cos(angle) * 11],
+      [x - 5, y + 5], [x + 4, y + 5]]);
+  }
+  rect(ctx, '#b87940', 218, 149, 44, 47);
+  rect(ctx, '#f8cd7d', 223, 145, 34, 47);
+  rect(ctx, '#202a43', 226, 160, 13, 7);
+  rect(ctx, '#202a43', 241, 160, 13, 7);
+  rect(ctx, '#202a43', 239, 162, 3, 3);
+  type(ctx, title, 240, 37, 37, '#ffe3b4');
 }
