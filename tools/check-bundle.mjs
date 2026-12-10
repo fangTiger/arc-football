@@ -301,7 +301,9 @@ assert.ok(manifest[exteriors]?.isDynamicEntry && !initial.includes(manifest[exte
 // 发射台几何与导览文案只随地图外观加载。
 // 放映厅的巨屏画布、玻璃大堂、群像与屋顶灯光只随地图外观加载。
 const cinemaExteriorBudget = 2_500;
-budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget);
+// 16 个场所的近景装饰共用批次生成器，首包与室内预算保持独立。
+const venueDetailBudget = 4_950;
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget);
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
@@ -336,5 +338,6 @@ const exteriorFacadeBudget = 1_500;
 const cityRooftopBudget = 900;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
-    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget);
+    + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
+    + venueDetailBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

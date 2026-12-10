@@ -96,7 +96,9 @@ export function createVenueLod(id, group) {
   if (id === 'stadium') return undefined;
   const { near: nearChildren, keep } = classify(group);
   const bounds = new THREE.Box3();
-  for (const child of group.children) expandBounds(bounds, child);
+  for (const child of group.children) {
+    if (!child.userData.exteriorDetail) expandBounds(bounds, child);
+  }
   const center = group.localToWorld(bounds.getCenter(new THREE.Vector3()));
   const far = buildFar(group, nearChildren);
   const near = new THREE.Group();

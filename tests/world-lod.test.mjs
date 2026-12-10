@@ -107,3 +107,29 @@ test('体育场沿用原外观', () => {
   assert.equal(lod.createVenueLod('stadium', group), undefined);
   assert.deepEqual(group.children, [child]);
 });
+
+test('装饰批次只在近景显示，保留原始切换范围与拾取面', async () => {
+  const { dressExterior } = await import('../src/world/exterior-detail.js');
+  const group = new THREE.Group();
+  const original = new THREE.Mesh(new THREE.BoxGeometry(33, 14.3, 21), new THREE.MeshStandardMaterial());
+  group.add(original);
+  bake(group);
+  const picked = group.children[0];
+  dressExterior('post', group);
+  const details = group.children[1];
+  assert.ok(details.userData.exteriorDetail);
+  assert.ok(details.children.length >= 1 && details.children.length <= 2);
+  const intersections = [];
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, 5, 35), new THREE.Vector3(0, 0, -1));
+  group.updateMatrixWorld(true);
+  assert.ok(ray.intersectObject(picked).length > 0);
+  for (const mesh of details.children) mesh.raycast(ray, intersections);
+  assert.deepEqual(intersections, []);
+  const { near, far, update } = lod.createVenueLod('post', group);
+  assert.ok(near.children.includes(details));
+  assert.equal(far.children[0].geometry.attributes.position.count, 36);
+  update(new THREE.Vector3(0, 4000, 1301));
+  assert.equal(near.visible, false);
+  update(new THREE.Vector3(0, 0, 1099));
+  assert.equal(near.visible, true);
+});

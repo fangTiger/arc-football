@@ -6,8 +6,8 @@ import { t } from '../../world/i18n-city-common.js';
 export function buildLaunchpad(quality) {
   const group = new Group();
   const metal = (color, emissive) => new MeshStandardMaterial({ color, emissive, emissiveIntensity: .65 });
-  const graphite = metal('#263d4b', '#142733'), steel = metal('#526974', '#324750');
-  const door = metal('#28414b', '#223842');
+  const graphite = metal('#3e3f42', '#2c2929'), steel = metal('#6e645d', '#4c403d');
+  const door = metal('#414748', '#2e3433');
   const amber = neon('#efa159', .83), cyan = neon('#75e2d4', .94);
   const add = (mat, w, h, d, x, y, z) => group.add(box(w, h, d, mat, x, y, z));
   add(graphite, 34, .55, 30, 0, 0, 0);

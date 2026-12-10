@@ -244,10 +244,13 @@ function mint() {
 }
 function vault() {
   const g = new THREE.Group();
-  g.add(cyl(20, 22, 15, stone, 0, 0, 0, 48));
+  const masonry = LOW ? stone : new THREE.MeshStandardMaterial({
+    color: '#524844', roughness: .74, emissive: '#4b3930', emissiveIntensity: .51,
+  });
+  g.add(cyl(20, 22, 15, masonry, 0, 0, 0, 48));
   for (const y of [4, 9, 14]) g.add(cyl(20.3, 20.3, .18, neon(C.finance, 1.4), 0, y, 0, 48));
   g.add(cyl(14, 20, 4, metal, 0, 15, 0, 48));
-  const door = new THREE.Group(); door.position.set(0, 7.5, 21.6);
+  const door = new THREE.Group(); door.position.set(0, 7.5, LOW ? 21.6 : 22.1);
   const ring = new THREE.Mesh(torus(6.4, .35, 10, 48), neon(C.gold, 1.35)); door.add(ring);
   // 门板：同心凹槽 + 放射铆钉（贴图 + 凹凸），中心转盘
   const [dc, dx] = canvas(512, 512); dx.fillStyle = '#7a8496'; dx.fillRect(0, 0, 512, 512);
@@ -340,7 +343,11 @@ function lighthouse() {
   g.add(lantern, cyl(5, 5, .8, metal, 0, 46, 0, 20), lightPool('#fff1c2', 30, .16));
   const beam = createLighthouseBeam(g);
   return { group: g, anchor: V(0, 64, 0), hub: V(0, 8, 0), frontage: 8, beam,
-    setRoomOpen(open) { lantern.visible = !open; },
+    setRoomOpen(open) {
+      lantern.visible = !open;
+      const detail = g.getObjectByName('exterior-detail');
+      if (detail) detail.visible = !open;
+    },
     update(time, { lighthouseStart }) { beam.update(time, lighthouseStart); },
   };
 }
@@ -371,7 +378,18 @@ function bazaar() {
 }
 function vending() {
   const g = new THREE.Group();
-  g.add(fbox(70, 12, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .21 }, 0, 0, -10)); g.add(fbox(70, 9, 6, { base: '#1a1822', style: 3, district: 3, temp: 0, seed: .77 }, 0, 0, 12));
+  const facade = { base: '#1a1822', style: 3, district: 3, temp: 0 };
+  g.add(fbox(70, 12, 6, { ...facade, seed: .21 }, 0, 0, -10));
+  const streetWall = fbox(70, 9, 6, { ...facade, seed: .77 }, 0, 0, 12);
+  g.add(streetWall);
+  if (!LOW) {
+    // 招牌下方打开街巷，原街墙仍提供同一片拾取范围。
+    streetWall.material.visible = false;
+    const wing = new THREE.MeshStandardMaterial({
+      color: '#53464c', emissive: '#55403a', emissiveIntensity: .45, roughness: .72,
+    });
+    for (const x of [-30.5, 30.5]) g.add(box(9, 9, 6, wing, x, 0, 12));
+  }
   const cols = [C.market, '#8fe3ff', '#f2f5fb', C.market, '#8fe3ff', C.market, '#f2f5fb', '#8fe3ff'];
   // 8 台售货机的正面画在一张图集上，正面合成一个网格（一次绘制），机身走静态合批
   const [c, x] = canvas(256 * 8, 512), fronts = [], lights = [];

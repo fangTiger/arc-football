@@ -3,10 +3,10 @@ import { box, neon, panel, signTex } from '../../world/kit.js';
 
 export function buildWorkshop(quality) {
   const group = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color: '#586971', emissive: '#3c5960', emissiveIntensity: .62 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#374248', emissive: '#30343b' });
+  const steel = new THREE.MeshStandardMaterial({ color: '#6c625a', emissive: '#4e4440', emissiveIntensity: .62 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#504b47', emissive: '#343038' });
   const amber = neon('#e5a357', .66);
-  const glass = neon('#9cd6cd', .81);
+  const glass = neon('#dfc7a4', .81);
   const trim = (material, w, h, d, x, y, z) => {
     const part = box(w, h, d, material, x, y, z);
     group.add(part);
