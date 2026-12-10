@@ -398,6 +398,7 @@
 - **网站版**：1080p、H.264、带 faststart，码率控制在每集几十 MB 以内；每集配一张 16:9 封面图。
 - **字幕**：英文配音；字幕另出 WebVTT 文件（浏览器 `<track>` 用 WebVTT，不用 SRT），中文和英文各一份，网站按界面语言切换。
 - **文件命名**：`ep01-arc-basics.mp4`、`ep01-arc-basics.zh.vtt`、`ep01-arc-basics.en.vtt`、`ep01-arc-basics.jpg`，编号两位数。
+- **固定实体颜色**：见 `video/night-school/README.md`“全系列固定的实体颜色”。制作中新增了三种固定色：销毁/清算/风险 `#ff6b4a`，现金/到账 `#3fbf7f`，跨链证明 `#3ad6ff`。EURC 用紫色，cirBTC 用橙色，全系列不变。
 
 ## 6. 网站接入（另写 OpenSpec 提案）
 

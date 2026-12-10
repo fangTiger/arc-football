@@ -11,7 +11,7 @@ export function build(root, { U, B }) {
     h('div', { style: { display: 'flex', gap: '18px', padding: '0 34px 30px' } },
       h('div', { style: { flex: 1, padding: '14px', borderRadius: '14px', background: '#e3dfd5', textAlign: 'center', font: 'italic 700 30px var(--num)', color: '#6b6577' } }, 'Cancel'),
       h('div', { style: { flex: 1, padding: '14px', borderRadius: '14px', background: C.pink, textAlign: 'center', font: 'italic 700 30px var(--num)', color: '#fff' } }, 'Confirm ✓'))), 760, 470)
-  s.add(pop, s.start + .2, { out: s.cue(1, -.2), anim: 'pop' })
+  s.add(pop, s.start + .2, { out: s.word(1, 'key', -.4), anim: 'pop' })
   s.add(place(keySVG(260, C.yellow), 760, 470), s.word(1, 'key', -.3), { anim: 'pop' })
   s.add(pill(760, 640, 'you handed over a key', 'dark', [ic('lock', 30, C.yellow, 2.4)]), s.word(1, 'handed', -.2), { anim: 'pop' })
   // 冒烟

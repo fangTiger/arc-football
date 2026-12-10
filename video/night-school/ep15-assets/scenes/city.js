@@ -13,7 +13,7 @@ export function build(root, { U, B }) {
   const A = cityFrame('assets/ep15-assets/gallery.mp4', SW, 1.15, '35% 55%')
   s.add(A.el, SW, { anim: 'fade' })
   s.add(livePill(), s.word(0, 'Night', -.2), { anim: 'pop' })
-  const tag = (i, text, icon, col, w, last) => s.add(pill(1300, 850, text, 'dark', [ic(icon, 30, col, 2.2)]), s.word(i, w, -.3), { out: last ? null : s.cue(i + 1, -.1), anim: 'pop' })
+  const tag = (i, text, icon, col, w, last) => s.add(pill(1180, 850, text, 'dark', [ic(icon, 30, col, 2.2)]), s.word(i, w, -.3), { out: last ? null : s.cue(i + 1, -.1), anim: 'pop' })
   tag(0, 'Gold Counter · 金店', 'pin', BTC, 'Gold')
   tag(1, 'mint = bar stacked · burn = bar melted', 'stamp', C.yellow, 'mint')
   tag(2, 'Gallery · 链上画廊', 'pin', C.validator, 'Gallery')

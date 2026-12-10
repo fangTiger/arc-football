@@ -9,7 +9,7 @@ export function build(root, { U, B }) {
   const A = cityFrame('assets/ep13-launch/launchpad.mp4', s.cue(0, -.1), 1.25, '35% 45%')
   s.add(A.el, s.cue(0, -.1), { anim: 'fade' })
   s.add(livePill(), s.word(0, 'Night', -.2), { anim: 'pop' })
-  const tag = (i, text, icon, col, w, last) => s.add(pill(1300, 850, text, 'dark', [ic(icon, 30, col, 2.2)]), s.word(i, w, -.3), { out: last ? null : s.cue(i + 1, -.1), anim: 'pop' })
+  const tag = (i, text, icon, col, w, last) => s.add(pill(1180, 850, text, 'dark', [ic(icon, 30, col, 2.2)]), s.word(i, w, -.3), { out: last ? null : s.cue(i + 1, -.1), anim: 'pop' })
   tag(0, 'Meme Launchpad · meme 发射台', 'pin', C.pink, 'Meme')
   tag(1, 'rocket = new coin · glow = still trading', 'bolt', C.yellow, 'rocket')
   tag(2, 'names set by creators · not investment advice', 'eye', C.cyan, 'Names', true)

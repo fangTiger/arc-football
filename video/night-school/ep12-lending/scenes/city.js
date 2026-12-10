@@ -9,7 +9,7 @@ export function build(root, { U, B }) {
   const A = cityFrame('assets/ep12-lending/lending.mp4', s.cue(0, -.1), 1.2, '35% 50%')
   s.add(A.el, s.cue(0, -.1), { anim: 'fade' })
   s.add(livePill(), s.word(0, 'Night', -.2), { anim: 'pop' })
-  const tag = (i, text, icon, col, w, last) => s.add(pill(1300, 850, text, 'dark', [ic(icon, 30, col, 2.2)]), s.word(i, w, -.3), { out: last ? null : s.cue(i + 1, -.1), anim: 'pop' })
+  const tag = (i, text, icon, col, w, last) => s.add(pill(1180, 850, text, 'dark', [ic(icon, 30, col, 2.2)]), s.word(i, w, -.3), { out: last ? null : s.cue(i + 1, -.1), anim: 'pop' })
   tag(0, 'Lending Hall · 借贷行', 'pin', C.pink, 'Lending')
   tag(1, 'one counter per market', 'users', C.yellow, 'counter')
   tag(2, 'liquidation = alarm', 'bell', C.fire, 'alarm')
