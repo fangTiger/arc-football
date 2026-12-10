@@ -57,6 +57,34 @@ ffmpeg -i $O/video_silent.mp4 -i $O/mix.wav -c:v copy -c:a aac -b:a 256k -shorte
 ffmpeg -i $O/${EP}_4K60.mp4 -vf scale=1920:1080:flags=lanczos -r 30 -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart $O/web/$EP.mp4
 ```
 
+## 发布：网站版放在 Cloudflare R2
+
+成片不进仓库。网站版（每集 `web/` 下的 mp4、jpg、en.vtt、zh.vtt）放在 R2 桶 `night-school-web`，通过自定义域名对外提供；4K 母版只留在本地。
+
+| 项目 | 设置 |
+|---|---|
+| 访问地址 | `https://video.captain-dock.xyz/night-school/<集目录>/<集目录>.mp4`（同目录下 .jpg、.en.vtt、.zh.vtt） |
+| 域名 | `captain-dock.xyz` 的 DNS 由 Cloudflare 解析，网站记录是灰色云朵直连 Vercel；`video` 由 R2 自定义域名自动生成，橙色云朵 |
+| r2.dev 公共地址 | 关闭，只能走自定义域名 |
+| CORS | 任意来源 GET、HEAD，暴露 Content-Length、Content-Range、Accept-Ranges |
+| 缓存 | `public, max-age=31536000, immutable`，替换某一集时换文件名（如 `-v2`），不要同名覆盖 |
+| 上传凭据 | R2 的 Account API token，只给 Object Read & Write 且只限这个桶；rclone 远端名 `r2`，配置在本机 `~/.config/rclone/rclone.conf`，不进仓库 |
+
+上传一集（rclone 1.76，在本目录运行；`no_check_bucket=true` 已写进远端配置）：
+
+```bash
+EP=ep01-arc-basics
+CC="Cache-Control: public, max-age=31536000, immutable"
+rclone copy out/$EP/web r2:night-school-web/night-school/$EP --include "*.mp4" --header-upload "Content-Type: video/mp4" --header-upload "$CC"
+rclone copy out/$EP/web r2:night-school-web/night-school/$EP --include "*.jpg" --header-upload "Content-Type: image/jpeg" --header-upload "$CC"
+rclone copy out/$EP/web r2:night-school-web/night-school/$EP --include "*.vtt" --header-upload "Content-Type: text/vtt; charset=utf-8" --header-upload "$CC"
+rclone check out/$EP/web r2:night-school-web/night-school/$EP --one-way
+```
+
+R2 不能原地改已上传文件的缓存头：要改就先服务端复制到临时前缀并用 `-M --metadata-set "cache-control=…"` 写新值，再复制回原路径，最后删掉临时前缀。
+
+放映厅（`src/cinema/catalog.js`）目前按 `<VITE_CINEMA_MEDIA_BASE>/<slug>.mp4` 平铺取片，而桶里是按集分目录，且第 13、15、16 集的 slug 与成片目录名不同（`ep13-token-launch` / `ep13-launch`、`ep15-assets-nft` / `ep15-assets`、`ep16-card-payments` / `ep16-cards`）。接入时二者要先对齐。
+
 ## 这台电脑的环境
 
 | 依赖 | 位置 |

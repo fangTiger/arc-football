@@ -20,3 +20,4 @@ tests/.*.tmp.mjs
 video/**/assets/
 video/**/out/
 video/**/__pycache__/
+video/**/*.zip
