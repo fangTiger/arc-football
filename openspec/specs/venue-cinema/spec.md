@@ -1,7 +1,7 @@
 # venue-cinema Specification
 
 ## Purpose
-TBD - created by archiving change add-venue-cinema. Update Purpose after archive.
+不夜城放映厅：城市级巨幕影院场景，按节目单放映夜校讲解与《下课以后》短剧，包含播放层、单一语言显示、连载上新提醒与台口暖场主持。
 
 ## Requirements
 
