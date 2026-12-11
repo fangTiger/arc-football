@@ -48,8 +48,12 @@ export const series = [
     description: copy('U 老师和小 402 的原创连载短剧。', 'Original shorts featuring Prof. U and 402.'),
     seasons: [{
       title: copy('第一季', 'Season 1'),
-      episodes: [episode(1, 'after-class-ep01-here', '到！', '"Here!"', { zh: 87, en: 83 }, ['vending'], ['payments'],
-        { status: 'released', releasedAt: '2026-12-11', dub: true })],
+      episodes: [
+        episode(1, 'after-class-ep01-here', '到！', '"Here!"', { zh: 87, en: 83 }, ['vending'], ['payments'],
+          { status: 'released', releasedAt: '2026-12-11', dub: true }),
+        episode(2, 'after-class-ep02-click', '点一下就好', '"Just One Click"', { zh: 84, en: 86 }, ['keys'], ['security'],
+          { status: 'released', releasedAt: '2026-12-11', dub: true }),
+      ],
     }],
   },
 ];
