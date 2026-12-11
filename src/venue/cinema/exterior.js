@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { series } from '../../cinema/catalog.js';
+import { series, seriesFor } from '../../cinema/catalog.js';
+import { cinemaSchedule, releaseDateLabel } from '../../cinema/releases.js';
 import { lang, t } from '../../world/i18n-city-common.js';
 import { bake, box, canvas, cyl, lightPool, rng, signTex, tex } from '../../world/kit.js';
 
@@ -14,15 +15,16 @@ const finishes = [
 function posterScreen() {
   const [surface, ctx] = canvas(768, 448);
   const texture = tex(surface);
-  let currentPage, currentLanguage;
+  let currentEpisode, currentLanguage, currentLabel;
   return {
     texture,
-    paint(page, language) {
-      if (page === currentPage && language === currentLanguage) return;
-      currentPage = page;
+    paint(episode, language, label) {
+      if (episode === currentEpisode && language === currentLanguage && label === currentLabel) return;
+      currentEpisode = episode;
       currentLanguage = language;
-      const episode = posters[page];
-      const [dark, mid, ink] = finishes[page];
+      currentLabel = label;
+      const page = (episode.number - 1) % finishes.length;
+      const [dark, mid, ink] = label ? ['#221b1b', '#805236', '#dfba82'] : finishes[page];
       const background = ctx.createLinearGradient(0, 0, 768, 448);
       background.addColorStop(0, '#101824');
       background.addColorStop(.56, dark);
@@ -66,14 +68,14 @@ function posterScreen() {
       ctx.fillStyle = ink;
       ctx.fillRect(35, 40, 42, 3);
       ctx.font = '650 29px system-ui,sans-serif';
-      ctx.fillText(nightSchool.title[language], 35, 74, 340);
+      ctx.fillText(seriesFor(episode).title[language], 35, 74, 340);
       ctx.font = '780 62px system-ui,sans-serif';
       ctx.fillStyle = '#f2dfc8';
       ctx.fillText(episode.title[language], 35, 218, 377);
       ctx.fillStyle = ink;
       ctx.font = '650 21px system-ui,sans-serif';
-      ctx.fillText(language === 'zh' ? `第 ${episode.number} 课  ·  非官方科普` :
-        `LESSON ${episode.number}  ·  UNOFFICIAL EXPLAINER`, 35, 291, 365);
+      ctx.fillText(label || (language === 'zh' ? `第 ${episode.number} 课  ·  非官方科普` :
+        `LESSON ${episode.number}  ·  UNOFFICIAL EXPLAINER`), 35, 291, 365);
       ctx.globalAlpha = .36;
       ctx.fillRect(35, 399, 698, 1);
       ctx.fillRect(35, 399, 95, 3);
@@ -371,30 +373,39 @@ export function buildCinema() {
   for (const object of detail.children) object.userData.dynamic = true;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let language = lang(), started = performance.now();
-  screen.paint(0, language);
+  let day, schedule, nextLabel, latestLabel;
   function activity() {
     const now = performance.now();
-    if (language !== lang()) {
-      language = lang();
+    const currentLanguage = lang(), translated = language !== currentLanguage;
+    if (translated) {
+      language = currentLanguage;
       letters.userData.localize();
       detail.traverse(object => {
         const map = object.material?.map;
         if (map && map !== letters) map.userData.localize?.();
       });
       started = now;
-      screen.paint(0, language);
     }
-    if (!detail.parent.visible) {
-      started = now;
-      return;
+    const wall = Date.now(), today = Math.floor(wall / 86400_000);
+    if (today !== day || translated) {
+      day = today;
+      schedule = cinemaSchedule(undefined, wall);
+      latestLabel = t('cinemaLatest');
+      nextLabel = schedule.next && t('cinemaNext', { date: releaseDateLabel(schedule.next, language) });
     }
-    const elapsed = motion.matches ? 0 : now - started;
-    screen.paint(Math.floor(elapsed / 8500) % posters.length, language);
-    const phase = elapsed / 410;
+    const elapsed = now - started, reduced = motion.matches;
+    const page = Math.floor(elapsed / 8500);
+    const { latest, next } = schedule;
+    if (next && (!latest || page % 2)) screen.paint(next, language, nextLabel);
+    else if (latest) screen.paint(latest, language, latestLabel);
+    else screen.paint(posters[reduced ? 0 : page % posters.length], language);
+    if (!detail.parent.visible) return;
+    const lightTime = reduced ? 0 : elapsed;
+    const phase = lightTime / 410;
     bulbs.forEach(({ color }, i) => color.set('#ffcca0').multiplyScalar(.44 + .31 * (.5 + .5 * Math.cos((phase - i) * Math.PI / 2))));
     beams.forEach((beam, i) => {
       const side = 2 * i - 1;
-      beam.rotation.set(.22 + .12 * Math.sin(elapsed / 3300 + i), 0, -side * (.53 + .13 * Math.sin(elapsed / 4200)));
+      beam.rotation.set(.22 + .12 * Math.sin(lightTime / 3300 + i), 0, -side * (.53 + .13 * Math.sin(lightTime / 4200)));
     });
   }
   activity();

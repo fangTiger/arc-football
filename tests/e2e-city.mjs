@@ -34,9 +34,11 @@ import { hex as exchangeHex, listingLog, swapLog, POOL as EXCHANGE_POOL, TOKEN a
 import { dockMapSample, MINT_V3 } from '../src/venue/dock/filters.js';
 import { playableCabinets } from '../src/venue/arcade/catalog.js';
 import { testCinema } from './e2e-city-cinema.mjs';
+import { testAmbientMode } from './e2e-city-ambient.mjs';
 import { testBridgeHold } from './e2e-city-bridge-hold.mjs';
 import { testBeat } from './e2e-city-beat.mjs';
 import { testOrbitBlades } from './e2e-city-orbit-blades.mjs';
+import { testWatchAddresses } from './e2e-city-watch.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
 const arcadeEntries = playableCabinets();
@@ -130,7 +132,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema = { mediaBase: '' }, skipCityHints = true, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema = { mediaBase: '' }, skipCityHints = true, watchNative = false, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -150,7 +152,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
       if (rpcOrigins.has(url.origin) && request.method() === 'POST') {
         const { id, method, params } = request.postDataJSON();
         rpcCalls[method] = (rpcCalls[method] ?? 0) + 1;
-        if (!name.startsWith('旧链接 ?addr=') && JSON.stringify(params ?? []).toLowerCase().includes(forbidden)) unexpected.push('RPC 尝试读取原生 USDC 日志');
+        if (!watchNative && !name.startsWith('旧链接 ?addr=') && JSON.stringify(params ?? []).toLowerCase().includes(forbidden)) unexpected.push('RPC 尝试读取原生 USDC 日志');
         if (!Object.hasOwn(mock, method)) {
           unexpected.push('缺少 RPC 模拟响应 ' + method);
           return route.abort();
@@ -721,6 +723,7 @@ try {
   const newsRequests = [];
   let extra = false;
   await testCinema(test, open, settled);
+  await testAmbientMode(test, open, settled, lighthouseMock);
   await test('报刊亭：地图入口、列表、搜索、号外和高档预算', async (page, chunks) => {
     const dir = process.env.CITY_NEWSSTAND_SHOTS ?? root + 'output/venue-newsstand';
     mkdirSync(dir, { recursive: true });
@@ -1669,6 +1672,8 @@ try {
     await page.locator('#lookup').waitFor({ state: 'hidden' });
     assert.equal((await place(page)).current, 'cinema');
   }, { webgl2: false });
+
+  await testWatchAddresses(test, open, settled);
 
   const emptyWorkshop = workshopMock({ empty: true });
   await test('开发者工坊：空回填启动调试，离开时取消补读',

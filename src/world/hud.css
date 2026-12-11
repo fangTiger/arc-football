@@ -83,3 +83,26 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
   font: 500 12px/1.4 system-ui, sans-serif;
 }
 .city-cinema .city-cinema-episode:hover { background: #39564c; }
+
+#city-ambient-toggle { display: none; }
+@media (min-width: 651px) and (pointer: fine) {
+  body.city-active:not(.tv, .city-transition) > #tools > #city-ambient-toggle {
+    display: block !important;
+    color: #ffe3bb;
+    border-color: #a6805378;
+  }
+  body.city-active:not(.tv, .city-transition) > #tools > #city-ambient-toggle:hover {
+    border-color: #e0b37b;
+  }
+}
+.city-cinema-summary { margin: 0; line-height: 1.5; }
+.city-cinema-new {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 5px;
+  border: 1px solid #d2ac7266;
+  border-radius: 4px;
+  color: #ffe3bb;
+  background: #483328;
+  font-size: 11px;
+}

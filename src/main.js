@@ -9,6 +9,8 @@ import { applyStatic, t } from './i18n.js';
 import { createSoundControls } from './ui/sound.js';
 import { createReport } from './ui/report.js';
 import { initLookupControls, initTvControls } from './ui/hud.js';
+import { hasWatchData, watchDesktop, watchKey } from './ui/watch-key.js';
+import { bus } from './bus.js';
 import { rpcPool } from './chain/rpc-pool.js';
 import { cinemaEnabled } from './cinema/media-config.js';
 
@@ -111,6 +113,21 @@ function start(scene) {
   // 室内深链沿用原有的后台比赛。地图首屏独立启动总线，不创建体育场。
   const background = engine.webgl && scene && scene.id !== 'map' && scene.id !== 'stadium' && scene.id !== 'council';
   const first = scene ?? getStadium();
+  let watch, watchLoading, watchRoute, watchGo;
+  function syncWatch(force = false) {
+    if (watch) { watch.sceneChanged(true); return; }
+    if (watchLoading || !watchDesktop() || (!force && !hasWatchData(net.key))) return;
+    watchLoading = import('./ui/watch-city.js').then(({ createWatchCity }) => {
+      watch = createWatchCity({ net, getFeed: feedStatus, route: () => watchRoute, canReplay: engine.webgl && CITY_ENABLED,
+        mapView: () => watchRoute?.place === 'map' && map?.watchView(),
+        focus: (id, replace) => watchGo('map', { focus: id, replace }),
+      });
+      watch.sceneChanged();
+    }).catch(error => console.warn('关注地址无法打开：', error.message)).finally(() => { watchLoading = null; });
+  }
+  bus.on('watch:change', key => { if (key === net.key && !watch) syncWatch(true); });
+  bus.on('watch:map', () => watch?.sceneChanged());
+  addEventListener('storage', event => { if (event.key === watchKey(net.key) && !watch) syncWatch(); });
   applyStatic();
   const host = createHost({
     engine, scenes: background ? [getStadium(), first] : [first],
@@ -127,6 +144,9 @@ function start(scene) {
       if (!engine.webgl && id === 'stadium') showWebglNotice(false);
     },
     onRoute({ route, go, place }) {
+      watchRoute = route;
+      watchGo = go;
+      syncWatch();
       const stadiumTool = CITY_ENABLED && route.place === 'stadium' && cinemaEnabled();
       if (!stadiumTool) return;
       const { signal } = place;

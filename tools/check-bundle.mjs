@@ -110,7 +110,9 @@ const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, ini
 const recentVenueBudget = 1200;
 // 二期增加桌面接续、造币厂原因补查和共用的静默回放处理。
 const extendedRecentVenueBudget = 450;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget);
+// 关注回顾复用请求超时工具，公共分块重排使造币厂依赖增加约 0.21 kB gzip。
+const watchSharedChunkBudget = 250;
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
@@ -199,7 +201,7 @@ for (const manifest of [pkg, lock]) {
     assert.equal(manifest[key], undefined, '检测到新增依赖声明 ' + key);
   }
 }
-log('源码自查通过。现有地址查询允许读取原生 USDC，城市轮询和场所回填禁止读取，由离线请求检查及回填单测覆盖。');
+log('源码自查通过。地址查询和关注地址可定向读取原生 USDC，城市主轮询和场所回填禁止读取。');
 
 log('第九期首包增量 ' + (initialGzip - beforeGoldApartmentsGzip) + ' B gzip');
 export const goldApartmentsGzip = {};
@@ -363,11 +365,18 @@ const secondLandmarkExteriorBudget = 5_700;
 const harborMarketLandmarkBudget = 3_200;
 // 第三批 3b 迁入钟楼，新增邮局拱窗、信封徽灯及事务所档案墙，外观分块净增 3.260 kB gzip。
 const civicLandmarkBudget = 3_450;
-budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget);
+// 巨屏上新海报与日期轮播约增加 0.30 kB gzip。
+const cinemaScheduleExteriorBudget = 300;
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + cinemaScheduleExteriorBudget);
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
 const mapFiles = related('src/scenes/city.js');
+const nightMode = manifest['src/world/ambient/night-mode.js'];
+assert.ok(nightMode?.isDynamicEntry, '夜景模式须有独立分块');
+const nightModeFiles = [nightMode.file, ...(nightMode.css ?? [])];
+assert.ok(nightModeFiles.every(file => !initial.includes(file) && !mapFiles.includes(file)), '首次开启夜景时才加载巡游逻辑与样式');
+budget('夜景模式按需分块', nightModeFiles, 3_200);
 const streetDetail = manifest['src/world/street-detail.js'];
 assert.ok(streetDetail?.isDynamicEntry && !initial.includes(streetDetail.file) && !mapFiles.includes(streetDetail.file),
   '近景街道细节须有独立分块且不可预载');
@@ -396,20 +405,27 @@ const lookupDetailJsBudget = 100;
 const compactHexJsBudget = 180;
 // 首帧交接回调及启动状态带来约 0.2 kB gzip。
 const cityBootJsBudget = 250;
+// 关注地址只有存储探测、路由与按需入口常驻应用首包。
+const watchShellJsBudget = 550;
 assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget
-  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget, '放映厅路由、查地址入口、十六进制组件与首屏交接使首包增量超出预算');
+  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget + watchShellJsBudget, '放映厅路由、地址工具、十六进制组件与首屏交接使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
 const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
+for (const key of ['src/ui/watch-city.js', 'src/ui/watch-lookup.js', 'src/city/watch-recap.js', 'src/chain/watch-native.js']) {
+  assert.ok(manifest[key]?.isDynamicEntry && !mapInitial.includes(manifest[key].file), key + ' 应按需加载');
+}
 // 同时计入地图静态依赖中的立面细节。
 const exteriorFacadeBudget = 1_500;
 // 屋顶实例、楼冠和普通房屋屋面的暗部层次随地图静态依赖交付。
 const cityRooftopBudget = 900;
+// 首屏交接、关注地址入口与放映厅排期三项同时随地图静态依赖交付，合并后约多 0.65 kB。
+const retentionMapBudget = 800;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

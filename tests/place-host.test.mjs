@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost } from '../src/place/host.js';
 
-function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium, transition, keepTicking, onRoute, mapLease, routeOptions, storage } = {}) {
+function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium, transition, keepTicking, onRoute, mapLease, routeOptions, storage, mapInterval } = {}) {
   let time = 0;
   const frames = [], log = [], events = new EventTarget();
   const location = { pathname: '/play', search, hash: '#page' };
@@ -19,6 +19,7 @@ function fixture({ deviceMemory, mobile, search = '?place=stadium', onlyStadium,
     return {
       id, scene: id, camera: {},
       get retained() { return id === 'map' && mapLease?.(); },
+      get frameInterval() { return id === 'map' ? mapInterval?.() : 0; },
       keepTicking: keepTicking && id === 'stadium',
       onRoute: id === "map" ? onRoute : undefined,
       mount: ctx => { mounted = ctx; log.push(['mount', id]); },
@@ -80,6 +81,19 @@ test('宿主只排一个 RAF，切换后只更新并渲染激活场景', () => {
   host.go('stadium');
   assert.equal(log.filter(([type]) => type === 'resume').length, 1);
   assert.deepEqual(host.stats().render, { calls: 1 });
+});
+
+test('夜景降低绘制频率但保留经过的时间，退出立即恢复逐帧渲染', () => {
+  let interval = 1000 / 30;
+  const { frame, log } = fixture({ search: '?place=map', mapInterval: () => interval });
+  for (const at of [0, 16, 32, 48, 64, 80, 96]) frame(at);
+  interval = 0;
+  frame(112);
+  assert.deepEqual(log.filter(([type]) => type === 'update'), [
+    ['update', 'map', 0, 0], ['update', 'map', .032, 32], ['update', 'map', .032, 64],
+    ['update', 'map', .032, 96], ['update', 'map', .016, 112],
+  ]);
+  assert.equal(log.filter(([type]) => type === 'render').length, 5);
 });
 
 test('挂起场景每 250 毫秒 tick，收到实际经过的秒数', () => {

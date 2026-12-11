@@ -6,6 +6,7 @@ import { getReceipt } from '../chain/receipt.js';
 import { createLazyTxAnatomy } from '../venue/hud/tx-anatomy-lazy.js';
 import { renderNode } from '../venue/hud/nodes.js';
 import { describeHexText, renderHexChip } from './hex-chip.js';
+import { watchDesktop } from './watch-key.js';
 import { isTxHash } from '../venue/rules.js';
 import { createHistory } from '../chain/history.js';
 import { createIndexSource, xkey } from '../chain/index-source.js';
@@ -67,6 +68,7 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   let entry = null, timer = null, lastDraw = 0, drawnSegments = -1, drawnExpansions = -1, drawnTransfers = -1, tv = document.body.classList.contains('tv');
   let timelineData = null, timelineKey = '', lastTimeline = -Infinity, pendingAt = null, timelineBefore = false, followLedger = true, settingTimeline = false;
   let places = [];
+  let watch, watchLoading;
   // 城市足迹和场所名文案只在打开查地址面板后加载，不进首包；加载完成后用当前结果补算一次。
   let footprintModule, footprintLoading;
   const footprintFor = snapshot => footprintModule && snapshot ? footprintModule.footprint(snapshot.counterparties, net, addr) : [];
@@ -323,8 +325,11 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
   }
 
   function renderAddress() {
-    addressHead.replaceChildren(); if (!HEX40.test(addr) || addr === ZERO) return;
-    addressHead.append(addressChip(addr, false));
+    addressHead.replaceChildren();
+    if (!HEX40.test(addr) || addr === ZERO) { watch?.select(''); return; }
+    const chip = addressChip(addr, false);
+    addressHead.append(chip);
+    watch?.select(addr, chip);
     if (!venue && contractNotice.hidden) {
       const { team, idx } = seat(addr);
       addressHead.append(el('div', 'lookup-seat team-' + team, t('lookupSeat', { team: t('team' + team), n: idx, role: t('role_' + roleOf(idx)) })));
@@ -632,6 +637,11 @@ export function createLookup({ net, scanner, history, getCode, ...options }) {
       options.onOpen?.();
     }
     opened = true; root.hidden = false; document.body.classList.add('lookup-open');
+    if (watchDesktop()) watchLoading ??= import('./watch-lookup.js').then(({ createWatchLookup }) => {
+      watch = createWatchLookup(net.key, open);
+      details.prepend(watch.root);
+      if (opened) renderAddress();
+    }).catch(() => { watchLoading = null; });
     loadFootprint();
     const normalized = typeof value === 'string' ? value.trim().toLowerCase() : addr;
     if (typeof value !== 'string' && !normalized) { setExpanded(preferExpanded); input.focus({ preventScroll: true }); texts(); return Promise.resolve(); }

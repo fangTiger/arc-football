@@ -111,3 +111,22 @@ test('异常上游回显凭据时拒绝返回游标', async () => {
   const s = setup(), r = await s.run({ fetch: async () => ({ ok: true, json: async () => ({ result: { transfers: [], pageKey: 'test-key' } }) }) });
   assert.deepEqual(r.body, { error: 'upstream' }); assert.ok(!JSON.stringify(r).includes('test-key'));
 });
+
+test('合约调用模式使用窗口内的外部交易，保留零金额并只返回交易标识', async () => {
+  const t = setup();
+  const to = '0x' + '2'.repeat(40);
+  const query = { addr: to, dir: 'call', fromBlock: '99', toBlock: '101' };
+  const r = await t.run({ query, fetch: async (url, options) => {
+    t.calls.push(JSON.parse(options.body).params[0]);
+    return { ok: true, json: async () => ({ result: { transfers: [transfer('external', '0x0')] } }) };
+  } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(t.calls, [{ fromBlock: '0x63', toBlock: '0x65', toAddress: to,
+    category: ['external'], excludeZeroValue: false, maxCount: '0x64', order: 'desc' }]);
+  assert.deepEqual(r.body.items, [{ hash, block: 100, from: addr, to }]);
+  assert.equal(r.body.cursor, null);
+  for (const invalid of [{ fromBlock: '' }, { fromBlock: '102' }, { toBlock: '1e3' }, { cursor: 'x' }, { limit: '500' }]) {
+    assert.equal((await t.run({ query: { ...query, ...invalid } })).status, 400);
+  }
+  assert.equal(t.quota.total, 1);
+});

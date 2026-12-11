@@ -7,6 +7,7 @@ import { newsTime } from './i18n-city-common.js';
 import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
 import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
+import { cinemaSchedule, cinemaVisit, releaseDateLabel } from '../cinema/releases.js';
 import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
@@ -165,7 +166,20 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     } else {
       introRow(intro, p.id === 'clock' ? 'SeeClock' : 'See', t('citySee_' + p.id));
       const episodes = episodesForVenue(p.id);
-      if (episodes.length) {
+      if (p.id === 'cinema') {
+        const { latest, next } = cinemaSchedule();
+        const fresh = latest && cinemaVisit.isNew(latest, true);
+        const preview = next && !fresh;
+        if (latest || preview) {
+          const language = lang();
+          const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
+          const line = element('p', 'city-cinema-summary', preview
+            ? t('cinemaNext', { date: releaseDateLabel(next, language) }) + ' · ' + next.title[language]
+            : t('cinemaLatest') + ' · ' + latest.title[language]);
+          if (fresh) line.append(element('small', 'city-cinema-new', t('cinemaNew')));
+          row.append(line);
+        }
+      } else if (episodes.length) {
         const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
         for (const ep of episodes) {
           const released = isReleased(ep);
@@ -324,6 +338,14 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
       onPanelChange?.();
     },
     setLookupOpen(value) { root.inert = value; },
+    attachWatch(...nodes) {
+      root.append(...nodes);
+      labelObstacles.push(...nodes);
+      return () => {
+        labelObstacles.splice(labelObstacles.indexOf(nodes[0]), nodes.length);
+        for (const node of nodes) node.remove();
+      };
+    },
     dispose() { recent(null); tour.onclick = null; root.remove(); },
     recent,
     localize,

@@ -1,4 +1,5 @@
 import { episodeBySlug } from '../../cinema/catalog.js';
+import { cinemaVisit } from '../../cinema/releases.js';
 import { defineVenue } from '../define.js';
 import { createProgram } from './hud.js';
 import { createCinemaScene } from './scene.js';
@@ -26,8 +27,9 @@ export async function loadCinema() {
             shell.classList.toggle('cinema-fallback', !room);
             shell.append(program.root, program.toggle, screening.root);
           },
-          resume({ route }) { routeToEpisode(route); },
+          resume({ route }) { cinemaVisit.enter(); routeToEpisode(route); },
           onRoute: routeToEpisode,
+          suspend() { cinemaVisit.leave(); },
           localize() { room?.localize(); program.localize(); screening.localize(); },
           dispose() { screening.dispose(); room?.dispose(); },
         };

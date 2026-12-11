@@ -64,7 +64,5 @@ export function markWatched(ep) {
 export function badge(ep, released, seen) {
   if (!released) return t('cinemaComing');
   if (seen.has(ep.slug)) return local('已看过', 'Watched');
-  const age = Date.now() - Date.parse(ep.releasedAt);
-  if (age >= 0 && age < 7 * 86_400_000) return local('新', 'New');
   return local('已上映', 'Released');
 }

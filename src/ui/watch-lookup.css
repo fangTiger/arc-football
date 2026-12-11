@@ -1,0 +1,24 @@
+@media (max-width:767px), (pointer:coarse) {
+  #lookup .lookup-watch, #lookup .lookup-watch-star { display:none }
+}
+#lookup .lookup-watch {
+  padding:10px 12px;
+  margin:0 0 10px;
+  border:1px solid #e6ae6140;
+  border-radius:10px;
+  background:#bc7b2410;
+}
+#lookup .lookup-watch h3 { color:#ffdaa3; font-size:13px; margin:0 }
+#lookup .lookup-watch-status { margin:5px 0 0; font-size:12px; color:#ccd2db }
+#lookup .lookup-watch-status:empty, #lookup .lookup-watch ul:empty { display:none }
+#lookup .lookup-watch ul { list-style:none; margin:7px 0 0; padding:0; max-height:132px; overflow:auto }
+#lookup .lookup-watch li, #lookup .lookup-watch form { display:flex; align-items:center; gap:6px; min-width:0 }
+#lookup .lookup-watch li + li { margin-top:5px }
+#lookup .lookup-watch form { flex:1 }
+#lookup .lookup-watch button { flex:none; padding:4px 7px; font-size:11px }
+#lookup .lookup-watch input, #lookup .lookup-watch .lookup-watch-address {
+  flex:1; min-width:0; text-align:left; color:#ffe2b3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+#lookup .lookup-watch-star { color:#f2c57e }
+.lookup-watch-star path { fill:none; stroke:currentColor; stroke-width:1.6; stroke-linejoin:round }
+.lookup-watch-star[aria-pressed=true] path { fill:currentColor }

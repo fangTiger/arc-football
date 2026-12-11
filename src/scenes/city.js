@@ -14,6 +14,7 @@ import { CITY_GRADE, createStadiumTransition } from '../place/transition.js';
 import { buildCity, LAYOUT } from '../world/city.js';
 import { BRIDGE } from '../world/catalog.js';
 import { createCityControls } from '../world/controls.js';
+import { createAmbientEntry } from '../world/ambient/entry.js';
 import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
 import { FEE_METER_INTERVAL, isFeeMeterActive, shouldPollFeeMeter, summarizeFeeHistory } from '../world/fee-meter.js';
 import { glowTex } from '../world/kit.js';
@@ -47,7 +48,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const running = () => active || Boolean(loan);
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
-  let lookup;
+  let lookup, ambient;
   let transitionCamera = false;
   engine.onDegrade(() => world?.appearance.disableEffects());
   let places, points, signMeshes, dust, sampler;
@@ -93,11 +94,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     bursts = bursts.filter(p => now - p.at < pointLife);
     if (active) hud.broadcast.events(compound, now);
     world.bridgeTraffic.add(compound);
+    let ambientWhales;
     const whales = compound.filter(event => event.kind === 'whale');
     if (whales.length) {
       const result = lighthouseRules.reduce(lighthouseState, { events: whales, now: Date.now() });
       // 地图只保留配对窗口。图鉴、记分和航海日志由灯塔场所维护。
       lighthouseState = { ...lighthouseRules.initialState, pairs: result.state.pairs };
+      if (ambient?.running) ambientWhales = result.actions;
       const merged = new Set(result.actions.flatMap(action => action.members?.map(member => member.ref) ?? []));
       for (const action of result.actions) {
         if (merged.has(action.ref) && action.type !== 'pod') continue;
@@ -107,6 +110,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         world.places.lighthouse.beam.enqueue(hit ? { ...action, landing: { ...landing, position: hit.toArray() } } : action);
       }
     }
+    if (ambient?.running) ambient.events(compound, ambientWhales ?? []);
     const batch = [...compound, ...raw];
     const firstHalo = haloQueue.length;
     for (const item of batch) {
@@ -139,11 +143,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('city:events', addEvents);
   bus.on('tv', syncFeeMeter);
   bus.on('lookup:open', async addr => {
-    if (!active || switching || loan) return;
+    if (!active || switching || loan || ambient?.running) return;
     const { signal } = placeContext;
     try {
       const { getSharedLookup } = await import('../ui/lookup.js');
-      if (signal.aborted || !active || switching || hud.tv()) return;
+      if (signal.aborted || !active || switching || hud.tv() || ambient?.running) return;
       lookup ??= getSharedLookup(net, {
         context: 'venue',
         goToPlace: id => controls.enterPlace(id, true),
@@ -172,6 +176,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   });
   bus.on('lang', () => {
     hud?.localize();
+    ambient?.localize();
     for (const signs of Object.values(signMeshes ?? {})) {
       for (const { material } of signs) material.map?.userData.localize?.();
     }
@@ -186,7 +191,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   const meterState = () => ({
-    open: hud?.panelFocus() === 'clock',
+    open: !ambient?.running && hud?.panelFocus() === 'clock',
     hidden: document.hidden,
     level: status?.level,
     running: running() && !switching,
@@ -357,7 +362,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       fx: Math.max(0, 1 - (now - fxAt) / 3600),
       wave: [(now - haloAt) / 1000, haloKind === 'fx.settle' ? 1 : 0],
     });
-    if (!loan && !switching && !document.hidden) engine.watch(dt);
+    if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt);
   }
 
   function stadiumTransition() {
@@ -430,6 +435,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion,
       closeLookup: () => lookup?.escape(),
     });
+    if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, lighthouse: places.lighthouse.at,
+      canStart: () => active && !switching && !loan && !lookup,
+    });
     controls.route({ focus: null }, true);
     window.__debug.placeScreen = id => controls.screenOf(id);
     window.__debug.marketMap = () => ({
@@ -478,7 +486,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function parkMap(preserve) {
+    ambient?.stop();
     parked = preserve;
+    bus.emit('watch:map');
     world.releaseStreetDetails();
     hud.show(false);
     document.body.classList.remove('city-active');
@@ -549,8 +559,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       recentPlace = !phone && !route.focus && places[from] ? from : null;
       panelDirty = true;
       warmSoon();
+      bus.emit('watch:map');
     },
-    onRoute(route) { lookup?.close(); visit = route; navigation++; controls.route(route); prioritizeSample(); },
+    onRoute(route) { ambient?.stop(); lookup?.close(); visit = route; navigation++; controls.route(route); prioritizeSample(); },
     suspend({ to } = {}) {
       navigation++;
       active = false;
@@ -573,6 +584,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       sampler?.stop();
       sampler = null;
       world.releaseStreetDetails();
+      ambient?.dispose();
+      ambient = null;
       controls.dispose();
       travel?.dispose();
       hud.dispose();
@@ -596,6 +609,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world = controls = hud = travel = places = points = signMeshes = null;
       syncFeeMeter();
     },
+    get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
     update(dt, now) {
       if (loan) return;
       if (low() && !builtLow && !switching) {
@@ -609,11 +623,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         hud.recent(recentPlace);
         recentPlace = null;
       }
-      controls.update(dt, now);
+      if (ambient?.running) ambient.update(now);
+      else controls.update(dt, now);
       hud.broadcast.update(now);
       stepWorld(dt, now, camera, true);
     },
     get hover() { return controls?.hover; },
+    watchView: () => active && !loan && hud && {
+      attach: hud.attachWatch, focused: hud.panelFocus, scene, camera, places, reduced,
+      placeName: id => t('cityPlace_' + id),
+    },
     renderStats() { return world && { lod: world.lodStats() }; },
     lookTarget() { return controls.target; },
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },

@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-cinema. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: 视频清单
 系统 SHALL 用一份元数据清单按“栏目 → 季 → 集”组织视频。每集 SHALL 有短名、媒体目录名（默认与短名相同）、中英标题、按成片实测的时长、对应场所 id 和状态（即将上映 / 已上映）。视频、字幕、封面地址 SHALL 由媒体根地址加 `/<目录>/<目录>` 和固定后缀（`.mp4`、`.jpg`、`.zh.vtt`、`.en.vtt`）拼接。媒体根地址 SHALL 默认为 `https://video.captain-dock.xyz/night-school`，构建环境变量 `VITE_CINEMA_MEDIA_BASE` 可覆盖；媒体文件 MUST NOT 进入代码仓库。新增栏目或集 MUST 只需改清单数据。Arc 夜校第 1–16 集 SHALL 为已上映。
 
@@ -63,3 +61,11 @@ TBD - created by archiving change add-venue-cinema. Update Purpose after archive
 #### Scenario: 英文界面
 - **WHEN** 界面为英文
 - **THEN** 卡片与生成海报只显示英文标题与英文标识
+
+### Requirement: 连载上新提醒
+系统 SHALL 根据片目上映日期与本机记录的上次访问时间，为新上映剧集显示“新”角标，并在放映厅外观巨屏与介绍卡展示最新一集或下集预告。
+
+#### Scenario: 回来看到新集
+- **WHEN** 用户上次访问后有一集新上映
+- **THEN** 放映厅介绍卡与片目中该集显示“新”，外观巨屏轮播该集海报
+

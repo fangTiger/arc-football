@@ -14,7 +14,7 @@ export function createHost({
   let active, route, lastFrame, runningTransition, navigation = 0, renderTime = 0;
   let firstFrame = onFirstFrame;
   const pauses = new Set();
-  let visit;
+  let visit, nextRender = 0;
   const place = { get signal() { return visit?.signal; }, pauseRendering() {
     const pause = Symbol();
     pauses.add(pause);
@@ -56,6 +56,7 @@ export function createHost({
     if (next.state === 'disposed') next.scene.mount(ctx);
     else next.scene.resume(ctx);
     active = next;
+    nextRender = 0;
     next.state = 'active';
     if (!opts?.background) onActivate?.(next.scene.id);
     engine.setView(next.scene.scene, next.scene.camera);
@@ -66,7 +67,6 @@ export function createHost({
   function frame() {
     const time = now();
     const dt = (time - (lastFrame ?? time)) / 1000;
-    lastFrame = time;
     for (const entry of entries.values()) {
       // 球场释放显存后仍有比赛逻辑需要推进。
       if (entry !== active && (entry.state === 'suspended' || entry.scene.keepTicking) && time >= entry.nextTick) {
@@ -76,7 +76,12 @@ export function createHost({
       }
     }
     // 暂停只作用于画面，保留场所生命周期和后台比赛逻辑。
-    if (!pauses.size) {
+    const interval = active.scene.frameInterval;
+    if (pauses.size) lastFrame = time;
+    else if (!interval || time >= nextRender) {
+      lastFrame = time;
+      // 预留两毫秒吸收浏览器刷新间隔的抖动。
+      nextRender = interval ? time + interval - 2 : 0;
       renderTime += dt;
       active.scene.update(dt, time);
       runningTransition?.update?.(time);

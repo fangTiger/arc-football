@@ -1,0 +1,53 @@
+.watch-host { position:fixed; inset:0; z-index:8; pointer-events:none }
+.watch-host .city-glass { border:1px solid #dfa65c55; border-radius:16px; box-shadow:0 8px 30px #0005 }
+.watch-host button { border:1px solid transparent; border-radius:8px; cursor:pointer }
+.city-hud :is(.watch-recap,.watch-live,.watch-replay) {
+  position:absolute;
+  z-index:3;
+  border-color:#dfa65c55;
+  background:linear-gradient(145deg,#282016ed,#100f15f5 72%);
+  color:#f4eadb;
+  font-variant-numeric:tabular-nums;
+}
+.watch-recap {
+  left:22px; top:148px;
+  width:min(334px,37vw);
+  padding:14px 16px;
+  pointer-events:auto;
+}
+.watch-recap header, .watch-row-head {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+}
+.watch-recap h2 { margin:0; color:#ffdaa3; font-size:20px; line-height:1.22 }
+.watch-recap header p { flex-basis:100%; color:#d8c6ab; margin:-3px 0 7px; font-size:12px }
+.city-hud .watch-close {
+  border-color:transparent; background:transparent; color:#e6cda8; min-width:28px; padding:0 5px; font-size:20px;
+}
+.city-hud :is(.watch-close,.watch-go):is(:hover,:focus-visible) { color:#fff1cf; border-color:#f4bc6d }
+.watch-recap-list { list-style:none; padding:0; margin:0; max-height:min(420px,45vh); overflow-y:auto; scrollbar-width:thin }
+.watch-recap-list li { padding:10px 0; border-top:1px solid #ecbe7833 }
+.watch-recap-list li:last-child { padding-bottom:0 }
+.watch-row-head { flex-wrap:nowrap; margin-bottom:8px }
+.watch-row-head strong {
+  min-width:0; color:#fff0d8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px;
+}
+.watch-row-head small { flex:none; font-size:11px; color:#d8c6ab }
+.watch-metrics { display:grid; grid-template-columns:1fr 1fr; gap:5px 12px }
+.watch-metrics div { display:grid; gap:3px }
+.watch-metrics span, .watch-loading { font-size:12px; color:#d8c6ab }
+.watch-metrics strong { font-size:15px; font-weight:650; line-height:1.2 }
+.watch-calls { grid-column:1/-1 }
+.watch-loading { margin:6px 0 2px }
+.watch-loading:empty { display:none }
+.city-hud .watch-go {
+  margin-top:9px; padding:5px 10px; color:#ffe0ac; border-color:#f4bc6d66; background:#9f5f252b; font-size:12px;
+}
+.watch-live, .watch-replay { padding:7px 12px; width:max-content; max-width:min(330px,36vw) }
+.watch-live { top:59px; right:22px }
+.watch-replay { left:22px; top:148px; min-width:210px; pointer-events:auto }
+.watch-replay .watch-close { float:right; margin:-2px -6px 0 8px }
+.watch-live span, .watch-replay span { color:#efd098; font-size:11px }
+.watch-live p, .watch-replay p { margin:2px 0 0; font-size:13px; overflow-wrap:anywhere }
+@media (max-width:767px), (pointer:coarse) {
+  .city-hud :is(.watch-recap,.watch-live,.watch-replay) { display:none }
+}

@@ -62,9 +62,17 @@ export function filterEpisodes(episodes, { venue = '', query = '' } = {}) {
 
 export const episodesForVenue = id => filterEpisodes(allEpisodes, { venue: id });
 
-export function isReleased(ep, base = mediaBase()) {
+export function releaseTime(ep) {
+  const date = ep?.releasedAt;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const time = Date.parse(date);
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? time : null;
+}
+
+export function isReleased(ep, base = mediaBase(), now = Date.now()) {
   // 离线播放用例只开放已准备好本地媒体的集数。
-  return Boolean(ep && base.trim() && (cinemaFixture()?.released?.includes(ep.slug) ?? (ep.status === 'released')));
+  return Boolean(ep && base.trim() && (cinemaFixture()?.released?.includes(ep.slug) ?? (ep.status === 'released'))
+    && (releaseTime(ep) ?? -Infinity) <= now);
 }
 
 export function mediaUrls(ep, base = mediaBase()) {

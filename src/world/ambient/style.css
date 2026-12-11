@@ -1,0 +1,47 @@
+/* 夜景期间覆盖工具栏与场所面板自身的显示规则。 */
+@layer city-ambient {
+  body.city-ambient > :not(#gl, .city-ambient-overlay) { display: none !important; }
+}
+body.city-ambient #gl { pointer-events: none; }
+body.city-ambient:not(:has(.show-exit)) { cursor: none; }
+.city-ambient-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+#city-ambient-exit {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+  padding: 8px 14px;
+  color: #ffe3bb;
+  border: 1px solid #e0b37b75;
+  border-radius: 6px;
+  background: #14151be8;
+  letter-spacing: .03em;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .25s, visibility 0s .25s;
+}
+.show-exit #city-ambient-exit { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+#city-ambient-exit:hover, #city-ambient-exit:focus-visible { border-color: #ffe3bb; }
+.city-ambient-caption {
+  position: absolute;
+  left: 50%;
+  bottom: max(6%, 24px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 34px;
+  background: linear-gradient(90deg, transparent, #101017d6 18% 82%, transparent);
+  color: #ffe3bb;
+  text-align: center;
+  text-shadow: 0 1px 5px #120e0b;
+  font-size: clamp(17px, 1.5vw, 24px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  #city-ambient-exit { transition: none; }
+}

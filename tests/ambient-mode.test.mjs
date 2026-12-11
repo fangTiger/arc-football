@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createPatrol, PATROL_DURATION } from '../src/world/ambient/patrol.js';
+import { placeForKind } from '../src/world/data.js';
+import { createCutGate } from '../src/world/ambient/events.js';
+
+test('巡游路线经过桥海、天际线和低空街口，闭合处连续', () => {
+  const sample = createPatrol();
+  const start = sample(0).position.clone();
+  assert.deepEqual(sample(PATROL_DURATION).position.toArray(), start.toArray());
+  assert.ok(sample(PATROL_DURATION - 16).position.distanceTo(start) < 5);
+  const frames = Array.from({ length: 80 }, (_, i) => {
+    const { position, target } = sample(i * PATROL_DURATION / 80);
+    assert.ok(position.distanceTo(target) > 60);
+    return position.toArray();
+  });
+  assert.ok(frames.some(([, y, z]) => y < 480 && z < -1500), '跨链桥与海湾');
+  assert.ok(frames.some(([x, y]) => x < -1000 && y > 470), '金融区天际线');
+  assert.ok(frames.some(([x, y, z]) => x > 350 && y < 150 && z > 650), '市政区街口');
+  assert.ok(frames.every(([, y]) => y >= 65));
+});
+
+const bridge = { kind: 'bridge', payload: { amount: 175_000 } };
+const whale = { kind: 'whale', payload: { amount: 150_000, amountUsd: 162_000, symbol: 'EURC',
+  landing: { place: 'sea', position: [1800, 0, -2600] } } };
+
+test('切镜优先鲸鱼，使用其原币金额与落点，并丢弃冷却期内的事件', () => {
+  const choose = createCutGate(placeForKind);
+  assert.deepEqual(choose([bridge, whale], 1000), {
+    kind: 'whale', place: 'sea', position: [1800, 0, -2600], amount: 150_000, symbol: 'EURC',
+  });
+  assert.equal(choose([bridge], 18_999), null);
+  assert.deepEqual(choose([bridge], 19_000), { kind: 'bridge', place: 'bridge', amount: 175_000, symbol: 'USDC' });
+});
+
+test('切镜过滤金额无效及未达门槛的事件，选择同类最大一笔', () => {
+  const choose = createCutGate(placeForKind);
+  assert.equal(choose([{ kind: 'bridge', payload: { amount: 99_999 } },
+    { kind: 'mint', payload: { amount: Infinity } }, { kind: 'usdc.auth', payload: { amount: 200_000 } }], 100), null);
+  assert.deepEqual(choose([bridge, { kind: 'fx.settle', payload: { usdcOut: 250_000, eurcOut: 240_000 } }], 200),
+    { kind: 'fx.settle', place: 'fx', amount: 250_000, symbol: 'USDC' });
+});

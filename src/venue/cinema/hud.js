@@ -1,4 +1,5 @@
 import { episodesIn, filterEpisodes, isReleased, series, seriesFor } from '../../cinema/catalog.js';
+import { cinemaVisit } from '../../cinema/releases.js';
 import { lesson, posterImage } from '../../cinema/poster.js';
 import { badge, button, duration, el, local, placeName, venueButtons, watched } from '../../cinema/ui.js';
 import { lang, t } from '../../world/i18n-city.js';
@@ -76,6 +77,7 @@ export function createProgram(context, selectEpisode) {
     pick.setAttribute('aria-current', card.dataset.selected);
     const art = el('div', 'cinema-art');
     art.append(posterImage(ep), el('small', 'cinema-badge', badge(ep, released, seen)));
+    if (cinemaVisit.isNew(ep, released)) art.append(el('small', 'cinema-new', t('cinemaNew')));
     pick.append(art, el('small', 'cinema-meta', lesson(ep) + ' · ' + duration(ep)),
       el('strong', '', ep.title[lang()]));
     const links = el('div', 'cinema-links');

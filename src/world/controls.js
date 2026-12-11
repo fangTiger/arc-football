@@ -205,8 +205,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     else go(id);
   }
 
-  function pose(id) {
-    if (!places[id] || hud.tv()) return overview;
+  function pose(id, { ambient = false } = {}) {
+    if (!places[id] || !ambient && hud.tv()) return overview;
     if (id === 'bridge') return TOUR[2][1];
     if (id === 'lighthouse') {
       // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
@@ -325,6 +325,25 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   return {
     route, pose, enterPlace,
     target: controls.target,
+    pauseForAmbient() {
+      const start = performance.now();
+      const zoom = engine.grade.uniforms.zoom;
+      const previousZoom = zoom.value;
+      zoom.value = 0;
+      controls.enabled = false;
+      controls.stop();
+      heldPointers.clear();
+      pointer = down = null;
+      clearHover();
+      return () => {
+        const elapsed = performance.now() - start;
+        if (flight) flight.start += elapsed;
+        if (tour) tour.until += elapsed;
+        zoom.value = previousZoom;
+        controls.enabled = !locked && !hud.tv() && Boolean(listeners) && !flight;
+        resetIdle();
+      };
+    },
     get hover() { return hovered?.id ?? hoveredDistrict ?? null; },
     /** 调试用：场所地面中心在屏幕上的像素位置（e2e 在飞行中点击建筑）。 */
     screenOf(id) {
