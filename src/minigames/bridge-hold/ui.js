@@ -27,7 +27,7 @@ export function createUI(container, copy, lang, actions) {
   const top = element('div', 'bridge-top', root);
   const notice = element('strong', 'bridge-notice', top);
   notice.setAttribute('role', 'status');
-  const goal = element('span', 'bridge-goal', top);
+  element('span', 'bridge-goal', top, copy.bridge);
   const warning = element('progress', 'bridge-warning-meter', top);
   warning.setAttribute('aria-hidden', 'true');
   warning.max = WHALE_WARNING;
@@ -55,14 +55,18 @@ export function createUI(container, copy, lang, actions) {
   const weaponMeter = element('div', 'bridge-weapon-meter', weapon);
   const pips = copy.weapons.map(() => element('i', '', weaponMeter));
   const combo = element('strong', 'bridge-combo', root);
-  let lastPhase, lastWeapon = -1, lastScore = -1;
+  const opening = element('strong', 'bridge-opening', root, copy.start);
+  const controls = element('kbd', 'bridge-controls', root, copy.controls);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let mute, lastPhase, lastWeapon = -1, lastScore = -1;
 
   function set(node, value) { if (node.textContent !== value) node.textContent = value; }
 
   function modal(phase, game) {
+    mute = null;
     panel?.remove();
     panel = null;
-    if (!['intro', 'paused', 'over'].includes(phase)) {
+    if (phase === 'playing') {
       stage.focus({ preventScroll: true });
       return;
     }
@@ -71,23 +75,11 @@ export function createUI(container, copy, lang, actions) {
     const card = element('section', 'bridge-card', modal);
     element('p', 'bridge-kicker', card, copy.bridge);
     let action;
-    if (phase === 'intro') {
-      element('h1', '', card, copy.intro);
-      element('p', 'bridge-lead', card, copy.introLead);
-      const list = element('ul', 'bridge-guide', card);
-      const icons = ['↔', '⊞', '✦'];
-      for (let i = 0; i < icons.length; i++) {
-        const item = element('li', '', list);
-        element('b', '', item, icons[i]).setAttribute('aria-hidden', 'true');
-        element('span', '', item, copy.steps[i]);
-      }
-      element('kbd', '', card, copy.controls);
-      action = button(card, game.viewingGuide ? copy.continue : copy.begin, actions.begin, 'bridge-primary');
-    } else if (phase === 'paused') {
+    if (phase === 'paused') {
       element('h1', '', card, copy.paused);
-      element('kbd', '', card, copy.pauseKeys);
+      element('kbd', '', card, copy.controls);
       action = button(card, copy.continue, actions.pause, 'bridge-primary');
-      button(card, copy.review, actions.review);
+      mute = button(card, actions.muted() ? copy.unmute : copy.mute, actions.mute);
       button(card, copy.back, actions.back);
     } else {
       card.classList.toggle('bridge-record', game.result.isNew);
@@ -114,18 +106,26 @@ export function createUI(container, copy, lang, actions) {
       lastScore = game.score;
       actions.score(game.score);
     }
-    const active = game.phase === 'playing' || game.phase === 'practice';
+    const active = game.phase === 'playing';
+    const openingNow = active && game.time < .8;
+    if (openingNow && !reduced) {
+      opening.style.scale = 1 + .23 * Math.max(0, 1 - game.time / .22) ** 2;
+      opening.style.opacity = Math.min(1, (.8 - game.time) / .24);
+    }
+    opening.hidden = !openingNow;
+    controls.hidden = !active || game.time >= 5;
+    if (mute) set(mute, actions.muted() ? copy.unmute : copy.mute);
     pause.hidden = !active;
-    top.hidden = hud.hidden = !active;
+    top.hidden = !active || openingNow;
+    hud.hidden = !active;
     combo.hidden = !active || game.combo < 2;
     health.hidden = !game.boss;
     if (!active) return;
-    const message = copy[game.notice] || (game.rest ? copy.rest : game.phase === 'practice' ? copy.gate : copy.objective);
+    const message = copy[game.notice] || (game.rest ? copy.rest : copy.objective);
     set(notice, game.noticeDetail == null ? message : message + ' ' + copy.weapons[game.noticeDetail]);
     if (notice.dataset.cue !== game.notice) notice.dataset.cue = game.notice;
     warning.hidden = game.notice !== 'warning';
     if (!warning.hidden) warning.value = game.whaleWarningUntil - game.time;
-    set(goal, game.phase === 'practice' ? copy.practice : copy.bridge);
     set(coins, String(game.coins));
     set(distance, format.format(Math.floor(game.distance)) + ' m');
     set(source, game.density >= 1.06 ? copy.trafficBusy : copy.trafficCalm);

@@ -8,6 +8,7 @@ const phase = (page, expected) => page.waitForFunction(value => window.__debug?.
 const dispatch = (page, name, detail) => page.evaluate(({ name, detail }) =>
   window.dispatchEvent(new CustomEvent('bridge:e2e-' + name, { detail })), { name, detail });
 const viewport = { width: 1440, height: 900 };
+const openBridge = (open, page) => open(page, 'play.html?play=bridge-hold&lang=zh&seed=713');
 
 async function shot(page, filename) {
   const dir = process.env.CITY_BRIDGE_SHOTS;
@@ -32,7 +33,7 @@ function whaleFixture(method, params) {
 }
 
 export async function testBridgeHold({ test, open, settled, log }) {
-  await test('守桥人：新标签打开、练习保护、正式局结算与再来一局', async page => {
+  await test('守桥人：新标签直接开局、暂停、结算与再来一局', async page => {
     await page.context().addInitScript(() => {
       localStorage.setItem('arc-minigame-best:bridge-hold', '999999');
       if (location.pathname.endsWith('/play.html')) {
@@ -51,29 +52,23 @@ export async function testBridgeHold({ test, open, settled, log }) {
       shell.getByRole('button', { name: '开始玩 →' }).click(),
     ]);
     await game.waitForURL(url => url.searchParams.get('play') === 'bridge-hold');
-    await phase(game, 'intro');
+    await phase(game, 'playing');
     assert.equal(await game.evaluate(() => window.opener === null), true);
     assert.equal((await state(game)).seed, 713);
-    await shot(game, 'intro');
-    await game.getByRole('button', { name: '进入练习', exact: true }).click();
-    await phase(game, 'practice');
-    const coins = (await state(game)).coins;
-    await dispatch(game, 'contact');
-    await game.getByText('躲开它！', { exact: true }).waitFor();
-    assert.equal((await state(game)).coins, coins);
-    await shot(game, 'practice');
-    await dispatch(game, 'step', 1801);
-    await phase(game, 'playing');
-    await game.getByText('正式开始！', { exact: true }).waitFor();
+    await game.locator('.bridge-controls').waitFor();
+    await game.waitForFunction(() => window.__debug.minigame().time > .8);
     assert.equal((await state(game)).source, 'offline');
     await game.keyboard.down('a');
     await game.waitForFunction(() => window.__debug.minigame().x < -1);
     await game.keyboard.up('a');
     await game.keyboard.press('Escape');
     await phase(game, 'paused');
-    await game.getByRole('button', { name: '重看说明', exact: true }).click();
-    await phase(game, 'intro');
-    await game.getByRole('button', { name: '继续守桥', exact: true }).click();
+    await game.locator('.bridge-card kbd').filter({ hasText: '自动射击' }).waitFor();
+    const mute = game.locator('.bridge-card').getByRole('button', { name: /静音/ });
+    const muteBefore = await mute.innerText();
+    await mute.click();
+    assert.notEqual(await mute.innerText(), muteBefore);
+    await game.getByRole('button', { name: '继续', exact: true }).click();
     await phase(game, 'playing');
     await dispatch(game, 'step', 415);
     await dispatch(game, 'finish');
@@ -100,7 +95,7 @@ export async function testBridgeHold({ test, open, settled, log }) {
 
   await test('守桥人：主网模拟鲸鱼标注真实金额，高档怪潮帧时间观测', async page => {
     await page.addInitScript(() => {
-      localStorage.setItem('arc-minigame-guide:bridge-hold', '1');
+      window.__bridgeCaptureClock = true;
       const fillText = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
         if (this.canvas.classList.contains('bridge-labels') && / USDC$/.test(text)) window.__bridgeWhaleLabel = text;
@@ -110,13 +105,15 @@ export async function testBridgeHold({ test, open, settled, log }) {
     await open(page, 'play.html?play=bridge-hold&lang=zh&net=mainnet&seed=713');
     await phase(page, 'playing');
     await page.waitForFunction(() => window.__debug.minigame().transfers >= 10);
-    const beforeWarning = await state(page);
-    await dispatch(page, 'step', Math.max(0, Math.ceil((2.55 - beforeWarning.time) * 60)));
+    await dispatch(page, 'capture', { at: 2.55 });
     const warning = await state(page);
     assert.ok(warning.warning > 0 && warning.boss === null);
     await page.locator('.bridge-notice[data-cue="warning"]').filter({ hasText: '鲸鱼来袭' }).waitFor();
     await shot(page, 'whale-warning');
-    await dispatch(page, 'step', 125);
+    await dispatch(page, 'capture', { at: 4.64 });
+    await page.waitForFunction(() => window.__bridgeWhaleLabel === '250,000 USDC');
+    await shot(page, 'whale-roar');
+    await dispatch(page, 'resume');
     await page.waitForFunction(() => window.__debug.minigame().boss?.amount === 250000
       && window.__bridgeWhaleLabel === '250,000 USDC'
       && window.__debug.minigame().boss?.attack === 'hover');
@@ -142,9 +139,47 @@ export async function testBridgeHold({ test, open, settled, log }) {
     assert.ok(perf.frame.p95 <= 20, '高档帧时间 p95 超过 20 ms：' + perf.frame.p95);
   }, { viewport, respond: whaleFixture });
 
+  if (process.env.CITY_BRIDGE_SHOTS) {
+    await test('守桥人：开局、夜行怪特写与宽屏截图', async page => {
+      await page.addInitScript(() => { window.__bridgeCaptureClock = true; });
+      await openBridge(open, page);
+      await phase(page, 'playing');
+      await dispatch(page, 'capture', { at: 0 });
+      await shot(page, 'opening-first-frame');
+      await dispatch(page, 'capture', { at: .5 });
+      await page.getByText('守住！', { exact: true }).waitFor();
+      await shot(page, 'opening-00.5s');
+      await dispatch(page, 'capture', { at: 2 });
+      await page.locator('.bridge-opening').waitFor({ state: 'hidden' });
+      assert.equal((await state(page)).render.threatShade, 0);
+      await shot(page, 'opening-02s');
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.waitForFunction(() => document.querySelector('.bridge-labels')?.width === 1280);
+      await shot(page, 'opening-02s-1280x720');
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(() => document.querySelector('.bridge-labels')?.width === 1440);
+      for (const [filename, kind, z, at, x] of [
+        ['lunge', 'scout', 6.5, 2.32, 2.15],
+        ['brute', 'brute', 9.5, 2.81, .6],
+        ['bomb-ignition', 'bomb', 11, 3.06, 3.3],
+        ['guardian-roar', 'boss', 28, 3.70, 0],
+      ]) {
+        await dispatch(page, 'capture', { at, kind, z, x });
+        const run = await state(page);
+        if (filename === 'lunge') assert.ok(run.threat > 0 && run.render.threatShade > 0);
+        if (filename === 'guardian-roar') assert.equal(run.boss?.kind, 'boss');
+        await shot(page, filename);
+      }
+      await dispatch(page, 'capture', { closeup: true });
+      const closeup = await state(page);
+      assert.equal(closeup.enemies, 3);
+      assert.equal(closeup.render.threatShade, 0);
+      await shot(page, 'monsters-closeup');
+    }, { viewport });
+  }
+
   await test('守桥人：自然局 3、15、30、60 秒截图与 1280×720 构图', async page => {
-    await page.addInitScript(() => localStorage.setItem('arc-minigame-guide:bridge-hold', '1'));
-    await open(page, 'play.html?play=bridge-hold&lang=zh&seed=713');
+    await openBridge(open, page);
     await phase(page, 'playing');
     let key, peakCombo = 0, peakCoins = 0, peakCalls = 0;
     let current = await state(page);

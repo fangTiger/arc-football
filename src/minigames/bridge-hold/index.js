@@ -6,11 +6,10 @@ import { createGame } from './game.js';
 import { createScene } from './scene.js';
 import { createUTeacher } from '../shared/u-teacher.js';
 import { createUI } from './ui.js';
-import { STEP, clamp } from './rules.js';
+import { STEP, VIEW_DISTANCE, clamp } from './rules.js';
 import './style.css';
 
 const ID = 'bridge-hold';
-const SEEN = 'arc-minigame-guide:' + ID;
 const SHOT_SOUNDS = [
   ['shoot', { pitch: .94, volume: .67 }],
   ['shoot', { pitch: 1.52, volume: .71 }],
@@ -34,11 +33,11 @@ export async function mount(container, ctx) {
   const ordered = new Float32Array(SAMPLE_SIZE);
   const audio = createSynth(ctx, signal);
   const record = createBestScore(ID);
-  let seen = false;
-  try { seen = localStorage.getItem(SEEN) === '1'; } catch { /* 隐私设置可能禁止读取。 */ }
   let frame, lastFrame, bucket = 0, slow = 0, px, pointer = null, intention = 0;
   let samples = 0, scene, teacher, feed, observer, game, stressUntil = 0;
-  const active = () => game.phase === 'practice' || game.phase === 'playing';
+  let secondBeat = Infinity, fixtureClock = false;
+  const active = () => game.phase === 'playing';
+  const drawAlpha = () => clamp(bucket / STEP, 0, 1);
 
   function resetInput() {
     pointer = null;
@@ -54,10 +53,17 @@ export async function mount(container, ctx) {
     if (type === 'reset') {
       samples = bucket = slow = intention = stressUntil = 0;
       pointer = null;
+      secondBeat = Infinity;
     } else if (type === 'warning') audio.play('whale');
     else if (type === 'charge') audio.play('clash');
     else if (type === 'boss') {
-      audio.play(kind === 'whale' ? 'boom' : 'whale');
+      audio.play('whale', { pitch: kind === 'whale' ? .83 : .68 });
+      audio.play('boom', { pitch: .67, volume: .65 });
+    } else if (type === 'growl') {
+      audio.play('whale', { pitch: .76, volume: .72 });
+    } else if (type === 'heartbeat') {
+      audio.play('hurt', { pitch: .27, volume: .65 });
+      secondBeat = game.time + .22;
     } else if (type === 'shoot') {
       const [cue, settings] = SHOT_SOUNDS[kind];
       audio.play(cue, settings);
@@ -74,29 +80,21 @@ export async function mount(container, ctx) {
     }
     else if (type === 'reward') audio.play('coin');
     else if (type === 'upgrade') audio.play('power', { pitch: 1 + kind * .12 });
-    else if (type === 'start') audio.play('coin');
-    else if (type === 'practice') audio.play('hit');
     else if (type === 'finish') {
       ctx.score?.submit(game.score);
       audio.play(game.result.isNew ? 'newbest' : 'gameover');
     }
   }
 
-  game = createGame({ seed, intro: !seen, record, emit: event });
+  game = createGame({ seed, record, emit: event });
+  const hostMute = container.closest('dialog.minigame')?.querySelector('.minigame-mute');
   const ui = createUI(container, copy, ctx.lang, {
     score: n => ctx.setScore(n),
-    begin() {
-      wake();
-      if (!seen) {
-        seen = true;
-        try { localStorage.setItem(SEEN, '1'); } catch { /* 允许在隐私模式下继续。 */ }
-      }
-      game.start();
-      ui.update(game);
-    },
     pause,
-    review() {
-      game.showIntro();
+    muted: ctx.muted,
+    mute() {
+      hostMute?.click();
+      wake();
       ui.update(game);
     },
     retry,
@@ -143,6 +141,7 @@ export async function mount(container, ctx) {
   }
 
   function keyDown(event) {
+    if (event.isTrusted && !event.repeat) wake();
     const key = event.key.toLowerCase();
     if ((key === 'escape' || key === 'p') && (active() || game.phase === 'paused')) {
       event.preventDefault();
@@ -158,14 +157,12 @@ export async function mount(container, ctx) {
     }
     if (!active() || (!left(key) && !right(key))) return;
     event.preventDefault();
-    wake();
     keys.add(key);
   }
 
   function pointerDown(event) {
     if (!active() || !event.isPrimary || event.button !== 0) return;
     ui.stage.focus({ preventScroll: true });
-    wake();
     px = event.clientX;
     pointer = event.pointerId;
     ui.stage.setPointerCapture(pointer);
@@ -189,7 +186,7 @@ export async function mount(container, ctx) {
     const dt = Math.min(.1, interval / 1000);
     lastFrame = now;
     const wasActive = active();
-    if (wasActive) {
+    if (wasActive && !fixtureClock) {
       const direction = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
       if (direction) {
         intention = clamp(intention + direction * 13 * dt, -6, 6);
@@ -202,12 +199,16 @@ export async function mount(container, ctx) {
       while (bucket >= STEP && active()) {
         bucket -= STEP;
         game.step();
+        if (game.time >= secondBeat) {
+          if (game.threat > 1 && active()) audio.play('hurt', { pitch: .25, volume: .52 });
+          secondBeat = Infinity;
+        }
       }
     }
     ui.update(game);
     // 静态菜单只在状态变化或调整尺寸时重绘。
-    if (wasActive || interval === 0) scene.draw(game, dt);
-    if (wasActive && interval > 0) {
+    if (!fixtureClock && (wasActive || interval === 0)) scene.draw(game, dt, drawAlpha());
+    if (wasActive && !fixtureClock && interval > 0) {
       frames[samples % SAMPLE_SIZE] = interval;
       works[samples++ % SAMPLE_SIZE] = performance.now() - start;
     }
@@ -225,7 +226,7 @@ export async function mount(container, ctx) {
   function debug() {
     return { phase: game.phase, score: game.score, best: game.best, gap: game.result?.gap ?? null,
       seed, time: game.time, distance: game.distance, x: game.x, coins: game.coins, kills: game.kills,
-      weapon: game.weapon, combo: game.combo, enemies: game.enemies.count, shots: game.shots.count,
+      weapon: game.weapon, threat: game.threat, combo: game.combo, enemies: game.enemies.count, shots: game.shots.count,
       source: game.rate == null ? 'offline' : 'live', transfers: feed.count, density: game.density,
       gate: game.gate && { z: game.gate.z, options: game.gate.options },
       warning: Math.max(0, game.whaleWarningUntil - game.time),
@@ -250,11 +251,12 @@ export async function mount(container, ctx) {
     feed = startFeed(ctx, game.offerWhale);
     observer = new ResizeObserver(() => {
       scene.resize();
-      scene.draw(game, 0);
+      scene.draw(game, 0, fixtureClock ? 1 : drawAlpha());
     });
     observer.observe(ui.stage);
     window.addEventListener('blur', loseFocus, { signal });
     document.addEventListener('visibilitychange', () => { if (document.hidden) loseFocus(); }, { signal });
+    ui.root.addEventListener('pointerdown', wake, { signal, capture: true });
     window.addEventListener('keydown', keyDown, { signal, capture: true });
     window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()), { signal });
     for (const [name, listener] of [['pointerdown', pointerDown], ['pointermove', pointerMove],
@@ -263,13 +265,43 @@ export async function mount(container, ctx) {
     }
 
     if (window.__cityE2E) {
+      fixtureClock = Boolean(window.__bridgeCaptureClock);
       window.addEventListener('bridge:e2e-step', event => {
         const steps = clamp(Math.floor(Number(event.detail) || 0), 0, 2100);
         game.rate = feed.rate;
         for (let i = 0; i < steps; i++) game.step();
         ui.update(game);
       }, { signal });
-      window.addEventListener('bridge:e2e-contact', () => { if (active()) game.spawn('bomb', game.x, 0); }, { signal });
+      // 截图夹具驱动同一模拟和渲染，固定在指定时刻供抓图。
+      window.addEventListener('bridge:e2e-capture', ({ detail }) => {
+        fixtureClock = true;
+        const { at = game.time, kind, z, x, closeup } = detail;
+        game.rate = feed.rate;
+        if (kind) {
+          game.enemies.clear();
+          game.boss = null;
+          game.spawn(kind, x ?? 0, z, 10_000);
+        }
+        const start = game.time;
+        const steps = clamp(Math.round((at - start) / STEP), 0, 2100);
+        for (let i = 0; i < steps && active(); i++) game.step();
+        if (closeup) {
+          game.enemies.clear();
+          game.shots.clear();
+          game.boss = game.gate = null;
+          game.notice = '';
+          scene.event('reset');
+          // 保留实际场景和游戏 HUD，冻结怪物以便并排检查造型。
+          for (const [kind, x] of [['scout', -4.6], ['brute', 0], ['bomb', 4.6]]) {
+            const enemy = game.spawn(kind, x, VIEW_DISTANCE * .25);
+            enemy.born = game.time - .18;
+          }
+        }
+        bucket = 0;
+        ui.update(game);
+        scene.draw(game, Math.min(.1, game.time - start), 1);
+      }, { signal });
+      window.addEventListener('bridge:e2e-resume', () => { fixtureClock = false; }, { signal });
       window.addEventListener('bridge:e2e-finish', () => { game.finish(); ui.update(game); }, { signal });
       window.addEventListener('bridge:e2e-stress', () => {
         if (game.phase !== 'playing') return;
@@ -282,6 +314,7 @@ export async function mount(container, ctx) {
       }, { signal });
     }
     ui.update(game);
+    scene.draw(game, 0);
     frame = requestAnimationFrame(tick);
   } catch (error) {
     dispose();

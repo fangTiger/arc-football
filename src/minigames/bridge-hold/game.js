@@ -1,28 +1,28 @@
-import { STEP, SPEED, LIMIT, WHALE_WARNING, VIEW_DISTANCE, SHIELD_LINE, BOSS_POSITION, BOMB_RUSH, VISIBLE_SOLDIERS, ENEMIES, WEAPONS, clamp, createRandom, difficulty, squadDps, gateOptions,
+import { STEP, SPEED, LIMIT, WHALE_WARNING, VIEW_DISTANCE, THREAT_LINE, SHIELD_LINE, BOSS_POSITION, BOMB_RUSH, VISIBLE_SOLDIERS, ENEMIES, WEAPONS, clamp, createRandom, difficulty, squadDps, gateOptions,
   chooseGate, runScore, transferDensity, whaleTier, formationCenter, formationSlot, formationSpacing, pool } from './rules.js';
 
 const GRID_X = 10, GRID_Z = 31, CELL = 2.5;
 const cellX = x => clamp(Math.floor(x / CELL) + 5, 0, GRID_X - 1);
 const cellZ = z => clamp(Math.floor(z / CELL) + 1, 0, GRID_Z - 1);
-const NOTICE_PRIORITY = { warning: 4, whale: 3, boss: 3, clear: 3, upgrade: 2, dodge: 1.5 };
+const NOTICE_PRIORITY = { warning: 4, whale: 3, boss: 3, clear: 3, upgrade: 2 };
 const big = kind => kind === 'boss' || kind === 'whale';
 
-export function createGame({ seed = 713, intro = false, record, emit = () => {} } = {}) {
+export function createGame({ seed = 713, record, emit = () => {} } = {}) {
   const enemies = pool(LIMIT.enemies), shots = pool(LIMIT.shots);
   for (const shot of shots.items) shot.hitIds = new Uint32Array(15);
   const heads = new Int16Array(GRID_X * GRID_Z), links = new Int16Array(LIMIT.enemies);
   const seenWhales = new Set(), whales = [], notices = [];
   const formation = {};
   const game = { enemies, shots, best: record?.get() ?? 0, rate: undefined, move, step, spawn,
-    start, restart, finish, togglePause, offerWhale, showIntro };
-  let random, aim, elapsed, waveDebt, nextBrutes, nextGate, gateIndex, nextCrate, nextBoss, volley, lastKill, serial, pausedFrom;
-  let wave, whaleCooldown, pendingWhale, rehearsal, shooter, volleys, activeNotice;
-  restart(intro ? 'intro' : 'playing');
+    restart, finish, togglePause, offerWhale };
+  let random, aim, elapsed, waveDebt, nextBrutes, nextGate, gateIndex, nextCrate, nextBoss, volley, lastKill, serial, nextGrowl, nextHeartbeat;
+  let wave, whaleCooldown, pendingWhale, shooter, volleys, activeNotice;
+  restart();
 
-  function restart(phase = 'playing') {
+  function restart() {
     random = createRandom(seed);
     aim = elapsed = waveDebt = gateIndex = volley = serial = lastKill = 0;
-    nextGate = 0;
+    nextGate = nextGrowl = nextHeartbeat = 0;
     nextBrutes = 8.7;
     nextCrate = .55;
     nextBoss = 320;
@@ -34,38 +34,24 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
     notices.length = 0;
     enemies.clear();
     shots.clear();
-    Object.assign(game, { phase, x: 0, distance: 0, time: 0, coins: 7, weapon: 0, fireRate: 1,
-      damage: 0, pierce: 0, spread: 0, viewingGuide: false, kills: 0, killPoints: 0, score: 0, combo: 0,
+    Object.assign(game, { phase: 'playing', x: 0, prevX: 0, threat: 0, distance: 0, time: 0, coins: 7, weapon: 0, fireRate: 1,
+      damage: 0, pierce: 0, spread: 0, kills: 0, killPoints: 0, score: 0, combo: 0,
       density: 1, whaleWarningUntil: 0, gate: null, boss: null, notice: '', noticeDetail: null, result: null, firing: 0, rest: false });
-    rehearsal = phase === 'practice';
-    if (rehearsal || phase === 'playing') {
-      spawn('scout', 0, 11, 2);
-      spawn('scout', -.7, 14, 2);
-      spawn('scout', .7, 16, 2);
+    // 先迎战中央小队，两翼的眼睛在远处雾里跟进。
+    spawn('scout', 0, 22, 2);
+    spawn('scout', -.7, 23, 2);
+    spawn('scout', .7, 24, 2);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i++) spawn('scout', side * (1.45 + i * .92), 48 + i * 3, 2);
     }
     emit('reset');
   }
 
-  function showIntro() {
-    if (game.phase !== 'paused') return;
-    game.viewingGuide = true;
-    game.phase = 'intro';
-  }
-
-  function start() {
-    if (game.phase !== 'intro') return;
-    if (game.viewingGuide) {
-      game.phase = pausedFrom;
-      game.viewingGuide = false;
-    } else restart('practice');
-  }
-
   function togglePause() {
-    if (game.phase === 'playing' || game.phase === 'practice') {
-      pausedFrom = game.phase;
+    if (game.phase === 'playing') {
       game.phase = 'paused';
       aim = game.x;
-    } else if (game.phase === 'paused') game.phase = pausedFrom;
+    } else if (game.phase === 'paused') game.phase = 'playing';
   }
 
   function finish() {
@@ -122,8 +108,8 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
     const data = ENEMIES[kind];
     enemy.kind = kind;
     enemy.id = ++serial;
-    enemy.x = x;
-    enemy.z = z;
+    enemy.prevX = enemy.x = x;
+    enemy.prevZ = enemy.z = z;
     enemy.born = elapsed;
     enemy.hp = enemy.maxHp = hp ?? Math.ceil(data.hp * (kind === 'crate' ? 1 + game.distance / 520 : wave.health));
     enemy.radius = data.radius;
@@ -133,34 +119,35 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
     enemy.amount = 0;
     enemy.tier = null;
     enemy.points = data.points;
-    enemy.speed = data.speed * (kind === 'crate' ? 1 : rehearsal ? .68 : wave.speed);
+    enemy.speed = data.speed * (kind === 'crate' ? 1 : wave.speed);
     if (big(kind)) {
       enemy.attack = 'approach';
       enemy.attackAt = Infinity;
       enemy.summonAt = Infinity;
       enemy.attackX = 0;
       game.boss = enemy;
+      announce(kind, 3);
+      emit('boss', x, z, kind);
     }
     return enemy;
   }
 
   function spawnWave() {
     if (elapsed < .65) return;
-    const practiceRush = elapsed >= 10 && elapsed < 14;
-    const openingRush = !rehearsal && elapsed >= 7.5 && elapsed < 11.5;
-    const rate = openingRush ? 6.4 : rehearsal ? (practiceRush ? 5.5 : 1.05) : wave.rate * game.density * (game.boss ? .54 : 1);
+    const openingRush = elapsed >= 7.5 && elapsed < 11.5;
+    const rate = openingRush ? 6.4 : wave.rate * game.density * (game.boss ? .54 : 1);
     waveDebt += rate * STEP;
     while (waveDebt >= 1) {
       waveDebt--;
       const roll = random();
-      const kind = !rehearsal && game.distance > 140 && roll < .19 ? 'bomb'
-        : !rehearsal && game.distance > 70 && roll < .43 ? 'brute' : 'scout';
-      const x = (random() - .5) * (openingRush ? 5 : rehearsal ? 7.5 : 12.7);
-      spawn(openingRush ? 'scout' : kind, x, (rehearsal ? 26 : openingRush ? 35 : VIEW_DISTANCE - 9) + random() * 9,
-        openingRush || rehearsal ? 2 : undefined);
+      const kind = game.distance > 140 && roll < .19 ? 'bomb'
+        : game.distance > 70 && roll < .43 ? 'brute' : 'scout';
+      const x = (random() - .5) * (openingRush ? 5 : 12.7);
+      spawn(openingRush ? 'scout' : kind, x, (openingRush ? 35 : VIEW_DISTANCE - 9) + random() * 9,
+        openingRush ? 2 : undefined);
     }
     // 肉盾结队从雾里推进，持续火力不足时会冲进队伍。
-    if (!rehearsal && elapsed >= nextBrutes && !wave.rest) {
+    if (elapsed >= nextBrutes && !wave.rest) {
       nextBrutes = elapsed + 18;
       const center = clamp(game.x, -4, 4);
       for (const offset of [-2.35, 0, 2.35]) {
@@ -172,16 +159,16 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
 
   function schedule() {
     if (!game.gate && elapsed >= nextGate) {
-      game.gate = { z: gateIndex ? 31 : 21, options: gateOptions(game.distance, gateIndex++, seed) };
-      nextGate = elapsed + (rehearsal ? 8 : 6.2);
-      if (rehearsal && gateIndex === 1) announce('gate', 4.7);
+      const z = gateIndex ? 31 : 21;
+      game.gate = { prevZ: z, z, options: gateOptions(game.distance, gateIndex++, seed) };
+      nextGate = elapsed + 6.2;
     }
     if (elapsed >= nextCrate) {
       spawn('crate', elapsed < 1 ? -.8 : (random() - .5) * 8, elapsed < 1 ? 19 : 35,
-        rehearsal || elapsed < 1 ? 9 : undefined);
+        elapsed < 1 ? 9 : undefined);
       nextCrate = elapsed + (wave.rest ? 7 : 14);
     }
-    if (!rehearsal && !game.boss) {
+    if (!game.boss) {
       if (pendingWhale) {
         if (elapsed + 1e-8 < game.whaleWarningUntil) return;
         const enemy = spawn('whale', 0, VIEW_DISTANCE - 9);
@@ -193,8 +180,6 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
           enemy.tier = tier;
           enemy.hp = enemy.maxHp = Math.ceil(enemy.maxHp * (tier === 'gold' ? 1.75 : tier === 'white' ? 1.35 : 1));
           whaleCooldown = elapsed + 30;
-          announce('whale', 3);
-          emit('boss', enemy.x, enemy.z, 'whale');
         }
       } else if (whales.length && elapsed + 1e-8 >= Math.max(whaleCooldown, 2.5)) {
         pendingWhale = whales.shift();
@@ -202,11 +187,7 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
         announce('warning', WHALE_WARNING);
         emit('warning');
       } else if (game.distance >= nextBoss) {
-        if (spawn('boss', 0, VIEW_DISTANCE - 8)) {
-          nextBoss += 320;
-          announce('boss', 3);
-          emit('boss', 0, VIEW_DISTANCE - 8, 'boss');
-        }
+        if (spawn('boss', 0, VIEW_DISTANCE - 8)) nextBoss += 320;
       }
     }
   }
@@ -214,10 +195,11 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
   function applyGate() {
     const gate = game.gate;
     if (!gate) return;
+    gate.prevZ = gate.z;
     gate.z -= SPEED * STEP;
     if (gate.z > 0) return;
     const { kind, value } = chooseGate(gate.options, game.x);
-    if (kind === 'coins') game.coins = clamp(game.coins + value, rehearsal ? 1 : 0, LIMIT.coins);
+    if (kind === 'coins') game.coins = clamp(game.coins + value, 0, LIMIT.coins);
     if (kind === 'rate') game.fireRate = clamp(game.fireRate * value, .55, 3.2);
     if (kind === 'damage') game.damage += value;
     if (kind === 'pierce') game.pierce = Math.min(10, game.pierce + value);
@@ -271,8 +253,8 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
         shot.v = weapon.velocity;
         shot.critical = criticalVolley && index === 0;
         shot.damage = Math.round((weapon.damage + game.damage) * (shot.critical ? 1.5 : 1));
-        shot.prevX = shot.midX = shot.x;
-        shot.prevZ = shot.midZ = shot.z;
+        shot.tailX = shot.midX = shot.x;
+        shot.tailZ = shot.midZ = shot.z;
         shot.pierce = weapon.pierce + game.pierce;
         shot.kind = game.weapon;
         // 大队伍仍全员结算命中，画面只显示老师和抽样的前排射线。
@@ -293,6 +275,8 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
     heads.fill(-1);
     for (let i = 0; i < enemies.count; i++) {
       const enemy = enemies.items[i];
+      enemy.prevX = enemy.x;
+      enemy.prevZ = enemy.z;
       enemy.rushing = enemy.kind === 'bomb' && enemy.z < BOMB_RUSH;
       if (enemy.kind === 'bomb' && enemy.z < 22) {
         enemy.x += clamp(game.x - enemy.x, -3.9 * STEP, 3.9 * STEP);
@@ -346,7 +330,6 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
   const shielded = enemy => enemy.kind !== 'crate' && enemy.z > SHIELD_LINE;
 
   function contact(enemy) {
-    if (rehearsal) { announce('dodge'); emit('practice', game.x, 0); return; }
     const limit = big(enemy.kind) ? Math.min(ENEMIES[enemy.kind].loss, Math.ceil(game.coins * .26)) : ENEMIES[enemy.kind].loss;
     const loss = Math.min(game.coins, limit);
     game.coins -= loss;
@@ -442,11 +425,17 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
         shot.dx += (desired - shot.dx) * .19;
       }
       if (shot.kind === 4) {
-        shot.prevX += (shot.midX - shot.prevX) * .43;
-        shot.prevZ += (shot.midZ - shot.prevZ) * .43;
+        shot.renderTailX = shot.tailX;
+        shot.renderTailZ = shot.tailZ;
+        shot.renderMidX = shot.midX;
+        shot.renderMidZ = shot.midZ;
+        shot.tailX += (shot.midX - shot.tailX) * .43;
+        shot.tailZ += (shot.midZ - shot.tailZ) * .43;
         shot.midX += (fromX - shot.midX) * .67;
         shot.midZ += (fromZ - shot.midZ) * .67;
       }
+      shot.renderX = fromX;
+      shot.renderZ = fromZ;
       shot.x += shot.dx * STEP;
       shot.z += shot.v * STEP;
       if (shot.z > 74 || Math.abs(shot.x) > 11 || collide(shot, fromX, fromZ)) shots.remove(i);
@@ -461,28 +450,42 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
       if (enemy.z <= .33 && enemy.kind !== 'crate'
         && Math.abs(enemy.x - game.x) < enemy.radius + (enemy.kind === 'bomb' ? 1.48 : .75 + Math.min(1.9, game.coins / 37))) {
         if (enemy.z >= -2.4 && game.coins > 0) contact(enemy);
+        emit('shatter', enemy.x, Math.max(0, enemy.z), enemy.kind);
         enemies.remove(i);
       } else if (enemy.z < -2.4) enemies.remove(i);
     }
   }
 
+  function updateThreat() {
+    let count = 0;
+    for (let i = 0; i < enemies.count; i++) {
+      const enemy = enemies.items[i];
+      if (enemy.kind === 'crate' || enemy.z < 0 || enemy.z >= THREAT_LINE) continue;
+      count++;
+      if (enemy.kind === 'brute' && Math.floor((elapsed - enemy.born) * 2.2) !==
+        Math.floor((elapsed - enemy.born - STEP) * 2.2)) emit('footstep');
+    }
+    if (count && elapsed >= nextGrowl) {
+      emit('growl');
+      nextGrowl = elapsed + 1.65;
+    }
+    if (count > 1 && elapsed >= nextHeartbeat) {
+      emit('heartbeat');
+      nextHeartbeat = elapsed + .86;
+    }
+    game.threat = count;
+  }
+
   function step() {
-    if (game.phase !== 'practice' && game.phase !== 'playing') return;
+    if (game.phase !== 'playing') return;
     elapsed += STEP;
-    if (rehearsal && elapsed >= 30 - 1e-8) {
-      restart();
-      announce('start', 2.5);
-      emit('start');
-      return;
-    }
     game.time = elapsed;
-    if (!rehearsal) {
-      game.distance += SPEED * STEP;
-      // 曲线按十分之一秒采样，避免每个模拟步分配对象。
-      if (Math.floor(elapsed * 10) !== Math.floor((elapsed - STEP) * 10)) wave = difficulty(game.distance, elapsed, squadDps(game));
-    }
+    game.distance += SPEED * STEP;
+    // 曲线按十分之一秒采样，避免每个模拟步分配对象。
+    if (Math.floor(elapsed * 10) !== Math.floor((elapsed - STEP) * 10)) wave = difficulty(game.distance, elapsed, squadDps(game));
     game.rest = wave.rest;
     game.density += (transferDensity(game.rate, seed, elapsed) - game.density) * STEP / 3.3;
+    game.prevX = game.x;
     game.x += clamp(aim - game.x, -14 * STEP, 14 * STEP);
     if (activeNotice && elapsed + 1e-8 >= activeNotice.until) showNotice(notices.shift());
     if (elapsed - lastKill > 2.2) game.combo = 0;
@@ -494,10 +497,9 @@ export function createGame({ seed = 713, intro = false, record, emit = () => {} 
     advanceEnemies();
     if (game.coins > 0) advanceShots();
     resolveContacts();
-    if (!rehearsal) {
-      game.score = runScore(game.distance, game.killPoints);
-      if (game.coins === 0) finish();
-    }
+    updateThreat();
+    game.score = runScore(game.distance, game.killPoints);
+    if (game.coins === 0) finish();
   }
 
   return game;

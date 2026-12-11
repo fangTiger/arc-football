@@ -3,7 +3,7 @@
   inset: 0;
   overflow: hidden;
   isolation: isolate;
-  background: #111b36;
+  background: #100e1c;
   color: #fff0d4;
   --gold: #ffce82;
   --muted: #d0c4bb;
@@ -116,6 +116,33 @@
 .bridge-weapon-meter i { width: 9px; height: 3px; background: #424862; }
 .bridge-weapon-meter i.ready { background: var(--gold); }
 .bridge-combo { position: absolute; left: clamp(8px, 3vw, 44px); bottom: clamp(63px, 12vh, 108px); color: #ffda91; font-size: clamp(16px, 2vw, 33px); text-shadow: 0 2px 6px #11192e; }
+.bridge-opening, .bridge-controls {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+}
+.bridge-opening {
+  top: 32%;
+  transform: translateY(-50%);
+  color: #fff1de;
+  font-size: clamp(36px, 10vw, 122px);
+  font-weight: 950;
+  line-height: 1;
+  text-shadow: 0 .045em #751f3f, 0 0 .34em #a73353, 0 .1em .24em #0d091a;
+}
+.bridge-controls {
+  bottom: clamp(5px, 1.4vh, 14px);
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: auto;
+  padding: .35em .75em;
+  border-radius: 2px;
+  background: #111327de;
+  color: #fff0d4;
+  font-size: clamp(10px, 1.3vw, 15px);
+}
 .bridge button {
   cursor: pointer;
   font: inherit;
@@ -148,10 +175,7 @@
 }
 .bridge-kicker { color: var(--gold); text-transform: uppercase; font-size: clamp(10px, 1.1vw, 13px); letter-spacing: .17em; margin: 0 0 1em; }
 .bridge-card h1 { font-size: clamp(25px, 4vw, 50px); letter-spacing: -.045em; line-height: 1.02; margin: 0; }
-.bridge-lead, .bridge-gap { color: #eee0d4; font-size: clamp(12px, 1.35vw, 16px); }
-.bridge-guide { list-style: none; padding: 0; margin: 1em 0; display: grid; gap: .42em; }
-.bridge-guide li { display: grid; grid-template-columns: 1.8em 1fr; align-items: center; gap: .6em; font-size: clamp(12px, 1.4vw, 17px); }
-.bridge-guide b { color: #80f1de; font-size: 1.3em; }
+.bridge-gap { color: #eee0d4; font-size: clamp(12px, 1.35vw, 16px); }
 .bridge-card kbd { display: block; width: fit-content; color: #a0e4e5; margin: 1rem 0; font-size: clamp(11px, 1.3vw, 14px); }
 .bridge-card button { margin: .4em .38em 0 0; }
 .bridge-card .bridge-primary {
@@ -181,10 +205,12 @@
 @media (max-height: 520px) {
   .bridge-card { padding: 13px 19px; }
   .bridge-card h1 { font-size: clamp(20px, 5vh, 34px); }
-  .bridge-guide { margin: .55em 0; gap: .15em; }
   .bridge-card kbd { margin: .45rem 0; }
 }
 @media (max-width: 480px) {
   .bridge-squad canvas { display: none; }
   .bridge-top { width: 65%; }
+}
+@media (max-width: 740px) {
+  .bridge:has(.bridge-controls:not([hidden])) .bridge-hud { bottom: 39px; }
 }
