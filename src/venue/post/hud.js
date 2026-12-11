@@ -27,7 +27,8 @@ function timezone(at) {
     .formatToParts(at).find(part => part.type === 'timeZoneName').value.replace('GMT', 'UTC');
 }
 
-function describeAction(action) {
+function describeAction(selection) {
+  const action = selection.record ?? selection;
   const { kind, category, currency, amount, at, block, ref, wallet, settlement, settlementAmount, transactionType } = action;
   const way = t(direction[kind]);
   const letter = kind !== 'account';
@@ -40,7 +41,7 @@ function describeAction(action) {
     dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23',
   }) + ' · ' + zone;
   return {
-    ref, label: [way, ...(letter ? [label, value] : [])].join(' · '), detailTitle: t('marketOverview'),
+    ref, record: action, reason: action.reason && t(action.reason), label: [way, ...(letter ? [label, value] : [])].join(' · '), detailTitle: t('marketOverview'),
     columns: [time(at), way, letter ? label : '—', value].map(value => ({ value })),
     fields: [field('postType', label), field('postDirection', way),
       field('postAmount', letter ? fiat(amount, currency) : '—'), field('postTime', timestamp), field('postBlock', block.toLocaleString(lang())),

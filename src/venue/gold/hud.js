@@ -49,7 +49,7 @@ export function goldHud({ state }) {
   return {
     metrics: [field('goldPrice', price(score.price)), field('goldChange', score.change == null ? '—' : percent(score.change, true)),
       field('goldTrade', score.trades), field('goldMint', score.mints), field('goldBurn', score.burns), field('goldTransfer', score.transfers)],
-    actions: rows, ticker: rows.slice(0, 6).map(row => [row.label, row.tooltip].filter(Boolean).join(' · ')),
+    actions: rows, describeAction: goldRow, ticker: rows.slice(0, 6).map(row => [row.label, row.tooltip].filter(Boolean).join(' · ')),
   };
 }
 

@@ -179,17 +179,13 @@ function postSlots(scene, wood, frame, gold, green) {
     DELIVERY_SLOT[0], DELIVERY_SLOT[1], front + .047, .443, .30, .01);
   slotLight.visible = false;
   box(scene, green, x, 3.14, front - .12, 3.55, .48, .29);
-  function paintSign(art, label, caption) {
+  function paintSign(art, label) {
     art.paint((ctx, w, h) => {
       ctx.fillStyle = '#233c34'; ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = '#c19762'; ctx.lineWidth = 4; ctx.strokeRect(5, 5, w - 10, h - 10);
       ctx.fillStyle = '#fff0cb'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = (lang() === 'en' ? '700 54px ' : '750 66px ') + font;
-      ctx.fillText(label, w / 2, h * (caption ? .36 : .53), w - 38);
-      if (caption) {
-        ctx.fillStyle = '#e0c9a3'; ctx.font = '500 32px ' + font;
-        ctx.fillText(caption, w / 2, h * .77, w - 38);
-      }
+      ctx.fillText(label, w / 2, h * .53, w - 38);
     });
   }
   const newBoxes = batch(scene, cube, gold, 8);
@@ -199,7 +195,7 @@ function postSlots(scene, wood, frame, gold, green) {
   return {
     localize() {
       paintSign(mailSign, t('postSlots'));
-      paintSign(newSign, t('postAccounts'), '新开户 / New accounts');
+      paintSign(newSign, t('postNewAccounts'));
     },
     slotLight,
     paint(total, flash) {
@@ -260,7 +256,7 @@ export function buildHall(scene) {
   }
   for (const y of [2.37, 3.16, 5.06]) box(scene, wood, .36, y, -5.77, 9.05, y === 3.16 ? .067 : .14, .35);
   const header = sign(scene, 4.30, .88, -.34, 4.04, -5.56, { fill: '#223a33', size: 94 });
-  header.paint('邮局', 'POST OFFICE');
+  header.paint(() => t('cityPlace_post'));
   const paintClock = buildClock(scene, wood, gold);
 
   const beams = batch(scene, cube, green, 18);
@@ -298,17 +294,20 @@ export function buildHall(scene) {
   }
   const poster = artwork(scene, -6.66, 4.58, -5.55, .93, 1.12, 360);
   box(scene, wood, -6.66, 4.58, -5.67, 1.02, 1.23, .21);
-  poster.paint((ctx, w, h) => {
-    ctx.fillStyle = '#dbba8d'; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#385651'; ctx.lineWidth = 6; ctx.strokeRect(20, 20, w - 40, h - 40);
-    ctx.fillStyle = '#385651'; ctx.textAlign = 'center'; ctx.font = 'bold 53px ' + font;
-    ctx.fillText('AIR MAIL', w / 2, 96);
-    ctx.beginPath(); ctx.arc(w / 2, h / 2 + 6, 96, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#efddb7'; ctx.beginPath();
-    ctx.moveTo(109, 267); ctx.lineTo(251, 164); ctx.lineTo(220, 286); ctx.lineTo(188, 242); ctx.lineTo(156, 263);
-    ctx.closePath(); ctx.fill();
-    ctx.font = 'bold 28px ' + font; ctx.fillStyle = '#385651'; ctx.fillText('航空邮递', w / 2, h - 65);
-  });
+  function paintPoster() {
+    poster.paint((ctx, w, h) => {
+      ctx.fillStyle = '#dbba8d'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#385651'; ctx.lineWidth = 6; ctx.strokeRect(20, 20, w - 40, h - 40);
+      ctx.fillStyle = '#385651'; ctx.textAlign = 'center'; ctx.font = 'bold 53px ' + font;
+      ctx.fillText(t('postAirMail'), w / 2, 96, w - 46);
+      ctx.beginPath(); ctx.arc(w / 2, h / 2 + 6, 96, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#efddb7'; ctx.beginPath();
+      ctx.moveTo(109, 267); ctx.lineTo(251, 164); ctx.lineTo(220, 286); ctx.lineTo(188, 242); ctx.lineTo(156, 263);
+      ctx.closePath(); ctx.fill();
+    });
+  }
+  poster.face.material.map.userData.localize = paintPoster;
+  paintPoster();
 
   const deskX = -1.63, deskZ = 2.08;
   const desk = sortingDesk(scene, wood, green, dark, gold, deskX, deskZ);

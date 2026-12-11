@@ -175,7 +175,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     shiftAt = time;
     director = null;
     lastBoard = undefined;
-    runtime.report = { ...report, open: () => showReport(buildShiftReport(report, { lang: lang(), net })) };
+    runtime.report = { ...report, open: () => showReport(() => buildShiftReport(report, { lang: lang(), net })) };
     bus.emit('mint:sound', 'shift');
     const origin = hall.whistle.position.clone().add(new Vector3(0, .4, .1));
     puff(origin, 34, 2.3, 5.5, 1.6);

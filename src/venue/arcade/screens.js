@@ -1,3 +1,4 @@
+import { lang } from '../../world/i18n-city.js';
 import { LinearFilter, NearestFilter } from 'three';
 import { BEAT, CENTER_LANE, LANES } from '../../minigames/beat/chart.js';
 import { canvasTexture } from '../scene-kit.js';
@@ -94,7 +95,7 @@ function yarrow(ctx, t, language) {
   rect(ctx, '#161c20', 0, 0, 480, 320);
   for (let x = 24; x < 480; x += 24) rect(ctx, '#252c2c', x, 55, 1, 214);
   for (let y = 72; y < 274; y += 22) rect(ctx, '#252c2c', 0, y, 480, 1);
-  type(ctx, language === 'zh' ? 'YARROW 三易' : 'YARROW', 240, 37, 40, '#ffe6b4');
+  type(ctx, language === 'zh' ? '三易' : 'YARROW', 240, 37, 40, '#ffe6b4');
   rect(ctx, '#7c2a29', 33, 79, 105, 105);
   rect(ctx, '#ba483e', 41, 87, 89, 89);
   ctx.strokeStyle = '#f4ae86';
@@ -287,7 +288,7 @@ function standby(ctx, color) {
   ctx.lineTo(240, 125);
   ctx.strokeStyle = color;
   ctx.stroke();
-  type(ctx, 'INSERT COIN', 240, 193, 48, color);
+  type(ctx, lang() === 'zh' ? '请投币' : 'INSERT COIN', 240, 193, 48, color);
   for (let y = 0; y < 320; y += 4) rect(ctx, '#070a16a0', 0, y, 480, 1);
 }
 
@@ -298,7 +299,9 @@ export function createScreen(entry, color) {
   screen.texture.generateMipmaps = false;
 
   if (!entry) {
-    screen.redraw(ctx => standby(ctx, color));
+    const localize = () => screen.redraw(ctx => standby(ctx, color));
+    screen.texture.userData.localize = localize;
+    localize();
     return { texture: screen.texture, entry, paint() {} };
   }
   return { texture: screen.texture, entry, paint(t, language, showPlay) {
@@ -314,10 +317,13 @@ export function createScreen(entry, color) {
         rect(ctx, '#211b30', 0, 0, 480, 320);
         type(ctx, entry.name[language], 240, 151, 44, color);
       }
-      // 可玩时底栏只放 PLAY，避免与字幕挤在一起。
+      // 可玩时底栏只放操作提示，避免与字幕挤在一起。
       rect(ctx, '#161426', 0, showPlay ? 258 : 262, 480, showPlay ? 62 : 37);
       if (showPlay) {
-        if (t % 1 < .6) playPrompt(ctx, color);
+        if (t % 1 < .6) {
+          if (language === 'zh') type(ctx, '▶ 开始', 240, 290, 31, color);
+          else playPrompt(ctx, color);
+        }
       } else type(ctx, entry.subtitle?.[language] ?? entry.kind[language], 240, 289, 24, '#fff1dd');
       for (let y = 1; y < 320; y += 4) rect(ctx, '#08051928', 0, y, 480, 1);
     });

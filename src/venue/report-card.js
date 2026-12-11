@@ -83,12 +83,15 @@ export function drawVenueReport(canvas, report, { language = lang() } = {}) {
 export function openVenueReport(report, { id, url } = {}) {
   const page = url ?? globalThis.location?.href;
   const filename = 'arc-night-' + (id && /^[a-z0-9-]+$/.test(id) ? id : 'venue') + '-report.png';
+  const read = typeof report === 'function' ? report : () => report;
+  const title = model => typeof model.title === 'function' ? model.title() : model.title || t('venueReport');
   const card = {
-    title: () => typeof report.title === 'function' ? report.title() : report.title || t('venueReport'),
-    filename, previewOnly: report.previewOnly,
-    draw: canvas => drawVenueReport(canvas, {
-      ...report, title: card.title(), footer: { url: page, ...report.footer },
-    }),
+    title: () => title(read()),
+    filename, previewOnly: read().previewOnly,
+    draw(canvas) {
+      const model = read();
+      drawVenueReport(canvas, { ...model, title: title(model), footer: { url: page, ...model.footer } });
+    },
   };
   bus.emit('report:card', card);
   return () => bus.emit('report:close-card', card);

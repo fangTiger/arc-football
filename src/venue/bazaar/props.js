@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
 import { batch, cube, instance, lit, surface } from '../market-scene.js';
-import { canvasTexture } from '../scene-kit.js';
+import { lang, t } from '../../world/i18n-city.js';
+import '../market-copy.js';
+import { canvasTexture, localizedCanvasTexture } from '../scene-kit.js';
 
 function addSteam(scene, sources, reduced) {
   const positions = [], phases = [];
@@ -169,22 +171,28 @@ function addWallDetails(scene, box) {
   scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',
     new THREE.Float32BufferAttribute(wires, 3)), new THREE.LineBasicMaterial({ color: '#99847a' })));
 
-  for (const [word, tint, locations] of [
-    ['夜宵', '#69413b', [[-1, 4.4], [1, -13.9]]],
-    ['糖水', '#3d6261', [[1, 4.65], [-1, -14.3]]],
-    ['烧烤', '#6c4b37', [[-1, -3.3], [1, -4.6]]],
+  for (const [key, tint, locations] of [
+    ['bazaarLateBites', '#69413b', [[-1, 4.4], [1, -13.9]]],
+    ['bazaarSweetSoup', '#3d6261', [[1, 4.65], [-1, -14.3]]],
+    ['bazaarBbq', '#6c4b37', [[-1, -3.3], [1, -4.6]]],
   ]) {
-    const { texture } = canvasTexture(128, 256, (ctx, w, h) => {
+    const texture = localizedCanvasTexture(256, 512, (ctx, w, h) => {
       ctx.fillStyle = tint;
       ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = '#b18b66';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.lineWidth = 6;
+      ctx.strokeRect(16, 16, w - 32, h - 32);
       ctx.fillStyle = '#e4c49c';
-      ctx.font = '700 80px system-ui, "PingFang SC", sans-serif';
+      const zh = lang() === 'zh';
+      const label = t(key);
+      const lines = zh ? [...label] : label.split(' ');
+      ctx.font = `700 ${zh ? 160 : 72}px system-ui, "PingFang SC", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      [...word].forEach((glyph, i) => ctx.fillText(glyph, w / 2, 74 + i * 106));
+      lines.forEach((line, i) => {
+        const y = h / 2 + (i - (lines.length - 1) / 2) * (zh ? 212 : 90);
+        ctx.fillText(line, w / 2, y, w - 52);
+      });
     });
     const faces = batch(scene, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture }), locations.length);
     for (const [side, z] of locations) {

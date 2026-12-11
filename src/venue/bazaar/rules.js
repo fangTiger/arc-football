@@ -54,7 +54,7 @@ export function createBazaarRules() {
       for (const [pool, stall] of pools) {
         if (now - stall.lastAt < CLOSE_MS) continue;
         pools.delete(pool);
-        actions.push({ type: 'close', pool, ref: stall.last.ref, reason: '临时摊位已连续十分钟无成交' });
+        actions.push({ type: 'close', pool, ref: stall.last.ref, reason: 'idle-timeout' });
       }
     }
     closeIdle();
@@ -125,7 +125,7 @@ export function createBazaarRules() {
     });
     const overflow = order.slice(MAX_STALLS);
     const smallTrades = overflow.flatMap(pool => recentMinute.get(pool));
-    const cluster = overflow.length ? { label: '小摊群', pools: overflow, brightness: smallTrades.length, crowd: crowd(smallTrades) } : null;
+    const cluster = overflow.length ? { pools: overflow, brightness: smallTrades.length, crowd: crowd(smallTrades) } : null;
     recent = [...recent, ...actions.filter(action => action.type === 'spark')].slice(-50);
     return { state: { seen: seen.size > 4096 ? new Set([...seen].slice(-4096)) : seen, pools, rankAt: epoch, order, stalls, cluster, night, recent }, actions };
   }

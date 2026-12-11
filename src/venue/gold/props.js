@@ -1,6 +1,7 @@
+import { lang } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { batch, cube, instance, lit, mesh, surface } from '../market-scene.js';
-import { canvasTexture } from '../scene-kit.js';
+import { canvasTexture, localizedCanvasTexture } from '../scene-kit.js';
 import { rng } from '../../render/textures.js';
 
 export function addStoneFloor(scene) {
@@ -31,7 +32,7 @@ export function addStoneFloor(scene) {
 }
 
 function certificates(scene, brass) {
-  const { texture } = canvasTexture(640, 480, (ctx, w, h) => {
+  const texture = localizedCanvasTexture(640, 480, (ctx, w, h) => {
     ctx.fillStyle = '#c8ae80';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#725032';
@@ -42,9 +43,9 @@ function certificates(scene, brass) {
     ctx.fillStyle = '#37261b';
     ctx.textAlign = 'center';
     ctx.font = '600 66px "PingFang SC", serif';
-    ctx.fillText('成色检验 999.9', w / 2, 170);
+    ctx.fillText(lang() === 'zh' ? '成色检验 999.9' : 'PURITY TEST 999.9', w / 2, 170, w - 80);
     ctx.font = '600 47px Georgia, serif';
-    ctx.fillText('FINE GOLD 999.9', w / 2, 254);
+    ctx.fillText(lang() === 'zh' ? '足金' : 'FINE GOLD', w / 2, 254);
     ctx.fillRect(184, 294, 272, 2);
     ctx.strokeStyle = '#8a352b';
     for (const radius of [48, 40]) {
@@ -54,7 +55,7 @@ function certificates(scene, brass) {
     }
     ctx.fillStyle = '#8a352b';
     ctx.font = '600 42px "PingFang SC", serif';
-    ctx.fillText('验', w / 2, 387);
+    ctx.fillText(lang() === 'zh' ? '验' : '✓', w / 2, 387);
   });
   const paper = batch(scene, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture }), 2);
   const frames = batch(scene, cube, brass, 4);

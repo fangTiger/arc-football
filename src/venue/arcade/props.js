@@ -1,3 +1,4 @@
+import { lang } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture } from '../scene-kit.js';
@@ -36,7 +37,7 @@ function prizeCounter(root, pieces, x, z) {
   box(x, 1.25, z + .39, 2.22, .035, .053, brass);
   glow(x, 1.885, z + .36, 2.16, .029, .032, '#eebb84');
   sign(root, 1.43, .28, x, .61, z + .43,
-    { fill: '#422941', ink: '#ffe0b0', border: '#bc9273', size: 117 }).paint('奖品 / PRIZES');
+    { fill: '#422941', ink: '#ffe0b0', border: '#bc9273', size: 117 }).paint(() => lang() === 'zh' ? '奖品' : 'PRIZES');
   for (const [i, offset] of [-.87, -.47, -.05].entries()) {
     addPlush(ball, x + offset, .97, z + .035, toys[i], .87, i === 1);
   }
@@ -72,7 +73,7 @@ function clawMachine(root, pieces, x, z) {
   box(x, 1.74, z - .61, 1.44, 1.22, .045, '#344a65');
   glow(x, 2.344, z + .604, 1.42, .025, .026, '#85c9d9');
   sign(root, 1.35, .21, x, 2.482, z + .66,
-    { fill: '#322540', ink: '#f8d7ff', border: '#bf8bcf', size: 135 }).paint('抓娃娃 / CLAW');
+    { fill: '#322540', ink: '#f8d7ff', border: '#bf8bcf', size: 135 }).paint(() => lang() === 'zh' ? '抓娃娃' : 'CLAW');
 
   box(x, 2.28, z - .09, 1.34, .05, .09, '#849bad');
   box(x + .18, 2.245, z - .09, .22, .08, .17, brass);

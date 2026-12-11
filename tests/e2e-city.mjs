@@ -3840,7 +3840,34 @@ async function verifyMarket(page, rpc) {
   assert.match(await bazaarDetail.innerText(), /买入 WETH/);
   assert.match(await bazaarDetail.innerText(), /0\.0523324\d* WETH/);
   await marketShot(page, '04-bazaar-detail');
+  const languageShots = process.env.CITY_LANG_SHOTS;
+  const painted = await page.evaluate(() => {
+    const context = CanvasRenderingContext2D.prototype;
+    const fillText = context.fillText;
+    const words = [];
+    context.fillText = function (value, ...args) {
+      words.push(value);
+      return fillText.call(this, value, ...args);
+    };
+    try { document.querySelector('#langBtn').click(); }
+    finally { context.fillText = fillText; }
+    return words;
+  });
+  for (const word of ['LATE', 'BITES', 'SWEET', 'SOUP', 'BBQ']) assert.ok(painted.includes(word), word);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await bazaarDetail.getByRole('heading', { name: 'Mapping reason', exact: true }).waitFor();
+  assert.match(await bazaarDetail.innerText(), /amount[01] is (positive|negative)/);
+  assert.doesNotMatch(await bazaarDetail.innerText(), /[一-鿿]/);
+  const ticker = page.locator('[data-venue=bazaar] .venue-ticker');
+  assert.match(await ticker.innerText(), /Buy WETH|Sell cirBTC/);
+  assert.doesNotMatch(await ticker.innerText(), /[一-鿿]/);
   await escape(page);
+  if (languageShots) {
+    mkdirSync(languageShots, { recursive: true });
+    await page.screenshot({ path: languageShots + '/bazaar-en.png', scale: 'css', animations: 'disabled' });
+  }
+  await page.locator('#langBtn').click();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   await page.getByRole('button', { name: '摊位', exact: true }).click();
   await page.getByRole('button', { name: 'WETH / USDC', exact: true }).click();
   await visible(page, '.market-chart');
@@ -3951,6 +3978,15 @@ async function verifyMarket(page, rpc) {
     viewport: desktop, frameSamplesPerVenue: 120, bazaar: bazaarRender, keys: keysRender, memory,
     gzip: { initialBytes: initialGzip, ...marketGzip },
   }, null, 2) + '\n');
+  if (languageShots) {
+    for (const id of ['arcade', 'post', 'workshop', 'exchange', 'mint']) {
+      await open(page, '?place=' + id + '&lang=en');
+      await settled(page, id);
+      await visible(page, '[data-venue=' + id + ']');
+      await page.waitForFunction(() => window.__debug.place().render?.calls > 0);
+      await page.screenshot({ path: languageShots + '/' + id + '-en.png', scale: 'css', animations: 'disabled' });
+    }
+  }
 }
 
 async function verifyMarketCadence(page, rpc) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { t } from '../../world/i18n-city-common.js';
+import { lang, t } from '../../world/i18n-city-common.js';
 import { box, canvas, cyl, lightPool, neon, panel, signTex, tex, torus } from '../../world/kit.js';
 import { facadeMaterial, frontagePeople } from '../../world/landmark-frontage.js';
 
@@ -10,35 +10,41 @@ function productAtlas() {
     ink.fillStyle = color;
     ink.fillRect(x, y, w, h);
   }
-  rect('#211d26', 0, 0, 256, 256);
-  rect('#bc845c', 7, 6, 242, 171);
-  rect('#473340', 14, 12, 228, 159);
-  const flavors = ['#ffdfa2', '#e9ba86', '#f5d6ad', '#c69578', '#b58b6a'];
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 7; col++) {
-      const x = 22 + col * 31, y = 20 + row * 49, bag = (col + row) % 3 === 0;
-      const color = flavors[(col * 2 + row * 3) % 13 % flavors.length];
-      rect('#745346', x - 2, y + 4, 27, 35);
-      rect(color, x + (bag ? 1 : 5), y + 5, bag ? 21 : 13, 28);
-      rect('#ffedcb', x + 7, y + 2, 9, 4);
-      rect('#63464b', x + 7, y + 14, 9, 9);
-      rect(color, x + 9, y + 16, 5, 5);
-      if (col === 1 || col === 5) rect(col === 1 ? '#d293a4' : '#8dbbb2', x + 6, y + 29, 11, 2);
-      rect('#ffdcad', x - 3, y + 38, 28, 3);
+  const texture = tex(surface);
+  function paint() {
+    rect('#211d26', 0, 0, 256, 256);
+    rect('#bc845c', 7, 6, 242, 171);
+    rect('#473340', 14, 12, 228, 159);
+    const flavors = ['#ffdfa2', '#e9ba86', '#f5d6ad', '#c69578', '#b58b6a'];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 7; col++) {
+        const x = 22 + col * 31, y = 20 + row * 49, bag = (col + row) % 3 === 0;
+        const color = flavors[(col * 2 + row * 3) % 13 % flavors.length];
+        rect('#745346', x - 2, y + 4, 27, 35);
+        rect(color, x + (bag ? 1 : 5), y + 5, bag ? 21 : 13, 28);
+        rect('#ffedcb', x + 7, y + 2, 9, 4);
+        rect('#63464b', x + 7, y + 14, 9, 9);
+        rect(color, x + 9, y + 16, 5, 5);
+        if (col === 1 || col === 5) rect(col === 1 ? '#d293a4' : '#8dbbb2', x + 6, y + 29, 11, 2);
+        rect('#ffdcad', x - 3, y + 38, 28, 3);
+      }
     }
+    rect('#544050', 12, 184, 148, 61);
+    rect('#ad7957', 168, 184, 77, 61);
+    rect('#27202a', 174, 189, 65, 23);
+    rect('#4a3540', 174, 218, 65, 19);
+    rect('#f1bc84', 181, 226, 45, 3);
+    ink.fillStyle = '#ffe6ae';
+    ink.textAlign = 'center';
+    ink.font = 'bold 30px monospace';
+    ink.fillText(lang() === 'zh' ? '夜售' : 'NIGHT', 85, 225, 132);
+    ink.font = 'bold 16px monospace';
+    ink.fillText('06.50', 207, 206);
+    texture.needsUpdate = true;
   }
-  rect('#544050', 12, 184, 148, 61);
-  rect('#ad7957', 168, 184, 77, 61);
-  rect('#27202a', 174, 189, 65, 23);
-  rect('#4a3540', 174, 218, 65, 19);
-  rect('#f1bc84', 181, 226, 45, 3);
-  ink.fillStyle = '#ffe6ae';
-  ink.textAlign = 'center';
-  ink.font = 'bold 30px monospace';
-  ink.fillText('NIGHT', 85, 225);
-  ink.font = 'bold 16px monospace';
-  ink.fillText('06.50', 207, 206);
-  return tex(surface);
+  texture.userData.localize = paint;
+  paint();
+  return texture;
 }
 
 function machineWalls(group, detail, steel, brass, amber) {

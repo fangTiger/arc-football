@@ -4,7 +4,7 @@ import { rng } from '../render/textures.js';
 import { bake } from '../world/static-batch.js';
 import { lang } from '../world/i18n-city.js';
 import { cube, mesh, sign } from './market-scene.js';
-import { canvasTexture } from './scene-kit.js';
+import { canvasTexture, localizedCanvasTexture } from './scene-kit.js';
 
 const noPick = () => {};
 
@@ -26,8 +26,8 @@ export function dressing(scene, build) {
     originals.add(window);
     return mesh(set, window, material, x, y, z, w, h);
   };
-  const graphic = (width, height, paint, { floor = false, transparent = false } = {}) => {
-    const { texture } = canvasTexture(width, height, paint);
+  const graphic = (width, height, paint, { floor = false, transparent = false, localized = false } = {}) => {
+    const texture = localized ? localizedCanvasTexture(width, height, paint) : canvasTexture(width, height, paint).texture;
     texture.anisotropy = 8;
     return floor
       ? new THREE.MeshStandardMaterial({ map: texture, roughness: .87 })

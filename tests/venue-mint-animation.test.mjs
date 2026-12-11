@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as animation from '../src/venue/mint/animation.js';
 import { mintHud } from '../src/venue/mint/hud.js';
 import { createMintRules } from '../src/venue/mint/rules.js';
-import { setLang } from '../src/i18n.js';
+import { lang, setLang } from '../src/i18n.js';
 const { createActionQueue } = animation;
 
 test('冲压间隔至少 0.6 秒，最多排队十二个动作，溢出合并且保留映射', () => {
@@ -17,7 +17,7 @@ test('冲压间隔至少 0.6 秒，最多排队十二个动作，溢出合并且
   const merged = queue.next(11);
   assert.equal(merged.coins, 16);
   assert.equal(merged.combined, 4);
-  assert.match(merged.reason, /映射.*连冲/);
+  assert.equal(merged.reason, action.reason);
   assert.equal(queue.size, 0);
 });
 
@@ -50,4 +50,27 @@ test('详情标题跟随动作和页面语言', () => {
       type, at: 0, reason: '公式', amount: 1, symbol: 'USDC', ref: { tx: '交易' },
     }).detailTitle), labels);
   }
+});
+
+test('造币厂合并记录的炉高公式和批次说明随语言切换', t => {
+  const previous = lang();
+  t.after(() => setLang(previous));
+  const { initialState: state, reduce } = createMintRules();
+  const { actions: [burn] } = reduce(state, { now: 0, events: [{
+    kind: 'burn', hash: '0x' + '8'.repeat(64), idx: 1, block: 2,
+    payload: { symbol: 'USDC', amountRaw: 1_000_000_000n },
+  }] });
+  const actions = [burn, { ...burn, ref: { ...burn.ref, logIndex: 2 } }];
+  const { describeAction } = mintHud({ state, period: { start: 0 } }, {
+    reasonFor: () => ({ reason: 'pending', evidence: [] }), merged: () => actions,
+  });
+  setLang('en');
+  const en = describeAction(burn);
+  assert.match(en.reason ?? '', /log10.* m$/);
+  assert.match(en.related().label, /combined 2 actions/);
+  assert.doesNotMatch(en.reason + en.related().label, /[一-鿿]/);
+  setLang('zh');
+  const zh = describeAction(burn);
+  assert.match(zh.reason, /log10.* 米$/);
+  assert.match(zh.related().label, /连冲合并 2 个动作/);
 });

@@ -390,7 +390,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
     },
     localize,
     snapshot: (bounds, state) => summarize(state, bounds),
-    roll(snapshot) { runtime.report = () => showReport(fxReport(snapshot, net)); },
+    roll(snapshot) { runtime.report = () => showReport(() => fxReport(snapshot, net)); },
     resume() {
       active = true;
     },

@@ -13,9 +13,9 @@ const id = 'arcade';
 const entries = playableCabinets();
 const copy = {
   zh: { list: '街机列表', game: '小游戏', fortune: '占卜', details: '看介绍 →', soon: '即将上架，敬请期待', play: '去玩 →', reading: '去起卦 →', kind: '类型', pitch: '简介', wallet: '钱包与付费', author: '作者',
-    external: '外部网站，将在新标签页打开', embed: '开始玩 →', controls: '操作' },
+    external: '外部网站，将在新标签页打开', embed: '开始玩 →', controls: '操作', blocked: '新标签页被拦截。允许弹窗后请重试。' },
   en: { list: 'Cabinet list', game: 'Games', fortune: 'Fortune', details: 'See details →', soon: 'Coming soon. Stay tuned!', play: 'Play →', reading: 'Get a reading →', kind: 'Type', pitch: 'Description', wallet: 'Wallet & payment', author: 'Author',
-    external: 'External website, opens in a new tab', embed: 'Start playing →', controls: 'Controls' },
+    external: 'External website, opens in a new tab', embed: 'Start playing →', controls: 'Controls', blocked: 'New tab blocked. Allow pop-ups and try again.' },
 };
 
 const inApp = entry => entry.embed || typeof entry.inline === 'function';
@@ -91,7 +91,7 @@ export async function loadArcade() {
         if (opened) return;
 
         if (!inApp(entry)) {
-          showNotice(language === 'zh' ? '新标签页被拦截。允许弹窗后请重试。' : 'New tab blocked. Allow pop-ups and try again.');
+          showNotice(() => copy[lang()].blocked);
           return;
         }
         const blocked = language === 'zh' ? '新标签页被拦截，已在本页打开。' : 'New tab blocked. The game opened here instead.';
@@ -117,7 +117,7 @@ export async function loadArcade() {
       const arcade = {
         ...mounted, resetHudOnSuspend: true,
         play,
-        notice: () => notice,
+        notice: () => typeof notice === 'function' ? notice() : notice,
         suspend() {
           cancelLaunch();
           exit?.();

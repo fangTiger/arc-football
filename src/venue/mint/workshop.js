@@ -159,7 +159,7 @@ export function drawBoard(g, w, h, s) {
 
 }
 /** 墙洞上方的灯箱 */
-function holeSign(k) { const [zh, en, col] = REASON[k]; return signCvs(512, 160, (g, w, h) => { g.fillStyle = '#0c0f14'; g.fillRect(0, 0, w, h); g.strokeStyle = col; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = col; g.font = `800 76px ${CN}`; g.textBaseline = 'middle'; g.fillText('⇄ ' + (lang() === 'zh' ? zh : en), 34, 66, w - 68); g.font = `600 30px "Helvetica Neue",Arial`; g.fillStyle = 'rgba(230,236,244,.8)'; if (lang() === 'zh') g.fillText(en, 40, 124, w - 80); }); }
+function holeSign(k) { const [zh, en, col] = REASON[k]; return signCvs(512, 160, (g, w, h) => { g.fillStyle = '#0c0f14'; g.fillRect(0, 0, w, h); g.strokeStyle = col; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = col; g.font = `800 76px ${CN}`; g.textBaseline = 'middle'; g.fillText('⇄ ' + (lang() === 'zh' ? zh : en), 34, h / 2, w - 68); }); }
 /** LED 走字条：大额铸销 */
 function ledTex() { return cvs(2048, 96, () => {}, true); }
 export function drawLed(tex, items) { tex.userData.redraw((g, w, h) => { g.fillStyle = '#050607'; g.fillRect(0, 0, w, h); g.font = `700 60px ${CN}`; g.textBaseline = 'middle'; let x = 30; for (const [s, c] of items) { g.fillStyle = c; g.fillText(s, x, h / 2 + 3); x += g.measureText(s).width + 90; } }); }
@@ -368,7 +368,7 @@ export function buildMachines(scene, R) {
   P.children.forEach(child => { child.castShadow = true; });
   P.add(mesh(BOX(7.6, 2.5, 4.4), paint, 0, 11.25, 0), mesh(BOX(2.6, 1.4, 2), darkSteel, 0, 13.2, -.4));
   const hzS = STD({ map: hazard(), roughness: .7 }); hzS.map.repeat.set(6, 1); P.add(mesh(new THREE.PlaneGeometry(7.6, .5), hzS, 0, 10.3, 2.21, false), mesh(new THREE.PlaneGeometry(7.4, .4), hzS, 0, 1.2, 2.61, false));
-  const plate = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#1a1d1f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8b9198'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#d9dde0'; g.font = `800 58px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? '冲压 № 1' : 'PRESS № 1', 30, 64, 224); g.font = `600 30px "Helvetica Neue",Arial`; g.fillStyle = '#9aa3ab'; g.fillText('MINT PRESS · 800 t', 270, 66, w - 286); });
+  const plate = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#1a1d1f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8b9198'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#d9dde0'; g.font = `800 58px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? '冲压 № 1' : 'PRESS № 1', 30, 64, 224); g.font = `600 30px "Helvetica Neue",Arial`; g.fillStyle = '#9aa3ab'; g.fillText(lang() === 'zh' ? '额定压力 · 800 吨' : 'FORCE · 800 t', 270, 66, w - 286); });
   P.add(mesh(new THREE.PlaneGeometry(3.2, .8), STD({ map: plate, roughness: .4, metalness: .6 }), 0, 11.6, 2.22, false));
   M.ram = new THREE.Group(); M.ram.add(mesh(BOX(3.7, 1.9, 2.9), steel, 0, 0, 0), mesh(BOX(1.3, .7, 1.3), darkSteel, 0, -1.25, 0)); P.add(M.ram); M.ramTop = 8.5; M.ramLow = 4.0; M.ram.position.y = M.ramTop; M.ram.children[0].castShadow = true;
   M.fly = new THREE.Group(); M.fly.position.set(-4.3, 11, 0); P.add(M.fly);
@@ -405,7 +405,7 @@ export function buildMachines(scene, R) {
   M.flameIdle = mesh(fg, flameMat('#fff0c8', '#ff4d0a'), 0, 5.45, 0, false); M.flameIdle.scale.set(.9, 1.3, .9); M.flameIdle.material.uniforms.uK.value = .55; F.add(M.flameIdle);
   M.flameBlue = mesh(fg, flameMat('#e9f7ff', '#1d4dff'), 0, 5.45, 0, false); M.flameBlue.visible = false; F.add(M.flameBlue);
   M.flameCore = mesh(fg, flameMat('#ffffff', '#4fb2ff'), 0, 5.45, 0, false); M.flameCore.visible = false; F.add(M.flameCore);
-  const fsign = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#1a1d1f'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9dde0'; g.font = `800 58px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? '熔炉 USDC' : 'USDC FURNACE', 30, 64, 284); g.font = `600 28px "Helvetica Neue",Arial`; g.fillStyle = '#9aa3ab'; g.fillText('BURN · 1,600 °C', 330, 66, w - 346); });
+  const fsign = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#1a1d1f'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9dde0'; g.font = `800 58px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? '熔炉 USDC' : 'USDC FURNACE', 30, 64, 284); g.font = `600 28px "Helvetica Neue",Arial`; g.fillStyle = '#9aa3ab'; g.fillText(lang() === 'zh' ? '炉温 · 1,600 °C' : 'TEMP · 1,600 °C', 330, 66, w - 346); });
   F.add(mesh(new THREE.PlaneGeometry(2.6, .65), STD({ map: fsign, roughness: .4, metalness: .6 }), 0, .45, 3.62, false));
   // ---- EURC 小炉子 ----
   const E = new THREE.Group(); E.position.copy(EURC); scene.add(E);
@@ -414,7 +414,7 @@ export function buildMachines(scene, R) {
   M.moltenE = moltenMat(.8); E.add(mesh(new THREE.CircleGeometry(1.2, 28).rotateX(-Math.PI / 2), M.moltenE, 0, 3.05, 0, false));
   M.flameE = mesh(new THREE.CylinderGeometry(.15, 1.0, 1, 18, 5, true).translate(0, .5, 0), flameMat('#fff3d0', '#3a6cff'), 0, 3.05, 0, false); M.flameE.scale.y = 1.2; M.flameE.material.uniforms.uK.value = .5; E.add(M.flameE);
   const eL = M.eLight = new THREE.PointLight('#ff9a4a', 25, 10, 2); eL.position.set(0, 4, 0); E.add(eL);
-  const esign = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#121a33'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9a23a'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#f0d58a'; g.font = `800 56px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? 'EURC 小炉' : 'EURC FURNACE', 30, 64, 317); g.font = `600 26px "Helvetica Neue",Arial`; g.fillStyle = '#9fb2e8'; g.fillText('EURO', 363, 66, w - 379); });
+  const esign = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#121a33'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9a23a'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#f0d58a'; g.font = `800 56px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? 'EURC 小炉' : 'EURC FURNACE', 30, 64, 317); g.font = `600 26px "Helvetica Neue",Arial`; g.fillStyle = '#9fb2e8'; g.fillText(lang() === 'zh' ? '欧元' : 'EURO', 363, 66, w - 379); });
   E.add(mesh(new THREE.PlaneGeometry(2.2, .55), STD({ map: esign, emissiveMap: esign, emissive: '#ffffff', emissiveIntensity: .35, roughness: .5 }), 0, .9, 1.62, false));
   // 带面、护边与支腿分别实例化；带纹在世界空间保持等距。
   const lanes = [{ a: [CROSS.x0, CROSS.z], b: [CROSS.x1 + .6, CROSS.z], w: 1.3 }];

@@ -17,6 +17,7 @@ registerTranslations({
     exchangeRankChange: '按涨跌幅', exchangeReport: '交易所时段报告', exchangeHighestVolume: '成交额最高',
     exchangeTopRise: '涨幅最大', exchangeTopFall: '跌幅最大', exchangeHistory: '行情排行',
     exchangeNotice: '这里把城里各交易池的成交汇总成行情，价格来自链上成交，只反映这段时间的记录，不构成任何投资建议。',
+    exchangeListingReason: 'V4 Initialize 登记新交易池',
     exchangeRule: '价格取自交易池成交后的报价，金额取计价币一侧的绝对值。',
   },
   en: {
@@ -35,6 +36,7 @@ registerTranslations({
     exchangeRankChange: 'By change', exchangeReport: 'Exchange period report', exchangeHighestVolume: 'Highest volume',
     exchangeTopRise: 'Biggest gain', exchangeTopFall: 'Biggest decline', exchangeHistory: 'Market rankings',
     exchangeNotice: 'This hall aggregates trades across the city’s pools. Prices come from on-chain trades in this period and do not constitute investment advice.',
+    exchangeListingReason: 'V4 Initialize registered a new pool.',
     exchangeRule: 'The price is the post-trade pool quote. Volume uses the absolute amount of the quote currency.',
   },
 });

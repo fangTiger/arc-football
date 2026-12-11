@@ -30,7 +30,7 @@ export async function loadCouncil(net) {
         }
         refreshHud();
       }
-      open = () => showReport(councilReport(report, net));
+      open = () => showReport(() => councilReport(report, net));
       period = createPeriod({ lengthMs: HOUR_MS, snapshot: () => state.summary() });
       source = createCouncilSource({
         net,

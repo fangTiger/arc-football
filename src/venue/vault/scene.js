@@ -258,7 +258,7 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
     snapshot: (bounds, value) => buildVaultReport(value, bounds),
     roll(snapshot) {
       const report = snapshot.data ?? buildVaultReport(state, snapshot);
-      runtime.report = () => showReport(vaultReportView(report, net));
+      runtime.report = () => showReport(() => vaultReportView(report, net));
     },
     update(dt) {
       frame = dt * 1000;

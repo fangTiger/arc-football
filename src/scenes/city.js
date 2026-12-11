@@ -51,7 +51,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let lookup, ambient;
   let transitionCamera = false;
   engine.onDegrade(() => world?.appearance.disableEffects());
-  let places, points, signMeshes, dust, sampler;
+  let places, points, signMeshes, signTextures, dust, sampler;
   const samples = {};
   const newsSample = createNewsMapSample(publishSample);
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
@@ -177,10 +177,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('lang', () => {
     hud?.localize();
     ambient?.localize();
-    for (const signs of Object.values(signMeshes ?? {})) {
-      for (const { material } of signs) material.map?.userData.localize?.();
-    }
-    world?.places.exchange.setTicker(samples.exchange?.perMinute == null ? null : Math.round(samples.exchange.perMinute));
+    world?.localizeStreet();
+    for (const texture of signTextures ?? []) texture.userData.localize();
     panelDirty = true;
   });
 
@@ -399,16 +397,19 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, renderer: engine.renderer });
     places = {};
     signMeshes = {};
+    signTextures = new Set();
     const newSigns = ['gold', 'apartments', 'dock', ...Object.keys(exteriors)];
     for (const item of LAYOUT) {
       const model = world.places[item.id];
       places[item.id] = { ...item, group: model.group, base: model.group.position.clone(), at: model.world(model.anchor) };
       const signs = signMeshes[item.id] = [];
       model.group.traverse(object => {
+        const map = object.material?.map;
+        if (map?.userData.localize) signTextures.add(map);
         if (!object.userData.sign) return;
         signs.push(object);
         // 新招牌会在飞行机位中进入视锥，和地图一并上传，避免切换场所时才分配纹理。
-        if (newSigns.includes(item.id) && object.material.map) engine.renderer.initTexture(object.material.map);
+        if (newSigns.includes(item.id) && map) engine.renderer.initTexture(map);
       });
     }
     const bridge = world.bridgeTops[0];
@@ -606,7 +607,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       scene.fog = null;
       parked = false;
       engine.renderer.renderLists.dispose();
-      world = controls = hud = travel = places = points = signMeshes = null;
+      world = controls = hud = travel = places = points = signMeshes = signTextures = null;
       syncFeeMeter();
     },
     get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },

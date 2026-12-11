@@ -205,6 +205,8 @@ log('源码自查通过。地址查询和关注地址可定向读取原生 USDC�
 
 log('第九期首包增量 ' + (initialGzip - beforeGoldApartmentsGzip) + ' B gzip');
 export const goldApartmentsGzip = {};
+// 交易所挂牌原因与场所详情、报告的语言刷新代码合计实测增加 212 B gzip，另留 300 B。
+const exchangeLanguageBudget = 512;
 for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['exchange', '交易所']]) {
   const entry = 'src/venue/' + id + '/index.js';
   assert.ok(interiors.includes(entry), label + '应按需加载');
@@ -212,7 +214,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget : 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget : 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 

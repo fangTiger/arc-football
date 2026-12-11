@@ -83,7 +83,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
   }
 
   function roll(summary) {
-    runtime.report = { start: summary.start, open: () => showReport(vendingReport(summary, net)) };
+    runtime.report = { start: summary.start, open: () => showReport(() => vendingReport(summary, net)) };
     flip = time;
   }
 

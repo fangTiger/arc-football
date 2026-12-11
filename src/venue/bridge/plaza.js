@@ -192,10 +192,7 @@ export function buildPlaza(scene) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f5ead5'; ctx.font = '800 128px system-ui';
     ctx.letterSpacing = '23px';
-    ctx.fillText(lang() === 'zh' ? '跨链桥收费站' : 'CROSS-CHAIN TOLL', w / 2, 144, w - 96);
-    ctx.font = '700 61px system-ui';
-    ctx.letterSpacing = '12px';
-    if (lang() === 'zh') ctx.fillText('CROSS-CHAIN TOLL', w / 2, 220);
+    ctx.fillText(lang() === 'zh' ? '跨链桥收费站' : 'CROSS-CHAIN TOLL', w / 2, 164, w - 96);
   });
 
   for (let i = 0; i < laneX.length; i++) {

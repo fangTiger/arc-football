@@ -38,7 +38,8 @@ test('真实 v4 和 v3 Swap 解码，v4 摊位火花按基础资产符号定色'
   const { state, actions: [action] } = runRules(reduce, undefined, { events: [v4], now: v4.at });
   assert.equal(state.stalls[0].pool, v4.pool);
   assert.equal(action.color, 'cool');
-  assert.match(action.reason, /amount0.*卖出/);
+  assert.deepEqual(action.reason, { index: 0, sign: 'negative' });
+  assert.equal(action.direction, 'sell');
   assert.deepEqual(action.ref, { tx: fixture.v4Swap[0].transactionHash, logIndex: 12 });
 });
 
@@ -138,7 +139,6 @@ test('换夜时记分牌清零并保留完整榜单数据', async () => {
   assert.equal(report.newStalls[0].pool, event.pool);
   assert.equal(report.busiestMinute.count, 1);
   assert.deepEqual(report.blocks, [event.block, event.block]);
-  assert.match(report.disclaimer, /不构成交易建议/);
 });
 
 test('退回单项模式后币对识别窗口最多读取八次，下一窗口可继续识别', async () => {

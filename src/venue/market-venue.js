@@ -8,7 +8,10 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
   const venue = await defineVenue({
     id, ...config, period: { ...config.period, paintOnRefresh: config.period.paintOnRefresh ?? false },
     load: async () => ({ createInterior(context) {
-      if (report) runtime.open = () => context.showReport(report(runtime.report, context.net));
+      if (report) runtime.open = () => {
+        const snapshot = runtime.report;
+        context.showReport(() => report(snapshot, context.net));
+      };
       const interior = build({ ...context, runtime });
       runtime.stats = interior.stats;
       return {

@@ -1,4 +1,4 @@
-import { lang, t } from './i18n-city-common.js';
+import { t } from './i18n-city-common.js';
 import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 场所构建器：每个场所返回 { id, group, anchor（标签位置）, hub（数据流端点）, update? }
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
@@ -85,8 +85,7 @@ function fx() {
   const [signArt, ink] = canvas(1024, 512);
   const labels = [
     signTex([
-      { text: () => t('citySignFx'), font: '700 104px Georgia,"Songti SC",serif', y: 83, color: '#ffe6ab' },
-      { text: () => lang() === 'zh' ? 'NIGHT EXCHANGE' : '', font: '700 52px Georgia,serif', y: 178, color: '#e6c995' },
+      { text: () => t('citySignFx'), font: '700 104px Georgia,"Songti SC",serif', color: '#ffe6ab' },
     ], { w: 1024, h: 256, border: '#b38d57', bg: '#112322', glow: 4 }),
     signTex([{ text: () => t('citySignEuro'), color: '#9fb8ff', font: '700 112px system-ui,sans-serif' }],
       { w: 1024, h: 256, border: C.euro }),
@@ -227,7 +226,7 @@ function mint() {
   g.add(sprite('#ff8a2a', 14, 10, 3.8, 15, .28));
   g.add(lightPool('#ff8a2a', 22, .32).translateX(10).translateY(-16));
   // 招牌：干净的字牌，不用金币图形
-  const sg = panel(signTex([{ text: () => t('citySignMint'), color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10, y: 98 }, { text: () => lang() === 'zh' ? 'THE MINT' : '', color: '#c9b8a6', font: '600 46px "SF Mono",ui-monospace,Menlo,monospace', blur: 0, y: 196 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
+  const sg = panel(signTex([{ text: () => t('citySignMint'), color: '#ffe3c2', font: '700 110px -apple-system,"PingFang SC",sans-serif', glow: '#ff9a3c', blur: 10 }], { w: 1024, h: 280, bg: 'rgba(8,10,16,.88)', border: 'rgba(255,170,100,.7)', glow: 6 }), 22, 6, 1.05);
   sg.position.set(0, 22.5, 14.2); g.add(sg);
   return {
     group: g, anchor: V(0, 50, 0), hub: V(8, 18, 6), beamTarget: V(2, 19, 4),

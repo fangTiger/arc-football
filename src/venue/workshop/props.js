@@ -1,3 +1,4 @@
+import { lang } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
 import { createAmbient } from '../ambient.js';
@@ -81,14 +82,15 @@ export function addDeveloperDesks(scene, { steel, frame, dark, teal, rust, brass
       ctx.fillRect(0, 0, w, h);
       ctx.font = '600 32px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      for (const [index, column] of ['待办', '进行中', '已上线'].entries()) {
+      const columns = lang() === 'zh' ? ['待办', '进行中', '已上线'] : ['TO DO', 'IN PROGRESS', 'LIVE'];
+      for (const [index, column] of columns.entries()) {
         const x = (index + .5) * w / 3;
         ctx.fillStyle = '#a0aca1';
-        ctx.fillText(column, x, 47);
+        ctx.fillText(column, x, 47, w / 3 - 18);
         ctx.fillStyle = ['#7e7757', '#547275', '#60715a'][index];
         ctx.fillRect(x - 37, 62, 74, 28);
       }
-    });
+    }, { localized: true });
     box(frame, -4.65, 3.05, -6.79, 3.55, .88, .14);
     panel(board, -4.65, 3.05, -6.708, 3.39, .75);
   });

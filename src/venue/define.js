@@ -342,13 +342,14 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         engine = ctx.engine;
         function showReport(report) {
           closeReport?.();
-          const since = reportCoverage.get(report.period?.start);
+          const readReport = typeof report === 'function' ? report : () => report;
+          const since = reportCoverage.get(readReport().period?.start);
           const visit = handlers;
           let cancelled = false, close;
           closeReport = () => { cancelled = true; close?.(); };
           void import('./report-card.js').then(({ openVenueReport }) => {
             if (cancelled || !visit || visit.signal.aborted) return;
-            close = openVenueReport(since == null ? report : { ...report, coverageSince: since }, { id });
+            close = openVenueReport(since == null ? readReport : () => ({ ...readReport(), coverageSince: since }), { id });
           }).catch(error => {
             if (!cancelled && !visit?.signal.aborted) console.warn('场所报告加载失败：', error);
           });

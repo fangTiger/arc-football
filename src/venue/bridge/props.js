@@ -1,6 +1,7 @@
+import { lang } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
-import { canvasTexture } from '../scene-kit.js';
+import { canvasTexture, localizedCanvasTexture } from '../scene-kit.js';
 
 const groundPlane = () => new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
 
@@ -123,7 +124,7 @@ export function addApproach(batch, box, floorLights, laneX, materials) {
   for (let x = -21.4, i = 0; x < 26; x += 1.22, i++) {
     box(pillar, x, 6.85, z, .095, 1.36, .105, 0, (i % 2 ? -1 : 1) * 1.09);
   }
-  const speed = canvasTexture(512, 160, (ctx, w, h) => {
+  const speed = localizedCanvasTexture(512, 160, (ctx, w, h) => {
     ctx.fillStyle = '#172622';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#809487';
@@ -133,10 +134,8 @@ export function addApproach(batch, box, floorLights, laneX, materials) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#e1e4d0';
     ctx.font = '700 62px system-ui';
-    ctx.fillText('限速 60', w / 2, 53);
-    ctx.font = '600 40px system-ui';
-    ctx.fillText('60 km/h', w / 2, 113);
-  }).texture;
+    ctx.fillText(lang() === 'zh' ? '限速 60 公里/小时' : 'SPEED LIMIT 60 km/h', w / 2, h / 2, w - 42);
+  });
   box(metal, 8, 6.81, z + .185, 5.65, 1.78, .10);
   batch(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: speed }),
     8, 6.81, z + .246, 5.53, 1.66, 1);

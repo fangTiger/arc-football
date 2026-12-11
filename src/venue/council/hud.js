@@ -6,10 +6,11 @@ import { describeHexChip, lookupAddress } from '../../ui/hex-chip.js';
 
 export const intervalText = value => value == null ? '—' : value.toFixed(2) + ' s';
 
-export function blockRow(block) {
+export function blockRow(selection) {
+  const block = selection.record ?? selection;
   const proposer = proposerLabel(block.proposer);
   return {
-    key: String(block.height), block: block.height, label: '#' + block.height + ' · ' + proposer,
+    key: String(block.height), record: block, block: block.height, label: '#' + block.height + ' · ' + proposer,
     detailTitle: '#' + block.height, footer: [],
     columns: [{ tag: 'time', value: time(block.at) }, { tag: 'span', value: '#' + block.height }, { tag: 'span', value: proposer }],
     fields: [field('councilAddress', block.proposer), field('councilTime', time(block.at)),
@@ -39,7 +40,7 @@ export function councilHud(state, source, period, report, open) {
   const score = state.summary();
   return {
     quietPeriod: period,
-    metrics: metrics(score), actions: state.recent.map(blockRow),
+    metrics: metrics(score), actions: state.recent.map(blockRow), describeAction: blockRow,
     feedTitle: t('councilFeed'), ticker: false, preserveDrawerScroll: true,
     feedNotice: source.error ? t('councilRetry') : ['idle', 'loading', undefined].includes(source.backfill.status)
       ? t('councilLoading') : undefined,

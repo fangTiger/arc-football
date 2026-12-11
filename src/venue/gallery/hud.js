@@ -43,7 +43,7 @@ export function galleryHud({ state }) {
   const summary = gallerySummary(state);
   return {
     metrics: [field('galleryCount', summary.count), field('gallerySeries', summary.series), field('galleryTop', label(summary.top))],
-    actions: getRows(state.recent, galleryRow),
+    actions: getRows(state.recent, galleryRow), describeAction: galleryRow,
     feedNotice: t('galleryNotice'),
     tabs: [{ label: t('galleryRooms'), draw: (document, select) => drawRooms(document, state, select) }],
   };

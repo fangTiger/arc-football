@@ -41,7 +41,7 @@ export function describeSwap(event, options) {
   const incoming = version === 'v3' ? -amount : amount;
   const direction = incoming > 0n ? 'buy' : incoming < 0n ? 'sell' : 'flat';
   const color = { buy: 'warm', sell: 'cool', flat: 'neutral' }[direction];
-  const reason = `${version} amount${baseIndex} ${amount > 0n ? '为正' : amount < 0n ? '为负' : '为零'}，${{ buy: '买入', sell: '卖出', flat: '方向未定' }[direction]}`;
+  const reason = { index: baseIndex, sign: amount > 0n ? 'positive' : amount < 0n ? 'negative' : 'zero' };
   if (!tokens?.every(Boolean)) return { label: '池 #' + (pool.slice(2, 6) === '0000' ? pool.slice(-4) : pool.slice(2, 6)),
     price: null, unit: null, direction, color, reason,
     volumeUsdc: pair ? swapVolumeUsdc(amount0, amount1, pair) : 0, amount };

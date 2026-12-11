@@ -34,7 +34,7 @@ export function parsePost(log, now = Date.now()) {
   if (!base || log.topics?.length !== 1 || typeof log.data !== 'string') return null;
   const address = log.address?.toLowerCase(), topic = log.topics[0]?.toLowerCase();
   if (address === POST_CONTRACTS.accounts && topic === POST_TOPICS.account && /^0x[\da-f]{128}$/i.test(log.data)) {
-    return { ...base, kind: 'account', wallet: '0x' + log.data.slice(-40).toLowerCase(), reason: '账户合约记录开户' };
+    return { ...base, kind: 'account', wallet: '0x' + log.data.slice(-40).toLowerCase(), reason: 'postAccountReason' };
   }
   if (address !== POST_CONTRACTS.funds || !/^0x[\da-f]{640}$/i.test(log.data)) return null;
   const kind = topic === POST_TOPICS.out ? 'out' : topic === POST_TOPICS.in ? 'in' : null;
@@ -53,7 +53,7 @@ export function parsePost(log, now = Date.now()) {
     bag: MAILBAGS.includes(currency) ? currency : 'other',
     settlement: settlementSymbols[rawSettlement.slice(-40).toLowerCase()] ?? null,
     settlementAmount: BigInt('0x' + settlementAmount),
-    reason: kind === 'out' ? '资金合约记录出账' : '资金合约记录入账',
+    reason: kind === 'out' ? 'postOutReason' : 'postInReason',
   };
 }
 

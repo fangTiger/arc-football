@@ -126,6 +126,12 @@ function seats(document, state, select, selectedSeats) {
   return root;
 }
 
+const transferAction = action => ({
+  ...action, detailTitle: t('fxEurcTransfer'), reason: undefined,
+  label: [clockText(action.at), t('fxEurcTransfer'), formatAmount(action.amount) + ' EURC'].join(' · '),
+  fields: [field('fxEurcTransfer', formatAmountDetail(action.amount, action.amountRaw) + ' EURC')],
+});
+
 export function fxHud({ state, period, backfill }, runtime) {
   const summary = summarize(state, period);
   const metric = (label, value) => ({ label, value });
@@ -136,11 +142,7 @@ export function fxHud({ state, period, backfill }, runtime) {
       return step ? [{ tradeId: trade.id, ref: { tx: step.tx, logIndex: step.idx }, block: step.block }] : [];
     });
   const reason = ['noLogs', 'unsupported'].includes(backfill.emptyReason) ? t('fxBackfill_' + backfill.emptyReason) : undefined;
-  const transfers = state.transfers.filter(action => !action.exchange).slice(-20).map(action => ({
-    ...action, detailTitle: t('fxEurcTransfer'), reason: undefined,
-    label: [clockText(action.at), t('fxEurcTransfer'), formatAmount(action.amount) + ' EURC'].join(' · '),
-    fields: [field('fxEurcTransfer', formatAmountDetail(action.amount, action.amountRaw) + ' EURC')],
-  }));
+  const transfers = state.transfers.filter(action => !action.exchange).slice(-20).map(transferAction);
   return {
     title: t('venuePeriodTitle', { place: t('cityPlace_fx'), n: new Date(period.start).getHours() + 1 }),
     metrics: [
@@ -158,7 +160,7 @@ export function fxHud({ state, period, backfill }, runtime) {
     feedTitle: t('fxFeed'),
     feedNotice: backfill.status === 'loading' ? t('fxLoading')
       : backfill.status === 'error' ? t('fxBackfillError') : !state.trades.size ? reason : undefined,
-    describeAction: action => action.kind === 'lantern' ? transfers.find(row => row.ref === action.ref) : tradeAction(state, action),
+    describeAction: action => action.kind === 'lantern' ? transferAction(action) : tradeAction(state, action),
     follow: cameraFollow,
     tabs: [
       { label: t('fxTrend'), draw: document => trend(document, state, runtime) },

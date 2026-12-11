@@ -1,3 +1,4 @@
+import { t } from '../../world/i18n-city-common.js';
 import * as THREE from 'three';
 import { box, lightPool, neon, panel, prism, signTex } from '../../world/kit.js';
 import { archFace, entranceSteps, facadeMaterial, frontagePeople } from '../../world/landmark-frontage.js';
@@ -43,8 +44,7 @@ export function buildWorkshop(quality) {
     box(23.6, 4.5, .83, copper, 0, 24.3, 13.18));
   entranceSteps(group, paving, brass, 28, 20.75, 12.85);
   const sign = panel(signTex([
-    { text: '开发者工坊', font: '750 80px system-ui,"PingFang SC",sans-serif', color: '#ffe2ae' },
-    { text: 'DEV WORKSHOP', font: '680 40px system-ui,sans-serif', color: '#edb778' },
+    { text: () => t('cityPlace_workshop'), font: '750 80px system-ui,"PingFang SC",sans-serif', color: '#ffe2ae' },
   ], { w: 640, h: 176, bg: '#352422', border: '#b58453', glow: 0 }), 22.8, 4.15, 1.08);
   sign.position.set(0, 26.55, 13.66);
   const pool = lightPool('#ffc182', 8, .76);

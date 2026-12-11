@@ -594,7 +594,7 @@ test('钟面绘制区块读数和秒数，只在收到更新时推进刻度', t 
 test('邮局保留原招牌并使用无字的原创信封徽灯', t => {
   const strings = mockCanvas(t);
   const { group } = exteriors.post('high');
-  assert.deepEqual(strings, ['邮局', 'POST OFFICE']);
+  assert.deepEqual(strings, [cityText('cityPlace_post')]);
   const badge = group.getObjectByName('信封徽灯');
   assert.ok(badge && !badge.material.map, '徽灯应由无字几何构成');
   const faces = group.children.filter(child => child.name === '塔亭分格');

@@ -30,10 +30,8 @@ export function createActionQueue() {
         } else if (action.flame > part.flame) parts.set(key, action);
         const group = tail.group ?? { actions: [tail] };
         group.actions.push(action);
-        const formula = tail.formula ?? tail.reason;
         pending[LIMIT - 1] = {
-          ...parts.get(tail.symbol + tail.type), group, combined, parts, formula,
-          reason: formula + ' · ' + `连冲合并 ${combined} 个动作`,
+          ...parts.get(tail.symbol + tail.type), group, combined, parts,
         };
         onMerge?.(tail, action, group);
       }
