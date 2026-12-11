@@ -423,8 +423,8 @@ const exteriorFacadeBudget = 1_500;
 const cityRooftopBudget = 900;
 // 首屏交接、关注地址入口与放映厅排期三项同时随地图静态依赖交付，合并后约多 0.65 kB。
 const retentionMapBudget = 800;
-// 月亮入口与一次性引导随地图加载，字幕及标注仍在夜景按需分块。
-const ambientHintBudget = 550;
+// 月亮入口与一次性引导随地图加载，字幕及标注仍在夜景按需分块；夜景文字与外景统一后实际约多 0.7 kB，留出余量。
+const ambientHintBudget = 1_000;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
