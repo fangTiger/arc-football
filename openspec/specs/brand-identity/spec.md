@@ -6,7 +6,7 @@ Night City 的品牌标识：城心光轮 LOGO 在标签页图标、触屏图标
 ## Requirements
 
 ### Requirement: 品牌标识
-系统 SHALL 使用“城心光轮”LOGO（深夜蓝圆角底、中央发光球场环与八条放射状街道）作为浏览器标签页图标、触屏图标、品牌区与开屏标识。品牌组合标 SHALL 为 LOGO + “NIGHT CITY” + 小字“built on Arc”，中英文界面一致，MUST NOT 含中文；MUST NOT 使用任何真实品牌或代币标识。
+系统 SHALL 使用“城心光轮”LOGO（深夜蓝圆形底、金色外圈、中央发光球场环与八条放射状短街道）作为浏览器标签页图标、触屏图标、品牌区与开屏标识。品牌组合标 SHALL 为 LOGO + “NIGHT CITY” + 小字“built on Arc”，中英文界面一致，MUST NOT 含中文；MUST NOT 使用任何真实品牌或代币标识。
 
 #### Scenario: 标签页图标
 - **WHEN** 用户打开地图页或任一独立游戏页
