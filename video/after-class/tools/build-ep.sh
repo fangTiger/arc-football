@@ -10,8 +10,8 @@ FPS=${FPS:-30}
 node tools/timeline.mjs
 $PY tools/mix.py
 node tools/vtt.mjs
-# 封面：镜号 21（贩卖机“……到？”）中点
-T=$(node -e "const tl=require('./$O/timeline.json');const s=tl.shots.find(x=>x.id==='s21');console.log((s.start+(s.end-s.start)*.55).toFixed(2))")
+# 封面：贩卖机“……到？”那一句（剧本 cover 字段写段落和句序号，如 ["b4", 1]）的中点
+T=$(node -e "const tl=require('./$O/timeline.json');const sc=require('./$EP/script.json');const [id,i]=sc.cover;const l=tl.lines[tl.shots.find(x=>x.id===id).lines[i]];console.log(((l.start+l.end)/2).toFixed(2))")
 rm -rf $O/stills; node tools/render.mjs --stills $T --cover 1 >/dev/null; mv $O/stills/*.png $O/cover.png; rm -rf $O/stills
 TOTAL=$(node -e "console.log(Math.round(require('./$O/timeline.json').duration*$FPS))")
 node tools/render.mjs --video --fps $FPS --workers ${WORKERS:-5} || true

@@ -6,7 +6,7 @@
  },
  "bot402": {
   "ref": "aishell3/ref/SSB0393",
-  "post": "asetrate=48000*1.22,aresample=48000,atempo=0.82,acrusher=bits=10:mode=log:aa=1",
+  "post": "asetrate=48000*1.22,aresample=48000,atempo=0.95,acrusher=bits=10:mode=log:aa=1",
   "carrier": {
    "zh": "一二三，"
   }

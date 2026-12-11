@@ -1,4 +1,4 @@
-// 动画核心：全片是时间 t（秒）的纯函数，便于逐帧确定性渲染。镜头之间硬切，镜头内用关键帧插值
+// 动画核心：全片是时间 t（秒）的纯函数，便于逐帧确定性渲染。两种演法：按镜头硬切（shots/*.js），或一镜到底（stage.js，段落只用来排时间）
 export const W = 1920, H = 1080
 export const Q = new URLSearchParams(location.search)
 export const LANG = Q.get('lang') === 'en' ? 'en' : 'zh'
@@ -87,6 +87,10 @@ export class Shot {
   /** 第 i 句开始（镜头内相对秒） */
   cue(i, off = 0) { return this.lines[i].start - this.t0 + off }
   end(i, off = 0) { return this.lines[i].end - this.t0 + off }
+  /** 第 i 句开始 / 结束 / 中间某比例处的全局秒（一镜到底时用） */
+  gc(i, off = 0) { return this.lines[i].start + off }
+  ge(i, off = 0) { return this.lines[i].end + off }
+  gm(i, k = .5) { return this.lines[i].start + (this.lines[i].end - this.lines[i].start) * k }
   /** 镜头结束前 off 秒（相对秒） */
   tail(off = 0) { return this.dur - off }
   add(el) { this.root.append(el); return el }

@@ -39,8 +39,15 @@ shot_end = {s['id']: s['end'] for s in tl['shots']}
 fx = np.zeros(n, dtype=np.float32)
 mutes = []
 for i, e in enumerate(tl['sfx']):
-    if e['kind'] == 'mute':
-        mutes.append((e['at'], shot_end[e['shot']] if not e.get('dur') else e['at'] + e['dur']))
+    if e['kind'] == 'unmute':
+        continue
+    if e['kind'] == 'mute':  # dur 缺省：到同一镜头的下一个 unmute 为止，没有就到镜头结束
+        if e.get('dur'):
+            stop = e['at'] + e['dur']
+        else:
+            un = [x['at'] for x in tl['sfx'][i + 1:] if x['shot'] == e['shot'] and x['kind'] == 'unmute']
+            stop = un[0] if un else shot_end[e['shot']]
+        mutes.append((e['at'], stop))
         continue
     d = e.get('dur')
     if e['kind'] == 'choir' and not d:  # 合唱一直唱到同一镜头的下一个音效（划针）
@@ -57,4 +64,4 @@ flt = (f"[2:a]atrim=0:{dur},asetpts=N/SR/TB,volume=0.16,volume='if({vol},0.0,1)'
        f"[v][1:a][bd]amix=inputs=3:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[o]")
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', os.path.join(OUT, 'narration.wav'), '-i', os.path.join(OUT, 'sfx.wav'),
                 '-i', bgm, '-filter_complex', flt, '-map', '[o]', '-ar', '48000', '-ac', '2', os.path.join(OUT, 'mix.wav')], check=True)
-print('混音完成', LANG, round(dur, 1), '秒，音效', len(tl['sfx']) - len(mutes), '个，静音段', len(mutes))
+print('混音完成', LANG, round(dur, 1), '秒，音效', sum(x['kind'] not in ('mute', 'unmute') for x in tl['sfx']), '个，静音段', len(mutes))

@@ -10,5 +10,6 @@ const man = JSON.parse(fs.readFileSync(OUT + 'audio/manifest.json', 'utf8'))
 const durs = Object.fromEntries(Object.entries(man).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v.dur]))
 const tl = buildTimeline(script, durs, LANG)
 tl.ep = EP; tl.title = script.title[LANG]
+if (script.stage) tl.stage = script.stage  // 一镜到底：整集由一个 stage 模块统一演
 fs.writeFileSync(OUT + 'timeline.json', JSON.stringify(tl, null, 1))
 console.log(LANG, '总时长', tl.duration.toFixed(1), 's，镜头', tl.shots.length, '，句', tl.lines.length)

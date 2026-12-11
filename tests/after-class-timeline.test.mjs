@@ -78,3 +78,11 @@ test('音效时间点：数字为镜头内秒数，c/e 钉在台词开头/结尾
   assert.equal(at('coin').at, +((b.start + b.end) / 2).toFixed(3))
   assert.equal(at('mute').dur, 1.5)
 })
+
+test('镜头可用 tail 覆盖段尾留白（一镜到底的段落之间不留空）', () => {
+  const sc = { shots: [{ id: 'b1', min: 0, tail: 0.1, lines: [{ who: 'bot402', zh: '到！', en: 'Here!' }] },
+    { id: 'b2', min: 0, lines: [{ who: 'bot402', zh: '到！', en: 'Here!' }] }] }
+  const tl = buildTimeline(sc, { 'b1-0': 1, 'b2-0': 1 }, 'zh')
+  assert.equal(tl.shots[0].end, +(LEAD + 1 + 0.1).toFixed(3))
+  assert.equal(tl.shots[1].end - tl.shots[1].start, +(LEAD + 1 + TAIL).toFixed(3))
+})

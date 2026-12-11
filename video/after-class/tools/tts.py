@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import time
 
 import voicelib as V
@@ -41,7 +42,8 @@ def main():
             key = f"{s['id']}-{k}"
             v = voices[l['who']]
             say = l.get(say_key, l[LANG])
-            carrier = v.get('carrier', {}).get(LANG, '')
+            # 前缀只给单字台词用（如“到！”“付！”），多字句直接合成
+            carrier = v.get('carrier', {}).get(LANG, '') if len(re.sub(r'[\W_]', '', say)) <= 1 else ''
             h = hashlib.sha1(f"{l['who']}|{LANG}|{carrier}{say}".encode()).hexdigest()[:10]
             base = os.path.join(OUT, 'base', f"{l['who']}-{h}.wav")
             wav = os.path.join(OUT, key + '.wav')
