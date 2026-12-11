@@ -10,6 +10,7 @@ import { lang, setLang } from '../src/i18n.js';
 
 const defaultMediaBase = 'https://video.captain-dock.xyz/night-school';
 const afterClassSlug = 'after-class-ep01-here';
+const afterClassEp2 = 'after-class-ep02-click';
 
 test('夜校清单与制作说明和集目一致', () => {
   const read = name => readFileSync(new URL('../docs/plans/2026-12-09-' + name + '.md', import.meta.url), 'utf8');
@@ -31,11 +32,11 @@ test('夜校清单与制作说明和集目一致', () => {
   }
 });
 
-test('下课以后第一季只有一集，且已上映', () => {
+test('下课以后第一季有两集，且都已上映', () => {
   const show = series.find(item => item.id === 'after-class');
   assert.equal(show.seasons.length, 1);
   assert.deepEqual(show.seasons[0].title, { zh: '第一季', en: 'Season 1' });
-  assert.deepEqual(episodesIn(show).map(ep => ep.slug), [afterClassSlug]);
+  assert.deepEqual(episodesIn(show).map(ep => ep.slug), [afterClassSlug, afterClassEp2]);
   const ep = episodeBySlug(afterClassSlug);
   assert.equal(ep.number, 1);
   assert.deepEqual(ep.title, { zh: '到！', en: '"Here!"' });
@@ -43,6 +44,22 @@ test('下课以后第一季只有一集，且已上映', () => {
   assert.equal(ep.dub, true);
   assert.equal(ep.releasedAt, '2026-12-11');
   assert.equal(isReleased(ep), true);
+});
+
+test('下课以后第 2 集《点一下就好》在钥匙铺上映，按语言取片和时长', () => {
+  const ep = episodeBySlug(afterClassEp2);
+  assert.equal(ep.number, 2);
+  assert.deepEqual(ep.title, { zh: '点一下就好', en: '"Just One Click"' });
+  assert.deepEqual(ep.venues, ['keys']);
+  assert.equal(ep.dub, true);
+  assert.equal(ep.releasedAt, '2026-12-11');
+  assert.equal(isReleased(ep), true);
+  assert.ok(episodesForVenue('keys').includes(ep));
+  assert.equal(episodeSeconds(ep, 'zh'), 84);
+  assert.equal(episodeSeconds(ep, 'en'), 86);
+  const path = `${defaultMediaBase}/${afterClassEp2}/${afterClassEp2}`;
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), { video: path + '.zh.mp4', poster: path + '.zh.jpg', zh: path + '.zh.vtt', en: null, dub: true });
+  assert.equal(lesson(ep, 'en'), 'EP. 02');
 });
 
 test('分语言配音的媒体地址只提供同语言字幕，默认使用界面语言', t => {
