@@ -1,4 +1,4 @@
-// 入口：?ep=集目录&lang=zh|en → 读时间轴 → 构建 25 个镜头 → window.seek(t) 供逐帧渲染；?t=秒 可直接预览某一时刻
+// 入口：?ep=集目录&lang=zh|en → 读时间轴 → 构建镜头（或一镜到底的 stage）→ window.seek(t) 供逐帧渲染；?t=秒 可直接预览某一时刻
 import { setTimeline, TL, Q, LANG, Shot } from './core.js'
 
 const EP = Q.get('ep') || 'ep01-here'
@@ -7,7 +7,13 @@ async function boot() {
   setTimeline(await (await fetch(`out/${EP}/${LANG}/timeline.json`)).json())
   const host = document.getElementById('shots')
   const shots = []
-  for (const sc of TL.shots) {
+  if (TL.stage) {   // 一镜到底：一个根节点、一个 update，段落（b1、b2…）只提供台词时间
+    const root = document.createElement('div'); root.className = 'shot'; host.append(root)
+    const beats = Object.fromEntries(TL.shots.map(sc => [sc.id, new Shot(sc.id, root)]))
+    const mod = await import(`../${EP}/${TL.stage}`)
+    const update = mod.build(root, beats)
+    shots.push({ S: { t0: 0, t1: Infinity }, root, update: (lt, t) => update(t) })
+  } else for (const sc of TL.shots) {
     const root = document.createElement('div'); root.className = 'shot'; root.dataset.id = sc.id; root.style.display = 'none'
     host.append(root)
     let mod

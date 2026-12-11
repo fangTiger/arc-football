@@ -1,5 +1,5 @@
 // 《下课以后》时间轴排程（纯函数，有单测）：
-// 镜头时长 = max(min, 台词排下来的长度 + TAIL)；台词默认顺排，at 可钉在镜头内固定秒数；
+// 镜头时长 = max(min, 台词排下来的长度 + TAIL)（镜头可用 tail 覆盖 TAIL，一镜到底的段落之间不留空）；台词默认顺排，at 可钉在镜头内固定秒数；
 // bubble 行是小 402 的气泡，不配音，按 dur 占位。同一份剧本按语言各排一次，英文版按英文配音长度自动伸缩。
 export const LEAD = 0.35, GAP = 0.3, TAIL = 0.6
 
@@ -46,7 +46,7 @@ export function buildTimeline(script, durs, lang) {
       subs.push({ text: l[lang], start: line.start, end: line.end, who: l.who, ...(l.bubble ? { bubble: true } : {}) })
       prevEnd = line.end
     })
-    const end = r3(Math.max(t0 + s.min, prevEnd == null ? 0 : prevEnd + TAIL))
+    const end = r3(Math.max(t0 + s.min, prevEnd == null ? 0 : prevEnd + (s.tail ?? TAIL)))
     const mine = idx.map(i => lines[i])
     for (const [kind, spec, dur] of s.sfx || []) sfx.push({ kind, at: r3(sfxTime(spec, t0, mine)), ...(dur != null ? { dur } : {}), shot: s.id })
     shots.push({ id: s.id, start: r3(t0), end, lines: idx })
