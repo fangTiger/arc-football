@@ -38,14 +38,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   root.hidden = true;
   const glass = 'city-glass';
   const brand = element('header', 'city-brand ' + glass);
-  const mark = element('img', 'city-mark');
-  mark.src = import.meta.env.BASE_URL + 'favicon.svg';
-  mark.alt = ''; mark.width = mark.height = 40;
   const nameplate = element('div', 'city-nameplate');
   nameplate.lang = 'en';
   const names = element('div');
   names.append(element('h1', '', 'NIGHT CITY'), element('small', 'city-built-on', 'built on Arc'));
-  nameplate.append(mark, names);
+  nameplate.append(names);
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
   const watch = button('', () => actions.enter('stadium'), 'city-watch city-primary');

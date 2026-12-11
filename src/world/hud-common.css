@@ -10,7 +10,6 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
 .city-brand{position:absolute;top:22px;left:22px;padding:12px 18px;z-index:2}
 .city-brand h1{margin:0;font-size:20px;font-weight:800;line-height:1.2;letter-spacing:.16em}
 .city-nameplate{display:flex;align-items:center;gap:9px}
-.city-mark{width:40px;height:40px;flex:none}
 .city-built-on{display:block;margin-top:2px;color:rgba(232,238,247,.58);font-size:11px;letter-spacing:.08em}
 .city-hud .city-primary{color:var(--city-cyan);border-color:#8fe3ff66}
 .city-about{overflow-wrap:anywhere;font-size:12px}
@@ -23,7 +22,6 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
 .city-pulse span{color:var(--city-dim);font-size:11px}
 @media(max-width:767px){
   .city-brand{top:12px;left:12px;padding:9px 12px}.city-brand h1{font-size:14px}
-  .city-mark{width:36px;height:36px}
 }
 @media(max-width:650px){
   .city-pulse{left:10px;right:10px;bottom:38px;grid-template-columns:repeat(2,1fr);gap:4px;padding:7px}

@@ -1,8 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><radialGradient id="bg" cx="50%" cy="42%" r="60%"><stop offset="0" stop-color="#1c2649"/><stop offset="1" stop-color="#060a17"/></radialGradient><radialGradient id="gl" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffc561" stop-opacity=".5"/><stop offset="1" stop-color="#ffc561" stop-opacity="0"/></radialGradient><linearGradient id="sp" gradientUnits="userSpaceOnUse" x1="44" y1="32" x2="54" y2="32"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></linearGradient></defs>
-<circle cx="32" cy="32" r="31" fill="url(#bg)"/>
-<circle cx="32" cy="32" r="28.2" fill="none" stroke="#ffd27a" stroke-width="2.6"/>
-<circle cx="32" cy="32" r="21" fill="url(#gl)"/>
-<g stroke="url(#sp)" stroke-width="2.6" stroke-linecap="round"><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(0 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(45 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(90 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(135 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(180 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(225 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(270 32 32)"/><line x1="44.5" y1="32" x2="54" y2="32" transform="rotate(315 32 32)"/></g>
-<circle cx="32" cy="32" r="10" fill="#0a1124" stroke="#ffd27a" stroke-width="3.4"/>
-<ellipse cx="32" cy="32" rx="5.2" ry="3.9" fill="#3fe0a6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="32" fill="#101a2a"/>
+  <path fill="#f2f5fb" d="M17 46V26C17 20 21 16 28 16H46V24H27C25 24 24 25 24 27V46Z"/>
+  <path fill="#ffd166" d="M35 40H44L50 46H30Z"/>
 </svg>
