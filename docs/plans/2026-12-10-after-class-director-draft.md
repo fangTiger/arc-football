@@ -91,6 +91,7 @@
 - **来源**：https://cointelegraph.com/news/crypto-phishing-losses-fell-83-percent-2025-wallet-drainers （转述）。**Scam Sniffer 原文页面这次没能打开，具体数字【待核实原文】**
 - **喜剧点**：钓鱼佬的本职工作。“小额、高频”正好写成他的人设：骗不到大的，就天天换马甲骗小的。
 - **Arc 宣传角度（软）**：授权机制在所有 EVM 链上都一样，Arc 不会让你免疫钓鱼，片中**不能**这么说。可以讲的是：在 Arc 上撤销授权也是一笔交易，手续费用 USDC 付、平时约 0.001 美元，不用为了“撤销”先去买别的币。
+- **补充核实（2026-12-11，第 2 集用）**：Arc 上付手续费的 USDC 和 USDC 的 ERC-20 余额是同一份钱。原文 “Two interfaces, one balance … Transfers through either interface affect the same underlying balance.”（https://docs.arc.io/arc/concepts/stablecoin-native-model ）。所以一张不限额的 USDC 授权，也能把准备用来付“撤销”手续费的钱拿走。原生余额 18 位小数、ERC-20 接口 6 位小数。
 - **角色**：钓鱼佬（主）、小 402、U 老师
 - **场所**：钥匙铺
 

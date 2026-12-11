@@ -28,6 +28,7 @@ CANDIDATES = {
     'uncleb': ['SSB0434', 'SSB0710'],              # 41 岁以上男、中年男
     'zap': ['SSB0394', 'SSB0316', 'SSB0544'],      # 青年男 ×3
     'moonie': ['SSB0018', 'SSB0193'],              # 青年女 ×2
+    'phish': ['SSB0407', 'SSB0710', 'SSB0316'],    # 中年男、中年男、青年男（第 2 集起）
 }
 
 # 第 1 集里各角色的真实台词
@@ -39,6 +40,9 @@ LINES = {
                'en': ["Don't cry, kid. That name's got history.", "Back in the day, websites couldn't talk. They just yelled numbers.", 'Course I was! …I heard about it.']},
     'zap': {'zh': ['叮！盖章，算数！'], 'en': ['Ding! No backsies!']},
     'moonie': {'zh': ['改名啦！叫我四零四！'], 'en': ['New name, who dis? Four-oh-four!']},
+    # 钓鱼佬：第 2 集草案台词
+    'phish': {'zh': ['恭喜！你抽中免费披萨一年！点一下同意就送！', '不急。你刚才那一下，一直有效。'],
+              'en': ['Congrats! You won free pizza for a year! Just tap Agree!', "No rush. That tap doesn't expire."]},
 }
 
 # 后期：小 402 升调加一点电子颗粒感；窜天猴升调显得尖细亢奋；其余保持原声

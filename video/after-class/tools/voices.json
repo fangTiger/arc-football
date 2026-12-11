@@ -27,6 +27,10 @@
   "ref": "aishell3/ref/SSB0018",
   "post": "asetrate=48000*1.15,aresample=48000,atempo=0.87"
  },
+ "phish": {
+  "ref": "aishell3/ref/SSB0316",
+  "post": "atempo=1.08"
+ },
  "fx": {
   "x2": "asetrate=48000*1.06,aresample=48000,atempo=0.94,volume=1.5",
   "x3": "asetrate=48000*1.12,aresample=48000,atempo=0.62,volume=2.0",
