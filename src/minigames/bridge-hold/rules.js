@@ -4,12 +4,28 @@ export const STEP = 1 / 60;
 export const SPEED = 9;
 export const WHALE_WARNING = 1.5;
 export const VIEW_DISTANCE = 58;
+export const THREAT_LINE = VIEW_DISTANCE * .2;
 export const SHIELD_LINE = VIEW_DISTANCE * .55;
 export const BOSS_POSITION = VIEW_DISTANCE * .40;
 export const BOMB_RUSH = 13;
 export const VISIBLE_SOLDIERS = 60;
 export const LIMIT = { x: 6, coins: 120, enemies: 216, shots: 1080, particles: 540 };
+export const lerp = (from, to, alpha) => from + (to - from) * alpha;
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+
+export function threatVignette(enemies, alpha, opacity, dt) {
+  let nearest = THREAT_LINE;
+  for (let i = 0; i < enemies.count; i++) {
+    const { kind, hp, prevZ, z } = enemies.items[i];
+    if (kind === 'crate' || hp <= 0) continue;
+    const depth = lerp(prevZ, z, alpha);
+    if (depth >= 0 && depth < nearest) nearest = depth;
+  }
+  const target = .64 * (1 - nearest / THREAT_LINE) ** 1.35;
+  return Math.max(target, opacity - dt * 1.3);
+}
+
+export const gateVisibility = z => clamp((z - 1) / 8, 0, 1) ** 1.25;
 
 export const ENEMIES = {
   scout: { hp: 4, speed: 8, radius: .51, loss: 1, points: 12 },

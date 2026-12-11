@@ -2,19 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBestScore } from '../src/minigames/shared/best-score.js';
 import { createGame } from '../src/minigames/bridge-hold/game.js';
+import * as rules from '../src/minigames/bridge-hold/rules.js';
 
-test('守桥人：说明、练习保护、正式开火、死亡、最高分差距和重置', () => {
-  const game = createGame({ seed: 3, intro: true, record: createBestScore('bridge-test-flow') });
-  assert.equal(game.phase, 'intro');
-  game.start();
-  assert.equal(game.phase, 'practice');
-  game.spawn('brute', 0, 0);
-  game.step();
-  assert.equal(game.coins, 7);
-  assert.equal(game.notice, 'dodge');
-  for (let i = 1; i <= 1800; i++) game.step();
+test('守桥人：直接开局、暂停、结算和再来一局', () => {
+  const game = createGame({ seed: 3, record: createBestScore('bridge-test-flow') });
   assert.equal(game.phase, 'playing');
-  assert.equal(game.coins, 7);
+  const scouts = () => game.enemies.items.slice(0, game.enemies.count).filter(enemy => enemy.kind === 'scout');
+  assert.ok(scouts().filter(enemy => enemy.z >= 22).length >= 3);
+  while (game.time < 2) game.step();
+  assert.ok(scouts().filter(enemy => enemy.born === 0 && enemy.z >= 30).length >= 4, '第二秒仍能看到远处成群跟进的怪物');
+  game.restart();
+  game.step();
   assert.ok(game.shots.count > 0);
   game.togglePause();
   const distance = game.distance;
@@ -33,6 +31,72 @@ test('守桥人：说明、练习保护、正式开火、死亡、最高分差�
   assert.deepEqual([game.distance, game.kills, game.coins, game.weapon, game.shots.count], [0, 0, 7, 0, 0]);
   game.finish();
   assert.equal(game.result.gap, high);
+});
+
+test('守桥人：固定步长保留队伍、怪物、箱、门和子弹的上一位置', () => {
+  const game = createGame();
+  game.move(4);
+  const enemy = game.spawn('scout', 2, 52);
+  const crate = game.spawn('crate', 4, 30);
+  game.step();
+  assert.equal(game.prevX, 0);
+  assert.equal(enemy.prevZ, 52);
+  assert.equal(crate.prevZ, 30);
+  assert.equal(game.gate.prevZ, 21);
+  assert.equal(game.shots.items[0].renderZ, .4);
+  const x = game.x, z = enemy.z;
+  game.step();
+  assert.equal(game.prevX, x);
+  assert.equal(enemy.prevZ, z);
+});
+
+test('守桥人：怪物进入前方两成视距时低吼，多只逼近有心跳', () => {
+  const cues = [];
+  const game = createGame({ emit: type => cues.push(type) });
+  game.enemies.clear();
+  game.spawn('crate', 0, 5, 1000);
+  const brute = game.spawn('brute', 4, 12, 1000);
+  const bomb = game.spawn('bomb', 5, 12, 1000);
+  game.step();
+  assert.equal(game.threat, 0);
+  brute.z = bomb.z = 11;
+  game.step();
+  assert.equal(game.threat, 2);
+  assert.ok(cues.includes('growl') && cues.includes('heartbeat'));
+  for (let i = 0; i < 20; i++) game.step();
+  assert.equal(cues.filter(type => type === 'growl').length, 1);
+  assert.equal(cues.filter(type => type === 'heartbeat').length, 1);
+  game.enemies.clear();
+  game.step();
+  assert.equal(game.threat, 0);
+});
+
+test('守桥人：红边按最近活怪距离渐变，清场半秒内归零', () => {
+  const game = createGame();
+  game.enemies.clear();
+  game.spawn('crate', 0, 1);
+  game.spawn('scout', 0, -1);
+  const fallen = game.spawn('brute', 0, 2);
+  fallen.hp = 0;
+  const enemy = game.spawn('scout', 0, rules.THREAT_LINE + 1);
+  assert.equal(rules.threatVignette(game.enemies, 1, 0, .1), 0);
+  enemy.z = 1;
+  const entering = rules.threatVignette(game.enemies, .2, 0, .1);
+  const near = rules.threatVignette(game.enemies, 1, 0, .1);
+  assert.ok(entering > 0 && near > entering && near <= .64);
+  game.enemies.clear();
+  assert.ok(rules.threatVignette(game.enemies, 1, near, .1) < near);
+  let opacity = near;
+  for (let i = 0; i < 30; i++) opacity = rules.threatVignette(game.enemies, 1, opacity, rules.STEP);
+  assert.equal(opacity, 0);
+});
+
+test('守桥人：加成门接近队伍时渐隐，穿过时完全透明', () => {
+  const far = rules.gateVisibility(18);
+  const near = rules.gateVisibility(3);
+  assert.ok(far === 1 && near > 0 && near < .4);
+  assert.equal(rules.gateVisibility(0), 0);
+  assert.equal(rules.gateVisibility(-2), 0);
 });
 
 test('守桥人：过门、枪弹命中补给箱和自爆怪范围伤害', () => {

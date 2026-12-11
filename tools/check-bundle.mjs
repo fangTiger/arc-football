@@ -316,9 +316,9 @@ for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', regi
 }
 assert.ok(standalone[bridgeHold]?.isDynamicEntry && !standaloneInitial.includes(standalone[bridgeHold].file),
   '守桥人独立游戏页应按需加载');
-// 第三轮的护盾、Boss 攻击与提示队列计入按需预算；独立页含自己的共享 Three.js。
-budget('守桥人城市按需分块', related(bridgeHold, initial), 29_500);
-budget('守桥人独立页按需分块', related(bridgeHold, standaloneInitial, { entries: standalone }), 158_500);
+// 夜行怪的实例化造型、威胁提示与固定步长插值计入守桥人按需预算（约增 1.4 kB，另留约 0.5 kB 余量）；独立页含共享 Three.js。
+budget('守桥人城市按需分块', related(bridgeHold, initial), 31_400);
+budget('守桥人独立页按需分块', related(bridgeHold, standaloneInitial, { entries: standalone }), 160_400);
 
 const agents = 'src/venue/agents/index.js';
 assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
