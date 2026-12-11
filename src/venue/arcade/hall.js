@@ -1,7 +1,8 @@
+import { lang } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
-import { canvasTexture, createGlow } from '../scene-kit.js';
+import { canvasTexture, createGlow, localizedCanvasTexture } from '../scene-kit.js';
 import { addArcadeProps } from './props.js';
 
 const floor = '#2b2035';
@@ -142,7 +143,7 @@ function poster(root, x, y, z, title, color, variant, rotation = 0) {
   panel.position.set(x, y, z);
   panel.rotation.y = rotation;
   root.add(panel);
-  const { texture } = canvasTexture(224, 290, ctx => {
+  const texture = localizedCanvasTexture(224, 290, ctx => {
     ctx.fillStyle = '#261d33';
     ctx.fillRect(0, 0, 224, 290);
     ctx.strokeStyle = color;
@@ -159,7 +160,7 @@ function poster(root, x, y, z, title, color, variant, rotation = 0) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fce1bb';
     ctx.font = '800 29px monospace';
-    ctx.fillText(title, 112, 228);
+    ctx.fillText(title(), 112, 228);
     ctx.strokeStyle = '#b66b87';
     ctx.beginPath(); ctx.moveTo(68, 251); ctx.lineTo(156, 251); ctx.stroke();
   });
@@ -192,14 +193,14 @@ function fortuneBooth(root, x, z, { texture, entry }) {
     box(timber, side * .85, 3.12, .99, 1.78, .13, .13).rotation.z = -side * .22;
   }
   box(gold, 0, 3.56, .09, .13, .10, 2.13);
-  const plaque = canvasTexture(210, 156, (ctx, w, h) => {
+  const plaque = localizedCanvasTexture(210, 156, (ctx, w, h) => {
     ctx.fillStyle = '#9f2621'; ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#f1bd78'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, w - 16, h - 16);
     ctx.fillStyle = '#fff0bf'; ctx.font = '750 106px system-ui, "PingFang SC", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('易', w / 2, h / 2 + 4);
+    ctx.fillText(lang() === 'zh' ? '易' : '☷', w / 2, h / 2 + 4);
   });
-  mesh(booth, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: plaque.texture }), 0, 3.04, 1.09, .70, .52);
+  mesh(booth, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: plaque }), 0, 3.04, 1.09, .70, .52);
   const body = box(lacquer, 0, 1.16, .52, 2.24, .17, .79);
   box(timber, 0, .69, .53, 1.96, .83, .61);
   box(gold, 0, 1.05, .844, 1.84, .036, .03);
@@ -277,7 +278,7 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     }
   }
   backWallNeon(root, limits);
-  for (const z of [-3.2, -.5, 2.3]) poster(root, -limits + .16, 2.46, z, z < 0 ? 'HIGH SCORE' : 'BONUS', '#c577a4', z > 0, Math.PI / 2);
+  for (const z of [-3.2, -.5, 2.3]) poster(root, -limits + .16, 2.46, z, () => lang() === 'zh' ? (z < 0 ? '最高分' : '奖励') : (z < 0 ? 'HIGH SCORE' : 'BONUS'), '#c577a4', z > 0, Math.PI / 2);
 
   // 兑币机靠左墙，给柜台前的等候人物留出空间。
   const tokenX = -limits + 1.29, tokenZ = .02;
@@ -291,7 +292,7 @@ export function buildHall(scene, width, screens, fortuneScreens) {
   put(ivory, tokenX - .25, 1.58, tokenZ + .689, .103, .043, .025);
   put(chrome, tokenX, .529, tokenZ + .742, .56, .040, .054);
   sign(root, .98, .36, tokenX, 2.12, tokenZ + .68,
-    { fill: '#28354b', border: '#70d8dc', ink: '#b6f2ea', size: 112 }).paint('兑币 / CHANGE');
+    { fill: '#28354b', border: '#70d8dc', ink: '#b6f2ea', size: 112 }).paint(() => lang() === 'zh' ? '兑币' : 'CHANGE');
 
   const doorX = limits - 1.32, doorZ = 1.97;
   put(inset, limits - .17, 1.38, doorZ, .09, 2.76, 1.78);
@@ -299,7 +300,7 @@ export function buildHall(scene, width, screens, fortuneScreens) {
   for (const offset of [-.9, .9]) put(cyan, limits - .23, 1.38, doorZ + offset, .055, 2.76, .04);
   const exit = sign(root, .94, .28, limits - .248, 2.99, doorZ,
     { fill: '#253947', border: '#87ead7', ink: '#c9fbdf', size: 123 });
-  exit.paint('入口 / ENTRY');
+  exit.paint(() => lang() === 'zh' ? '入口' : 'ENTRY');
   exit.face.rotation.y = -Math.PI / 2;
   put(tile, doorX, .027, doorZ, 2.15, .05, 1.57);
   for (let i = 0; i < 5; i++) put(i % 2 ? dark : trim, doorX, .057, doorZ - .60 + i * .3, 1.86, .012, .035);
@@ -342,7 +343,7 @@ export function buildHall(scene, width, screens, fortuneScreens) {
     if (entry) {
       const playable = sign(root, 1.38, .29, x, 2.705, z + .744,
         { fill: '#394131', border: '#ffd689', ink: '#fff2b7', size: 140 });
-      playable.paint('可以玩 / PLAY');
+      playable.paint(() => lang() === 'zh' ? '可以玩' : 'PLAY');
       playable.face.material.toneMapped = false;
       playable.face.userData.cabinet = i;
     } else put(ivory, x, 2.67, z + .697, .48, .040, .04);

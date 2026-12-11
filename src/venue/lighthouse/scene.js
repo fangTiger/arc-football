@@ -282,7 +282,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
       if (start === value.watch.start && value.watch.actions.length) return value.watch;
     },
     roll(snapshot) {
-      runtime.report = { start: snapshot.start, open: () => showReport(buildWatchReportView(snapshot, net)) };
+      runtime.report = { start: snapshot.start, open: () => showReport(() => buildWatchReportView(snapshot, net)) };
     },
     resume() {
       loan = city.borrowScene({ camera, go });

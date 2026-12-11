@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { t } from '../../world/i18n-city-common.js';
+import { lang, t } from '../../world/i18n-city-common.js';
 import { box, canvas, cyl, lightPool, neon, panel, rng, signTex, tex, torus } from '../../world/kit.js';
 import { archFace, entranceSteps, facadeMaterial, frontagePeople } from '../../world/landmark-frontage.js';
 
@@ -74,24 +74,28 @@ function animatedBlade(detail, group, frame, gold, rose) {
   }
   const [surface, ctx] = canvas(128, 512);
   const texture = tex(surface);
-  let previous;
+  let previous, language;
   function paint(lit) {
-    if (lit === previous) return;
+    if (lit === previous && language === lang()) return;
     previous = lit;
+    language = lang();
+    const zh = language === 'zh';
+    const glyphs = [...t('cityPlace_arcade').toUpperCase()];
     ctx.fillStyle = '#251e30';
     ctx.fillRect(0, 0, 128, 512);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const [i, glyph] of [...'游戏厅ARCADE'].entries()) {
-      ctx.font = i < 3 ? '800 57px "PingFang SC",sans-serif' : '800 36px monospace';
-      ctx.fillStyle = i < lit ? (i < 3 ? '#ffc0da' : '#ffdc9c') : '#76546a';
+    for (const [i, glyph] of glyphs.entries()) {
+      ctx.font = zh ? '800 84px "PingFang SC",sans-serif' : '800 64px monospace';
+      ctx.fillStyle = i < lit ? (zh ? '#ffc0da' : '#ffdc9c') : '#76546a';
       ctx.shadowColor = ctx.fillStyle;
       ctx.shadowBlur = i < lit ? 12 : 0;
-      ctx.fillText(glyph, 64, i < 3 ? 66 + i * 68 : 270 + (i - 3) * 40);
+      ctx.fillText(glyph, 64, 512 * (i + 1) / (glyphs.length + 1));
     }
     texture.needsUpdate = true;
   }
-  paint(9);
+  texture.userData.localize = () => paint(previous);
+  paint(6);
   const sign = panel(texture, 5.45, 23.4, 1.72);
   sign.position.set(x, bottom + 12.15, z + 1.22);
   detail.add(sign);
@@ -262,8 +266,8 @@ export function buildArcade(quality) {
     update(time, { reduced }) {
       if (!detail.parent.visible) return;
       paintBulbs(reduced ? 0 : Math.floor(time * 15) % 9);
-      const glyph = Math.floor(time * 3) % 16;
-      paintBlade(reduced ? 9 : Math.min(9, glyph + 1));
+      const glyph = Math.floor(time * 3) % 12;
+      paintBlade(reduced ? 6 : Math.min(6, glyph + 1));
       trails.rotation.z = reduced ? 0 : time * .34;
       screen.paint(reduced ? 0 : Math.floor(time * 8) % 135);
       crowd?.update(reduced ? 0 : time);

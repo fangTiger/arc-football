@@ -18,14 +18,14 @@ export function summarizeMintShift(shift, reasonFor) {
     .sort((a, b) => a.at - b.at || a.block - b.block || a.ref.logIndex - b.ref.logIndex);
 
   for (const action of timeline) {
-    const { symbol, amountRaw, minter, minterLabel, type } = action;
+    const { symbol, amountRaw, minter, minterLabel, minterNumber, type } = action;
     const resolved = reasonFor?.(action);
     const reason = resolved?.reason ?? resolved ?? action.supplyReason;
     const group = Object.hasOwn(reasonGroup, reason) ? reasonGroup[reason] : 'pending';
     reasons[group]++;
     if (!maxBatch[symbol] || amountRaw > maxBatch[symbol].amountRaw) maxBatch[symbol] = action;
     if (type !== 'press' || !minter) continue;
-    const row = minters[symbol].get(minter) ?? { minter, label: minterLabel, amountRaw: 0n, count: 0 };
+    const row = minters[symbol].get(minter) ?? { minter, label: minterLabel, minterNumber, amountRaw: 0n, count: 0 };
     row.amountRaw += amountRaw;
     row.count++;
     minters[symbol].set(minter, row);
@@ -98,8 +98,8 @@ function drawShiftHero(ctx, box, data, period, zh, signed, compact) {
     const at = rankX + i * rankWidth;
     text(symbol, at, y + 51, rankWidth, 14, muted);
     data.topMinters[symbol].forEach((row, rank) => {
-      const label = !zh && row.label?.startsWith('未知铸造方 #')
-        ? row.label.replace('未知铸造方', 'Unknown minter') : row.label ?? row.minter;
+      const label = row.minterNumber == null ? row.label ?? row.minter
+        : (zh ? '未知铸造方 #' : 'Unknown minter #') + row.minterNumber;
       text(`${rank + 1}. ${label} · ${compact(row.amount)}`, at, y + 75 + rank * 20, rankWidth - 8, 14);
     });
   });

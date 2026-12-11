@@ -32,7 +32,7 @@ export function apartmentHud({ state }) {
   return {
     metrics: [field('aptOperations', score.operations), field('aptActive', score.active), field('aptNew', score.newResidents),
       field('aptSponsored', score.operations ? percent(score.sponsoredRate) : '— · ' + t('venueNoSamples')), field('aptFailure', score.operations ? percent(score.failureRate) : '— · ' + t('venueNoSamples'))],
-    actions: rows, ticker: rows.slice(0, 6).map(row => row.label),
+    actions: rows, describeAction: apartmentRow, ticker: rows.slice(0, 6).map(row => row.label),
     follow: { ...cameraFollow, label: t('aptFollow') },
   };
 }

@@ -130,7 +130,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   }
   function roll(snapshot) {
     shift = time;
-    runtime.report = { start: snapshot.start, open: () => showReport(bridgeReport(snapshot, net)) };
+    runtime.report = { start: snapshot.start, open: () => showReport(() => bridgeReport(snapshot, net)) };
   }
 
   function advance(dt) {

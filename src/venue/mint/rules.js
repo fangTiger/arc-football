@@ -77,7 +77,7 @@ function makeAction(event, now, minters, roles) {
     // 金额不足 1 时 log10 为负，火焰至少保留 0.3 米，保证每次销毁都看得见。
     const raw = 1.15 * magnitude;
     const flame = Math.max(0.3, raw);
-    const shown = `1.15 × log10 ${amount} = ${Number(raw.toFixed(2))} 米`;
+    const shown = `1.15 × log10 ${amount} = ${Number(raw.toFixed(2))}`;
     return { ...base, type: 'furnace', flame, from: payload.from, reason: raw < 0.3 ? `max(0.3, ${shown})` : shown };
   }
 
@@ -85,7 +85,7 @@ function makeAction(event, now, minters, roles) {
   const official = minter && roles[minter]?.name;
   if (minter && !official && !Object.hasOwn(minters, minter)) minters[minter] = Object.keys(minters).length + 1;
   const minterNumber = minter && !official ? minters[minter] : undefined;
-  const minterLabel = official || (minterNumber == null ? undefined : `未知铸造方 #${minterNumber}`);
+  const minterLabel = official || undefined;
   // 金额不足 1 时 ⌈log10⌉ ≤ 0，至少飞出 1 枚硬币。
   const uncapped = Math.ceil(magnitude) * 2;
   const coins = Math.max(1, Math.min(20, uncapped));

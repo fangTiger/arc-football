@@ -23,7 +23,7 @@ export function describeApproval(row) {
   const spender = spenderName({ role: row.role, address: row.spender });
   const label = [time(row.at), row.tokenLabel, allowance, spender].join(' · ');
   return {
-    ref: row.ref, label, detailTitle: t('marketOverview'),
+    ref: row.ref, record: row, label, detailTitle: t('marketOverview'),
     columns: [
       { tag: 'time', value: time(row.at), className: 'market-row-time' },
       { tag: 'span', value: row.tokenLabel },
@@ -80,7 +80,10 @@ export function keysHud({ state, period }, runtime) {
     ],
     actions: rows,
     ticker: rows.slice(0, 8).map(row => row.label),
-    describeAction: action => action.spender ? describeApproval(action) : action,
+    describeAction(action) {
+      const row = action.record ?? action;
+      return row.spender ? describeApproval(row) : action;
+    },
     tabs: [{ label: t('keysRanking'), draw: (document, select) => ranking(state, runtime, document, select) }],
   };
 }

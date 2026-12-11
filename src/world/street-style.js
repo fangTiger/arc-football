@@ -1,55 +1,64 @@
+import { lang } from './i18n-city-common.js';
 import * as THREE from 'three';
 import { canvas, rng, tex } from './kit.js';
 import { distToLine, onLand, ZONES, zoneOf } from './world.js';
 import { marketCrossing } from './market-crossing.js';
 
 const signs = [
-  ['酒樓', '#ff947c', '#4c1b2f', '#ffd3bb'],
-  ['茶餐廳', '#f8b24e', '#4e3024', '#ffe8ac'],
-  ['找換', '#83edd6', '#153943', '#b2e5e2'],
-  ['冰室', '#779cf0', '#1b284b', '#ceddff'],
-  ['食店', '#d4d07d', '#393d24', '#f8e9ab'],
-  ['當舖', '#ef83c5', '#43254b', '#ffd0e4'],
+  ['酒樓', '#ff947c', '#4c1b2f', '#ffd3bb', 'RESTAURANT'],
+  ['茶餐廳', '#f8b24e', '#4e3024', '#ffe8ac', 'TEA CAFE'],
+  ['找換', '#83edd6', '#153943', '#b2e5e2', 'CHANGE'],
+  ['冰室', '#779cf0', '#1b284b', '#ceddff', 'ICE CAFE'],
+  ['食店', '#d4d07d', '#393d24', '#f8e9ab', 'EATS'],
+  ['當舖', '#ef83c5', '#43254b', '#ffd0e4', 'PAWN SHOP'],
 ];
 
 // 用网格 UV 取图集切片，招牌正反面各自朝向行人。
 function signAtlas() {
   const cell = 160, height = 320;
   const [image, ctx] = canvas(signs.length * cell, height * 2);
-  for (const [i, [word, edge, background, text]] of signs.entries()) {
-    for (const horizontal of [false, true]) {
-      ctx.save();
-      ctx.translate(i * cell, horizontal ? height : 0);
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, cell, height);
-      ctx.strokeStyle = edge;
-      ctx.shadowColor = edge;
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(9, 10, cell - 18, height - 20);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(16, 18, cell - 32, height - 36);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = text;
-      for (const [j, glyph] of [...word].entries()) {
-        const delta = j - (word.length - 1) / 2;
+  const texture = tex(image);
+  function paint() {
+    const zh = lang() === 'zh';
+    for (const [i, [word, edge, background, text, english]] of signs.entries()) {
+      for (const horizontal of [false, true]) {
         ctx.save();
-        if (horizontal) {
-          ctx.translate(cell / 2 + delta * 39, height / 2);
-          ctx.scale(.46, 3.05);
-          ctx.font = '600 83px "PingFang TC", "Heiti TC", sans-serif';
-          ctx.fillText(glyph, 0, 0);
-        } else {
-          ctx.font = '700 79px "PingFang TC", "Heiti TC", sans-serif';
-          ctx.fillText(glyph, cell / 2, height / 2 + delta * 82, 100);
+        ctx.translate(i * cell, horizontal ? height : 0);
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, cell, height);
+        ctx.strokeStyle = edge;
+        ctx.shadowColor = edge;
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(9, 10, cell - 18, height - 20);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(16, 18, cell - 32, height - 36);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = text;
+        const lines = zh ? [...word] : horizontal ? [english] : english.split(' ');
+        for (const [j, glyph] of lines.entries()) {
+          const delta = j - (lines.length - 1) / 2;
+          ctx.save();
+          if (horizontal) {
+            ctx.translate(cell / 2 + delta * 39, height / 2);
+            ctx.scale(.46, 3.05);
+            ctx.font = '600 83px "PingFang TC", "Heiti TC", sans-serif';
+            ctx.fillText(glyph, 0, 0, (cell - 36) / .46);
+          } else {
+            ctx.font = zh ? '700 79px "PingFang TC", "Heiti TC", sans-serif' : '750 48px system-ui';
+            ctx.fillText(glyph, cell / 2, height / 2 + delta * (zh ? 82 : 63), 118);
+          }
+          ctx.restore();
         }
         ctx.restore();
       }
-      ctx.restore();
     }
+    texture.needsUpdate = true;
   }
-  return tex(image);
+  texture.userData.localize = paint;
+  paint();
+  return texture;
 }
 
 export function residentialStyle(lot) {
@@ -172,9 +181,10 @@ export function buildStreetStyle(scene, roads, lots, quality, places, plazaTrees
   const hardware = instances(new THREE.BoxGeometry(), mounts);
   hardware.name = 'market-sign-mounts';
   scene.add(hardware);
-  if (panels.length) {
+  const atlas = panels.length ? signAtlas() : null;
+  if (atlas) {
     const geometry = new THREE.PlaneGeometry();
-    const mat = new THREE.MeshBasicMaterial({ map: signAtlas() });
+    const mat = new THREE.MeshBasicMaterial({ map: atlas });
     const faces = new THREE.InstancedMesh(geometry, mat, panels.length * 2);
     faces.name = 'market-signs';
     const tiles = new THREE.InstancedBufferAttribute(new Float32Array(panels.length * 8), 4);
@@ -221,6 +231,7 @@ export function buildStreetStyle(scene, roads, lots, quality, places, plazaTrees
   let pedestrianCenters;
   return {
     hosts,
+    localize: () => atlas?.userData.localize(),
     update(time, reduced) {
       signTime.value = reduced ? 0 : time % 1000;
       walkers.update(reduced ? 0 : time);

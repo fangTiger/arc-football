@@ -35,7 +35,7 @@ export function lendingRow(event, state) {
     ? lendingQuote(Number(event.raw) / 10 ** TOKENS[token].decimals * market.price, market.params.loanToken)
     : null;
   return {
-    ...event, label: title + ' · ' + value, detailTitle: title,
+    ...event, reason: undefined, label: title + ' · ' + value, detailTitle: title,
     columns: [{ tag: 'time', value: time(event.at) }, { tag: 'span', value: title }, { tag: 'span', value }],
     fields: [
       // 操作地址和合约地址带“复制”与“查地址”，可直接打开体育场图谱；市场 id 不是地址，只复制。
@@ -96,7 +96,9 @@ export function lendingHud({ state }) {
     metrics: [...scoreFields(summary), field('lendingNetCollateral', totals(summary.collateral)),
       field('lendingPeak', lendingPercent(summary.peak))],
     actions: getRows(state.recent, event => lendingRow(event, state)),
-    describeAction({ marketId }) {
+    describeAction(action) {
+      if (action.ref) return lendingRow(action, state);
+      const { marketId } = action;
       const market = state.markets.get(marketId);
       if (!market) return;
       const { price, params } = market;

@@ -16,7 +16,7 @@ export function exchangeTrade(event) {
   const { pair } = event;
   const channel = channelOf(event.sender);
   const quote = exchangeQuote(pair);
-  const reason = '交易池 Swap 记录一笔成交';
+  const reason = 'swap';
   if (!quote || pair.token0 === pair.token1) return { ...event, channel, reason };
   const quoteIndex = Number(pair.token1 === quote);
   const base = quoteIndex ? pair.token0 : pair.token1;
@@ -120,7 +120,7 @@ export function reduceExchange(previous = exchangeInitial, { now, events }) {
     if (event.kind === 'listing') {
       state.newListings++;
       state.listings = [...state.listings, event].sort(eventOrder).slice(-6).reverse();
-      actions.push({ ...event, reason: 'V4 Initialize 登记新交易池' });
+      actions.push({ ...event, reason: 'initialize' });
       continue;
     }
     const trade = exchangeTrade(event);

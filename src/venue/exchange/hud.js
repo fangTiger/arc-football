@@ -1,3 +1,4 @@
+import './copy.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { describeHexChip } from '../../ui/hex-chip.js';
 import { shortAddress } from '../log-fields.js';
@@ -40,7 +41,7 @@ export function exchangeRow(event) {
       copyField('exchangePool', event.pool), copyField('exchangeTrader', event.sender),
       ...(event.recipient ? [copyField('exchangeRecipient', event.recipient)] : []), transaction(event.ref.tx),
     ])],
-    reason: listing ? undefined : t('exchangeRule'), note: t('exchangeNotice'),
+    reason: t(listing ? 'exchangeListingReason' : 'exchangeRule'), note: t('exchangeNotice'),
   };
 }
 
@@ -115,7 +116,7 @@ export function exchangeHud({ state }, runtime, net) {
       field('exchangeAutoShare', tradeShare(autoShare)),
       field('exchangeActive', active), field('exchangeListings', newListings), field('exchangeOther', other),
       field('exchangeIdentifying', t('exchangeTradeCount', { n: identifying }))],
-    actions: rows, feedNotice: t('exchangeNotice'), ticker: getRows(state.quotedRecent.slice(-6), exchangeRow).map(row => row.label),
+    actions: rows, describeAction: exchangeRow, feedNotice: t('exchangeNotice'), ticker: getRows(state.quotedRecent.slice(-6), exchangeRow).map(row => row.label),
     tabs: [
       { label: t('exchangeQuotes'), draw: (document, select) => drawQuotes(document, state, select, runtime) },
       { label: t('exchangeListings'), draw: (document, select) => drawListings(document, state, select, net) },

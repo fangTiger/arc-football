@@ -64,6 +64,7 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
     const cause = t('mintReason-' + reason);
     const delta = change(action);
     const combined = action.mergeGroup ?? merged(action);
+    const formula = combined && (pressing ? action.reason : t('mintFlameFormula', { formula: action.reason }));
     return {
       ...action,
       detailTitle: t(pressing ? 'mintPressDetail' : 'mintBurnDetail'),
@@ -84,7 +85,7 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
         { label: t('mintCause'), value: cause },
         { label: t('mintCheck'), value: t(action.crossChecked ? 'mintChecked' : 'mintUnchecked') },
       ],
-      reason: undefined,
+      reason: formula || undefined,
       related: combined && (() => ({
         label: t('mintMerged', { n: combined.length }),
         entries: combined.map((entry, index) => ({

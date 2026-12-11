@@ -1,3 +1,4 @@
+import { t } from '../../world/i18n-city-common.js';
 import * as THREE from 'three';
 import { box, cyl, glowTex, lightPool, neon, panel, prism, signTex } from '../../world/kit.js';
 import { archFace, entranceSteps, facadeMaterial, frontagePeople } from '../../world/landmark-frontage.js';
@@ -159,8 +160,7 @@ export function buildPost(quality) {
     box(14.36, 5.6, 5.05, stone, 0, 13.88, 11.32),
     box(14.9, .31, 5.55, brass, 0, 19.48, 11.35));
   const sign = panel(signTex([
-    { text: '邮局', color: '#f9dfa3', font: '760 90px system-ui,"PingFang SC",sans-serif', y: 78 },
-    { text: 'POST OFFICE', color: '#f9dfa3', font: '700 50px system-ui,sans-serif', y: 163 },
+    { text: () => t('cityPlace_post'), color: '#f9dfa3', font: '760 90px system-ui,"PingFang SC",sans-serif' },
   ], { w: 750, h: 220, bg: '#272022', border: '#b48b56', glow: 0 }), 12.4, 3.85, 1.05);
   sign.position.set(0, 16.62, 13.91);
   group.add(sign);

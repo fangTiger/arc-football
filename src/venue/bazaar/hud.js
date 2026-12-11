@@ -1,3 +1,4 @@
+import '../market-copy.js';
 import { describeHexChip, lookupAddress } from '../../ui/hex-chip.js';
 import { t } from '../../world/i18n-city.js';
 import { USDC } from '../../config.js';
@@ -12,6 +13,8 @@ import { summarizeBazaar } from './report.js';
 export const pairName = row => row.label?.startsWith('池 #')
   ? t('bazaarPoolUnknown', { id: row.label.slice(3) }) : row.label;
 const direction = { buy: 'bazaarBuy', sell: 'bazaarSell', flat: 'bazaarFlat' };
+const reasonDirection = { buy: 'bazaarDirectionBuy', sell: 'bazaarDirectionSell', flat: 'bazaarFlat' };
+const reasonSign = { positive: 'bazaarPositive', negative: 'bazaarNegative', zero: 'bazaarZero' };
 
 function quantity(row, token, raw, index) {
   const known = TOKENS[token];
@@ -47,6 +50,9 @@ export function describeTrade(row) {
         copyField('bazaarSender', row.sender), transaction(row.ref.tx),
       ]),
     ],
+    reason: row.reason && t('bazaarSwapReason', {
+      version: row.version, index: row.reason.index, sign: t(reasonSign[row.reason.sign]), direction: t(reasonDirection[row.direction]),
+    }),
     note: t('bazaarNotice'),
   };
 }
@@ -118,7 +124,7 @@ export function bazaarHud({ state, period }, runtime) {
       field('bazaarHottest', score.trades[0] ? pairName(score.trades[0]) : '—'), field('bazaarBusy', busiest(score)),
       field('bazaarVolume', formatSummaryAmount(score.volumeUsdc) + ' USDC'), field('bazaarRise', rise?.change > 0 ? pairName(rise) + ' ' + percent(rise.change, true) : '—')],
     actions: rows,
-    ticker: rows.slice(0, 8).map(row => row.label),
+    ticker: rows.slice(0, 8).map(({ columns }) => columns.map(({ value }) => value).join(' · ')),
     follow: { ...cameraFollow, label: t('bazaarFollow') },
     describeAction(action) {
       const trade = action.trade ?? action;
@@ -139,5 +145,5 @@ export function bazaarReport(snapshot, net) {
   return bulletin(snapshot, net, t('bazaarReport'), [
     field('bazaarTrades', data?.count ?? 0), field('bazaarVolume', formatSummaryAmount(data?.volumeUsdc ?? 0) + ' USDC'),
     field('bazaarBusy', data ? busiest(data) : '—'), field('bazaarVisitors', data?.addresses ?? 0),
-  ], columns, data?.count, t('rpDisclaimer') + ' · ' + t('bazaarNotice'));
+  ], columns, data?.count, t('bazaarReportDisclaimer'));
 }

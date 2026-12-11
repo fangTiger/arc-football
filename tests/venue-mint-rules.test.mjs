@@ -102,12 +102,9 @@ test('相同 minter 编号跨班次稳定，官方地址使用角色名称且不
     input([event(2, 100, 'mint', 'USDC', minter.toUpperCase())], 600_000),
     input([event(3, 100)], 1_200_000),
   ]);
-  assert.deepEqual(actions.map(action => action.minterLabel), [
-    'TokenMessengerV2', '未知铸造方 #1', '未知铸造方 #1', '未知铸造方 #1',
-  ]);
+  assert.deepEqual(actions.map(({ minterLabel, minterNumber }) => minterLabel ?? minterNumber), ['TokenMessengerV2', 1, 1, 1]);
   const testnet = createMintRules({ net: NETS.testnet });
-  assert.equal(runRules(testnet.reduce, undefined, input([event(0, 100, 'mint', 'USDC', known)])).actions[0].minterLabel,
-    '未知铸造方 #1');
+  assert.equal(runRules(testnet.reduce, undefined, input([event(0, 100, 'mint', 'USDC', known)])).actions[0].minterNumber, 1);
 });
 
 test('曲线、最近动作和去重窗口有界，保留最新累计值', async () => {
