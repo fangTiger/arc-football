@@ -2,7 +2,7 @@ import { registerTranslations } from '../../i18n.js';
 
 registerTranslations({
   zh: {
-    exchangeHall: '交易大厅', exchangeBalcony: '开市钟台', exchangeSupply: '代币化资产 · 链上流通量',
+    exchangeHall: '交易大厅', exchangeWatchlist: '市场观察', exchangeBalcony: '开市钟台', exchangeSupply: '代币化资产 · 链上流通量',
     exchangeNoSupply: '已上线 · 暂无流通', exchangeListings: '新上市', exchangeQuotes: '行情',
     exchangeCount: '成交笔数', exchangeVolume: '本时段成交额', exchangeActive: '活跃交易对',
     exchangeChannels: '渠道', exchangeEntry: '入口', exchangeShare: '占比', exchangeChannelVolume: '成交额',
@@ -21,7 +21,7 @@ registerTranslations({
     exchangeRule: '价格取自交易池成交后的报价，金额取计价币一侧的绝对值。',
   },
   en: {
-    exchangeHall: 'Trading Hall', exchangeBalcony: 'Opening Bell', exchangeSupply: 'Tokenized assets · on-chain supply',
+    exchangeHall: 'Trading Hall', exchangeWatchlist: 'Market Watch', exchangeBalcony: 'Opening Bell', exchangeSupply: 'Tokenized assets · on-chain supply',
     exchangeNoSupply: 'Live · no circulating supply', exchangeListings: 'New listings', exchangeQuotes: 'Quotes',
     exchangeCount: 'Trades', exchangeVolume: 'Period volume', exchangeActive: 'Active pairs',
     exchangeChannels: 'Channels', exchangeEntry: 'Entry', exchangeShare: 'Share', exchangeChannelVolume: 'Volume',

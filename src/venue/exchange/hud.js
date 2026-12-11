@@ -16,7 +16,7 @@ export const quotePrice = trade => trade.price == null ? t('exchangePricing') : 
 export const tradeAmount = (amount, unit) => amount == null ? '—' : amount.toLocaleString(lang(), { maximumFractionDigits: 2 }) + ' ' + unit;
 export const quoteChange = value => (value > 0 ? '▲ ' : value < 0 ? '▼ ' : '') + percent(value, true);
 const trend = value => value > 0 ? 'exchange-up' : value < 0 ? 'exchange-down' : '';
-const channelLabel = type => t(({ router: 'exchangeRouter', aggregator: 'exchangeAggregator',
+export const channelLabel = type => t(({ router: 'exchangeRouter', aggregator: 'exchangeAggregator',
   bot: 'exchangeBot', other: 'exchangeOtherEntry' })[type]);
 const tradeShare = rate => rate == null ? '—' : rate.toLocaleString(lang(), { style: 'percent', maximumFractionDigits: 1 });
 

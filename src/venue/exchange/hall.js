@@ -6,22 +6,23 @@ import { dressExchange } from './props.js';
 import { canvasTexture } from '../scene-kit.js';
 
 const gold = '#c49359';
+export const bellSpot = [0, 4.18, -5.07];
 
 export function buildHall(scene) {
-  const frame = surface('#32454c', { metalness: .27, roughness: .58, emissive: '#22313a', emissiveIntensity: .36 });
-  const blue = surface('#385f70', { metalness: .44 });
-  const brass = surface(gold, { metalness: .55, roughness: .31, emissive: '#6e3612', emissiveIntensity: .32 });
+  const frame = surface('#39474b', { metalness: .23, roughness: .58, emissive: '#374751', emissiveIntensity: .52 });
+  const blue = surface('#43616a', { metalness: .37, emissive: '#223e49', emissiveIntensity: .38 });
+  const brass = surface(gold, { metalness: .42, roughness: .36, emissive: '#986035', emissiveIntensity: .36 });
   const glow = lit('#9fdee7'), warm = lit('#ffd3a0');
   const plane = new THREE.PlaneGeometry();
   const piece = (mat, x, y, z, w, h, d) => mesh(scene, cube, mat, x, y, z, w, h, d);
 
   const finish = canvasTexture(1024, 1024, (ctx, w, h) => {
     const rand = rng(622);
-    ctx.fillStyle = '#3a515c';
+    ctx.fillStyle = '#212c33';
     ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 12; x++) {
-      const shade = 54 + Math.floor(rand() * 18);
-      ctx.fillStyle = `rgb(${shade - 7},${shade + 8},${shade + 14})`;
+      const shade = 36 + Math.floor(rand() * 13);
+      ctx.fillStyle = `rgb(${shade - 4},${shade + 4},${shade + 8})`;
       ctx.fillRect(x * w / 12 + 1, y * h / 16 + 1, w / 12 - 2, h / 16 - 2);
     }
     for (let i = 0; i < 690; i++) {
@@ -38,7 +39,7 @@ export function buildHall(scene) {
       ctx.save();
       ctx.translate(w / 2, y);
       ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = '#293b45';
+      ctx.fillStyle = '#222e34';
       ctx.fillRect(-24, -24, 48, 48);
       ctx.strokeStyle = '#b3916289';
       ctx.lineWidth = 2;
@@ -46,10 +47,10 @@ export function buildHall(scene) {
       ctx.strokeRect(-17, -17, 34, 34);
       ctx.restore();
     }
-    // 石材上保留幕墙与灯格栅的低频反光，避开逐帧镜面渲染。
-    for (const [x, y, rx, ry, color] of [[w * .5, h * .82, 405, 190, '#73bacc70'],
-      [w * .16, h * .55, 80, 193, '#4c94bf68'], [w * .88, h * .52, 90, 197, '#72becb65'],
-      [w * .50, h * .42, 44, 150, '#d6a16070']]) {
+    // 石材保留暖色顶灯的软光，三面 LED 倒影由屏幕几何重用。
+    for (const [x, y, rx, ry, color] of [[w * .5, h * .82, 405, 190, '#73bacc24'],
+      [w * .16, h * .55, 80, 193, '#4c94bf32'], [w * .88, h * .52, 90, 197, '#72becb31'],
+      [w * .50, h * .42, 44, 150, '#d6a16067']]) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(rx, ry);
@@ -62,21 +63,26 @@ export function buildHall(scene) {
     }
   }).texture;
   finish.anisotropy = 8;
-  const floor = mesh(scene, plane, surface('#c2d6d6', { map: finish, roughness: .27, metalness: .36 }), 0, 0, 2, 35, 37);
+  const floor = mesh(scene, plane, surface('#c2d6d6', { map: finish, roughness: .2, metalness: .39, transparent: true, opacity: .83 }), 0, 0, 2, 37, 39);
   floor.rotation.x = -Math.PI / 2;
   for (const x of [-15.75, -2.55, 2.55, 15.75]) piece(brass, x, .013, 2, .038, .026, 36);
-  piece(frame, 0, 7.5, -15.25, 35.2, 15, .55);
+  piece(frame, 0, 7.5, -17.38, 37.2, 15, .4);
   for (const x of [-13, -9, -5, 5, 9, 13]) {
-    piece(blue, x, 2.36, -14.88, 2.9, 3.5, .19);
-    piece(frame, x, 2.27, -14.74, 2.69, 3.16, .1);
-    piece(warm, x - 1.1, 3.96, -14.65, .42, .028, .042);
+    piece(blue, x, 2.36, -16.65, 2.9, 3.5, .19);
+    piece(frame, x, 2.27, -16.54, 2.69, 3.16, .1);
+    piece(warm, x - 1.1, 3.96, -16.45, .42, .028, .042);
   }
-  piece(frame, 0, 16.4, 1, 35.1, .44, 33);
-  for (const z of [-13.1, -9.4, -5.7, -2, 1.7, 5.4, 9.1, 12.8, 16.5]) {
-    piece(blue, 0, 16.05, z, 34.8, .3, .3);
-    for (const x of [-10.9, 0, 10.9]) piece(glow, x, 15.88, z, 7.8, .048, .13);
+  piece(frame, 0, 16.43, 1, 37.2, .44, 36);
+  for (const [radius, tint, stretch] of [[14.8, warm, .93], [14.35, brass, .93], [11.3, warm, .9], [7.3, glow, .85]]) {
+    const recess = mesh(scene, new THREE.TorusGeometry(radius, .18, 6, 84), frame, 0, 15.98, .3, 1, stretch, 1);
+    recess.rotation.x = Math.PI / 2;
+    const rim = mesh(scene, new THREE.TorusGeometry(radius, .055, 6, 84), tint, 0, 15.79, .3, 1, stretch, 1);
+    rim.rotation.x = Math.PI / 2;
   }
-  for (const x of [-15.3, -5.9, 5.9, 15.3]) piece(frame, x, 16.01, 1.3, .27, .36, 31.4);
+  for (const x of [-17.45, 17.45]) {
+    piece(brass, x, 16, .1, .15, .16, 33.2);
+    for (let z = -12; z < 17; z += 4) piece(warm, x, 15.88, z, 1.97, .07, .11);
+  }
 
   const glassArt = canvasTexture(256, 512, (ctx, w, h) => {
     const sheen = ctx.createLinearGradient(0, 0, w * .73, h);
@@ -90,7 +96,7 @@ export function buildHall(scene) {
   }).texture;
   const glass = new THREE.MeshBasicMaterial({ map: glassArt, transparent: true, opacity: .52, side: THREE.DoubleSide, depthWrite: false });
   for (const side of [-1, 1]) {
-    const x = side * 17.54;
+    const x = side * 18.35;
     const pane = mesh(scene, plane, glass, x, 7.75, .9, 32, 14.9);
     pane.rotation.y = side * Math.PI / 2;
     piece(frame, x, .32, .9, .38, .65, 32.5);
@@ -99,34 +105,40 @@ export function buildHall(scene) {
     piece(warm, side * 17.25, .62, .9, .05, .075, 32.5);
   }
 
-  // 开市钟置于大屏下方的二层阳台中央，从后排可越过席位看到悬钟。
-  const z = -9.68;
-  piece(frame, 0, 2.45, z - .04, 12.6, .44, 3.55);
-  piece(blue, 0, 2.16, z - .04, 11.65, .22, 3.26);
-  for (const x of [-5.9, 5.9]) piece(frame, x, 1.08, z, .46, 2.16, 2.5);
-  for (const x of [-5.8, -4, -2.3, 2.3, 4, 5.8]) piece(brass, x, 2.96, z + 1.62, .073, .56, .08);
-  for (const x of [-3.95, 3.95]) piece(brass, x, 3.24, z + 1.62, 3.91, .063, .10);
-  piece(frame, 1.62, 3.03, z + .23, .65, .75, .58);
-  piece(brass, 1.62, 3.43, z + .23, .79, .09, .66);
-  for (const x of [-.94, .94]) piece(brass, x, 3.58, z, .13, 1.82, .17);
-  piece(brass, 0, 4.46, z, 2.02, .14, .19);
-  const bell = new THREE.Group();
-  bell.position.set(0, 4.37, z);
-  scene.add(bell);
-  mesh(bell, new THREE.CylinderGeometry(.16, .54, .66, 24), brass, 0, -.44, 0);
-  mesh(bell, new THREE.CylinderGeometry(.54, .62, .13, 24), brass, 0, -.83, 0);
-  mesh(bell, new THREE.SphereGeometry(.112, 12, 8), brass, 0, -.98, 0);
-  const lip = mesh(bell, new THREE.TorusGeometry(.572, .035, 8, 32), brass, 0, -.89, 0);
-  lip.rotation.x = Math.PI / 2;
-  sign(scene, 4.1, .65, 0, 2.39, z + 1.77, { fill: '#17303c', ink: '#f9d9a3', border: '#a88057', size: 130, aspectCorrect: true })
-    .paint(() => t('exchangeBalcony'));
-  piece(warm, 0, 2.12, z + 1.78, 11.9, .055, .07);
+  // 居中设置两级演播台，钟架、成交额翻牌与两根工作台共用中轴。
+  const z = -4.76;
+  const step = new THREE.CylinderGeometry(1, 1, 1, 64);
+  mesh(scene, step, frame, 0, .23, z, 6.05, .46, 3.42);
+  mesh(scene, step, brass, 0, .48, z, 5.91, .10, 3.33);
+  mesh(scene, step, blue, 0, .69, z, 5.56, .39, 3.05);
+  mesh(scene, step, frame, 0, .94, z, 5.45, .13, 2.99);
 
-  // 中央立柱与翻牌屏框，正中留通道。
-  piece(frame, 0, .95, 4.03, .64, 1.9, .7);
-  piece(brass, 0, .12, 4.03, 1.14, .24, .99);
-  piece(blue, 0, 2.66, 4.04, 4.63, 1.44, .4);
-  piece(warm, 0, 1.91, 4.22, 4.6, .035, .055);
+  piece(frame, 0, 1.55, -1.75, 6.15, 1.78, .52);
+  piece(brass, 0, 2.5, -1.78, 6.42, .18, .65);
+  piece(warm, 0, .72, -1.44, 6.04, .045, .065);
+  for (const side of [-1, 1]) {
+    const x = side * 3.6;
+    piece(frame, x, 1.36, z + .25, 2.45, .91, 1.14);
+    piece(brass, x, 1.87, z + .26, 2.63, .20, 1.31);
+    piece(warm, x, 1.84, z + .89, 2.22, .048, .054);
+    piece(blue, x, 2.1, z + .17, 1.25, .26, .42);
+  }
+  for (const x of [-.93, .93]) {
+    piece(brass, x, 2.62, bellSpot[2], .17, 3.15, .24);
+    piece(frame, x, 1.16, bellSpot[2], .63, .31, .68);
+  }
+  piece(frame, 0, 1.25, bellSpot[2], 2.72, .36, 1.28);
+  piece(brass, 0, 4.24, bellSpot[2], 2.31, .21, .32);
+  const bell = new THREE.Group();
+  bell.position.set(...bellSpot);
+  scene.add(bell);
+  mesh(bell, new THREE.CylinderGeometry(.20, .59, .71, 24), brass, 0, -.43, 0);
+  mesh(bell, new THREE.CylinderGeometry(.59, .67, .14, 24), brass, 0, -.84, 0);
+  mesh(bell, new THREE.SphereGeometry(.119, 12, 8), brass, 0, -1.02, 0);
+  const lip = mesh(bell, new THREE.TorusGeometry(.62, .038, 8, 32), brass, 0, -.912, 0);
+  lip.rotation.x = Math.PI / 2;
+  sign(scene, 2.44, .36, 0, 4.55, bellSpot[2] + .11, { fill: '#243035', ink: '#e9c38f', border: '#8d6949', size: 157, aspectCorrect: true })
+    .paint(() => t('exchangeBalcony'));
 
   const desks = addDesks(scene);
   dressExchange(scene, desks);
@@ -134,8 +146,8 @@ export function buildHall(scene) {
 }
 
 function addDesks(scene) {
-  const stone = surface('#344353', { roughness: .39, metalness: .36 });
-  const walnut = surface('#675046', { roughness: .56 });
+  const stone = surface('#394b54', { roughness: .39, metalness: .28, emissive: '#243c45', emissiveIntensity: .29 });
+  const walnut = surface('#8b6451', { roughness: .56, emissive: '#764b35', emissiveIntensity: .24 });
   const stem = surface('#273845');
   const terminal = canvasTexture(256, 144, (ctx, w, h) => {
     ctx.fillStyle = '#112d3a';
@@ -158,17 +170,20 @@ function addDesks(scene) {
   const strips = batch(scene, cube, lit('#509eab'), count);
   const anchors = [];
   for (let row = 0; row < 4; row++) for (const side of [-1, 1]) for (let j = 0; j < 4; j++) {
-    const x = side * (3.95 + j * 2.97), z = -6.75 + row * 4.05 - .009 * x ** 2;
-    const yaw = -x * .019;
+    // 双侧四道弧形席列给钟台中轴留出通道，桌面随座区转向。
+    const start = [4.6, 6.4, 5.4, 3.9][row];
+    const x = side * (start + j * (14.7 - start) / 3);
+    const z = -7 + row * 4.55 - .022 * x ** 2;
+    const yaw = -Math.atan(.044 * x);
     const i = anchors.length;
     const point = (dx, dz) => [x + dx * Math.cos(yaw) + dz * Math.sin(yaw), z - dx * Math.sin(yaw) + dz * Math.cos(yaw)];
     const place = (object, index, dx, y, dz, w, h, d) => {
       const [px, pz] = point(dx, dz);
       instance(object, index, px, y, pz, w, h, d, undefined, yaw);
     };
-    place(desks, i, 0, .56, 0, 2.54, 1.11, .86);
-    place(tops, i, 0, 1.13, .07, 2.73, .12, 1.34);
-    place(strips, i, 0, .97, .54, 2.46, .044, .035);
+    place(desks, i, 0, .56, 0, 2.14, 1.11, .86);
+    place(tops, i, 0, 1.13, .07, 2.34, .12, 1.34);
+    place(strips, i, 0, .97, .54, 2.1, .044, .035);
     place(chairs, i * 2, 0, .52, 1.28, .63, .12, .55);
     place(chairs, i * 2 + 1, 0, .81, 1.54, .57, .57, .09);
     for (const [k, dx] of [-.57, .57].entries()) {

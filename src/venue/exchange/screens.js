@@ -1,14 +1,15 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
 import { eventKey } from '../hourly.js';
 import { TOKENS } from '../venue-tokens.js';
 import { time } from '../market-hud.js';
-import { tradeAmount, tradeDirection, tradePair, tradePrice, quotePrice, quoteChange } from './hud.js';
+import { tradeAmount, tradeDirection, tradePair, tradePrice, quotePrice, quoteChange, channelLabel } from './hud.js';
 import { rankQuotes } from './rules.js';
 import { EXCHANGE_ASSETS } from './config.js';
 
-const ice = '#d6fcf4', teal = '#75ead4', orange = '#ffae77', muted = '#80a7b5';
+const ice = '#d5e9e5', teal = '#85cfc3', orange = '#e6a477', muted = '#95b3b7';
 const plate = '#091b29';
 const font = 'system-ui, "PingFang SC", sans-serif';
 const mono = 'ui-monospace, Menlo, "PingFang SC", monospace';
@@ -45,62 +46,101 @@ function spark(ctx, points, x, y, w, h, ink) {
   ctx.stroke();
 }
 
-export function curvedPanel(width, height, arc, divisions = 32) {
-  const shape = new THREE.PlaneGeometry(width, height, divisions, 1);
-  const positions = shape.attributes.position;
-  for (let i = 0; i < positions.count; i++) positions.setZ(i, arc * (2 * positions.getX(i) / width) ** 2);
+const wallHalf = 13.85, wallDepth = -16.4, bend = .9;
+const backZ = x => wallDepth + bend * (x / wallHalf) ** 2;
+const screenY = 9.2, screenHeight = 9.9;
+const cell = { w: 358, h: 183, stepX: 371, stepY: 196 };
+
+// 三个区段共用边界坐标和高度。两翼在后墙接缝处折成切线连续的圆弧。
+const rear = q => {
+  const x = (q * 2 - 1) * wallHalf;
+  return [x, backZ(x)];
+};
+function wing(side, q) {
+  const v = side > 0 ? q : 1 - q;
+  const radius = 4.2, straight = 20.85;
+  const startAngle = Math.atan2(2 * bend, wallHalf);
+  const arcLength = radius * (Math.PI / 2 - startAngle);
+  const length = v * (straight + arcLength);
+  const angle = Math.min(Math.PI / 2, startAngle + length / radius);
+  const x = wallHalf + radius * (Math.sin(angle) - Math.sin(startAngle));
+  const z = backZ(wallHalf) + radius * (Math.cos(startAngle) - Math.cos(angle)) + Math.max(0, length - arcLength);
+  return [side * x, z];
+}
+const sections = [q => wing(-1, q), rear, q => wing(1, q)];
+
+function wallGeometry(path, y, height, depth = 0, division = 36) {
+  const shape = new THREE.PlaneGeometry(1, height, division, 1);
+  const points = shape.attributes.position, uv = shape.attributes.uv;
+  for (let i = 0; i < points.count; i++) {
+    const [x, z] = path(uv.getX(i));
+    points.setXYZ(i, x + depth * x / wallHalf, points.getY(i) + y, z - depth);
+  }
   shape.computeVertexNormals();
   return shape;
 }
 
-const cell = { w: 358, h: 183, stepX: 371, stepY: 196 };
+function wrapGeometry(y, height, depth = 0) {
+  const panels = sections.map((path, section) => {
+    const geometry = wallGeometry(path, y, height, depth);
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + section) * .86);
+    return geometry;
+  });
+  const wrap = mergeGeometries(panels);
+  panels.forEach(panel => panel.dispose());
+  return wrap;
+}
 
 export function createScreens(scene) {
   const board = canvasTexture(2048, 780);
-  board.texture.anisotropy = 8;
-  const screen = new THREE.Mesh(curvedPanel(31, 10.1, 3.2), new THREE.MeshBasicMaterial({ map: board.texture }));
-  screen.position.set(0, 9.5, -14);
-  scene.add(screen);
+  const leftBoard = canvasTexture(1280, 640);
+  const rightBoard = canvasTexture(1280, 640);
+  const wall = new THREE.Group();
+  wall.name = 'exchange-screen-wall';
+  const reflection = new THREE.Group();
+  reflection.name = 'exchange-screen-reflection';
+  reflection.scale.y = -.78;
+  reflection.position.y = 1.65;
+  scene.add(wall, reflection);
+  [leftBoard, board, rightBoard].forEach(({ texture }, i) => {
+    texture.anisotropy = 8;
+    const geometry = wallGeometry(sections[i], screenY, screenHeight);
+    wall.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture })));
+    reflection.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, color: '#9fadaa' })));
+  });
+  const screen = wall.children[1];
   const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
   const cells = Array.from({ length: 12 }, (_, index) => {
-    const x = (24 + index % 4 * cell.stepX + cell.w / 2) / 2048 * 31 - 15.5;
-    const y = 5.05 - (110 + Math.floor(index / 4) * cell.stepY + cell.h / 2) / 780 * 10.1;
-    const curve = x => 3.2 * (x / 15.5) ** 2;
-    const geometry = new THREE.PlaneGeometry(cell.w / 2048 * 31, cell.h / 780 * 10.1, 8, 1);
+    const x = (24 + index % 4 * cell.stepX + cell.w / 2) / 2048 * wallHalf * 2 - wallHalf;
+    const y = screenY + screenHeight / 2 - (110 + Math.floor(index / 4) * cell.stepY + cell.h / 2) / 780 * screenHeight;
+    const geometry = new THREE.PlaneGeometry(cell.w / 2048 * wallHalf * 2, cell.h / 780 * screenHeight, 8, 1);
     const positions = geometry.attributes.position;
-    for (let i = 0; i < positions.count; i++) positions.setZ(i, curve(x + positions.getX(i)) - curve(x));
+    for (let i = 0; i < positions.count; i++) positions.setZ(i, backZ(x + positions.getX(i)) - backZ(x));
     const target = new THREE.Mesh(geometry, hitMaterial);
-    target.position.set(x, y, curve(x) + .012);
+    target.position.set(x, y, backZ(x) + .013);
     target.userData.cell = index;
     screen.add(target);
     return target;
   });
-  const back = new THREE.Mesh(curvedPanel(31.6, 10.65, 3.33), new THREE.MeshStandardMaterial({
-    color: '#bc9262', roughness: .49, metalness: .36,
-    emissive: '#674628', emissiveIntensity: .38,
-  }));
-  back.position.set(0, 9.5, -14.22);
-  scene.add(back);
+  const truss = new THREE.MeshStandardMaterial({
+    color: '#735947', roughness: .46, metalness: .42, emissive: '#65442e', emissiveIntensity: .29,
+  });
+  const rim = new THREE.MeshBasicMaterial({ color: '#bd9567' });
+  scene.add(new THREE.Mesh(wrapGeometry(screenY + .19, 12, .17), truss));
+  for (const y of [4.17, 14.24, 15.55]) scene.add(new THREE.Mesh(wrapGeometry(y, .095, -.035), rim));
 
   const belt = canvasTexture(4096, 112);
   belt.texture.wrapS = THREE.RepeatWrapping;
-  const beltMaterial = new THREE.MeshBasicMaterial({ map: belt.texture });
-  const bands = [
-    [35, 0, -14.85, 0], [33, -17.43, .8, Math.PI / 2],
-    [35, 0, 16.65, Math.PI], [33, 17.43, .8, -Math.PI / 2],
-  ];
-  bands.forEach(([width, x, z, turn], i) => {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.02), beltMaterial);
-    strip.position.set(x, 15.32, z);
-    strip.rotation.y = turn;
-    const uv = strip.geometry.attributes.uv;
-    for (let n = 0; n < uv.count; n++) uv.setX(n, uv.getX(n) * .84 + i * .84);
-    scene.add(strip);
-  });
+  const stripGeometry = wrapGeometry(14.88, 1.15, -.028);
+  const strip = new THREE.Mesh(stripGeometry, new THREE.MeshBasicMaterial({ map: belt.texture }));
+  strip.name = 'exchange-screen-ticker';
+  scene.add(strip);
+  reflection.add(new THREE.Mesh(stripGeometry, new THREE.MeshBasicMaterial({ map: belt.texture, color: '#849398' })));
 
   const counter = canvasTexture(720, 200);
-  const counterFace = new THREE.Mesh(new THREE.PlaneGeometry(4.45, 1.25), new THREE.MeshBasicMaterial({ map: counter.texture }));
-  counterFace.position.set(0, 2.67, 4.28);
+  const counterFace = new THREE.Mesh(new THREE.PlaneGeometry(5.65, 1.56), new THREE.MeshBasicMaterial({ map: counter.texture }));
+  counterFace.position.set(0, 1.62, -1.44);
   scene.add(counterFace);
 
   let quotes = [], ticker = [], lastCounter, banner, boardDirty = true, beltDirty = true;
@@ -110,10 +150,10 @@ export function createScreens(scene) {
   function drawBoard(state, supplies, now) {
     board.redraw((ctx, w, h) => {
       rect(ctx, '#071722', 0, 0, w, h);
-      rect(ctx, '#112e3a', 0, 0, w, 92);
-      rect(ctx, '#57bcbb', 0, 89, w, 3);
-      rect(ctx, teal, 27, 34, 9, 25);
-      text(ctx, t('exchangeHall'), 51, 46, 46, ice, 485);
+      rect(ctx, '#192f36', 0, 0, w, 92);
+      rect(ctx, '#b48f61', 0, 89, w, 3);
+      rect(ctx, orange, 27, 31, 9, 29);
+      text(ctx, t('exchangeHall'), 51, 46, 55, '#e9cda1', 485);
       text(ctx, t('exchangeQuotes'), 590, 47, 30, muted, 290);
       text(ctx, t('exchangeCount') + '  ' + state.count.toLocaleString(lang()), 1015, 46, 28, teal, 410, mono);
       text(ctx, t('exchangeOther') + '  ' + state.other.toLocaleString(lang()), 1496, 46, 27, muted, 430, mono);
@@ -169,6 +209,46 @@ export function createScreens(scene) {
         text(ctx, [tradePair(banner), tradeDirection(banner), tradeAmount(banner.amount, banner.unit)].join('   /   '),
           x + 36, y + 110, 40, ice, width - 72, mono);
       }
+    });
+  }
+
+  function drawWings() {
+    function background(ctx, w, h, heading) {
+      const shade = ctx.createLinearGradient(0, 0, w, h);
+      shade.addColorStop(0, '#172d38');
+      shade.addColorStop(1, '#101c2a');
+      rect(ctx, shade, 0, 0, w, h);
+      rect(ctx, '#927454', 0, 86, w, 3);
+      text(ctx, heading, 44, 44, 50, '#e6c69b', w - 88);
+    }
+
+    leftBoard.redraw((ctx, w, h) => {
+      background(ctx, w, h, t('exchangeWatchlist'));
+      for (const [i, symbol] of ['USDC', 'EURC', 'ARC'].entries()) {
+        const y = 120 + i * 163;
+        const quote = quotes.find(row => row.latest.unit === symbol || TOKENS[row.latest.base]?.symbol === symbol);
+        rect(ctx, '#183445', 25, y, 1230, 147);
+        rect(ctx, i === 2 ? '#b18b60' : '#5d9592', w - 41, y + 13, 4, 121);
+        text(ctx, quote ? tradePair(quote.latest) : '—', 67, y + 46, 41, muted, 405, mono);
+        text(ctx, quote ? quotePrice(quote.latest) : '—', 67, y + 99, 44, ice, 405, mono);
+        if (quote?.change != null) text(ctx, quoteChange(quote.change), 488, y + 76, 35, color(quote.change), 255, mono);
+        text(ctx, symbol, 838, y + 73, 93, i === 2 ? '#dfbd90' : ice, 350, mono);
+      }
+    });
+
+    rightBoard.redraw((ctx, w, h) => {
+      background(ctx, w, h, t('exchangeChannels'));
+      text(ctx, t('exchangeEntry'), 44, 127, 31, muted, 440);
+      text(ctx, t('exchangeCount'), 508, 127, 31, muted, 247);
+      text(ctx, t('exchangeChannelVolume') + ' · USDC', 833, 127, 31, muted, 373);
+      Object.entries(state.channels).forEach(([type, channel], i) => {
+        const y = 168 + i * 103;
+        rect(ctx, i % 2 ? '#172b36' : '#1e3641', 24, y, 1232, 93);
+        text(ctx, channelLabel(type), 44, y + 45, 40, ice, 450);
+        text(ctx, channel.count.toLocaleString(lang()), 508, y + 45, 39, teal, 236, mono);
+        text(ctx, channel.count ? channel.usdc.toLocaleString(lang(), { maximumFractionDigits: 2 }) : '—',
+          833, y + 45, 39, '#e0be91', 370, mono);
+      });
     });
   }
 
@@ -233,7 +313,7 @@ export function createScreens(scene) {
       const bannerChanged = nextBanner !== banner;
       if (bannerChanged) { banner = nextBanner; boardDirty = true; }
       for (const [key, end] of flashes) if (now >= end) { flashes.delete(key); boardDirty = true; }
-      if (boardDirty) { drawBoard(state, supplies, now); boardDirty = false; }
+      if (boardDirty) { drawBoard(state, supplies, now); drawWings(); boardDirty = false; }
       if (beltDirty) { drawBelt(); beltDirty = false; }
       if (lastCounter !== state.usdc || counterDirty) {
         const next = state.usdc.toLocaleString(lang(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -250,8 +330,11 @@ export function createScreens(scene) {
       const index = quotes.findIndex(quote => quote.key === key);
       return index < 0 ? -1 : index % 4;
     },
-    stats: () => ({ cells: 12, filledCells: quotes.length, tickerLength: ticker.length, tickerHead: ticker[0] && eventKey(ticker[0]) }),
-    screen,
+    stats: () => ({ screenWalls: wall.children.length, cells: 12, filledCells: quotes.length, tickerLength: ticker.length, tickerHead: ticker[0] && eventKey(ticker[0]) }),
+    framing: [
+      new THREE.Vector3(-wallHalf, screenY + screenHeight / 2, backZ(wallHalf)),
+      new THREE.Vector3(wallHalf, screenY + screenHeight / 2, backZ(wallHalf)),
+    ],
     quoteTargets: () => cells.slice(0, quotes.length),
     quote: target => quotes[target.userData.cell],
   };

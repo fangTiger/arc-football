@@ -266,7 +266,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (id === 'exchange') {
       const perMinute = 60 * sample.count / (sample.blocks * (feed?.blockTime || .55));
       sample = { ...sample, perMinute };
-      world.places.exchange.setTicker(Math.round(perMinute));
+      world.places.exchange.setTicker(sample);
     }
     samples[id] = sample;
     if (sample.count) hud.broadcast.sample(id, sample);
@@ -282,7 +282,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, low: low() });
     const rate = formatFxRate(settle?.rate);
     const head = feed?.head;
-    world.places.fx.setRate(t('cityPlace_fx'), rate, net.key === 'testnet' ? t('cityTestnet') : '');
+    world.places.fx.setRate(rate, net.key === 'testnet' ? t('cityTestnet') : '');
     world.screens.paint?.({
       strip: [t('cityVolume'), feed?.lastBlock ? formatSummaryAmount(feed.window.volume) + ' USDC' : t('cityStats')],
       block: [t('cityHead'), head ? '#' + head.toLocaleString() : t('cityStats')],
