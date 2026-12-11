@@ -129,6 +129,7 @@ export function mount(container, ctx) {
       audio.play(CUES[type], mine ? undefined : type === 'clash' || type === 'burst' ? audioClash : audioNear);
     }
     scene.impact(type, x, z, count, mine, reduced);
+    if (type === 'pickup') nextHud = 0;
     if (testing && type === 'clash' && mine) clashes++;
     if (!reduced && (type === 'burst' && mine || type === 'whale')) slow.trigger();
     if (type === 'milestone') scene.playerPopup(words.milestone(count));

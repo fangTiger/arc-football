@@ -49,10 +49,10 @@ function distance(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-// 近处落刀在屏幕死区内时，沿同一方向把指针移远一点。
+// 沿目标方向把指针推过满速距离，给两次更新之间的移动留出余量。
 export function steerPointer(center, target) {
   const x = target.x - center.x, y = target.y - center.y;
   const length = Math.hypot(x, y);
-  const scale = length ? Math.max(1, 130 / length) : 1;
+  const scale = length ? Math.max(1, 90 / length) : 1;
   return { x: center.x + x * scale, y: center.y + y * scale, held: true };
 }

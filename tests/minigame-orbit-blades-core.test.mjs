@@ -127,6 +127,102 @@ test('飞刀夜巷：常规掉落上限会合并成刀捆，拾取会计入多�
   assert.ok(events.some(count => count > 1));
 });
 
+test('飞刀夜巷：站定时刀环扫到落刀便认领并计数，吸附随后完成', () => {
+  const pickups = [];
+  const game = createArena(17, (type, x, z, count) => {
+    if (type === 'pickup') pickups.push(count);
+  });
+  game.start();
+  const { player } = game;
+  for (const drop of game.drops.slice(0, game.dropCount)) drop.x = 40;
+  for (const actor of game.actors.slice(1)) actor.active = false;
+  const index = game.dropCount;
+  game.cluster(orbitRadius(player.knives) - .1, 0, 1, 0);
+  const drop = game.drops[index];
+  const initialX = drop.x;
+  const before = player.knives;
+  game.step(0, 0);
+  assert.ok(drop.owner === player, '刀环范围内的地面刀应在一步内被玩家认领');
+  assert.equal(player.knives, before + 1);
+  assert.deepEqual(pickups, [1]);
+  game.step(0, 0);
+  assert.ok(drop.x < initialX, '认领后应快速吸向玩家');
+  for (let i = 0; i < 5; i++) game.step(0, 0);
+  assert.equal(player.knives, before + 1);
+  assert.deepEqual(pickups, [1]);
+  assert.ok(!game.drops.slice(0, game.dropCount).includes(drop));
+});
+
+test('飞刀夜巷：AI 只在两单位内认领落刀', () => {
+  const game = createArena(17);
+  game.start();
+  const ai = game.actors[4];
+  ai.x = 20;
+  ai.z = 0;
+  ai.intent.x = ai.intent.z = 0;
+  ai.rethink = 10;
+  const index = game.dropCount;
+  game.cluster(22.05, 0, 1, 0);
+  game.cluster(18.05, 0, 1, 0);
+  const [outside, inside] = game.drops.slice(index, index + 2);
+  game.step(0, 0);
+  assert.ok(outside.owner !== ai, '超过两单位的刀不能被这名 AI 认领');
+  assert.ok(inside.owner === ai, '两单位以内的刀应能被这名 AI 认领');
+});
+
+test('飞刀夜巷：按住指针在 70px 达到满速且 16px 内保持静止', () => {
+  const center = { x: 400, y: 400 };
+  const motion = {};
+  heldPointerMotion({ x: 400, y: 330, held: true }, center, motion);
+  assert.equal(Math.hypot(motion.x, motion.z), 1);
+  heldPointerMotion({ x: 416, y: 400, held: true }, center, motion);
+  assert.equal(Math.hypot(motion.x, motion.z), 0);
+});
+
+test('飞刀夜巷：持有 30 把刀时玩家的满速至少为 12', () => {
+  const game = createArena(17);
+  game.start();
+  for (const drop of game.drops.slice(0, game.dropCount)) drop.x = 40;
+  for (const actor of game.actors.slice(1)) actor.active = false;
+  game.player.knives = 30;
+  for (let i = 0; i < 6; i++) game.step(-1, 0);
+  assert.equal(game.player.knives, 30);
+  assert.ok(Math.hypot(game.player.vx, game.player.vz) >= 12);
+});
+
+test('飞刀夜巷：转账刀捆在落地当步即可认领并计数', () => {
+  const pickups = [];
+  const game = createArena(17, (type, x, z, count) => {
+    if (type === 'pickup') pickups.push(count);
+  });
+  game.start();
+  const index = game.dropCount;
+  game.transfer(100_000);
+  const bundle = game.drops[index];
+  const { player } = game;
+  player.x = bundle.x;
+  player.z = bundle.z;
+  player.shield = 10;
+  for (let i = 0; i < 29; i++) game.step(0, 0);
+  assert.ok(bundle.height > 0 && !bundle.owner, '空中刀捆不可提前认领');
+  const before = player.knives;
+  game.step(0, 0);
+  assert.equal(bundle.height, 0);
+  assert.ok(bundle.owner === player, '刀捆落地后应立即认领');
+  assert.equal(player.knives, before + 7);
+  assert.ok(pickups.includes(7));
+});
+
+test('飞刀夜巷：四刀开局的一次冲刺推进约 6 至 7 单位', () => {
+  const game = createArena(17);
+  game.start();
+  for (let i = 0; i < 12; i++) game.step(1, 0, i === 0);
+  assert.ok(game.player.x >= 6 && game.player.x <= 7);
+  const dashSpeed = game.player.vx;
+  game.step(1, 0);
+  assert.ok(game.player.vx < dashSpeed, '0.2 秒后应退出冲刺');
+});
+
 test('飞刀夜巷：鲸鱼刀雨可暂时超出常规上限，并在六秒内收束', () => {
   const game = createArena(17);
   game.start();
