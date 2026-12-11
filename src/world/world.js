@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { rng } from './kit.js';
 import { LAMP_U, LAMP_GLSL } from './facade.js';
 import { lampColor, HFOG_GLSL, fogDensity } from './atmos.js';
+import { along, cutRoad, inPolygon, projectPoint, retainConnectedRoads, segmentsOf, snapRoadEnds } from './road-topology.js';
+import { inSite, siteBoundary, SITE_ROAD_WIDTH } from './site-footprint.js';
+import { LAYOUT } from './catalog.js';
+export { roadDeadEnds } from './road-topology.js';
 
 // ---------- 地理 ----------
 /** 海岸线（不含港口突堤）：x 递增的折线，返回该 x 处的岸线 z */
@@ -105,6 +109,15 @@ export function districtOf(x, z) {
   return 'center';
 }
 
+const [goldX, goldZ] = LAYOUT.find(place => place.id === 'gold').pos;
+// 金冠东南向视廊允许低层沿街楼，并为总览视线留出高度净空。
+export function goldSightlineHeight(x, z, shoulder) {
+  const dx = x - (goldX - 6.6), dz = z - (goldZ - 20.8);
+  const along = (dx + dz) * Math.SQRT1_2, across = Math.abs(dx - dz) * Math.SQRT1_2;
+  return along > 0 && along < 190 && across < shoulder
+    ? 58 + .43 * Math.max(0, along - shoulder) : Infinity;
+}
+
 // ---------- 路网 ----------
 // cls：0 快速路 / 跨海大桥（钠灯橙，最宽最亮）；1 主干道（环路、放射路，钠灯橙，有车流）；2 次干道（暖白）；3 支路小街（冷白 LED，最暗）
 export const ROAD_W = [26, 20, 12, 8];
@@ -125,13 +138,42 @@ function clip(pts, keep, minLen = 40) {
 const ringPt = (dx, dz, R = RING) => { const a = Math.atan2(dz / R.rz, dx / R.rx); return [Math.cos(a) * R.rx, Math.sin(a) * R.rz]; };
 /** 放射路的起点沿用外侧环线，内环通过短直路接入各放射路。 */
 const RING0 = { rx: 300, rz: 232 };
+const BELT = { x: 0, z: 700, rx: 2450, rz: 1980 };
+export const insideCityBelt = ([x, z]) => ((x - BELT.x) / BELT.rx) ** 2 + ((z - BELT.z) / BELT.rz) ** 2 < 1;
+export const isGeographicRoadEnd = ([x, z], road) => road.name === 'bridge' ||
+  (road.name === 'yard-road' && z < PORT.z0 + 12) ||
+  (road.name === 'shore' && Math.abs(x) > 6100);
+
+const waterBoundary = ([a, b]) => [...a, ...b.slice().reverse(), a[0]];
+const rectangle = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]];
+
+function waterBanks(line, offset) {
+  return [-1, 1].map(side => line.map(([x, z], i) => {
+    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    return [x - dz / len * offset * side, z + dx / len * offset * side];
+  }));
+}
+
+function districtBoundaries() {
+  return [
+    ['port', rectangle(PORT.x0 - 30, PORT.z0 - 40, PORT.x1 + 30, PORT.z1 + 40)],
+    ...['cbd', 'mkt', 'civ'].map(key => {
+      const { c, r } = ZONES[key];
+      return [key, ellipse(...c, r, r)];
+    }),
+    ...['city', 'sub'].map(key => [key, ellipse(0, 300, ZONES[key].r * 1.15, ZONES[key].r, key === 'city' ? 40 : 80)]),
+  ];
+}
 
 /**
- * 生成路网。clear：[[x, z, r]] 场所留空区（小街不穿过场所）
- * @returns {{ roads: {pts:number[][], cls:number, w:number, y?:number[], zone?:string}[], majors: object[] }}
+ * 生成路网。场地与边界共用道路中心线坐标，贴边裁切即可形成路口。
+ * 返回道路、主要线路，以及可供缺口诊断使用的规划障碍判定。
  */
 export function buildNetwork(clear = [], { quality = 'high' } = {}) {
-  const roads = [], add = (pts, cls, extra = {}) => roads.push({ pts, cls, w: ROAD_W[cls], ...extra });
+  const roads = [], add = (pts, cls, extra = {}) => roads.push({ w: ROAD_W[cls], ...extra, pts, cls });
+  const sites = clear.filter(site => !Array.isArray(site));
+  const circles = clear.filter(Array.isArray);
   const land = (x, z) => z > coastZ(x) + 8;
   // 1) 体育场环路：城市起点
   add(ellipse(0, 0, RING.rx, RING.rz), 1, { name: 'ring', v8: true });
@@ -149,23 +191,45 @@ export function buildNetwork(clear = [], { quality = 'high' } = {}) {
   for (const [end, ctrl] of RAD) { const s = ringPt(ctrl[0], ctrl[1], RING0); for (const seg of clip(bez(s, ctrl, end), land)) add(seg, 1, { name: 'radial' }); add([ringPt(ctrl[0], ctrl[1]), s], 1, { name: 'stub', v8: true }); }
   // 3) 滨海快速路：沿岸线内侧 75 米，从港口后方穿过
   const shore = []; for (let x = -6200; x <= 6200; x += 22) shore.push([x, coastBase(x) + 75]);
-  for (const seg of clip(shore, (x, z) => !inRiver(x, z, -RIVER_W / 2 + 2) || true)) add(seg, 0, { name: 'shore' });
+  add(shore, 0, { name: 'shore' });
   // 4) 外环快速路（只取陆地上的一段弧）
-  for (const seg of clip(ellipse(0, 700, 2450, 1980, 22), (x, z) => z > coastBase(x) + 160)) add(seg, 0, { name: 'belt' });
+  for (const seg of clip(ellipse(BELT.x, BELT.z, BELT.rx, BELT.rz, 22), (x, z) => z > coastBase(x) + 160)) add(seg, 0, { name: 'belt' });
   // 5) 跨海大桥：北向放射路的延长线，桥面中部拱起
   const bridge = [], by = []; const z0 = coastBase(-300) + 75, z1 = ISLAND.cz + ISLAND.rz * .99;
   for (let i = 0; i <= 90; i++) { const t = i / 90; bridge.push([-300 + Math.sin(t * Math.PI) * 60, z0 + (z1 - z0) * t]); by.push(3 + 30 * Math.sin(t * Math.PI)); }
   add(bridge, 0, { y: by, name: 'bridge' });
   // 7) 不全是正交网格——沿内河两岸的弧形路（次干道）、一条斜穿城南的林荫大道、港口立交（喇叭形：一个环形匝道 + 两条弧形匝道）
-  for (const side of [-1, 1]) {
-    const off = [];
-    for (let i = 0; i < CANAL.length; i++) {
-      const a = CANAL[Math.max(0, i - 1)], b = CANAL[Math.min(CANAL.length - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1, o = CANAL_W / 2 + 13;
-      off.push([CANAL[i][0] - tz / L * o * side, CANAL[i][1] + tx / L * o * side]);
-    }
-    for (const seg of clip(off, (x, z) => land(x, z) && !inParks(x, z, 10) && !inRing(x, z, 1.15), 80)) add(seg, 2, { name: 'canal', v8: true });
-  }
-  for (const seg of clip(bez([-700, 1250], [350, 950], [1300, 300], 16), (x, z) => land(x, z) && !inDark(x, z, 4))) add(seg, 1, { name: 'diag', v8: true });
+  const banks = waterBanks(CANAL, CANAL_W / 2 + 13);
+  const riverBanks = waterBanks(RIVER, RIVER_W / 2 + 12);
+  const canal = waterBoundary(banks);
+  const parkLoops = PARKS.map(({ cx, cz, rx, rz }) => ellipse(cx, cz, rx + 9, rz + 9));
+  const railLoop = siteBoundary({ x: RAIL.cx, z: RAIL.cz, sin: Math.sin(RAIL.ang), cos: Math.cos(RAIL.ang),
+    left: -RAIL.len / 2 - 10, right: RAIL.len / 2 + 10, back: -RAIL.wid / 2 - 10, front: RAIL.wid / 2 + 10 });
+  const river = waterBoundary(riverBanks);
+  const track = waterBoundary(waterBanks(RAIL_LINE, 14));
+  const dark = [canal, river, ...parkLoops, railLoop, track];
+  const [dockX, dockZ] = LAYOUT.find(place => place.id === 'dock').pos;
+  const docks = rectangle(dockX - 46, dockZ - 13, dockX + 46, dockZ + 28);
+  const siteLoops = sites.map(site => siteBoundary(site, SITE_ROAD_WIDTH / 2));
+  const reserved = [docks, ...circles.map(([x, z, r]) => ellipse(x, z, r * .85, r * .85, 12))];
+  const ring = roads[0].pts;
+  const districts = districtBoundaries();
+  const coast = [...new Set([...COAST.map(([x]) => x), PORT.x0, PORT.x1])]
+    .sort((a, b) => a - b).flatMap(x => x === PORT.x0
+      ? [[x, coastBase(x) + 8], [x, PORT.z0 + 8]] : x === PORT.x1
+        ? [[x, PORT.z0 + 8], [x, coastBase(x) + 8]] : [[x, coastZ(x) + 8]]);
+  const boundaries = [...dark, ...siteLoops, ...reserved, ring, ...districts.map(([, pts]) => pts), coast].flatMap(segmentsOf);
+  const onStreetLand = (x, z) => land(x, z) && !inRiver(x, z, 6);
+  const blocked = (x, z, except) => inPolygon(ring, x, z) ||
+    dark.some(poly => poly !== except && inPolygon(poly, x, z)) ||
+    siteLoops.some(poly => poly !== except && inPolygon(poly, x, z)) ||
+    reserved.some(poly => inPolygon(poly, x, z));
+  const addCut = (pts, cls, extra, keep) => {
+    for (const run of cutRoad(pts, boundaries, keep)) add(run, cls, extra);
+  };
+  for (const bank of banks) addCut(bank, 2, { name: 'canal', v8: true }, (x, z) => onStreetLand(x, z) && !blocked(x, z, canal));
+  addCut(bez([-700, 1250], [350, 950], [1300, 300], 16), 1, { name: 'diag', v8: true },
+    (x, z) => onStreetLand(x, z) && !blocked(x, z));
   {
     const jx = 760, jz = coastBase(760) + 75, cx = jx - 44, cz = jz + 40, R = 30, loop = [];
     for (let i = 0; i <= 40; i++) { const a = -Math.PI / 2 - .2 + i / 40 * (Math.PI * 1.75); loop.push([cx + Math.cos(-a) * R, cz + Math.sin(-a) * R]); }
@@ -173,31 +237,105 @@ export function buildNetwork(clear = [], { quality = 'high' } = {}) {
     add(bez([jx - 6, jz + 95], [jx + 30, jz + 40], [jx + 140, jz + 2], 8), 0, { name: 'ramp', w: 9, v8: true });
     add(bez([jx - 160, jz + 3], [jx - 70, jz + 8], [jx - 10, jz + 60], 8), 0, { name: 'ramp', w: 9, v8: true });
   }
-  const majors = roads.slice();
-  // 6) 支路与小街：每个城区一张自己方向和间距的方格网（不同城区角度不同，交界处自然错开）
-  const blocked = (x, z) => inPark(x, z) || inDark(x, z, 4) || inRing(x, z, 1.03) || clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r * .85);
-  for (const [k, Z] of Object.entries(ZONES)) {
-    if (quality === 'low' && k === 'sub') continue;
-    const R = k === 'city' ? 2900 : k === 'sub' ? 5600 : Z.r + Z.sp, ca = Math.cos(Z.ang), sa = Math.sin(Z.ang), [cx, cz] = Z.c;
-    const nLines = Math.ceil(R / Z.sp);
-    for (let axis = 0; axis < 2; axis++) for (let i = -nLines; i <= nLines; i++) {
-      const pts = [];
-      for (let s = -R; s <= R; s += 16) {
-        const u = axis ? s : i * Z.sp, v = axis ? i * Z.sp : s;
-        pts.push([cx + u * ca - v * sa, cz + u * sa + v * ca]);
-      }
-      const cls = k === 'sub' ? (i % 4 === 0 ? 2 : 3) : (i % 3 === 0 ? 2 : 3);
-      for (const seg of clip(pts, (x, z) => zoneOf(x, z) === k && onLand(x, z, 6) && !blocked(x, z), k === 'sub' ? 90 : 50)) add(seg, cls, { zone: k, line: i, axis });
+  // 大道与场地相遇时也沿场地边界接续。
+  const main = roads.splice(0);
+  for (const road of main) {
+    if (road.y || road.name === 'ring') roads.push(road);
+    else addCut(road.pts, road.cls, road, (x, z) => !sites.some(site => inSite(site, x, z, SITE_ROAD_WIDTH / 2)));
+  }
+  const majorNames = new Set(roads.map(road => road.name));
+
+  // 沿海岸和河岸设街道，让短巷在水边也有横向接续。
+  addCut(COAST.map(([x, z]) => [x, z + 21]), 3, { name: 'waterfront' },
+    (x, z) => onStreetLand(x, z) && !blocked(x, z));
+  for (const bank of riverBanks) addCut(bank, 3, { name: 'riverbank' },
+    (x, z) => onStreetLand(x, z) && !blocked(x, z, river));
+
+  for (const poly of [...parkLoops, railLoop]) addCut(poly, 3, { name: 'dark-edge' },
+    (x, z) => onStreetLand(x, z) && !blocked(x, z, poly));
+  const zoneAt = (x, z) => districts.find(([, poly]) => inPolygon(poly, x, z))?.[0];
+  districts.forEach(([zone, poly], i) => {
+    if (zone === 'sub') return;
+    addCut(poly, 3, { name: 'district-edge', zone }, (x, z) =>
+      onStreetLand(x, z) && !blocked(x, z) && !districts.slice(0, i).some(([, p]) => inPolygon(p, x, z)));
+  });
+  sites.forEach((site, i) => add(siteLoops[i], 3, { name: 'site-edge', site: site.id, w: SITE_ROAD_WIDTH }));
+
+  // 港区使用原堆场的集卡车道与少量横向通路，避开场桥的作业排位。
+  for (const z of [PORT.z0 + 100, PORT.z0 + 220]) {
+    addCut([[PORT.x0, z], [PORT.x1, z]], 2, { name: 'yard-road', zone: 'port', w: 14 },
+      (x, z) => onStreetLand(x, z) && !blocked(x, z));
+  }
+  for (const x of [PORT.x0 + 18, 642, 905, PORT.x1 - 22]) {
+    addCut([[x, PORT.z0 + 8], [x, coastBase(x) + 112]], 3, { name: 'yard-road', zone: 'port' },
+      (x, z) => onStreetLand(x, z) && !blocked(x, z));
+  }
+  const grids = ZONES;
+  for (const [zone, { c: [cx, cz], r, ang, sp }] of Object.entries(grids)) {
+    if (quality === 'low' && zone === 'sub') continue;
+    const range = (zone === 'city' || zone === 'sub' ? r * 1.17 : r + sp);
+    const n = Math.ceil(range / sp), cos = Math.cos(ang), sin = Math.sin(ang);
+    const point = (u, v) => [cx + u * cos - v * sin, cz + u * sin + v * cos];
+    for (let axis = 0; axis < 2; axis++) for (let line = -n; line <= n; line++) {
+      const p = line * sp;
+      const pts = axis ? [point(-range, p), point(range, p)] : [point(p, -range), point(p, range)];
+      const cls = line % (zone === 'sub' ? 4 : 3) === 0 ? 2 : 3;
+      addCut(pts, cls, { zone, line, axis }, (x, z) => zoneAt(x, z) === zone && onStreetLand(x, z) && !blocked(x, z));
     }
   }
-  return { roads, majors };
+
+  // 只有整条边界环都落在同一个格子内时，才需要一条短接入街。
+  const pending = roads.filter(road => road.site);
+  for (const loop of pending) {
+    const a = loop.pts[0], c = loop.pts[2];
+    const x = (a[0] + c[0]) / 2, z = (a[1] + c[1]) / 2;
+    const neighbors = roads.filter(road => !road.site && !road.y && nearLine(road.pts, x, z, 210));
+    if (neighbors.some(road => [road.pts[0], road.pts.at(-1)].some(point => distToLine(loop.pts, ...point) < .001))) continue;
+    let best, shortest = Infinity;
+    for (const { a, b } of segmentsOf(loop.pts)) for (const t of [.5, .25, .75]) {
+      const point = along(a, b, t);
+      for (const road of neighbors) for (const { a: c, b: d } of segmentsOf(road.pts)) {
+        const end = along(c, d, projectPoint(point, c, d));
+        const length = Math.hypot(point[0] - end[0], point[1] - end[1]);
+        if (length > .1 && length < shortest && cutRoad([point, end], boundaries,
+          (x, z) => onStreetLand(x, z) && !blocked(x, z)).some(run => Math.hypot(
+            run[0][0] - run.at(-1)[0], run[0][1] - run.at(-1)[1]) >= length - .001)) {
+          shortest = length;
+          best = [point, end];
+        }
+      }
+    }
+    if (best) add(best, 3, { name: 'site-link' });
+  }
+
+  const connected = retainConnectedRoads(snapRoadEnds(roads), isGeographicRoadEnd);
+  const allowGap = ({ from, to, roads: [road] }) => cutRoad([from, to], boundaries, (x, z) =>
+    !onStreetLand(x, z) || blocked(x, z) || (road.axis !== undefined && zoneAt(x, z) !== road.zone)).length > 0;
+  return { roads: connected, majors: connected.filter(road => majorNames.has(road.name)), allowGap };
+}
+
+// 道路与旋转楼块分别投影到楼块两轴及道路法线上，保留斜交街道旁的临街空间。
+function roadTouchesLot(road, lot) {
+  const { x, z, w, d, rot } = lot, pad = road.w / 2 + 1.4;
+  if (!nearLine(road.pts, x, z, Math.hypot(w, d) / 2 + pad)) return false;
+  const c = Math.cos(rot), s = Math.sin(rot), halfW = w / 2 + pad, halfD = d / 2 + pad;
+  for (let i = 1; i < road.pts.length; i++) {
+    const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i];
+    const xMid = (ax + bx) / 2 - x, zMid = (az + bz) / 2 - z;
+    const dx = (bx - ax) / 2, dz = (bz - az) / 2;
+    const u = xMid * c - zMid * s, v = xMid * s + zMid * c;
+    const du = dx * c - dz * s, dv = dx * s + dz * c;
+    if (Math.abs(u) <= halfW + Math.abs(du) && Math.abs(v) <= halfD + Math.abs(dv) &&
+        Math.abs(du * v - dv * u) <= halfW * Math.abs(dv) + halfD * Math.abs(du)) return true;
+  }
+  return false;
 }
 
 /**
  * 地块与楼：方格网的每个街区切成若干地块；主干道两侧另外沿路排一列“沿街楼”，楼的朝向跟着路走（弧线路段两侧的楼也跟着弯）。
  * @returns {{x,z,w,d,h,rot,style,district}[]}
  */
-export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = {}) {
+export function buildLots(majors, clear = [], { quality = 'high', seed = 21, roads = majors } = {}) {
   let r = rng(seed); const out = [], low = quality === 'low';
   // 先按外侧环线生成街区，固定金融区和屏幕所在楼宇的位置。
   // 用独立种子填充内环外侧的带状区，最后剔除压到暗区或道路的楼宇。
@@ -205,7 +343,9 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
   let list = [phantom, ...majors.filter((m) => !m.v8)];
   const nearMajor = (x, z, pad, skip) => list.some((m) => m !== skip && m.name !== 'bridge' && nearLine(m.pts, x, z, m.w / 2 + pad));
   let inR = (x, z) => (x / (RING0.rx * 1.1)) ** 2 + (z / (RING0.rz * 1.1)) ** 2 < 1;
-  const ok = (x, z, rad) => onLand(x, z, rad) && !inPark(x, z) && !inR(x, z) && !clear.some(([cx, cz, rr]) => Math.hypot(x - cx, z - cz) < rr + rad);
+  const ok = (x, z, rad) => onLand(x, z, rad) && !inPark(x, z) && !inR(x, z) && !clear.some(site => Array.isArray(site)
+    ? Math.hypot(x - site[0], z - site[1]) < site[2] + rad
+    : inSite(site, x, z, SITE_ROAD_WIDTH + rad));
   const height = (zn, x, z) => {
     const D = density(x, z), q = r();
     if (zn === 'cbd') return 34 + Math.pow(q, 1.6) * 240 * D;
@@ -215,7 +355,10 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
     return 5 + q * 6;
   };
   // 体育场周边（约 2 倍环路范围内）限高，楼不挡体育场；越近越矮
-  const capNear = (h, x, z) => { const e = Math.hypot(x / RING.rx, z / RING.rz); return e < 2.3 ? Math.min(h, 14 + (e - 1) * 16) : h; };
+  const capNear = (h, x, z) => {
+    const e = Math.hypot(x / RING.rx, z / RING.rz);
+    return Math.min(h, e < 2.3 ? 14 + (e - 1) * 16 : Infinity, goldSightlineHeight(x, z, 32));
+  };
   const style = (zn, h) => zn === 'cbd' ? (h > 60 || r() < .6 ? 1 : 0) : zn === 'mkt' ? 3 : zn === 'port' ? 2 : (h > 70 && r() < .5 ? 1 : 0);
   // 1) 街区地块
   for (const [k, Z] of Object.entries(ZONES)) {
@@ -280,27 +423,42 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
       out.push({ x, z, w, d, h, rot: -Math.atan2(tz, tx), style: style('city', h), district: districtOf(x, z) });
     } }
   // 4) 删楼：新暗区、新路
-  return out.filter((b) => { const rad = Math.max(b.w, b.d) * .5; return !inDark(b.x, b.z, rad + 4) && !v8roads.some((m) => m.name !== 'ring' && nearLine(m.pts, b.x, b.z, m.w / 2 + 6 + rad)); });
+  const primary = new Set(majors);
+  const local = roads.filter(road => !road.y && !primary.has(road));
+  return out.filter(lot => {
+    const { x, z, w, d } = lot;
+    const rad = Math.max(w, d) / 2;
+    return !inDark(x, z, rad + 4) &&
+      !clear.some(site => !Array.isArray(site) && inSite(site, x, z, SITE_ROAD_WIDTH + Math.hypot(w, d) / 2)) &&
+      !v8roads.some(road => road.name !== 'ring' && nearLine(road.pts, x, z, road.w / 2 + 6 + rad)) &&
+      !local.some(road => roadTouchesLot(road, lot));
+  });
 }
 
 // ---------- 道路发光（一次绘制） ----------
 // 次干道采用暖白灯，支路小街保持低亮度。
 const GLOW = [['#ff9a3d', .5], ['#ffa24a', .4], ['#ffe0bc', .2], ['#cfe0ff', .035]];
 const OVERVIEW_ARTERIES = new Set(['ring', 'radial', 'stub', 'shore', 'bridge']);
-/** 直线小街只保留首尾两点（三角面省一个数量级）；弯路保持原采样 */
-function simplify(rd) { return rd.cls >= 2 && !rd.y ? [rd.pts[0], rd.pts[rd.pts.length - 1]] : rd.pts; }
 export function roadMesh(roads) {
   const P = [], UV = [], COL = [], MARK = [], IDX = []; let base = 0;
   const classes = [];
   const c = new THREE.Color();
   roads.forEach(rd => {
-    const pts = simplify(rd), n = pts.length, [hex, k] = GLOW[rd.cls]; c.set(hex).multiplyScalar(k);
+    const pts = rd.pts, n = pts.length, [hex, k] = GLOW[rd.cls]; c.set(hex).multiplyScalar(k);
+    const loop = n > 2 && Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < .001;
     const grid = ZONES[rd.zone], junctions = grid && rd.axis != null && rd.zone !== 'sub' ? grid : null;
     const angle = (junctions?.ang ?? 0) + (rd.axis === 0 ? Math.PI / 2 : 0);
     let u = junctions ? (pts[0][0] - grid.c[0]) * Math.cos(angle) + (pts[0][1] - grid.c[1]) * Math.sin(angle) : 0;
     for (let i = 0; i < n; i++) {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1;
-      const nx = -tz / L * rd.w / 2, nz = tx / L * rd.w / 2, y = (rd.y ? rd.y[Math.round(i / (n - 1) * (rd.y.length - 1))] : 0) + .55 + rd.cls * .04;
+      const [x, z] = pts[i];
+      const a = pts[i === 0 && loop ? n - 2 : Math.max(0, i - 1)];
+      const b = pts[i === n - 1 && loop ? 1 : Math.min(n - 1, i + 1)];
+      const incoming = Math.hypot(x - a[0], z - a[1]), outgoing = Math.hypot(b[0] - x, b[1] - z);
+      const tx = (x - a[0]) / (incoming || 1) + (b[0] - x) / (outgoing || 1);
+      const tz = (z - a[1]) / (incoming || 1) + (b[1] - z) / (outgoing || 1);
+      const L = Math.hypot(tx, tz) || 1;
+      const miter = incoming && outgoing ? Math.min(1.55, Math.max(1, 2 / L)) : 1;
+      const nx = -tz / L * rd.w / 2 * miter, nz = tx / L * rd.w / 2 * miter, y = (rd.y ? rd.y[Math.round(i / (n - 1) * (rd.y.length - 1))] : 0) + .55 + rd.cls * .04;
       if (i) u += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       for (const s of [-1, 1]) {
         P.push(pts[i][0] + nx * s, y, pts[i][1] + nz * s);

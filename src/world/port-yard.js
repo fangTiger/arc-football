@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { rng, glowTex } from './kit.js';
 import { openBox } from './static-batch.js';
 import { LAYOUT } from './catalog.js';
-import { PORT } from './world.js';
+import { distToLine, PORT } from './world.js';
+import { inSite } from './site-footprint.js';
 
 const lampGrid = { x: PORT.x0 + 26, z: PORT.z0 + 40, spacing: 52, height: 34 };
 const lampColumns = Math.ceil((PORT.x1 - lampGrid.x) / lampGrid.spacing);
@@ -146,10 +147,16 @@ function equipment(scene, low) {
   }
 }
 
-function laneMarkings(scene) {
+function laneMarkings(scene, apron) {
   const width = PORT.x1 - PORT.x0 - 56, step = 17, dashes = Math.floor(width / step);
+  const marks = [];
+  if (apron) {
+    const { x, from, to } = apron;
+    for (const edge of [-11.5, 11.5]) marks.push([x + edge, (to + from) / 2, .18, to - from]);
+    for (let z = from + 6; z < to - 5; z += 10) marks.push([x, z, .18, 4.5]);
+  }
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: '#54515a' }), laneCenters.length * (dashes + 2));
+    new THREE.MeshBasicMaterial({ color: '#666069' }), laneCenters.length * (dashes + 2) + marks.length);
   mesh.name = 'port-lane-markings';
   const matrix = new THREE.Matrix4();
   let i = 0;
@@ -161,10 +168,25 @@ function laneMarkings(scene) {
       mesh.setMatrixAt(i++, matrix.makeScale(7, 1, .28).setPosition(PORT.x0 + 36 + step * j, yardBase + .22, z));
     }
   }
+  for (const [x, z, w, d] of marks) {
+    mesh.setMatrixAt(i, matrix.makeScale(w, 1, d).setPosition(x, .63, z));
+    mesh.setColorAt(i++, new THREE.Color('#fae2bc'));
+  }
   scene.add(mesh);
 }
 
-export function portYard(scene, lights, dock, low) {
+// 码头双塔之间保留车行通道，排队与通行线一直延伸到集卡道。
+function dockApron(scene, { x, from, to }) {
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(25, to - from).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#373b42' }));
+  floor.name = 'dock-apron';
+  floor.position.set(x, .615, (from + to) / 2);
+  scene.add(floor);
+
+}
+
+export function portYard(scene, lights, dock, low, roads = [], workshop) {
+  const apron = dock && { x: dock[0], from: dock[1] + 17, to: laneCenters[1] - 6.5 };
   const r = rng(41), palette = ['#734045', '#365982', '#326356', '#888b8a', '#895337', '#454c58'].map(color => new THREE.Color(color));
   const boxes = [];
   for (let x = PORT.x0 + 30; x < PORT.x1 - 30; x += 15) for (let z = PORT.z0 + 70; z < PORT.z1 - 18; z += 3.2) {
@@ -175,10 +197,14 @@ export function portYard(scene, lights, dock, low) {
     boxes.push([x, tiers, z]);
   }
   // 工坊前庭延伸到首条作业通道。按箱垛边缘留净距，保留其余箱垛的配色顺序。
+  const yardRoads = roads.filter(road => road.zone === 'port' || road.site === 'workshop');
   const stacks = [];
   for (const [x, tiers, z] of boxes) {
     const tint = palette[Math.floor(r() * palette.length)];
     if (Math.abs(x - workshopX) < 28 + 6 && z > workshopZ + 13 - 1.45 && z < workshopZ + 42 + 1.45) continue;
+    if (apron && Math.abs(x - apron.x) < 18.5 && z > apron.from - 1.45 && z < apron.to + 1.45) continue;
+    if (workshop && inSite(workshop, x, z, 7)) continue;
+    if (yardRoads.some(road => distToLine(road.pts, x, z) < road.w / 2 + 6.2)) continue;
     stacks.push([x, tiers, z, tint]);
   }
   const mesh = new THREE.InstancedMesh(openBox().translate(0, .5, 0).scale(12, 2.6, 2.9), containerMaterial(low), stacks.length);
@@ -189,9 +215,10 @@ export function portYard(scene, lights, dock, low) {
     mesh.setColorAt(i, tint);
   });
   scene.add(mesh);
+  if (apron) dockApron(scene, apron);
   portPools(scene, lights, low);
   equipment(scene, low);
-  if (!low) laneMarkings(scene);
+  if (!low) laneMarkings(scene, apron);
 
   // 防波堤和堤上的灯沿用原有岸线。
   const bw = new THREE.Mesh(new THREE.BoxGeometry(8, 3, 1), new THREE.MeshStandardMaterial({ color: '#2a2f38', roughness: .9 }));

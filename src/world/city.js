@@ -22,6 +22,7 @@ import { createVenueLod } from './lod.js';
 import { openBox } from './static-batch.js';
 import { portYard } from './port-yard.js';
 import { buildRooftops, addRoofBeacon } from './rooftops.js';
+import { buildVenueSite, planVenueSites } from './venue-sites.js';
 import { buildParkGround } from './parks.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, CANAL, CANAL_W, RAIL, RAIL_LINE,
   buildNetwork, buildLots, roadMesh, lampData } from './world.js';
@@ -342,18 +343,20 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const { ground, water } = terrain(scene, SK);
   const northGround = northTerrain(scene, quality);
   farRidges(scene, SK.hor);
-  const clear = LAYOUT.filter((p) => p.clear).map((p) => [p.pos[0], p.pos[1], p.clear]).concat(HEROES.map((h) => [h.x, h.z, h.w * 1.2])); // 地标塔带裙楼，让出的范围加大
+  const sites = planVenueSites();
+  const sitesById = new Map(sites.map(site => [site.id, site]));
+  const clear = [...sites, ...HEROES.map(h => [h.x, h.z, h.w * 1.2])];
   const net = buildNetwork(clear, { quality });
   const br = net.majors.find(m => m.name === 'bridge');
   const skyline = harbourSkyline(scene, quality, br, northGround);
   const harbourTime = quality === 'low' ? null : { value: 0 };
   buildings(scene, skyline.lots, { harbour: true, windowTime: harbourTime }).name = 'harbour-skyline';
   const roads = roadMesh([...net.roads, ...skyline.roads]); scene.add(roads.mesh);
-  const lots = buildLots(net.majors, clear, { quality });
+  const lots = buildLots(net.majors, clear, { quality, roads: net.roads });
   const L = lampData(net.roads);
   // 金融区：高街区合并成“裙楼 + 塔楼”，被取代的地块不再进普通楼的实例
   const beacons = [...skyline.beacons];
-  const fin = buildFinance(scene, lots, L, beacons);
+  const fin = buildFinance(scene, lots, L, beacons, sites);
   const leds = buildScreens(scene); // 金融区 LED 屏（一张图集、一次绘制）
   const streetLots = lots.filter((b) => !fin.used.has(b));
   const places = {}, ptrees = [];
@@ -366,13 +369,14 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const mids = midLots({ quality }); streetBuildings(scene, mids);
   heroes(scene, beacons, quality);
   for (const b of streetLots) if (b.h > 190) addRoofBeacon(beacons, b.x, b.h, b.z);
+  const siteLods = sites.map(site => buildVenueSite(scene, site, L, { quality }));
   const parkLampStart = L.length / 7;
   const parkTrees = [];
   buildParkGround(scene, ground, { roads: net.roads, clearance, clear, lamps: L, trees: parkTrees, quality });
   const parkLampEnd = L.length / 7;
   addTrees(scene, parkTrees, { park: true });
   L.push(...plaza(scene, ptrees)); addTrees(scene, ptrees);
-  const boxes = portYard(scene, L, LAYOUT.find(place => place.id === 'dock').pos, quality === 'low');
+  const boxes = portYard(scene, L, LAYOUT.find(place => place.id === 'dock').pos, quality === 'low', net.roads, sitesById.get('workshop'));
   darkLands(scene, L, quality === 'low');
   const dome = coreDome(scene);
   // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
@@ -423,7 +427,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
       lods.push([p.id, exterior]);
       lod[p.id] = exterior.info;
     }
-    places[p.id] = { ...p, ...built, world: (v) => v && built.group.localToWorld(v.clone()) };
+    places[p.id] = { ...p, ...built, site: sitesById.get(p.id), world: (v) => v && built.group.localToWorld(v.clone()) };
   }
   scene.updateMatrixWorld(true);
   // 远看时体育场是“水边一颗发光的宝石”：一层随距离增强的柔光（2 km 内看不到，10 km 外最亮），补偿远处变小的亮部
@@ -457,6 +461,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
     const { position } = camera;
     if (++lodFrames >= 6 || position.distanceToSquared(lastLodCamera) > 20 ** 2) {
       for (const [, exterior] of lods) exterior.update(position);
+      for (const site of siteLods) site.update(position);
       lastLodCamera.copy(position);
       lodFrames = 0;
     }

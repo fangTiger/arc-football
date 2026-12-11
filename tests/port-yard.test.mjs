@@ -25,10 +25,17 @@ test('堆场光池与高杆灯共用坐标，箱垛与设备各用一个实例�
       assert.equal(boxes.geometry.index.count, 30);
       assert.equal(boxes.material.emissive.getHex(), 0);
       const matrix = new THREE.Matrix4();
+      const apron = scene.getObjectByName('dock-apron');
+      assert.ok(apron?.isMesh, '码头门楼与集卡道之间应铺设通道');
+      assert.equal(apron.position.x, dock[0]);
+      assert.ok(apron.position.z - apron.geometry.parameters.height / 2 <= dock[1] + 22);
       const tiers = new Set();
       for (let i = 0; i < boxes.count; i++) {
         boxes.getMatrixAt(i, matrix);
         tiers.add(matrix.elements[5]);
+        const [x, , z] = matrix.elements.slice(12, 15);
+        assert.ok(Math.abs(x - apron.position.x) >= 18.5 ||
+          Math.abs(z - apron.position.z) >= apron.geometry.parameters.height / 2 + 1.45, '箱垛不能占据码头通道');
       }
       assert.deepEqual([...tiers].sort(), [1, 2, 3, 4]);
       const polePositions = new Set();
@@ -47,7 +54,7 @@ test('堆场光池与高杆灯共用坐标，箱垛与设备各用一个实例�
         same(equipment.parent, scene, '设备应挂在场景根上');
         assert.ok(equipment.count > 0);
       }
-      assert.equal(scene.children.length, low ? 5 : 6);
+      assert.equal(scene.children.length, low ? 6 : 7);
     }
   } finally {
     globalThis.document = previousDocument;

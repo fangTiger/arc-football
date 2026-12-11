@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { rng } from './kit.js';
 import { LAMP_GLSL, LAMP_U } from './facade.js';
-import { isMarketTrafficRoad, marketCarsPerLane, marketCrossing, marketSpeed } from './market-crossing.js';
+import { isMarketTrafficRoad, marketCrossing, marketSpeed } from './market-crossing.js';
 
 const textureWidth = 512;
 const fleetSize = 660;
 const paints = ['#647b91', '#cbcabd', '#769089', '#976559', '#454e60', '#a38b67', '#596986'];
 
 function lanePoints(road, direction) {
-  const vertices = road.cls >= 2 && !road.y ? [road.pts[0], road.pts.at(-1)] : road.pts;
+  const vertices = road.pts;
   const points = [], distances = [0];
-  const loop = road.name === 'ring';
+  const loop = vertices.length > 2 && Math.hypot(vertices[0][0] - vertices.at(-1)[0], vertices[0][1] - vertices.at(-1)[1]) < .01;
   let length = 0;
   for (let i = 0; i < vertices.length; i++) {
     const [x, z] = vertices[i];
@@ -30,7 +30,7 @@ function lanePoints(road, direction) {
 export function packTraffic(roads, waterfront) {
   // 桥面继续使用交易车辆，氛围车流集中在滨海与放射主路。
   const selected = roads.filter(road => road.name !== 'bridge' && road.name !== 'ramp'
-    && road.name !== 'island' && (road.cls < 2 || (road.cls === 2 && road.zone !== 'sub') || isMarketTrafficRoad(road)));
+    && road.name !== 'island' && (road.cls < 2 || (road.cls === 2 && road.zone !== 'sub') || road.name === 'site-edge' || isMarketTrafficRoad(road)));
   const pairs = [...selected, ...waterfront].map(road => {
     const lanes = [lanePoints(road, 1), lanePoints(road, -1)];
     const length = (lanes[0].length + lanes[1].length) * .5;
@@ -39,7 +39,7 @@ export function packTraffic(roads, waterfront) {
     const market = isMarketTrafficRoad(road);
     const spacing = approach ? 46 : shore ? 500 : road.name === 'ring' ? 55
       : road.name === 'shore' ? 105 : road.name === 'radial' ? 100
-      : road.cls === 0 ? 290 : road.cls === 1 ? 165 : road.zone === 'city' ? 1300 : 420;
+      : road.name === 'site-edge' ? 820 : road.cls === 0 ? 290 : road.cls === 1 ? 165 : road.zone === 'city' ? 1300 : 420;
     return { lanes, length, spacing, market, shore, approach };
   }).filter(pair => pair.length >= 34);
   const weight = pairs.reduce((sum, pair) => sum + (pair.market ? 0 : pair.length / pair.spacing), 0);
@@ -47,12 +47,12 @@ export function packTraffic(roads, waterfront) {
   const random = rng(1847);
   let remainder = .5;
   for (const { lanes, length, spacing, market, shore, approach } of pairs) {
-    const quota = market ? marketCarsPerLane : length / spacing * fleetSize / (2 * weight);
+    const crossing = market && marketCrossing(lanes[0].road);
+    const quota = crossing ? crossing.carsPerLane : length / spacing * fleetSize / (2 * weight);
     const count = Math.min(Math.max(approach ? 3 : shore ? 1 : 0, Math.floor(quota + remainder)),
       Math.floor(length / (market ? 46 : 22)));
     remainder = (quota + remainder) % 1;
     if (!count) continue;
-    const crossing = market && marketCrossing(lanes[0].road);
     const timed = crossing && crossing.fraction > 0 && crossing.fraction < 1;
     for (const route of lanes) {
       routes.push(route);

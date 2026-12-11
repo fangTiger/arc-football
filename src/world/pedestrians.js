@@ -8,7 +8,7 @@ const hair = ['#28212d', '#3f2d2c', '#302d30', '#6c4c39'];
 
 export function walkingAreas({ roads, places, marketRoad, crossing, plazaTrees, distToLine, onLand, clearance }) {
   const groundRoads = roads.filter(road => !road.y && road.name !== 'bridge').map(road => ({
-    road, pts: road.cls >= 2 ? [road.pts[0], road.pts.at(-1)] : road.pts,
+    road, pts: road.pts,
   }));
   const patches = [];
   const random = rng(7309);
@@ -89,6 +89,13 @@ export function walkingAreas({ roads, places, marketRoad, crossing, plazaTrees, 
 
   for (const place of Object.values(places)) {
     // 放映厅已有贴合台阶和门前灯池的人群。
+    if (place.site) {
+      const { site } = place;
+      patch(site.x, site.z, Math.max(site.right - site.left, site.front - site.back), add => {
+        for (const [x, z, dx, dz, y] of site.walks) add(x, z, dx, dz, { y });
+      });
+      continue;
+    }
     if ((!place.clear && !place.frontage) || !place.hub || place.id === 'cinema') continue;
     const [x, z] = place.pos;
     const front = place.frontage ?? Math.max(place.hub.z + 4.1, place.clear * .52);

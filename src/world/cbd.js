@@ -9,9 +9,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { rng, glowTex, neon, disk } from './kit.js';
 import { facade, DISTRICT_INDEX, LAMP_U, LAMP_GLSL } from './facade.js';
 import { STADIUM_U } from './city-stadium.js';
-import { ZONES, RING, ROAD_W } from './world.js';
+import { goldSightlineHeight, ZONES, RING, ROAD_W } from './world.js';
 import { addRoofBeacon } from './rooftops.js';
 import { LAYOUT } from './catalog.js';
+import { siteUV, SITE_ROAD_WIDTH } from './site-footprint.js';
 
 // ---------- 单位几何体（底在 y=0、顶在 y=1、平面占 [-0.5, 0.5]） ----------
 const flat = (g) => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
@@ -64,7 +65,7 @@ const pick = (r, list) => { let u = r() * list.reduce((s, [, p]) => s + p, 0); f
  * @param L 点光数组（停机坪灯和屋顶花园灯写进去）
  * @returns { used: 被裙楼 / 塔楼取代的地块集合, ... }
  */
-export function buildFinance(scene, lots, L, beacons) {
+export function buildFinance(scene, lots, L, beacons, sites = []) {
   FIN_PARTS.length = 0;
   const Z = ZONES.cbd, ca = Math.cos(Z.ang), sa = Math.sin(Z.ang), r = rng(61), C = collector();
   const toW = (u, v) => [Z.c[0] + u * ca - v * sa, Z.c[1] + u * sa + v * ca];
@@ -76,15 +77,26 @@ export function buildFinance(scene, lots, L, beacons) {
     if (!blocks.has(key)) blocks.set(key, []);
     blocks.get(key).push({ b, u, v });
   }
+  const financeSites = sites.filter(site => site.angle === Z.ang);
   const used = new Set(), trees = [], glow = [], spires = [];
   let towersN = 0;
   for (const arr of blocks.values()) {
     arr.sort((p, q) => q.b.h - p.b.h);
     if (arr[0].b.h < 58) continue; // 低街区保持原样（中低层幕墙楼）
     let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
-    for (const { b, u, v } of arr) { u0 = Math.min(u0, u - b.w / 2); u1 = Math.max(u1, u + b.w / 2); v0 = Math.min(v0, v - b.d / 2); v1 = Math.max(v1, v + b.d / 2); used.add(b); }
+    for (const { b, u, v } of arr) {
+      u0 = Math.min(u0, u - b.w / 2); u1 = Math.max(u1, u + b.w / 2);
+      v0 = Math.min(v0, v - b.d / 2); v1 = Math.max(v1, v + b.d / 2);
+    }
     u0 -= 3; u1 += 3; v0 -= 3; v1 += 3;
     const pw = u1 - u0, pd = v1 - v0, [px, pz] = toW((u0 + u1) / 2, (v0 + v1) / 2), rot = -Z.ang;
+    // 裙楼取地块外包矩形，凹角处也须为场所环路留净距。
+    if (financeSites.some(site => {
+      const [u, v] = siteUV(site, px, pz), pad = SITE_ROAD_WIDTH;
+      return u + pw / 2 > site.left - pad && u - pw / 2 < site.right + pad &&
+        v + pd / 2 > site.back - pad && v - pd / 2 < site.front + pad;
+    })) continue;
+    for (const { b } of arr) used.add(b);
     const ph = 4.5 * (4 + Math.floor(r() * 3)); // 4–6 层裙楼
     C.add('box', { x: px, z: pz, w: pw, h: ph, d: pd, rot, style: 6, occ: .35 + r() * .2 });
     glow.push([px, pz, pw * 1.35, pd * 1.35, rot]);
@@ -99,7 +111,8 @@ export function buildFinance(scene, lots, L, beacons) {
       const cu = Math.max(u0 + s / 2 + 3, Math.min(u1 - s / 2 - 3, u)), cv = Math.max(v0 + s / 2 + 3, Math.min(v1 - s / 2 - 3, v)), [tx, tz] = toW(cu, cv);
       // 紧邻金店东南角的塔身在本裙房内收分，留出总览看向金冠的街廊。
       const width = Math.hypot(tx - goldX, tz - goldZ) < 60 ? Math.min(s, 29) : s;
-      tower(C, r, { x: tx, z: tz, s: width, H: Math.max(70, b.h * 1.08), y: ph, rot, L, beacons, spires, trees });
+      const limit = Math.max(30, goldSightlineHeight(tx, tz, width * .8 + 9) - ph - 29);
+      tower(C, r, { x: tx, z: tz, s: width, H: Math.min(Math.max(70, b.h * 1.08), limit), y: ph, rot, L, beacons, spires, trees });
       towersN++;
     }
   }

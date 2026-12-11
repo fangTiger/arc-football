@@ -125,7 +125,7 @@ export function buildStreetStyle(scene, roads, lots, quality, places, plazaTrees
   const signTime = { value: 0 }, neonPanels = [];
   const { ang, c, sp } = ZONES.mkt;
   const sin = Math.sin(ang), cos = Math.cos(ang);
-  const streets = roads.filter(road => road.zone === 'mkt' && road.axis === 0 && road.pts.length >= 7);
+  const streets = roads.filter(road => road.zone === 'mkt' && road.axis === 0 && Math.hypot(road.pts.at(-1)[0] - road.pts[0][0], road.pts.at(-1)[1] - road.pts[0][1]) >= 80);
   const marketLots = lots.filter(lot => residentialStyle(lot) === 8 && Math.abs(lot.rot + ang) < .01);
   for (const road of streets) {
     const [a, b] = [road.pts[0], road.pts.at(-1)];
