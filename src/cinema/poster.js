@@ -9,10 +9,10 @@ const characters = new Map();
 const posters = new WeakMap();
 const dataUrls = new WeakMap();
 
-export function characterCanvas(role, language = lang()) {
-  const key = role === 'teacher' ? role : language;
+export function characterCanvas(role, language = lang(), mood = role === 'teacher' ? 'explain' : 'happy') {
+  const key = (role === 'teacher' ? role : language) + ':' + mood;
   if (!characters.has(key)) {
-    const svg = role === 'teacher' ? coinSVG(320, 'explain') : botSVG(280, 'happy', language);
+    const svg = role === 'teacher' ? coinSVG(320, mood) : botSVG(280, mood, language);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     characters.set(key, image.decode().then(() => {

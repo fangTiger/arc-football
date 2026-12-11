@@ -12,6 +12,7 @@ const screenZ = -15, screenY = 9.72, screenW = 29.6, screenH = screenW * 9 / 16;
 const curveDepth = 1.46;
 const { lerp, smoothstep } = THREE.MathUtils;
 const projectorX = 6.25;
+const pulse = progress => progress > 0 && progress < 1 ? Math.sin(Math.PI * progress) ** 2 : 0;
 
 function curvedScreen(width, height) {
   const geometry = new THREE.PlaneGeometry(width, height, 40, 1);
@@ -145,21 +146,26 @@ export function createCinemaScene(frameScreen) {
   scene.add(front, bezel, screen);
 
   let poolTexture;
+  const hostTrim = trim.clone(), hostBronze = bronze.clone();
+  hostTrim.transparent = hostBronze.transparent = true;
   const stands = [-1, 1].map(side => {
-    const x = side * 16.35;
+    const group = new THREE.Group();
+    group.position.set(side * 16.35, 0, -12.05);
+    scene.add(group);
     const pool = lightPool('#f5a36d', 3.25, .30);
     poolTexture ??= pool.material.map.clone();
     pool.material.map = poolTexture;
-    pool.position.set(x, .723, -11.7);
-    scene.add(pool);
-    mesh(scene, cube, trim, x, .81, -12.05, 2.12, .23, 1.42);
-    mesh(scene, cube, bronze, x, .93, -12.05, 1.85, .075, 1.12);
+    pool.position.set(0, .723, .35);
+    group.add(pool);
+    mesh(group, cube, hostTrim, 0, .81, 0, 2.12, .23, 1.42);
+    mesh(group, cube, hostBronze, 0, .93, 0, 1.85, .075, 1.12);
     const height = side < 0 ? 3.62 : 3.43;
-    const art = mesh(scene, plane, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .08 }),
-      x, .93 + height / 2, -12.05, height, height);
+    const art = mesh(group, plane, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .08 }),
+      0, .93 + height / 2, 0, height, height);
     art.visible = false;
-    return { art, role: side < 0 ? 'teacher' : 'student',
-      label: sign(scene, 1.85, .37, x, .98, -11.31, { aspectCorrect: true, fill: '#312736', ink: '#ffe0ba', size: 132 }) };
+    const label = sign(group, 1.85, .37, 0, .98, .74, { aspectCorrect: true, fill: '#312736', ink: '#ffe0ba', size: 132 });
+    label.face.material.transparent = true;
+    return { group, side, art, height, label, nextGesture: 5 + side + Math.random(), frames: [] };
   });
   const beam = projectorBeam(scene);
   const animate = addAudience(scene, cube);
@@ -168,6 +174,46 @@ export function createCinemaScene(frameScreen) {
   const videoMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(.85) });
   let disposed = false, selected, language, aspect, request = 0;
   let screening = false, move = 1, from = 0, framing = 0;
+  let stageTime = 0, presentUntil = 0, returnedAt = -1, wasReduced = reduced.matches;
+
+  function frameHosts(amount) {
+    for (const { group, side } of stands) {
+      group.position.x = side * (16.35 + 3 * amount);
+      group.position.y = -.78 * amount;
+      group.visible = amount < .98;
+      for (const { material } of group.children) material.opacity = 1 - amount;
+    }
+  }
+
+  function poseHosts(dt) {
+    const still = reduced.matches;
+    if (still && wasReduced) return;
+    wasReduced = still;
+    if (still) { presentUntil = 0; returnedAt = -1; }
+    else stageTime += dt;
+    const present = presentUntil - stageTime;
+    const land = .22 * pulse((stageTime - returnedAt) / .4);
+    for (const host of stands) {
+      const { art, side, height, frames } = host;
+      const elapsed = stageTime - host.nextGesture;
+      const gesture = still ? 0 : pulse(elapsed / .55);
+      if (elapsed >= .55) host.nextGesture = stageTime + 3.45 + 3 * Math.random();
+      const phase = stageTime * (1.9 + .2 * side) + side * .8;
+      const breath = still ? 0 : .018 * Math.sin(phase);
+      const sway = still ? 0 : .027 * Math.sin(phase * .77);
+      const wobble = side > 0 ? .075 * gesture * Math.cos(elapsed * 12) : 0;
+      const tilt = sway + wobble + side * .108 * pulse(present / 1.2);
+      const hop = side < 0 ? .19 * gesture : 0;
+      // 倾斜和呼吸时以立牌脚底为支点。
+      art.scale.y = height * (1 + breath);
+      const half = art.scale.y / 2;
+      art.position.x = -half * Math.sin(tilt);
+      art.position.y = .93 + half * Math.cos(tilt) + Math.max(hop, land);
+      art.rotation.z = tilt;
+      const frame = frames[Number(present > 0)];
+      if (frame && art.material.map !== frame) art.material.map = frame;
+    }
+  }
 
   function attachVideo(video) {
     videoMaterial.map?.dispose();
@@ -190,6 +236,8 @@ export function createCinemaScene(frameScreen) {
     screening = active;
     from = framing;
     move = 0;
+    if (active) presentUntil = 0;
+    if (reduced.matches) frameHosts(Number(active));
   }
 
   function apply(material, canvas) {
@@ -200,7 +248,8 @@ export function createCinemaScene(frameScreen) {
     material.needsUpdate = true;
   }
 
-  function select(ep) {
+  function select(ep, present = true) {
+    if (present && !screening && !reduced.matches) presentUntil = stageTime + 1.2;
     selected = ep;
     const key = ++request;
     const current = lang();
@@ -220,6 +269,8 @@ export function createCinemaScene(frameScreen) {
 
   return {
     scene, camera, grade, select, attachVideo, setScreening,
+    hostStats: () => ({ hosts: stands.every(({ group }) => !group.visible) ? 'hidden' :
+      screening ? 'leaving' : stands[0].group.position.y < 0 ? 'returning' : 'stage' }),
     update(dt, now) {
       const video = videoMaterial.map?.image;
       if (video && video.readyState >= video.HAVE_CURRENT_DATA) {
@@ -227,10 +278,17 @@ export function createCinemaScene(frameScreen) {
         videoMaterial.map.needsUpdate = true;
       }
       if (!reduced.matches) animate(now / 1000);
-      if (aspect === camera.aspect && move === 1) return;
+      const moving = move < 1;
+      if (moving) {
+        const previous = framing;
+        move = reduced.matches ? 1 : Math.min(1, move + dt / .85);
+        framing = lerp(from, Number(screening), smoothstep(move, 0, 1));
+        frameHosts(framing);
+        if (previous > 0 && framing === 0 && !reduced.matches) returnedAt = stageTime + dt;
+      }
+      if (!screening && framing === 0) poseHosts(dt);
+      if (aspect === camera.aspect && !moving) return;
       aspect = camera.aspect;
-      move = reduced.matches ? 1 : Math.min(1, move + dt / .85);
-      framing = lerp(from, Number(screening), smoothstep(move, 0, 1));
       const compact = innerWidth <= 760;
       const fitFov = width => THREE.MathUtils.radToDeg(2 * Math.atan(screenW / ((21 - screenZ - curveDepth) * width * aspect * 2)));
       const watchFov = Math.max(40, fitFov(.80));
@@ -258,21 +316,28 @@ export function createCinemaScene(frameScreen) {
       language = next;
       const zh = next === 'zh';
       exits.forEach(exit => exit.paint(zh ? '出口' : 'EXIT'));
-      stands.forEach(({ art, role, label }) => {
-        label.paint(role === 'teacher' ? (zh ? 'U 老师' : 'Prof. U') : (zh ? '小 402' : '402'));
-        void characterCanvas(role, next).then(canvas => {
+      stands.forEach(host => {
+        const { art, side, label, height } = host;
+        const teacher = side < 0;
+        label.paint(teacher ? (zh ? 'U 老师' : 'Prof. U') : (zh ? '小 402' : '402'));
+        const role = teacher ? 'teacher' : 'student';
+        void Promise.all([teacher ? 'explain' : 'idle', 'happy'].map(mood => characterCanvas(role, next, mood))).then(canvases => {
           if (disposed || language !== next) return;
-          apply(art.material, canvas);
-          art.scale.x = art.scale.y * canvas.width / canvas.height;
+          host.frames.forEach(texture => texture.dispose());
+          host.frames = canvases.map(canvas => new THREE.CanvasTexture(canvas));
+          for (const texture of host.frames) texture.colorSpace = THREE.SRGBColorSpace;
+          art.material.map = host.frames[Number(!screening && !reduced.matches && presentUntil > stageTime)];
+          art.material.needsUpdate = true;
+          art.scale.x = height * canvases[0].width / canvases[0].height;
           art.visible = true;
         }).catch(error => console.warn('放映厅立牌绘制失败：', error));
       });
-      if (selected) select(selected);
+      if (selected) select(selected, false);
     },
     dispose() {
       disposed = true;
       attachVideo(null);
-      disposeMarket(scene, [cube, plane, videoMaterial]);
+      disposeMarket(scene, [cube, plane, videoMaterial, ...stands.flatMap(host => host.frames)]);
     },
   };
 }

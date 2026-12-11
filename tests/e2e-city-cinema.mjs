@@ -159,6 +159,7 @@ export async function testCinema(test, open, settled) {
     await page.getByRole('button', { name: '节目单', exact: true }).waitFor();
     await page.waitForFunction(() => document.querySelector('.cinema-screen-video')?.currentTime > 0);
     await page.waitForFunction(z => window.__debug.place().camera[2] < z - 1, defaultCamera[2]);
+    await page.waitForFunction(() => window.__debug.cinema?.().hosts === 'hidden');
     const frame = await page.evaluate(() => window.__debug.place());
     assert.equal(frame.renderPaused, false);
     assert.ok(frame.render.calls > 20 && frame.render.triangles > 50_000);
@@ -170,6 +171,7 @@ export async function testCinema(test, open, settled) {
     await captions.getByText('测试字幕', { exact: true }).waitFor();
     await controls.getByRole('button', { name: '暂停', exact: true }).click();
     assert.equal(await video.evaluate(node => node.paused), true);
+    assert.equal(await page.evaluate(() => window.__debug.cinema().hosts), 'hidden');
     assert.equal(await panel.isVisible(), false);
     await controls.getByRole('button', { name: '播放', exact: true }).click();
     assert.equal(await video.evaluate(node => node.textTracks[0].mode), 'hidden');
@@ -217,6 +219,7 @@ export async function testCinema(test, open, settled) {
     assert.equal(await video.getAttribute('src'), null);
     assert.equal(await video.evaluate(node => [...node.querySelectorAll('track')].every(track => !track.hasAttribute('src'))), true);
     assert.equal(await page.evaluate(() => window.__debug.audio().screening), false);
+    await page.waitForFunction(() => window.__debug.cinema?.().hosts === 'stage');
     await page.waitForFunction(z => Math.abs(window.__debug.place().camera[2] - z) < .01, defaultCamera[2])
       .catch(async error => {
         const { camera, renderPaused, render } = await page.evaluate(() => window.__debug.place());
@@ -297,6 +300,7 @@ export async function testCinema(test, open, settled) {
         const captionBox = await page.locator('.cinema-screen-captions').boundingBox();
         const controlsBox = await controls.boundingBox();
         assert.ok(captionBox.y + captionBox.height < controlsBox.y);
+        await page.waitForFunction(() => window.__debug.cinema?.().hosts === 'hidden');
         await shot(page, name + '-3-screening');
         console.log('放映厅放映绘制 ' + name, await page.evaluate(() => {
           const { calls, triangles } = window.__debug.place().render;

@@ -17,6 +17,8 @@ export async function loadCinema() {
         }) : null;
         const program = createProgram(context, ep => screening.select(ep));
         const screening = createScreening(context, room, program);
+        const debug = window.__debug ??= {};
+        if (room) debug.cinema = room.hostStats;
         const routeToEpisode = route => {
           screening.bind(context.place.signal);
           program.focus(episodeBySlug(route.params.get('ep') ?? route.params.get('lesson')));
@@ -31,7 +33,11 @@ export async function loadCinema() {
           onRoute: routeToEpisode,
           suspend() { cinemaVisit.leave(); },
           localize() { room?.localize(); program.localize(); screening.localize(); },
-          dispose() { screening.dispose(); room?.dispose(); },
+          dispose() {
+            screening.dispose();
+            room?.dispose();
+            if (debug.cinema === room?.hostStats) delete debug.cinema;
+          },
         };
       },
     }),
