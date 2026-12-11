@@ -93,8 +93,10 @@ const lookupEntryCityBudget = 450;
 const lookupEntryShellBudget = 200;
 // 地图近期快照请求入口与标签显示约占 0.4 kB gzip。
 const recentCityBudget = 500;
+// 两座金融地标的取景和汇兑所程序化立面随城市分块交付。
+const exchangeFxCityBudget = 1_200;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
@@ -207,6 +209,8 @@ log('第九期首包增量 ' + (initialGzip - beforeGoldApartmentsGzip) + ' B gz
 export const goldApartmentsGzip = {};
 // 交易所挂牌原因与场所详情、报告的语言刷新代码合计实测增加 212 B gzip，另留 300 B。
 const exchangeLanguageBudget = 512;
+// 三面屏墙、侧翼读数、倒影与中央舞台只随交易大厅加载。
+const exchangeHallBudget = 850;
 for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['exchange', '交易所']]) {
   const entry = 'src/venue/' + id + '/index.js';
   assert.ok(interiors.includes(entry), label + '应按需加载');
@@ -214,7 +218,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget : 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget + exchangeHallBudget : 80_000);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -369,7 +373,9 @@ const harborMarketLandmarkBudget = 3_200;
 const civicLandmarkBudget = 3_450;
 // 巨屏上新海报与日期轮播约增加 0.30 kB gzip。
 const cinemaScheduleExteriorBudget = 300;
-budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + cinemaScheduleExteriorBudget);
+// 交易所幕墙、两层四面围屏与发光楼冠仅随地图外观加载。
+const exchangeExteriorBudget = 3_200;
+budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300 + cinemaExteriorBudget + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + cinemaScheduleExteriorBudget + exchangeExteriorBudget);
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
@@ -432,7 +438,7 @@ const cinemaCatalogBudget = 600;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + exchangeFxCityBudget + exchangeExteriorBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

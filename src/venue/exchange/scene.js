@@ -4,12 +4,12 @@ import { bus } from '../../bus.js';
 import { createAmbient } from '../ambient.js';
 import { disposeMarket, hash } from '../market-scene.js';
 import { VENUE_GRADE } from '../scene-kit.js';
-import { buildHall } from './hall.js';
+import { bellSpot, buildHall } from './hall.js';
 import { exchangeRow } from './hud.js';
 import { createBlockTrades, exchangeInitial } from './rules.js';
 import { createScreens } from './screens.js';
 
-const grade = { ...VENUE_GRADE, exposure: 1.02, bloom: [.33, .43, .88], vig: .54, contrast: 1.08 };
+const grade = { ...VENUE_GRADE, exposure: 1, bloom: [.22, .47, .94], vig: .52, contrast: 1.08 };
 
 export function createInterior({ engine, applyDetails, showDetail, markTransaction, supplies, enrich }) {
   const scene = new THREE.Scene();
@@ -17,23 +17,20 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
   scene.fog = new THREE.FogExp2('#162a40', .014);
   // 将主体对准抽屉左侧的可用区域。
   const camera = new THREE.PerspectiveCamera(46, 1, .1, 160);
-  camera.position.set(8.75, 11.08, 27.2);
-  camera.lookAt(7.1, 10.75, -5.8);
+  camera.position.set(6.5, 9.8, 28.8);
+  camera.lookAt(7, 7.9, -8);
 
-  scene.add(new THREE.HemisphereLight('#c0ddef', '#84715e', 1.55));
-  const screenLight = new THREE.DirectionalLight('#94cee9', 1.37);
+  scene.add(new THREE.HemisphereLight('#c6dbe0', '#89705a', 1.43));
+  const screenLight = new THREE.DirectionalLight('#a7d2dc', .99);
   screenLight.position.set(-4, 11, -8);
-  const interiorLight = new THREE.DirectionalLight('#ffe2b3', .88);
+  const interiorLight = new THREE.DirectionalLight('#ffe0aa', 1.38);
   interiorLight.position.set(6, 15, 6);
   scene.add(screenLight, interiorLight);
 
   const { bell, desks } = buildHall(scene);
   const screens = createScreens(scene);
-  // 取弧屏外框最靠前的两端和敲钟台的外角，包含大屏右侧的两块面板。
-  const focusPoints = [
-    [[-15.8, 15.8], [4.175, 14.825], [-10.89]],
-    [[-6.3, 6.3], [0, 4.53], [-11.495, -7.865]],
-  ].flatMap(([xs, ys, zs]) => xs.flatMap(x => ys.flatMap(y => zs.map(z => new THREE.Vector3(x, y, z)))));
+  // 主行情与开市台放在固定抽屉左侧，两翼向画面边缘延伸。
+  const focusPoints = [...screens.framing, new THREE.Vector3(-6.05, 0, -1.34), new THREE.Vector3(6.05, 0, -1.34)];
   const projected = new THREE.Vector3();
   function focusBounds() {
     const canvas = engine.renderer?.domElement;
@@ -49,7 +46,7 @@ export function createInterior({ engine, applyDetails, showDetail, markTransacti
   let visit, supplyAt = 0, bellAt = -Infinity, lastLift = -Infinity, actor, plays = 0, bellRings = 0;
   let enriching, retryAt = 0;
   let animateCounter = false, activeTrade, activeListing;
-  const bellPoint = new THREE.Vector3(0, 4.1, -9.68);
+  const bellPoint = new THREE.Vector3(...bellSpot).add(new THREE.Vector3(0, -.35, 0));
   const deskPoint = new THREE.Vector3();
   const ambient = createAmbient({
     scene, seed: 117, minimum: desks.length, recent: () => state.recent,

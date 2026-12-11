@@ -3,8 +3,8 @@ import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 场所构建器：每个场所返回 { id, group, anchor（标签位置）, hub（数据流端点）, update? }
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, prism, torus } from './kit.js';
+import { buildFx as fx } from '../venue/fx/exterior.js';
+import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, torus } from './kit.js';
 import { fbox } from './facade.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
@@ -31,109 +31,6 @@ const boxMat = () => new THREE.MeshStandardMaterial({ roughness: .55, metalness:
 const boxGeo = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 // ---------------- 金融区 ----------------
-function fx() {
-  const g = new THREE.Group();
-  g.add(box(58, 5, 40, stone, 0, 0, 0));
-  // 入口退台：三级宽台阶 + 中间平台，逐级后退
-  for (let i = 0; i < 3; i++) g.add(box(62 - i * 3, 1.25, 4, stone, 0, i * 1.25, 27 - i * 3));
-  g.add(box(56, .2, 9, new THREE.MeshStandardMaterial({ color: '#2a3245', roughness: .35, metalness: .3 }), 0, 5, 17));
-  g.add(fbox(50, 18, 30, { base: '#141b2a', style: 1, district: 1, temp: 0, occ: .45, seed: .31 }, 0, 5, -2));
-  const colM = new THREE.MeshStandardMaterial({ color: '#cfd6e4', roughness: .35, metalness: .1, emissive: '#3d5a9c', emissiveIntensity: .12 });
-  for (let i = 0; i < 9; i++) {
-    const x = -22 + i * 5.5;
-    g.add(box(3.4, 1.1, 3.4, stone, x, 5, 15)); g.add(box(2.8, .5, 2.8, colM, x, 6.1, 15)); // 立柱底座（方础 + 圆盘）
-    g.add(cyl(1.1, 1.3, 14.4, colM, x, 6.6, 15, 12));
-    g.add(box(3, .7, 3, colM, x, 20.3, 15)); // 柱头
-  }
-  // 内凹入口：柱廊后方一道暖光门洞
-  g.add(box(16, 11, 1.2, new THREE.MeshStandardMaterial({ color: '#0a0d14', roughness: .8 }), 0, 5, 12.6));
-  g.add(box(13, 9, .3, neon('#ffd9a8', .75), 0, 5.6, 13.3));
-  g.add(lightPool('#ffd9a8', 14, .35).translateZ(19));
-  const ped = new THREE.Mesh(prism([[-28, 0], [28, 0], [0, 7]], 3), stone);
-  ped.position.set(0, 21, 14); g.add(ped);
-  g.add(box(56, .35, 3.4, neon(C.gold, 1.3), 0, 21, 15.6));
-  // 屋顶汇率大屏（蓝金翻牌）
-  const [c, x] = canvas(1600, 760);
-  function setRate(title, rate, detail) {
-    x.fillStyle = '#04070f'; x.fillRect(0, 0, 1600, 760);
-    x.strokeStyle = C.gold; x.lineWidth = 10; x.strokeRect(14, 14, 1572, 732);
-    x.textAlign = 'center'; x.font = '700 72px sans-serif'; x.fillStyle = '#9fb8ff';
-    x.fillText(title, 800, 130, 1460);
-    x.font = '600 58px monospace'; x.fillText('EURC / USDC', 800, 240);
-    x.fillStyle = C.gold; x.font = '800 200px monospace'; x.fillText(rate, 800, 510, 1460);
-    x.font = '600 50px sans-serif'; x.fillText(detail, 800, 665, 1460);
-    scr.needsUpdate = true;
-  }
-  // v4：汇兑所是一栋塔——柱廊是塔的入口裙楼，塔顶四面中的南北两面是汇率巨屏
-  const TH = 176, TW = 40, TD = 30;
-  g.add(fbox(TW, TH, TD, { base: '#121a28', style: 1, district: 1, temp: 23, occ: .52, seed: .47 }, 0, 23, -6));
-  // v6：汇率巨屏嵌进塔冠——塔冠是一段 27 米高的深色结构框，两侧竖鳍、上下檐口把屏幕框住，屏幕与立面齐平，不再像外挂的一块板
-  const crown = 23 + TH, scr = tex(c), CH = 27, frame = new THREE.MeshStandardMaterial({ color: '#10151e', roughness: .45, metalness: .7 });
-  g.add(box(TW, CH, TD, frame, 0, crown, -6));
-  for (const sgn of [1, -1]) { const sc = panel(scr, TW * .84, TW * .84 * .475, 1.15); sc.position.set(0, crown + CH / 2, -6 + sgn * (TD / 2 + .15)); if (sgn < 0) sc.rotation.y = Math.PI; g.add(sc); }
-  for (const sgn of [1, -1]) { const sc = panel(scr, TD * .84, TD * .84 * .475, 1.1); sc.position.set(sgn * (TW / 2 + .75), crown + CH / 2, -6); sc.rotation.y = sgn * Math.PI / 2; g.add(sc); } // 东西两面也嵌屏（四面都看得到汇率）；v8.1：原来 0.15 米被竖鳍（伸到 0.6 米）整块挡住，从东南看塔冠只剩黑面，现在屏面放到竖鳍外侧
-  for (const sx of [-1, 1]) { // 竖鳍：从塔身延伸上来，外沿一道金色细线
-    g.add(box(1.6, CH + 8, TD + 3, frame, sx * (TW / 2 - .2), crown - 6, -6));
-    g.add(box(.25, CH + 8, .25, neon(C.gold, 1.1), sx * (TW / 2 + .6), crown - 6, -6 + TD / 2 + 1.5), box(.25, CH + 8, .25, neon(C.gold, 1.1), sx * (TW / 2 + .6), crown - 6, -6 - TD / 2 - 1.5));
-  }
-  g.add(box(TW + 2.4, 1.4, TD + 3.4, frame, 0, crown + CH, -6)); g.add(box(TW + 2.6, .3, TD + 3.6, neon(C.gold, 1.2), 0, crown + CH + 1.4, -6)); // 上檐口
-  g.add(box(TW + 1.2, .5, TD + 1.6, neon(C.euro, 1.2), 0, crown - .2, -6)); // 下檐口一道蓝线
-  g.add(fbox(TW * .7, 11, TD * .7, { base: '#121a28', style: 5, district: 1, temp: crown + CH + 1.4, seed: .5, shp: [0, 0, 0, .6] }, 0, crown + CH + 1.4, -6)); // 冠顶格栅
-  // 欧元柜台（侧亭）
-  g.add(box(12, 7, 10, dark, 34, 0, 8)); g.add(box(12.4, .4, 10.4, neon(C.euro, 1.5), 34, 7, 8));
-  // 两块近景招牌共用图集和一次绘制，保持地图总览的绘制预算。
-  const [signArt, ink] = canvas(1024, 512);
-  const labels = [
-    signTex([
-      { text: () => t('citySignFx'), font: '700 104px Georgia,"Songti SC",serif', color: '#ffe6ab' },
-    ], { w: 1024, h: 256, border: '#b38d57', bg: '#112322', glow: 4 }),
-    signTex([{ text: () => t('citySignEuro'), color: '#9fb8ff', font: '700 112px system-ui,sans-serif' }],
-      { w: 1024, h: 256, border: C.euro }),
-  ];
-  const surfaces = [[22, 5.5, 0, 16.32, 17.25], [11, 2.75, 34, 9.5, 13.3]].map(([w, h, x, y, z], i) => {
-    const surface = new THREE.PlaneGeometry(w, h).translate(x, y, z);
-    const uv = surface.attributes.uv;
-    for (let n = 0; n < uv.count; n++) uv.setY(n, .5 * (1 - i) + (uv.getY(n) * 254 + 1) / 512);
-    return surface;
-  });
-  const atlas = tex(signArt);
-  atlas.userData.localize = () => {
-    labels.forEach((label, i) => {
-      label.userData.localize();
-      ink.clearRect(0, i * 256, 1024, 256);
-      ink.drawImage(label.image, 0, i * 256);
-    });
-    atlas.needsUpdate = true;
-  };
-  atlas.userData.localize();
-  const signs = panel(atlas, 1, 1, 1.10);
-  signs.geometry.dispose();
-  signs.geometry = mergeGeometries(surfaces);
-  surfaces.forEach(surface => surface.dispose());
-  g.add(signs);
-  g.add(lightPool(C.gold, 56, .28), lightPool(C.euro, 26, .3).translateX(34));
-  const [hintCanvas, hintInk] = canvas(1024, 224);
-  const hint = panel(tex(hintCanvas), 22, 4.8, 1.5);
-  hint.position.set(0, 11, 17.5);
-  hint.visible = false;
-  g.add(hint);
-  let printedHint;
-  return { group: g, anchor: V(0, 250, -6), hub: V(0, 30, 6), beamTarget: V(0, 239, -6), setRate,
-    approvalHint(text, strength) {
-      hint.visible = strength > 0;
-      if (!hint.visible) return;
-      if (text !== printedHint) {
-        printedHint = text;
-        const art = signTex([{ text, color: '#fff4b6', font: text.length > 16 ? '700 47px system-ui,sans-serif' : '700 115px system-ui,sans-serif' }],
-          { w: 1024, h: 224, border: C.gold, bg: '#372619' });
-        hintInk.drawImage(art.image, 0, 0);
-        art.dispose();
-        hint.material.map.needsUpdate = true;
-      }
-      hint.material.color.setScalar(1 + strength * .9);
-    },
-  };
-}
 function mintFacade(group) {
   const [surface, ctx] = canvas(512, 160);
   ctx.fillStyle = '#242330';

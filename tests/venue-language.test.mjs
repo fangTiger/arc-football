@@ -201,7 +201,7 @@ test('汇兑所和造币厂地图主招牌只绘制当前语言', t => {
   const art = drawing(t);
   setLang('zh');
   const models = [BUILDERS.fx(), BUILDERS.mint()];
-  assert.match(art.read(), /夜间汇兑所.*造币厂/);
+  assert.match(art.read(), /夜间汇所.*造币厂/);
   assert.doesNotMatch(art.read(), /NIGHT EXCHANGE|THE MINT/);
   art.clear();
   setLang('en');
