@@ -405,7 +405,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       const signs = signMeshes[item.id] = [];
       model.group.traverse(object => {
         const map = object.material?.map;
-        if (map?.userData.localize) signTextures.add(map);
+        if (map?.userData?.localize) signTextures.add(map);
         if (!object.userData.sign) return;
         signs.push(object);
         // 新招牌会在飞行机位中进入视锥，和地图一并上传，避免切换场所时才分配纹理。
