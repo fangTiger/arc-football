@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<radialGradient id="bgA" cx="50%" cy="46%" r="72%"><stop offset="0" stop-color="#1b2446"/><stop offset="1" stop-color="#050813"/></radialGradient>
+<radialGradient id="glA" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffc561" stop-opacity=".55"/><stop offset="1" stop-color="#ffc561" stop-opacity="0"/></radialGradient>
+<linearGradient id="spA" gradientUnits="userSpaceOnUse" x1="44" y1="32" x2="64" y2="32"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff9a3c" stop-opacity=".25"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#bgA)"/>
+<circle cx="32" cy="32" r="22" fill="url(#glA)"/>
+<g stroke="url(#spA)" stroke-width="3" stroke-linecap="round" fill="none">
+<line x1="44" y1="32" x2="64" y2="32"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(-50 32 32)"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(-92 32 32)"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(-140 32 32)"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(180 32 32)"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(135 32 32)"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(88 32 32)"/>
+<line x1="44" y1="32" x2="64" y2="32" transform="rotate(42 32 32)"/>
+</g>
+<circle cx="32" cy="32" r="10.5" fill="#0a1124" stroke="#ffd27a" stroke-width="3.4"/>
+<ellipse cx="32" cy="32" rx="5.6" ry="4.2" fill="#3fe0a6"/>
+<ellipse cx="32" cy="32" rx="5.6" ry="4.2" fill="none" stroke="#eafff6" stroke-width=".9" opacity=".8"/>
+</svg>
