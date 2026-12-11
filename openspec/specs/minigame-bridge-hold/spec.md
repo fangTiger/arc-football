@@ -1,7 +1,7 @@
 # minigame-bridge-hold Specification
 
 ## Purpose
-TBD - created by archiving change add-minigame-bridge-hold. Update Purpose after archive.
+游戏厅小游戏“守桥人”：U 老师带小币兵守跨链桥的无尽射击玩法，以及怪物造型与威慑氛围、加成门、武器升级和链上鲸鱼 Boss 规则。
 
 ## Requirements
 
@@ -15,13 +15,6 @@ TBD - created by archiving change add-minigame-bridge-hold. Update Purpose after
 #### Scenario: 鲸鱼 Boss
 - **WHEN** 实时数据中出现鲸鱼转账
 - **THEN** 桥头出现鲸鱼 Boss，头顶以 Canvas 显示该笔真实金额
-
-### Requirement: 守桥人新手引导
-系统 SHALL 在首次开局显示说明卡与练习段，练习段内不会失败，并以大字提示当前目标。
-
-#### Scenario: 练习不失败
-- **WHEN** 玩家在练习段被怪物碰到
-- **THEN** 队伍不减少，并提示如何躲避
 
 ### Requirement: 守桥人战斗反馈与视野
 系统 SHALL 让 U 老师和可见币兵保持在桥面近端，区分三种普通敌人、两种 Boss 与五种武器；同一目标的连续伤害数字合并，场上最多显示 12 个伤害数字。
@@ -49,3 +42,43 @@ TBD - created by archiving change add-minigame-bridge-hold. Update Purpose after
 #### Scenario: 主提示按优先级排队
 - **WHEN** 鲸鱼预警、Boss 提示、武器升级或阶段目标同时待显示
 - **THEN** 同时最多显示一条主提示，依次优先预警、Boss、武器升级、阶段目标，队伍收益在队伍头顶小号弹出
+
+### Requirement: 守桥人直接开局
+系统 SHALL 在打开游戏后直接进入正式局，不显示说明卡与练习段；开局时在队伍下方的屏幕底部居中显示约 5 秒的操作小字，暂停菜单保留一行操作说明。
+
+#### Scenario: 开局即有怪潮
+- **WHEN** 正式局开始
+- **THEN** 第一秒内桥面中远处已有一波怪物朝队伍冲来，玩家仍能在 3 秒内清掉首波小怪
+- **AND** 从首帧起远景采用深蓝黑或深紫黑的背景与雾色，武器升级保留局部光效，队伍、加成门与补给箱保持清晰
+
+#### Scenario: 穿过加成门
+- **WHEN** 加成门接近队伍并被穿过
+- **THEN** 门面及边框随距离淡出，队伍保持可见
+
+#### Scenario: 再来一局
+- **WHEN** 玩家在结算页选择再来一局
+- **THEN** 直接开始新的正式局，不经过任何说明页
+
+### Requirement: 守桥人怪物威慑感
+系统 SHALL 使用原创夜行怪造型呈现普通敌人与 Boss：身体压暗，发光的眼睛在雾中先于身体可见，有可张合的嘴与尖牙、尖刺或爪，并带行走或扑跳动画；怪物逼近防线时 SHALL 提供屏幕边缘泛红与低沉音效提示。
+
+#### Scenario: 雾中出现
+- **WHEN** 怪潮从远处薄雾中出现
+- **THEN** 玩家先看到发光的眼睛，随后看清怪物身体
+- **AND** 普通怪使用带加色光晕的红橙色斜眼、深色带刺的轮廓和红光口腔，奔跑时前倾、上下起伏并交替摆动四肢
+- **AND** 在 1440×900 的画面上，约四成视距处的小怪与肉盾高度分别达到约 45 px 和 90 px
+
+#### Scenario: 逼近防线
+- **WHEN** 怪物进入队伍前方约 20% 视距内
+- **THEN** 怪物大幅张嘴扑击并播放低吼，屏幕边缘随最近怪物距离渐变泛红；怪物远离或被消灭后，红边在 0.5 秒内完全淡出
+
+#### Scenario: Boss 登场
+- **WHEN** 鲸鱼或锁链守卫登场
+- **THEN** Boss 带发光弱点与咆哮动作入场，镜头轻微震动
+
+### Requirement: 守桥人画面顺滑
+渲染 SHALL 在固定步长模拟之间插值，高刷新率屏幕上怪物、子弹和队伍移动保持连续。
+
+#### Scenario: 高刷新率
+- **WHEN** 浏览器以 120Hz 刷新
+- **THEN** 每帧画面位置按模拟余量插值，不出现隔帧停顿
