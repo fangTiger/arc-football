@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { steer } from './helpers/orbit-steer.mjs';
+import { steer, steerPointer } from './helpers/orbit-steer.mjs';
+import { heldPointerMotion } from '../src/minigames/orbit-blades/input.js';
 import { COPY } from '../src/minigames/orbit-blades/copy.js';
 import { arenaScore, createArena, decide, orbitRadius, STEP, transferReward } from '../src/minigames/orbit-blades/core.js';
 import { createBestScore } from '../src/minigames/shared/best-score.js';
 
 test('飞刀夜巷：刀刀抵消使双方各落一把', () => {
   const game = createArena(17);
-  game.start(false);
+  game.start();
   const [one, two] = game.actors;
   two.active = true;
   for (const actor of game.actors.slice(2)) actor.active = false;
@@ -26,7 +27,7 @@ test('飞刀夜巷：刀刀抵消使双方各落一把', () => {
 
 test('飞刀夜巷：飞刀碰身体会爆出对手全部飞刀并计一次击败', () => {
   const game = createArena(17);
-  game.start(false);
+  game.start();
   const [one, two] = game.actors;
   for (const actor of game.actors.slice(2)) actor.active = false;
   one.knives = 5;
@@ -63,28 +64,26 @@ test('飞刀夜巷：档位边界产出普通、成捆与刀雨补给', () => {
   assert.equal(transferReward(10_000_000), 96);
 });
 
-test('飞刀夜巷：练习先拾取、再脱离追兵、安全命中后收割弱敌', () => {
+test('飞刀夜巷：四刀直接开局，三秒内强敌逼近且附近有弱敌和散刀', () => {
   const game = createArena(17);
-  game.start(true);
+  game.start();
   const [player, threat, weak] = game.actors;
-  assert.equal(game.practiceStage, 0);
-  game.hit(threat, player);
-  assert.equal(game.phase, 'practice');
-  assert.ok(player.flash > 0);
-  for (let i = 0; i < 8; i++) game.step(1, 0);
-  assert.equal(game.practiceStage, 1);
-  threat.z = -24;
-  for (let i = 0; i < 100; i++) game.step(1, 0);
-  assert.equal(game.practiceStage, 2);
-  game.hit(player, weak);
-  game.step(0, 0);
   assert.equal(game.phase, 'playing');
-  assert.equal(game.kills, 0);
+  assert.equal(player.knives, 4);
+  assert.ok(threat.knives >= 7 && threat.knives <= 9);
+  assert.ok(weak.knives >= 2 && weak.knives <= 3);
+  assert.ok(Math.hypot(weak.x, weak.z) < 9);
+  assert.ok(game.drops.slice(0, game.dropCount).filter(drop => Math.hypot(drop.x, drop.z) < 5).length >= 3);
+  const distance = () => Math.hypot(threat.x - player.x, threat.z - player.z);
+  assert.ok(distance() > 12);
+  for (let i = 0; i < 180; i++) game.step(0, 0);
+  assert.equal(game.phase, 'playing');
+  assert.ok(threat.active && threat.knives > player.knives && distance() < 8);
 });
 
 test('飞刀夜巷：有种子的离线序列可复现，重开清空本局状态', () => {
   function play(game) {
-    game.start(false);
+    game.start();
     for (let i = 0; i < 900; i++) game.step(0, 0, i === 0, true);
     return [game.time, game.peak, game.dropCount, game.drops[0].x];
   }
@@ -95,7 +94,7 @@ test('飞刀夜巷：有种子的离线序列可复现，重开清空本局状�
   game.finish();
   assert.equal(game.phase, 'over');
   assert.ok(game.score >= 750);
-  game.start(false);
+  game.start();
   assert.equal(game.time, 0);
   assert.equal(game.kills, 0);
   assert.equal(game.cooldown, 0);
@@ -111,21 +110,9 @@ test('飞刀夜巷：计分取整，本机纪录保留差距', () => {
   assert.deepEqual(record.submit(900), { best: 986, isNew: false, gap: 86 });
 });
 
-test('飞刀夜巷：追兵抢先击败弱敌时继续练习', () => {
-  const game = createArena(17);
-  game.start(true);
-  game.practiceStage = 2;
-  const [, pursuer, straggler] = game.actors;
-  game.hit(pursuer, straggler);
-  game.step(0, 0);
-  assert.equal(game.phase, 'practice');
-  assert.equal(straggler.active, true);
-  assert.equal(game.kills, 0);
-});
-
 test('飞刀夜巷：常规掉落上限会合并成刀捆，拾取会计入多把', () => {
   const game = createArena(42);
-  game.start(false);
+  game.start();
   for (const actor of game.actors.slice(1)) actor.active = false;
   game.cluster(0, 0, 420, 0);
   assert.ok(game.dropCount <= 144);
@@ -134,7 +121,7 @@ test('飞刀夜巷：常规掉落上限会合并成刀捆，拾取会计入多�
   const pickup = createArena(42, (type, x, z, count) => {
     if (type === 'pickup') events.push(count);
   });
-  pickup.start(false);
+  pickup.start();
   pickup.cluster(0, 0, 420, 0);
   for (let i = 0; i < 35; i++) pickup.step(0, 0, false, false);
   assert.ok(events.some(count => count > 1));
@@ -142,7 +129,7 @@ test('飞刀夜巷：常规掉落上限会合并成刀捆，拾取会计入多�
 
 test('飞刀夜巷：鲸鱼刀雨可暂时超出常规上限，并在六秒内收束', () => {
   const game = createArena(17);
-  game.start(false);
+  game.start();
   game.cluster(20, 20, 400);
   game.transfer(10_000_000);
   assert.ok(game.dropCount > 144 && game.dropCount <= 240);
@@ -158,44 +145,24 @@ test('飞刀夜巷：名牌按相对刀数显示红绿，平手保持中性', as
   assert.equal(rivalLabelColor(8, 8), '#e4edf8');
 });
 
-test('飞刀夜巷：40 毫秒视觉顿帧不会改变模拟状态', async () => {
-  const { createHitStop } = await import('../src/minigames/orbit-blades/feedback.js');
-  function run(enabled) {
-    const stop = createHitStop();
-    let frame = 0, collisions = 0;
-    const game = createArena(17, type => {
-      if (type === 'clash') {
-        collisions++;
-        if (enabled) stop.trigger(frame);
-      }
-    });
-    game.start(false);
-    const [one, two] = game.actors;
-    one.knives = two.knives = 1;
-    one.x = one.z = two.z = one.angle = 0;
-    two.x = orbitRadius(1) * 2;
-    two.angle = Math.PI;
-    frame = 1000;
-    game.collide();
-    if (enabled) {
-      assert.ok(stop.frozen(1039));
-      assert.ok(!stop.frozen(1040));
-    }
-    for (let i = 0; i < 120; i++) {
-      frame += STEP * 1000;
-      game.step(0, 0, false, true);
-      stop.frozen(frame);
-    }
-    assert.ok(collisions > 0);
-    return [game.time, game.kills, game.actors.map(actor => [actor.x, actor.z, actor.knives]),
-      game.drops.slice(0, game.dropCount).map(drop => [drop.x, drop.z, drop.count])];
-  }
-  assert.deepEqual(run(true), run(false));
+test('飞刀夜巷：慢动作平滑降速和回弹，连续击败时缩放保持连续', async () => {
+  const { createSlowMotion } = await import('../src/minigames/orbit-blades/feedback.js');
+  const slow = createSlowMotion();
+  assert.equal(slow.advance(0), 1);
+  slow.trigger();
+  assert.equal(slow.advance(0), 1);
+  assert.ok(slow.advance(.045) > .45);
+  assert.ok(Math.abs(slow.advance(.045) - .45) < 1e-6);
+  const recovering = slow.advance(.1);
+  assert.ok(recovering > .45 && recovering < 1);
+  slow.trigger();
+  assert.equal(slow.advance(0), recovering);
+  assert.equal(slow.advance(.35), 1);
 });
 
 test('飞刀夜巷：地面满额时出局仍向多个方向爆刀', () => {
   const game = createArena(17);
-  game.start(false);
+  game.start();
   const [player, target] = game.actors;
   game.cluster(target.x, target.z, 144, 2);
   target.knives = 12;
@@ -216,23 +183,12 @@ test('飞刀夜巷：固定种子自然局有持续的目视对手与近身交�
   const inside = new Set();
   const entries = [];
   let visibleFrames = 0, target, followX = 0, followZ = 0, zoom = 1;
-  game.start(false);
-  const { player } = game;
-  for (const actor of game.actors.slice(1)) {
-    if (actor.active && Math.hypot(actor.x - player.x, actor.z - player.z) <= 12) inside.add(actor.id);
+  const motion = { x: 0, z: 0 };
+  function project(x, z) {
+    projected.set(x, 0, z).project(camera);
+    return { x: (1 + projected.x) * 720, y: (1 - projected.y) * 450 };
   }
-  for (let frame = 0; frame < 3600; frame++) {
-    if (frame % 6 === 0) {
-      target = steer({ actors: game.actors.filter(actor => actor.active),
-        drops: game.drops.slice(0, game.dropCount).filter(drop => drop.wait <= 0 && !drop.owner) });
-    }
-    const x = target.x - player.x, z = target.z - player.z;
-    const d = Math.max(1.6, Math.hypot(x, z));
-    game.step(x / d, z / d, target.dash);
-    assert.equal(game.phase, 'playing', '自然局在 ' + game.time.toFixed(2) + ' 秒出局，附近 ' + JSON.stringify(game.actors
-      .slice(1).filter(actor => actor.active && Math.hypot(actor.x - player.x, actor.z - player.z) < 12)
-      .map(actor => [actor.id, actor.knives, Math.hypot(actor.x - player.x, actor.z - player.z).toFixed(1)])));
-
+  function followPlayer() {
     const follow = 1 - Math.exp(-STEP * 9);
     followX += (player.x + player.vx * .16 - followX) * follow;
     followZ += (player.z + player.vz * .16 - followZ) * follow;
@@ -241,6 +197,27 @@ test('飞刀夜巷：固定种子自然局有持续的目视对手与近身交�
     camera.position.set(followX, distance * Math.sin(tilt), followZ + distance * Math.cos(tilt));
     camera.lookAt(followX, 0, followZ);
     camera.updateMatrixWorld();
+  }
+  game.start();
+  const { player } = game;
+  followPlayer();
+  let cursor;
+  for (const actor of game.actors.slice(1)) {
+    if (actor.active && Math.hypot(actor.x - player.x, actor.z - player.z) <= 12) inside.add(actor.id);
+  }
+  for (let frame = 0; frame < 3600; frame++) {
+    if (frame % 6 === 0) {
+      target = steer({ actors: game.actors.filter(actor => actor.active),
+        drops: game.drops.slice(0, game.dropCount).filter(drop => drop.wait <= 0 && !drop.owner) });
+      cursor = steerPointer(project(player.x, player.z), project(target.x, target.z));
+    }
+    heldPointerMotion(cursor, project(player.x, player.z), motion);
+    game.step(motion.x, motion.z, target.dash && frame % 6 === 0);
+    assert.equal(game.phase, 'playing', '自然局在 ' + game.time.toFixed(2) + ' 秒出局，附近 ' + JSON.stringify(game.actors
+      .slice(1).filter(actor => actor.active && Math.hypot(actor.x - player.x, actor.z - player.z) < 12)
+      .map(actor => [actor.id, actor.knives, Math.hypot(actor.x - player.x, actor.z - player.z).toFixed(1)])));
+
+    followPlayer();
 
     let visible = 0;
     for (const actor of game.actors.slice(1)) {
@@ -266,7 +243,7 @@ test('飞刀夜巷：固定种子自然局有持续的目视对手与近身交�
 test('飞刀夜巷：正式局补位在视野外 25 到 45 单位', () => {
   for (const [x, z] of [[0, 0], [58, 58], [-58, -58], [0, 47]]) {
     const game = createArena(17);
-    game.start(false);
+    game.start();
     const { player } = game;
     player.x = x;
     player.z = z;
@@ -313,4 +290,113 @@ test('飞刀夜巷：主提示排队，视野外箭头区分可追与危险', as
   assert.equal(feedback.edgeRivalColor(9, 8, 34, -1, 1.2, 0), undefined);
   assert.equal(COPY.zh.quiet, '补给来了！');
   assert.equal(COPY.en.quiet, 'Supply drop!');
+});
+
+
+test('飞刀夜巷：开局横幅与操作提示跟随本局时间，暂停和快进后不重播', async () => {
+  const { createAnnouncements, showRoundControls } = await import('../src/minigames/orbit-blades/feedback.js');
+  const notices = createAnnouncements();
+  const fight = { kind: 'fight', duration: 800 };
+  const game = createArena(17, type => {
+    if (type === 'start') notices.startRound(fight);
+  });
+  const banner = () => notices.advance(game.time * 1000);
+  game.start();
+  assert.ok(banner() === fight);
+  assert.equal(showRoundControls(game), true);
+  for (let i = 0; i < 30; i++) game.step(0, 0);
+  game.phase = 'paused';
+  assert.equal(showRoundControls(game), false);
+  game.step(0, 0);
+  assert.ok(banner() === fight);
+  assert.ok(Math.abs(notices.elapsed(game.time * 1000) - 500) < 1);
+  game.phase = 'playing';
+  for (let i = 0; i < 30; i++) game.step(0, 0);
+  assert.equal(banner(), undefined);
+  assert.equal(showRoundControls(game), true);
+  game.player.shield = 45;
+  for (let i = 0; i < Math.ceil(37.2 / STEP) + 1; i++) game.step(0, 0);
+  assert.ok(game.time >= 38.2);
+  assert.equal(banner(), undefined);
+  assert.equal(showRoundControls(game), false);
+  game.start();
+  assert.ok(banner() === fight);
+  assert.equal(showRoundControls(game), true);
+  game.player.shield = 45;
+  for (let i = 0; i <= 5 / STEP; i++) game.step(0, 0);
+  assert.equal(showRoundControls(game), false);
+});
+
+test('飞刀夜巷：高刀数的双层刀环保留间隙并收短拖尾', async () => {
+  const { bladeRing } = await import('../src/minigames/orbit-blades/scene.js');
+  assert.equal(bladeRing(20)[1], undefined);
+  for (let count = 21; count <= 54; count++) {
+    const rings = bladeRing(count);
+    assert.equal(rings.length, 2);
+    assert.equal(rings[0].count + rings[1].count, count);
+    assert.equal(rings[0].radius, orbitRadius(count));
+    assert.ok(rings[0].radius - rings[1].radius > .6);
+    for (const ring of rings) {
+      const gap = 2 * ring.radius * Math.sin(ring.spacing / 2) - 1.88 * 1.01 * ring.size;
+      assert.ok(gap >= .2, '刀数 ' + count + ' 的同层刀刃应留有空隙');
+      assert.ok(ring.trailLength < .6 && ring.trailBrightness < .35);
+    }
+  }
+});
+
+test('飞刀夜巷：光标静止悬停时多步模拟后原地不动，松开左键平滑停下', () => {
+  const game = createArena(17);
+  game.start();
+  const { player } = game;
+  const pointer = { x: 620, y: 600, held: false };
+  const center = { x: 400, y: 400 };
+  const motion = { x: 0, z: 0 };
+  function tick() {
+    heldPointerMotion(pointer, center, motion);
+    game.step(motion.x, motion.z);
+  }
+  for (let i = 0; i < 90; i++) tick();
+  assert.equal(player.x, 0);
+  assert.equal(player.z, 0);
+  pointer.held = true;
+  tick();
+  const firstSpeed = player.vx;
+  for (let i = 0; i < 5; i++) tick();
+  assert.ok(firstSpeed > 0 && player.vx > firstSpeed);
+  assert.ok(player.z > 0);
+  pointer.held = false;
+  const releaseX = player.x;
+  tick();
+  assert.ok(player.x > releaseX && player.vx > 0);
+  for (let i = 0; i < 11; i++) tick();
+  assert.equal(player.vx, 0);
+  assert.equal(player.vz, 0);
+  const stoppedX = player.x;
+  tick();
+  assert.equal(player.x, stoppedX);
+  assert.equal(player.prevX, stoppedX);
+  assert.ok(player.prevAngle !== player.angle);
+});
+
+test('飞刀夜巷：插值保留上一步位置，新散刀从出生点开始绘制', async () => {
+  const { renderAngle } = await import('../src/minigames/orbit-blades/core.js');
+  const game = createArena(17);
+  game.start();
+  const { player } = game;
+  const firstX = player.x;
+  player.angle = Math.PI * 2 - .01;
+  game.step(1, 0);
+  assert.equal(player.prevX, firstX);
+  assert.ok(player.x > player.prevX);
+  assert.ok(renderAngle(player, .5) > Math.PI * 2 - .01);
+  const target = game.actors[2];
+  const before = game.dropCount;
+  game.hit(player, target);
+  const spawned = game.drops[before];
+  assert.equal(spawned.prevX, target.x);
+  assert.equal(spawned.prevZ, target.z);
+  assert.equal(spawned.prevHeight, spawned.height);
+  const x = spawned.x;
+  game.step(0, 0);
+  assert.equal(spawned.prevX, x);
 });

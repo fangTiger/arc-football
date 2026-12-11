@@ -1,4 +1,5 @@
 import { DASH_COOLDOWN, EDGE, MAX_AI } from './core.js';
+import { bladeTier, showRoundControls } from './feedback.js';
 import { COPY } from './copy.js';
 
 function element(tag, className, content) {
@@ -27,8 +28,8 @@ export function createUi(container, lang, actions) {
   const labels = element('canvas', 'orbit-labels');
   labels.setAttribute('aria-hidden', 'true');
   const stats = element('div', 'orbit-stats');
-  const meters = [words.stay, words.blades, words.kills].map(label => {
-    const slot = element('span');
+  const meters = [words.stay, words.blades, words.kills].map((label, i) => {
+    const slot = element('span', i === 1 ? 'orbit-blade-meter' : 'orbit-capsule');
     const value = element('strong', '', '0');
     slot.append(element('small', '', label), value);
     stats.append(slot);
@@ -61,11 +62,10 @@ export function createUi(container, lang, actions) {
   pause.setAttribute('aria-label', words.pause);
   pause.title = words.pause + ' · ' + words.pauseKeys;
   dock.append(dash, pause);
-  const objective = element('div', 'orbit-objective');
-  objective.setAttribute('role', 'status');
-  const objectiveTitle = element('strong');
-  const objectiveDetail = element('span');
-  objective.append(objectiveTitle, objectiveDetail);
+  const controls = matchMedia('(pointer: coarse)').matches ? words.touchControls : words.controls;
+  const controlsLine = element('p', 'orbit-controls', controls);
+  const danger = element('div', 'orbit-danger');
+  danger.setAttribute('aria-hidden', 'true');
   const banner = element('div', 'orbit-banner');
   banner.setAttribute('role', 'status');
   const bannerText = element('strong');
@@ -74,34 +74,26 @@ export function createUi(container, lang, actions) {
   const overlay = element('div', 'orbit-overlay');
   const panel = element('div', 'orbit-panel');
   overlay.append(panel);
-  root.append(labels, stats, board, mapFrame, objective, banner, dock, overlay);
+  root.append(labels, danger, stats, board, mapFrame, controlsLine, banner, dock, overlay);
   container.append(root);
   const ranks = [];
   const names = Array.from({ length: MAX_AI + 1 }, (_, id) => id ? words.walker(id) : words.teacher);
   const defaults = names.slice();
+  const bladeBounce = meters[1].animate([
+    { transform: 'scale(1)' }, { transform: 'scale(1.23)', offset: .28 }, { transform: 'scale(1)' },
+  ], { duration: 260, easing: 'ease-out' });
+  const bannerPunch = bannerText.animate([
+    { opacity: 1, transform: 'scale(1.18)' }, { opacity: 1, transform: 'scale(.95)', offset: .18 },
+    { opacity: 1, transform: 'scale(1)', offset: .73 }, { opacity: 0, transform: 'scale(1.06)' },
+  ], { duration: 800, easing: 'ease-out' });
+  bladeBounce.cancel();
+  bannerPunch.cancel();
+  let shownBlades, shownMessage, shownDanger = false, shownControls = true, shownCharge;
 
   function layer(content, focus) {
     panel.replaceChildren(...content);
     overlay.hidden = false;
     focus?.focus();
-  }
-
-  function intro(help) {
-    const lessonList = element('ul', 'orbit-lessons');
-    for (const [symbol, title, desc] of words.lessons) {
-      const item = element('li'), icon = element('span', 'orbit-symbol', symbol), explanation = element('div');
-      icon.setAttribute('aria-hidden', 'true');
-      explanation.append(element('strong', '', title), element('p', '', desc));
-      item.append(icon, explanation);
-      lessonList.append(item);
-    }
-    const keys = element('div', 'orbit-keys');
-    keys.append(element('span', '', words.movement), element('span', '', words.dashKeys));
-    const next = help ? button(words.closeRules, actions.pauseMenu, true) : button(words.enter, actions.practice, true);
-    layer([
-      element('h1', '', words.title), element('p', 'orbit-lead', words.subtitle),
-      lessonList, keys, next,
-    ], next);
   }
 
   function pauseMenu(reduced) {
@@ -113,8 +105,8 @@ export function createUi(container, lang, actions) {
     option.prepend(checkbox);
     const resume = button(words.continue, actions.resume, true);
     const options = element('div', 'orbit-options');
-    options.append(option, button(words.seeRules, actions.help), button(words.back, actions.back));
-    layer([element('h2', '', words.pause), resume, options], resume);
+    options.append(option, button(words.back, actions.back));
+    layer([element('h2', '', words.pause), element('p', 'orbit-keys', controls), resume, options], resume);
   }
 
   function result(game, record) {
@@ -135,9 +127,9 @@ export function createUi(container, lang, actions) {
     return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
   }
 
-  function updateNames(practice, realNames) {
+  function updateNames(realNames, time) {
     for (let i = 1; i <= MAX_AI; i++) {
-      names[i] = practice ? (i === 1 ? words.threat : words.weak) : realNames[i - 1] ?? defaults[i];
+      names[i] = time < 3.3 && i < 3 ? (i === 1 ? words.threat : words.weak) : realNames[i - 1] ?? defaults[i];
     }
   }
 
@@ -177,9 +169,19 @@ export function createUi(container, lang, actions) {
     }
   }
 
-  function refresh(game, offline) {
+  function refresh(game, offline, reduced) {
     setText(meters[0], duration(game.time));
-    setText(meters[1], game.player.knives);
+    const knives = game.player.knives;
+    if (knives !== shownBlades) {
+      setText(meters[1], knives);
+      const tier = bladeTier(knives);
+      if (stats.dataset.tier !== tier) stats.dataset.tier = tier;
+      if (!reduced && shownBlades !== undefined) {
+        bladeBounce.currentTime = 0;
+        bladeBounce.play();
+      }
+      shownBlades = knives;
+    }
     setText(meters[2], game.kills);
     setText(status, offline ? words.offline : words.live);
     status.classList.toggle('orbit-live', !offline);
@@ -201,22 +203,58 @@ export function createUi(container, lang, actions) {
     paintMap(game);
   }
 
-  function animate(game, message) {
-    const practice = game.phase === 'practice';
-    objective.hidden = !practice || Boolean(message);
-    if (practice) {
-      setText(objectiveTitle, words.objectives[game.practiceStage]);
-      setText(objectiveDetail, words.practice + ' ' + (game.practiceStage + 1) + '/3 · ' + words.hints[game.practiceStage]);
+  function animate(game, message, messageAge, reduced) {
+    const playing = game.phase === 'playing';
+    if (message !== shownMessage) {
+      shownMessage = message;
+      bannerPunch.cancel();
+      if (message) {
+        banner.dataset.kind = message.kind;
+        setText(bannerText, message.title);
+        setText(bannerDetail, message.detail ?? '');
+        bannerPunch.effect.updateTiming({ duration: message.duration });
+      }
     }
-    banner.hidden = !message;
-    if (message) {
-      banner.dataset.kind = message.kind;
-      setText(bannerText, message.title);
-      setText(bannerDetail, message.detail ?? '');
+    banner.hidden = !playing || !message;
+    if (!reduced && (message?.kind === 'fight' || message?.kind === 'combo')) {
+      // 跳到本局当前帧，暂停恢复和快进都不会重播入场。
+      bannerPunch.currentTime = messageAge;
+    } else if (bannerPunch.currentTime !== null) {
+      bannerPunch.cancel();
     }
-    const percent = 1 - game.cooldown / DASH_COOLDOWN;
-    dashRing.style.setProperty('--orbit-charge', percent);
-    setText(dashTime, percent === 1 ? words.ready : game.cooldown.toFixed(1) + 's');
+    const controlsVisible = showRoundControls(game);
+    if (controlsVisible !== shownControls) {
+      controlsLine.hidden = !controlsVisible;
+      shownControls = controlsVisible;
+    }
+    const { player } = game;
+    let threatened = false;
+    if (playing) {
+      for (const actor of game.actors) {
+        if (actor.active && actor.knives > player.knives && (actor.x - player.x) ** 2 + (actor.z - player.z) ** 2 < 8 ** 2) {
+          threatened = true;
+          break;
+        }
+      }
+    }
+    if (threatened !== shownDanger) {
+      danger.classList.toggle('orbit-danger-active', threatened);
+      shownDanger = threatened;
+    }
+    const percent = game.cooldown === 0 ? 60 : Math.floor((1 - game.cooldown / DASH_COOLDOWN) * 60);
+    if (shownCharge !== percent) {
+      shownCharge = percent;
+      dashRing.style.setProperty('--orbit-charge', percent / 60);
+      setText(dashTime, game.cooldown === 0 ? words.ready : game.cooldown.toFixed(1) + 's');
+    }
+  }
+
+  function startRound() {
+    shownBlades = undefined;
+    shownMessage = undefined;
+    banner.hidden = true;
+    bladeBounce.cancel();
+    bannerPunch.cancel();
   }
 
   function live() {
@@ -224,5 +262,5 @@ export function createUi(container, lang, actions) {
     root.focus({ preventScroll: true });
   }
 
-  return { root, words, labels, names, intro, pauseMenu, result, updateNames, refresh, animate, live };
+  return { root, words, labels, names, startRound, pauseMenu, result, updateNames, refresh, animate, live };
 }

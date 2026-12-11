@@ -15,6 +15,8 @@ const TAU = Math.PI * 2;
 const WINDOW = 38;
 const CLASH = .65 ** 2;
 const BODY = .94 ** 2;
+const MILESTONES = [10, 20, 30];
+const OPENING = 3;
 const limit = value => Math.max(1 - EDGE, Math.min(EDGE - 1, value));
 const square = (x, z) => x * x + z * z;
 
@@ -26,6 +28,11 @@ export function seeded(seed) {
     bits ^= bits + Math.imul(bits ^ (bits >>> 7), bits | 61);
     return ((bits ^ (bits >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+export function renderAngle(actor, alpha) {
+  const delta = actor.angle - actor.prevAngle;
+  return actor.prevAngle + (delta < 0 ? delta + TAU : delta) * alpha;
 }
 
 export const orbitRadius = count => 2.15 + .075 * count;
@@ -104,16 +111,16 @@ export function createArena(seed, event = () => {}) {
   const [player, threat, weak] = actors;
   const drops = Array.from({ length: MAX_DROPS }, () => ({}));
   const game = { actors, player, drops, start, step, collide, hit, finish, transfer, cluster,
-    phase: 'intro', dropCount: 0, practiceStage: 0, cooldown: 0, time: 0, kills: 0, combo: 0,
+    phase: 'ready', dropCount: 0, cooldown: 0, time: 0, kills: 0, combo: 0,
     peak: 0, wave: 0, rains: 0, get score() { return arenaScore(game.time, game.peak, game.kills); } };
-  let regularDrops, random, dashLeft, dx, dz, facingX, facingZ, nextSupply, nextWave, nextQuiet, comboLeft, escapeTime, practiceHarvested;
+  let regularDrops, random, dashLeft, dx, dz, facingX, facingZ, nextSupply, nextWave, nextQuiet, comboLeft;
 
   function place(actor, x, z, knives) {
-    actor.x = x;
-    actor.z = z;
-    actor.vx = actor.vz = 0;
+    actor.prevX = actor.x = x;
+    actor.prevZ = actor.z = z;
+    actor.vx = actor.vz = actor.brakeSpeed = 0;
     actor.knives = knives;
-    actor.angle = random() * TAU;
+    actor.prevAngle = actor.angle = random() * TAU;
     actor.flash = actor.shield = 0;
     actor.intent.x = actor.intent.z = 0;
     actor.rethink = actor.patrolLeft = 0;
@@ -187,26 +194,38 @@ export function createArena(seed, event = () => {}) {
     drops[game.dropCount] = item;
   }
 
-  function drop(x, z, vx, vz, wait, height, { count = 1, temporary = false, scatter = false } = {}) {
+  function positionDrop(item, x, z, vx, vz, wait, height, scatter) {
+    item.prevX = item.x = x;
+    item.prevZ = item.z = z;
+    item.prevHeight = item.height = height;
+    item.prevWait = item.wait = wait;
+    item.vx = vx;
+    item.vz = vz;
+    item.scatter = scatter;
+    item.falling = height > 0;
+  }
+
+  function drop(x, z, vx, vz, wait, height, count = 1, temporary = false, scatter = false) {
     x = limit(x);
     z = limit(z);
     if (temporary ? game.dropCount - regularDrops >= MAX_DROPS - GROUND_LIMIT : regularDrops >= GROUND_LIMIT) {
       const item = mergeDrop(x + vx * .15, z + vz * .15, count, temporary, wait > 0);
-      if (wait > 0 && item.wait <= 0 && !item.owner) {
-        Object.assign(item, { x, z, vx, vz, wait, height, scatter, falling: height > 0 });
-      }
+      if (wait > 0 && item.wait <= 0 && !item.owner) positionDrop(item, x, z, vx, vz, wait, height, scatter);
       return;
     }
     if (!temporary) regularDrops++;
-    Object.assign(drops[game.dropCount++], {
-      x, z, vx, vz, wait, height, count, temporary, scatter, falling: height > 0, owner: null, age: 0, rainAge: 0,
-    });
+    const item = drops[game.dropCount++];
+    positionDrop(item, x, z, vx, vz, wait, height, scatter);
+    item.count = count;
+    item.temporary = temporary;
+    item.owner = null;
+    item.age = item.rainAge = 0;
   }
 
   function scatter(x, z, count) {
     for (let i = 0; i < count; i++) {
       const angle = (i + random() * .65) * TAU / count, speed = 7 + random() * 17;
-      drop(x, z, Math.cos(angle) * speed, Math.sin(angle) * speed, .32, 0, { scatter: true });
+      drop(x, z, Math.cos(angle) * speed, Math.sin(angle) * speed, .32, 0, 1, false, true);
     }
   }
 
@@ -214,39 +233,34 @@ export function createArena(seed, event = () => {}) {
     for (let i = 0; i < count; i++) {
       const angle = random() * TAU, span = Math.sqrt(random()) * radius;
       drop(x + Math.cos(angle) * span, z + Math.sin(angle) * span, 0, 0,
-        falling ? .65 : 0, falling ? 6 + random() * 8 : 0, { temporary });
+        falling ? .65 : 0, falling ? 6 + random() * 8 : 0, 1, temporary);
     }
   }
 
-  function start(practice) {
+  function start() {
     random = seeded(seed);
-    game.phase = practice ? 'practice' : 'playing';
-    game.time = game.kills = game.combo = game.wave = game.rains = game.dropCount = game.practiceStage = game.cooldown = 0;
+    game.phase = 'playing';
+    game.time = game.kills = game.combo = game.wave = game.rains = game.dropCount = game.cooldown = 0;
     regularDrops = 0;
-    game.peak = practice ? 0 : 4;
-    dashLeft = dx = comboLeft = escapeTime = 0;
+    game.peak = 4;
+    dashLeft = dx = comboLeft = 0;
     dz = facingZ = -1;
     facingX = 0;
-    practiceHarvested = false;
     nextSupply = 1.4;
     nextWave = 12;
     nextQuiet = 30;
     for (const actor of actors) actor.active = false;
-    place(player, 0, 0, practice ? 3 : 4);
-    if (practice) {
-      place(threat, 6, -4, 12);
-      place(weak, -11, -4, 2);
-      drop(2.18, 0, 0, 0, 0, 0);
-      cluster(4, 3, 6, 2);
-    } else {
-      place(threat, .8, -6.7, 1);
-      place(weak, -13, -17, 5);
-      place(actors[3], 12, 10, 4);
-      for (let i = 4; i <= 12; i++) spawn(actors[i]);
-      for (let i = 0; i < 8; i++) drop((i % 3 - 1) * 1.6, -2 - i * .95, 0, 0, 0, 0);
-      cluster(-10, 4, 10);
-      cluster(0, 0, 112, 70);
-    }
+    place(player, 0, 0, 4);
+    player.shield = OPENING + STEP;
+    place(threat, 2.8, 15.5, 8);
+    place(weak, -6.2, -4.2, 2);
+    place(actors[3], 12, 10, 4);
+    for (let i = 4; i <= 12; i++) spawn(actors[i]);
+    cluster(-2.6, -1.9, 3, .72);
+    cluster(2.7, -2.8, 3, .72);
+    cluster(1.8, 3.8, 2, .62);
+    cluster(-10, 4, 10);
+    cluster(0, 0, 112, 70);
     event('start');
   }
 
@@ -259,22 +273,11 @@ export function createArena(seed, event = () => {}) {
   function hit(attacker, target) {
     if (!attacker.active || !target.active || target.shield > 0) return;
     target.flash = .12;
-    if (game.phase === 'practice' && target === player) {
-      target.shield = 1.4;
-      escapeTime = 0;
-      event('warning', target.x, target.z);
-      return;
-    }
-    if (game.phase === 'practice' && target === threat) {
-      target.shield = .75;
-      return;
-    }
     const count = target.knives;
     scatter(target.x, target.z, count);
     target.active = false;
     target.knives = 0;
     if (attacker === player) {
-      if (target === weak && game.phase === 'practice' && game.practiceStage === 2) practiceHarvested = true;
       game.kills++;
       game.combo++;
       comboLeft = 5;
@@ -325,8 +328,29 @@ export function createArena(seed, event = () => {}) {
 
   function move(actor, x, z, scale) {
     const speed = scale * 10.5 / (1 + .015 * actor.knives);
-    actor.vx = x * speed;
-    actor.vz = z * speed;
+    actor.prevX = actor.x;
+    actor.prevZ = actor.z;
+    actor.prevAngle = actor.angle;
+    const vx = x * speed, vz = z * speed;
+    if (actor === player && scale === 1) {
+      const changeX = vx - actor.vx, changeZ = vz - actor.vz;
+      const change = Math.hypot(changeX, changeZ);
+      const accelerating = x !== 0 || z !== 0;
+      if (!accelerating && !actor.brakeSpeed) actor.brakeSpeed = Math.hypot(actor.vx, actor.vz);
+      if (accelerating) actor.brakeSpeed = 0;
+      const maxChange = accelerating ? speed * STEP / .1 : Math.max(speed, actor.brakeSpeed) * STEP / .2;
+      if (change > maxChange + 1e-9) {
+        actor.vx += changeX * maxChange / change;
+        actor.vz += changeZ * maxChange / change;
+      } else {
+        actor.vx = vx;
+        actor.vz = vz;
+      }
+    } else {
+      actor.brakeSpeed = 0;
+      actor.vx = vx;
+      actor.vz = vz;
+    }
     actor.x = limit(actor.x + actor.vx * STEP);
     actor.z = limit(actor.z + actor.vz * STEP);
     actor.angle = (actor.angle + STEP * (1.65 + .042 * actor.knives)) % TAU;
@@ -337,6 +361,10 @@ export function createArena(seed, event = () => {}) {
   function collect() {
     for (let i = game.dropCount - 1; i >= 0; i--) {
       const item = drops[i];
+      item.prevX = item.x;
+      item.prevZ = item.z;
+      item.prevHeight = item.height;
+      item.prevWait = item.wait;
       item.age += STEP;
       if (item.temporary && (item.rainAge += STEP) >= 5.5) {
         if (regularDrops >= GROUND_LIMIT) {
@@ -365,10 +393,9 @@ export function createArena(seed, event = () => {}) {
         if (owner === player) {
           game.peak = Math.max(game.peak, player.knives);
           event('pickup', owner.x, owner.z, picked);
-          for (const milestone of [10, 20, 30]) {
+          for (const milestone of MILESTONES) {
             if (before < milestone && owner.knives >= milestone) event('milestone', owner.x, owner.z, milestone);
           }
-          if (game.phase === 'practice' && game.practiceStage === 0) game.practiceStage = 1;
         }
         item.count -= picked;
         if (item.count > 0) {
@@ -404,7 +431,7 @@ export function createArena(seed, event = () => {}) {
       cluster(player.x, player.z, 16, 15, true, true);
       event('whale', player.x, player.z, count);
     } else {
-      drop((random() - .5) * 104, (random() - .5) * 104, 0, 0, .65, 12, { count });
+      drop((random() - .5) * 104, (random() - .5) * 104, 0, 0, .65, 12, count);
       if (count > 1) event('bundle');
     }
   }
@@ -430,13 +457,10 @@ export function createArena(seed, event = () => {}) {
     }
   }
 
-  function step(x, z, dash = false, offline = true) {
-    if (game.phase !== 'playing' && game.phase !== 'practice') return;
-    const practice = game.phase === 'practice';
-    if (!practice) {
-      game.time += STEP;
-      pressure(offline);
-    }
+  function step(x, z, dash = false, offline = true, dashAim) {
+    if (game.phase !== 'playing') return;
+    game.time += STEP;
+    pressure(offline);
     if (game.combo && (comboLeft -= STEP) <= 0) game.combo = 0;
     game.cooldown = Math.max(0, game.cooldown - STEP);
     const length = Math.hypot(x, z);
@@ -447,54 +471,47 @@ export function createArena(seed, event = () => {}) {
     if (dash && game.cooldown === 0) {
       game.cooldown = DASH_COOLDOWN;
       dashLeft = .2;
-      dx = facingX;
-      dz = facingZ;
+      const range = dashAim ? Math.hypot(dashAim.x, dashAim.z) : 0;
+      dx = range > 0 ? dashAim.x / range : facingX;
+      dz = range > 0 ? dashAim.z / range : facingZ;
       event('dash', player.x, player.z);
     }
     if (dashLeft > 0) {
       move(player, dx, dz, 2.6);
       dashLeft -= STEP;
     } else move(player, x / Math.max(1, length), z / Math.max(1, length), 1);
-    const population = practice ? 2 : Math.min(MAX_AI, 12 + game.wave);
+    const population = Math.min(MAX_AI, 12 + game.wave);
     const segment = game.time % WINDOW;
     const intensity = segment >= 25 && segment < 32 ? .68 : Math.min(1.32, .86 + game.wave * .08 + segment * .006);
     for (let i = 1; i <= population; i++) {
       const actor = actors[i];
       if (!actor.active) {
-        if (!practice) spawn(actor);
-        else if (actor === weak && !practiceHarvested) {
-          place(weak, limit(player.x + (player.x > 42 ? -8 : 8)), limit(player.z - 4), 2);
-        }
+        spawn(actor);
         continue;
       }
-      actor.patrolLeft -= STEP;
-      if ((actor.rethink -= STEP) <= 0) {
-        actor.rethink = .17 + actor.id * .004;
-        if (practice && actor === threat) aim(actor.intent, player.x - actor.x, player.z - actor.z);
-        else if (!practice && actor === threat && game.time < 9 && actor.knives < player.knives) {
-          const x = player.x - actor.x, z = player.z - actor.z;
-          if (square(x, z) > 6 ** 2) aim(actor.intent, x, z);
-          else aim(actor.intent, z * .65 - x * .35, -x * .65 - z * .35);
-        } else if (practice) decide(actor, actors, drops, game.dropCount, 'timid', actor.intent);
-        else patrol(actor);
+      const openingThreat = actor === threat && game.time < OPENING + .3;
+      const towardX = player.x - actor.x, towardZ = player.z - actor.z;
+      const nearby = square(towardX, towardZ) < 14 ** 2;
+      let pace = intensity * (nearby ? .82 : 1);
+      if (openingThreat) {
+        const distance = Math.hypot(towardX, towardZ);
+        aim(actor.intent, towardX, towardZ);
+        // 接近到刀环边缘后放慢，留出捡刀或冲刺脱身的空间。
+        pace = .69 * Math.max(0, Math.min(1, (distance - 5.7) / 2));
+      } else if (game.time < OPENING && threat.active && square(threat.x - actor.x, threat.z - actor.z) < 8 ** 2) {
+        aim(actor.intent, actor.x - threat.x, actor.z - threat.z);
+        actor.rethink = 0;
+      } else {
+        actor.patrolLeft -= STEP;
+        if ((actor.rethink -= STEP) <= 0) {
+          actor.rethink = .17 + actor.id * .004;
+          patrol(actor);
+        }
       }
-      const nearby = square(actor.x - player.x, actor.z - player.z) < 14 ** 2;
-      const pace = practice ? .31 : actor === threat && game.time < 9 ? .38 : intensity * (nearby ? .82 : 1);
       move(actor, actor.intent.x, actor.intent.z, pace);
     }
     collect();
     collide();
-    if (practice && game.practiceStage === 1) {
-      const safe = square(player.x - threat.x, player.z - threat.z) > 8 ** 2;
-      if (length > 0 && safe) escapeTime += STEP;
-      else if (!safe) escapeTime = 0;
-      if (escapeTime >= .65) {
-        game.practiceStage = 2;
-        place(weak, limit(player.x + (player.x > 42 ? -8 : 8)), limit(player.z - 4), 2);
-        event('goal');
-      }
-    }
-    if (practiceHarvested) start(false);
   }
 
   return game;
