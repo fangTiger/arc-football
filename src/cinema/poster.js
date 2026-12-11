@@ -38,8 +38,11 @@ function wrap(ctx, value, limit) {
   return lines.map(line => line.trim());
 }
 
-export const lesson = (ep, language = lang()) => language === 'zh'
-  ? '第 ' + ep.number + ' 课' : 'LESSON ' + String(ep.number).padStart(2, '0');
+export function lesson(ep, language = lang()) {
+  const afterClass = seriesFor(ep)?.id === 'after-class';
+  if (language === 'zh') return '第 ' + ep.number + (afterClass ? ' 集' : ' 课');
+  return (afterClass ? 'EP. ' : 'LESSON ') + String(ep.number).padStart(2, '0');
+}
 
 function draw(ep, language) {
   const canvas = document.createElement('canvas');
@@ -112,7 +115,7 @@ export function posterImage(ep) {
   image.decoding = 'async';
   const language = lang();
   const fallback = () => { image.onerror = null; void posterUrl(ep, language).then(url => { image.src = url; }); };
-  const cover = mediaUrls(ep)?.poster;
+  const cover = mediaUrls(ep, undefined, language)?.poster;
   if (cover) {
     image.loading = 'lazy';
     image.onerror = fallback;

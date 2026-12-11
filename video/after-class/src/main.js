@@ -22,6 +22,7 @@ async function boot() {
     shots.push({ S, root, update: mod.build(S) })
   }
   const sub = document.getElementById('sub'); sub.className = LANG
+  if (Q.get('nosub')) sub.style.display = 'none'   // 放映厅版：不烧字幕
   const span = document.createElement('span'); sub.append(span)
   window.seek = async (t) => {
     for (const { S, root, update } of shots) {

@@ -3,9 +3,13 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse, serialize } from '../src/place/router.js';
 import { LAYOUT, BRIDGE } from '../src/world/catalog.js';
-import { DEFAULT_MEDIA_BASE, cinemaEnabled, series, allEpisodes, episodeBySlug, episodesForVenue, filterEpisodes, mediaUrls, isReleased } from '../src/cinema/catalog.js';
+import { DEFAULT_MEDIA_BASE, cinemaEnabled, series, allEpisodes, episodesIn, episodeBySlug, episodeSeconds, episodesForVenue, filterEpisodes, mediaUrls, isReleased } from '../src/cinema/catalog.js';
+import { lesson } from '../src/cinema/poster.js';
+import { duration } from '../src/cinema/ui.js';
+import { lang, setLang } from '../src/i18n.js';
 
 const defaultMediaBase = 'https://video.captain-dock.xyz/night-school';
+const afterClassSlug = 'after-class-ep01-here';
 
 test('夜校清单与制作说明和集目一致', () => {
   const read = name => readFileSync(new URL('../docs/plans/2026-12-09-' + name + '.md', import.meta.url), 'utf8');
@@ -14,17 +18,67 @@ test('夜校清单与制作说明和集目一致', () => {
     .split('\n').filter(line => /^\| \d+ \|/.test(line)).map(line => line.split('|').slice(1, 5).map(s => s.trim()));
   assert.deepEqual(series.map(show => show.id), ['night-school', 'after-class']);
   assert.deepEqual(series[0].seasons.map(season => season.episodes.length), [8, 8]);
-  assert.equal(series[1].seasons.length, 0);
-  assert.equal(allEpisodes.length, 16);
-  assert.deepEqual(allEpisodes.map(ep => ep.slug), shorts);
-  assert.deepEqual(allEpisodes.map(ep => [String(ep.number), ep.title.zh, ep.title.en, ep.seconds + ' 秒']), rows);
-  assert.deepEqual(allEpisodes.map(ep => ep.seconds), [148, 132, 122, 121, 118, 133, 129, 124, 135, 129, 126, 155, 130, 127, 157, 124]);
+  const nightSchool = episodesIn(series[0]);
+  assert.equal(nightSchool.length, 16);
+  assert.deepEqual(nightSchool.map(ep => ep.slug), shorts);
+  assert.deepEqual(nightSchool.map(ep => [String(ep.number), ep.title.zh, ep.title.en, ep.seconds + ' 秒']), rows);
+  assert.deepEqual(nightSchool.map(ep => ep.seconds), [148, 132, 122, 121, 118, 133, 129, 124, 135, 129, 126, 155, 130, 127, 157, 124]);
   const ids = new Set([...LAYOUT, BRIDGE].map(place => place.id));
   for (const ep of allEpisodes) {
     assert.ok(ep.venues.length && ep.venues.every(id => ids.has(id)));
     assert.equal(ep.status, 'released');
     assert.equal(isReleased(ep), true);
   }
+});
+
+test('下课以后第一季只有一集，且已上映', () => {
+  const show = series.find(item => item.id === 'after-class');
+  assert.equal(show.seasons.length, 1);
+  assert.deepEqual(show.seasons[0].title, { zh: '第一季', en: 'Season 1' });
+  assert.deepEqual(episodesIn(show).map(ep => ep.slug), [afterClassSlug]);
+  const ep = episodeBySlug(afterClassSlug);
+  assert.equal(ep.number, 1);
+  assert.deepEqual(ep.title, { zh: '到！', en: '"Here!"' });
+  assert.equal(ep.status, 'released');
+  assert.equal(ep.dub, true);
+  assert.equal(ep.releasedAt, '2026-12-11');
+  assert.equal(isReleased(ep), true);
+});
+
+test('分语言配音的媒体地址只提供同语言字幕，默认使用界面语言', t => {
+  const ep = episodeBySlug(afterClassSlug);
+  const path = `${defaultMediaBase}/${afterClassSlug}/${afterClassSlug}`;
+  const en = { video: path + '.en.mp4', poster: path + '.en.jpg', zh: null, en: path + '.en.vtt', dub: true };
+  const zh = { video: path + '.zh.mp4', poster: path + '.zh.jpg', zh: path + '.zh.vtt', en: null, dub: true };
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'en'), en);
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), zh);
+  const previous = lang();
+  t.after(() => setLang(previous));
+  setLang('zh');
+  assert.deepEqual(mediaUrls(ep), zh);
+  setLang('en');
+  assert.deepEqual(mediaUrls(ep), en);
+});
+
+test('分语言配音按界面语言显示时长，夜校继续使用固定时长', t => {
+  const ep = episodeBySlug(afterClassSlug);
+  const previous = lang();
+  t.after(() => setLang(previous));
+  setLang('en');
+  assert.equal(duration(ep), '1:23');
+  setLang('zh');
+  assert.equal(duration(ep), '1:27');
+  assert.equal(episodeSeconds(ep, 'en'), 83);
+  assert.equal(episodeSeconds(ep, 'zh'), 87);
+  assert.equal(episodeSeconds(allEpisodes[0], 'zh'), 148);
+});
+
+test('集号文案按栏目区分夜校课号和下课以后集号', () => {
+  assert.equal(lesson(allEpisodes[0], 'zh'), '第 1 课');
+  assert.equal(lesson(allEpisodes[0], 'en'), 'LESSON 01');
+  const ep = episodeBySlug(afterClassSlug);
+  assert.equal(lesson(ep, 'zh'), '第 1 集');
+  assert.equal(lesson(ep, 'en'), 'EP. 01');
 });
 
 test('媒体根地址和上映状态共同决定所有媒体地址', () => {
@@ -63,7 +117,8 @@ function catalogWithMediaEnv(mediaBase) {
   const env = JSON.stringify({ VITE_CINEMA_MEDIA_BASE: mediaBase });
   const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
   const configUrl = moduleUrl(`import.meta.env = ${env};\n${config}`);
-  return import(moduleUrl(source.replace('./media-config.js', configUrl)));
+  const languageUrl = new URL('../src/i18n.js', import.meta.url);
+  return import(moduleUrl(source.replace('./media-config.js', configUrl).replace('../i18n.js', languageUrl.href)));
 }
 
 test('构建环境变量覆盖默认媒体根地址，显式空字符串关闭媒体', async () => {

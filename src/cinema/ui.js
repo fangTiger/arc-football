@@ -1,8 +1,12 @@
 import { lang, t } from '../world/i18n-city.js';
+import { episodeSeconds } from './catalog.js';
 
 export const placeName = id => t('cityPlace_' + id);
 export const local = (zh, en) => lang() === 'zh' ? zh : en;
-export const duration = ep => Math.floor(ep.seconds / 60) + ':' + String(ep.seconds % 60).padStart(2, '0');
+export function duration(ep) {
+  const seconds = episodeSeconds(ep, lang());
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 
 export function el(tag, className, value) {
   const node = document.createElement(tag);
@@ -18,7 +22,7 @@ export function button(value, action, className) {
   return control;
 }
 
-export function createMovie(className, native = false) {
+export function createMovie(className) {
   const movie = el('video', className);
   movie.preload = 'none';
   movie.playsInline = true;
@@ -28,17 +32,24 @@ export function createMovie(className, native = false) {
     track.kind = 'subtitles';
     track.srclang = language;
     track.label = language === 'zh' ? local('中文', 'Chinese') : local('英语', 'English');
-    track.default = native && language === lang();
     movie.append(track);
     return track;
   });
   return { movie, tracks };
 }
 
+export function setTrackSource(track, source) {
+  if (source != null) track.src = source;
+  else {
+    track.track.mode = 'disabled';
+    track.removeAttribute('src');
+  }
+}
+
 export function clearMovie(movie) {
   movie.pause();
   movie.removeAttribute('src');
-  for (const track of movie.querySelectorAll('track')) track.removeAttribute('src');
+  for (const track of movie.querySelectorAll('track')) setTrackSource(track, null);
   movie.load();
 }
 

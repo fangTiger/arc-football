@@ -1,11 +1,12 @@
 import { cinemaEnabled, cinemaFixture, DEFAULT_MEDIA_BASE, mediaBase } from './media-config.js';
+import { lang } from '../i18n.js';
 
 export { cinemaEnabled, DEFAULT_MEDIA_BASE };
 
 // 仅含元数据与纯查询，地图可直接引用。
 const copy = (zh, en) => ({ zh, en });
-const episode = (number, slug, zh, en, seconds, venues, tags, { media = slug, status = 'coming', releasedAt } = {}) => ({
-  number, slug, media, title: copy(zh, en), seconds, venues, tags, status, releasedAt,
+const episode = (number, slug, zh, en, seconds, venues, tags, { media = slug, status = 'coming', releasedAt, dub } = {}) => ({
+  number, slug, media, title: copy(zh, en), seconds, venues, tags, status, releasedAt, dub,
 });
 const nightSchoolRelease = { status: 'released', releasedAt: '2026-12-10' };
 
@@ -45,7 +46,11 @@ export const series = [
   {
     id: 'after-class', title: copy('下课以后', 'After Class'),
     description: copy('U 老师和小 402 的原创连载短剧。', 'Original shorts featuring Prof. U and 402.'),
-    seasons: [],
+    seasons: [{
+      title: copy('第一季', 'Season 1'),
+      episodes: [episode(1, 'after-class-ep01-here', '到！', '"Here!"', { zh: 87, en: 83 }, ['vending'], ['payments'],
+        { status: 'released', releasedAt: '2026-12-11', dub: true })],
+    }],
   },
 ];
 
@@ -53,6 +58,7 @@ export const episodesIn = show => show.seasons.flatMap(season => season.episodes
 export const allEpisodes = series.flatMap(episodesIn);
 export const episodeBySlug = slug => allEpisodes.find(ep => ep.slug === slug);
 export const seriesFor = ep => series.find(show => episodesIn(show).includes(ep));
+export const episodeSeconds = ({ seconds }, language) => typeof seconds === 'number' ? seconds : seconds[language];
 
 export function filterEpisodes(episodes, { venue = '', query = '' } = {}) {
   const term = query.trim().toLowerCase();
@@ -64,9 +70,9 @@ export const episodesForVenue = id => filterEpisodes(allEpisodes, { venue: id })
 
 export function releaseTime(ep) {
   const date = ep?.releasedAt;
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const time = Date.parse(date);
-  return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? time : null;
+  if (typeof date !== 'string' || date.length !== 10) return null;
+  const utc = new Date(date);
+  return utc.toJSON()?.split('T')[0] === date ? +utc : null;
 }
 
 export function isReleased(ep, base = mediaBase(), now = Date.now()) {
@@ -75,8 +81,16 @@ export function isReleased(ep, base = mediaBase(), now = Date.now()) {
     && (releaseTime(ep) ?? -Infinity) <= now);
 }
 
-export function mediaUrls(ep, base = mediaBase()) {
+export function mediaUrls(ep, base = mediaBase(), language = lang()) {
   if (!isReleased(ep, base)) return null;
-  const path = `${base.trim().replace(/\/+$/, '')}/${ep.media}/${ep.media}`;
-  return { video: path + '.mp4', zh: path + '.zh.vtt', en: path + '.en.vtt', poster: path + '.jpg' };
+  const { media, dub } = ep;
+  const path = `${base.trim().replace(/\/+$/, '')}/${media}/${media}`;
+  const localized = dub ? path + '.' + language : path;
+  const urls = { video: localized + '.mp4', zh: path + '.zh.vtt', en: path + '.en.vtt', poster: localized + '.jpg' };
+  if (dub) {
+    if (language !== 'zh') urls.zh = null;
+    if (language !== 'en') urls.en = null;
+    urls.dub = dub;
+  }
+  return urls;
 }

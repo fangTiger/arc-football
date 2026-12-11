@@ -142,7 +142,7 @@ export function createProgram(context, selectEpisode) {
     const episodes = episodesIn(show);
     const released = episodes.filter(ep => isReleased(ep)).length;
     description.textContent = show.description[language];
-    count.textContent = t('cityNow_cinema', { n: episodes.length, released });
+    count.textContent = t(episodes.length === 1 ? 'cityNow_cinemaOne' : 'cityNow_cinema', { n: episodes.length, released });
     start.hidden = !episodes.length;
     start.textContent = local('从第 1 集看起', 'Start with episode 1');
     filters.hidden = !episodes.length;

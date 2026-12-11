@@ -1,7 +1,7 @@
 import { lang } from '../world/i18n-city.js';
 import { episodesIn, isReleased, mediaUrls, seriesFor } from './catalog.js';
 import { lesson, posterImage } from './poster.js';
-import { button, clearMovie, createMovie, duration, el, local, markWatched, venueButtons } from './ui.js';
+import { button, clearMovie, createMovie, duration, el, local, markWatched, setTrackSource, venueButtons } from './ui.js';
 import { soundControls } from '../ui/sound.js';
 import './player.css';
 
@@ -62,13 +62,12 @@ export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect 
   }
 
   function show(ep) {
-    const urls = mediaUrls(ep);
-    if (!urls) return;
+    if (!isReleased(ep)) return;
     current = ep;
     stopVideo();
     onSelect?.(ep);
     const frame = el('div', 'cinema-frame');
-    const { movie, tracks } = createMovie('', true);
+    const { movie, tracks } = createMovie('');
     video = movie;
     const cover = posterImage(ep);
     cover.loading = 'eager';
@@ -79,12 +78,20 @@ export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect 
     status.setAttribute('role', 'status');
     status.hidden = true;
     const play = button('▶', () => {
+      const language = lang();
+      const urls = mediaUrls(ep, undefined, language);
+      if (!urls) return;
       play.hidden = true;
       cover.hidden = true;
       movie.controls = true;
       if (id === 'cinema') soundControls?.setScreening(true);
       movie.src = urls.video;
-      for (const track of tracks) track.src = urls[track.srclang];
+      for (const track of tracks) {
+        const source = urls[track.srclang];
+        setTrackSource(track, source);
+        if (source == null) track.remove();
+        else track.track.mode = track.srclang === language ? 'showing' : 'disabled';
+      }
       movie.focus();
       void movie.play().catch(() => {});
     }, 'cinema-play');

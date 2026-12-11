@@ -1,5 +1,5 @@
 import { episodesIn, isReleased, mediaUrls, seriesFor } from '../../cinema/catalog.js';
-import { button, clearMovie, createMovie, el, local, markWatched, venueButtons } from '../../cinema/ui.js';
+import { button, clearMovie, createMovie, el, local, markWatched, setTrackSource, venueButtons } from '../../cinema/ui.js';
 import { playEpisodes } from '../../cinema/open.js';
 import { soundControls } from '../../ui/sound.js';
 import { lang } from '../../world/i18n-city.js';
@@ -39,7 +39,7 @@ export function createScreening(context, room, program) {
   controls.append(toggle, seek, time, subtitles, previous, next, links, fullscreen);
   root.append(movie, play, captions, status, controls);
 
-  let selected, active = false, language, captionLanguage, nativeCaptions, idleTimer, request = 0;
+  let selected, active = false, language, videoLanguage, captionLanguage, nativeCaptions, idleTimer, request = 0;
   let visitEvents;
 
   function adjacent(offset) {
@@ -93,14 +93,16 @@ export function createScreening(context, room, program) {
   subtitles.onchange = () => setCaptions(subtitles.value);
   function setCaptions(value) {
     captionLanguage = value;
-    for (const track of tracks) track.track.mode = active && track.srclang === value ? 'hidden' : 'disabled';
+    for (const track of tracks) {
+      track.track.mode = active && track.hasAttribute('src') && track.srclang === value ? 'hidden' : 'disabled';
+    }
     paintCaptions();
   }
 
   function localize() {
     const currentLanguage = lang();
     if (language !== currentLanguage) {
-      if (captionLanguage !== 'off') setCaptions(currentLanguage);
+      if (captionLanguage !== 'off') setCaptions(videoLanguage ?? currentLanguage);
       language = currentLanguage;
     }
     tracks[0].label = local('中文', 'Chinese');
@@ -109,8 +111,9 @@ export function createScreening(context, room, program) {
     controls.setAttribute('aria-label', local('放映控制', 'Screening controls'));
     seek.setAttribute('aria-label', local('播放进度', 'Playback position'));
     subtitles.setAttribute('aria-label', local('字幕', 'Captions'));
-    subtitles.replaceChildren(new Option(local('字幕关闭', 'Captions off'), 'off'),
-      new Option(local('中文字幕', 'Chinese captions'), 'zh'), new Option(local('英语字幕', 'English captions'), 'en'));
+    subtitles.replaceChildren(new Option(local('字幕关闭', 'Captions off'), 'off'));
+    if (videoLanguage !== 'en') subtitles.add(new Option(local('中文字幕', 'Chinese captions'), 'zh'));
+    if (videoLanguage !== 'zh') subtitles.add(new Option(local('英语字幕', 'English captions'), 'en'));
     subtitles.value = captionLanguage;
     previous.textContent = local('上一集', 'Previous');
     previous.disabled = !isReleased(adjacent(-1));
@@ -137,20 +140,23 @@ export function createScreening(context, room, program) {
   }
 
   function start() {
-    const urls = mediaUrls(selected);
+    const currentLanguage = lang();
+    const urls = mediaUrls(selected, undefined, currentLanguage);
     if (!urls) return;
     request++;
     room.attachVideo(null);
     active = true;
+    videoLanguage = urls.dub ? currentLanguage : undefined;
     program.setExpanded(false);
     soundControls?.setScreening(true);
     room.setScreening(true);
     play.hidden = true;
     controls.hidden = false;
     status.textContent = '';
-    for (const track of tracks) track.src = urls[track.srclang];
+    for (const track of tracks) setTrackSource(track, urls[track.srclang]);
     movie.src = urls.video;
-    setCaptions(captionLanguage);
+    setCaptions(captionLanguage === 'off' ? 'off' : videoLanguage ?? captionLanguage);
+    localize();
     playMovie();
     showControls();
     if (document.activeElement === document.body) toggle.focus({ preventScroll: true });
@@ -166,6 +172,8 @@ export function createScreening(context, room, program) {
     room.attachVideo(null);
     room.setScreening(false);
     soundControls?.setScreening(false);
+    if (videoLanguage && captionLanguage !== 'off') captionLanguage = lang();
+    videoLanguage = undefined;
     setCaptions(captionLanguage);
     clearMovie(movie);
     showControls();

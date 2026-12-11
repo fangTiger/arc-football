@@ -1,7 +1,8 @@
 // 逐帧渲染：本地静态服务 + Playwright 无头 Chromium 截图 → FFmpeg 编码
 // 用法：
 //   VLANG=zh EP=ep01-here node tools/render.mjs --stills 3,12.5,40           截取指定时刻 PNG 到 out/stills/
-//   VLANG=zh EP=ep01-here node tools/render.mjs --video [--fps 60] [--scale 2] [--from 0 --to 30] [--workers 4] [--resume]
+//   VLANG=zh EP=ep01-here node tools/render.mjs --video [--fps 60] [--scale 2] [--from 0 --to 30] [--workers 4] [--resume] [--nosub]
+//   --nosub：不烧字幕（放映厅用，字幕由播放器显示），输出 video_silent_clean.mp4
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -32,7 +33,8 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const EP = process.env.EP || 'ep01-here', LANG = process.env.VLANG || 'zh'
 const OUTD = path.join(ROOT, 'out', EP, LANG)
-const URL0 = `http://127.0.0.1:${server.address().port}/index.html?ep=${EP}&lang=${LANG}${args.cover ? "&cover=1" : ""}`
+const URL0 = `http://127.0.0.1:${server.address().port}/index.html?ep=${EP}&lang=${LANG}${args.cover ? "&cover=1" : ""}${args.nosub ? "&nosub=1" : ""}`
+const TAG = args.nosub ? '_clean' : ''  // 无字幕版的中间文件与成品分开放
 const scale = +(args.scale || 1)
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--force-color-profile=srgb'] })
 async function openPage() {
@@ -56,7 +58,7 @@ if (args.stills) {
   const page0 = await openPage(); const DUR = await page0.evaluate(() => window.DURATION); await page0.close()
   const from = +(args.from || 0), to = Math.min(+(args.to || DUR), DUR)
   const total = Math.round((to - from) * fps)
-  const outDir = path.join(OUTD, 'parts'); fs.mkdirSync(outDir, { recursive: true })
+  const outDir = path.join(OUTD, 'parts' + TAG); fs.mkdirSync(outDir, { recursive: true })
   const metaFile = path.join(outDir, 'meta.json')
   const resume = args.resume && fs.existsSync(metaFile)
   const meta = resume ? JSON.parse(fs.readFileSync(metaFile, 'utf8')) : { per: Math.ceil(total / workers), workers, fps, from, segs: {} }
@@ -92,8 +94,8 @@ if (args.stills) {
   }))
   const list = Array.from({ length: meta.workers }, (_, w) => segFiles(w).map(f => `file '${f}'`)).flat().join('\n')
   fs.writeFileSync(path.join(outDir, 'list.txt'), list)
-  await new Promise(r => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(outDir, 'list.txt'), '-c', 'copy', path.join(OUTD, 'video_silent.mp4')], { stdio: 'inherit' }).on('close', r))
-  const got = countFrames(path.join(OUTD, 'video_silent.mp4'))
-  console.log('画面完成', path.join(OUTD, 'video_silent.mp4'), '帧数', got, '/', total, '用时', ((Date.now() - t0) / 60000).toFixed(1), '分钟')
+  await new Promise(r => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(outDir, 'list.txt'), '-c', 'copy', path.join(OUTD, `video_silent${TAG}.mp4`)], { stdio: 'inherit' }).on('close', r))
+  const got = countFrames(path.join(OUTD, `video_silent${TAG}.mp4`))
+  console.log('画面完成', path.join(OUTD, `video_silent${TAG}.mp4`), '帧数', got, '/', total, '用时', ((Date.now() - t0) / 60000).toFixed(1), '分钟')
 }
 await browser.close(); server.close()

@@ -21,7 +21,7 @@
 | `tools/voicelib.py`、`tools/tts.py` | 配音：多种子选优 + 回听打分；按语言逐句合成 |
 | `tools/timeline-lib.mjs`、`tools/timeline.mjs` | 时间轴排程（单测在 `tests/after-class-timeline.test.mjs`） |
 | `tools/sfx.py`、`tools/mix.py` | 合成音效、混音（-16 LUFS） |
-| `tools/render.mjs`、`tools/vtt.mjs`、`tools/build-ep.sh` | 逐帧渲染、字幕、一键出片 |
+| `tools/render.mjs`、`tools/vtt.mjs`、`tools/build-ep.sh`、`tools/build-web.sh` | 逐帧渲染（`--nosub` 不烧字幕）、字幕、一键出片、放映厅版 |
 | `tools/voice_audition.py`、`tools/audition_page.py` | 选音色时用的试音工具 |
 | `assets/`（不进 git） | `bgm.mp3`、`voice-src/aishell3/`（参考录音） |
 | `out/`（不进 git） | 配音、时间轴、混音、静帧、成片 |
@@ -37,7 +37,11 @@ VLANG=en EP=ep01-here HF_HUB_OFFLINE=1 ~/venvs/xiaochen-tts/bin/python video/aft
 # 2. 一键出片（在 video/after-class 下运行）
 VLANG=zh tools/build-ep.sh ep01-here
 VLANG=en tools/build-ep.sh ep01-here
-# 成片：out/ep01-here/<lang>/ep01-here-<lang>.mp4，另有 cover.png 和 .vtt 字幕
+# 成片：out/ep01-here/<lang>/ep01-here-<lang>.mp4（烧录字幕，发 B 站、X、YouTube），另有 cover.png 和 .vtt 字幕
+
+# 3. 放映厅版（不烧字幕，字幕由网站播放器显示）：out/ep01-here/web/after-class-ep01-here.<lang>.{mp4,vtt,jpg}
+tools/build-web.sh ep01-here
+#    上传到放映厅媒体桶的 night-school/after-class-ep01-here/ 目录（上传命令见 video/night-school/README.md 的 R2 一节）
 
 # 预览某一时刻：起本地静态服务后打开 index.html?ep=ep01-here&lang=zh&t=30
 VLANG=zh node tools/render.mjs --stills 12.5,30

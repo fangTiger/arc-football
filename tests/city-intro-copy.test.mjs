@@ -45,7 +45,7 @@ for (const locale of ['zh', 'en']) {
       dock: '近 20 块 18 笔流动性变动（抽样）', exchange: '成交 108 笔/分（抽样）',
       gallery: '近 20 块铸造 18 件（抽样）', agents: '近 20 块 18 条注册表事件（抽样）',
       council: '上次观察到 15 位提议者', lending: '上次离场最高利用率 90%', workshop: '进场后读取今日记录。',
-      launchpad: '进场后读取今日发射记录。', cinema: '共 16 集 · 已上映 16 集',
+      launchpad: '进场后读取今日发射记录。', cinema: '共 17 集 · 已上映 17 集',
       gold: '近 20 块 18 笔（抽样）', apartments: '近 20 块 18 次操作（抽样）',
       newsstand: '最新快讯 ' + newsTime(locale), clock: '区块高度 256', post: '近 20 块 18 封信（抽样）', arcade: '6 台街机 · 1 个占卜亭在营业',
     } : {
@@ -56,7 +56,7 @@ for (const locale of ['zh', 'en']) {
       dock: '18 liquidity changes in 20 blocks (sampled)', exchange: '108 trades/min (sampled)',
       gallery: '18 mints in 20 blocks (sampled)', agents: '18 registry events in 20 blocks (sampled)',
       council: '15 proposers last visit', lending: 'Peak utilization at last exit 90%', workshop: 'Today’s records load after entry.',
-      launchpad: 'Today’s launches load after entry.', cinema: '16 episodes · 16 released',
+      launchpad: 'Today’s launches load after entry.', cinema: '17 episodes · 17 released',
       gold: '18 in 20 blocks (sampled)', apartments: '18 actions in 20 blocks (sampled)',
       newsstand: 'Latest headline ' + newsTime(locale), clock: 'Block height 256', post: '18 letters in 20 blocks (sampled)', arcade: 'Games 6 · Fortune booth 1',
     };

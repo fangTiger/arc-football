@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { allEpisodes } from '../src/cinema/catalog.js';
+import { allEpisodes, episodesIn, series } from '../src/cinema/catalog.js';
 
 const episode = 'ep03-usdc-mint-burn';
+const afterClass = 'after-class-ep01-here';
 const media = `/cinema-fixture/${episode}/${episode}`;
 const shots = process.env.CITY_CINEMA_SHOTS;
 async function shot(page, name) {
@@ -27,8 +28,9 @@ export async function testCinema(test, open, settled) {
     const cards = page.locator('.cinema-card');
     await cards.last().waitFor({ state: 'attached' });
     const checkCards = async (language, other) => {
-      assert.equal(await cards.count(), allEpisodes.length);
-      for (const ep of allEpisodes) {
+      const nightSchool = episodesIn(series[0]);
+      assert.equal(await cards.count(), nightSchool.length);
+      for (const ep of nightSchool) {
         const card = page.locator('.cinema-card[data-episode="' + ep.slug + '"]');
         assert.equal(await card.locator('strong').textContent(), ep.title[language]);
         assert.ok(!(await card.textContent()).includes(ep.title[other]), ep.slug + ' 显示了另一语言的标题');
@@ -74,7 +76,7 @@ export async function testCinema(test, open, settled) {
       return { calls, triangles };
     }));
     await panel.getByRole('tab', { name: '下课以后' }).click();
-    await panel.getByText('敬请期待').waitFor();
+    await panel.locator('.cinema-card[data-episode=' + afterClass + ']').waitFor();
     await panel.getByRole('tab', { name: 'Arc 夜校' }).click();
     await panel.getByRole('combobox', { name: '对应场所' }).selectOption('mint');
     assert.equal(await cards.count(), 1);
@@ -101,6 +103,28 @@ export async function testCinema(test, open, settled) {
     await settled(page, 'cinema');
     await selected.waitFor();
   }, { reducedMotion: 'reduce' });
+
+  await run('放映厅：选中下课以后第 1 集后点击才加载视频', async page => {
+    const videos = [];
+    await page.route('**/cinema-fixture/**', route => route.fulfill({ status: 404 }));
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.endsWith('.mp4')) videos.push(request.url());
+    });
+    await open(page, '?place=cinema&lang=zh');
+    await settled(page, 'cinema');
+    const panel = page.locator('.cinema-program');
+    await panel.getByRole('tab', { name: '下课以后' }).click();
+    const card = panel.locator('.cinema-card[data-episode=' + afterClass + ']');
+    await card.getByText('第 1 集 · 1:27', { exact: true }).waitFor();
+    assert.equal(await card.locator('strong').textContent(), '到！');
+    await card.locator('.cinema-select').click();
+    assert.equal(await card.getAttribute('data-selected'), 'true');
+    await page.getByRole('button', { name: '播放', exact: true }).waitFor();
+    const video = page.locator('.cinema-screen-video');
+    assert.equal(await video.getAttribute('preload'), 'none');
+    assert.equal(await video.getAttribute('src'), null);
+    assert.deepEqual(videos, []);
+  }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture', released: [afterClass] } });
 
   const cinema = { mediaBase: '/cinema-fixture', released: ['ep02-transaction', episode] };
   await run('放映厅：巨幕离线播放、字幕、全屏与深链', async page => {
