@@ -4,15 +4,15 @@ import { LAMP_GLSL, LAMP_U } from './facade.js';
 import { HFOG_GLSL, fogDensity } from './atmos.js';
 import { LAYOUT } from './catalog.js';
 import { ZONES, zoneOf } from './world.js';
-import { sitePoint, siteUV } from './site-footprint.js';
+import { sitePoint, siteUV, SITE_ROAD_WIDTH } from './site-footprint.js';
 
 // 用场所现有外观的地面投影规划用地。数值为城区轴向的西、北、东、南边界，以及面向南侧的门前落点。
 const plans = {
-  fx: [-40, -34, 47, 49, 0, 28],
+  fx: [-48, -32, 49, 69, 0, 35],
   mint: [-63, -43, 61, 56, 9, 14],
   vault: [-32, -32, 33, 44, 0, 22],
   gold: [-44, -36, 24, 41, -13, 22],
-  exchange: [-42, -42, 47, 42, 0, 23],
+  exchange: [-42, -32, 41, 49, 7, 37],
   lending: [-35, -31, 37, 43, 0, 24],
   workshop: [-38, -28, 39, 49, 0, 30],
   launchpad: [-44, -32, 41, 46, 7.6, 6],
@@ -29,8 +29,11 @@ const plans = {
   cinema: [-41, -37, 43, 50, 0, 31],
   newsstand: [-22, -21, 22, 30, 0, 9],
 };
+// 延伸前庭的开敞视线，街对面的道路继续连通。
+const viewEnds = { fx: 218, exchange: 128, gold: 134, vault: 121, gallery: 77 };
 
 export const SITE_WALK_Y = .69;
+const fxPosition = LAYOUT.find(place => place.id === 'fx').pos;
 
 export function planVenueSites() {
   return LAYOUT.filter(place => place.clear).map(place => {
@@ -39,11 +42,15 @@ export function planVenueSites() {
     const angle = zone === 'port' ? 0 : (ZONES[zone] ?? ZONES.city).ang;
     const [left, back, right, front, doorX, doorZ] = plans[place.id];
     const site = { id: place.id, district: place.district, x, z, angle, cos: Math.cos(angle), sin: Math.sin(angle),
-      left, back, right, front };
-    const door = [x + doorX, z + doorZ];
+      left, back, right, front, viewEnd: viewEnds[place.id] };
+    const alignFront = place.id === 'exchange' || place.id === 'fx';
+    if (alignFront) site.exteriorYaw = -angle;
+    // 两处金融广场之间共用一条街，路面两侧分别贴着各自的路缘。
+    if (place.id === 'exchange') site.right = siteUV(site, ...fxPosition)[0] + plans.fx[0] - SITE_ROAD_WIDTH;
+    const door = alignFront ? sitePoint(site, doorX, doorZ) : [x + doorX, z + doorZ];
     const [doorU] = siteUV(site, ...door);
     site.entry = [door, sitePoint(site, doorU, front - 1.8), sitePoint(site, doorU, front + .15)];
-    site.entryWidth = place.id === 'mint' ? 13 : Math.min(18, (right - left) * .27);
+    site.entryWidth = place.id === 'mint' ? 13 : place.id === 'fx' ? 42 : Math.min(18, (site.right - left) * .27);
     site.walks = siteWalks(site);
     site.kind = place.id === 'mint' || place.id === 'workshop' ? 'yard' :
       place.id === 'launchpad' ? 'launch' : place.id === 'newsstand' ? 'kiosk' : place.district;
@@ -289,6 +296,17 @@ function drawSite(group, site, lamps, low) {
         put('round', '#4b4239', x, 1.07, z, .23, 1.08, .23);
         for (const dz of [-1.93, 1.93]) bench(x, z + dz, 0);
       }
+    }
+  }
+
+  if (id === 'fx') {
+    // 凸出的基座和宽阶之后，以低矮的花台和座椅衔接两翼及正门步道。
+    for (const side of [-1, 1]) {
+      const x = side * 33;
+      paving(x - 9, v + 3, x + 9, front - 10.5, .55, inset);
+      bed(x, v + 11, 12, 3.8);
+      bench(x, v + 14.1, 0);
+      lamp(side * 42, v + 17, 5.7);
     }
   }
 

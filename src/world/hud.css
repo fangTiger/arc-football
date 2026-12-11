@@ -62,7 +62,12 @@ body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
   /* 窄屏上把广播和场所抽屉放在品牌区下方。 */
   .city-hud .city-broadcast{top:80px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
   body:not(.tv) .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
+}
+@media(max-width:767px),(max-width:900px) and (orientation:portrait){
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
+}
+@media(max-width:900px) and (orientation:portrait){
+  .city-panel{max-height:calc(50% - 123px)}
 }
 @media(max-width:650px){
   .city-onboard{left:10px;bottom:125px;max-width:calc(100% - 20px)}

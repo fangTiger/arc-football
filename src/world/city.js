@@ -408,7 +408,9 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const builders = { ...BUILDERS, ...exteriors, stadium: buildStadium };
   for (const p of LAYOUT) {
     const built = builders[p.id](quality);
+    const site = sitesById.get(p.id);
     built.group.position.set(p.pos[0], 0, p.pos[1]);
+    if (site?.exteriorYaw !== undefined) built.group.rotation.y = site.exteriorYaw;
     bake(built.group, neonMaterial);
     if (quality !== 'low') exteriors.dressExterior(p.id, built.group);
     built.group.traverse(object => {
@@ -427,7 +429,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
       lods.push([p.id, exterior]);
       lod[p.id] = exterior.info;
     }
-    places[p.id] = { ...p, ...built, site: sitesById.get(p.id), world: (v) => v && built.group.localToWorld(v.clone()) };
+    places[p.id] = { ...p, ...built, site, world: (v) => v && built.group.localToWorld(v.clone()) };
   }
   scene.updateMatrixWorld(true);
   // 远看时体育场是“水边一颗发光的宝石”：一层随距离增强的柔光（2 km 内看不到，10 km 外最亮），补偿远处变小的亮部

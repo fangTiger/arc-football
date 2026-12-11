@@ -189,7 +189,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 #### Scenario: 手机竖屏
 - **WHEN** 在 390×844 的视口打开 `?place=map`
-- **THEN** 画质为低档，场所面板以底部抽屉形式出现，画面上同时最多 2 个热点标签
+- **THEN** 画质为低档，场所面板以可滚动的底部抽屉形式显示在竖屏下半部，画面上同时最多 2 个热点标签
 
 ### Requirement: 画质档位
 城市 SHALL 与体育场共用画质档位（高、中、低），连续 2 秒低于 40 fps 时降一档。地图总览的参考线为：高档 280 次绘制、30 万三角面；低档 150 次绘制、15 万三角面。参考线 MUST NOT 作为测试失败条件，超出时测试 SHALL 记录警告并给出实测值。系统 MUST NOT 提供 2D 或其他替代形态的地图；浏览器不支持 WebGL2 时，`?place=map` 和场所路由 SHALL 只显示“需要支持 WebGL2 的浏览器”的提示。
@@ -555,7 +555,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 #### Scenario: 从总览进入近景
 - **WHEN** 用户从总览看向金融区并聚焦交易所
-- **THEN** 远景 LOD 保留楼冠和纵横灯带的发光轮廓，近景显示低眩光幕墙、屏幕文字和前庭灯光
+- **THEN** 远景 LOD 保留楼冠和纵横灯带的发光轮廓，近景完整收进楼冠、低眩光幕墙、弧形裙房和前庭。裙房及前庭铺装位于场地路缘以内
 
 #### Scenario: 抽样未到达
 - **WHEN** 地图尚未取得成交抽样
@@ -566,7 +566,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 #### Scenario: 聚焦夜间汇兑所
 - **WHEN** 用户选择汇兑所
-- **THEN** 镜头同时收进台阶、两翼、山花和穹顶，保持介绍卡和进场操作
+- **THEN** 宽、窄屏镜头同时收进前庭、台阶、两翼、山花和穹顶，介绍卡避开主体。前庭朝街的一侧为普通楼块及金融区裙楼预留视廊，街道保持连通
 
 #### Scenario: 汇率更新与语言切换
 - **WHEN** 最近结算汇率或页面语言变化
@@ -588,7 +588,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 ### Requirement: 场所场地规划
 
-地图 SHALL 为目录中留有规划用地的可点击场所生成与城区网格对齐的矩形街区，以主题铺装、路缘、人行道、正门前庭与街具组织场地。普通楼块 SHALL 保持在场地外。场所本体、标注锚点和点击契约 SHALL 沿用既有接口。
+地图 SHALL 为目录中留有规划用地的可点击场所生成与城区网格对齐的矩形街区，以主题铺装、路缘、人行道、正门前庭与街具组织场地。普通楼块 SHALL 保持在场地外。相邻的交易所与汇兑所沿接壤方向共用一条边缘街道。场所本体、标注锚点和点击契约 SHALL 沿用既有接口。
 
 #### Scenario: 从街道进入场所
 

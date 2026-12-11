@@ -12,13 +12,13 @@ export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, li
 
 const FRAME = { stadium: [30, 500], clock: [40, 560] };
 const APPROACH = {
-  lending: [[23, 39, 87], [0, 12, 3], 44],
-  council: [[-33, 47, 94], [0, 14, 0], 42],
+  lending: [[23, 51, 111], [10, 13, 16], 44],
+  council: [[-28, 61, 115], [14, 14, 16], 43],
   // 从左前方略抬高机位，绕开右侧沿街楼，露出门厅、台阶和屋顶信标。
   agents: [[-33, 75, 126], [14, 25, 0], 43],
-  cinema: [[35, 46, 120], [0, 9, 1], 43],
+  cinema: [[32, 59, 150], [11, 19, 12], 45],
   // 沿柱廊东南侧街口避开近处楼体，收进台阶、展墙和灯笼厅。
-  gallery: [[56, 61, 112], [13, 16, 20], 43],
+  gallery: [[35, 74, 122], [13, 15, 25], 43],
   // 取景从前广场到屋顶灯环，主体偏左给介绍卡留出空间。
   arcade: [[17, 58, 117], [14, 17, 1], 43],
   // 从发射圈前方同时收进左侧火箭、塔顶和右边机库。
@@ -27,10 +27,10 @@ const APPROACH = {
   workshop: [[53, 60, 148], [23, 21, 9], 43],
   // 越过箱垛看双塔、门下通道和登记厅，门楼置于介绍卡左侧。
   dock: [[-4, 77, 151], [34, 19, 0], 43],
-  fx: [[-10, 115, 170], [24, 33, 3], 42],
-  bazaar: [[39, 61, 122], [0, 11, 7], 43],
+  fx: [[3, 127, 192], [23, 24, 21], 43],
+  bazaar: [[39, 75, 144], [19, 12, 10], 43],
   // 从前上方同时收进门阶、两层拱窗和屋顶钥匙，向右偏置取景中心。
-  keys: [[30, 57, 140], [11, 18, 1], 43],
+  keys: [[18, 70, 136], [11, 17, 11], 43],
   // 沿巷口往里看，抬高机位越过横梁看到售货墙和巷尾主机塔。
   vending: [[61, 84, 228], [16.5, 17, -1], 43],
   // 从东南侧街口绕过沿街楼体，收进八角铺装和穹顶。
@@ -38,22 +38,27 @@ const APPROACH = {
   // 从东南侧收进石阶、双层拱窗和塔亭，右侧留给介绍卡。
   post: [[33, 58, 138], [12, 21, 1], 43],
   // 焦点落在塔身中段，把台阶和穹顶尖一同收入画面。
-  gold: [[-12, 78, 140], [5, 31, -4], 44],
-  apartments: [[16, 52, 105], [0, 28, 7], 42],
+  gold: [[-16, 91, 163], [11, 26, 8], 44],
+  apartments: [[26, 78, 169], [9, 36, 9], 44],
   // 交易所：从左前方同时收进转角幕墙、入口广场与错层楼冠，右侧留给介绍卡。
-  exchange: [[-202, 242, 308], [39, 102, 0], 47],
-  vault: [[11, 43, 75], [0, 12, 8], 42],
+  exchange: [[-206, 245, 318], [41, 110, 0], 51],
+  vault: [[12, 63, 111], [12, 10, 12], 44],
   // 抬高并后移厂区镜头，门卫岗与对街的人行道一并入画。
-  mint: [[23, 63, 99], [0, 16, 8], 47],
+  mint: [[23, 91, 134], [20, 17, 22], 47],
 };
 // 窄屏可用横幅较小，保留宽取景机位以收进前庭和建筑两翼。
 const NARROW_APPROACH = {
-  exchange: [[-202, 250, 372], [-4, 108, 0], 49],
-  fx: [[-12, 131, 255], [0, 23, 4], 49],
+  exchange: [[-202, 254, 405], [26, 105, 1], 51],
+  fx: [[-10, 139, 205], [31, 20, 23], 47],
   gallery: [[35, 184, 213], [14.5, 15, 20], 43],
   launchpad: [[30, 109, 287], [16.8, 17, 3], 43],
   workshop: [[38, 128, 277], [19, 17, 4], 43],
   dock: [[42, 197, 358], [28, 18, 6], 43],
+};
+// 手机把介绍卡放在下方，镜头朝向前庭外缘，把地标留在画面上半部。
+const DRAWER_APPROACH = {
+  fx: [[-24, 168, 218], [-5, 2, 84], 85],
+  exchange: [[-190, 310, 430], [-46, 52, 105], 85],
 };
 const TOUR = [
   ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
@@ -212,13 +217,15 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (!places[id] || !ambient && hud.tv()) return overview;
     if (id === 'bridge') return TOUR[2][1];
     if (id === 'lighthouse') {
-      // 从外海看向港口，机位同时容纳航标和往城区展开的光束。
-      return { pos: [1710, 450, -2050], target: [440, 35, -850], fov: 42 };
+      // 从外海看向港口，抬起栈道和塔芯，同时保留光束扫向港区的空间。
+      return { pos: [1560, 195, -1530], target: [1291, 18, -1190], fov: 47 };
     }
     if (APPROACH[id]) {
       const width = globalThis.innerWidth ?? 1440;
-      const available = camera.aspect * (width > 650 ? (width - 362) / width : 1);
-      const [from, aim, fov] = (available < .83 && NARROW_APPROACH[id]) || APPROACH[id];
+      const drawer = width <= 767 || (width <= 900 && camera.aspect <= 1);
+      const available = camera.aspect * (drawer ? 1 : (width - 362) / width);
+      const [from, aim, fov] = (drawer && DRAWER_APPROACH[id]) ||
+        (available < .83 && NARROW_APPROACH[id]) || APPROACH[id];
       const { base } = places[id];
       return { pos: base.clone().add(vector(from)).toArray(), target: base.clone().add(vector(aim)).toArray(), fov };
     }

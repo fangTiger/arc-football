@@ -21,3 +21,12 @@ export function inSite(site, x, z, pad = 0) {
   return u > site.left - pad && u < site.right + pad && v > site.back - pad && v < site.front + pad;
 }
 
+// 检查楼块在场地轴向上的外包范围，路对面的视廊也可沿用同一组轴线。
+export function lotOverlapsSite(site, { x, z, w, d, rot }, pad = 0, front = site.front) {
+  const [u, v] = siteUV(site, x, z), angle = rot + site.angle;
+  const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
+  const halfU = (w * c + d * s) / 2, halfV = (w * s + d * c) / 2;
+  return u + halfU > site.left - pad && u - halfU < site.right + pad &&
+    v + halfV > site.back - pad && v - halfV < front + pad;
+}
+

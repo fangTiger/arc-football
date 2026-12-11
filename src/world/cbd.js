@@ -12,7 +12,7 @@ import { STADIUM_U } from './city-stadium.js';
 import { goldSightlineHeight, ZONES, RING, ROAD_W } from './world.js';
 import { addRoofBeacon } from './rooftops.js';
 import { LAYOUT } from './catalog.js';
-import { siteUV, SITE_ROAD_WIDTH } from './site-footprint.js';
+import { lotOverlapsSite, SITE_ROAD_WIDTH } from './site-footprint.js';
 
 // ---------- 单位几何体（底在 y=0、顶在 y=1、平面占 [-0.5, 0.5]） ----------
 const flat = (g) => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
@@ -90,15 +90,12 @@ export function buildFinance(scene, lots, L, beacons, sites = []) {
     }
     u0 -= 3; u1 += 3; v0 -= 3; v1 += 3;
     const pw = u1 - u0, pd = v1 - v0, [px, pz] = toW((u0 + u1) / 2, (v0 + v1) / 2), rot = -Z.ang;
-    // 裙楼取地块外包矩形，凹角处也须为场所环路留净距。
-    if (financeSites.some(site => {
-      const [u, v] = siteUV(site, px, pz), pad = SITE_ROAD_WIDTH;
-      return u + pw / 2 > site.left - pad && u - pw / 2 < site.right + pad &&
-        v + pd / 2 > site.back - pad && v - pd / 2 < site.front + pad;
-    })) continue;
+    // 裙楼取地块外包矩形，合并以后仍须避开场所环路和前庭视廊。
+    const podium = { x: px, z: pz, w: pw, d: pd, rot };
+    if (financeSites.some(site => lotOverlapsSite(site, podium, SITE_ROAD_WIDTH, site.viewEnd))) continue;
     for (const { b } of arr) used.add(b);
     const ph = 4.5 * (4 + Math.floor(r() * 3)); // 4–6 层裙楼
-    C.add('box', { x: px, z: pz, w: pw, h: ph, d: pd, rot, style: 6, occ: .35 + r() * .2 });
+    C.add('box', { ...podium, h: ph, style: 6, occ: .35 + r() * .2 });
     glow.push([px, pz, pw * 1.35, pd * 1.35, rot]);
     // 行道树：裙楼四周人行道上，间距约 9 米
     for (const [a, b, len, nu, nv] of [[u0, v0 - 6, pw, 1, 0], [u0, v1 + 6, pw, 1, 0], [u0 - 6, v0, pd, 0, 1], [u1 + 6, v0, pd, 0, 1]])

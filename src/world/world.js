@@ -5,7 +5,7 @@ import { rng } from './kit.js';
 import { LAMP_U, LAMP_GLSL } from './facade.js';
 import { lampColor, HFOG_GLSL, fogDensity } from './atmos.js';
 import { along, cutRoad, inPolygon, projectPoint, retainConnectedRoads, segmentsOf, snapRoadEnds } from './road-topology.js';
-import { inSite, siteBoundary, SITE_ROAD_WIDTH } from './site-footprint.js';
+import { inSite, lotOverlapsSite, siteBoundary, SITE_ROAD_WIDTH } from './site-footprint.js';
 import { LAYOUT } from './catalog.js';
 export { roadDeadEnds } from './road-topology.js';
 
@@ -425,11 +425,13 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21, roa
   // 4) 删楼：新暗区、新路
   const primary = new Set(majors);
   const local = roads.filter(road => !road.y && !primary.has(road));
+  const viewSites = clear.filter(site => site.viewEnd);
   return out.filter(lot => {
     const { x, z, w, d } = lot;
     const rad = Math.max(w, d) / 2;
     return !inDark(x, z, rad + 4) &&
       !clear.some(site => !Array.isArray(site) && inSite(site, x, z, SITE_ROAD_WIDTH + Math.hypot(w, d) / 2)) &&
+      !viewSites.some(site => lotOverlapsSite(site, lot, 0, site.viewEnd)) &&
       !v8roads.some(road => road.name !== 'ring' && nearLine(road.pts, x, z, road.w / 2 + 6 + rad)) &&
       !local.some(road => roadTouchesLot(road, lot));
   });

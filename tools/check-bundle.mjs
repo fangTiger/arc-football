@@ -94,7 +94,7 @@ const lookupEntryShellBudget = 200;
 // 地图近期快照请求入口与标签显示约占 0.4 kB gzip。
 const recentCityBudget = 500;
 // 街道相交裁切、端点诊断、场地铺装与街具同随地图加载。
-const venueSitesBudget = 8_600; // 与交易所取景合并后约多 40 B
+const venueSitesBudget = 9_300; // 场地共用路缘、前庭视廊和窄屏取景随地图分块加载。
 // 两座金融地标的取景和汇兑所程序化立面随城市分块交付。
 const exchangeFxCityBudget = 1_200;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget

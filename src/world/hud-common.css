@@ -7,7 +7,7 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
 .city-hud .city-glass{background:#0b101cbd;border:1px solid var(--city-line);border-radius:16px;box-shadow:0 8px 30px #0005;backdrop-filter:blur(14px) saturate(150%)}
 :is(.city-hud,.city-labels) button{pointer-events:auto;color:inherit;font:inherit;border:1px solid var(--city-line);background:#101a2ac9;border-radius:9px;padding:6px 10px;cursor:pointer}
 .city-hud button:hover,.city-hud button:focus-visible{color:var(--city-cyan);border-color:var(--city-cyan)}
-.city-brand{position:absolute;top:22px;left:22px;padding:12px 18px;z-index:2}
+.city-brand{position:absolute;top:22px;left:22px;padding:12px 18px;z-index:5;pointer-events:auto}
 .city-brand h1{margin:0;font-size:20px;font-weight:800;line-height:1.2;letter-spacing:.16em}
 .city-nameplate{display:flex;align-items:center;gap:9px}
 .city-built-on{display:block;margin-top:2px;color:rgba(232,238,247,.58);font-size:11px;letter-spacing:.08em}

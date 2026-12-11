@@ -5,7 +5,8 @@ import { LAYOUT } from '../src/world/catalog.js';
 import { HEROES } from '../src/world/cbd.js';
 import { buildVenueSite, planVenueSites, SITE_WALK_Y } from '../src/world/venue-sites.js';
 
-import { inSite } from '../src/world/site-footprint.js';
+import { inSite, siteBoundary, SITE_ROAD_WIDTH } from '../src/world/site-footprint.js';
+import { along, segmentsOf } from '../src/world/road-topology.js';
 
 const heroBlocks = HEROES.map(h => [h.x, h.z, h.w * 1.2]);
 
@@ -41,12 +42,25 @@ test('高低档外环内的道路接续，场所环路由同一份矩形地块�
     assert.deepEqual(core.gaps.map(gap => gap.length), []);
     for (const site of sites.filter(site => site.id)) {
       const edges = roads.filter(road => road.site === site.id);
-      assert.equal(edges.length, 1, site.id);
-      assert.deepEqual(edges[0].pts[0], edges[0].pts.at(-1), site.id);
-      assert.ok(roads.some(road => !road.site && road.pts.some(point => world.distToLine(edges[0].pts, ...point) < .01)), site.id);
+      if (site.id === 'fx' || site.id === 'exchange') {
+        const shared = roads.filter(road => road.site === 'fx' || road.site === 'exchange');
+        for (const { a, b } of segmentsOf(siteBoundary(site, SITE_ROAD_WIDTH / 2))) {
+          const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const steps = Math.ceil(length);
+          for (let i = 0; i <= steps; i++) {
+            const point = along(a, b, i / steps);
+            assert.ok(shared.some(road => world.distToLine(road.pts, ...point) < .01), `${site.id} 环路有缺口`);
+          }
+        }
+      } else {
+        assert.equal(edges.length, 1, site.id);
+        assert.deepEqual(edges[0].pts[0], edges[0].pts.at(-1), site.id);
+      }
+      assert.ok(roads.some(road => !road.site && road.pts.some(point =>
+        edges.some(edge => world.distToLine(edge.pts, ...point) < .01))), site.id);
       const entry = site.entry;
       assert.ok(entry.length >= 2, site.id);
-      assert.ok(world.distToLine(edges[0].pts, ...entry.at(-1)) <= edges[0].w / 2 + 1, site.id);
+      assert.ok(edges.some(edge => world.distToLine(edge.pts, ...entry.at(-1)) <= edge.w / 2 + 1), site.id);
     }
   }
 });
