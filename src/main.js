@@ -21,6 +21,10 @@ const initial = parse(location.search, routeOptions);
 const net = pickNet(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const openedAt = performance.timeOrigin;
+const bootScreen = document.getElementById('city-boot');
+function bootPhase(phase) {
+  if (bootScreen.dataset.phase !== 'failed') bootScreen.dataset.phase = phase;
+}
 const site = {};
 const audio = createSoundControls({ bgmSrc: () => site.bgm, place: initial.place });
 initTvControls(initial.params.has('tv'));
@@ -113,6 +117,8 @@ function start(scene) {
     initial: scene || initial.place === 'stadium' ? initial : { ...initial, place: 'stadium', focus: null }, routeOptions,
     background: background ? 'stadium' : null,
     loadScene: CITY_ENABLED ? loadScene : undefined,
+    // 初始场所先挂载路由机位，再更新和绘制。下一次刷新时实时画面已可用于淡入。
+    onFirstFrame: engine.webgl ? () => requestAnimationFrame(() => bootPhase('ready')) : undefined,
     onActivate(id) {
       if (id === 'stadium') delete document.body.dataset.audioPlace;
       else if (engine.webgl || id === 'cinema') document.body.dataset.audioPlace = id;
@@ -167,6 +173,18 @@ function start(scene) {
   setTimeout(prefetchWhenIdle, 10000);
 }
 
-if (initial.place !== 'stadium') {
-  loadScene(initial.place).catch(error => console.error('场所加载失败：', error)).then(start);
-} else start();
+async function startInitialPlace() {
+  const scene = initial.place === 'stadium' ? undefined : await loadScene(initial.place);
+  if (engine.webgl) {
+    bootPhase('build');
+    // 先给进度条一次绘制机会，再同步挂载城市场景。
+    if (!document.hidden) await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  }
+  start(scene);
+  bootPhase(engine.webgl ? 'frame' : 'unavailable');
+}
+
+startInitialPlace().catch(error => {
+  bootPhase('failed');
+  console.error('场所加载失败：', error);
+});

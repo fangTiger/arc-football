@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-city-map. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: 3D 城市地图
 系统 SHALL 在 `?place=map` 渲染程序化生成的 3D 夜景城市：中央体育场、四个城区（金融、港口、市集、市政）、跨海大桥（跨链桥）、对岸小岛、港区和各场所的建筑本体。系统 MUST NOT 加载外部模型、HDR 或字体文件。城市模块 SHALL 作为独立分块按需加载，首页 `/` 不下载它。
 
@@ -498,3 +496,21 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **AND** 深色广场铺面上可见两道细暖金环线与 24 条低亮度暖白放射线，基台四角灯头清晰可辨
 - **AND** 区块推进时钟面照常更新，减少动态效果时只更新数字
 - **AND** 点击钟楼仍打开城市说明面板，不进入室内
+
+### Requirement: 首屏海报与实时画面交接
+
+城市入口 SHALL 在等待 JavaScript 时显示内联的模糊城市图，清晰海报加载后覆盖占位。海报 SHALL 取城市默认总览机位，图像本身不含界面与文字。页面 SHALL 按 URL 或已保存的语言显示启动文案，进度 SHALL 对应下载场景、构建场景和首帧阶段。
+
+#### Scenario: 打开默认首页
+- **WHEN** 用户打开城市入口
+- **THEN** 最初的 HTML 已包含可显示的海报和品牌
+- **AND** 在默认机位的首帧完成渲染后，海报约 0.6 秒淡出，减少动态效果偏好下即时交接
+
+#### Scenario: 打开场所深链
+- **WHEN** 用户打开带场所或焦点的深链
+- **THEN** 页面先显示海报，初始路由的场景就位并完成渲染后再交接
+
+#### Scenario: 启动失败或 WebGL 不可用
+- **WHEN** 初始场景无法加载或浏览器不支持 WebGL2
+- **THEN** 页面保留海报并显示错误提示，无 WebGL 时保留现有可用的回退界面
+

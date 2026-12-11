@@ -44,21 +44,36 @@ export const RAIL_LINE = smooth([[1255, -560], [1700, -470], [2200, -280], [2800
 const railUV = (x, z) => { const dx = x - RAIL.cx, dz = z - RAIL.cz, c = Math.cos(RAIL.ang), s = Math.sin(RAIL.ang); return [dx * c + dz * s, -dx * s + dz * c]; };
 export const inRail = (x, z, pad = 0) => { const [u, v] = railUV(x, z); return (Math.abs(u) < RAIL.len / 2 + pad && Math.abs(v) < RAIL.wid / 2 + pad); };
 /** 新增暗区（公园 / 运河 / 编组站 / 铁路线）；pad = 额外留白 */
-export const inDark = (x, z, pad = 0) => inParks(x, z, pad) || inRail(x, z, pad) || distToLine(CANAL, x, z) < CANAL_W / 2 + pad || distToLine(RAIL_LINE, x, z) < 7 + pad;
+export const inDark = (x, z, pad = 0) => inParks(x, z, pad) || inRail(x, z, pad) || nearLine(CANAL, x, z, CANAL_W / 2 + pad) || nearLine(RAIL_LINE, x, z, 7 + pad);
 /** 体育场内环包围入口广场。 */
 export const RING = { rx: 190, rz: 150 };
 export const inRing = (x, z, k = 1) => (x / (RING.rx * k)) ** 2 + (z / (RING.rz * k)) ** 2 < 1;
 
+function segmentDistanceSq(a, b, x, z) {
+  const ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az, l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+  const px = ax + dx * t - x, pz = az + dz * t - z;
+  return px * px + pz * pz;
+}
+
 export function distToLine(L, x, z) {
   let best = 1e9;
-  for (let i = 1; i < L.length; i++) {
-    const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t - x, pz = az + dz * t - z;
-    best = Math.min(best, px * px + pz * pz);
-  }
+  for (let i = 1; i < L.length; i++) best = Math.min(best, segmentDistanceSq(L[i - 1], L[i], x, z));
   return Math.sqrt(best);
 }
-export const inRiver = (x, z, pad = 0) => distToLine(RIVER, x, z) < RIVER_W / 2 + pad;
+
+// 地块只需判断是否落在道路留白内。跳过不可能命中的线段，命中即停止。
+export function nearLine(points, x, z, distance) {
+  const xMin = x - distance, xMax = x + distance, zMin = z - distance, zMax = z + distance;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if ((a[0] < xMin && b[0] < xMin) || (a[0] > xMax && b[0] > xMax) ||
+        (a[1] < zMin && b[1] < zMin) || (a[1] > zMax && b[1] > zMax)) continue;
+    if (Math.sqrt(segmentDistanceSq(a, b, x, z)) < distance) return true;
+  }
+  return false;
+}
+export const inRiver = (x, z, pad = 0) => nearLine(RIVER, x, z, RIVER_W / 2 + pad);
 export const onLand = (x, z, pad = 0) => z > coastZ(x) + pad && !inRiver(x, z, pad);
 
 // ---------- 城区分区（密度场） ----------
@@ -188,7 +203,7 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
   // 用独立种子填充内环外侧的带状区，最后剔除压到暗区或道路的楼宇。
   const v8roads = majors.filter((m) => m.v8), phantom = { pts: ellipse(0, 0, RING0.rx, RING0.rz), w: ROAD_W[1], name: 'ring' };
   let list = [phantom, ...majors.filter((m) => !m.v8)];
-  const nearMajor = (x, z, pad, skip) => list.some((m) => m !== skip && m.name !== 'bridge' && distToLine(m.pts, x, z) < m.w / 2 + pad);
+  const nearMajor = (x, z, pad, skip) => list.some((m) => m !== skip && m.name !== 'bridge' && nearLine(m.pts, x, z, m.w / 2 + pad));
   let inR = (x, z) => (x / (RING0.rx * 1.1)) ** 2 + (z / (RING0.rz * 1.1)) ** 2 < 1;
   const ok = (x, z, rad) => onLand(x, z, rad) && !inPark(x, z) && !inR(x, z) && !clear.some(([cx, cz, rr]) => Math.hypot(x - cx, z - cz) < rr + rad);
   const height = (zn, x, z) => {
@@ -265,7 +280,7 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21 } = 
       out.push({ x, z, w, d, h, rot: -Math.atan2(tz, tx), style: style('city', h), district: districtOf(x, z) });
     } }
   // 4) 删楼：新暗区、新路
-  return out.filter((b) => { const rad = Math.max(b.w, b.d) * .5; return !inDark(b.x, b.z, rad + 4) && !v8roads.some((m) => m.name !== 'ring' && distToLine(m.pts, b.x, b.z) < m.w / 2 + 6 + rad); });
+  return out.filter((b) => { const rad = Math.max(b.w, b.d) * .5; return !inDark(b.x, b.z, rad + 4) && !v8roads.some((m) => m.name !== 'ring' && nearLine(m.pts, b.x, b.z, m.w / 2 + 6 + rad)); });
 }
 
 // ---------- 道路发光（一次绘制） ----------

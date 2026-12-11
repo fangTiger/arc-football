@@ -6,7 +6,7 @@
 // 另外两块地形：北岸海滨（沿岸台地和长山脊）和南面远山（地平线上的暗色山脊）
 import * as THREE from 'three';
 import { rng } from './kit.js';
-import { onLand, distToLine, ISLAND, RIVER } from './world.js';
+import { onLand, nearLine, ISLAND, RIVER } from './world.js';
 import { lampColor } from './atmos.js';
 
 // ---------- 噪声 ----------
@@ -57,7 +57,7 @@ export const RIVERS_FAR = [
   [[22000, 30000], [15000, 21000], [9500, 12000], [6800, 5200], [4300, 1200], [3100, -560]],
   [[-30000, 6000], [-22000, 4200], [-15500, 2600], [-11000, 900], [-8200, -540]],
 ];
-const inFarRiver = (x, z) => RIVERS_FAR.some((L, i) => distToLine(L, x, z) < (i === 0 ? 90 : 120));
+const inFarRiver = (x, z) => RIVERS_FAR.some((L, i) => nearLine(L, x, z, i === 0 ? 90 : 120));
 /** 山地：离市中心 12 km 以外、低频噪声高的地方是暗的（没有灯） */
 const mountain = (x, z) => { const r = Math.hypot(x, z - 2000); return r > 12000 && fbm(x / 9000 + 5, z / 9000 + 1, 3) > .6; };
 /** 宏观密度场 0–1：城市核心向外指数衰减，叠加卫星城和噪声 */
@@ -79,7 +79,7 @@ export function midLots({ quality = 'high', avoid = [] } = {}) {
     const jx = x + (r() - .5) * sp * .6, jz = z + (r() - .5) * sp * .6, cr = coreR(jx, jz);
     if (cr < 5300 || cr > 15500 || !onLand(jx, jz, 40) || inFarRiver(jx, jz)) continue;
     const D = macroD(jx, jz); if (r() > D * 2.2) continue;
-    if (avoid.some((m) => distToLine(m.pts, jx, jz) < m.w / 2 + 30)) continue;
+    if (avoid.some((m) => nearLine(m.pts, jx, jz, m.w / 2 + 30))) continue;
     const tall = cr < 9000 && r() < .02 + D * .05, w = 26 + r() * 30, d = 22 + r() * 28;
     out.push({ x: jx, z: jz, w, d, h: tall ? 55 + r() * 70 : 7 + r() * (8 + 26 * D), rot: .03 + (r() - .5) * .3, style: tall ? 1 : 0, district: 'center' });
   }

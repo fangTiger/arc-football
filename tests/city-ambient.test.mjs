@@ -120,3 +120,15 @@ test('市集结伴过街与双向车辆错峰，邮局人群落在暖色铺装�
     assert.ok(Math.abs(z - porch.paving.z) < porch.paving.d / 2 - .25);
   }
 });
+
+test('道路距离阈值查询与完整投影一致，包括端点、折角和边界', async () => {
+  const { distToLine, nearLine } = await import('../src/world/world.js');
+  const path = [[-10, 0], [0, 0], [0, 0], [0, 10], [5, 15]];
+  for (const road of [[], path, ...roads.slice(0, 24).map(road => road.pts)]) {
+    for (const [x, z] of [[-10, -3], [-13, 0], [0, 0], [4, 2], [1e3, 1e3], [3, 14]]) {
+      for (const width of [0, 3, 4, 10, 32]) {
+        assert.equal(nearLine(road, x, z, width), distToLine(road, x, z) < width);
+      }
+    }
+  }
+});

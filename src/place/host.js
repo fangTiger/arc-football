@@ -2,7 +2,7 @@ import { parse, serialize, writeHomePreference } from './router.js';
 
 // 统一调度场景生命周期。时间戳为毫秒，传给场景的增量为秒。
 export function createHost({
-  engine, scenes, initial, transition, background, loadScene, onActivate, onRoute, now = () => performance.now(),
+  engine, scenes, initial, transition, background, loadScene, onActivate, onRoute, onFirstFrame, now = () => performance.now(),
   raf = globalThis.requestAnimationFrame?.bind(globalThis), history = globalThis.history,
   location = globalThis.location, events = globalThis,
   routeOptions, storage,
@@ -12,6 +12,7 @@ export function createHost({
   const entries = new Map(scenes.map(scene => [scene.id, { scene, state: 'disposed' }]));
   const timeout = mobile || deviceMemory <= 4 ? 60_000 : 300_000;
   let active, route, lastFrame, runningTransition, navigation = 0, renderTime = 0;
+  let firstFrame = onFirstFrame;
   const pauses = new Set();
   let visit;
   const place = { get signal() { return visit?.signal; }, pauseRendering() {
@@ -80,6 +81,11 @@ export function createHost({
       active.scene.update(dt, time);
       runningTransition?.update?.(time);
       engine.render(renderTime);
+      if (firstFrame) {
+        const notify = firstFrame;
+        firstFrame = null;
+        notify();
+      }
     }
     if (!runningTransition?.progress?.()) for (const entry of entries.values()) expire(entry, time);
     raf(frame);

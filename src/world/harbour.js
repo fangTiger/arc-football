@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { prism, rng } from './kit.js';
 import { NORTH_SUMMIT_X, northFoothill, northHeight, northShore, northSlopeZ } from './macro.js';
 import { lampColor } from './atmos.js';
-import { distToLine } from './world.js';
+import { nearLine } from './world.js';
 
 function northRoads(bridge) {
   const [x, z] = bridge.pts.at(-1);
@@ -45,14 +45,41 @@ function batch(scene, name, specs, material = new THREE.MeshBasicMaterial(), geo
   scene.add(mesh);
 }
 
-function slopeSampler(terrain) {
-  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-  const hits = [];
+export function createSlopeSampler(terrain) {
+  const { geometry } = terrain;
+  const { widthSegments: columns, heightSegments: rows } = geometry.parameters;
+  const { position } = geometry.attributes;
+  const indices = geometry.index.array;
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
+
+  function columnHeight(column) {
+    let height = -Infinity;
+    for (let row = 0; row < rows; row++) {
+      const start = (row * columns + column) * 6;
+      for (let i = start; i < start + 6; i += 3) {
+        a.fromBufferAttribute(position, indices[i]);
+        b.fromBufferAttribute(position, indices[i + 1]);
+        c.fromBufferAttribute(position, indices[i + 2]);
+        if (ray.intersectTriangle(a, b, c, true, hit)) height = Math.max(height, hit.y);
+      }
+    }
+    return height;
+  }
+
+  // 对岸网格未变换，每列顶点的 x 相同。只检测垂直射线所在列的原始三角面。
   return (x, z) => {
-    ray.ray.origin.set(x, 1500, z);
-    hits.length = 0;
-    ray.intersectObject(terrain, false, hits);
-    return hits[0]?.point.y ?? northHeight(x, z);
+    if (x < position.getX(0) || x > position.getX(columns)) return northHeight(x, z);
+    let left = 0, right = columns;
+    while (right - left > 1) {
+      const middle = (left + right) >> 1;
+      if (x < position.getX(middle)) right = middle;
+      else left = middle;
+    }
+    ray.origin.set(x, 1500, z);
+    let height = columnHeight(left);
+    if (left > 0 && x === position.getX(left)) height = Math.max(height, columnHeight(left - 1));
+    return height === -Infinity ? northHeight(x, z) : height;
   };
 }
 
@@ -109,7 +136,7 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
   const r = rng(914), lots = [], accents = [], spires = [], foundations = [], reflections = [];
   const lights = [], beacons = [], blockRandom = rng(117);
   const low = quality === 'low';
-  const groundAt = slopeSampler(terrain);
+  const groundAt = createSlopeSampler(terrain);
   const roads = northRoads(bridge);
   const [bridgeX] = bridge.pts.at(-1);
   const clump = (x, center, spread) => Math.exp(-(((x - center) / spread) ** 2));
@@ -188,7 +215,7 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
       const depth = [53, 145, 181][row] + (r() - .5) * 13;
       const z = northShore(x) - depth;
       const w = 20 + r() * 17, d = 19 + r() * 10;
-      if (roads.some(road => distToLine(road.pts, x, z) < road.w / 2 + Math.max(w, d) * .48)) continue;
+      if (roads.some(road => nearLine(road.pts, x, z, road.w / 2 + Math.max(w, d) * .48))) continue;
       if (row < 2 && towers.some(([tx]) => Math.abs(tx - x) < 43)) continue;
       const density = Math.max(clump(x, -2160, 930), clump(x, -470, 1250), clump(x, 1780, 1150));
       const y = northHeight(x, z) - 1;
@@ -211,8 +238,8 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
       const lotX = x + w / 2;
       x += w + (low ? 44 : 5) + r() * 10;
       const z = terraceZ(lotX, fraction) + (r() - .5) * 16;
-      if (distToLine(bridgeApproach.pts, lotX, z) < bridgeApproach.w / 2 + w * .65) continue;
-      if (waterfrontRoads.some(road => distToLine(road.pts, lotX, z) < road.w / 2 + d * .58)) continue;
+      if (nearLine(bridgeApproach.pts, lotX, z, bridgeApproach.w / 2 + w * .65)) continue;
+      if (waterfrontRoads.some(road => nearLine(road.pts, lotX, z, road.w / 2 + d * .58))) continue;
       const density = Math.max(clump(lotX, -2520, 860), clump(lotX, -880, 790),
         clump(lotX, 430, 720), clump(lotX, 1680, 960));
       const infill = r() < .33 + .18 * (1 - density);

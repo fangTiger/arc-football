@@ -6,9 +6,62 @@
 <title>Night City · built on Arc · Live USDC transfers as a 3D night city (personal experiment)</title>
 <meta name="description" content="Live USDC transfers on Arc, played out as a 3D night city with a football stadium at its heart. Built on Arc; a personal experiment that only reads public data, not an official Arc or Circle work.">
 <meta name="theme-color" content="#050913">
+<link rel="preload" as="image" type="image/webp" href="/city-boot.webp" fetchpriority="high">
+<style>
+  #city-boot{position:fixed;inset:0;z-index:100;overflow:hidden;isolation:isolate;background:#050913;color:#f2f5fb;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  #city-boot::before{content:"";position:absolute;inset:-24px;z-index:-2;background:center/cover no-repeat url("data:image/webp;base64,UklGRtgCAABXRUJQVlA4WAoAAAAgAAAAHwAAEQAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg6gAAAPAFAJ0BKiAAEgA+3VikTKilIyIwCAEQG4lnAAZoGkyZhGCjvfCY9FsvAUB7vqpAz0i3PTX50qYgAP7kaUgikbRlEH2qKMXul0zTF7mGOil0RmbbsP8Mkyfn/d2EPvpHmi7Zk4hF4A535qqEOHOetddOQg9m8ZHn5dqPbAqeHOYXsPrInNQHEL3xYzJoeAB2Dz1goNvg/wMpdPscxGbMd7ABcFzUcjn1oaVYA0nA1H1eou/5TfqLaaTmhikVtvUTj93wZw/kH+JHvqLBz07FRm5yY7onoZtmlgSwwQM6BxTtegojCDkUClWAAA==");filter:blur(18px)}
+  #city-boot img{position:absolute;top:0;left:50%;width:auto;height:100%;transform:translateX(-50%);z-index:-1}
+  @media(aspect-ratio > 16/9){#city-boot img{mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}}
+  .city-boot-copy{position:absolute;inset:auto 0 0;padding:88px max(6vw,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(6vw,env(safe-area-inset-left));background:linear-gradient(transparent,rgba(5,9,19,.93))}
+  .city-boot-title{display:block;margin:0;font-size:clamp(26px,4vw,47px);font-weight:700;line-height:1.12;letter-spacing:.025em}
+  .city-boot-subtitle{color:#a4e6f9;letter-spacing:.12em}
+  .city-boot-track{width:min(220px,62vw);height:2px;margin:18px 0 8px;background:#f2f5fb44}
+  .city-boot-track::before{content:"";display:block;height:100%;background:#a4e6f9;transform:scaleX(var(--boot-progress,.14));transform-origin:left;transition:transform .2s ease}
+  .city-boot-copy [data-step],.city-boot-copy [role="alert"],html:lang(zh) #city-boot [lang=en],html:lang(en) #city-boot [lang=zh]{display:none}
+  #city-boot[data-phase=download] [data-step=download],#city-boot[data-phase=build] [data-step=build],#city-boot[data-phase=frame] [data-step=frame],#city-boot[data-phase=ready] [data-step=frame],#city-boot[data-phase=failed] [role="alert"]{display:block}
+  #city-boot[data-phase=build]{--boot-progress:.52}
+  #city-boot[data-phase=frame]{--boot-progress:.85}
+  #city-boot[data-phase=ready]{--boot-progress:1;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .6s ease,visibility 0s .6s}
+  #city-boot[data-phase=failed] :is(.city-boot-track,[role="status"]),#city-boot[data-phase=unavailable] .city-boot-copy{display:none}
+  #city-boot[data-phase=unavailable]{z-index:0;pointer-events:none}
+  body.city-webgl-required > #city-boot[data-phase=unavailable]{display:block!important}
+  body:has(> #city-boot:not([data-phase=ready],[data-phase=unavailable])) > :not(#city-boot,#gl){visibility:hidden}
+  @media(prefers-reduced-motion:reduce){#city-boot[data-phase=ready],.city-boot-track::before{transition:none}}
+</style>
+<script>
+  (() => {
+    let lang = new URLSearchParams(location.search).get('lang');
+    if (lang !== 'en' && lang !== 'zh') {
+      try { lang = localStorage.getItem('arc-lang'); } catch { /* 隐私模式可能禁用存储。 */ }
+    }
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    function fail() {
+      const boot = document.getElementById('city-boot');
+      if (boot && !['ready', 'unavailable'].includes(boot.dataset.phase)) boot.dataset.phase = 'failed';
+    }
+    addEventListener('error', event => {
+      if (event.target === window || event.target.matches?.('script[type=module]')) fail();
+    }, true);
+    addEventListener('webglcontextlost', fail, true);
+  })();
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3CclipPath id='b1'%3E%3Crect width='64' height='64' rx='14'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23b1)'%3E%3Crect width='64' height='64' fill='%2310263b'/%3E%3Cpath d='M-6 38.20L5 37.40L12 36.60L20 36.30L27 36.70L35 37.20L39.60 37L40 31L53 31L53 36.60L64 37.80L74 38.60L74 69L-6 69Z' fill='%230b0f1a'/%3E%3Cpath d='M-6 38.20L5 37.40L12 36.60L20 36.30L27 36.70L35 37.20L39.60 37L40 31L53 31L53 36.60L64 37.80L74 38.60' fill='none' stroke='%23ffb347' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cline x1='25.2' y1='36.7' x2='25.2' y2='-2' stroke='%23f2ece2' stroke-width='2.4'/%3E%3Cellipse cx='30' cy='51' rx='6' ry='4.6' fill='%232fb98a' stroke='%23ffe0a6' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
+<div id="city-boot" data-phase="download">
+  <img src="/city-boot.webp" fetchpriority="high" alt="" decoding="async" width="1440" height="810">
+  <div class="city-boot-copy">
+    <p class="city-boot-title"><span lang="zh">不夜城</span><span lang="en">Night City</span></p>
+    <span class="city-boot-subtitle">built on Arc</span>
+    <div class="city-boot-track" aria-hidden="true"></div>
+    <div role="status">
+      <div data-step="download"><span lang="zh">正在下载城市</span><span lang="en">Downloading the city</span></div>
+      <div data-step="build"><span lang="zh">正在构建场景</span><span lang="en">Building the scene</span></div>
+      <div data-step="frame"><span lang="zh">正在点亮城市</span><span lang="en">Lighting up the city</span></div>
+    </div>
+    <p role="alert"><span lang="zh">城市加载失败，请刷新页面重试。</span><span lang="en">The city couldn’t load. Refresh to try again.</span></p>
+  </div>
+</div>
 <section id="brand" class="ui g">
   <span id="chip"><i></i><span id="chipText"></span></span>
   <h1 data-i18n-html="brandHtml"></h1>

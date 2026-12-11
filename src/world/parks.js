@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from './kit.js';
-import { PARKS, distToLine } from './world.js';
+import { PARKS, nearLine } from './world.js';
 
 const plaza = [.12, -.24];
 // 每条小径沿一个坐标轴展开，另一轴用二次曲线连接两端。
@@ -88,7 +88,7 @@ export function buildParkGround(scene, ground, { roads, clearance, clear, lamps,
   };
   const open = (x, z, pad) => clearance(x, z) > pad &&
     !clear.some(([cx, cz, radius]) => Math.hypot(x - cx, z - cz) < radius + pad) &&
-    !roads.some(road => distToLine(road.pts, x, z) < road.w / 2 + pad);
+    !roads.some(road => nearLine(road.pts, x, z, road.w / 2 + pad));
 
   const posts = [];
   for (const park of PARKS) {

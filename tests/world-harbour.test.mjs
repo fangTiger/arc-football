@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { OVERVIEW } from '../src/world/controls.js';
-import { harbourSkyline } from '../src/world/harbour.js';
-import { northTerrain } from '../src/world/macro.js';
+import * as harbour from '../src/world/harbour.js';
+import { northHeight, northTerrain } from '../src/world/macro.js';
 import { buildNetwork, distToLine } from '../src/world/world.js';
 import { facade } from '../src/world/facade.js';
 import { buildShips } from '../src/world/ships.js';
@@ -14,7 +14,7 @@ function skyline(quality) {
   const bridge = majors.find(road => road.name === 'bridge');
   const terrain = northTerrain(scene, quality);
   terrain.updateMatrixWorld();
-  return { scene, ...harbourSkyline(scene, quality, bridge, terrain) };
+  return { scene, ...harbour.harbourSkyline(scene, quality, bridge, terrain) };
 }
 
 test('四座临海高塔有独立的冠形，观景平台投影落在顶栏下方', () => {
@@ -81,4 +81,20 @@ test('低档简化山体网格，给对岸楼群保留移动端三角面预算',
   const high = northTerrain(scene, 'high');
   const low = northTerrain(scene, 'low');
   assert.ok(low.geometry.index.count <= high.geometry.index.count / 4);
+});
+
+test('对岸地形按列采样与完整网格垂直射线命中同一高度', () => {
+  for (const quality of ['high', 'low']) {
+    const terrain = northTerrain(new Scene(), quality);
+    const sample = harbour.createSlopeSampler(terrain);
+    const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+    const positions = terrain.geometry.attributes.position;
+    const vertices = [0, 5, positions.count - 1, Math.floor(positions.count / 2)]
+      .map(i => [positions.getX(i), positions.getZ(i)]);
+    for (const [x, z] of [...vertices, [-3250, -3130], [-780, -3050], [1350, -3670], [-900, -1000], [30000, -4000]]) {
+      ray.ray.origin.set(x, 1500, z);
+      const expected = ray.intersectObject(terrain, false)[0]?.point.y ?? northHeight(x, z);
+      assert.ok(Math.abs(sample(x, z) - expected) < 1e-8, quality + ' 地形高度不同于完整射线，坐标 ' + x + ' ' + z);
+    }
+  }
 });

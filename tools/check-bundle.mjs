@@ -394,8 +394,10 @@ const recentInitialBudget = 75;
 const lookupDetailJsBudget = 100;
 // 公共地址和哈希组件首次实测增加约 0.5 kB gzip，沿用现有余量并补 180 B。
 const compactHexJsBudget = 180;
+// 首帧交接回调及启动状态带来约 0.2 kB gzip。
+const cityBootJsBudget = 250;
 assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget
-  + lookupDetailJsBudget + compactHexJsBudget, '放映厅路由、查地址入口与十六进制组件使首包增量超出预算');
+  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget, '放映厅路由、查地址入口、十六进制组件与首屏交接使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
@@ -409,3 +411,10 @@ const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file 
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
     + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
+
+const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');
+const bootPlaceholder = /data:image\/webp;base64,([\w+/=]+)/.exec(bootHtml)?.[1];
+const bootPoster = readFileSync(new URL('city-boot.webp', dist));
+assert.ok(bootPlaceholder && bootPlaceholder.length <= 1_200, '首页内联占位缺失或超过 1200 B base64');
+assert.ok(bootPoster.length <= 120_000 && bootPoster.toString('ascii', 8, 12) === 'WEBP', '首屏海报须为不超过 120 kB 的 WebP');
+log('首屏海报 ' + bootPoster.length + ' B，内联占位 ' + bootPlaceholder.length + ' B base64');

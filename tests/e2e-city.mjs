@@ -555,6 +555,48 @@ try {
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
 
+  for (const [id, query, lang] of [['map', '', 'en'], ['mint', '?place=mint&lang=zh', 'zh']]) {
+    await test('首屏过渡：' + id + ' 立即显示海报并在首帧后交接', async page => {
+      let releaseModule;
+      const moduleGate = new Promise(resolve => { releaseModule = resolve; });
+      await page.route(/\/assets\/index-[^/]+\.js$/, async route => {
+        await moduleGate;
+        await route.fallback();
+      });
+      const poster = page.locator('#city-boot');
+      try {
+        await page.goto(base + '/' + query, { waitUntil: 'commit' });
+        await poster.waitFor({ state: 'visible', timeout: 3500 });
+        assert.equal(await poster.getAttribute('data-phase'), 'download');
+        assert.equal(await page.locator('#gl').count(), 0);
+        assert.equal(await page.locator('html').getAttribute('lang'), lang === 'zh' ? 'zh-CN' : 'en');
+        assert.ok(await poster.getByText(lang === 'zh' ? '不夜城' : 'Night City', { exact: true }).isVisible());
+      } finally {
+        releaseModule();
+      }
+      await page.waitForFunction(id => {
+        const state = window.__debug?.place?.();
+        const phase = document.getElementById('city-boot')?.dataset.phase;
+        return phase === 'ready' && state?.current === id && state.render.calls > 0;
+      }, id);
+      if (id === 'map') assert.deepEqual((await place(page)).camera.map(Math.round), [1150, 1550, 1800]);
+      await poster.waitFor({ state: 'hidden' });
+    });
+  }
+
+  await test('首屏过渡：入口分块失败时保留海报和错误提示', async page => {
+    await page.route(/\/assets\/index-[^/]+\.js$/, route => route.abort('failed'));
+    await open(page, '?lang=zh');
+    await visible(page, '#city-boot[data-phase=failed]');
+    assert.match(await page.locator('#city-boot [role=alert]').innerText(), /加载失败/);
+  });
+
+  await test('首屏过渡：无 WebGL 时保留海报与原提示', async page => {
+    await open(page, '?place=map&lang=zh');
+    await visible(page, '#city-boot[data-phase=unavailable]');
+    assert.equal(await page.locator('#webgl-notice').innerText(), '需要支持 WebGL2 的浏览器');
+  }, { webgl2: false });
+
   const hudPostRpc = postMock();
   await test('卡片收起', checkHudHide, { respond: hudPostRpc.respond, timezoneId: 'UTC', reducedMotion: 'reduce' });
 
