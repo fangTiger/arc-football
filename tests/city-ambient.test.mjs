@@ -3,8 +3,10 @@ import test from 'node:test';
 import { Scene, Vector3 } from 'three';
 import { buildNetwork } from '../src/world/world.js';
 import { LAYOUT } from '../src/world/catalog.js';
+import { planVenueSites, SITE_WALK_Y } from '../src/world/venue-sites.js';
 
-const roads = buildNetwork(LAYOUT.filter(p => p.clear).map(p => [...p.pos, p.clear])).roads;
+const sites = planVenueSites();
+const { roads } = buildNetwork(sites);
 
 test('城市车流使用双向靠右车道，按档位减量且不可拾取', async () => {
   const { buildAmbientTraffic, packTraffic } = await import('../src/world/ambient-traffic.js');
@@ -83,8 +85,9 @@ test('市集结伴过街与双向车辆错峰，邮局人群落在暖色铺装�
   const { walkingAreas, walkingPose } = await import('../src/world/pedestrians.js');
   const { marketCrossing } = await import('../src/world/market-crossing.js');
   const { distToLine, onLand } = await import('../src/world/world.js');
-  const marketRoad = roads.find(road => road.zone === 'mkt' && road.axis === 0 && road.line === 1);
-  const post = { ...LAYOUT.find(place => place.id === 'post'), hub: { z: 13 }, frontage: 16 };
+  const marketRoad = roads.find(road => road.zone === 'mkt' && road.axis === 0 && road.line === 1 &&
+    road.pts[0][1] < 220 && road.pts.at(-1)[1] > 432);
+  const post = { ...LAYOUT.find(place => place.id === 'post'), site: sites.find(site => site.id === 'post'), hub: { z: 13 } };
   const patches = walkingAreas({ roads, places: { post }, marketRoad, crossing: marketCrossing(marketRoad), plazaTrees: [], distToLine, onLand,
     clearance: () => Infinity });
   const market = patches.find(patch => patch.x === 995);
@@ -92,6 +95,10 @@ test('市集结伴过街与双向车辆错峰，邮局人群落在暖色铺装�
   assert.ok(crowd.length >= 24);
   const crossing = crowd.filter(person => person.crossing);
   assert.equal(crossing.length, 2);
+  const { period, start, duration } = crossing[0].crossing;
+  assert.ok(period > start + duration, '过街应在每轮时段内完整结束');
+  const before = walkingPose(crossing[0], period - .001), after = walkingPose(crossing[0], period + .001);
+  assert.ok(Math.hypot(before.x - after.x, before.z - after.z) < .01, '行人应在同侧路缘等候下一轮');
   const cars = packTraffic(roads, []).vehicles.filter(car => car.route.road === marketRoad);
   let movingAcross = false;
   for (let time = 0; time < 60; time += .1) {
@@ -115,9 +122,8 @@ test('市集结伴过街与双向车辆错峰，邮局人群落在暖色铺装�
   assert.ok(porch.people.length >= 4 && porch.people.length <= 10);
   for (const p of porch.people) for (const t of [0, 45, 90, 120]) {
     const { x, y, z } = walkingPose(p, t);
-    assert.equal(y, porch.paving.y);
-    assert.ok(Math.abs(x - porch.paving.x) < porch.paving.w / 2 - .25);
-    assert.ok(Math.abs(z - porch.paving.z) < porch.paving.d / 2 - .25);
+    assert.equal(y, SITE_WALK_Y);
+    assert.ok(roads.every(road => road.y || distToLine(road.pts, x, z) > road.w / 2));
   }
 });
 

@@ -1,3 +1,4 @@
+import { inSite } from './site-footprint.js';
 import * as THREE from 'three';
 import { rng } from './kit.js';
 import { PARKS, nearLine } from './world.js';
@@ -87,7 +88,8 @@ export function buildParkGround(scene, ground, { roads, clearance, clear, lamps,
     lamps.push(x, y, z, tint.r, tint.g, tint.b, size);
   };
   const open = (x, z, pad) => clearance(x, z) > pad &&
-    !clear.some(([cx, cz, radius]) => Math.hypot(x - cx, z - cz) < radius + pad) &&
+    !clear.some(site => Array.isArray(site)
+      ? Math.hypot(x - site[0], z - site[1]) < site[2] + pad : inSite(site, x, z, pad)) &&
     !roads.some(road => nearLine(road.pts, x, z, road.w / 2 + pad));
 
   const posts = [];

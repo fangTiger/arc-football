@@ -11,9 +11,10 @@ import { bake } from '../src/world/kit.js';
 import { createVenueLod } from '../src/world/lod.js';
 import { buildFinance, FIN_PARTS, HEROES } from '../src/world/cbd.js';
 import { buildLots, buildNetwork, distToLine } from '../src/world/world.js';
+import { planVenueSites } from '../src/world/venue-sites.js';
 
-const clear = LAYOUT.filter(place => place.clear).map(({ pos, clear }) => [...pos, clear])
-  .concat(HEROES.map(({ x, z, w }) => [x, z, w * 1.2]));
+const sites = planVenueSites();
+const clear = [...sites, ...HEROES.map(({ x, z, w }) => [x, z, w * 1.2])];
 const { roads, majors } = buildNetwork(clear);
 function mockCanvas(t, arcs) {
   const original = globalThis.document;
@@ -141,7 +142,7 @@ test('游戏厅像素幕墙仅在近景播放并尊重减少动态效果', t => 
 
 test('金店外观与相邻金融楼裙房留有净距', t => {
   mockCanvas(t);
-  buildFinance(new Scene(), buildLots(majors, clear), [], []);
+  buildFinance(new Scene(), buildLots(majors, clear, { roads }), [], [], sites);
   const [x, z] = LAYOUT.find(place => place.id === 'gold').pos;
   const podiums = FIN_PARTS.filter(lot => lot.y === 0 && Math.hypot(lot.x - x, lot.z - z) < 100);
   assert.ok(podiums.length);
@@ -167,8 +168,8 @@ test('金店外观与相邻金融楼裙房留有净距', t => {
 
 test('金冠在默认总览的金融塔楼间露出', t => {
   mockCanvas(t);
-  const lots = buildLots(majors, clear);
-  const { used } = buildFinance(new Scene(), lots, [], []);
+  const lots = buildLots(majors, clear, { roads });
+  const { used } = buildFinance(new Scene(), lots, [], [], sites);
   const [x, z] = LAYOUT.find(place => place.id === 'gold').pos;
   const { group } = exteriors.gold('high');
   const crown = group.getObjectByName('金冠');
@@ -220,7 +221,7 @@ test('代理人事务所聚焦时普通楼块不遮挡门厅、台阶和招牌',
   }
   for (const quality of ['high', 'low']) {
     const network = buildNetwork(clear, { quality });
-    const lots = buildLots(network.majors, clear, { quality });
+    const lots = buildLots(network.majors, clear, { quality, roads: network.roads });
     for (const { x, z, w, d, h, rot } of lots) {
       const at = new Vector3(x, 0, z);
       const localOrigin = origin.clone().sub(at).applyAxisAngle(up, -rot);
@@ -405,7 +406,7 @@ test('三处地标的聚焦机位容纳建筑和前庭并给介绍卡留位', t 
   t.after(() => controls.dispose());
   const point = new Vector3();
   const matrix = new Matrix4();
-  const lots = buildLots(majors, clear).filter(lot => Math.hypot(lot.x + 150, lot.z - 790) < 100);
+  const lots = buildLots(majors, clear, { roads }).filter(lot => Math.hypot(lot.x + 150, lot.z - 790) < 100);
   const up = new Vector3(0, 1, 0);
   for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]]) {
     globalThis.innerWidth = width;
