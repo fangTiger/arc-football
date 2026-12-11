@@ -6,6 +6,7 @@ html, body { background: #000 }
 #shots, .shot, .bg { position: absolute; inset: 0 }
 .shot { overflow: hidden }
 .bg-alley { background: radial-gradient(900px 500px at 82% -6%, rgba(255,79,163,.30), transparent 60%), radial-gradient(800px 460px at 8% 4%, rgba(58,214,255,.20), transparent 60%), linear-gradient(#141a30, #1b2236 62%, #2c3250 68.5%, #3a4062 68.6%, #262b40 100%) }
+.bg-keys { background: radial-gradient(900px 500px at 82% -6%, rgba(255,210,63,.22), transparent 60%), radial-gradient(800px 460px at 8% 4%, rgba(58,214,255,.20), transparent 60%), linear-gradient(#141a30, #1b2236 62%, #2c3250 68.5%, #3a4062 68.6%, #262b40 100%) }
 .bg-door { background: radial-gradient(700px 500px at 30% 10%, rgba(255,59,79,.22), transparent 60%), linear-gradient(#10152a, #1a2140 70%, #2c3250 70.1%, #20253a) }
 .bg-flash { background: radial-gradient(1200px 700px at 50% 40%, #f0dfb4, #cdb27e 75%, #9c8458); }
 .bg-flash::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(80,50,10,.05) 0 2px, transparent 2px 5px); pointer-events: none }

@@ -28,7 +28,7 @@
 | # | 谁 | 中文 | English | 画面 / 声音 |
 |---|---|---|---|---|
 | 1 | 小 402 | 我挣的第一笔钱！零点零零二！ | My first paycheck! It's tiny! And it's MINE! | 中近景：小 402 举着标 $0.002 的硬币转圈；左边 U 老师端茶 |
-| 2 | 钓鱼佬 | 亲～恭喜您！抽中一年免费披萨！点一下就好～ | Congratulations! You've been selected! Free pizza for a year! Just one click~ | 钓鱼佬背外卖箱小跑进场，礼帽从头盔里顶出来；鱼竿一甩，绿色“同意 / Agree”按钮吊到小 402 鼻子前，下面挂一张灰色小字纸条；镜头拉成三人全景 |
+| 2 | 钓鱼佬 | 亲～恭喜您！抽中一年免费披萨！点一下就好～ | Congratulations! Free pizza for a whole year! Just one click~ | 钓鱼佬背外卖箱小跑进场，礼帽从头盔里顶出来；鱼竿一甩，绿色“同意 / Agree”按钮吊到小 402 鼻子前，下面挂一张灰色小字纸条；镜头拉成三人全景 |
 | 3 | 小 402 | 免费？一年？！ | Free? For a YEAR?! | 推近按钮，手指悬着 |
 | 4 | U 老师 | 先看小字。 | Read the fine print. | 喝茶，头也不抬 |
 | 5 | 小 402 | 谁看小字啊！ | Nobody reads the fine print! | 啪，按下去 |

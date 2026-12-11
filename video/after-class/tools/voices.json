@@ -29,7 +29,7 @@
  },
  "phish": {
   "ref": "aishell3/ref/SSB0316",
-  "post": "atempo=1.08"
+  "post": "atempo=1.2"
  },
  "fx": {
   "x2": "asetrate=48000*1.06,aresample=48000,atempo=0.94,volume=1.5",

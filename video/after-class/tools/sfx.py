@@ -180,4 +180,19 @@ def make(kind, dur=None):
     if kind == 'boom':       # 爆竹“轰”
         d = 1.6; f = np.linspace(80, 35, int(d * SR))
         return (low(noise(d), 1200) * .7 + sine(f, d) * .6) * env(d, .002, 3) * .7
+    if kind == 'clack':      # 钥匙一拧“咔哒”（两下金属咬合）
+        out = gap(.35)
+        for at, f in [(0, 2600), (.11, 1900)]:
+            place(out, band(noise(.08), f, f * 2.2) * env(.08, .001, 60) * .5 + bell([f * .9], .08, 40, .12), at)
+        return out
+    if kind == 'shatter':    # 钥匙碎掉“咔嚓”加碎片叮当
+        d = 1.1; out = band(noise(d), 2500, 9000) * env(d, .001, 9) * .35
+        for k in range(9):
+            place(out, bell([3000 + rng.random() * 3000], .25, 18, .07), .08 + k * .07 + rng.random() * .04)
+        return out
+    if kind == 'reel':       # 鱼线卷轮“咔咔咔”
+        d = dur or .6; out = gap(d); tt = 0.0
+        while tt < d - .03:
+            place(out, band(noise(.02), 2500, 6000) * env(.02, .001, 150) * .25, tt); tt += .035
+        return out
     raise ValueError('未知音效 ' + kind)

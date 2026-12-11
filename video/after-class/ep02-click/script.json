@@ -1,0 +1,365 @@
+{
+ "_说明": "第 2 集《点一下就好》定稿 v3 一镜到底版（依据 docs/video/after-class/ep02-click-script.md）。字段同第 1 集：shots 为段落 b1–b4 加片尾 end，由 stage.js 统一演；sayZh/sayEn 为朗读文本（去掉“～”、402 读四零二、英文不念数字）",
+ "episode": "ep02-click",
+ "title": {
+  "zh": "下课以后 · 第 2 集《点一下就好》",
+  "en": "After Class · Ep. 2 \"Just One Click\""
+ },
+ "stage": "stage.js",
+ "cover": [
+  "b1",
+  2
+ ],
+ "shots": [
+  {
+   "id": "b1",
+   "min": 0,
+   "tail": 1.3,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "我挣的第一笔钱！零点零零二！",
+     "en": "My first paycheck! It's tiny! And it's MINE!",
+     "at": 0.5
+    },
+    {
+     "who": "phish",
+     "zh": "亲～恭喜您！抽中一年免费披萨！点一下就好～",
+     "en": "Congratulations! Free pizza for a whole year! Just one click~",
+     "sayZh": "亲，恭喜您！抽中一年免费披萨！点一下就好！",
+     "sayEn": "Congratulations! Free pizza for a whole year! Just one click!",
+     "gap": 0.5
+    },
+    {
+     "who": "bot402",
+     "zh": "免费？一年？！",
+     "en": "Free? For a YEAR?!",
+     "sayZh": "免费？一年？",
+     "sayEn": "Free? For a year?",
+     "gap": 0.3
+    },
+    {
+     "who": "U",
+     "zh": "先看小字。",
+     "en": "Read the fine print.",
+     "gap": 0.3
+    },
+    {
+     "who": "bot402",
+     "zh": "谁看小字啊！",
+     "en": "Nobody reads the fine print!",
+     "gap": 0.2
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     "c1-0.6"
+    ],
+    [
+     "reel",
+     "c1+0.4"
+    ],
+    [
+     "click",
+     "e4+0.05"
+    ],
+    [
+     "ding",
+     "e4+0.2"
+    ],
+    [
+     "sparkle",
+     "e4+0.55"
+    ],
+    [
+     "beep",
+     "e4+1.0"
+    ]
+   ]
+  },
+  {
+   "id": "b2",
+   "min": 0,
+   "tail": 0.5,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "我的披萨呢？",
+     "en": "So… where's my pizza?",
+     "sayEn": "So, where's my pizza?",
+     "at": 0.1
+    },
+    {
+     "who": "phish",
+     "zh": "在路上了～明年送达。",
+     "en": "It's on the way~ Arriving next year.",
+     "sayZh": "在路上了，明年送达。",
+     "sayEn": "It's on the way. Arriving next year.",
+     "gap": 0.3
+    },
+    {
+     "who": "phish",
+     "zh": "……就这？零点零零二？",
+     "en": "…That's it? I've found more in my couch.",
+     "sayZh": "就这？零点零零二？",
+     "sayEn": "That's it? I've found more in my couch.",
+     "gap": 1.1
+    },
+    {
+     "who": "bot402",
+     "zh": "哈！我全部家当就这些！白忙活了吧！",
+     "en": "Ha! Joke's on you. I'm broke!",
+     "gap": 0.3
+    },
+    {
+     "who": "phish",
+     "zh": "不急～你点的那一下，不过期。",
+     "en": "No rush~ That click doesn't expire.",
+     "sayZh": "不急，你点的那一下，不过期。",
+     "sayEn": "No rush. That click doesn't expire.",
+     "gap": 0.35
+    },
+    {
+     "who": "phish",
+     "zh": "以后你负责挣，我负责拿。",
+     "en": "You do the earning. I do the taking.",
+     "gap": 0.25
+    }
+   ],
+   "sfx": [
+    [
+     "clack",
+     "e1+0.15"
+    ],
+    [
+     "whoosh",
+     "e1+0.4"
+    ],
+    [
+     "coin",
+     "e1+0.8"
+    ],
+    [
+     "crash",
+     "e5+0.05"
+    ],
+    [
+     "error",
+     "e5+0.2"
+    ]
+   ]
+  },
+  {
+   "id": "b3",
+   "min": 0,
+   "tail": 0.9,
+   "lines": [
+    {
+     "who": "U",
+     "zh": "（念小字）“对方可随时拿你的钱，不限金额。”",
+     "en": "(reading) \"He may take your money. Anytime. Any amount.\"",
+     "sayZh": "对方，可随时拿你的钱，不限金额。",
+     "sayEn": "He may take your money. Anytime. Any amount.",
+     "at": 1.2
+    },
+    {
+     "who": "U",
+     "zh": "你没领到披萨。你给他开了免密支付。",
+     "en": "You didn't win pizza. You turned on auto-pay. For him.",
+     "gap": 0.35
+    },
+    {
+     "who": "bot402",
+     "zh": "那快关掉！",
+     "en": "Then turn it off!",
+     "gap": 0.3
+    },
+    {
+     "who": "U",
+     "zh": "关掉也要一点手续费，平时不到一分钱。",
+     "en": "That costs a tiny fee. Usually less than a penny.",
+     "gap": 0.25
+    },
+    {
+     "who": "bot402",
+     "zh": "……我连一分钱都没有了。",
+     "en": "…I don't even have a penny.",
+     "sayZh": "我连一分钱都没有了。",
+     "sayEn": "I don't even have a penny.",
+     "gap": 0.7
+    },
+    {
+     "who": "U",
+     "zh": "我请你。",
+     "en": "My treat.",
+     "gap": 0.3
+    },
+    {
+     "who": "phish",
+     "zh": "谢谢老师～",
+     "en": "Thanks, teach~",
+     "sayZh": "谢谢老师！",
+     "sayEn": "Thanks, teach!",
+     "gap": 1.1
+    },
+    {
+     "who": "U",
+     "zh": "……还真是随时。",
+     "en": "…He really meant \"anytime.\"",
+     "sayZh": "还真是随时。",
+     "sayEn": "He really meant anytime.",
+     "gap": 0.8
+    }
+   ],
+   "sfx": [
+    [
+     "pop",
+     "c0-0.9"
+    ],
+    [
+     "sparkle",
+     "c0-0.4"
+    ],
+    [
+     "clang",
+     "e4-0.6"
+    ],
+    [
+     "coin",
+     "e5+0.1"
+    ],
+    [
+     "ding",
+     "e5+0.55"
+    ],
+    [
+     "reel",
+     "e5+0.6",
+     0.4
+    ],
+    [
+     "whoosh",
+     "e5+0.62"
+    ],
+    [
+     "mute",
+     "e6+0.15"
+    ],
+    [
+     "lonebeep",
+     "e6+0.5"
+    ],
+    [
+     "unmute",
+     "e7+0.5"
+    ]
+   ]
+  },
+  {
+   "id": "b4",
+   "min": 0,
+   "tail": 1.0,
+   "lines": [
+    {
+     "who": "phish",
+     "zh": "亲～转发给三个好友，再送一年披萨！点一下就好～",
+     "en": "Tag three friends, get another year of pizza! Just one click~",
+     "sayZh": "亲，转发给三个好友，再送一年披萨！点一下就好！",
+     "sayEn": "Tag three friends, get another year of pizza! Just one click!",
+     "at": 0.4
+    },
+    {
+     "who": "bot402",
+     "zh": "要我转发？402！先付钱，零点零零一！",
+     "en": "You want a tag? 402! Pay me first!",
+     "sayZh": "要我转发？四零二！先付钱，零点零零一！",
+     "sayEn": "You want a tag? Four-oh-two! Pay me first!",
+     "gap": 0.5
+    },
+    {
+     "who": "phish",
+     "zh": "才零点零零一？（小声）反正马上又是我的～",
+     "en": "That's IT? (whispering) It'll be mine again in a second~",
+     "sayZh": "才零点零零一？反正马上又是我的。",
+     "sayEn": "That's it? It'll be mine again in a second.",
+     "gap": 0.4
+    },
+    {
+     "who": "bot402",
+     "zh": "付钱，我专业的！",
+     "en": "Paying? That's my job!",
+     "gap": 0.55
+    },
+    {
+     "who": "phish",
+     "zh": "我的钱！……那转发呢？",
+     "en": "My money! …And my three friends?",
+     "sayZh": "我的钱！那转发呢？",
+     "sayEn": "My money! And my three friends?",
+     "gap": 1.3
+    },
+    {
+     "who": "bot402",
+     "zh": "明年送达！",
+     "en": "Arriving next year!",
+     "gap": 0.3
+    },
+    {
+     "who": "U",
+     "zh": "那零点零零二回不来了，就当学费。",
+     "en": "Your first paycheck's gone, though. Call it tuition.",
+     "gap": 0.8
+    }
+   ],
+   "sfx": [
+    [
+     "reel",
+     "c0+0.2"
+    ],
+    [
+     "scratch",
+     "c1-0.35"
+    ],
+    [
+     "click",
+     "c1-0.05"
+    ],
+    [
+     "coin",
+     "e2+0.15"
+    ],
+    [
+     "ding",
+     "e3+0.1"
+    ],
+    [
+     "stamp",
+     "e3+0.25"
+    ],
+    [
+     "whoosh",
+     "e3+0.2"
+    ],
+    [
+     "shatter",
+     "e3+0.45"
+    ],
+    [
+     "whoosh",
+     "e5+0.15"
+    ],
+    [
+     "sip",
+     "c6-0.4"
+    ]
+   ]
+  },
+  {
+   "id": "end",
+   "min": 3.6,
+   "lines": [],
+   "sfx": []
+  }
+ ]
+}

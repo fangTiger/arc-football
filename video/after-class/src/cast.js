@@ -1,6 +1,6 @@
 // 可动角色：把定稿 SVG 包成可摆放的演员，加上眨眼、说话口型/弹跳、屏幕脸覆盖层
-import { coinSVG, botSVG, btcSVG, vendSVG, zapSVG, memeSVG, euroSVG, phishSVG } from './svg.js'
-import { pose, talking } from './core.js'
+import { coinSVG, botSVG, btcSVG, vendSVG, zapSVG, memeSVG, euroSVG, phishSVG, phishCourierSVG } from './svg.js'
+import { pose, talking, L } from './core.js'
 
 // 覆盖区域（占 SVG 盒子的百分比：左、上、宽、高）
 export const AREA = {
@@ -25,11 +25,14 @@ const VARIANTS = {
   moonie: size => ({ idle: memeSVG(size) }),
   euri: size => ({ idle: euroSVG(size) }),
   phish: size => ({ idle: phishSVG(size) }),
+  // 第 2 集：外卖小哥扮相；bare 为假胡子掉了
+  courier: size => { const box = L('免费披萨', 'FREE PIZZA'); return { idle: phishCourierSVG(size, { box }), bare: phishCourierSVG(size, { beard: false, box }) } },
 }
 
 export class Actor {
   /** who：角色键（与台词 who 一致）；size：SVG 宽度像素 */
-  constructor(who, size, { flip = false, z = 3 } = {}) {
+  constructor(who, size, { flip = false, z = 3, voice } = {}) {
+    this.voice = voice ?? who  // 配音角色键（同一角色换装时外形键不同，台词 who 不变）
     this.who = who; this.size = size; this.flip = flip
     this.el = document.createElement('div'); this.el.className = 'actor'; this.el.style.zIndex = z
     this.inner = document.createElement('div'); this.inner.className = 'actor-in'
@@ -58,7 +61,7 @@ export class Actor {
   /** t 为全局秒；st 为 pose 参数；mood 可覆盖 */
   update(t, st, mood = null) {
     if (mood) this.mood = mood
-    const speak = talking(this.who, t)
+    const speak = talking(this.voice, t)
     let key = this.mood
     if (this.who === 'U' && (this.mood === 'idle' || this.mood === 'explain')) {
       const open = speak && ((t * 7.3 + Math.sin(t * 3.1)) % 1) < .55

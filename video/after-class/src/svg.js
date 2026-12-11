@@ -204,6 +204,44 @@ function phishSVG(size = 240) {
   return wrapSVG(s, size, 320)
 }
 
+/** 钓鱼佬·外卖小哥扮相（第 2 集起）：背外卖箱、戴头盔（礼帽从头盔里顶出来）、0FFICIAL 胸牌；不带鱼竿（鱼竿是单独道具）。
+ *  beard=false 为假胡子掉了的样子；box 为外卖箱上的字（按语言传入） */
+function phishCourierSVG(size = 300, { beard = true, box = 'FREE PIZZA' } = {}) {
+  const u = 'p' + (++_pid)
+  let s = `<defs><linearGradient id="${u}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a68c0"/><stop offset="1" stop-color="#4b3d8a"/></linearGradient></defs>`
+  // 外卖箱（背在身后，露在右边）和背带
+  s += `<g transform="rotate(6 250 150)"><rect x="196" y="92" width="104" height="112" rx="12" fill="#ffb43a"/><rect x="196" y="92" width="104" height="24" rx="10" fill="#ff8f1f"/>`
+  const words = box.includes(' ') ? box.split(' ') : [box]  // 英文分两行，避免被身体挡住
+  s += words.map((w, i) => `<text x="${words.length > 1 ? 262 : 252}" y="${(words.length > 1 ? 146 : 160) + i * 20}" text-anchor="middle" font-family="PingFang SC, Avenir Next, sans-serif" font-weight="900" font-size="${words.length > 1 ? 18 : 21}" fill="#7a3a00">${w}</text>`).join('') + `<circle cx="252" cy="186" r="9" fill="#e2463b"/></g>`
+  s += `<ellipse cx="118" cy="306" rx="20" ry="10" fill="#2b2340"/><ellipse cx="182" cy="306" rx="20" ry="10" fill="#2b2340"/>`
+  // 风衣身体
+  s += `<path d="M96 120 Q70 220 66 300 H234 Q230 220 204 120 Z" fill="url(#${u}c)"/>`
+  s += `<path d="M150 170 V300" stroke="#3a2f6e" stroke-width="3"/><circle cx="140" cy="210" r="5" fill="#ffd23f"/><circle cx="140" cy="246" r="5" fill="#ffd23f"/>`
+  s += `<path d="M196 130 L110 290" stroke="#2b2340" stroke-width="9" stroke-linecap="round" opacity=".55"/>`
+  s += `<ellipse cx="234" cy="204" rx="14" ry="14" fill="#5a4aa0"/><ellipse cx="62" cy="214" rx="14" ry="19" fill="#5a4aa0" transform="rotate(20 62 214)"/>`
+  // 胸牌
+  s += `<rect x="162" y="196" width="56" height="22" rx="5" fill="#fff"/><text x="190" y="212" text-anchor="middle" font-family="Avenir Next Condensed, sans-serif" font-weight="800" font-size="13" fill="#e23c3c">0FFICIAL</text>`
+  // 头（阴影）与领子
+  s += `<ellipse cx="150" cy="118" rx="62" ry="58" fill="#3a2f63"/>`
+  s += `<path d="M86 132 L112 176 L150 160 L188 176 L214 132 L190 150 L150 142 L110 150Z" fill="#6a58b0"/>`
+  // 礼帽从头盔顶上的洞里顶出来
+  s += `<ellipse cx="150" cy="34" rx="40" ry="8" fill="#1f1930"/><path d="M126 34 V-6 Q150 -14 174 -6 V34Z" fill="#1f1930"/><rect x="126" y="20" width="48" height="8" fill="#ff5d8a"/>`
+  // 头盔
+  s += `<path d="M84 100 Q84 30 150 28 Q216 30 216 100 Z" fill="#ffd23f"/><path d="M84 100 Q84 30 150 28" stroke="#fff" stroke-width="6" fill="none" opacity=".35" stroke-linecap="round"/>`
+  s += `<rect x="80" y="92" width="140" height="12" rx="6" fill="#e0a800"/><ellipse cx="150" cy="40" rx="30" ry="9" fill="#e0a800"/>`
+  // 墨镜
+  s += `<rect x="108" y="104" width="38" height="22" rx="9" fill="#0b0a12"/><rect x="154" y="104" width="38" height="22" rx="9" fill="#0b0a12"/><path d="M146 112 h8" stroke="#0b0a12" stroke-width="4"/><path d="M114 110 l10 0" stroke="#fff" stroke-width="3" opacity=".7" stroke-linecap="round"/>`
+  // 头盔带
+  s += `<path d="M90 104 Q96 150 120 162 M210 104 Q204 150 180 162" stroke="#2b2340" stroke-width="4" fill="none"/>`
+  if (beard) {
+    s += `<path d="M150 136 Q130 128 112 142 Q122 150 150 144 Q178 150 188 142 Q170 128 150 136Z" fill="#5a3a22"/>`
+    s += `<rect x="138" y="130" width="24" height="9" rx="2" fill="#f3e2b0" opacity=".9" transform="rotate(-8 150 134)"/>`
+  } else {
+    s += `<path d="M136 146 Q150 152 164 146" stroke="#ffd1ea" stroke-width="4" fill="none" stroke-linecap="round"/>`
+  }
+  return wrapSVG(s, size, 320)
+}
+
 /** 闪电快递：带闪电的纸箱快递员，压低的帽子、冲刺姿势、身后速度线，箱角贴着“已确认”绿勾 */
 function zapSVG(size = 240) {
   let s = ''
@@ -251,4 +289,4 @@ function memeSVG(size = 240) {
   return wrapSVG(s, size)
 }
 
-export { euroSVG, btcSVG, vendSVG, phishSVG, zapSVG, memeSVG }
+export { euroSVG, btcSVG, vendSVG, phishSVG, phishCourierSVG, zapSVG, memeSVG }
