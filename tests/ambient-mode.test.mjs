@@ -21,6 +21,22 @@ test('巡游路线经过桥海、天际线和低空街口，闭合处连续', ()
   assert.ok(frames.every(([, y]) => y >= 65));
 });
 
+test('整圈巡游限制转向速度，桥海保持高度和沿岸取景距离', () => {
+  const sample = createPatrol();
+  const previous = new Vector3(), direction = new Vector3();
+  for (let elapsed = 0; elapsed <= PATROL_DURATION; elapsed += 50) {
+    const { position, target } = sample(elapsed);
+    direction.subVectors(target, position).normalize();
+    if (elapsed) assert.ok(previous.angleTo(direction) < Math.PI / 180 * 12 * .05,
+      '巡游角速度过快，时间 ' + elapsed + ' ms');
+    if (position.z < -1450) {
+      assert.ok(position.y > 320, '跨桥和沿岸镜头保持高位');
+      assert.ok(Math.hypot(position.x - target.x, position.z - target.z) > 330, '远离几乎垂直俯拍的角度');
+    }
+    previous.copy(direction);
+  }
+});
+
 test('巡游字幕选中镜头正在看的近处场所，并过滤短暂扫过的场所', () => {
   const camera = new PerspectiveCamera(44, 1.6, 3, 3000);
   camera.position.set(0, 200, 500);

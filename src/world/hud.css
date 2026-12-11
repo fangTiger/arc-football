@@ -12,16 +12,16 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-notice{position:absolute;top:76px;left:50%;transform:translateX(-50%);padding:8px 14px}
 .city-labels{position:absolute;inset:0}
 .city-labels>button{transition:opacity .2s}
-.city-hud .city-pin,.city-district{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;text-align:center}
-.city-hud .city-pin{background:#080c18dc;border-radius:999px;box-shadow:0 4px 18px #0006;padding:4px 11px;color:#f2f5fb}
+.city-labels :is(.city-pin,.city-district){position:absolute;transform:translate(-50%,-100%);white-space:nowrap;text-align:center}
+.city-labels .city-pin{background:#080c18dc;border-radius:999px;box-shadow:0 4px 18px #0006;padding:4px 11px;color:#f2f5fb}
 .city-pin span::before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;vertical-align:2px;background:var(--district);box-shadow:0 0 8px var(--district)}
 .city-pin small:empty{display:none}
 .city-pin small{color:var(--district);font-size:11px;font-weight:600;margin-left:4px}
-.city-hud .city-pin.city-pin-recent{color:var(--city-cyan);border-color:var(--city-cyan);box-shadow:0 0 16px #8fe3ff80;animation:city-pin-recent 1s ease-in-out 3}
+.city-labels .city-pin.city-pin-recent{color:var(--city-cyan);border-color:var(--city-cyan);box-shadow:0 0 16px #8fe3ff80;animation:city-pin-recent 1s ease-in-out 3}
 @keyframes city-pin-recent{50%{box-shadow:0 0 26px #8fe3ffe0;background:#18364d}}
-.city-hud .city-district{background:#080c18c9;color:#eef3fa;font-size:13px;font-weight:650;letter-spacing:.28em;text-shadow:0 1px 6px #000,0 1px 12px #000}
-.city-hud :is(.city-pin,.city-district){min-height:28px}
-.city-hud .city-pin[data-place=stadium]{border-color:#8fe3ff80;color:#8fe3ff}
+.city-labels .city-district{background:#080c18c9;color:#eef3fa;font-size:13px;font-weight:650;letter-spacing:.28em;text-shadow:0 1px 6px #000,0 1px 12px #000}
+.city-labels :is(.city-pin,.city-district){min-height:28px}
+.city-labels .city-pin[data-place=stadium]{border-color:#8fe3ff80;color:#8fe3ff}
 .city-hover{position:absolute;width:280px;padding:12px 14px;z-index:4}
 .city-hud .city-district:hover,.city-hud .city-district:focus-visible{color:var(--district);border-color:var(--district)}
 .city-hover strong{display:block;font-size:16px}
@@ -65,7 +65,7 @@ body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
   .city-onboard{left:10px;bottom:125px;max-width:calc(100% - 20px)}
   .city-controls-hint{display:none}
-  .city-district{font-size:10px}.city-hud .city-pin{font-size:11px;padding:3px 6px}
+  .city-labels .city-district{font-size:10px}.city-labels .city-pin{font-size:11px;padding:3px 6px}
 }
 @media(prefers-reduced-motion:reduce){.city-hud *{animation:none!important;transition:none!important}}
 body.tv .city-hud .city-notice{display:none}

@@ -1,10 +1,11 @@
 /* 3D 城市界面的基础样式。 */
 body.city-active > .ui:not(.venue-lookup),body.city-active > .tagl,body.city-active > #tip,
 body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #tip{display:none!important}
-.city-hud{position:fixed;inset:0;z-index:8;pointer-events:none;color:#f2f5fb;--city-line:#ffffff24;--city-dim:#c0cbdc;--city-cyan:#8fe3ff}
-.city-hud [hidden],.city-hud[hidden]{display:none!important}
+.city-hud{position:fixed;inset:0;z-index:8;pointer-events:none}
+:is(.city-hud,.city-labels){color:#f2f5fb;--city-line:#ffffff24;--city-dim:#c0cbdc;--city-cyan:#8fe3ff}
+.city-hud [hidden],.city-hud[hidden],.city-labels>[hidden]{display:none!important}
 .city-hud .city-glass{background:#0b101cbd;border:1px solid var(--city-line);border-radius:16px;box-shadow:0 8px 30px #0005;backdrop-filter:blur(14px) saturate(150%)}
-.city-hud button{pointer-events:auto;color:inherit;font:inherit;border:1px solid var(--city-line);background:#101a2ac9;border-radius:9px;padding:6px 10px;cursor:pointer}
+:is(.city-hud,.city-labels) button{pointer-events:auto;color:inherit;font:inherit;border:1px solid var(--city-line);background:#101a2ac9;border-radius:9px;padding:6px 10px;cursor:pointer}
 .city-hud button:hover,.city-hud button:focus-visible{color:var(--city-cyan);border-color:var(--city-cyan)}
 .city-brand{position:absolute;top:22px;left:22px;padding:12px 18px;z-index:2}
 .city-brand h1{margin:0;color:var(--city-cyan);font-size:25px;line-height:1.2}

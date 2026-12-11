@@ -88,32 +88,94 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
     await open(page, '?place=map&focus=cinema&lang=zh');
     await settled(page, 'map');
     await page.keyboard.press('n');
-    const caption = page.locator('.city-ambient-caption');
-    await caption.waitFor({ timeout: 3500 });
-    assert.match(await caption.textContent(), /放映厅.*市政区/);
-    const labels = page.locator('.city-ambient-pin:visible');
+    const labels = page.locator('.city-ambient-labels .city-pin:visible');
     const cinema = labels.filter({ hasText: '放映厅' });
-    await cinema.waitFor();
+    await cinema.and(page.locator('.city-ambient-current')).waitFor({ timeout: 3500 });
     assert.equal(await cinema.textContent(), '放映厅');
-    assert.equal(await labels.filter({ hasText: '跨链桥' }).count(), 0, '近景淡出远处建筑和场所标注');
+    assert.equal(await labels.filter({ hasText: '跨链桥' }).count(), 0, '近景收起远处建筑和场所标注');
     assert.ok(await labels.evaluateAll(nodes => nodes.every(node => {
       const box = node.getBoundingClientRect();
-      const style = getComputedStyle(node);
-      return node.tagName === 'SPAN' && style.pointerEvents === 'none' && Number(style.opacity) < 1 &&
+      return getComputedStyle(node).pointerEvents === 'none' &&
         (box.right <= innerWidth * .36 || box.left >= innerWidth * .64 ||
          box.bottom <= innerHeight * .41 || box.top >= innerHeight * .59);
-    })), '纯名称标注避让中心');
-    const titleBox = await caption.boundingBox();
-    assert.ok(titleBox.x < 100 && titleBox.y > 600, '字幕在左下方');
+    })), '场所标注避让中心');
     await shot(page, 'night-place');
-    await caption.waitFor({ state: 'hidden', timeout: 6500 });
-    assert.ok(await cinema.isVisible(), '字幕退场后仍保留标注');
+    await cinema.and(page.locator('.city-ambient-current')).waitFor({ state: 'hidden', timeout: 6500 });
+    assert.ok(await cinema.isVisible(), '强调结束后仍保留标注');
     await page.keyboard.press('Escape');
     await page.locator('#langBtn').click();
     await page.keyboard.press('n');
-    await caption.waitFor();
-    assert.match(await caption.textContent(), /Screening Room.*Civic District/);
+    await labels.filter({ hasText: 'Screening Room' }).waitFor();
   }, { reducedMotion: 'reduce' });
+
+  await test('夜景模式：场所胶囊与城区大字沿用地图组件', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await page.keyboard.press('n');
+    await page.locator('.city-ambient-labels .city-district:visible').first().waitFor({ timeout: 3500 });
+    const shapes = await page.evaluate(() => {
+      function style(node) {
+        const css = getComputedStyle(node);
+        const dot = node.querySelector('span');
+        return {
+          markup: [...node.children].map(child => [child.tagName, child.className]),
+          font: css.font, padding: css.padding, borderRadius: css.borderRadius,
+          background: css.backgroundColor, spacing: css.letterSpacing,
+          dot: dot && getComputedStyle(dot, '::before').backgroundColor,
+        };
+      }
+      const overview = document.querySelector('.city-hud .city-labels');
+      const night = document.querySelector('.city-ambient-labels');
+      const find = (layer, selector) => style(layer.querySelector(selector));
+      return {
+        map: ['[data-place="stadium"]', '.city-district'].map(selector => find(overview, selector)),
+        night: ['[data-place="stadium"]', '.city-district'].map(selector => find(night, selector)),
+        inert: night.inert, caption: Boolean(document.querySelector('.city-ambient-caption')),
+      };
+    });
+    assert.deepEqual(shapes.night, shapes.map);
+    assert.ok(shapes.inert, '夜景标注不可点击或聚焦');
+    assert.equal(shapes.caption, false);
+  }, { reducedMotion: 'reduce' });
+
+  await test('夜景模式：导览飞行中按 N，夜景内可点导览并恢复原地图', async page => {
+    await open(page, '?place=map&focus=cinema&lang=zh');
+    await settled(page, 'map');
+    const panel = page.locator('.city-panel');
+    const room = panel.getByRole('heading', { name: '放映厅', exact: true });
+    const stadium = panel.getByRole('heading', { name: '中央体育场', exact: true });
+    const tour = page.locator('.city-tour');
+    const overlay = page.locator('.city-ambient-overlay');
+    await room.waitFor();
+    const before = await camera(page);
+
+    await tour.click();
+    assert.match(await tour.textContent(), /停止导览/);
+    assert.ok(await page.locator('#city-ambient-toggle').isEnabled());
+    await page.keyboard.press('n');
+    await overlay.waitFor();
+    assert.match(await tour.textContent(), /^导览/);
+    assert.equal(await panel.isVisible(), false);
+    await page.keyboard.press('Escape');
+    await room.waitFor();
+    assert.ok(distance(before, await camera(page)) < .05, '退出夜景恢复导览前的地图机位');
+    assert.equal(await page.locator('.city-flying').count(), 0, '已取消的导览飞行不会恢复');
+
+    await tour.click();
+    await stadium.waitFor();
+    await page.getByRole('button', { name: '夜景', exact: true }).click();
+    await overlay.waitFor();
+    await page.mouse.move(400, 250);
+    await overlay.getByRole('button', { name: /^导览/ }).click();
+    await overlay.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => !document.fullscreenElement);
+    assert.match(await tour.textContent(), /停止导览/);
+    await stadium.waitFor();
+    await tour.click();
+    await room.waitFor();
+    assert.ok(distance(before, await camera(page)) < .05, '停止导览仍按原行为返回地图焦点');
+    assert.equal(new URL(page.url()).searchParams.get('focus'), 'cinema');
+  });
 
   await test('夜景模式：工具栏、快捷键、巡游、全屏与原机位恢复', async (page, chunks) => {
     await page.addInitScript(() => {
@@ -141,14 +203,14 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
     await page.waitForFunction(() => window.ambientWake.requested === 1);
     assert.equal(await intro.isVisible(), false);
     assert.equal(await page.locator('#tools').isVisible(), false);
-    assert.equal(await page.locator('.city-labels').isVisible(), false);
+    assert.equal(await page.locator('.city-hud .city-labels').isVisible(), false);
     await page.waitForFunction(before => {
       const position = window.__debug.place().camera;
       return Math.hypot(...position.map((value, i) => value - before[i])) > 300;
     }, before);
     await exit.waitFor({ state: 'hidden' });
     if (shots) {
-      await page.locator('.city-ambient-caption').waitFor();
+      await page.locator('.city-ambient-current:visible').waitFor();
       await page.waitForTimeout(500);
     }
     await shot(page, 'night-patrol');
@@ -192,9 +254,10 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
     const from = '0x' + 'a123'.padStart(40, '0');
     const to = '0x' + 'b123'.padStart(40, '0');
     rpc.add(await page.evaluate(() => Date.now()), [{ from, to, amount: 2_500_000 }]);
-    const caption = page.locator('.city-ambient-caption');
-    await page.getByText('2,500,000 USDC', { exact: true }).waitFor();
-    assert.match(await caption.textContent(), /外海.*2,500,000 USDC/);
+    const pin = page.locator('.city-ambient-labels .city-pin[data-place="sea"]');
+    const amount = pin.getByText('2,500,000 USDC', { exact: true });
+    await amount.waitFor();
+    assert.match(await pin.textContent(), /外海.*2,500,000 USDC/);
     await page.waitForFunction(() => {
       const [x, , z] = window.__debug.place().camera;
       return x > 1600 && z < -1450;
@@ -203,7 +266,7 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
     assert.ok(distance(before, atWhale) > 500, '镜头切到港口外的实际落点');
     if (shots) await page.waitForTimeout(1200);
     await shot(page, 'night-whale');
-    await caption.waitFor({ state: 'hidden' });
+    await amount.waitFor({ state: 'hidden' });
     await page.waitForFunction(atWhale => {
       const position = window.__debug.place().camera;
       return Math.hypot(...position.map((value, i) => value - atWhale[i])) > 500;

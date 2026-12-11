@@ -10,66 +10,34 @@ body.city-ambient:not(:has(.show-exit)) { cursor: none; }
   z-index: 25;
   pointer-events: none;
 }
-#city-ambient-exit {
+.city-ambient-actions {
   position: absolute;
   top: 20px;
   right: 22px;
-  padding: 8px 14px;
-  color: #ffe3bb;
-  border: 1px solid #e0b37b75;
-  border-radius: 6px;
-  background: #14151be8;
-  letter-spacing: .03em;
+  display: flex;
+  gap: 8px;
   opacity: 0;
   visibility: hidden;
   transition: opacity .25s, visibility 0s .25s;
 }
-.show-exit #city-ambient-exit { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
-#city-ambient-exit:hover, #city-ambient-exit:focus-visible { border-color: #ffe3bb; }
-.city-ambient-caption {
-  position: absolute;
-  left: max(4vw, 28px);
-  bottom: max(7%, 26px);
-  max-width: 65vw;
-  margin: 0;
-  color: #ffe3bb;
-  text-shadow: 0 1px 6px #17110c, 0 2px 18px #090709;
-  font-size: clamp(15px, 1.4vw, 21px);
+.city-ambient-actions button {
+  padding: 8px 14px;
+  color: #f2f5fb;
+  border: 1px solid #ffffff24;
+  background: #14151be8;
 }
-.city-ambient-caption::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -24px -52px -24px -30px;
-  background: radial-gradient(ellipse at 35% 52%, #120e0bc9, transparent 72%);
+.show-exit .city-ambient-actions {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
 }
-.city-ambient-caption strong {
-  font: 600 clamp(28px, 3vw, 48px)/1.18 Georgia, "Songti SC", serif;
-}
-.city-ambient-caption strong + span { color: #edd0a6; }
-.city-ambient-amount:not([hidden]) {
-  display: block;
-  margin-top: 5px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .06em;
-}
-.city-ambient-labels :is(.city-ambient-pin, .city-ambient-district) {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  padding: 2px 5px;
-  pointer-events: none;
-  color: #ffe3bb;
-  font-size: 13px;
-  line-height: 1.25;
-  white-space: nowrap;
-  text-shadow: 0 1px 4px #100d09, 0 0 7px #100d09;
-  opacity: .72;
-}
-.city-ambient-labels .city-ambient-district {
-  opacity: .45;
-  font-size: 14px;
-  letter-spacing: .12em;
+.city-ambient-actions button:is(:hover,:focus-visible) { border-color: #8fe3ff; }
+.city-ambient-labels > button { pointer-events: none; }
+.city-ambient-labels .city-ambient-current {
+  outline: 1px solid var(--district);
+  outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  #city-ambient-exit { transition: none; }
+  .city-ambient-actions { transition: none; }
 }

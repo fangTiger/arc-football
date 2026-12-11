@@ -1,65 +1,84 @@
 import { Vector3 } from 'three';
-import { DISTRICTS } from '../catalog.js';
-import { t } from '../i18n-city-common.js';
+import { lang } from '../i18n-city-common.js';
 
-export function createAmbientLabels(overlay, places, layoutLabels) {
+export function createAmbientLabels(overlay, places, { layoutLabels, createMapLabels, localizeMapLabel }) {
   const layer = document.createElement('div');
-  layer.className = 'city-ambient-labels';
-  layer.setAttribute('aria-hidden', 'true');
+  layer.className = 'city-labels city-ambient-labels';
+  layer.inert = true;
   overlay.prepend(layer);
-  const labels = Object.values(places).map(({ id, at, base }) => ({ id, point: at, base }));
-  for (const [id, { label: [x, z] }] of Object.entries(DISTRICTS)) {
-    labels.push({ id, district: true, point: new Vector3(x, 32, z) });
-  }
-  for (const label of labels) {
-    const el = label.el = document.createElement('span');
-    el.className = label.district ? 'city-ambient-district' : 'city-ambient-pin';
+  const labels = createMapLabels({ ...places, sea: { id: 'sea', district: 'harbor', at: new Vector3() } });
+  const sea = labels.at(-1);
+  for (const { el } of labels) {
     el.hidden = true;
     layer.append(el);
   }
   const projected = new Vector3(), ground = new Vector3();
+  let active, shownEvent;
+
+  function highlight(id, event) {
+    active?.el.classList.remove('city-ambient-current');
+    if (shownEvent && active) {
+      active.metric.textContent = '';
+      active.width = 0;
+    }
+    active = labels.find(label => !label.district && label.id === id);
+    shownEvent = event;
+    if (!active) return;
+    active.el.classList.add('city-ambient-current');
+    if (event) {
+      if (active === sea) sea.point.set(...event.position);
+      active.metric.textContent = new Intl.NumberFormat(lang(), { maximumFractionDigits: 2 })
+        .format(event.amount) + ' ' + event.symbol;
+      active.width = 0;
+    }
+  }
 
   return {
     localize() {
-      for (const label of labels) {
-        label.el.textContent = t('cityPlace_' + label.id);
-        label.width = 0;
-      }
+      labels.forEach(localizeMapLabel);
+      sea.pill.textContent = lang() === 'zh' ? '外海' : 'Open Sea';
+      if (shownEvent) highlight(active.id, shownEvent);
     },
-    update(camera, target, caption, exit) {
+    highlight,
+    update(camera, target, buttons) {
       const width = innerWidth, height = innerHeight;
       const center = { left: width * .36, right: width * .64, top: height * .41, bottom: height * .59 };
-      // 随取景距离收起远处标注，避免近景建筑上叠出远处地标的名字。
+      // 远景用同款标注，近景只保留取景范围内的场所。
       const range = Math.max(450 ** 2, camera.position.distanceToSquared(target) * 4);
       const occupied = [center];
-      if (!caption.hidden) occupied.push(caption.getBoundingClientRect());
-      if (overlay.classList.contains('show-exit')) occupied.push(exit.getBoundingClientRect());
+      if (overlay.classList.contains('show-exit')) occupied.push(buttons.getBoundingClientRect());
       const candidates = [];
       for (const label of labels) {
+        const eventPin = shownEvent && label === active;
         label.distance = camera.position.distanceToSquared(label.point);
-        if (label.distance > range) {
+        if ((!eventPin && label.distance > range) || (label === sea && !eventPin)) {
           label.el.hidden = true;
           continue;
         }
         projected.copy(label.point).project(camera);
-        // 近景里的屋顶可能出画，建筑仍在视野时把名字留在画面上沿。
+        // 屋顶出画而建筑仍在镜内时，把标注留在画面上沿。
         if (label.base && projected.y > .85) {
           ground.copy(label.base).project(camera);
           if (ground.y < .85 && Math.abs(ground.x) < .93 && Math.abs(ground.z) <= 1) projected.y = .85;
         }
         if (Math.abs(projected.z) > 1 || Math.abs(projected.x) > .93 || Math.abs(projected.y) > .9) {
-          label.el.hidden = true;
-          continue;
+          if (!eventPin) {
+            label.el.hidden = true;
+            continue;
+          }
+          projected.set(0, .3, 0);
         }
         label.x = (projected.x + 1) * width / 2;
         label.y = (1 - projected.y) * height / 2;
-        // 注视中的建筑名贴着取景中央区域的上边沿。
+        // 取景主体的标注优先靠近中央区域的上沿。
         if (!label.district && label.x > center.left && label.x < center.right && label.y < center.bottom) {
           label.y = Math.min(label.y, center.top - 2);
         }
+        if (eventPin) label.x = Math.max(width * .15, Math.min(width * .85, label.x));
         candidates.push(label);
       }
-      candidates.sort((a, b) => Boolean(a.district) - Boolean(b.district) || a.distance - b.distance);
+      const priority = label => label === active ? 2 : label.district ? 0 : 1;
+      candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
       layoutLabels(candidates, occupied);
     },
   };

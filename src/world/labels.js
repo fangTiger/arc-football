@@ -2,8 +2,8 @@ import { lookupAddress, renderHexChip } from '../ui/hex-chip.js';
 // 地图 HUD 的节点和定位都局限在自己的根节点内。
 import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
-import { DISTRICTS } from './catalog.js';
 import { layoutLabels } from './label-layout.js';
+import { createMapLabels, element, localizeMapLabel } from './map-labels.js';
 import { newsTime } from './i18n-city-common.js';
 import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
@@ -20,13 +20,6 @@ const OVERVIEW_OFFSETS = {
   harbor: [40, 90], workshop: [27, 40], civic: [0, 25], council: [0, 18], launchpad: [42, 39], arcade: [59, 1],
 };
 const NO_OFFSET = [0, 0];
-
-function element(tag, cls, value) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (value != null) node.textContent = value;
-  return node;
-}
 
 function button(value, action, cls) {
   const el = element('button', cls, value);
@@ -89,29 +82,19 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   root.append(brand, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding, enterTip);
   document.body.append(root);
 
-  const labels = Object.entries(DISTRICTS).map(([id, d]) => ({
-    id, district: true, priority: 2, point: new Vector3(d.label[0], 32, d.label[1]),
-    el: button('', () => actions.flyToDistrict(id), 'city-district'),
-  }));
-  for (const p of Object.values(places)) {
-    const el = button('', () => actions.pickPlace(p.id), 'city-pin');
-    const pill = element('span'), planned = element('small'), metric = element('small', 'city-hot');
-    el.replaceChildren(pill, planned, metric);
-    el.dataset.place = p.id;
-    el.onpointerenter = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
-    el.onpointermove = e => { if (e.pointerType === 'mouse') actions.hoverLabel(p, e); };
-    el.onpointerleave = () => actions.hoverLabel(null);
-    el.style.setProperty('--district', DISTRICTS[p.district]?.color ?? '#8fe3ff');
-    const priority = p.id === 'stadium' ? 4 : p.status === 'planned' ? 1 : 3;
-    labels.push({ id: p.id, point: p.at, el, pill, planned, metric, priority });
-  }
-  for (const label of labels) {
-    if (label.district) {
-      label.el.style.setProperty('--district', DISTRICTS[label.id].color);
-      label.el.onpointerenter = event => { if (event.pointerType === 'mouse') actions.hoverDistrict(label.id); };
-      label.el.onpointerleave = () => actions.hoverDistrict(null);
+  const labels = createMapLabels(places);
+  for (const { id, district, el } of labels) {
+    if (district) {
+      el.onclick = () => actions.flyToDistrict(id);
+      el.onpointerenter = event => { if (event.pointerType === 'mouse') actions.hoverDistrict(id); };
+      el.onpointerleave = () => actions.hoverDistrict(null);
+    } else {
+      const place = places[id];
+      el.onclick = () => actions.pickPlace(id);
+      el.onpointerenter = el.onpointermove = e => { if (e.pointerType === 'mouse') actions.hoverLabel(place, e); };
+      el.onpointerleave = () => actions.hoverLabel(null);
     }
-    tags.append(label.el);
+    tags.append(el);
   }
 
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
@@ -295,11 +278,9 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     for (const label of labels) {
-      const { id, el, pill, planned, metric } = label;
+      const { id, metric } = label;
       if (metric && id !== 'newsstand' && id !== 'council' && id !== 'lending') metric.title = t('cityHeatHint');
-      (pill ?? el).textContent = name(id);
-      if (planned) planned.textContent = places[id].status === 'planned' ? t('cityStatus_planned') : '';
-      label.width = 0;
+      localizeMapLabel(label);
     }
     if (noticeKey) notice.textContent = t('cityUnknown');
     if (focused) paintPanel(focused, true);

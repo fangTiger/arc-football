@@ -1,7 +1,10 @@
 import { lang, t } from '../i18n-city-common.js';
 import { layoutLabels } from '../label-layout.js';
+import { createMapLabels, localizeMapLabel } from '../map-labels.js';
 
 const seenKey = 'arc-city-ambient-seen';
+// 由地图传入共用标注，夜景分块无需回引地图入口。
+const labelComponents = { layoutLabels, createMapLabels, localizeMapLabel };
 
 export function createAmbientEntry({ camera, controls, motion, canStart, placeForKind, places, hud }) {
   const button = document.createElement('button');
@@ -14,7 +17,10 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
   const label = document.createElement('span');
   button.append(icon, label);
   const toolbar = document.getElementById('tools');
-  toolbar.querySelector('.city-tour').after(button);
+  const tour = toolbar.querySelector('.city-tour');
+  const startTour = tour.onclick;
+  tour.onclick = () => { stop(); startTour(); };
+  tour.after(button);
   const hint = document.createElement('aside');
   hint.className = 'city-ambient-hint city-glass';
   hint.hidden = true;
@@ -108,7 +114,8 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
     fullscreen();
     void import('./night-mode.js').then(({ createAmbientMode }) => {
       if (session !== current) return;
-      current.mode = createAmbientMode({ camera, controls, motion, placeForKind, places, layoutLabels, exit: () => stop(true) });
+      current.mode = createAmbientMode({ camera, controls, motion, placeForKind, places, labelComponents,
+        tour, toggle: button, exit: () => stop(true) });
       remember();
       hideHint();
     }).catch(error => {
@@ -122,12 +129,7 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
   window.addEventListener('keydown', event => {
     if (session) {
       if (event.key === 'Escape') stop(true);
-      else {
-        session.mode?.reveal();
-        // 保留退出按钮自身的键盘激活。
-        if (event.target?.id === 'city-ambient-exit' && ['Enter', ' '].includes(event.key)) return;
-        if (event.key === 'Tab') session.mode?.focusExit();
-      }
+      else if (session.mode?.handleKey(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
@@ -152,6 +154,6 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
     update(now) { offerHint(); session?.mode?.update(now); },
     events(compound, whales) { session?.mode?.events(compound, whales); },
     localize, stop,
-    dispose() { stop(); hideHint(); listeners.abort(); button.remove(); hint.remove(); },
+    dispose() { stop(); hideHint(); listeners.abort(); tour.onclick = startTour; button.remove(); hint.remove(); },
   };
 }

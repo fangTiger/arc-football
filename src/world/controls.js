@@ -298,11 +298,13 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     hud.notice(route.notice);
   }
 
+  const routeFocus = () => new URLSearchParams(location.search).get('focus');
+
   function nextStop() {
     const stop = TOUR[tour.index++];
     if (!stop) {
       stopTour();
-      const id = new URLSearchParams(location.search).get('focus');
+      const id = routeFocus();
       flyTo(pose(id), id);
       return;
     }
@@ -313,7 +315,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: enterPlace, tour() {
     if (tour) {
       stopTour();
-      const id = new URLSearchParams(location.search).get('focus');
+      const id = routeFocus();
       flyTo(pose(id), id);
     } else {
       tour = { index: 0, until: Infinity };
@@ -325,6 +327,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   return {
     route, pose, enterPlace,
     target: controls.target,
+    get touring() { return Boolean(tour); },
     pauseForAmbient() {
       const start = performance.now();
       const zoom = engine.grade.uniforms.zoom;
