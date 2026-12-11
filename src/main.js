@@ -5,7 +5,7 @@ import { CITY_ENABLED, HOME_PLACE, pickNet } from './config.js';
 import { createHost } from './place/host.js';
 import { parse, readHomePreference } from './place/router.js';
 import { createStadiumScene } from './scenes/stadium.js';
-import { applyStatic, t } from './i18n.js';
+import { applyStatic, placeTitle, t } from './i18n.js';
 import { createSoundControls } from './ui/sound.js';
 import { createReport } from './ui/report.js';
 import { initLookupControls, initTvControls } from './ui/hud.js';
@@ -83,6 +83,7 @@ function preload() {
 async function loadScene(id) {
   if (id === 'stadium') return getStadium();
   if (!engine.webgl && id !== 'cinema') {
+    if (id !== 'map') await import('./world/i18n-city-common.js');
     // 让宿主管理提示的显示与隐藏，以保留浏览器的前进和后退。
     const show = () => showWebglNotice(true);
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
@@ -137,6 +138,7 @@ function start(scene) {
     // 初始场所先挂载路由机位，再更新和绘制。下一次刷新时实时画面已可用于淡入。
     onFirstFrame: engine.webgl ? () => requestAnimationFrame(() => bootPhase('ready')) : undefined,
     onActivate(id) {
+      document.title = placeTitle(id);
       if (id === 'stadium') delete document.body.dataset.audioPlace;
       else if (engine.webgl || id === 'cinema') document.body.dataset.audioPlace = id;
       audio.setPlace(id);

@@ -1,5 +1,6 @@
 import { bus } from '../bus.js';
 import { pickNet } from '../config.js';
+import { pageTitle } from '../page-title.js';
 import { playableCabinets } from '../venue/arcade/catalog.js';
 import { confirmCabinetLaunch } from '../venue/arcade/launch.js';
 import './style.css';
@@ -50,7 +51,7 @@ if (!await confirmCabinetLaunch(hash.slice(1))) {
 } else if (entry.url) {
   location.replace(entry.url);
 } else {
-  document.title = entry.name[lang];
+  document.title = pageTitle(entry.name.en);
   try {
     const { miniGameStatus, openMiniGame } = await import('./host.js');
     const exit = openMiniGame(entry, { lang, net, audio, backLabel, onBack: returnToArcade, onExit: showReturn });

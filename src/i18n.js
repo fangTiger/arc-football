@@ -1,5 +1,6 @@
 // 中英双语：默认英文；优先级 URL ?lang > 本机偏好 > 默认。纯模块，可在 Node 测试中导入（不在导入时访问 DOM）
 import { bus } from './bus.js';
+import { pageTitle } from './page-title.js';
 
 export const DICT = {
   en: {
@@ -39,9 +40,7 @@ export const DICT = {
     legendRelation_center: 'Center', legendRelation_payee: 'Payee', legendRelation_payer: 'Payer', legendRelation_both: 'Two-way', legendRelation_other: 'Other',
     legendRelationEncoding: 'Color = direction · Width = amount',
     role_gk: 'GK', role_df: 'DEF', role_mf: 'MID', role_fw: 'FWD', lookupRecords: 'On-pitch activity this session', lookupNoRecords: 'No on-pitch activity recorded this session', lookupRecent: 'Recent transfers (up to 20)', lookupNoTransfers: 'No transfers to display', lookupDisclaimer: 'Relationships reflect USDC transfers only, not identity associations',
-    title: 'Night City · built on Arc · Live USDC transfers as a 3D night city (personal experiment)',
-    desc: 'Live USDC transfers on Arc, played out as a 3D night city with a football stadium at its heart. Built on Arc; a personal experiment that only reads public data, not an official Arc or Circle work.',
-    brandHtml: 'Night City <span>Night Match</span>',
+    cityPlace_stadium: 'Central Stadium',
     sub: 'Every play is a real USDC transfer on Arc',
     chipMain: 'ARC MAINNET · REAL USDC', chipTest: 'ARC TESTNET · TEST USDC',
     netMain: 'Arc Mainnet', netTest: 'Arc Testnet', switchTo: 'Switch to {net}',
@@ -123,9 +122,7 @@ export const DICT = {
     legendRelation_center: '中心', legendRelation_payee: '收款方', legendRelation_payer: '付款方', legendRelation_both: '双向', legendRelation_other: '其他',
     legendRelationEncoding: '颜色 = 方向 · 粗细 = 金额',
     role_gk: '门将', role_df: '后卫', role_mf: '中场', role_fw: '前锋', lookupRecords: '本页上场记录', lookupNoRecords: '本页尚无上场记录', lookupRecent: '最近转账（最多 20 条）', lookupNoTransfers: '暂无转账', lookupDisclaimer: '关系只反映 USDC 转账，不代表身份关联',
-    title: '不夜城 · built on Arc · 链上实时转账 3D 夜城（个人实验）',
-    desc: '把 Arc 链上实时发生的 USDC 转账演成一座 3D 夜城，城中心是一座足球场。built on Arc；个人实验，只读公开数据，非 Arc / Circle 官方作品。',
-    brandHtml: '不夜城 <span>夜场</span>',
+    cityPlace_stadium: '中央体育场',
     sub: '每一笔都是 Arc 上的真实 USDC 转账',
     chipMain: 'ARC 主网 · 真实 USDC', chipTest: 'ARC 测试网 · 测试 USDC',
     netMain: 'Arc 主网', netTest: 'Arc 测试网', switchTo: '切换到 {net}',
@@ -186,6 +183,10 @@ function initial() {
 let cur = initial();
 
 export const lang = () => cur;
+
+export function placeTitle(id) {
+  return pageTitle(DICT.en['cityPlace_' + id]);
+}
 /** 翻译：{x} 占位用 vars.x 替换；缺键时回退英文再回退键名 */
 export function t(key, vars) {
   let s = DICT[cur][key] ?? DICT.en[key] ?? key;
@@ -207,8 +208,6 @@ export function setLang(l) {
 /** 重写带 data-i18n* 属性的静态节点（字典里的固定文本，不含任何链上数据） */
 export function applyStatic(root = document) {
   document.documentElement.lang = cur === 'zh' ? 'zh-CN' : 'en';
-  document.title = t('title');
-  document.querySelector('meta[name=description]')?.setAttribute('content', t('desc'));
   root.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.dataset.i18n); });
   root.querySelectorAll('[data-i18n-html]').forEach((e) => { e.innerHTML = t(e.dataset.i18nHtml); });
   root.querySelectorAll('[data-i18n-title]').forEach((e) => { e.title = t(e.dataset.i18nTitle); });

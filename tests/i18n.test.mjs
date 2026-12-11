@@ -24,18 +24,44 @@ test('默认英文，占位替换，切换与忽略非法值', () => {
 
 test('球场入口先提供双语，地图和场所字典加载后跟随当前语言', async () => {
   assert.equal(t('cityEntry'), '← City Map');
-  assert.equal(t('cityName'), 'cityName');
+  assert.equal(t('cityPlace_cinema'), 'cityPlace_cinema');
   assert.equal(t('venueEvidence'), 'venueEvidence');
   try {
     setLang('zh');
     assert.equal(t('cityEntry'), '← 城市地图');
     await import('../src/world/i18n-city.js');
-    assert.equal(t('cityName'), '不夜城');
+    assert.equal(t('cityPlace_cinema'), '放映厅');
     assert.equal(t('venueEvidence'), '证据日志');
     setLang('en');
-    assert.equal(t('cityName'), 'Night City');
+    assert.equal(t('cityPlace_cinema'), 'Screening Room');
     assert.equal(t('venueEvidence'), 'Evidence logs');
     assert.deepEqual(Object.keys(DICT.en).sort(), Object.keys(DICT.zh).sort());
+  } finally {
+    setLang('en');
+  }
+});
+
+test('地图总览、场所和独立游戏的标签页标题始终为英文', async () => {
+  const { placeTitle } = await import('../src/i18n.js');
+  const { pageTitle } = await import('../src/page-title.js');
+  const { playableCabinets } = await import('../src/venue/arcade/catalog.js');
+  await import('../src/world/i18n-city-common.js');
+  const game = playableCabinets().find(entry => entry.id === 'chain-beat');
+
+  const { LAYOUT, BRIDGE } = await import('../src/world/catalog.js');
+  try {
+    for (const language of ['en', 'zh']) {
+      setLang(language);
+      assert.equal(placeTitle('map'), 'Night City · built on Arc');
+      assert.equal(placeTitle('cinema'), 'Screening Room · Night City');
+      assert.equal(placeTitle('stadium'), 'Central Stadium · Night City');
+      assert.equal(placeTitle('launchpad'), 'Meme Launchpad · Night City');
+      for (const { id } of [...LAYOUT, BRIDGE]) {
+        assert.match(placeTitle(id), /^.+ · Night City$/);
+        assert.doesNotMatch(placeTitle(id), /\p{Script=Han}/u);
+      }
+      assert.equal(pageTitle(game.name.en), 'Chain Beat · Night City');
+    }
   } finally {
     setLang('en');
   }

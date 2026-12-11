@@ -24,6 +24,7 @@ export async function testCinema(test, open, settled) {
   await run('放映厅：节目单与放映行随语言切换', async page => {
     await open(page, '?place=cinema&lang=zh');
     await settled(page, 'cinema');
+    assert.equal(await page.title(), 'Screening Room · Night City');
     await page.evaluate(() => window.__debug.venue('cinema'));
     const cards = page.locator('.cinema-card');
     await cards.last().waitFor({ state: 'attached' });
@@ -42,6 +43,7 @@ export async function testCinema(test, open, settled) {
     const zhPoster = await art.getAttribute('src');
     await page.locator('#langBtn').click();
     await checkCards('en', 'zh');
+    assert.equal(await page.title(), 'Screening Room · Night City');
     await art.evaluate(img => img.decode());
     assert.notEqual(await art.getAttribute('src'), zhPoster);
     await open(page, '?place=map&focus=mint&lang=en');
@@ -56,6 +58,16 @@ export async function testCinema(test, open, settled) {
     page.on('request', request => { if (/\.(mp4|vtt|jpg)$/.test(new URL(request.url()).pathname)) requests.push(request.url()); });
     await open(page, '?place=map&lang=zh&capture=cinema');
     await settled(page, 'map');
+    assert.equal(await page.title(), 'Night City · built on Arc');
+    const favicon = await page.locator('link[rel=icon][type="image/svg+xml"]').evaluate(link => link.href);
+    assert.equal(new URL(favicon).pathname, '/favicon.svg');
+    const iconResponse = await page.request.get(favicon);
+    assert.ok(iconResponse.ok());
+    assert.match(iconResponse.headers()['content-type'], /^image\/svg\+xml\b/);
+    await page.locator('.city-brand .city-mark').evaluate(image => image.decode());
+    await page.locator('.city-brand').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.city-brand h1').textContent(), 'NIGHT CITY');
+    await shot(page, 'map-overview');
     const pin = page.locator('.city-pin[data-place=cinema]');
     await pin.waitFor();
     assert.equal(await page.locator('.city-pin:visible').count(), 24);
@@ -66,6 +78,7 @@ export async function testCinema(test, open, settled) {
     await page.locator('.city-flying').waitFor({ state: 'hidden' });
     await intro.locator('.city-primary').click();
     await settled(page, 'cinema');
+    assert.equal(await page.title(), 'Screening Room · Night City');
     const panel = page.locator('.cinema-program');
     const cards = panel.locator('.cinema-card');
     await cards.last().waitFor({ state: 'attached' });
@@ -98,6 +111,7 @@ export async function testCinema(test, open, settled) {
     await selected.waitFor();
     await page.keyboard.press('Escape');
     await settled(page, 'map');
+    assert.equal(await page.title(), 'Night City · built on Arc');
     await page.waitForFunction(() => window.__debug.place().scenes.cinema === 'disposed');
     await open(page, '?place=cinema&ep=' + episode + '&lang=zh');
     await settled(page, 'cinema');

@@ -572,7 +572,8 @@ try {
         assert.equal(await poster.getAttribute('data-phase'), 'download');
         assert.equal(await page.locator('#gl').count(), 0);
         assert.equal(await page.locator('html').getAttribute('lang'), lang === 'zh' ? 'zh-CN' : 'en');
-        assert.ok(await poster.getByText(lang === 'zh' ? '不夜城' : 'Night City', { exact: true }).isVisible());
+        await poster.getByText('NIGHT CITY', { exact: true }).waitFor({ state: 'visible' });
+        await poster.getByText('built on Arc', { exact: true }).waitFor({ state: 'visible' });
       } finally {
         releaseModule();
       }
@@ -1259,7 +1260,7 @@ try {
     await visible(page, '.city-panel');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     assert.match(await page.locator('.city-panel h2').textContent(), /Night Exchange/);
-    assert.match(await page.locator('.city-brand h1').textContent(), /Night City/);
+    assert.equal(await page.locator('.city-brand h1').textContent(), 'NIGHT CITY');
     const districts = await page.locator('.city-district').allTextContents();
     assert.deepEqual(districts.sort(), ['Civic', 'Financial', 'Harbor', 'Market'].map(name => name + ' District'));
     assert.match(await page.locator('.city-pulse').innerText(), /Block time/);
@@ -1325,6 +1326,7 @@ try {
     await page.goto(base + '/play.html?play=chain-beat&lang=zh');
     const game = page.locator('dialog.minigame');
     await game.locator('.beat-panel').waitFor();
+    assert.equal(await page.title(), 'Chain Beat · Night City');
     await game.getByRole('button', { name: '返回游戏厅', exact: true }).focus();
     await escape(page);
     await game.waitFor({ state: 'detached' });

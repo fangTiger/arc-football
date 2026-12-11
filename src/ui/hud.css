@@ -15,8 +15,9 @@ a{color:#9cc8ff;text-decoration:none}a:hover{text-decoration:underline}
 
 /* 左上：标题与本场统计 */
 #brand{left:20px;top:18px;width:250px;padding:14px 16px}
-#brand h1{margin:6px 0 0;font-size:24px;letter-spacing:1px;font-weight:800;line-height:1.1}
-#brand h1 span{color:var(--cy)}
+#brand h1{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-size:18px;font-weight:800;line-height:1.1;letter-spacing:.16em}
+#brand h1 img{flex:none}
+#brand h1 small{display:block;margin-top:3px;color:var(--dim);font-size:11px;font-weight:400;letter-spacing:.08em}
 #brand .sub{color:var(--dim);font-size:12px;margin-top:4px}
 #chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:999px;padding:2px 9px;font-size:10.5px;letter-spacing:1.2px;font-weight:600;color:var(--txt)}
 #chip i{width:6px;height:6px;border-radius:50%;background:#7dffa8;box-shadow:0 0 8px #7dffa8}
@@ -101,9 +102,10 @@ body.tv #brand,body.tv #feed,body.tv #bar .cells,body.tv #tools .opt,body.tv .he
 #feedBtn{display:none}
 @media (max-width:820px){
   #brand{left:10px;top:10px;width:auto;max-width:46vw;padding:9px 11px}
-  #brand h1{font-size:17px}#brand .sub,#mstats{display:none}
+  #brand h1{gap:6px;font-size:14px}#brand h1 img{width:32px;height:32px}#brand .sub,#mstats{display:none}
+  #brand h1 small{font-size:10px}
   #chip{font-size:8.5px;letter-spacing:0;padding:1px 6px;white-space:nowrap}
-  /* 改名后英文标题“Night City Night Match”在窄屏折成两行，标题卡约高 118px，比分牌放在它下方 */
+  /* 手机端把比分牌放在品牌卡下方。 */
   #board{top:136px}
   #partner{margin-top:5px;min-height:20px;gap:6px}#partner .logo,#partnerImg{height:20px;max-width:64px}#usdcMark{font-size:11px}#usdcMark svg{width:18px;height:18px}#pFallback{display:none}
   #board .team{padding:6px 10px;font-size:12px}#board .score{font-size:22px;padding:2px 12px}#board .clock{padding:0 10px;min-width:44px}
@@ -160,6 +162,11 @@ html[lang=en] body[data-audio-place] #lookupBtn :is(span,kbd){display:none}
 }
 @media(max-width:820px){
   body:not([data-audio-place]) #brand{max-width:min(46vw,calc(100vw - 205px))}
+}
+@media(max-width:380px){
+  #brand h1{font-size:11px}
+  #brand h1 img{width:26px;height:26px}
+  #brand h1 small{font-size:9px}
 }
 #soundBtn.armed{animation:armed 1.6s ease-in-out infinite}
 @keyframes armed{50%{border-color:var(--cy);box-shadow:0 0 12px rgba(127,227,255,.4)}}

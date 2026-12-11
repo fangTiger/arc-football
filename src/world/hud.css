@@ -58,11 +58,13 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-enter-tip{position:fixed;z-index:6;padding:5px 10px;border:1px solid #7fe3ff66;border-radius:8px;background:#0b101ce6;color:#e8f6ff;font-size:12px;pointer-events:none;white-space:nowrap}
 body.tv .city-hud :is(.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse),
 body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
-@media(max-width:650px){
-  /* 品牌牌加了 built on Arc 一行后高约 60px，带返回按钮时约 103px，广播条放在它下方 */
+@media(max-width:767px){
+  /* 窄屏上把广播和场所抽屉放在品牌区下方。 */
   .city-hud .city-broadcast{top:80px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
-  .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
+  body:not(.tv) .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
+}
+@media(max-width:650px){
   .city-onboard{left:10px;bottom:125px;max-width:calc(100% - 20px)}
   .city-controls-hint{display:none}
   .city-labels .city-district{font-size:10px}.city-labels .city-pin{font-size:11px;padding:3px 6px}
@@ -71,7 +73,10 @@ body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
 body.tv .city-hud .city-notice{display:none}
 
 body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
-@media(min-width:651px) and (max-width:1300px){.city-hud .city-broadcast{top:70px;width:46vw}}
+@media(min-width:768px) and (max-width:1300px){
+  /* 给左侧品牌和入口留出空间，宽度足够时让广播自然居中。 */
+  .city-hud .city-broadcast{top:70px;left:max(50%,calc(300px + 23vw));width:46vw}
+}
 
 .city-cinema { display: grid; gap: 5px; }
 .city-cinema .city-cinema-episode {

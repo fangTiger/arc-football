@@ -9,7 +9,6 @@ import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from '.
 import { createBroadcast } from './broadcast.js';
 import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import { cinemaSchedule, cinemaVisit, releaseDateLabel } from '../cinema/releases.js';
-import brandMark from './brand-mark.svg';
 
 // 总览给靠得很近的标注错开锚点，屏幕上的实际重叠仍按优先级隐藏。
 // 港口区标签移到码头下方，游戏厅标签放在灯环右侧。
@@ -39,13 +38,13 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   root.hidden = true;
   const glass = 'city-glass';
   const brand = element('header', 'city-brand ' + glass);
-  // 城图标识取自本城真实海岸线、跨链桥和体育场的位置，不含任何 Arc 元素。
   const mark = element('img', 'city-mark');
-  mark.src = brandMark; mark.alt = ''; mark.width = mark.height = 40;
-  const title = element('h1'), builtOn = element('small', 'city-built-on');
+  mark.src = import.meta.env.BASE_URL + 'favicon.svg';
+  mark.alt = ''; mark.width = mark.height = 40;
   const nameplate = element('div', 'city-nameplate');
+  nameplate.lang = 'en';
   const names = element('div');
-  names.append(title, builtOn);
+  names.append(element('h1', '', 'NIGHT CITY'), element('small', 'city-built-on', 'built on Arc'));
   nameplate.append(mark, names);
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
@@ -271,8 +270,6 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   }
 
   function localize() {
-    title.textContent = t('cityName');
-    builtOn.textContent = t('cityBuiltOn');
     hint.textContent = low ? t('cityTouch') : t('cityControls') + ' · ' + t('cityAmbientTitle');
     overview.textContent = t('cityHome');
     watch.textContent = t('cityWatch');

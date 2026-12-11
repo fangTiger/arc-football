@@ -15,7 +15,7 @@
 
 #### Scenario: 进入放映厅
 - **WHEN** 中文界面下进入放映厅
-- **THEN** 标签页标题为“Cinema · Night City”（以场所的英文名为准）
+- **THEN** 标签页标题为“Screening Room · Night City”，沿用场所文案中的英文名
 
 #### Scenario: 返回总览
 - **WHEN** 从场所返回地图总览
