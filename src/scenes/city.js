@@ -435,7 +435,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion,
       closeLookup: () => lookup?.escape(),
     });
-    if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, lighthouse: places.lighthouse.at,
+    if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, places, hud,
       canStart: () => active && !switching && !loan && !lookup,
     });
     controls.route({ focus: null }, true);
@@ -623,8 +623,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         hud.recent(recentPlace);
         recentPlace = null;
       }
-      if (ambient?.running) ambient.update(now);
-      else controls.update(dt, now);
+      ambient?.update(now);
+      if (!ambient?.running) controls.update(dt, now);
       hud.broadcast.update(now);
       stepWorld(dt, now, camera, true);
     },

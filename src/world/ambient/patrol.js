@@ -47,3 +47,26 @@ export function createPatrol() {
     return shot;
   };
 }
+
+export function createPatrolFocus(places) {
+  const projected = new Vector3();
+  let candidate, since, shown;
+  return (camera, target, now) => {
+    let nearest = null, distance = 470 ** 2;
+    for (const { id, base } of places) {
+      const squared = (base.x - target.x) ** 2 + (base.z - target.z) ** 2;
+      if (squared >= distance) continue;
+      projected.copy(base).project(camera);
+      if (Math.abs(projected.x) > .7 || Math.abs(projected.y) > .7 || Math.abs(projected.z) > 1) continue;
+      nearest = id;
+      distance = squared;
+    }
+    if (nearest !== candidate) {
+      candidate = nearest;
+      since = now;
+    }
+    if (!candidate || candidate === shown || now - since < 650) return null;
+    shown = candidate;
+    return candidate;
+  };
+}

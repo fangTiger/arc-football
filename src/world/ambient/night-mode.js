@@ -1,13 +1,15 @@
 import { MathUtils, Vector3 } from 'three';
 import { lang, t } from '../i18n-city-common.js';
 import { createCutGate } from './events.js';
-import { createPatrol } from './patrol.js';
+import { createAmbientLabels } from './labels.js';
+import { createPatrol, createPatrolFocus } from './patrol.js';
 import './style.css';
 
 const entryDuration = 4000, cutDuration = 5000, returnDuration = 3000;
+const captionDuration = 4200;
 const fadeDelay = 2500;
 
-export function createAmbientMode({ camera, controls, motion, placeForKind, lighthouse, exit }) {
+export function createAmbientMode({ camera, controls, motion, placeForKind, places, layoutLabels, exit }) {
   const overlay = document.createElement('div');
   overlay.className = 'city-ambient-overlay';
   const button = document.createElement('button');
@@ -18,7 +20,13 @@ export function createAmbientMode({ camera, controls, motion, placeForKind, ligh
   caption.hidden = true;
   caption.className = 'city-ambient-caption';
   caption.setAttribute('role', 'status');
+  const title = document.createElement('strong');
+  const district = document.createElement('span');
+  const amount = document.createElement('span');
+  amount.className = 'city-ambient-amount';
+  caption.append(title, district, amount);
   overlay.append(button, caption);
+  const labels = createAmbientLabels(overlay, places, layoutLabels);
   document.body.append(overlay);
   document.body.classList.add('city-ambient');
 
@@ -30,17 +38,22 @@ export function createAmbientMode({ camera, controls, motion, placeForKind, ligh
   const listeners = new AbortController();
   const { signal } = listeners;
   const patrol = createPatrol(), select = createCutGate(placeForKind);
+  const focus = createPatrolFocus(Object.values(places));
   const target = saved.target.clone();
-  let last = performance.now(), entry = 0, elapsed = 0, cut, hide, lock, requesting;
+  let last = performance.now(), entry = 0, elapsed = 0, cut, subtitle, hide, lock, requesting;
 
-  function captionText() {
-    const format = new Intl.NumberFormat(lang(), { maximumFractionDigits: 2 });
-    caption.textContent = format.format(cut.amount) + ' ' + cut.symbol;
+  function captionText({ place, amount: value, symbol }) {
+    const area = places[place]?.district;
+    title.textContent = place === 'sea' ? (lang() === 'zh' ? '外海' : 'Open Sea') : t('cityPlace_' + place);
+    district.textContent = area ? ' · ' + t(area === 'center' ? 'cityDistrictCenter' : 'cityPlace_' + area) : '';
+    amount.textContent = symbol ? new Intl.NumberFormat(lang(), { maximumFractionDigits: 2 }).format(value) + ' ' + symbol : '';
+    amount.hidden = !symbol;
   }
 
   function localize() {
     button.textContent = t('cityAmbientExit');
-    if (cut && !caption.hidden) captionText();
+    labels.localize();
+    if (subtitle) captionText(subtitle);
   }
 
   function reveal() {
@@ -66,6 +79,7 @@ export function createAmbientMode({ camera, controls, motion, placeForKind, ligh
   function eventView(event) {
     if (event.place === 'sea') {
       const landing = new Vector3(...event.position);
+      const lighthouse = places.lighthouse.at;
       const heading = landing.clone().sub(lighthouse).setY(0);
       const span = heading.length();
       heading.normalize();
@@ -91,6 +105,44 @@ export function createAmbientMode({ camera, controls, motion, placeForKind, ligh
     camera.updateMatrixWorld();
   }
 
+  function moveCamera(now, dt) {
+    const reduced = motion.matches;
+    if (cut) {
+      const age = now - cut.at;
+      if (age < cutDuration) {
+        frame(cut.view);
+        return;
+      }
+      if (!reduced && age < cutDuration + returnDuration) {
+        frame(cut.view, cut.from, MathUtils.smoothstep(age, cutDuration, cutDuration + returnDuration), 240);
+        return;
+      }
+      cut = null;
+    }
+    if (reduced) frame(saved);
+    else {
+      if (entry < entryDuration) entry += dt;
+      else elapsed += dt;
+      frame(saved, patrol(elapsed), MathUtils.smoothstep(entry, 0, entryDuration), 260);
+    }
+  }
+
+  function updateCaption(now) {
+    if (subtitle && now >= subtitle.at + subtitle.duration) subtitle = null;
+    if (!subtitle && !cut && (motion.matches || entry >= entryDuration)) {
+      const place = focus(camera, target, now);
+      if (place) {
+        subtitle = { place, at: now, duration: captionDuration };
+        captionText(subtitle);
+      }
+    }
+    caption.hidden = !subtitle;
+    if (!subtitle) return;
+    const age = now - subtitle.at;
+    caption.style.opacity = motion.matches ? 1
+      : MathUtils.smoothstep(age, 0, 420) * (1 - MathUtils.smoothstep(age, subtitle.duration - 700, subtitle.duration));
+  }
+
   window.addEventListener('pointermove', reveal, { passive: true, signal });
   document.addEventListener('visibilitychange', keepAwake, { signal });
   localize();
@@ -104,32 +156,15 @@ export function createAmbientMode({ camera, controls, motion, placeForKind, ligh
       if (!event) return;
       cut = { ...event, view: eventView(event), at: performance.now(),
         from: { position: camera.position.clone(), target: target.clone(), fov: camera.fov } };
-      captionText();
-      caption.hidden = false;
+      subtitle = { ...event, at: cut.at, duration: cutDuration };
+      captionText(subtitle);
     },
     update(now) {
       const dt = Math.min(100, now - last);
       last = now;
-      const reduced = motion.matches;
-      if (cut) {
-        const age = now - cut.at;
-        if (age < cutDuration) {
-          frame(cut.view);
-          return;
-        }
-        caption.hidden = true;
-        if (!reduced && age < cutDuration + returnDuration) {
-          frame(cut.view, cut.from, MathUtils.smoothstep(age, cutDuration, cutDuration + returnDuration), 240);
-          return;
-        }
-        cut = null;
-      }
-      if (reduced) frame(saved);
-      else {
-        if (entry < entryDuration) entry += dt;
-        else elapsed += dt;
-        frame(saved, patrol(elapsed), MathUtils.smoothstep(entry, 0, entryDuration), 260);
-      }
+      moveCamera(now, dt);
+      updateCaption(now);
+      labels.update(camera, target, caption, button);
     },
     dispose() {
       listeners.abort();

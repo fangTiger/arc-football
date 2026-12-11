@@ -48,14 +48,16 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-pulse>div:last-child b{font-family:inherit}
 .city-construction{color:#ffd166}
 .city-controls-hint{color:var(--city-dim);font-size:11px;position:absolute;bottom:15px;right:22px;margin:0;text-shadow:0 1px 4px #000}
-.city-onboard{position:absolute;left:22px;bottom:115px;max-width:min(420px,calc(100% - 44px));padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:4}
+.city-onboard,.city-ambient-hint{position:absolute;max-width:min(420px,calc(100% - 44px));padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:4}
+.city-onboard{left:22px;bottom:115px}
 .city-onboard p{margin:0}
 .city-onboard button{flex:none}
 .city-blackout{position:fixed;inset:0;z-index:15;background:#000;pointer-events:none}
 .city-transition .city-hud{visibility:hidden}
 .city-flying .city-labels>*{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;pointer-events:none}
 .city-enter-tip{position:fixed;z-index:6;padding:5px 10px;border:1px solid #7fe3ff66;border-radius:8px;background:#0b101ce6;color:#e8f6ff;font-size:12px;pointer-events:none;white-space:nowrap}
-body.tv .city-hud :is(.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse){display:none}
+body.tv .city-hud :is(.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse),
+body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
 @media(max-width:650px){
   /* 品牌牌加了 built on Arc 一行后高约 60px，带返回按钮时约 103px，广播条放在它下方 */
   .city-hud .city-broadcast{top:80px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
@@ -85,9 +87,32 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
 .city-cinema .city-cinema-episode:hover { background: #39564c; }
 
 #city-ambient-toggle { display: none; }
+.city-hud .city-ambient-hint {
+  padding: 4px 6px;
+  gap: 2px;
+  border-color: #e0b37b65;
+  color: #ffe3bb;
+}
+.city-hud .city-ambient-hint button {
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+}
+.city-hud .city-ambient-hint button:is(:hover,:focus-visible) {
+  color: #ffe3bb;
+  border-color: #e0b37b78;
+}
+.city-ambient-icon {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset -3px -2px currentColor;
+}
 @media (min-width: 651px) and (pointer: fine) {
   body.city-active:not(.tv, .city-transition) > #tools > #city-ambient-toggle {
-    display: block !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
     color: #ffe3bb;
     border-color: #a6805378;
   }
@@ -95,6 +120,7 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
     border-color: #e0b37b;
   }
 }
+@media (max-width: 650px), (pointer: coarse) { .city-hud .city-ambient-hint { display: none; } }
 .city-cinema-summary { margin: 0; line-height: 1.5; }
 .city-cinema-new {
   display: inline-block;

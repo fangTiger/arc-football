@@ -3,6 +3,7 @@ import { lookupAddress, renderHexChip } from '../ui/hex-chip.js';
 import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
 import { DISTRICTS } from './catalog.js';
+import { layoutLabels } from './label-layout.js';
 import { newsTime } from './i18n-city-common.js';
 import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
@@ -289,7 +290,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   function localize() {
     title.textContent = t('cityName');
     builtOn.textContent = t('cityBuiltOn');
-    hint.textContent = t(low ? 'cityTouch' : 'cityControls');
+    hint.textContent = low ? t('cityTouch') : t('cityControls') + ' · ' + t('cityAmbientTitle');
     overview.textContent = t('cityHome');
     watch.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
@@ -330,6 +331,8 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   localize();
   return {
     tv: isTv,
+    attachAmbientHint(hint) { onboarding.after(hint); },
+    get hintsDone() { return onboarding.hidden; },
     interact(value) { actions = value; },
     show(value) {
       root.hidden = !value;
@@ -421,34 +424,12 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         label.distance = camera.position.distanceToSquared(point);
         candidates.push(label);
       }
-      // 先批量显示待量尺寸的标注，再读尺寸，避免逐项触发布局。
-      for (const label of candidates) if (!label.width) label.el.hidden = false;
-      for (const label of candidates) {
-        if (label.width) continue;
-        label.width = label.el.offsetWidth;
-        label.height = label.el.offsetHeight;
-      }
       const priority = label => label === recentLabel ? 5 : label.priority;
       candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
       const occupied = labelObstacles.filter(element => !element.hidden)
         .map(element => element.getBoundingClientRect())
         .filter(rect => rect.width > 0 && rect.height > 0);
-      const blocked = (left, right, top, bottom) => left < 4 || right > innerWidth - 4 || top < 4 || bottom > innerHeight - 4
-        || occupied.some(box => left < box.right && right > box.left && top < box.bottom && bottom > box.top);
-      for (const { el, x, y, width, height, district } of candidates) {
-        // 撞到面板或别的标注时，先在附近（以上移为主）找空位，找不到才隐藏；小窗口下底部场所不再整片消失。
-        const step = height + 4, side = width / 2 + 10;
-        const tries = district ? [[0, 0]] : [[0, 0], [0, -step], [0, -2 * step], [side, 0], [-side, 0],
-          [side, -step], [-side, -step], [0, -3 * step], [side, -2 * step], [-side, -2 * step]];
-        const spot = tries.map(([dx, dy]) => [x + dx, y + dy])
-          .find(([cx, cy]) => !blocked(cx - width / 2, cx + width / 2, cy - height, cy));
-        el.hidden = !spot;
-        if (!spot) continue;
-        const [cx, cy] = spot;
-        occupied.push({ left: cx - width / 2, right: cx + width / 2, top: cy - height, bottom: cy });
-        el.style.left = cx.toFixed(1) + 'px';
-        el.style.top = cy.toFixed(1) + 'px';
-      }
+      layoutLabels(candidates, occupied);
     },
   };
 }

@@ -28,19 +28,47 @@ body.city-ambient:not(:has(.show-exit)) { cursor: none; }
 #city-ambient-exit:hover, #city-ambient-exit:focus-visible { border-color: #ffe3bb; }
 .city-ambient-caption {
   position: absolute;
-  left: 50%;
-  bottom: max(6%, 24px);
-  transform: translateX(-50%);
+  left: max(4vw, 28px);
+  bottom: max(7%, 26px);
+  max-width: 65vw;
   margin: 0;
-  padding: 8px 34px;
-  background: linear-gradient(90deg, transparent, #101017d6 18% 82%, transparent);
   color: #ffe3bb;
-  text-align: center;
-  text-shadow: 0 1px 5px #120e0b;
-  font-size: clamp(17px, 1.5vw, 24px);
+  text-shadow: 0 1px 6px #17110c, 0 2px 18px #090709;
+  font-size: clamp(15px, 1.4vw, 21px);
+}
+.city-ambient-caption::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -24px -52px -24px -30px;
+  background: radial-gradient(ellipse at 35% 52%, #120e0bc9, transparent 72%);
+}
+.city-ambient-caption strong {
+  font: 600 clamp(28px, 3vw, 48px)/1.18 Georgia, "Songti SC", serif;
+}
+.city-ambient-caption strong + span { color: #edd0a6; }
+.city-ambient-amount:not([hidden]) {
+  display: block;
+  margin-top: 5px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: .08em;
+  letter-spacing: .06em;
+}
+.city-ambient-labels :is(.city-ambient-pin, .city-ambient-district) {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 2px 5px;
+  pointer-events: none;
+  color: #ffe3bb;
+  font-size: 13px;
+  line-height: 1.25;
   white-space: nowrap;
+  text-shadow: 0 1px 4px #100d09, 0 0 7px #100d09;
+  opacity: .72;
+}
+.city-ambient-labels .city-ambient-district {
+  opacity: .45;
+  font-size: 14px;
+  letter-spacing: .12em;
 }
 @media (prefers-reduced-motion: reduce) {
   #city-ambient-exit { transition: none; }

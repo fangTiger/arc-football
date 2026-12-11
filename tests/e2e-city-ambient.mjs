@@ -9,6 +9,112 @@ const distance = (a, b) => Math.hypot(...a.map((value, i) => value - b[i]));
 
 export async function testAmbientMode(test, open, settled, lighthouseMock) {
   if (shots) mkdirSync(shots, { recursive: true });
+  await test('夜景模式：首次提示在查地址提示结束后出现，点击即进入且只显示一次', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const guide = page.locator('.city-onboard');
+    const hint = page.locator('.city-ambient-hint');
+    const toggle = page.getByRole('button', { name: '夜景', exact: true });
+    assert.equal(await toggle.getAttribute('title'), '夜景（N）');
+    assert.equal(await toggle.locator('.city-ambient-icon').count(), 1);
+    assert.match(await page.locator('.city-controls-hint').textContent(), /夜景（N）/);
+    await guide.waitFor();
+    for (let step = 0; step < 3; step++) await guide.getByRole('button', { name: '下一步' }).click();
+    await guide.getByText(/点右上角查地址/).waitFor();
+    assert.equal(await hint.isVisible(), false);
+    await guide.getByRole('button', { name: '知道了' }).click();
+    await hint.waitFor({ timeout: 3500 });
+    const position = await hint.boundingBox();
+    const anchor = await toggle.boundingBox();
+    assert.ok(position.x <= anchor.x + anchor.width && position.x + position.width >= anchor.x);
+    assert.ok(position.y >= anchor.y + anchor.height && position.y - anchor.y - anchor.height < 28);
+    await shot(page, 'night-hint');
+    await hint.getByRole('button', { name: /试试夜景.*按 N/ }).click();
+    await page.locator('.city-ambient-overlay').waitFor();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await settled(page, 'map');
+    await toggle.waitFor();
+    assert.equal(await hint.isVisible(), false);
+  }, { skipCityHints: false, reducedMotion: 'reduce' });
+
+  await test('夜景模式：提示可关闭或在八秒后消失，使用快捷键后本机记住', async page => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('show-guide')) localStorage.setItem('arc-city-hints', 'seen');
+    });
+    await open(page, '?place=map&lang=en');
+    await settled(page, 'map');
+    const hint = page.locator('.city-ambient-hint');
+    const toggle = page.getByRole('button', { name: 'Night mode', exact: true });
+    const overlay = page.locator('.city-ambient-overlay');
+    const reset = () => page.evaluate(() => localStorage.removeItem('arc-city-ambient-seen'));
+    const reload = async () => {
+      await page.reload();
+      await settled(page, 'map');
+      await toggle.waitFor();
+    };
+    await hint.getByRole('button', { name: /Try night mode.*Press N/ }).waitFor({ timeout: 3500 });
+    await hint.getByRole('button', { name: 'Dismiss night mode tip' }).click();
+    await hint.waitFor({ state: 'hidden' });
+    await reload();
+    assert.equal(await hint.isVisible(), false);
+    await reset();
+    await reload();
+    await hint.waitFor({ timeout: 3500 });
+    await page.clock.fastForward(8100);
+    await hint.waitFor({ state: 'hidden', timeout: 2000 });
+    await reload();
+    assert.equal(await hint.isVisible(), false);
+    await reset();
+    await page.evaluate(() => {
+      sessionStorage.setItem('show-guide', '1');
+      localStorage.removeItem('arc-city-hints');
+    });
+    await reload();
+    const guide = page.locator('.city-onboard');
+    await guide.waitFor();
+    await page.keyboard.press('n');
+    await overlay.waitFor();
+    await page.keyboard.press('Escape');
+    for (let step = 0; step < 3; step++) await guide.getByRole('button', { name: 'Next' }).click();
+    await guide.getByRole('button', { name: 'Got it' }).click();
+    await guide.waitFor({ state: 'hidden' });
+    assert.equal(await hint.isVisible(), false);
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-ambient-seen')), 'seen');
+  }, { skipCityHints: false, reducedMotion: 'reduce' });
+
+  await test('夜景模式：场所和城区字幕淡出，名称标注让开画面中心', async page => {
+    await open(page, '?place=map&focus=cinema&lang=zh');
+    await settled(page, 'map');
+    await page.keyboard.press('n');
+    const caption = page.locator('.city-ambient-caption');
+    await caption.waitFor({ timeout: 3500 });
+    assert.match(await caption.textContent(), /放映厅.*市政区/);
+    const labels = page.locator('.city-ambient-pin:visible');
+    const cinema = labels.filter({ hasText: '放映厅' });
+    await cinema.waitFor();
+    assert.equal(await cinema.textContent(), '放映厅');
+    assert.equal(await labels.filter({ hasText: '跨链桥' }).count(), 0, '近景淡出远处建筑和场所标注');
+    assert.ok(await labels.evaluateAll(nodes => nodes.every(node => {
+      const box = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return node.tagName === 'SPAN' && style.pointerEvents === 'none' && Number(style.opacity) < 1 &&
+        (box.right <= innerWidth * .36 || box.left >= innerWidth * .64 ||
+         box.bottom <= innerHeight * .41 || box.top >= innerHeight * .59);
+    })), '纯名称标注避让中心');
+    const titleBox = await caption.boundingBox();
+    assert.ok(titleBox.x < 100 && titleBox.y > 600, '字幕在左下方');
+    await shot(page, 'night-place');
+    await caption.waitFor({ state: 'hidden', timeout: 6500 });
+    assert.ok(await cinema.isVisible(), '字幕退场后仍保留标注');
+    await page.keyboard.press('Escape');
+    await page.locator('#langBtn').click();
+    await page.keyboard.press('n');
+    await caption.waitFor();
+    assert.match(await caption.textContent(), /Screening Room.*Civic District/);
+  }, { reducedMotion: 'reduce' });
+
   await test('夜景模式：工具栏、快捷键、巡游、全屏与原机位恢复', async (page, chunks) => {
     await page.addInitScript(() => {
       window.ambientWake = { requested: 0, released: 0 };
@@ -41,7 +147,10 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
       return Math.hypot(...position.map((value, i) => value - before[i])) > 300;
     }, before);
     await exit.waitFor({ state: 'hidden' });
-    if (shots) await page.waitForTimeout(3300);
+    if (shots) {
+      await page.locator('.city-ambient-caption').waitFor();
+      await page.waitForTimeout(500);
+    }
     await shot(page, 'night-patrol');
     await page.mouse.move(300, 300);
     await exit.waitFor();
@@ -85,6 +194,7 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
     rpc.add(await page.evaluate(() => Date.now()), [{ from, to, amount: 2_500_000 }]);
     const caption = page.locator('.city-ambient-caption');
     await page.getByText('2,500,000 USDC', { exact: true }).waitFor();
+    assert.match(await caption.textContent(), /外海.*2,500,000 USDC/);
     await page.waitForFunction(() => {
       const [x, , z] = window.__debug.place().camera;
       return x > 1600 && z < -1450;

@@ -1,20 +1,80 @@
-import { t } from '../i18n-city-common.js';
+import { lang, t } from '../i18n-city-common.js';
+import { layoutLabels } from '../label-layout.js';
 
-export function createAmbientEntry({ camera, controls, motion, canStart, placeForKind, lighthouse }) {
+const seenKey = 'arc-city-ambient-seen';
+
+export function createAmbientEntry({ camera, controls, motion, canStart, placeForKind, places, hud }) {
   const button = document.createElement('button');
   button.id = 'city-ambient-toggle';
   button.type = 'button';
   button.setAttribute('aria-keyshortcuts', 'N');
+  const icon = document.createElement('span');
+  icon.className = 'city-ambient-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  button.append(icon, label);
   const toolbar = document.getElementById('tools');
   toolbar.querySelector('.city-tour').after(button);
+  const hint = document.createElement('aside');
+  hint.className = 'city-ambient-hint city-glass';
+  hint.hidden = true;
+  const invite = document.createElement('button');
+  invite.type = 'button';
+  invite.onclick = () => start(button);
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.textContent = '×';
+  dismiss.onclick = () => {
+    hideHint();
+    button.focus({ preventScroll: true });
+  };
+  hint.append(invite, dismiss);
+  hud.attachAmbientHint(hint);
   const listeners = new AbortController();
   const { signal } = listeners;
   const desktop = matchMedia('(pointer: coarse), (max-width: 650px)');
-  let session, fullscreenPending, fullscreenOwned = false;
+  let session, fullscreenPending, fullscreenOwned = false, hintTimer, seen = false;
+  try { seen = localStorage.getItem(seenKey) === 'seen'; } catch { /* 仍可在当前页面记住。 */ }
+
+  function remember() {
+    if (seen) return;
+    seen = true;
+    try { localStorage.setItem(seenKey, 'seen'); } catch { /* 仍可在当前页面记住。 */ }
+  }
+
+  function hideHint() {
+    hint.hidden = true;
+    clearTimeout(hintTimer);
+  }
+
+  function positionHint() {
+    if (hint.hidden) return;
+    const anchor = button.getBoundingClientRect();
+    const left = Math.max(12, Math.min(anchor.left, innerWidth - hint.offsetWidth - 12));
+    hint.style.left = left + 'px';
+    hint.style.top = anchor.bottom + 10 + 'px';
+  }
+
+  const unavailable = () => desktop.matches || !canStart() ||
+    document.querySelector('dialog[open]') || document.body.classList.contains('lookup-open');
+
+  function offerHint() {
+    if (seen || session || !hud.hintsDone || hud.tv() || document.hidden || unavailable() ||
+        document.querySelector('#city-boot:not([data-phase="ready"])') || !button.offsetWidth) return;
+    remember();
+    hint.hidden = false;
+    positionHint();
+    hintTimer = setTimeout(hideHint, 8000);
+  }
 
   function localize() {
-    button.textContent = t('cityAmbient');
+    const zh = lang() === 'zh';
+    label.textContent = t('cityAmbient');
     button.title = t('cityAmbientTitle');
+    invite.textContent = zh ? '试试夜景：自动巡城，适合挂着看 · 按 N'
+      : 'Try night mode for an automatic city tour · Press N';
+    dismiss.setAttribute('aria-label', zh ? '关闭夜景提示' : 'Dismiss night mode tip');
+    positionHint();
     session?.mode?.localize();
   }
 
@@ -43,13 +103,14 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
   }
 
   function start(focus) {
-    if (session || desktop.matches || !canStart() || document.querySelector('dialog[open]') ||
-        document.body.classList.contains('lookup-open')) return false;
+    if (session || unavailable()) return false;
     const current = session = { focus };
     fullscreen();
     void import('./night-mode.js').then(({ createAmbientMode }) => {
       if (session !== current) return;
-      current.mode = createAmbientMode({ camera, controls, motion, placeForKind, lighthouse, exit: () => stop(true) });
+      current.mode = createAmbientMode({ camera, controls, motion, placeForKind, places, layoutLabels, exit: () => stop(true) });
+      remember();
+      hideHint();
     }).catch(error => {
       if (session === current) stop(true);
       console.warn('夜景模式加载失败：', error);
@@ -82,14 +143,15 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
     }
   }, { signal });
   desktop.addEventListener('change', () => { if (desktop.matches) stop(); }, { signal });
+  window.addEventListener('resize', positionHint, { signal });
   window.addEventListener('pagehide', () => stop(), { signal });
   localize();
 
   return {
     get running() { return Boolean(session?.mode); },
-    update(now) { session?.mode?.update(now); },
+    update(now) { offerHint(); session?.mode?.update(now); },
     events(compound, whales) { session?.mode?.events(compound, whales); },
     localize, stop,
-    dispose() { stop(); listeners.abort(); button.remove(); },
+    dispose() { stop(); hideHint(); listeners.abort(); button.remove(); hint.remove(); },
   };
 }

@@ -376,7 +376,8 @@ const nightMode = manifest['src/world/ambient/night-mode.js'];
 assert.ok(nightMode?.isDynamicEntry, '夜景模式须有独立分块');
 const nightModeFiles = [nightMode.file, ...(nightMode.css ?? [])];
 assert.ok(nightModeFiles.every(file => !initial.includes(file) && !mapFiles.includes(file)), '首次开启夜景时才加载巡游逻辑与样式');
-budget('夜景模式按需分块', nightModeFiles, 3_200);
+// 场所字幕、巡游选点与夜景标注合计增加约 1.4 kB gzip。
+budget('夜景模式按需分块', nightModeFiles, 4_300);
 const streetDetail = manifest['src/world/street-detail.js'];
 assert.ok(streetDetail?.isDynamicEntry && !initial.includes(streetDetail.file) && !mapFiles.includes(streetDetail.file),
   '近景街道细节须有独立分块且不可预载');
@@ -422,10 +423,12 @@ const exteriorFacadeBudget = 1_500;
 const cityRooftopBudget = 900;
 // 首屏交接、关注地址入口与放映厅排期三项同时随地图静态依赖交付，合并后约多 0.65 kB。
 const retentionMapBudget = 800;
+// 月亮入口与一次性引导随地图加载，字幕及标注仍在夜景按需分块。
+const ambientHintBudget = 550;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');
