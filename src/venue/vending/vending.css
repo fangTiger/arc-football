@@ -18,6 +18,9 @@
 [data-venue=vending] .venue-shift-report{position:absolute;pointer-events:auto;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
 [data-venue=vending] .venue-shift-report{bottom:24px;right:22px;color:#ffdfa9}
 .vd-machine-details h4{margin:13px 0 5px;color:#efcdb1}
+.vd-machine-account{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.vd-machine-metrics{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:10px 0;font-variant-numeric:tabular-nums}
+.vd-machine-metrics dd{margin:0;color:#fbd3a0;text-align:right}
 .vd-address{color:#aee9ea}
 .vd-prices{margin:0;padding:0;max-height:120px;overflow:auto}
 .vd-prices li{display:grid;grid-template-columns:69px 34px 1fr;align-items:center;gap:6px;color:#ebd9dc}

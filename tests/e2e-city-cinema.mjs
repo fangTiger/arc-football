@@ -147,6 +147,32 @@ export async function testCinema(test, open, settled) {
   }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture', released: [afterClass] } });
 
   const cinema = { mediaBase: '/cinema-fixture', released: ['ep02-transaction', episode] };
+  await run('放映厅：地图悬停播放与未上映状态', async page => {
+    await serveMedia(page);
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const card = page.locator('.city-hover');
+    const pin = id => page.locator('.city-pin[data-place=' + id + ']');
+    await pin('vending').hover();
+    assert.deepEqual(await card.locator('dt').allTextContents(), ['这是什么', '放映']);
+    assert.equal(await card.getByRole('button', { name: /即将上映/ }).count(), 2);
+    assert.equal(await card.getByRole('button', { name: /即将上映/, disabled: true }).count(), 2);
+    await page.mouse.move(5, 440);
+    await card.waitFor({ state: 'hidden' });
+
+    await pin('mint').hover();
+    const screening = card.getByRole('button', { name: /▶.*第 3 集/ });
+    // 从标注移动到按钮上，停留超过宽限时间后仍能点击。
+    await screening.hover();
+    await page.waitForTimeout(350);
+    await screening.click();
+    const player = page.locator('.cinema-player');
+    await player.getByRole('heading', { name: 'USDC 从哪来、到哪去' }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.cinema-player video')?.currentTime > 0);
+    await page.keyboard.press('Escape');
+    await player.waitFor({ state: 'detached' });
+  }, { reducedMotion: 'reduce', cinema });
+
   await run('放映厅：巨幕离线播放、字幕、全屏与深链', async page => {
     const requests = await serveMedia(page);
     await page.addInitScript(() => {

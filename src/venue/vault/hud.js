@@ -1,3 +1,4 @@
+import './i18n.js';
 import { USDC } from '../../config.js';
 import { fmtInt } from '../../ui/format.js';
 import { copyField } from '../market-hud.js';
@@ -7,7 +8,7 @@ import { formatAmountDetail } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
 import { node, renderNode } from '../hud/nodes.js';
 import { batchPrefix, dayNumber, domainName, drawSankey, money } from './report.js';
-import { pairVault, summarizeVault, vaultRows } from './rules.js';
+import { pairVault, rankFlows, summarizeVault, vaultRows } from './rules.js';
 
 const keys = { deposit: 'vaultDeposit', withdraw: 'vaultWithdraw', batch: 'vaultBatch', credit: 'vaultCredit' };
 const clock = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -66,6 +67,14 @@ function flowTab(document, score) {
   canvas.setAttribute('aria-label', t('vaultFlow') + ' · ' + directions);
   drawSankey(canvas.getContext('2d'), { x: 0, y: 0, width: 1120, height: 760 }, score.sources, score.destinations, { compact: true });
   panel.append(canvas);
+  if (score.destinations.size) {
+    panel.append(renderNode(document, { ...node('section', null, [
+      node('h3', t('vaultOutByDestination')),
+      node('ul', null, rankFlows(score.destinations).map(([domain, raw]) => node('li', domainName(domain) + ' · ' + money(raw)))),
+    ]), className: 'vault-flow-summary' }));
+  } else {
+    panel.append(renderNode(document, { ...node('p', t('vaultNoWithdrawals')), className: 'vault-flow-summary' }));
+  }
   return panel;
 }
 
@@ -92,6 +101,36 @@ export function vaultHud({ state, period, backfill }, runtime, net) {
   const pairs = pairVault(state, ledger);
   const links = new Map(pairs.map(({ row, supplyRef }) => [row.ref.tx + ':' + row.ref.logIndex, supplyRef]));
   const decorate = row => describe(row, links.get(row.ref.tx + ':' + row.ref.logIndex));
+  const empty = key => t(backfill.status === 'loading' ? 'vaultLoading' : backfill.status === 'error' ? 'vaultBackfillError' : key);
+
+  function describeFacility(action) {
+    const card = { ...action, fields: [], sections: [] };
+    if (action.facility === 'door') {
+      const inflows = score.rows.filter(row => row.usdc && (row.type === 'deposit' || row.type === 'credit'));
+      const lastIn = inflows.reduce((latest, row) => Math.max(latest ?? row.at, row.at), null);
+      const hasNet = inflows.length || score.destinations.size;
+      return {
+        ...card, detailTitle: t('vaultDoorDetail'),
+        fields: hasNet ? [field('vaultNet', money(score.netRaw)), ...(lastIn == null ? [] : [field('vaultLastIn', clock(lastIn))])] : [],
+        note: lastIn != null ? undefined : empty(hasNet ? 'vaultNoInflow' : 'venueEmpty'),
+      };
+    }
+    const deposits = score.rows.filter(row => row.type === 'deposit').reverse().sort((a, b) => b.at - a.at);
+    const otherDeposits = deposits.filter(row => !row.usdc).length;
+    return {
+      ...card, detailTitle: t('vaultDepositDetail'),
+      fields: deposits.length ? [
+        field('vaultDepositCount', deposits.length),
+        ...(otherDeposits < deposits.length ? [field('vaultDepositAmount', money(score.depositRaw))] : []),
+        ...(otherDeposits ? [field('vaultNonUsdc', otherDeposits)] : []),
+      ] : [],
+      note: deposits.length ? undefined : empty('vaultNoDeposits'),
+      related: deposits.length ? () => ({
+        label: t('vaultRecentDeposits'),
+        entries: deposits.slice(0, 3).map(row => ({ action: row, label: [clock(row.at), amountLabel(row)].join(' · ') })),
+      }) : undefined,
+    };
+  }
   const metrics = [
     field('vaultIn', money(score.depositRaw)), field('vaultOut', money(score.withdrawRaw)),
     field('vaultNet', money(score.netRaw)), field('vaultHot', domainName(score.hottest)), field('vaultBatches', score.batches),
@@ -109,7 +148,7 @@ export function vaultHud({ state, period, backfill }, runtime, net) {
     actions: visible.map(decorate),
     ticker: visible.slice(0, 7).map(row =>
       [t(keys[row.type]), amountLabel(row), domain(row) == null ? null : domainName(domain(row))].filter(Boolean).join(' · ')),
-    describeAction: decorate,
+    describeAction: action => action.facility ? describeFacility(action) : decorate(action),
     follow: cameraFollow,
     tabs: [
       { label: t('vaultFlow'), draw: document => flowTab(document, score) },

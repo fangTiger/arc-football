@@ -1,13 +1,63 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Box3, Raycaster, Vector2, Vector3 } from 'three';
 import { NETS, USDC } from '../src/config.js';
+import { createInterior } from '../src/venue/keys/scene.js';
+import { keyPosition } from '../src/venue/keys/shop.js';
 import { createPeriod } from '../src/venue/period.js';
 import { runRules } from '../src/venue/rules.js';
+import { Element } from './helpers/dom.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/city/bazaar-keys.json', import.meta.url)));
 const module = () => import('../src/venue/keys/config.js');
 const fx = '0xe2e5f173576b513d994073ccbdacbe027d43dfe6';
+
+test('扩大后的钥匙铺在默认机位显示两个侧翼，授权墙保留拾取', async t => {
+  const ctx = new Proxy({}, {
+    get(target, key) {
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return target[key] ?? (() => {});
+    },
+  });
+  const globals = { document: { createElement: tag => tag === 'canvas' ? { getContext: () => ctx } : new Element(tag) },
+    matchMedia: () => ({ matches: true }), innerWidth: 1440, innerHeight: 900 };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  const interior = createInterior({ markTransaction() {} });
+  t.after(() => interior.dispose());
+  const { camera, scene, interaction } = interior;
+  scene.updateMatrixWorld(true);
+  const bounds = new Box3();
+  let floorArea = 0;
+  scene.traverse(mesh => {
+    if (!mesh.isMesh || mesh.isInstancedMesh) return;
+    bounds.setFromObject(mesh);
+    const { x, y, z } = bounds.getSize(new Vector3());
+    if (y < .1 && bounds.max.y < .04) floorArea = Math.max(floorArea, x * z);
+  });
+  assert.ok(floorArea >= 360, '店堂地面应达到原来的两倍');
+  camera.updateMatrixWorld(true);
+  const wing = x => new Vector3(x, 2, -2).project(camera);
+  for (const x of [-9, 9]) {
+    const point = wing(x);
+    assert.ok(Math.abs(point.x) < .9 && Math.abs(point.y) < .8, '侧翼应落在默认画幅内');
+  }
+  const { parseApproval } = await module();
+  const record = { ...parseApproval(fixture.approval[0]), type: 'grind', teeth: 8, ring: USDC };
+  interior.apply([], { topSpenders: [], wall: [record], recent: [] }, { active: false });
+  interior.update(0, 0);
+  scene.updateMatrixWorld(true);
+  const [x, y, z] = keyPosition(0);
+  const lock = new Vector3(x + .27, y - .02, z + .02).project(camera);
+  const ray = new Raycaster();
+  ray.setFromCamera(new Vector2(lock.x, lock.y), camera);
+  assert.ok(ray.intersectObjects(interaction.targets()).some(hit => interaction.resolve(hit)?.value === record),
+    '从拉远机位射出的射线仍应命中真实授权');
+});
 
 test('真实 USDC、Permit2 授权解码与 EURC 过滤', async () => {
   const { parseApproval } = await module();

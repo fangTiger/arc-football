@@ -19,6 +19,7 @@ const OVERVIEW_OFFSETS = {
   harbor: [40, 90], workshop: [27, 40], civic: [0, 25], council: [0, 18], launchpad: [42, 39], arcade: [59, 1],
 };
 const NO_OFFSET = [0, 0];
+const pinFrom = pointer => pointer?.target?.closest('.city-pin');
 
 function button(value, action, cls) {
   const el = element('button', cls, value);
@@ -95,8 +96,40 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
 
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let meterSummary, meterBody;
-  let step = 0, hoverPointer, hoverData, recentLabel, recentTimer, flightLabel;
+  let step = 0, hoverPointer, hoverTimer, recentLabel, recentTimer;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
+  card.onpointerenter = cancelHoverClose;
+  card.onpointerleave = deferHoverClose;
+
+  function cancelHoverClose() {
+    clearTimeout(hoverTimer);
+    hoverTimer = undefined;
+  }
+
+  function deferHoverClose() {
+    if (!hovering || hoverTimer !== undefined) return;
+    hoverTimer = setTimeout(() => {
+      hoverTimer = undefined;
+      paintHover(null);
+    }, 250);
+  }
+
+  function addScreenings(intro, episodes, fromHover = false) {
+    if (!episodes.length) return;
+    const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
+    for (const ep of episodes) {
+      const released = isReleased(ep);
+      const show = seriesFor(ep);
+      const title = ep.title[lang()];
+      const label = show.id === 'night-school' ? t('cinemaEpisode', { n: ep.number, title })
+        : show.title[lang()] + ' · ' + title;
+      const enabled = released || !fromHover;
+      const screening = button(released ? '▶ ' + label : label + ' · ' + t('cinemaComing'),
+        enabled ? () => openCinema(ep, fromHover) : null, 'city-cinema-episode');
+      screening.disabled = !enabled;
+      row.append(screening);
+    }
+  }
 
   function recent(id) {
     clearTimeout(recentTimer);
@@ -145,7 +178,6 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
       content.push(element('p', 'city-planned-note', t('cityPlannedNote')));
     } else {
       introRow(intro, p.id === 'clock' ? 'SeeClock' : 'See', t('citySee_' + p.id));
-      const episodes = episodesForVenue(p.id);
       if (p.id === 'cinema') {
         const { latest, next } = cinemaSchedule();
         const fresh = latest && cinemaVisit.isNew(latest, true);
@@ -159,18 +191,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
           if (fresh) line.append(element('small', 'city-cinema-new', t('cinemaNew')));
           row.append(line);
         }
-      } else if (episodes.length) {
-        const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
-        for (const ep of episodes) {
-          const released = isReleased(ep);
-          const show = seriesFor(ep);
-          const title = ep.title[lang()];
-          const label = show.id === 'night-school' ? t('cinemaEpisode', { n: ep.number, title })
-            : show.title[lang()] + ' · ' + title;
-          row.append(button(released ? '▶ ' + label : label + ' · ' + t('cinemaComing'),
-            () => openCinema(ep), 'city-cinema-episode'));
-        }
-      }
+      } else addScreenings(intro, episodesForVenue(p.id));
       if (p.id === 'clock') {
         const meter = element('section', 'city-meter');
         meterBody = element('div');
@@ -246,7 +267,6 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
       }) : '—' });
     }
-    if (hovering && hoverData) hoverData.textContent = placeSummary(hovering, data);
   }
 
   function updateData(value) {
@@ -286,20 +306,34 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
 
   function paintHover(place, pointer, force = false) {
     card.hidden = !place;
-    if (place && (place !== hovering || force)) {
+    const changed = place !== hovering;
+    if (place && (changed || force)) {
       hoverName.textContent = name(place.id);
       hoverIntro.replaceChildren();
       introRow(hoverIntro, 'What', t('cityWhat_' + place.id));
-      hoverData = place.id !== 'council' || data.samples?.council
-        ? introRow(hoverIntro, 'Now', placeSummary(place, data), 'city-metric') : null;
+      addScreenings(hoverIntro, episodesForVenue(place.id), true);
     }
     hovering = place;
-    if (!place || (pointer === hoverPointer && !force)) return;
+    if (!place) {
+      hoverPointer = null;
+      return;
+    }
+    const pin = pinFrom(pointer);
+    // 从同一建筑移向卡片时保持锚点，切换到建筑的标注时才重新定位。
+    if (!changed && !force && pin === pinFrom(hoverPointer)) return;
     hoverPointer = pointer;
-    const anchor = pointer.target?.closest('.city-pin')?.getBoundingClientRect();
-    const left = anchor ? anchor.x + (anchor.width - card.offsetWidth) / 2 : pointer.clientX + 22;
-    const top = (anchor?.top ?? pointer.clientY) - card.offsetHeight - 12;
-    card.style.left = Math.max(12, Math.min(innerWidth - card.offsetWidth - 12, left)) + 'px';
+    const anchor = pin?.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = card;
+    let left = anchor ? anchor.x + (anchor.width - width) / 2 : pointer.clientX + 22;
+    const above = (anchor?.top ?? pointer.clientY) - height - 12;
+    const below = (anchor?.bottom ?? pointer.clientY) + 12;
+    const maxTop = innerHeight - height - 12;
+    const top = above >= 68 ? above : Math.min(below, maxTop);
+    if (above < 68 && below > maxTop) {
+      const right = (anchor?.right ?? pointer.clientX) + 12;
+      left = right + width <= innerWidth - 12 ? right : (anchor?.left ?? pointer.clientX) - width - 12;
+    }
+    card.style.left = Math.max(12, Math.min(innerWidth - width - 12, left)) + 'px';
     card.style.top = Math.max(68, top) + 'px';
   }
 
@@ -312,7 +346,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     show(value) {
       root.hidden = !value;
       hints();
-      if (!value) recent(null);
+      if (!value) {
+        recent(null);
+        cancelHoverClose();
+        paintHover(null);
+      }
       onPanelChange?.();
     },
     setLookupOpen(value) { root.inert = value; },
@@ -324,7 +362,7 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         for (const node of nodes) node.remove();
       };
     },
-    dispose() { recent(null); tour.onclick = null; root.remove(); },
+    dispose() { recent(null); cancelHoverClose(); tour.onclick = null; root.remove(); },
     recent,
     localize,
     data: updateData,
@@ -344,8 +382,13 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
       root.classList.toggle('city-flying', value);
     },
     touring(value) { touring = value; tour.textContent = t(value ? 'cityTourStop' : 'cityTour'); },
-    hover(place, pointer, canRepeat) {
+    hover(place, pointer, canRepeat, grace) {
       enterTip.hidden = !canRepeat;
+      if (!place && grace) {
+        deferHoverClose();
+        return;
+      }
+      cancelHoverClose();
       if (canRepeat) {
         // 右侧介绍卡已有详情，这里不再弹出重复的悬停卡。
         paintHover(null);

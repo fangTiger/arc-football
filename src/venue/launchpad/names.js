@@ -2,6 +2,7 @@ import { encodeAggregate3, decodeAggregate3, MULTICALL3 } from '../../chain/mult
 import { shortAddress } from '../log-fields.js';
 import { createBudgetReader } from './source.js';
 import { isAddress } from './filters.js';
+import { t } from '../../world/i18n-city.js';
 
 export const METADATA_CALLS = ['0x06fdde03', '0x95d89b41', '0x313ce567'];
 const decoder = new TextDecoder();
@@ -36,12 +37,8 @@ export function tokenLabel(names, address) {
   return { name: metadata?.name ?? fallback, symbol: metadata?.symbol ?? fallback };
 }
 
-// 名称牌与发射榜：上行只放代币名称（没有名称时用符号），下行固定放一次地址缩写，避免上下重复。
-// 名称尚未读到时上行显示“读取名称中”，确认链上没有名称时显示“未命名”。
-export function plateLabel(names, address, text = {}) {
-  const metadata = names.get(address);
-  const title = metadata?.name ?? metadata?.symbol ?? (names.has(address) ? text.unnamed : text.loading);
-  return { title: title ?? shortAddress(address), address: shortAddress(address) };
+export function boardTitle(names, address) {
+  return names.get(address)?.name ?? t(names.has(address) ? 'launchpadUnnamed' : 'launchpadNameLoading');
 }
 
 export function createMetadataReader(net, onChange) {
@@ -68,7 +65,7 @@ export function createMetadataReader(net, onChange) {
               decimals: decodeDecimals(values[offset + 2]) });
           });
         } catch {
-          // 读取失败：15 秒后允许这批地址重新排队，避免名称牌长期只剩地址。
+          // 读取失败后等待 15 秒，让榜单名称可以再次读取。
           active.retryAt = Date.now() + 15_000;
           for (const address of batch) active.requested.delete(address);
         }

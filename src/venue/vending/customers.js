@@ -86,10 +86,10 @@ export function createCustomers(scene) {
     shadow.count = 0;
   }
 
-  function add(index, { x, z, yaw, speed, regular, address, reach = 0, runner = false }, dt, time) {
+  function add(index, { x, y = 0, z, yaw, speed, regular, address, reach = 0, runner = false }, dt, time) {
     const { worker, parts, head } = pool[runner ? CUSTOMER_LIMIT + index : index];
     const { root } = worker;
-    root.position.set(x, .025, z);
+    root.position.set(x, y + .025, z);
     root.rotation.y = yaw;
     const look = address ? customerAppearance(address) : GENERIC_RUNNER;
     root.scale.setScalar(runner ? .89 : look.height);
@@ -103,7 +103,7 @@ export function createCustomers(scene) {
       batch.setColorAt(n, GARMENT[part.name] ? tint.set(look[GARMENT[part.name]]) : part.material.color);
     }
     iconMat.rotation = .21 * Math.sin(time * 1.7);
-    shadow.setMatrixAt(shadow.count++, transform.makeTranslation(x, .018, z));
+    shadow.setMatrixAt(shadow.count++, transform.makeTranslation(x, y + .018, z));
     if (regular && !runner) {
       const star = stars[index];
       head.getWorldPosition(star.position);
@@ -111,7 +111,7 @@ export function createCustomers(scene) {
       star.visible = true;
     }
     if (runner && address) {
-      labels[index].position.set(x, 2.57, z);
+      labels[index].position.set(x, y + 2.57, z);
       labels[index].visible = true;
     }
   }

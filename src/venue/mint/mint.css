@@ -6,7 +6,7 @@
 [data-venue=mint] dt {color:#bfbbb2}
 [data-venue=mint] dd {font-variant-numeric:tabular-nums}
 
-[data-venue=mint] .venue-feed ol {list-style:none;padding:0}
+[data-venue=mint] .venue-feed ol {list-style:none;padding:0;max-height:min(28dvh,245px);overflow:auto}
 [data-venue=mint] .venue-feed-row {
   display:grid;grid-template-columns:60px 49px 1fr max-content;gap:6px;
   width:100%;align-items:center;text-align:left;font-variant-numeric:tabular-nums;

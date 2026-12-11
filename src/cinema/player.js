@@ -7,7 +7,7 @@ import './player.css';
 
 let activeClose;
 
-export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect }) {
+export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect, autoplay }) {
   activeClose?.();
   const opener = document.activeElement;
   const dialog = el('dialog', 'cinema-player');
@@ -61,7 +61,7 @@ export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect 
     go(id, params);
   }
 
-  function show(ep) {
+  function show(ep, start = false) {
     if (!isReleased(ep)) return;
     current = ep;
     stopVideo();
@@ -119,9 +119,10 @@ export function openPlayer(episodes, { id, place, go, signal, onClose, onSelect 
     }
     details.append(links, navigation, status);
     body.replaceChildren(frame, details);
+    if (start) play.click();
   }
 
-  if (episodes.length === 1) show(episodes[0]);
+  if (episodes.length === 1) show(episodes[0], autoplay);
   else {
     const menu = el('div', 'cinema-player-details');
     menu.append(el('h2', '', local('看讲解', 'Watch explainer')));

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
-import { batch, cube, instance, mesh, surface } from '../market-scene.js';
+import { dressing } from '../interior-dressing.js';
+import { cube, lit, mesh, surface } from '../market-scene.js';
 import { canvasTexture } from '../scene-kit.js';
+
+const HALF_WIDTH = 12.1, BACK = -4.60, FRONT = 11.20, CEILING = 7.85;
 
 function wallpaperTexture() {
   const random = rng(74);
@@ -66,6 +69,8 @@ function parquetTexture() {
       plank(x + length, y - length + width, true);
     }
   });
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1.62, 1.32);
   texture.anisotropy = 8;
   return texture;
 }
@@ -73,26 +78,47 @@ function parquetTexture() {
 export function addShopFinishes(scene) {
   const paper = surface('#e9eae3', { map: wallpaperTexture() });
   const floor = surface('#fff', { map: parquetTexture(), roughness: .65 });
-  mesh(scene, new THREE.PlaneGeometry(15, 12).rotateX(-Math.PI / 2), floor, 0, -.009, 1.65);
+  const centerZ = (BACK + FRONT) / 2, depth = FRONT - BACK;
+  mesh(scene, new THREE.PlaneGeometry(2 * HALF_WIDTH, depth).rotateX(-Math.PI / 2), floor, 0, -.009, centerZ);
 
-  const back = new THREE.PlaneGeometry(15, 4.52);
-  const side = new THREE.PlaneGeometry(7.7, 4.52);
-  mesh(scene, back, paper, 0, 3.88, -3.425);
-  mesh(scene, side, paper, 5.89, 3.88, -.2).rotation.y = -Math.PI / 2;
-  mesh(scene, side, paper, -6.09, 3.88, -.2).rotation.y = Math.PI / 2;
-
-  mesh(scene, new THREE.PlaneGeometry(12, 7.7).rotateX(Math.PI / 2), surface('#353834', { emissive: '#222521', emissiveIntensity: .55 }), -.10, 6.14, -.2);
-
-  const panels = batch(scene, cube, surface('#fff'), 52);
-  const panel = (...args) => instance(panels, panels.count, ...args);
-  panel(-.1, .82, -3.48, 12.14, 1.64, .16, '#1f3730');
-  for (const x of [-6.14, 5.94]) panel(x, .82, -.2, .14, 1.64, 7.7, '#1f3730');
-  for (const [y, h, tint] of [[.10, .20, '#182b27'], [1.60, .15, '#29483b'], [1.49, .04, '#406051'], [.24, .035, '#2a4239']]) {
-    panel(-.1, y, -3.37, 12.14, h, .13, tint);
-    for (const x of [-6.05, 5.85]) panel(x, y, -.2, .13, h, 7.7, tint);
-  }
-  for (let i = 0; i < 17; i++) panel(-5.85 + i * .72, .87, -3.38, .043, 1.24, .09, '#304b40');
-  for (let i = 0; i < 10; i++) for (const x of [-6.065, 5.865]) {
-    panel(x, .87, -3.25 + i * .74, .09, 1.24, .043, '#304b40');
-  }
+  dressing(scene, ({ box, panel }) => {
+    const ceiling = surface('#3a3b33', { emissive: '#221e19', emissiveIntensity: .55 });
+    const timber = surface('#514337'), joist = surface('#6d5640'), bronze = surface('#796043', { metalness: .32 });
+    const green = surface('#294239'), raised = surface('#365247'), edge = surface('#476357');
+    const light = lit('#d8a472');
+    const upperHeight = CEILING - 1.40, upperY = 1.40 + upperHeight / 2;
+    panel(paper, 0, upperY, BACK, HALF_WIDTH * 2, upperHeight);
+    for (const side of [-1, 1]) {
+      panel(paper, side * HALF_WIDTH, upperY, centerZ, depth, upperHeight).rotation.y = -side * Math.PI / 2;
+      box(green, side * (HALF_WIDTH - .08), .76, centerZ, .16, 1.52, depth);
+      box(edge, side * (HALF_WIDTH - .16), 1.49, centerZ, .10, .12, depth);
+      box(timber, side * (HALF_WIDTH - .12), .11, centerZ, .17, .20, depth);
+      for (let z = BACK + .50; z < FRONT; z += 1.02) {
+        box(raised, side * (HALF_WIDTH - .17), .77, z, .08, 1.05, .85);
+      }
+    }
+    box(green, 0, .76, BACK + .08, HALF_WIDTH * 2, 1.52, .16);
+    box(edge, 0, 1.49, BACK + .16, HALF_WIDTH * 2, .12, .10);
+    box(timber, 0, .11, BACK + .12, HALF_WIDTH * 2, .20, .17);
+    for (let x = -HALF_WIDTH + .53; x < HALF_WIDTH; x += 1.05) {
+      box(raised, x, .77, BACK + .17, .87, 1.05, .08);
+    }
+    // 后墙木柱划分修配、数据墙和橱窗三个开间。
+    for (const x of [-11.75, -5.92, 6.30, 11.75]) {
+      box(timber, x, CEILING / 2, BACK + .27, .30, CEILING, .58);
+      box(joist, x, 1.19, BACK + .54, .41, 2.38, .14);
+      box(bronze, x, 5.94, BACK + .569, .35, .042, .046);
+    }
+    box(ceiling, 0, CEILING + .16, centerZ, HALF_WIDTH * 2, .32, depth);
+    for (const z of [-4.2, -.8, 2.6, 6, 9.4]) {
+      box(timber, 0, CEILING - .19, z, HALF_WIDTH * 2, .42, .40);
+      box(joist, 0, CEILING - .405, z, HALF_WIDTH * 2, .085, .54);
+    }
+    for (const x of [-10.75, -5.9, 0, 6.3, 10.75]) {
+      box(timber, x, CEILING - .23, centerZ, .23, .30, depth);
+      box(bronze, x, CEILING - .40, centerZ, .35, .075, depth);
+    }
+    box(light, 0, CEILING - .81, BACK + .45, HALF_WIDTH * 2 - 1.4, .055, .10);
+    box(timber, 0, CEILING - .63, BACK + .37, HALF_WIDTH * 2, .34, .38);
+  });
 }

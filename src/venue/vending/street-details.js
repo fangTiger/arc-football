@@ -65,7 +65,6 @@ export function buildStreetDetails(scene) {
     oval: new THREE.SphereGeometry(1, 12, 8),
     cone: new THREE.ConeGeometry(1, 1, 6),
     litPane: new THREE.BoxGeometry(),
-    glow: new THREE.SphereGeometry(1, 10, 7),
   };
   const rows = Object.fromEntries(Object.keys(geometry).map(name => [name, []]));
   const pose = new THREE.Object3D(), tint = new THREE.Color();
@@ -175,20 +174,10 @@ export function buildStreetDetails(scene) {
     }
   }
 
-  for (const [i, z] of [8.2, .3, -6.5, -14.8, -22].entries()) {
-    const at = t => [-4 + 8 * t, 4.96 + i * .34 + .38 * t - 4.28 * t * (1 - t), z - 1.12 * t];
-    for (let part = 0; part < 28; part++) tube('#30303a', at(part / 28), at((part + 1) / 28), .018);
-    if (i !== 1 && i !== 3) continue;
-    for (let j = 0; j < 10; j++) {
-      const [x, y, bz] = at((j + .5) / 10);
-      box(dark, x, y - .075, bz, .043, .15, .04);
-      add('glow', '#ffbd6c', x, y - .18, bz, .064, .087, .064);
-    }
-  }
-  // 斜跨巷口的电缆与现有横向灯串交错，保持入口顶棚下方的净空。
+  // 斜跨巷口的电缆架在灯串上方，给照明和场所交互留出净空。
   for (const [z, reach, height] of [[6.85, -9.3, 5.86], [-4.4, 9.8, 5.98], [-8.5, -8.8, 6.5]]) {
-    const at = t => [-3.95 + 7.90 * t, height - 4.4 * t * (1 - t) + .32 * t, z + reach * t];
-    for (let i = 0; i < 16; i++) tube('#282d39', at(i / 16), at((i + 1) / 16), .024);
+    const at = t => [-3.95 + 7.90 * t, height + 2.1 - 3.4 * t * (1 - t) + .32 * t, z + reach * t];
+    for (let i = 0; i < 16; i++) tube('#373845', at(i / 16), at((i + 1) / 16), .013);
   }
 
   for (const [x, z] of [[-3.46, 2.6], [3.43, -11.7]]) {
@@ -310,7 +299,7 @@ export function buildStreetDetails(scene) {
   const solid = new THREE.MeshStandardMaterial({ roughness: .74, metalness: .23 });
   const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(1.42) });
   for (const [name, parts] of Object.entries(rows)) {
-    const mesh = new THREE.InstancedMesh(geometry[name], name === 'glow' || name === 'litPane' ? lamp : solid, parts.length);
+    const mesh = new THREE.InstancedMesh(geometry[name], name === 'litPane' ? lamp : solid, parts.length);
     for (const [index, [matrix, color]] of parts.entries()) {
       mesh.setMatrixAt(index, matrix);
       mesh.setColorAt(index, color);

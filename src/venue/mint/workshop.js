@@ -369,7 +369,8 @@ export function buildMachines(scene, R) {
   P.add(mesh(BOX(7.6, 2.5, 4.4), paint, 0, 11.25, 0), mesh(BOX(2.6, 1.4, 2), darkSteel, 0, 13.2, -.4));
   const hzS = STD({ map: hazard(), roughness: .7 }); hzS.map.repeat.set(6, 1); P.add(mesh(new THREE.PlaneGeometry(7.6, .5), hzS, 0, 10.3, 2.21, false), mesh(new THREE.PlaneGeometry(7.4, .4), hzS, 0, 1.2, 2.61, false));
   const plate = signCvs(512, 128, (g, w, h) => { g.fillStyle = '#1a1d1f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8b9198'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#d9dde0'; g.font = `800 58px ${CN}`; g.textBaseline = 'middle'; g.fillText(lang() === 'zh' ? '冲压 № 1' : 'PRESS № 1', 30, 64, 224); g.font = `600 30px "Helvetica Neue",Arial`; g.fillStyle = '#9aa3ab'; g.fillText(lang() === 'zh' ? '额定压力 · 800 吨' : 'FORCE · 800 t', 270, 66, w - 286); });
-  P.add(mesh(new THREE.PlaneGeometry(3.2, .8), STD({ map: plate, roughness: .4, metalness: .6 }), 0, 11.6, 2.22, false));
+  const pressSign = mesh(new THREE.PlaneGeometry(3.2, .8), STD({ map: plate, roughness: .4, metalness: .6 }), 0, 11.6, 2.22, false);
+  P.add(pressSign);
   M.ram = new THREE.Group(); M.ram.add(mesh(BOX(3.7, 1.9, 2.9), steel, 0, 0, 0), mesh(BOX(1.3, .7, 1.3), darkSteel, 0, -1.25, 0)); P.add(M.ram); M.ramTop = 8.5; M.ramLow = 4.0; M.ram.position.y = M.ramTop; M.ram.children[0].castShadow = true;
   M.fly = new THREE.Group(); M.fly.position.set(-4.3, 11, 0); P.add(M.fly);
   M.fly.add(mesh(new THREE.TorusGeometry(2.2, .28, 10, 40).rotateY(Math.PI / 2), darkSteel, 0, 0, 0), mesh(new THREE.CylinderGeometry(.5, .5, .7, 16).rotateZ(Math.PI / 2), steel, 0, 0, 0));
@@ -418,8 +419,10 @@ export function buildMachines(scene, R) {
   E.add(mesh(new THREE.PlaneGeometry(2.2, .55), STD({ map: esign, emissiveMap: esign, emissive: '#ffffff', emissiveIntensity: .35, roughness: .5 }), 0, .9, 1.62, false));
   // 带面、护边与支腿分别实例化；带纹在世界空间保持等距。
   const lanes = [{ a: [CROSS.x0, CROSS.z], b: [CROSS.x1 + .6, CROSS.z], w: 1.3 }];
-  for (const x of Object.values(HOLES)) lanes.push({ a: [x - .55, CROSS.z - .65], b: [x - .55, BACK - 1], w: .9 },
-    { a: [x + .55, BACK - 1], b: [x + .55, CROSS.z - .65], w: .9 });
+  for (const [facility, x] of Object.entries(HOLES)) {
+    lanes.push({ a: [x - .55, CROSS.z - .65], b: [x - .55, BACK - 1], w: .9, facility },
+      { a: [x + .55, BACK - 1], b: [x + .55, CROSS.z - .65], w: .9, facility });
+  }
   lanes.push({ a: [CROSS.x1 + .2, CROSS.z - .2], b: [LIP.x, LIP.z], w: 1.1, endY: LIP.y - .05 },
     { a: [CROSS.x1 + .6, CROSS.z], b: [EURC.x - 1.5, CROSS.z], w: 1.03 });
   const mats = [STD({ map: beltTex(), roughness: .85 }), yellow, darkSteel];
@@ -448,11 +451,13 @@ export function buildMachines(scene, R) {
       }
     }
   }
+  M.beltTargets = new Map();
   [top, rails, legs].forEach((transforms, i) => {
     const belt = new THREE.InstancedMesh(parts[i], mats[i], transforms.length);
     transforms.forEach((matrix, index) => belt.setMatrixAt(index, matrix));
     belt.receiveShadow = true;
     scene.add(belt);
+    if (i < 2) M.beltTargets.set(belt, index => lanes[Math.floor(index / (i + 1))]?.facility);
   });
   M.belt = mats[0].map;
   mats[0].onBeforeCompile = shader => {
@@ -460,21 +465,36 @@ export function buildMachines(scene, R) {
       vMapUv.y += uv.y * (length(instanceMatrix[2].xyz) * .5 - 8.);`);
   };
   // ---- 墙洞灯箱 + LED 走字条 + 净发行表 ----
-  for (const [k, x] of Object.entries(HOLES)) { const t = holeSign(k); scene.add(mesh(new THREE.PlaneGeometry(2.9, .9), STD({ map: t, emissiveMap: t, emissive: '#ffffff', emissiveIntensity: .9, roughness: .5 }), x, 4.15, BACK + .06, false)); }
+  const laneSigns = Object.entries(HOLES).map(([facility, x]) => {
+    const texture = holeSign(facility);
+    const face = mesh(new THREE.PlaneGeometry(2.9, .9), STD({
+      map: texture, emissiveMap: texture, emissive: '#ffffff', emissiveIntensity: .9, roughness: .5,
+    }), x, 4.15, BACK + .06, false);
+    scene.add(face);
+    return [facility, face, face];
+  });
   M.led = ledTex(); M.led.wrapS = THREE.RepeatWrapping; M.led.repeat.set(.6, 1);
   scene.add(mesh(new THREE.PlaneGeometry(22, 1.0), new THREE.MeshBasicMaterial({ map: M.led, color: new THREE.Color(1.6, 1.6, 1.6) }), -1, 6.2, BACK + .06, false), mesh(BOX(22.4, 1.3, .2), darkSteel, -1, 6.2, BACK + .01, false));
   const G = new THREE.Group(); G.position.set(-1.5, 10.6, BACK + 1.0); scene.add(G); 
-  const face = M.dial = dialFace(); G.add(mesh(new THREE.CircleGeometry(3.3, 64), STD({ map: face, emissiveMap: face, emissive: '#ffe9c4', emissiveIntensity: .3, roughness: .5 }), 0, 0, .02, false));
+  const face = M.dial = dialFace();
+  const dial = mesh(new THREE.CircleGeometry(3.3, 64), STD({ map: face, emissiveMap: face, emissive: '#ffe9c4', emissiveIntensity: .3, roughness: .5 }), 0, 0, .02, false);
+  G.add(dial);
   G.add(mesh(new THREE.TorusGeometry(3.38, .22, 12, 64), steel, 0, 0, .05, false), mesh(new THREE.CylinderGeometry(3.55, 3.55, .3, 48).rotateX(Math.PI / 2), darkSteel, 0, 0, -.14, false));
   M.needle = new THREE.Group(); M.needle.position.z = .2; G.add(M.needle);
   M.needle.add(mesh(BOX(.12, 2.9, .05).translate(0, 1.2, 0), new THREE.MeshStandardMaterial({ color: '#b01a14', roughness: .4, metalness: .3 }), 0, 0, 0, false), mesh(new THREE.CylinderGeometry(.24, .24, .16, 20).rotateX(Math.PI / 2), steel, 0, 0, .05, false));
   M.read = cvs(512, 128, () => {}); G.add(mesh(new THREE.PlaneGeometry(2.4, .6), new THREE.MeshBasicMaterial({ map: M.read }), 0, -1.55, .06, false));
   // ---- 班次黑板（带轮子的立架，正对镜头） ----
   const BB = new THREE.Group(); BB.position.set(-4.6, 0, -11.2); BB.rotation.y = .1; scene.add(BB);
-  M.board = cvs(1024, 512, () => {}); BB.add(mesh(new THREE.PlaneGeometry(4.6, 2.3), STD({ map: M.board, roughness: .9 }), 0, 3.2, .06, false));
+  M.board = cvs(1024, 512, () => {});
+  const boardFace = mesh(new THREE.PlaneGeometry(4.6, 2.3), STD({ map: M.board, roughness: .9 }), 0, 3.2, .06, false);
+  BB.add(boardFace);
   const wood = STD({ color: '#5a3c22', roughness: .7 }); BB.add(mesh(BOX(4.9, 2.6, .1), wood, 0, 3.2, 0), mesh(BOX(.12, 4.4, .12), darkSteel, -2.2, 2.2, -.1), mesh(BOX(.12, 4.4, .12), darkSteel, 2.2, 2.2, -.1), mesh(BOX(4.8, .1, .5), darkSteel, 0, .18, -.1));
   const bl = new THREE.PointLight('#ffd6a0', 10, 6, 2); bl.position.set(0, 5.2, 1.6); BB.add(bl, mesh(BOX(1.6, .14, .3), darkSteel, 0, 4.6, .3, false));
   M.wipe = mesh(new THREE.PlaneGeometry(.9, 2.3), new THREE.MeshBasicMaterial({ color: '#c9d1c9', transparent: true, opacity: 0, depthWrite: false }), 0, 3.2, .08, false); BB.add(M.wipe);
+  M.facilities = [
+    ['press', P, pressSign], ['dial', G, dial], ['board', BB, boardFace],
+    ['furnace', F, F.children[1]], ['furnace', E], ...laneSigns,
+  ];
   return M;
 }
 

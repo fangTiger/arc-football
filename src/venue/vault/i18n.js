@@ -7,7 +7,7 @@ const entries = {
   vaultIn: ['Deposited', '存入额'], vaultOut: ['Transferred out', '转出额'],
   vaultNet: ['Net inflow', '净流入'], vaultHot: ['Top destination', '最热目的域'],
   vaultBatches: ['Batches', '批次数'], vaultLeft: ['Time left', '时段剩余'],
-  vaultFeed: ['Ledger', '流水'], vaultFlow: ['Domain flows', '域流向'],
+  vaultFeed: ['Ledger', '流水'], vaultFlow: ['Domain flows', '域间流向'],
   vaultPairs: ['Mint pairs', '造币厂配对'], vaultUnpaired: ['Unpaired', '未配对'],
   vaultPaired: ['Paired', '已配对'], vaultMint: ['Mint', '铸造'], vaultBurn: ['Burn', '销毁'],
   vaultSteps: ['Vault transaction', '金库业务明细'], vaultType: ['Event', '事件'], vaultAmounts: ['Amounts', '金额'], vaultResult: ['Result', '结果'],
@@ -35,6 +35,16 @@ const entries = {
   vaultWindow: ['DEPOSIT WINDOWS', '存款窗口'],
   vaultPneumatics: ['PNEUMATIC TRANSFER', '气动传送'],
   vaultDispatch: ['ARMORED DISPATCH', '运钞通道'],
+  vaultDoorDetail: ['Vault door · This period', '金库大门 · 本期'],
+  vaultDepositDetail: ['Deposit windows · This period', '存款窗口 · 本期'],
+  vaultLastIn: ['Latest inflow', '最近入账时间'],
+  vaultNoInflow: ['No inflows in this period', '本期还没有入账'],
+  vaultDepositCount: ['Deposits', '存入笔数'],
+  vaultDepositAmount: ['Total USDC deposits', 'USDC 存入额'],
+  vaultRecentDeposits: ['Recent deposits', '最近存入'],
+  vaultNoDeposits: ['No deposits in this period', '本期还没有存入记录'],
+  vaultNoWithdrawals: ['No transfers out in this period', '本期还没有转出记录'],
+  vaultOutByDestination: ['Transfers out by destination', '按目的链汇总转出'],
 };
 
 registerTranslations(Object.fromEntries(['en', 'zh'].map((lang, index) =>

@@ -175,7 +175,7 @@ function buildDoor(scene, m) {
     ctx.fillText('0', 0, -347);
     ctx.fillText('+', 292, 235);
   }).texture;
-  mesh(door, new THREE.CircleGeometry(1.37, 96), basic('#ffffff', { map: dial }), 0, 0, .67);
+  const face = mesh(door, new THREE.CircleGeometry(1.37, 96), basic('#ffffff', { map: dial }), 0, 0, .67);
   const needle = new THREE.Group();
   const blade = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
     -.051, -.17, 0, .051, -.17, 0, .025, .91, 0, -.025, .91, 0, 0, 1.13, 0,
@@ -191,7 +191,7 @@ function buildDoor(scene, m) {
   box(door, m.lampTeal, intake.position.x, intake.position.y + .24, .634, .83, .045, .03);
   box(door, m.lampTeal, -.74, -2.83, .41, .72, .070, .025);
   door.traverse(object => object.layers.enable(REFLECTION));
-  return { needle, gears, readout, idle };
+  return { root: door, face, needle, gears, readout, idle };
 }
 
 function buildPipework(scene, m) {
@@ -243,22 +243,26 @@ function buildFixtures(scene, m) {
   dispatch.face.name = 'vault-dispatch-sign';
   const localizeHours = addVaultSecurity(scene, m);
   const windows = [5.38, 7.90];
-  box(scene, m.panel, 6.64, .54, -3.69, 5.10, 1.08, 1.04).receiveShadow = true;
-  box(scene, m.steel, 6.64, 1.11, -3.63, 5.26, .13, 1.32);
-  box(scene, m.frame, 6.64, 4.28, -3.94, 5.11, .56, .42);
-  for (const x of [4.08, 6.64, 9.20]) box(scene, m.frame, x, 2.70, -3.94, .14, 2.68, .23);
+  const counter = new THREE.Group();
+  counter.add(windowSign.face);
+  scene.add(counter);
+  box(counter, m.panel, 6.64, .54, -3.69, 5.10, 1.08, 1.04).receiveShadow = true;
+  box(counter, m.steel, 6.64, 1.11, -3.63, 5.26, .13, 1.32);
+  box(counter, m.frame, 6.64, 4.28, -3.94, 5.11, .56, .42);
+  for (const x of [4.08, 6.64, 9.20]) box(counter, m.frame, x, 2.70, -3.94, .14, 2.68, .23);
   for (const x of windows) {
-    box(scene, m.window, x, 2.68, -3.96, 2.42, 2.55, .055);
-    box(scene, m.dark, x, 1.20, -3.44, 1.52, .032, .67);
-    box(scene, m.steel, x, 1.38, -3.85, 1.31, .15, .20);
-    box(scene, m.lampTeal, x, 1.46, -3.74, .74, .035, .026);
+    box(counter, m.window, x, 2.68, -3.96, 2.42, 2.55, .055);
+    box(counter, m.dark, x, 1.20, -3.44, 1.52, .032, .67);
+    box(counter, m.steel, x, 1.38, -3.85, 1.31, .15, .20);
+    box(counter, m.lampTeal, x, 1.46, -3.74, .74, .035, .026);
   }
-  addVaultCounterProps(scene, m, windows);
+  addVaultCounterProps(counter, m, windows);
 
   // 卷帘门保留车道洞口，灯光照亮门框与地面的警示条纹。
-  const shutter = new THREE.Group();
+  const dispatchBay = new THREE.Group(), shutter = new THREE.Group();
   shutter.position.set(-8.35, 3.96, -6.20);
-  scene.add(shutter);
+  dispatchBay.add(shutter, dispatch.face);
+  scene.add(dispatchBay);
   const slats = Array.from({ length: 15 }, (_, i) => ({ position: [0, -i * .066, .02], color: i % 2 ? '#a3b4b3' : '#c3c8bd' }));
   instances(shutter, new BoxGeometry(4.22, .063, .16), m.steel, slats);
   const stripe = canvasTexture(256, 256, (ctx, w, h) => {
@@ -276,10 +280,10 @@ function buildFixtures(scene, m) {
     { position: [-6.23, .023, -3.50], rotation: [0, Math.PI / 2, 0], scale: [2.55, .018, .28] },
   ]);
   // 铭牌装在卷帘门的横梁上，推车停在隔离线内侧。
-  box(scene, m.frame, -8.22, 4.29, -6.02, 3.30, .59, .35);
+  box(dispatchBay, m.frame, -8.22, 4.29, -6.02, 3.30, .59, .35);
   addVaultCart(scene, m);
   box(scene, m.dark, -8.35, 1.64, -13.5, 4.3, 3.3, .16);
-  for (const x of [-10.49, -6.21]) box(scene, m.frame, x, 1.65, -7.64, .12, 3.30, 2.95);
+  for (const x of [-10.49, -6.21]) box(dispatchBay, m.frame, x, 1.65, -7.64, .12, 3.30, 2.95);
   for (const x of [-9.46, -7.24]) box(scene, m.lampWarm, x, 2.91, -8.95, .66, .07, .09);
 
   // 柜门、锁芯与黄铜拉手分批实例化，编号共用一张铭牌图集。
@@ -328,7 +332,7 @@ function buildFixtures(scene, m) {
     dispatch.paint(t('vaultDispatch'));
     localizeHours();
   }
-  return { localize };
+  return { localize, facilities: [['deposit', counter, windowSign.face], ['dispatch', dispatchBay, dispatch.face]] };
 }
 
 export function buildHall(scene) {
@@ -448,7 +452,7 @@ export function buildHall(scene) {
   }
 
   let lastText, lastMoney;
-  return { ...fixtures, mirror, task, door, updateGauge(raw, lastAt) {
+  return { ...fixtures, mirror, task, door, facilities: [['door', door.root, door.face], ...fixtures.facilities], updateGauge(raw, lastAt) {
     const age = lastAt == null ? null : Math.max(0, Math.floor((Date.now() - lastAt) / 60_000));
     const text = age == null ? t('vaultNoEntry') : t('vaultIdle', { n: age });
     const amount = money(raw);

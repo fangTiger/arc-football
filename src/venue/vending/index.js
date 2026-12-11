@@ -30,7 +30,7 @@ export async function loadVending(net) {
         payee, sales: sales.length, queue: queueSize(recent, Date.now()), last: last?.ref,
       })),
       runnerCache: runners.size, backfill, replayed,
-      animation: runtime.animation?.(), render: debug.place?.().render,
+      animation: runtime.animation?.(), machinePoints: runtime.machinePoints?.(), render: debug.place?.().render,
     };
   };
   return venue;

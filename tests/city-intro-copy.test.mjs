@@ -35,7 +35,7 @@ for (const locale of ['zh', 'en']) {
     }
   });
 
-  test(locale + ' 每个场所的此刻文本及无数据状态', () => {
+  test(locale + ' 每个场所的读数文案及无数据状态', () => {
     setLang(locale);
     const expected = locale === 'zh' ? {
       stadium: '近 10 分钟转账 42 笔', mint: '铸造 0.4 笔/分 · 销毁 0.1 笔/分',
@@ -82,4 +82,57 @@ test('邮局已开放，广播采用抽样读数，地图没有跑腿码头', ()
   const entry = { place: 'post', sample: samples.post };
   assert.equal(broadcastText(entry, 'zh', true), '邮局 · 近 20 块 18 封信（抽样）');
   assert.equal(broadcastText(entry, 'en', true), 'Post Office · 18 letters in 20 blocks (sampled)');
+});
+
+test('地图悬停卡保留简介和双语放映入口，并在指针进入时保留卡片', async t => {
+  const { installDom, Element, find } = await import('./helpers/dom.mjs');
+  const { createCityHud } = await import('../src/world/labels.js');
+  installDom();
+  document.querySelector = () => new Element('button');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  document.createElement = tag => {
+    const el = new Element(tag);
+    el.style.setProperty = () => {};
+    el.offsetWidth = 280;
+    el.offsetHeight = 150;
+    return el;
+  };
+  globalThis.innerWidth = 1440;
+  globalThis.innerHeight = 900;
+  globalThis.__cityE2E = { cinema: { mediaBase: '/video', released: ['ep06-x402'] } };
+  t.after(() => { delete globalThis.__cityE2E; });
+  t.mock.method(Date, 'now', () => Date.UTC(2026, 11, 12));
+  const opened = [];
+  setLang('zh');
+  const hud = createCityHud({ places: Object.fromEntries(places.map(place => [place.id, place])),
+    reduced: true, openedAt: 0, openCinema: ep => opened.push(ep.slug) });
+  const card = find(document.body, el => el.className?.startsWith('city-hover'));
+  const pointer = { clientX: 600, clientY: 500 };
+  const vending = places.find(place => place.id === 'vending');
+  hud.hover(vending, pointer);
+  const position = { ...card.style };
+  hud.hover(vending, { clientX: 625, clientY: 485 });
+  assert.deepEqual(card.style, position, '沿同一建筑接近卡片时卡片不会跟着指针移动');
+  const released = find(card, el => el.tagName === 'button' && el.textContent.startsWith('▶'));
+  const pending = find(card, el => el.tagName === 'button' && el.textContent.includes('即将上映'));
+  assert.match(card.textContent, /这是什么.*放映/);
+  assert.doesNotMatch(card.textContent, /此刻/);
+  assert.ok(pending?.disabled);
+  hud.hover(null, undefined, false, true);
+  t.mock.timers.tick(240);
+  assert.equal(card.hidden, false);
+  card.onpointerenter();
+  t.mock.timers.tick(500);
+  assert.equal(card.hidden, false);
+  released.onclick();
+  assert.deepEqual(opened, ['ep06-x402']);
+  setLang('en');
+  hud.localize();
+  assert.match(card.textContent, /Screenings.*Coming soon/);
+  assert.doesNotMatch(card.textContent, /Now/);
+  card.onpointerleave();
+  t.mock.timers.tick(250);
+  assert.equal(card.hidden, true);
+  hud.hover(places.find(place => place.id === 'newsstand'), pointer);
+  assert.equal(card.children[1].children.length, 2, '无节目场所只有简介');
 });

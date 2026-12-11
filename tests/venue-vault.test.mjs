@@ -206,3 +206,24 @@ test('金库客户匀速进出并依次办理，换装点在默认机位画外',
   assert.deepEqual(writes, [360, 360]);
   assert.deepEqual(changes, [2, 2]);
 });
+
+test('金库门与存款窗口使用本期真实余额和记录，空窗口显示说明', async () => {
+  const { vaultHud } = await import('../src/venue/vault/hud.js');
+  const { initialState, reduceVault, VAULT_PERIOD_MS } = await import('../src/venue/vault/rules.js');
+  const { money } = await import('../src/venue/vault/report.js');
+  const start = Date.parse('2026-12-06T12:00:00Z'), end = start + VAULT_PERIOD_MS;
+  const selected = [[depositTx, 'deposit', start + 1000], [withdrawTx, 'withdraw', start + 2000], [creditTx, 'credit', start + 3000]]
+    .map(([hash, type, blockTime]) => ({ ...vault.find(e => e.hash === hash && e.payload.type === type), blockTime }));
+  const { state } = reduceVault(initialState, { now: end - 1, events: selected });
+  const hud = vaultHud({ state, period: { start, end }, backfill: { status: 'ready' } }, {});
+  const door = hud.describeAction({ facility: 'door' });
+  assert.equal(door.fields[0]?.value, money(0x6c78c478bcn - 0x6aedben));
+  assert.equal(door.fields[1]?.value, new Date(start + 3000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }));
+  const deposit = hud.describeAction({ facility: 'deposit' });
+  assert.deepEqual(deposit.fields.map(({ value }) => value), [1, money(0x6c78c478bcn)]);
+  assert.equal(deposit.related().entries[0].action.ref.tx, depositTx);
+  const emptyHud = vaultHud({ state, period: { start: end, end: end + VAULT_PERIOD_MS }, backfill: { status: 'ready' } }, {});
+  const empty = emptyHud.describeAction({ facility: 'deposit' });
+  assert.deepEqual(empty.fields, []);
+  assert.match(empty.note ?? '', /no deposits/i);
+});

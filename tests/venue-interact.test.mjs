@@ -171,3 +171,23 @@ test('拖动偏移镜头，松手后恢复原机位', async () => {
   assert.ok(camera.quaternion.equals(original));
   picker.dispose();
 });
+
+test('固定设施作为后备命中，动画物件穿过时保持可选', async () => {
+  const { pickTarget } = await import('../src/venue/interact.js');
+  const { scene, root, mesh, picker, event, selected } = await setup({
+    reduced: true,
+    resolve: hit => hit.object.userData.facility
+      ? { ...pickTarget(hit, 'facility'), fallback: true }
+      : pickTarget(hit, 'transaction'),
+  });
+  const facility = new THREE.Mesh(mesh.geometry, mesh.material);
+  facility.userData.facility = true;
+  facility.position.z = 2;
+  scene.add(facility);
+  event('pointerdown'); event('pointerup');
+  assert.equal(selected.at(-1)?.value, 'transaction');
+  root.visible = false;
+  event('pointerdown'); event('pointerup');
+  assert.equal(selected.at(-1)?.value, 'facility');
+  picker.dispose();
+});

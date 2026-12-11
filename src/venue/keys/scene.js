@@ -12,22 +12,34 @@ import { bench, bin, buildShop } from './shop.js';
 import { buildKeyWall, keyLanding, movingKey, sandRatio } from './key-wall.js';
 import { describeApproval, spenderName } from './hud.js';
 import { keyPhase, keyTiming } from './presentation.js';
+import { shopLamps } from './wings.js';
 
-const grade = { ...VENUE_GRADE, exposure: 1.08, bloom: [.47, .35, .87], vig: .83 };
+const grade = { ...VENUE_GRADE, exposure: 1.08, bloom: [.35, .36, .91], vig: .58 };
 
 export function createInterior({ markTransaction, net, runtime, showDetail, showTab }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#262b28');
-  scene.add(new THREE.HemisphereLight('#e5e8dd', '#625a51', 2.15));
-  const lamp = new THREE.DirectionalLight('#ffd7a8', 1.8);
+  scene.add(new THREE.HemisphereLight('#e1e8dc', '#6d5844', 1.73));
+  const lamp = new THREE.DirectionalLight('#ffd7a8', 1.45);
   lamp.position.set(-3, 6, 6);
   const fill = new THREE.DirectionalLight('#c4c4b4', .55);
   fill.position.set(4, 3, 6);
   scene.add(lamp, fill);
-  const camera = new THREE.PerspectiveCamera(47, innerWidth / innerHeight, .13, 50);
-  const target = new THREE.Vector3(.28, 2.05, -.28);
-  camera.position.set(.38, 3.93, 8.65);
-  camera.lookAt(target);
+  for (const [x, y, z] of shopLamps) {
+    const pool = new THREE.PointLight('#ffd09b', 27, 9, 2);
+    pool.position.set(x, y - .34, z);
+    scene.add(pool);
+  }
+  const camera = new THREE.PerspectiveCamera(49, innerWidth / innerHeight, .13, 55);
+  const cameraBase = new THREE.Vector3(1.65, 5.68, 15.7);
+  const target = new THREE.Vector3(.7, 3.45, .65);
+  const frameShop = time => {
+    camera.position.copy(cameraBase);
+    camera.position.x += .064 * Math.sin(time * .53);
+    camera.position.y += .041 * Math.sin(time * .62);
+    camera.lookAt(target);
+  };
+  frameShop(0);
 
   const shop = buildShop(scene);
   const wall = buildKeyWall(scene);
@@ -53,18 +65,22 @@ export function createInterior({ markTransaction, net, runtime, showDetail, show
   const landing = keyLanding();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const benchSide = [-1.0, .01, -.62], sorting = [.8, .01, -.62];
-  const ambient = createAmbient({ scene, seed: 81, baseline: 5, minimum: 2,
+  const benchSide = [bench[0] + .29, .01, bench[2] - 1.31], sorting = [bench[0] + 1.68, .01, bench[2] - 1.31];
+  const ambient = createAmbient({ scene, seed: 81, baseline: 5, minimum: 5,
     recent: () => state?.recent ?? [],
     actors: [
       { scale: 1.14, loop: [
         work('operate', benchSide, -1.5), walk(benchSide, sorting), work('write', sorting, -1.55),
         walk(sorting, benchSide),
       ] },
-      { loop: [
-        walk([.25, .02, 2.72], [1.06, .02, 2.35]), work('wait', [1.06, .02, 2.35], 1.58),
-        walk([1.06, .02, 2.35], [.25, .02, 2.72]),
-      ] },
+      { loop: [work('wait', [.86, .02, 2.52], 1.61), walk([.86, .02, 2.52], [-.56, .02, 3.10]),
+        work('wait', [-.56, .02, 3.10], 1.51), walk([-.56, .02, 3.10], [.86, .02, 2.52])] },
+      { loop: [work('wait', [3.18, .02, 3.6], 1.61), walk([3.18, .02, 3.6], [2.0, .02, 3.45]),
+        work('wait', [2.0, .02, 3.45], 1.55), walk([2.0, .02, 3.45], [3.18, .02, 3.6])] },
+      { loop: [work('inspect', [7.71, .02, 1.03], 1.58), walk([7.71, .02, 1.03], [9.21, .02, 1.03]),
+        work('read', [9.21, .02, 1.03], 1.70), walk([9.21, .02, 1.03], [7.71, .02, 1.03])] },
+      { loop: [walk([-8.72, .02, 5.61], [-6.7, .02, 3.25], [-4.40, .02, 1.51]),
+        work('wait', [-4.40, .02, 1.51], 2.61), walk([-4.40, .02, 1.51], [-6.7, .02, 3.25], [-8.72, .02, 5.61])] },
     ],
   });
 
@@ -172,10 +188,7 @@ export function createInterior({ markTransaction, net, runtime, showDetail, show
       }
       if (showing) markTransaction(showing, motion.position, 75);
       sparks.update(ms);
-      if (!reduced) {
-        camera.position.set(.38 + .07 * Math.sin(time * .53), 3.93 + .045 * Math.sin(time * .62), 8.65);
-        camera.lookAt(target);
-      }
+      if (!reduced) frameShop(time);
     },
     localize: labels,
     resume() {

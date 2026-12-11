@@ -22,7 +22,7 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-labels .city-district{background:#080c18c9;color:#eef3fa;font-size:13px;font-weight:650;letter-spacing:.28em;text-shadow:0 1px 6px #000,0 1px 12px #000}
 .city-labels :is(.city-pin,.city-district){min-height:28px}
 .city-labels .city-pin[data-place=stadium]{border-color:#8fe3ff80;color:#8fe3ff}
-.city-hover{position:absolute;width:280px;padding:12px 14px;z-index:4}
+.city-hover{position:absolute;width:min(280px,calc(100% - 24px));max-height:calc(100% - 92px);overflow:auto;padding:12px 14px;z-index:4;pointer-events:auto}
 .city-hud .city-district:hover,.city-hud .city-district:focus-visible{color:var(--district);border-color:var(--district)}
 .city-hover strong{display:block;font-size:16px}
 .city-kicker{color:var(--city-dim);font-size:12px}
@@ -89,7 +89,8 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
   text-align: left;
   font: 500 12px/1.4 system-ui, sans-serif;
 }
-.city-cinema .city-cinema-episode:hover { background: #39564c; }
+.city-cinema .city-cinema-episode:enabled:hover { background: #39564c; }
+.city-cinema .city-cinema-episode:disabled { color: var(--city-dim); cursor: default; }
 
 #city-ambient-toggle { display: none; }
 .city-hud .city-ambient-hint {

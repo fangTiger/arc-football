@@ -112,7 +112,8 @@ const recentVenueBudget = 1200;
 const extendedRecentVenueBudget = 450;
 // 关注回顾复用请求超时工具，公共分块重排使造币厂依赖增加约 0.21 kB gzip。
 const watchSharedChunkBudget = 250;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget);
+const mintFacilityBudget = 2_000;
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget + mintFacilityBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');

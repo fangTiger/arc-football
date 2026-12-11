@@ -337,7 +337,7 @@ try {
   browser = await chromium.launch({ executablePath, headless: true, args: frameArgs });
   for (const [id, people, cars, calls, triangles] of [
     ['mint', 5, 0, 280, 300_000], ['bridge', 1, 6, 280, 300_000], ['fx', 9, 0, 280, 300_000],
-    ['vending', 4, 0, 220, 150_000], ['lighthouse', 1, 0, 300, 350_000], ['vault', 4, 0, 250, 250_000],
+    ['vending', 4, 0, 220, 250_000], ['lighthouse', 1, 0, 300, 350_000], ['vault', 4, 0, 250, 250_000],
     ['bazaar', 16, 0, 280, 300_000], ['keys', 2, 0, 220, 200_000], ['gold', 3, 0, 220, 200_000],
     ['apartments', 5, 3, 200, 200_000],
   ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, cars, calls, triangles));
@@ -691,11 +691,13 @@ try {
       const ids = await page.locator('.city-pin').evaluateAll(pins => pins.map(pin => pin.dataset.place));
       assert.equal(ids.length, LAYOUT.length + 1);
       if (lang === 'zh') {
-        for (const id of ['mint', 'vending', 'post']) {
+        for (const id of ['mint', 'vending', 'post', 'newsstand']) {
           await page.locator('.city-pin[data-place=' + id + ']').hover();
           await hover.waitFor();
           assert.equal((await hover.boundingBox()).width, 280);
-          assert.doesNotMatch(await hover.innerText(), banned);
+          assert.doesNotMatch(await hover.locator('.city-intro dd').first().innerText(), banned);
+          assert.deepEqual(await hover.locator('dt').allTextContents(),
+            id === 'newsstand' ? ['这是什么'] : ['这是什么', '放映']);
           await shot('hover-' + id);
         }
       }
@@ -1832,6 +1834,20 @@ async function verifyMint(page, rpc) {
   budget(interior, 'high', 280, 300000, '阶段 C 造币厂高档默认机位');
   writeFileSync(mintShots + 'render-stats.json', JSON.stringify({ near, overview, interior }, null, 2) + '\n');
 
+  for (const [id, title] of [['press', '冲压机 · 本期'], ['furnace', '熔炉 · 本期'],
+    ['bridge', '跨链传送带 · 本期'], ['vault', '金库传送带 · 本期'], ['other', '其他传送带 · 本期']]) {
+    await clickFacility(page, 'mint', id);
+    await detail.getByRole('heading', { name: title, exact: true }).waitFor();
+    await detail.getByText('本时段没有记录', { exact: true }).waitFor();
+    await page.locator('.venue-detail-close').click();
+  }
+  await clickFacility(page, 'mint', 'board');
+  await visible(page, '#report[data-venue-report] img');
+  await escape(page);
+  await clickFacility(page, 'mint', 'dial');
+  await visible(page, '.mint-curve');
+  await page.getByRole('button', { name: '流水记录', exact: true }).click();
+
   rpc.add(await now(), [['Mint', 'USDC', 250_000], ['Burn', 'USDC', 125_000], ['Mint', 'EURC', 50_000]]);
   await page.clock.fastForward(6000);
   await waitForActions(3);
@@ -1862,6 +1878,18 @@ async function verifyMint(page, rpc) {
   assert.deepEqual(lookupLinks, ['0x' + '1234'.padStart(40, '0'), '0x' + '4321'.padStart(40, '0')]);
   assert.equal(await detail.locator('a[href*="/tx/"]').count(), 1);
   assert.equal(await detail.locator('a[href*="/block/"]').count(), 1);
+  await page.locator('.venue-detail-close').click();
+  // 临时硬币与跟随机位都可能经过传送带。等这一批播完再检查固定入口。
+  await page.waitForFunction(() => {
+    const { queued, effects, coins } = window.__debug.venue('mint').animation;
+    return queued === 0 && effects === 0 && coins === 0
+      && Math.abs(window.__debug.place().camera[2] - 19.4) < .04;
+  });
+  await clickFacility(page, 'mint', 'bridge');
+  await detail.getByRole('heading', { name: '跨链传送带 · 本期' }).waitFor();
+  await interactionShot(page, 'mint-bridge-lane');
+  await detail.getByRole('button', { name: /25 万 USDC/ }).click();
+  await detail.getByRole('heading', { name: '铸造详情' }).waitFor();
   // 捕获切换时重绘的场景招牌，同时校验详情与累计值。
   const totalsBeforeLanguage = (await mint()).totals;
   const painted = await page.evaluate(() => {
@@ -2728,7 +2756,7 @@ async function verifyVending(page, rpc) {
       requestAnimationFrame(frame);
     }), { minCustomers, count });
     const result = measured[label];
-    budget(result, 'high', 220, 150_000, '售货机巷 ' + label);
+    budget(result, 'high', 220, 250_000, '售货机巷 ' + label);
     assert.ok(result.triangles >= 80_000, '默认机位缺少场景细节');
     assert.ok(result.medianMs <= 12, '帧时间中位数超过 12 ms');
   }
@@ -2752,6 +2780,15 @@ async function verifyVending(page, rpc) {
   assert.equal(debug.totals.sales, 3, '总线留存和历史回填共用去重状态');
   measured.backfill = debug.backfill;
   assert.match(await page.locator('.venue-scoreboard').innerText(), /售货机巷 · 第 \d+ 时段/);
+  const machineTab = page.locator('.vd-machine-details');
+  for (const id of [0, 1, 2, 3]) {
+    await clickFacility(page, 'vending', id, 'machinePoints');
+    await machineTab.waitFor();
+    assert.equal(await machineTab.locator('nav button').nth(id).getAttribute('aria-pressed'), 'true');
+  }
+  await machineTab.getByText('本期还没有售出', { exact: true }).waitFor();
+  await clickFacility(page, 'vending', 0, 'machinePoints');
+  await page.getByRole('button', { name: '交易流水' }).click();
   await shot('01-overview');
   await measure('idle', 0, 100);
 
@@ -2818,7 +2855,7 @@ async function verifyVending(page, rpc) {
   assert.deepEqual(after, before.toReversed());
   await page.getByRole('button', { name: '机器详情' }).click();
   assert.equal(await firstMachine.locator('.vd-address').innerText(), shortHex(second));
-  assert.equal(await firstMachine.locator('.venue-feed-row').filter({ hasText: '0.0095 USDC' }).count(), 15);
+  assert.equal(await firstMachine.locator('.venue-feed-row').filter({ hasText: '0.0095 USDC' }).count(), 3);
   await page.getByRole('button', { name: '交易流水' }).click();
 
   await setTime(rankAt + 360_000);
@@ -3365,6 +3402,13 @@ async function verifyVault(page, rpc) {
   assert.equal(initial.backfill.emptyReason, 'noLogs');
   assert.ok(initial.backfill.requests <= 6 && initial.backfill.bytes <= 80_000);
   assert.match(await shell.locator('.venue-feed-notice').innerText(), /最近 30 分钟/);
+  await clickFacility(page, 'vault', 'door');
+  await detail.getByRole('heading', { name: '金库大门 · 本期', exact: true }).waitFor();
+  await detail.getByText('本时段没有记录', { exact: true }).waitFor();
+  await page.locator('.venue-detail-close').click();
+  await clickFacility(page, 'vault', 'deposit');
+  await detail.getByText('本期还没有存入记录', { exact: true }).waitFor();
+  await page.locator('.venue-detail-close').click();
   const vaultRequests = await vaultPollingRounds(page, rpc);
   assert.equal(mapRequests.filter(({ method }) => method === 'eth_blockNumber').length, 4);
   assert.equal(vaultRequests.filter(({ method }) => method === 'eth_blockNumber').length, 4);
@@ -3423,7 +3467,7 @@ async function verifyVault(page, rpc) {
   assert.deepEqual({ deposited, withdrawn, net, nonUsdc },
     { deposited: 50_000, withdrawn: 7.007678, net: 49_992.992322, nonUsdc: 1 });
 
-  await shell.getByRole('button', { name: '域流向', exact: true }).click();
+  await clickFacility(page, 'vault', 'dispatch');
   await visible(page, '.vault-flow');
   await shot('07-flows');
   await shell.getByRole('button', { name: '造币厂配对', exact: true }).click();
@@ -4359,6 +4403,14 @@ async function captureTransaction(page, id, transaction) {
   await escape(page);
 }
 
+async function clickFacility(page, venue, id, points = 'facilityPoints') {
+  const at = await page.evaluate(([venue, id, points]) => window.__debug.venue(venue)[points]?.[id], [venue, id, points]);
+  assert.ok(at?.length === 2, venue + ' 缺少交互点 ' + id);
+  await page.mouse.move(...at);
+  await page.locator('.venue-pick-tip').waitFor({ state: 'visible', timeout: 5000 });
+  await page.mouse.click(...at);
+}
+
 async function verifyAmbient(page, id, people, cars, calls, triangles) {
   await fxClock(page, Date.now());
   const chinese = id === 'gold';
@@ -4961,7 +5013,8 @@ async function checkArcade(page, chunks) {
   const pin = page.locator('.city-pin[data-place=arcade]');
   await pin.waitFor();
   await pin.hover();
-  await page.locator('.city-hover').getByText(arcadeCounter('zh')).waitFor();
+  await page.locator('.city-hover').getByRole('button', { name: /机器之间怎么付钱/ }).waitFor();
+  assert.deepEqual(await page.locator('.city-hover dt').allTextContents(), ['这是什么', '放映']);
   await page.screenshot({ path: mapShots + '01-map-overview-zh.png', animations: 'disabled' });
   await pin.click();
   const panel = page.locator('.city-panel');
@@ -6883,16 +6936,22 @@ async function checkLaunchpad(page, chunks, fixture) {
   await page.addInitScript(() => {
     const { fillText } = CanvasRenderingContext2D.prototype;
     const draws = window.__launchpadBoardDraws = [];
+    const plates = window.__launchpadPlateDraws = [];
     let board;
     CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
       if (value === '今日发射榜') board = this.canvas;
       if (this.canvas === board) draws.push(value);
+      // 地址牌使用独立画布，文本垂直居中。
+      if (this.canvas.width === Math.round(256 * 2.13 / .48) && this.canvas.height === 256) {
+        plates.push({ value, y: args[1] });
+      }
       return fillText.call(this, value, ...args);
     };
   });
   await page.clock.install({ time: launchpadStart });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
+  await page.waitForFunction(() => !window.__debug.place().render.lod.nearIds.includes('launchpad'));
   const map = (await place(page)).render;
   const label = page.locator('.city-pin[data-place=launchpad]');
   await label.waitFor();
@@ -6920,9 +6979,11 @@ async function checkLaunchpad(page, chunks, fixture) {
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.score.active === 1);
   await page.waitForFunction(() => {
     const draws = window.__launchpadBoardDraws;
-    // 榜单上行放名称、下行只放一次地址缩写，不再画符号。
+    // 榜单展示名称；在架的火箭牌只绘制一行缩略地址。
     return draws.includes('暂无发射') && draws.includes('曙光邮差') && !draws.includes('DAWN')
-      && draws.some(text => /^0x[0-9a-f]{4}…[0-9a-f]{4}$/.test(text));
+      && !draws.some(text => /^0x/.test(text))
+      && window.__launchpadPlateDraws.length > 0
+      && window.__launchpadPlateDraws.every(({ value, y }) => y === 128 && /^0x[0-9a-f]{4}…[0-9a-f]{4}$/.test(value));
   }, null, { timeout: 5000 });
   const venue = page.locator('[data-venue=launchpad]');
   const notice = '代币名称和符号由发币人自行设置，与任何真实公司、品牌或个人无关；只展示链上数据，不构成任何投资建议。';
@@ -6954,6 +7015,8 @@ async function checkLaunchpad(page, chunks, fixture) {
     .catch(async error => { throw new Error(`等待火箭升空失败：${JSON.stringify(await debug())}`, { cause: error }); });
   await venue.getByText('<Rocket>', { exact: true }).waitFor();
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.flightHeight > 1.3);
+  assert.ok(await page.evaluate(address => window.__launchpadPlateDraws.some(({ value, y }) => value === address && y === 128),
+    shortHex(liveLaunch.address)));
   const flight = (await debug()).render;
   await shot('interior');
   await page.waitForFunction(() => window.__debug.venue('launchpad')?.launching === false);

@@ -5,9 +5,10 @@ import { createAmbient } from '../ambient.js';
 import { pickPoint, pickTarget } from '../interact.js';
 import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { addInteriorLights, canvasTexture, VENUE_GRADE } from '../scene-kit.js';
+import { shortAddress } from '../log-fields.js';
 import { dressHangar } from './props.js';
 import { PAGE_SIZE } from './hud.js';
-import { plateLabel } from './names.js';
+import { boardTitle } from './names.js';
 import { launchpadInitial, launchpadSummary } from './rules.js';
 
 const slotX = i => -3.25 + 2.27 * i;
@@ -44,7 +45,7 @@ function buildLeaderboard(scene) {
         return;
       }
       const column = width / PAGE_SIZE;
-      rows.forEach(({ name, symbol }, i) => {
+      rows.forEach((name, i) => {
         const x = (i + .5) * column;
         ctx.fillStyle = '#193542';
         ctx.fillRect(i * column + 10, 94, column - 20, 148);
@@ -53,16 +54,11 @@ function buildLeaderboard(scene) {
         ctx.fillText(String(i + 1).padStart(2, '0'), x, 120);
         ctx.fillStyle = '#ecfff5';
         ctx.font = '700 42px system-ui, "PingFang SC", sans-serif';
-        ctx.fillText(name, x, 169, column - 46);
-        ctx.fillStyle = '#b4e0db';
-        ctx.font = '600 34px system-ui, "PingFang SC", sans-serif';
-        ctx.fillText(symbol, x, 215, column - 46);
+        ctx.fillText(name, x, 184, column - 46);
       });
     });
   };
 }
-
-const plateText = () => ({ loading: t('launchpadNameLoading'), unnamed: t('launchpadUnnamed') });
 
 function buildHangar(scene, palette) {
   const { floor, wall, beam, dark, amber, light, rail } = palette;
@@ -159,7 +155,7 @@ function rocket(scene, palette) {
     fin.rotation.set(0, -angle, .36, 'YXZ');
   }
   bake(body);
-  const plate = sign(root, 2.13, .9, 0, -.18, 1.19,
+  const plate = sign(root, 2.13, .48, 0, -.18, 1.19,
     { fill: '#112a33', border: '#67968e', ink: '#ecfff5', size: 129, aspectCorrect: true });
   plate.face.material.toneMapped = false;
   const glow = mesh(root, torus, rail, 0, .13, 0, .87, 1, .87);
@@ -218,20 +214,14 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     if (item.event?.address !== event?.address) item.positioned = false;
     item.event = event;
     item.root.visible = Boolean(event);
-    if (event) {
-      const { title, address } = plateLabel(runtime.names, event.address, plateText());
-      item.plate.paint(title, address);
-    }
+    if (event) item.plate.paint(shortAddress(event.address));
   }
 
   function repaint() {
     const now = Date.now();
     const score = launchpadSummary(state, now);
     paintLeaderboard(t('launchpadBoard'), t('launchpadEmpty'), score.ranked.slice(0, PAGE_SIZE)
-      .map(({ address }) => {
-        const label = plateLabel(runtime.names, address, plateText());
-        return { name: label.title, symbol: label.address };
-      }));
+      .map(({ address }) => boardTitle(runtime.names, address)));
     quiet = score.lastLaunch == null || now - score.lastLaunch > 600_000;
     const page = Math.min(runtime.page, Math.max(0, Math.ceil(score.ranked.length / PAGE_SIZE) - 1));
     const pending = new Set(jobs.map(event => event.address));

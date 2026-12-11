@@ -1,15 +1,58 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { keccak256, toHex } from 'viem';
-import { Box3, MeshBasicMaterial } from 'three';
+import { Box3, MeshBasicMaterial, Vector3 } from 'three';
 import { NETS, TRANSFER_TOPIC } from '../src/config.js';
 import { decodeReceipt } from '../src/chain/anatomy.js';
 import { AGENT_TOPICS, AGENT_REGISTRIES, parseAgent } from '../src/venue/agents/filters.js';
 import { agentInitial, agentSummary, reduceAgents } from '../src/venue/agents/rules.js';
 import { agentRow, agentReport } from '../src/venue/agents/hud.js';
 import { buildAgents } from '../src/venue/agents/exterior.js';
+import { createInterior } from '../src/venue/agents/scene.js';
 import { bake } from '../src/world/kit.js';
 import '../src/venue/agents/copy.js';
+
+test('事务所新右侧大厅在画幅内闭合并保留原档案墙交互', t => {
+  const ctx = new Proxy({}, {
+    get(target, key) {
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return target[key] ?? (() => {});
+    },
+  });
+  const previous = { document: globalThis.document, matchMedia: globalThis.matchMedia };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  globalThis.matchMedia = () => ({ matches: true });
+  t.after(() => Object.assign(globalThis, previous));
+  const interior = createInterior({ engine: { renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, width: 1440 }) } } }, showDetail() {} });
+  t.after(() => interior.dispose());
+  const { camera, scene, interaction } = interior;
+  camera.aspect = 1440 / 900;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+  scene.updateMatrixWorld(true);
+  const hall = new Box3().setFromObject(scene);
+  assert.ok(hall.max.x >= 20 && hall.min.x <= -14 && hall.max.z > camera.position.z,
+    '右侧大厅须超出原侧墙，前墙在机位之后闭合');
+  const rooms = scene.getObjectByName('右侧公共服务区');
+  assert.ok(rooms, '应有集中陈列的公共服务设施');
+  const center = new Box3().setFromObject(rooms).getCenter(new Vector3()).project(camera);
+  assert.ok(center.x > .2 && center.x < .8 && Math.abs(center.y) < .7, '公共服务区应在默认取景的右侧');
+  assert.ok(!interaction.targets().length, '背景设施保持不可点');
+  const initial = { ...agentInitial, drawers: [registered(1)] };
+  interior.apply([], initial, { active: false });
+  const [drawer] = interaction.targets();
+  assert.ok(drawer?.isInstancedMesh && interaction.resolve({ object: drawer, instanceId: 0 })?.value === initial.drawers[0]);
+  const visibleMeshes = () => {
+    let total = 0;
+    scene.traverseVisible(object => { if (object.isMesh) total++; });
+    return total;
+  };
+  const emptyQueue = visibleMeshes();
+  const actions = Array.from({ length: 8 }, (_, i) => registered(10 + i, at, true));
+  interior.apply(actions, { ...initial }, { active: true });
+  assert.equal(interior.stats().robots, 8);
+  assert.ok(visibleMeshes() - emptyQueue <= 48, '八名真实排队机器人的机身需要合批');
+});
 
 test('事务所地图外墙在原地块内提供两层窗光并保留合批预算', t => {
   const previous = globalThis.document;

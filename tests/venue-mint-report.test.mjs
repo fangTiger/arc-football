@@ -79,3 +79,30 @@ test('空班次也能通过 VenueKit 画出报告', async () => {
   assert.ok(text.includes('本时段没有记录'));
   assert.ok(text.includes('0'));
 });
+
+test('造币厂设施卡只统计本期，传送带使用最新识别结果并链接最近交易', async () => {
+  const { createMintRules } = await import('../src/venue/mint/rules.js');
+  const { mintHud } = await import('../src/venue/mint/hud.js');
+  const { reasonForAction } = await import('../src/venue/mint/reasons.js');
+  const { reduce } = createMintRules();
+  const period = { start: end - 600_000, end }, now = end - 1_000;
+  const earlier = { ...mint(0, 100), blockTime: period.start - 1 };
+  const a = { ...mint(1, 20), blockTime: now - 100 };
+  const b = mint(2, 4, 'EURC', 'burn');
+  b.payload.reason = 'cctp-out';
+  const { state } = runRules(reduce, undefined, { now, events: [earlier, b, a, {
+    kind: 'supply.reason', ref: { tx: a.hash, logIndex: a.idx }, reason: 'cctp-in',
+  }] });
+  const hud = mintHud({ state, period }, { reasonFor: row => reasonForAction(row, state), roles: {}, merged: () => undefined });
+  const press = hud.describeAction({ facility: 'press' });
+  assert.match(press.detailTitle ?? '', /press/i);
+  assert.deepEqual(press.fields.map(({ value }) => value), ['1 · 20.00 USDC', '1 · 4.00 EURC']);
+  const furnace = hud.describeAction({ facility: 'furnace' });
+  assert.deepEqual(furnace.fields.map(({ value }) => value), ['1 · 4.00 EURC']);
+  const bridge = hud.describeAction({ facility: 'bridge' });
+  assert.deepEqual(bridge.fields.map(({ value }) => value), ['1 · 20.00 USDC', '1 · 4.00 EURC']);
+  assert.equal(bridge.related().entries[0].action.ref.logIndex, b.idx);
+  const vault = hud.describeAction({ facility: 'vault' });
+  assert.deepEqual(vault.fields, []);
+  assert.match(vault.note ?? '', /no records/i);
+});

@@ -8,12 +8,13 @@ import { idleMinutes } from './rules.js';
 import { machineName } from './report.js';
 import { sign as label } from '../market-scene.js';
 import { AC_UNITS, addStreetMist, buildStreetDetails } from './street-details.js';
+import { ALLEY_WIDTH, buildCourtyard, cabinets } from './courtyard.js';
 
-const PALETTE = ['#ff679e', '#6ae6fb', '#f9c57b', '#a0efbb'];
+const PALETTE = ['#e4a66e', '#89cbd1', '#d89daa', '#a9cc9a'];
 const mono = 'ui-monospace, "PingFang SC", monospace';
 const VERTICAL_SIGNS = [
-  { zh: ['24H'], en: ['24H'], color: '#f5a879', x: -1.92, y: 3.48, z: 4.56, yaw: .24 },
-  { zh: ['饮', '料'], en: ['SODA'], color: '#8bddda', x: 3.15, y: 3.65, z: 3.96, yaw: -.24 },
+  { zh: ['24H'], en: ['24H'], color: '#dc9e72', x: -2.94, y: 4.35, z: 2.64, yaw: .24 },
+  { zh: ['饮', '料'], en: ['SODA'], color: '#85b4b3', x: 3.15, y: 4.44, z: 1.92, yaw: -.24 },
 ];
 
 function box(parent, material, x, y, z, w, h, d) {
@@ -135,10 +136,12 @@ function verticalSign(group, { zh, en, color, x, y, z, yaw }) {
   plane(group, new THREE.MeshBasicMaterial({ map: texture }), x, y, z, .78, 1.53, yaw);
 }
 
-function buildMachine(scene, index) {
+function buildMachine(scene, index, { x, y, z, yaw }) {
   const color = PALETTE[index], shell = new THREE.Group();
-  shell.position.set(2.85 - index * .33, 0, 4.85 - index * 3.24);
-  shell.rotation.y = -.70;
+  shell.position.set(x, y, z);
+  shell.rotation.y = yaw;
+  shell.name = 'vending-cabinet-' + (index + 1);
+  shell.userData.machine = index;
   scene.add(shell);
   const coat = new THREE.MeshStandardMaterial({ color: '#283144', metalness: .52, roughness: .31 });
   const frame = new THREE.MeshStandardMaterial({ color: '#151c26', metalness: .45, roughness: .35 });
@@ -161,13 +164,24 @@ function buildMachine(scene, index) {
     for (let row = 0; row < 3; row++) {
       const base = 152 + row * 164;
       for (let col = 0; col < 6; col++) {
-        const x = 19 + col * 81, top = base - (88 + random() * 30);
+        const x = 19 + col * 81, top = base - (61 + random() * 30 + (index === 0 ? 26 : 0));
         const fill = g.createLinearGradient(x, top, x + 59, top);
         fill.addColorStop(0, '#212335');
         fill.addColorStop(.3, PALETTE[(row + col + index) % 4]);
         fill.addColorStop(.74, row % 2 ? '#e9d8ad' : '#c7d2dc');
         fill.addColorStop(1, '#242536');
-        g.fillStyle = fill; g.fillRect(x, top, 58, base - top);
+        g.fillStyle = fill;
+        if (index === 0) {
+          g.fillRect(x + 15, top - 8, 27, 14);
+          g.fillRect(x + 5, top + 5, 48, base - top - 5);
+        } else if (index === 2) {
+          g.fillRect(x, top + 17, 61, base - top - 17);
+          g.fillRect(x - 3, top + 14, 67, 6);
+        } else if (index === 3) {
+          g.beginPath();
+          g.ellipse(x + 29, base - 37, 30, 35, 0, 0, Math.PI * 2);
+          g.fill();
+        } else g.fillRect(x, top, 58, base - top);
         g.fillStyle = '#f9f4da'; g.fillRect(x + 5, top + 7, 48, 5);
         g.fillStyle = '#162839aa'; g.fillRect(x + 5, top + 40, 48, 25);
         g.fillStyle = '#f1e1c4ab'; g.fillRect(x + 14, top + 51, 30, 3);
@@ -207,11 +221,15 @@ function buildMachine(scene, index) {
   product.visible = false;
   const display = canvasTexture(768, 144);
   plane(shell, new THREE.MeshBasicMaterial({ map: display.texture }), 0, 2.37, .565, 1.73, .404);
+  const category = label(shell, 1.60, .22, -.025, 2.63, .566, {
+    fill: '#161c20', ink: color, border: '#695744', size: 118,
+  });
+  category.paint(() => t('vdCategory' + index));
   shell.updateMatrixWorld(true);
   const at = (x, y, z) => shell.localToWorld(new THREE.Vector3(x, y, z));
   const slot = at(.60, 1.62, .64), front = at(-.31, 0, 1.18), runner = at(.60, 0, .98);
   let signature;
-  return { front, runner, slot, color, lamp, flash, product, index, redraw(data, now, flip, standby) {
+  return { shell, front, runner, slot, color, lamp, flash, product, index, redraw(data, now, flip, standby) {
     const { last, sales } = data;
     const minutes = last ? idleMinutes(last, now) : null;
     const idle = standby != null;
@@ -248,6 +266,8 @@ function buildMachine(scene, index) {
 export function buildAlley(scene) {
   const structure = new THREE.Group();
   scene.add(structure);
+  const widthScale = ALLEY_WIDTH / 8.6;
+  structure.scale.x = widthScale;
   const brick = brickTexture(), ground = pavementTexture();
   brick.wrapS = brick.wrapT = ground.wrapS = ground.wrapT = THREE.RepeatWrapping;
   brick.repeat.set(5, 2); ground.repeat.set(1, 3);
@@ -255,22 +275,20 @@ export function buildAlley(scene) {
   const masonry = new THREE.MeshStandardMaterial({ map: brick, bumpMap: brick, bumpScale: .054, roughness: .87 });
   const asphalt = new THREE.MeshStandardMaterial({ map: ground, bumpMap: ground, bumpScale: .024, roughness: .39 });
   plane(structure, asphalt, 0, 0, -9, 8.6, 40).rotation.x = -Math.PI / 2;
-  for (const side of [-1, 1]) plane(structure, masonry, side * 4.04, 5.4, -9, 40, 10.8, -side * Math.PI / 2);
-  plane(structure, masonry, 0, 3.75, -29, 8, 7.5);
+  for (const side of [-1, 1]) plane(structure, masonry, side * 4.04, 5.4, -7.0, 36, 10.8, -side * Math.PI / 2);
 
   const iron = new THREE.MeshStandardMaterial({ color: '#38404d', metalness: .65, roughness: .55 });
   const concrete = new THREE.MeshStandardMaterial({ color: '#554f55', roughness: .82, map: ground });
   const cream = new THREE.MeshStandardMaterial({ color: '#959491', metalness: .36, roughness: .69 });
-  const black = new THREE.MeshStandardMaterial({ color: '#121723', roughness: .79 });
   for (const side of [-1, 1]) {
     box(structure, concrete, side * 3.82, .095, -9, .36, .19, 40);
 
   }
-  for (const x of [-3.55, 3.55]) box(structure, iron, x, 2.12, 9.7, .14, 4.24, .14);
-  for (let i = 0; i < 28; i++) box(structure, iron, -3.78 + i * .28, 4.27, 9.22, .23, .09, 3.03);
-  box(structure, iron, 0, 4.20, 10.7, 7.88, .21, .13);
-  box(structure, black, -.12, 1.4, -28.89, 2.65, 2.8, .18);
-  for (let i = 0; i < 20; i++) box(structure, iron, -.12, .12 + i * .134, -28.77, 2.62, .049, .052);
+  for (const side of [-1, 1]) {
+    box(structure, iron, side * 3.10, 2.72, 9.34, .12, 5.44, .14);
+    for (let i = 0; i < 7; i++) box(structure, iron, side * (2.65 + i * .19), 5.46, 9.22, .18, .09, 2.77);
+    box(structure, iron, side * 3.22, 5.39, 10.7, 1.57, .15, .13);
+  }
   for (const [x, z] of [[-3.15, 9.4], [-3.54, -.4], [-3.52, -13.4], [3.50, -18.3]]) {
     box(structure, iron, x, 2.17, z, .1, 4.34, .10);
     const reach = x < 0 ? .32 : -.32;
@@ -286,16 +304,20 @@ export function buildAlley(scene) {
   }
   batch(structure);
 
-  const spinFan = buildStreetDetails(scene);
-  const mist = addStreetMist(scene);
+  // 扩展既有街道的两侧立面，新增步道与店面使用实际世界尺寸。
+  const fixtures = new THREE.Group();
+  fixtures.scale.x = widthScale;
+  scene.add(fixtures);
+  const spinFan = buildStreetDetails(fixtures);
+  const mist = addStreetMist(fixtures);
+  buildCourtyard(scene, asphalt, masonry);
 
   const sign = new THREE.Group();
+  sign.scale.x = widthScale;
   scene.add(sign);
-  neonSign(sign, '售货机巷', 'VENDING ALLEY', '#ff78af', .43, 3.67, 4.2, 4.2, 1.18, -.20);
-  neonSign(sign, '饮料', 'DRINKS', '#75e5fa', 3.74, 3.14, -1.7, 3, .66, -Math.PI / 2);
-  neonSign(sign, '零食', 'SNACKS', '#ffc779', -3.77, 2.46, 1.4, 2, .63, Math.PI / 2);
-  neonSign(sign, '出口', 'EXIT', '#a0efbb', -.07, 3.42, -28.73, 2.7, .55);
-  neonSign(sign, '24H', '24H', '#6ad9f7', -3.72, 2.63, -10.1, 1.08, .49, Math.PI / 2);
+  neonSign(sign, '饮料', 'DRINKS', '#75c5c8', 3.74, 3.14, -2.7, 3, .66, -Math.PI / 2);
+  neonSign(sign, '零食', 'SNACKS', '#d8ac7b', -3.77, 2.46, 1.4, 2, .63, Math.PI / 2);
+  neonSign(sign, '24H', '24H', '#7db8c0', -3.72, 2.63, -13.15, 1.08, .49, Math.PI / 2);
   for (const board of VERTICAL_SIGNS) verticalSign(sign, board);
 
   const reflect = reflectionTexture();
@@ -307,9 +329,9 @@ export function buildAlley(scene) {
     mesh.renderOrder = 2;
     return material;
   }
-  const machines = PALETTE.map((color, index) => {
-    const machine = buildMachine(scene, index);
-    machine.reflection = reflection(color, machine.front.x + .13, machine.front.z + 1.5, 2.27, 5.8);
+  const machines = cabinets.map((layout, index) => {
+    const machine = buildMachine(scene, index, layout);
+    machine.reflection = reflection(machine.color, machine.front.x + .13, machine.front.z + 1.5, 2.27, 5.8);
     return machine;
   });
   const puddleMap = canvasTexture(256, 128, (g, w, h) => {
@@ -351,11 +373,12 @@ export function buildAlley(scene) {
     glow.opacity = .86;
   }
 
-  scene.add(new THREE.HemisphereLight('#b4c8ef', '#6e5367', 1.02));
-  const moon = new THREE.DirectionalLight('#b5c8ff', 1.04);
+  scene.add(new THREE.HemisphereLight('#cfcbde', '#7f6255', 1.17));
+  const moon = new THREE.DirectionalLight('#b8cbeb', 1.25);
   moon.position.set(-2, 7, 4); scene.add(moon);
-  const lights = [[-2.5, 4, 8.7, '#ffd097', 24], [.2, 3.7, 4.5, '#f57eb7', 17],
-    [2.58, 2.1, -3, '#68d9ff', 10], [-1, 3.4, -14, '#9cbeef', 18], [0, 3.2, -27, '#7fe4b5', 10]];
+  const lights = [[-5.6, 4, 8.7, '#ffc997', 32], [4.25, 4.3, 5.5, '#ffd2a1', 34],
+    [4.86, 3.3, -7.12, '#edb68a', 25], [-5.3, 6.9, -10.2, '#ffd4a0', 30],
+    [0, 4, -20, '#edb27d', 45], [0, 3.9, -32, '#ffc08b', 28]];
   for (const [x, y, z, color, intensity] of lights) {
     const light = new THREE.PointLight(color, intensity, 15, 2);
     light.position.set(x, y, z); scene.add(light);
@@ -372,7 +395,7 @@ export function buildAlley(scene) {
       const age = (time + i * .817) % (4 + i * .43);
       if (age > .86) continue;
       const unit = AC_UNITS[i - 12];
-      const x = unit ? unit[0] * 3.47 : -3.76 + i * .63;
+      const x = widthScale * (unit ? unit[0] * 3.47 : -3.76 + i * .63);
       const y = (unit ? 2.65 : 4.1) - age * age * 4.2;
       if (y < .04) continue;
       const z = unit ? unit[1] + .43 : 10.64 - i % 3 * .05;

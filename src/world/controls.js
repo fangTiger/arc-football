@@ -113,7 +113,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     return null;
   }
 
-  function showHover(place, at) {
+  function showHover(place, at, grace) {
     hovered = place;
     hoveredDistrict = null;
     ring.visible = Boolean(place);
@@ -125,12 +125,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       ring.material.opacity = place.id === 'clock' ? 1 : .8;
       ring.scale.set(place.id === 'stadium' ? radius * 1.3 : radius, 1, radius);
     }
-    hud.hover(place, at, !low && place === focus && canEnter(place));
+    hud.hover(place, at, !low && place === focus && canEnter(place), grace);
   }
 
-  function clearHover() {
+  function clearHover(grace) {
     labelPlace = null;
-    showHover(null);
+    showHover(null, undefined, grace);
   }
 
   function hoverLabel(place, event) {
@@ -138,7 +138,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (!place && !labelPlace) return;
     pointer = null;
     labelPlace = place;
-    showHover(place, event);
+    showHover(place, event, true);
   }
 
   function hoverDistrict(id) {
@@ -355,6 +355,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     },
     lock(value) {
       locked = value;
+      if (value) clearHover();
       resetIdle();
       controls.enabled = !value && !hud.tv() && Boolean(listeners) && !flight;
       if (!value && pendingEscape) {
@@ -387,7 +388,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
           resetIdle();
         });
       }
-      on(dom, 'pointerleave', () => { pointer = null; clearHover(); });
+      on(dom, 'pointerleave', () => { pointer = null; clearHover(true); });
       on(dom, 'pointercancel', () => { down = null; });
       on(dom, 'wheel', markInput, { passive: true });
       on(dom, 'pointerup', e => {
@@ -463,7 +464,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       near();
       camera.updateMatrixWorld();
       if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
-        showHover(pick(pointer.clientX, pointer.clientY), pointer);
+        showHover(pick(pointer.clientX, pointer.clientY), pointer, true);
       }
       hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
     },

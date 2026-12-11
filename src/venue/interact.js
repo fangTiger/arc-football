@@ -64,12 +64,17 @@ export function createPicker({ canvas, camera, targets, blockers = [], onSelect,
       object.updateWorldMatrix(true, true);
       if (object.isInstancedMesh && object.instanceMatrix.usage === THREE.DynamicDrawUsage) object.computeBoundingSphere();
     }
+    let fallback;
     for (const hit of ray.intersectObjects(candidates, true)) {
       if (!visible(hit.object)) continue;
       // 按距离处理命中，先碰到背景就到此为止。
       const target = background.has(hit.object) ? blockedHit : resolve(hit);
-      if (target) return target;
+      if (!target) continue;
+      if (!target.fallback) return target.blocked ? fallback ?? target : target;
+      // 固定设施只填补没有动画物件命中的区域。
+      fallback ??= target;
     }
+    return fallback;
   }
 
   function paintHover(target) {

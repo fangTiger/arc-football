@@ -2,11 +2,12 @@ import { pickTarget } from '../interact.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { lang, t } from '../../world/i18n-city.js';
+import { bake } from '../../world/static-batch.js';
 import { createAmbient, work } from '../ambient.js';
 import { eventKey } from '../hourly.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
-import { dressAgency } from './props.js';
+import { dressAgency, dressServiceWing } from './props.js';
 import { DRAWER_LIMIT } from './rules.js';
 
 const WINDOWS = [-1.5, 4.4, 10.3];
@@ -19,6 +20,7 @@ const clamp = THREE.MathUtils.clamp;
 const ease = value => value * value * (3 - 2 * value);
 const drawerX = i => -12.2 + (i % 12) * .65;
 const drawerY = i => 5.38 - Math.floor(i / 12) * .47;
+const HALL = { left: -14.7, right: 20.9, back: -7.6, front: 25.7 };
 
 function floorTexture() {
   return canvasTexture(768, 512, (ctx, w, h) => {
@@ -54,19 +56,25 @@ function buildHall(scene) {
   const ivory = surface('#a8c0ba'), desk = surface('#725345', { roughness: .42 });
   const ice = lit('#c8c5af'), warm = lit('#ffca8a'), pale = lit('#9cae9b'), unlit = lit('#ffffff');
   const place = (mat, x, y, z, w, h, d) => mesh(scene, cube, mat, x, y, z, w, h, d);
-  const floor = mesh(scene, plane, new THREE.MeshBasicMaterial({ map: floorTexture() }), 0, -.02, 1.5, 32, 26);
+  const width = HALL.right - HALL.left, depth = HALL.front - HALL.back;
+  const centerX = (HALL.right + HALL.left) / 2, centerZ = (HALL.front + HALL.back) / 2;
+  const floor = mesh(scene, plane, new THREE.MeshBasicMaterial({ map: floorTexture() }), centerX, -.02, centerZ, width, depth);
   floor.rotation.x = -Math.PI / 2;
-  place(wall, 0, 4.05, -7.6, 31, 8.1, .35);
-  place(dark, 0, 8.30, 2.6, 31, .34, 20.5);
-  place(metal, 0, 8.07, -6.98, 30.6, .15, .73);
-  place(dark, 0, .30, -7.35, 31, .60, .28);
-  place(dark, 0, 7.41, -6.86, 31, 1.2, 1.15);
-  place(ice, 0, 6.79, -6.35, 30.3, .047, .17);
-  for (const x of [-14.6, -3.6, 13.8]) {
+  place(wall, centerX, 4.05, HALL.back, width, 8.1, .35);
+  place(wall, centerX, 4.05, HALL.front, width, 8.1, .35);
+  place(surface('#474640', { emissive: '#2b211b', emissiveIntensity: .46 }), centerX, 8.30, centerZ, width, .34, depth);
+  place(metal, centerX, 8.07, -6.98, width, .15, .73);
+  place(dark, centerX, .30, -7.35, width, .60, .28);
+  place(dark, centerX, 7.41, -6.86, width, 1.2, 1.15);
+  place(ice, centerX, 6.79, -6.35, width - .30, .047, .17);
+  for (const x of [-14.6, -3.6, 13.8, 20.5]) {
     place(metal, x, 3.8, -6.98, .30, 7.6, .80);
     place(pale, x, 3.8, -6.54, .041, 7.3, .043);
   }
-  for (const x of [-14.7, 14.7]) place(dark, x, 3.8, -2.9, .35, 7.6, 9.2);
+  place(wall, HALL.right, 4.07, centerZ, .35, 8.14, depth);
+  place(wall, HALL.left, 4.07, -2.9, .35, 8.14, 9.4);
+  place(wall, HALL.left, 4.07, (4.55 + HALL.front) / 2, .35, 8.14, HALL.front - 4.55);
+  place(wall, HALL.left, 5.97, 3.16, .35, 4.35, 2.98);
   // 左侧前厅的进门通道在取号机与墙之间。
   place(metal, -14.7, 1.88, 4.55, .46, 3.76, .25);
   place(metal, -14.7, 3.82, 3.16, .46, .21, 2.98);
@@ -135,25 +143,33 @@ function buildHall(scene) {
   return { board, drawers, indicators, stars };
 }
 
-function robotFactory(scene) {
+function buildRobots(scene) {
   const body = new THREE.SphereGeometry(1, 16, 10);
   const joint = new THREE.SphereGeometry(1, 12, 8);
   const rubber = surface('#222d36'), eye = lit('#cbffff'), face = surface('#182c35', { roughness: .25 });
-  return () => {
-    const root = new THREE.Group();
+  const enamel = surface('#a5d4ce', { metalness: .22, roughness: .37 });
+  const model = new THREE.Group();
+  mesh(model, body, enamel, 0, .56, 0, .46, .48, .35);
+  mesh(model, cube, enamel, 0, 1.22, 0, .76, .57, .57);
+  mesh(model, cube, face, 0, 1.25, .303, .61, .33, .039);
+  for (const x of [-.13, .13]) mesh(model, joint, eye, x, 1.27, .336, .059, .058, .024);
+  for (const x of [-.45, .45]) mesh(model, joint, rubber, x, .65, 0, .12, .19, .12);
+  mesh(model, cube, rubber, .14, 1.57, 0, .044, .2, .042);
+  mesh(model, joint, eye, .14, 1.70, 0, .071, .071, .071);
+  // 合批并共用机身几何，每台只保留独立的釉面颜色和行走部件。
+  bake(model);
+  body.dispose();
+  joint.dispose();
+  const robots = Array.from({ length: CAPACITY }, () => {
+    const root = model.clone(), finish = enamel.clone();
+    root.children.find(part => part.material === enamel).material = finish;
     scene.add(root);
-    const enamel = surface('#a5d4ce', { metalness: .22, roughness: .37 });
-    mesh(root, body, enamel, 0, .56, 0, .46, .48, .35);
-    mesh(root, cube, enamel, 0, 1.22, 0, .76, .57, .57);
-    mesh(root, cube, face, 0, 1.25, .303, .61, .33, .039);
-    for (const x of [-.13, .13]) mesh(root, joint, eye, x, 1.27, .336, .059, .058, .024);
-    for (const x of [-.45, .45]) mesh(root, joint, rubber, x, .65, 0, .12, .19, .12);
     const feet = [-.22, .22].map(x => mesh(root, cube, rubber, x, .12, 0, .21, .21, .37));
-    mesh(root, cube, rubber, .14, 1.57, 0, .044, .2, .042);
-    mesh(root, joint, eye, .14, 1.70, 0, .071, .071, .071);
     root.visible = false;
-    return { root, enamel, feet };
-  };
+    return { root, enamel: finish, feet };
+  });
+  enamel.dispose();
+  return robots;
 }
 
 const CALL_INTERVAL = 8;
@@ -238,8 +254,14 @@ export function createInterior({ engine, showDetail }) {
     lamp.position.set(x, x === -1.8 ? 6.37 : 5.97, z);
     scene.add(lamp);
   }
+  for (const [x, z] of [[16.8, -3.1], [15.5, 6.7], [15.0, 13.0]]) {
+    const pool = new THREE.PointLight('#ffd39c', 42, 13, 2);
+    pool.position.set(x, 5.47, z);
+    scene.add(pool);
+  }
   const { board, drawers, indicators, stars } = buildHall(scene);
   dressAgency(scene, WINDOWS, { drawerX, drawerY, drawerLimit: DRAWER_LIMIT });
+  dressServiceWing(scene, HALL.right);
   // 档案墙、取号机以及三个窗口（含向前伸出的台面）的外角。
   const focusPoints = [
     [[-12.895, -4.345], [1.1, 6.415], [-7.39, -6.41]],
@@ -255,8 +277,7 @@ export function createInterior({ engine, showDetail }) {
     const xs = focusPoints.map(point => left + (projected.copy(point).project(camera).x + 1) * width / 2);
     return { left: Math.min(...xs), right: Math.max(...xs) };
   }
-  const makeRobot = robotFactory(scene);
-  const robots = Array.from({ length: CAPACITY }, makeRobot);
+  const robots = buildRobots(scene);
   const archiveAt = [-10.5, 0, -5.16];
   const ambient = createAmbient({ scene, seed: 64, minimum: WINDOWS.length + 1 + VISITORS,
     actors: [

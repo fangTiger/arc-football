@@ -1,12 +1,13 @@
 import { t } from '../../world/i18n-city.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { canvasTexture, createGlow } from '../scene-kit.js';
-import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
+import { canvasTexture } from '../scene-kit.js';
+import { batch, cube, instance, mesh, sign, surface } from '../market-scene.js';
 import { addShopFinishes } from './finishes.js';
 import { addShopProps } from './props.js';
+import { addShopWings } from './wings.js';
 
-export const bench = [-1.3, 1.98, .77];
+export const bench = [-7.35, 1.98, -1.18];
 export const bin = [2.68, .94, 1.29];
 export const showcaseSlots = 48;
 export const keyPosition = i => {
@@ -42,12 +43,13 @@ export function buildShop(scene) {
   const bevel = new RoundedBoxGeometry(1, 1, 1, 1, .14);
   addShopFinishes(scene);
   addShopProps(scene, bench, bevel);
+  addShopWings(scene, bench);
   mesh(scene, bevel, trim, 0, 5.58, -3.18, 13.6, .26, .43);
   mesh(scene, bevel, trim, .86, 3.52, -3.27, 5.53, 3.90, .37);
   mesh(scene, cube, surface('#47413a'), .86, 3.45, -3.065, 5.32, 3.51, .12);
   const rails = batch(scene, cube, brass, 6);
   for (let i = 0; i < 6; i++) instance(rails, i, .86, 4.93 - i * .53, -2.975, 5.31, .028, .067, '#a88c65');
-  sign(scene, 4.2, .55, .86, 5.25, -2.99, { size: 89 }).paint(() => t('citySignKeys'));
+  sign(scene, 4.2, .55, .86, 5.25, -2.99, { size: 112 }).paint(() => t('citySignKeys'));
 
   // 储物架延伸到右侧，正面陈列最近磨好的钥匙。
   mesh(scene, bevel, trim, 5.32, 3.46, -3.14, 1.48, 3.68, .31);
@@ -96,7 +98,7 @@ export function buildShop(scene) {
   mesh(wheel, new THREE.CylinderGeometry(.25, .25, .03, 32).rotateX(Math.PI / 2), steel, 0, 0, .09);
   const rivets = batch(wheel, new THREE.SphereGeometry(.028, 10, 8), brass, 12);
   for (let i = 0; i < 12; i++) instance(rivets, i, Math.cos(i * Math.PI / 6) * .195, Math.sin(i * Math.PI / 6) * .195, .115);
-  const machine = sign(scene, 1.18, .29, -2.53, 1.41, 1.805, { size: 85 });
+  const machine = sign(scene, 1.46, .29, bench[0] - .24, 1.38, bench[2] + 1.035, { size: 95 });
   mesh(scene, lathe([[0, .02], [.31, .02], [.36, .09], [.43, .58], [.42, .65], [.37, .66], [.36, .59], [.31, .12], [0, .10]]),
     surface('#5c4c3c', { metalness: .60 }), bin[0], bin[1] - .46, bin[2] + .38);
   const recycle = sign(scene, .73, .23, bin[0], bin[1] - .03, bin[2] + .81, { size: 85 });
@@ -109,17 +111,6 @@ export function buildShop(scene) {
     const x = -5.67 + (i % 4) * .35, y = 4.15 - Math.floor(i / 4) * .63;
     instance(tools, tools.count, x, y, -2.8, .07, .41, .058, i % 3 ? '#b3a592' : '#e4be86', 0, i % 2 ? -.17 : .18);
     instance(tools, tools.count, x + .01, y - .13, -2.78, .10, .17, .10, '#854728');
-  }
-
-  const bulb = lit('#ffbe76');
-  const shade = lathe([[.06, .48], [.29, .36], [.41, .18], [.58, .03], [.60, 0], [.55, -.035], [.44, .025]]);
-  for (const x of [-3.9, -.8, 2.7]) {
-    mesh(scene, cube, dark, x, 5.99, -.46, .04, 1.6, .04);
-    mesh(scene, shade, brass, x, 5.25, -.46);
-    mesh(scene, new THREE.SphereGeometry(.155, 24, 16), bulb, x, 5.19, -.46);
-    const glow = createGlow('#ffb06b', { size: 1.34, opacity: .31 });
-    glow.position.set(x, 5.16, -.46);
-    scene.add(glow);
   }
 
   return { wheel, machine, recycle, header, plates };

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Raycaster, Vector3 } from 'three';
 import { assemble } from '../src/city/assemble.js';
 import { classify } from '../src/city/classify.js';
 import { REGISTRY } from '../src/city/registry.js';
@@ -186,10 +187,10 @@ test('场景空闲时没有顾客，使用真实交易压测时最多渲染 12 �
   }
   let now = hour + 1000;
   t.mock.method(Date, 'now', () => now);
-  const runtime = {};
+  const runtime = {}, tabs = [];
   const canvas = new EventTarget();
   const scene = createInterior({ engine: { renderer: { domElement: canvas, renderLists: { dispose() {} } } },
-    runtime, runners: { peek: () => undefined } });
+    runtime, showTab: index => tabs.push(index), runners: { peek: () => undefined } });
   t.after(() => { scene.suspend(); scene.dispose(); });
   const rules = createVendingRules();
   const initial = rules.reduce(undefined, { events: [], now });
@@ -197,6 +198,28 @@ test('场景空闲时没有顾客，使用真实交易压测时最多渲染 12 �
   scene.resume();
   scene.update(.05, 0);
   assert.equal(runtime.animation().active, 0);
+  const targets = scene.interaction.targets();
+  assert.equal(targets.length, 4, '空巷中四台机器仍然可拾取');
+  assert.ok(targets.some(target => target.position.y > 3), '二层连廊有可操作的售货机');
+  scene.camera.updateMatrixWorld();
+  scene.scene.updateMatrixWorld(true);
+  for (const [index, cabinet] of targets.entries()) {
+    const screen = cabinet.localToWorld(new Vector3(0, 2.37, .56)).project(scene.camera);
+    assert.ok(Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1, '机器屏在默认机位内可见');
+    assert.ok(screen.x < .46 && screen.x > -.59, `第 ${index + 1} 台机身入口留在两侧 HUD 面板之间，横坐标 ${screen.x.toFixed(2)}`);
+    const base = cabinet.localToWorld(new Vector3(0, .02, .57)).project(scene.camera);
+    assert.ok(base.y > -.94, '默认机位完整包含机身底座');
+    const ray = new Raycaster();
+    ray.setFromCamera(screen, scene.camera);
+    const [hit] = ray.intersectObjects(targets, true);
+    assert.ok(hit, '从机位发出的射线击中机器屏');
+    const front = ray.intersectObjects(scene.scene.children, true).find(({ object }) => object.visible &&
+      object.material?.visible && !object.material.transparent);
+    assert.ok(front?.object.parent === cabinet, `静态陈设没有挡住第 ${index + 1} 台机器屏：${front?.object.parent?.name} ${front?.point.toArray().map(n => n.toFixed(2)).join(',')}`);
+    scene.interaction.onSelect(scene.interaction.resolve(hit));
+    assert.equal(runtime.machine, index, '在 HUD 中定位到命中的机器');
+  }
+  assert.deepEqual(tabs, [1, 1, 1, 1], '点击机身打开机器详情页');
 
   const events = Array.from({ length: 44 }, (_, i) => event(i, address(1 + i % 4), now));
   const live = rules.reduce(initial.state, { events, now });
@@ -230,6 +253,23 @@ test('场景空闲时没有顾客，使用真实交易压测时最多渲染 12 �
   for (let i = 0; i < 30; i++) scene.update(.05, 5000 + i * 50);
   assert.equal(runtime.animation().active, 0);
   assert.equal(runtime.animation().queued, 0);
+});
+
+test('机器详情只统计本期，最近三笔按时间倒序，空期保留真实最后一笔', async () => {
+  const { machineDetails } = await import('../src/venue/vending/hud.js');
+  const { createVendingRules } = await import('../src/venue/vending/rules.js');
+  const events = Array.from({ length: 5 }, (_, i) => event(i, address(2), hour + 1000 * i));
+  const rules = createVendingRules();
+  const sold = rules.reduce(undefined, { events, now: hour + 5000 }).state;
+  const loaded = machineDetails(sold.machines[0]);
+  assert.deepEqual({ count: loaded.count, revenue: loaded.revenue, last: loaded.last, payee: loaded.payee,
+    recent: loaded.recent.map(sale => sale.ref.tx) }, {
+    count: 5, revenue: .0425, last: hour + 4000, payee: address(2), recent: [hash(4), hash(3), hash(2)],
+  });
+  const empty = machineDetails({ ...sold.machines[0], sales: [] });
+  assert.equal(empty.count, 0);
+  assert.equal(empty.last, hour + 4000);
+  assert.deepEqual(empty.recent, []);
 });
 
 test('重新打开已有代发方的详情时刷新缓存的 LRU 顺序', async () => {

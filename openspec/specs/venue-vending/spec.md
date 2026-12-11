@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-vending. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: 投币出货映射
 每一笔 `x402` 事件 SHALL 映射为一次出货：顾客（付款方）走到对应的售货机，跑腿员投币，机器出货。售货机按本营业时段收款方出现次数排名：前 3 名各占一台，其余归杂货机，每 10 分钟按真实时钟重排。系统 MUST NOT 把背景路人画成交易顾客：背景路人只经过巷口或驻足看机器屏，不投币、不触发出货、不带交易高亮、不可点击。每个动作 MUST 带 `ref` 和 `reason`，reducer MUST 是纯函数，同一 ref 只计一次。
 
@@ -52,11 +50,11 @@ TBD - created by archiving change add-venue-vending. Update Purpose after archiv
 - **THEN** 卡片包含上述固定说明，且没有“AI 支付”“agent 支付”字样
 
 ### Requirement: 霓虹窄巷场景、声音与调试
-售货机巷 SHALL 是霓虹窄巷：湿地面反射霓虹、3 台售货机加 1 台杂货机、机身屏实时显示售出数和价签。两侧外墙 SHALL 有消防梯、雨水管、空调外机、多层窗户和电表箱，巷道 SHALL 有中性小招牌、架空线缆、灯串、积水、井盖和生活道具。远处楼顶、薄雾、蒸汽和滴水表现夜巷的纵深。同屏最多 12 个顾客。高档 ≤220 draw call、≤20 万三角面。系统 SHALL 用 WebAudio 合成投币叮当、出货咚声和霓虹嗡嗡，进出时交叉淡化 600 ms。系统 SHALL 提供 `window.__debug.venue('vending')`，返回时段、记分、机器分配、跑腿员缓存数、回填状态、渲染统计。
+售货机巷 SHALL 保留向天井展开的霓虹街巷入口、反光湿地面、3 台售货机加 1 台杂货机及其数据映射，机身屏实时显示售出数和价签。两侧外墙 SHALL 有消防梯、雨水管、空调外机、多层窗户和电表箱，巷道 SHALL 有中性小招牌、架空线缆、灯串、积水、井盖和生活道具。远处楼顶、薄雾、蒸汽和滴水表现夜巷的纵深。同屏最多 12 个顾客。高档参考线为 220 次绘制和 25 万三角面。系统 SHALL 用 WebAudio 合成投币叮当、出货咚声和霓虹嗡嗡，进出时交叉淡化 600 ms。系统 SHALL 提供 `window.__debug.venue('vending')`，返回时段、记分、机器分配、跑腿员缓存数、回填状态、渲染统计。
 
 #### Scenario: 预算
 - **WHEN** 1440×900 高档停在售货机巷默认机位
-- **THEN** `__debug.place().render.calls` ≤ 220，`triangles` 在 80,000–150,000 之间，帧时间中位数 ≤ 12 ms
+- **THEN** `__debug.place().render.calls` 以 220 为参考，`triangles` 以 10 万至 25 万为参考，帧时间中位数目标为 12 ms 以内
 
 ### Requirement: 霓虹窄巷陈设第二轮
 售货机巷的霓虹窄巷 SHALL 按本次变更补齐陈设：
@@ -94,3 +92,11 @@ TBD - created by archiving change add-venue-vending. Update Purpose after archiv
 - **WHEN** 访客从城市总览点击售货机巷
 - **THEN** 牌楼和主机塔在简化远景中可辨，聚焦画面同时容纳牌楼、长廊和主机塔
 - **AND** 介绍卡、相邻标注及原有入口可照常操作，建筑位于车道外
+
+### Requirement: 扩大巷道与固定机器详情
+巷道 SHALL 扩展为至少原可见面积两倍的多层天井，包含开阔取景、天空层次、暖金灯池、铺地、店面和等候人物。每台机器 SHALL 可悬停高亮并打开对应的本期详情，展示机器名或编号、可查收款地址（杂货机汇总其余收款地址）、售出笔数、收入、最后售出时间和最近三笔。没有实际售出时 SHALL 显示空状态。规则 SHALL 保持可追踪的收款方映射。
+
+#### Scenario: 扩大巷道与固定机器详情
+- **WHEN** 用户在招牌和顾客附近指向机器
+- **THEN** 可以拾取机器并核对其真实售出记录
+

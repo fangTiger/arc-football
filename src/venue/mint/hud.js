@@ -2,8 +2,9 @@ import '../../world/i18n-city-mint.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { MINT_SYMBOLS, MINT_SHIFT_MS } from './config.js';
 
-import { formatSummaryAmount as amount, formatAmountDetail } from '../amount.js';
+import { formatSummaryAmount as amount, formatAmountDetail, formatTokenAmount } from '../amount.js';
 import { cameraFollow } from '../camera-follow.js';
+import { mintLane } from './reasons.js';
 export { cameraFollow } from '../camera-follow.js';
 export const shiftNumber = start => Math.floor((start - new Date(start).setHours(0, 0, 0, 0)) / MINT_SHIFT_MS) + 1;
 const locale = () => lang() === 'zh' ? 'zh-CN' : 'en-GB';
@@ -11,6 +12,11 @@ const signed = value => (value > 0 ? '+' : '') + amount(value);
 const clock = value => new Date(value).toLocaleTimeString(locale(), { hourCycle: 'h23' });
 const type = action => t(action.type === 'press' ? 'mintPress' : 'mintFurnace');
 const change = action => (action.type === 'press' ? '+' : '−') + amount(action.amount) + ' ' + action.symbol;
+const facilityTitles = {
+  press: 'mintFacilityPress', furnace: 'mintFacilityFurnace',
+  bridge: 'mintFacilityBridge', vault: 'mintFacilityVault', other: 'mintFacilityOther',
+};
+const facilityAmount = (count, raw, symbol) => count + ' · ' + formatTokenAmount(raw, 6) + ' ' + symbol;
 
 function curveCanvas(document, curve, title) {
   const canvas = document.createElement('canvas');
@@ -56,8 +62,55 @@ function curveCanvas(document, curve, title) {
   return canvas;
 }
 
-export function mintHud({ state, period }, { reasonFor, roles, report, merged }) {
+export function mintHud({ state, period, backfill }, { reasonFor, roles, report, merged }) {
+  const shift = state.shift.totals;
+  const empty = () => t(backfill?.status === 'loading' ? 'venueLoadingRecent'
+    : backfill?.status === 'error' ? 'venueBackfillFailed' : 'venueEmpty');
+
+  function describeFacility(action) {
+    const { facility } = action;
+    const card = { ...action, detailTitle: t(facilityTitles[facility]), fields: [], sections: [] };
+    if (facility === 'press' || facility === 'furnace') {
+      const fields = MINT_SYMBOLS.flatMap(symbol => {
+        const { mintCount, burnCount, mintedRaw, burnedRaw } = shift[symbol];
+        return [
+          ...(facility === 'press' && mintCount ? [{ label: t('mintFacilityMinted'), value: facilityAmount(mintCount, mintedRaw, symbol) }] : []),
+          ...(burnCount ? [{ label: t('mintFacilityBurned'), value: facilityAmount(burnCount, burnedRaw, symbol) }] : []),
+        ];
+      });
+      let note;
+      if (!fields.length) note = empty();
+      else if (facility === 'press' && !MINT_SYMBOLS.some(symbol => shift[symbol].mintCount)) note = t('mintFacilityNoMint');
+      else if (facility === 'press' && !MINT_SYMBOLS.some(symbol => shift[symbol].burnCount)) note = t('mintFacilityNoBurn');
+      return { ...card, fields, note };
+    }
+
+    const amounts = new Map();
+    let latest, pending = false;
+    for (const row of state.shift.actions) {
+      const { reason } = reasonFor(row);
+      if (mintLane(reason) !== facility) continue;
+      pending ||= reason !== 'other' && facility === 'other';
+      const total = amounts.get(row.symbol) ?? { count: 0, raw: 0n };
+      total.count++;
+      total.raw += row.amountRaw;
+      amounts.set(row.symbol, total);
+      if (!latest || (row.at - latest.at || row.block - latest.block || row.ref.logIndex - latest.ref.logIndex) > 0) latest = row;
+    }
+    const fields = MINT_SYMBOLS.flatMap(symbol => {
+      const total = amounts.get(symbol);
+      return total ? [{ label: symbol + ' · ' + t('mintFacilityActivity'), value: facilityAmount(total.count, total.raw, symbol) }] : [];
+    });
+    return {
+      ...card, fields, note: pending ? t('mintFacilityUnidentified') : latest ? undefined : empty(),
+      related: latest && (() => ({
+        label: t('mintFacilityLatest'), entries: [{ action: latest, label: describeAction(latest).label }],
+      })),
+    };
+  }
+
   function describeAction(action) {
+    if (action.facility) return describeFacility(action);
     const { reason, evidence } = reasonFor(action);
     const pressing = action.type === 'press';
     const who = pressing ? action.to : action.from;
@@ -100,7 +153,6 @@ export function mintHud({ state, period }, { reasonFor, roles, report, merged })
 
   const actions = state.recentActions.slice().reverse().map(describeAction);
   const totals = (source, key, format) => MINT_SYMBOLS.map(symbol => `${format(source[symbol][key])} ${symbol}`).join(' / ');
-  const shift = state.shift.totals;
   const chartTitle = t('mintChart');
   return {
     title: t('venuePeriodTitle', { place: t('venueMintTitle'), n: shiftNumber(period.start) }),

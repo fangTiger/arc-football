@@ -21,6 +21,8 @@
 .venue-shell[data-venue=vault] .venue-detail dl {gap: 7px 10px}
 .venue-shell[data-venue=vault] .venue-detail-note {color: #c0cecc;line-height: 1.48;margin: 8px 0}
 .venue-shell[data-venue=vault] .vault-flow {width: 100%;height: auto;display: block}
+.venue-shell[data-venue=vault] .vault-flow-summary {padding: 0 8px;color: #c5e6df;font-size: 13px}
+.venue-shell[data-venue=vault] .vault-flow-summary ul {padding-left: 16px;line-height: 1.6;font-variant-numeric: tabular-nums}
 .venue-shell[data-venue=vault] .vault-pairs {width: 100%;border-collapse: collapse;font-size: 13px;text-align: left}
 .venue-shell[data-venue=vault] .vault-pairs :is(th,td) {padding: 7px 4px;border-bottom: 1px solid var(--vault-border)}
 .venue-shell[data-venue=vault] .vault-pairs td > span:where(:not(.hex-chip)) {display: block;color: #c5e6df;white-space: nowrap}

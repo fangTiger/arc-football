@@ -101,3 +101,10 @@ TBD - created by archiving change add-venue-mint. Update Purpose after archive.
 - **WHEN** 打开造币厂总览
 - **THEN** 高窗区域能看到冷色天光，整体曝光高于升级前
 
+### Requirement: 造币厂固定设施交互
+冲压机、净发行表盘、三条原因传送带、本期黑板和熔炉 SHALL 常驻可拾取且悬停高亮。点击 SHALL 打开本期铸销、净发行曲线、分类明细及最近一笔、本期报告或销毁明细。空数据 SHALL 显示说明，固定设施不得夺取临时动作的点击。
+
+#### Scenario: 造币厂固定设施交互
+- **WHEN** 用户点击有记录的原因传送带
+- **THEN** 能查看汇总并从最新一笔打开已有交易详情
+

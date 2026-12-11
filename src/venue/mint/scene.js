@@ -1,7 +1,7 @@
-import { pickTarget } from '../interact.js';
+import { pickPoint, pickTarget } from '../interact.js';
 import { createAmbient, patrol, walk, work } from '../ambient.js';
 import { formatSummaryAmount as formatAmount } from '../amount.js';
-import { reasonForAction } from './reasons.js';
+import { mintLane, reasonForAction } from './reasons.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { rng } from '../../render/textures.js';
@@ -27,7 +27,6 @@ const shots = {
   EURC: view([17, 5.5, 10.4], [20.8, 3, -2.2], 43),
 };
 const at = action => action.symbol === 'EURC' ? EURC : action.type === 'press' ? PRESS : FURN;
-const laneFor = reason => reason.startsWith('cctp-') ? 'bridge' : reason.startsWith('gateway-') ? 'vault' : 'other';
 const exits = Object.fromEntries(Object.entries(HOLES).map(([lane, x]) => [lane, x - .55]));
 const impact = .24;
 
@@ -87,7 +86,7 @@ function clearResources(scene) {
   scene.clear();
 }
 
-export function createInterior({ markTransaction, engine, showReport, showDetail, net, runtime }) {
+export function createInterior({ markTransaction, engine, showReport, showDetail, showTab, net, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#111318');
   scene.fog = new THREE.FogExp2('#1a222e', .009);
@@ -137,6 +136,8 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   });
 
   const queue = createActionQueue(), batches = { USDC: coinBatch(scene, 'USDC'), EURC: coinBatch(scene, 'EURC') };
+  const facilityRoots = new Map(machines.facilities.map(([id, root]) => [root, id]));
+  const fixedTargets = [...facilityRoots.keys(), ...machines.beltTargets.keys()];
   const steam = buildParticles(scene, 'steam', 240), sparks = buildParticles(scene, 'spark', 220);
   const heat = buildParticles(scene, 'heat', 36);
   const effects = [], flying = [], particles = [];
@@ -219,7 +220,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
         tilt = Math.sin(progress * Math.PI) * angle;
       } else {
         // 进入支线前允许按最新原因从当前位置改道，保留本帧到达分岔后剩余的路程。
-        const lane = coin.lane ?? laneFor(reasonForAction(action, state).reason);
+        const lane = coin.lane ?? mintLane(reasonForAction(action, state).reason);
         advanceCoinBelt(coin, lane, exits, Math.min(dt, age - slide) * BELT_V * 1.7);
         actor.position.set(coin.x, hub.y, hub.z + lateral - coin.depth);
         if (actor.position.z < BACK - 1) { flying.splice(i, 1); continue; }
@@ -453,17 +454,47 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
   }
 
   cameraUpdate(0, performance.now());
-  const stats = () => ({ propOcclusion });
+  const stats = () => ({
+    propOcclusion,
+    facilityPoints: Object.fromEntries(machines.facilities.filter(([, , anchor]) => anchor)
+      .map(([id, , anchor]) => [id, pickPoint(anchor, camera, canvas)])),
+  });
   runtime.interiorStats = stats;
+  function resolve(hit) {
+    const { object, instanceId } = hit;
+    if (object === batches.USDC.mesh) return pickTarget(hit, batches.USDC.links[instanceId]);
+    if (object === batches.EURC.mesh) return pickTarget(hit, batches.EURC.links[instanceId]);
+    if (object.visible && object.userData.action) return pickTarget(hit, object.userData.action);
+    const lane = machines.beltTargets.get(object)?.(instanceId);
+    if (lane) return { ...pickTarget(hit, lane), fallback: true };
+    for (let root = object; root; root = root.parent) {
+      const facility = facilityRoots.get(root);
+      if (facility) return { ...pickTarget(hit, facility, root), fallback: true };
+    }
+  }
+
+  function select({ value }) {
+    if (typeof value !== 'string') return showDetail(value);
+    if (value === 'dial') return showTab(1);
+    if (value === 'board') {
+      const start = Math.floor(Date.now() / MINT_SHIFT_MS) * MINT_SHIFT_MS;
+      const shift = state?.shift.start === start ? state.shift : undefined;
+      const data = summarizeMintShift(shift, action => reasonForAction(action, state));
+      const empty = data.timeline.length === 0;
+      showReport(() => {
+        const report = buildShiftReport({ start, end: start + MINT_SHIFT_MS, empty, data }, { lang: lang(), net });
+        return empty ? { ...report, metrics: [] } : report;
+      });
+      return false;
+    }
+    return showDetail({ facility: value, key: 'mint-facility-' + value });
+  }
+
   return {
     interaction: {
       handlesDrag: true,
-      targets: () => [batches.USDC.mesh, batches.EURC.mesh, machines.flameBlue, machines.flameE]
-        .filter(object => object.isInstancedMesh ? object.count > 0 : object.visible && object.userData.action),
-      resolve: hit => pickTarget(hit, hit.object.isInstancedMesh
-        ? batches[hit.object === batches.USDC.mesh ? 'USDC' : 'EURC'].links[hit.instanceId]
-        : hit.object.userData.action),
-      onSelect: ({ value }) => showDetail(value),
+      targets: () => [...fixedTargets, ...[batches.USDC.mesh, batches.EURC.mesh].filter(mesh => mesh.count > 0)],
+      resolve, onSelect: select,
     },
     scene, camera, ambient, stats, grade: { ...VENUE_GRADE, exposure: 1.13 }, apply, resume, suspend, localize, update, snapshot, roll,
     dispose() {

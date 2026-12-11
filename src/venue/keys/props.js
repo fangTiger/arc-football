@@ -46,8 +46,8 @@ function benchTools(scene, bench, bevel, steel, brass, dark) {
 
 function lockDisplay(scene, bevel, brass, steel, dark) {
   const board = new THREE.Group();
-  board.position.set(5.79, 3.03, -1.98);
-  board.rotation.y = -Math.PI / 2;
+  board.position.set(6.93, 3.48, -3.59);
+  board.rotation.y = -.13;
   scene.add(board);
   mesh(board, bevel, dark, 0, 0, 0, 2.14, 2.48, .17);
   mesh(board, cube, surface('#535a50'), 0, 0, .089, 1.95, 2.29, .027);
@@ -115,7 +115,7 @@ function hangingSign(scene, brass) {
   for (const [x0, x1, y0, y1] of [[.22, .84, -.095, .095], [.46, .59, -.21, -.095], [.59, .70, -.15, -.095], [.70, .84, -.25, -.095]]) {
     mesh(sign, cube, metal, (x0 + x1) / 2, (y0 + y1) / 2, depth / 2, x1 - x0, y1 - y0, depth);
   }
-  const x = .73, y = 5.43, z = -.70, ceiling = 6.14;
+  const x = .73, y = 5.78, z = -.70, ceiling = 7.55;
   sign.position.set(x, y, z);
   scene.add(sign);
   for (const [dx, top] of [[0, .258], [.76, .095]]) {

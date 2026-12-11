@@ -15,6 +15,7 @@ export function classifyReason(kind, logs, roles) {
 }
 
 export const reasonKey = ({ ref }) => ref.tx + ':' + ref.logIndex;
+export const mintLane = reason => reason?.startsWith('cctp-') ? 'bridge' : reason?.startsWith('gateway-') ? 'vault' : 'other';
 
 /** 定位已排队的动作时优先读取最新判定。 */
 export function reasonForAction(action, state) {

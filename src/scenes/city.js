@@ -416,10 +416,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
     hud = createCityHud({ places, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter,
-      openCinema(ep) {
+      openCinema(ep, autoplay) {
         const place = placeContext, signal = place.signal;
         void import('../cinema/open.js').then(({ openEpisodeRoute }) => {
-          if (!signal.aborted) openEpisodeRoute(ep.slug, { go: changeScene, place });
+          if (!signal.aborted) openEpisodeRoute(ep.slug, { go: changeScene, place, autoplay });
         }).catch(error => console.warn('放映入口加载失败：', error));
       },
     });

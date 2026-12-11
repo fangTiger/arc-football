@@ -1,4 +1,4 @@
-import { pickTarget } from '../interact.js';
+import { pickPoint, pickTarget } from '../interact.js';
 import { createAmbient, patrol, work } from '../ambient.js';
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
@@ -117,11 +117,13 @@ export function createCustomerPose(phase) {
   };
 }
 
-export function createInterior({ markTransaction, engine, net, showReport, showDetail, runtime }) {
+export function createInterior({ markTransaction, engine, net, showReport, showDetail, showTab, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#182226');
   const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .12, 66);
   const hall = buildHall(scene);
+  const facilities = new Map(hall.facilities.map(([id, root, face]) => [root, { id, face }]));
+  const fixedTargets = [...facilities.keys()];
   const capsule = movingCapsule(scene);
   const index = scene.children.length;
   const van = createVehicleMeshes(scene, 1, { detail: true });
@@ -244,16 +246,28 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
   clearActors();
   lightPoint.copy(target);
   tickCamera(0);
+  function resolve(hit) {
+    const action = van.action(hit);
+    if (action) return pickTarget(hit, action);
+    for (let root = hit.object; root; root = root.parent) {
+      if (root === capsule.root) return current && capsuleOn ? pickTarget(hit, current, root) : undefined;
+      const facility = facilities.get(root);
+      if (facility) return { ...pickTarget(hit, facility.id, facility.face), fallback: true };
+    }
+  }
+
   return {
     scene, camera, ambient, grade, apply, suspend,
     interaction: {
-      targets: () => [...van.targets(), ...(current && capsuleOn ? [capsule.root] : [])],
-      resolve: hit => {
-        const action = van.action(hit);
-        return action ? pickTarget(hit, action) : pickTarget(hit, current, capsule.root);
+      targets: () => [...fixedTargets, ...van.targets(), ...(current && capsuleOn ? [capsule.root] : [])],
+      resolve,
+      onSelect({ value }) {
+        if (value === 'dispatch') return showTab(1);
+        return showDetail(typeof value === 'string' ? { facility: value, key: 'vault-facility-' + value } : value);
       },
-      onSelect: ({ value }) => showDetail(value),
     },
+    facilityPoints: () => Object.fromEntries(hall.facilities.map(([id, , face]) =>
+      [id, pickPoint(face, camera, engine.renderer.domElement)])),
     localize: hall.localize,
     snapshot: (bounds, value) => buildVaultReport(value, bounds),
     roll(snapshot) {
@@ -278,6 +292,7 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
       customers: customers.slice(), played, queued: queue.length, capsule: capsuleOn, vehicle: vanOn, frameMs: Number(frame.toFixed(2)) }),
     dispose() {
       suspend();
+      runtime.facilityPoints = runtime.animation = undefined;
       hall.mirror.dispose();
       hall.task.shadow.dispose();
       disposeScene(scene);

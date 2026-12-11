@@ -1,4 +1,3 @@
-import './i18n.js';
 import './vault.css';
 import { bus } from '../../bus.js';
 import { defineVenue } from '../define.js';
@@ -20,6 +19,7 @@ export async function loadVault(net) {
       replaySupply = true;
       const interior = createInterior({ ...context, runtime });
       runtime.animation = interior.stats;
+      runtime.facilityPoints = interior.facilityPoints;
       return interior;
     } }),
     rules: {
@@ -49,7 +49,7 @@ export async function loadVault(net) {
         net: Number(score.netRaw) / 1e6, hottest: score.hottest, batches: score.batches, nonUsdc: score.nonUsdc },
       actions: rows.length,
       pairs: { matched: pairs.filter(pair => pair.supplyRef).length, total: pairs.length },
-      backfill, replayed, animation: runtime.animation?.(), render: debug.place?.().render,
+      backfill, replayed, animation: runtime.animation?.(), facilityPoints: runtime.facilityPoints?.(), render: debug.place?.().render,
     };
   };
   return venue;

@@ -13,7 +13,6 @@ registerTranslations({
   en: {
     cityIntroWhat: "What it is",
     cityIntroSee: "Inside",
-    cityIntroNow: "Now",
     cityEnterAgain: "Click again to enter",
     cityEnterOr: "or click the building again",
     cityMintLabel: "Mint",
@@ -187,7 +186,6 @@ registerTranslations({
   zh: {
     cityIntroWhat: "这是什么",
     cityIntroSee: "进去能看到",
-    cityIntroNow: "此刻",
     cityEnterAgain: "再点一下进入",
     cityEnterOr: "或再点一下建筑",
     cityMintLabel: "铸造",

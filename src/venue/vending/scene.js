@@ -5,25 +5,29 @@ import { bus } from '../../bus.js';
 import { cameraFollow } from '../camera-follow.js';
 import { VENUE_GRADE } from '../scene-kit.js';
 import { buildAlley } from './alley.js';
+import { STAIR } from './courtyard.js';
 import { createCustomers, CUSTOMER_LIMIT } from './customers.js';
 import { dispenseGlow } from './effects.js';
 import { summarizeSales, vendingReport } from './report.js';
 import { machineFor, QUEUE_MS, queueSize } from './rules.js';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
-const grade = { ...VENUE_GRADE, exposure: 1.1, bloom: [.29, .52, .8], contrast: 1.03, vig: .72 };
-const from = new THREE.Vector3(-.55, 3.42, 12.6);
-const toward = new THREE.Vector3(2.72, 2.27, -.2);
+const grade = { ...VENUE_GRADE, exposure: 1.07, bloom: [.25, .54, .86], contrast: 1.03, vig: .64 };
+const from = new THREE.Vector3(-.80, 5.65, 17.6);
+const toward = new THREE.Vector3(1.20, 3.13, -10.5);
 const intakeTime = .16;
 const serviceEnd = 1.65;
 const key = action => action.ref.tx + ':' + action.ref.logIndex;
 
-export function createInterior({ markTransaction = () => {}, engine, net, showReport, showDetail, refreshHud, runtime, runners }) {
+export function createInterior({ markTransaction = () => {}, engine, net, showReport, showDetail, showTab, refreshHud, runtime, runners }) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#1c2435');
-  scene.fog = new THREE.FogExp2('#222a3b', .023);
-  const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, .10, 85);
+  scene.background = new THREE.Color('#2c3851');
+  scene.fog = new THREE.FogExp2('#313950', .019);
+  const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .10, 85);
   const { machines, rain, spinFan } = buildAlley(scene);
+  const machineTargets = machines.map(({ shell }) => shell);
+  const approachRay = new THREE.Raycaster();
+  const cabinetDirection = new THREE.Vector3(), screenPoint = new THREE.Vector3();
   const customers = createCustomers(scene);
   const canvas = engine.renderer.domElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -45,22 +49,30 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
   const active = [], visible = [];
   const highlight = new THREE.Vector3();
   const outletTint = new THREE.Color();
-  const lastStart = Array(4).fill(-Infinity), flashed = Array(4).fill(-Infinity);
+  const lastStart = machines.map(() => -Infinity), flashed = machines.map(() => -Infinity);
   let state, time = 0, intake = -Infinity, flip = -Infinity, director, playing = false, played = 0;
-  let listeners, pointer, yaw = 0, pitch = 0;
+  let listeners, pointer, hovering, yaw = 0, pitch = 0;
   runtime.refresh = refreshHud;
   runtime.animation = () => ({
     active: visible.length, uniqueCustomers: new Set(visible.map(({ address }) => address)).size, queued: pending.length, line: visible.filter(entry => entry.line).length,
     regulars: visible.filter(({ action }) => action.regular).length, played,
     dispensing: machines.map(({ product }) => product.visible),
   });
+  runtime.machinePoints = () => {
+    const rect = canvas.getBoundingClientRect();
+    camera.updateWorldMatrix(true, false);
+    return machineTargets.map(shell => {
+      shell.localToWorld(screenPoint.set(0, 2.37, .566)).project(camera);
+      return [rect.left + (screenPoint.x + 1) * rect.width / 2, rect.top + (1 - screenPoint.y) * rect.height / 2];
+    });
+  };
 
-  // 背景路线在左侧通道，观看点留在机器交互区之外。
+  // 常客和等候人物经过天井深处，实际交易动作保留各自的路线。
   const ambient = createAmbient({ scene, seed: 945, baseline: 12, minimum: 4,
     recent: () => state?.recent ?? [],
-    actors: Array.from({ length: 5 }, (_, i) => {
-      const x = -2.70 + (i % 2) * .63;
-      const look = [x, .02, -3.5 - i * 1.13], entry = [x, .02, 1.6 - i * .92], exit = [x - .12, .02, -10.4];
+    actors: Array.from({ length: 9 }, (_, i) => {
+      const x = -3.0 + i * .7;
+      const look = [x, .02, -6.7 - i * 1.28], entry = [x + .9, .02, 4.6 - i * 1.92], exit = [x - .12, .02, -32.4];
       const route = i % 2 ? [exit, look, entry] : [entry, look, exit];
       return { phase: .18 + i * .14, loop: [
         walk(...route.slice(0, 2)), work('wait', look, 0, [1.15, 2.6]), walk(...route.slice(1)),
@@ -93,7 +105,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     if (index === -1) return;
     const [action] = pending.splice(index, 1);
     const machine = machineFor(action.payee, state.assignment);
-    const walk = 1.55 + machine * .47;
+    const walk = machines[machine].front.y ? 4.1 : 1.75 + machine * .34;
     active.push({ action, machine, walk, start: time, arrived: false, released: false });
     lastStart[machine] = intake = time;
   }
@@ -104,11 +116,19 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     const age = time - entry.start;
     const approach = clamp(age / walk, 0, 1);
     const leave = clamp((age - walk - serviceEnd) / (2.1 + .25 * machine), 0, 1);
-    const x = approach < 1 ? lerp(-.48, front.x, approach ** 3) : lerp(front.x, -.95, Math.min(1, 2.5 * leave));
-    const z = approach < 1 ? lerp(9.3, front.z, approach) : lerp(front.z, 11.4, leave);
-    const angle = approach < .94 ? Math.atan2(front.z - 9.3, -.48 - front.x)
-      : leave ? 1.42 - .45 * (1 - leave) : -2.15;
-    return { x, z, yaw: angle, speed: approach < 1 || leave > 0 ? 2.45 : 0, regular: action.regular, address: action.payer, leave };
+    const travel = leave ? 1 - leave : approach;
+    const startZ = Math.min(9.8, front.z + 6.1);
+    let x = lerp(-.48, front.x, travel ** 1.45), y = 0, z = lerp(startZ, front.z, travel);
+    let angle = approach < .94 ? Math.atan2(front.z - startZ, -.48 - front.x) : -machines[machine].shell.rotation.y - Math.PI / 2;
+    if (front.y) {
+      const stair = clamp(travel / .78, 0, 1), hall = clamp((travel - .78) / .22, 0, 1);
+      x = lerp(STAIR.x, front.x, hall);
+      y = STAIR.height * stair;
+      z = lerp(lerp(STAIR.start, STAIR.end, stair), front.z, hall);
+      if (travel < .78) angle = -Math.PI / 2;
+    }
+    if (leave) angle += Math.PI;
+    return { x, y, z, yaw: angle, speed: approach < 1 || leave > 0 ? 2.45 : 0, regular: action.regular, address: action.payer, leave };
   }
 
   function serve(entry, runnersUsed, dt) {
@@ -134,7 +154,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     if (!runnersUsed.has(machine)) {
       runnersUsed.add(machine);
       const appear = smoothstep(age, 0, .24) * (1 - smoothstep(age, 1.26, serviceEnd));
-      customers.add(machine, { x: runner.x - (1 - appear) * .70, z: runner.z + (1 - appear) * .40,
+      customers.add(machine, { x: runner.x - (1 - appear) * .70, y: runner.y, z: runner.z + (1 - appear) * .40,
         address: runners.peek(action.ref.tx), runner: true, yaw: -2.24,
         speed: appear < .9 ? 1.15 : 0, reach: Math.sin(leap * Math.PI) }, dt, time);
     }
@@ -179,7 +199,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
       candidates.sort((a, b) => Number(waiting?.has(key(b)) ?? false) - Number(waiting?.has(key(a)) ?? false) || b.at - a.at);
       for (const [index, action] of candidates.slice(0, count).entries()) {
         if (visible.length === CUSTOMER_LIMIT) break;
-        const pose = { x: -2.48 + data.machine * .69 + (line % 2) * .11, z: 6.55 - index * .75,
+        const pose = { x: -1.02 + data.machine * .79 + (line % 2) * .11, z: 6.12 - index * .75,
           yaw: -1.96, speed: 0, address: action.payer, regular: action.regular };
         customers.add(visible.length, pose, dt, time);
         visible.push({ ...pose, action, line: true });
@@ -187,7 +207,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
       }
     }
     customers.end();
-    visible.forEach(({ x, z }, index) => hitTargets[index].position.set(x, 1.08, z));
+    visible.forEach(({ x, y = 0, z }, index) => hitTargets[index].position.set(x, y + 1.08, z));
   }
 
   function aim(dt, now) {
@@ -197,11 +217,11 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
       camera.position.x += .095 * Math.sin(now / 3700);
       camera.position.y += .055 * Math.sin(now / 3900);
       const age = time - (director?.start ?? Infinity);
-      if (age >= 0 && age < 3.1 && cameraFollow.get() && !pointer) {
+      if (age >= 0 && age < 3.1 && cameraFollow.get() && !pointer && !hovering) {
         const { front } = machines[director.machine];
         const strength = smoothstep(age, 0, .55) * (1 - smoothstep(age, 1.68, 3.10));
-        camera.position.lerp(shot.set(-1.8, 2.54, front.z + 3.75), .76 * strength);
-        target.lerp(shot.set(front.x + .24, 1.41, front.z - .2), .88 * strength);
+        camera.position.lerp(shot.set(front.x * .25, front.y + 3.55, front.z + 5.5), .76 * strength);
+        target.lerp(shot.set(front.x, front.y + 1.62, front.z - .2), .88 * strength);
       }
     }
     if (!pointer) { yaw = damp(yaw, 0, 5, dt); pitch = damp(pitch, 0, 5, dt); }
@@ -244,7 +264,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     playing = false;
     listeners?.abort();
     if (pointer && canvas.hasPointerCapture(pointer.id)) canvas.releasePointerCapture(pointer.id);
-    pointer = director = null;
+    pointer = director = hovering = null;
     yaw = pitch = 0;
     pending.length = active.length = 0;
     lastStart.fill(-Infinity); flashed.fill(-Infinity);
@@ -257,8 +277,8 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
     const real = Date.now();
     advance(dt, real);
     aim(dt, now);
-    for (const { action, x, z, line } of visible) {
-      if (!line) markTransaction(action, highlight.set(x, 1.26, z), 70);
+    for (const { action, x, y = 0, z, line } of visible) {
+      if (!line) markTransaction(action, highlight.set(x, y + 1.26, z), 70);
     }
     rain(time);
     if (!motion.matches) spinFan(time);
@@ -277,9 +297,27 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
   return { scene, camera, ambient, grade, apply, update, resume, suspend, roll, snapshot,
     interaction: {
       handlesDrag: true,
-      targets: () => hitTargets.slice(0, visible.length),
-      resolve: hit => pickTarget(hit, visible[hit.object.userData.customer]?.action),
-      onSelect: ({ value }) => showDetail(value),
+      targets: () => [...machineTargets, ...hitTargets.slice(0, visible.length)],
+      resolve(hit) {
+        const cabinet = hit.object.parent;
+        if (cabinet?.userData.machine != null) return pickTarget(hit, cabinet.name, cabinet);
+        // 顾客面前仍可点人，顾客背后露出的机身上半部保留机器入口。
+        if (hit.object.userData.customer != null) {
+          const origin = camera.position;
+          approachRay.set(origin, cabinetDirection.copy(hit.point).sub(origin).normalize());
+          for (const behind of approachRay.intersectObjects(machineTargets, true)) {
+            const machine = behind.object.parent;
+            if (behind.point.y - machine.position.y >= 1.91) return pickTarget(behind, machine.name, machine);
+          }
+        }
+        return pickTarget(hit, visible[hit.object.userData.customer]?.action);
+      },
+      onHover: target => { hovering = target; },
+      onSelect({ value, root }) {
+        if (root.userData.machine == null) return showDetail(value);
+        runtime.machine = root.userData.machine;
+        return showTab(1);
+      },
     },
     setQuiet(value) {
       if (idle && !value.idle) flip = -Infinity;
@@ -302,7 +340,7 @@ export function createInterior({ markTransaction = () => {}, engine, net, showRe
       });
       resources.forEach(resource => resource.dispose());
       scene.clear();
-      runtime.animation = runtime.refresh = undefined;
+      runtime.animation = runtime.refresh = runtime.machinePoints = undefined;
       engine.renderer.renderLists.dispose();
     },
   };

@@ -1,7 +1,7 @@
 import { t } from '../../world/i18n-city.js';
 import { elapsedMinutes } from '../hud/quiet.js';
 import { copyField, field, getRows, percent, time } from '../market-hud.js';
-import { tokenLabel } from './names.js';
+import { boardTitle, tokenLabel } from './names.js';
 import { launchpadSummary } from './rules.js';
 
 export const PAGE_SIZE = 4;
@@ -37,9 +37,8 @@ function drawBoard(document, select, score, runtime, describeAction) {
   const list = document.createElement('ol');
   for (const event of score.ranked.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
     const item = document.createElement('li'), button = document.createElement('button');
-    const { name, symbol } = tokenLabel(runtime.names, event.address);
     button.type = 'button';
-    button.textContent = name + ' · ' + symbol;
+    button.textContent = boardTitle(runtime.names, event.address);
     const count = document.createElement('span');
     count.textContent = String(event.handoffs);
     count.setAttribute('aria-label', t('launchpadHandoffs') + ' ' + event.handoffs);

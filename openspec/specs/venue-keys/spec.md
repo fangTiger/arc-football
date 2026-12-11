@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-bazaar-keys. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: 磨钥匙
 钥匙铺 SHALL 把每次 USDC 或 EURC 的 ERC-20 Approval，以及每次 Permit2 Approval，映射为磨一把钥匙挂上墙。钥匙铺 SHALL 每 12 秒用 1 个合并过滤条件查询 USDC、EURC、Permit2 地址与两种 Approval 签名，降级时间隔为 24 秒，地图抽样复用该过滤条件。解析时只接受 USDC 或 EURC 发出的 ERC-20 Approval，以及 Permit2 发出的 Permit2 Approval。钥匙属性为：齿数 = clamp(⌈log10 额度⌉, 1, 12)，钥匙环颜色 = 代币；额度为无限（ERC-20 为 2^256−1，Permit2 为 2^160−1）时磨出发红光的“万能钥匙”，并亮起通用安全提示；额度为 0 时为“钥匙回收”，钥匙投进回收桶。Permit2 的到期时间显示为钥匙上的沙漏。墙上最多 300 把钥匙，超出时覆盖最旧的。reducer MUST 是纯函数，每个动作带 `ref` 和 `reason`。
 
@@ -63,3 +61,11 @@ TBD - created by archiving change add-venue-bazaar-keys. Update Purpose after ar
 - **THEN** 远景可读出钥匙剪影，聚焦画面容纳整栋建筑、台阶和介绍卡
 - **AND** 钥匙流光在近景缓慢播放，减少动态效果时定格
 - **AND** 车道及相邻标注可正常通行和点击，原有进场方式继续可用
+
+### Requirement: 扩大锁匠店堂
+店堂 SHALL 扩至原面积约两倍以上，以完整取景展示柜台、数据钥匙墙、锁具陈列、工坊、等候区、临街橱窗及暖金灯光。既有榜单、回收桶语义与规则 SHALL 保持。
+
+#### Scenario: 扩大锁匠店堂
+- **WHEN** 用户进入钥匙铺
+- **THEN** 能看到完整店堂并继续查看原有可点击物
+

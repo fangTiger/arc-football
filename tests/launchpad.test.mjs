@@ -1,3 +1,4 @@
+import '../src/venue/launchpad/copy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setCityQueryState } from '../src/city/query-state.js';
@@ -189,12 +190,11 @@ test('发射流水的未知代币用缩写地址和破折号展示，转手指�
   assert.equal(partial.metrics[2].label, pending.metrics[2].label);
 });
 
-test('名称牌上行只放名称、下行只放一次地址', async () => {
-  const { plateLabel } = await import('../src/venue/launchpad/names.js');
-  const a = '0x659ba0000000000000000000000000000000777' + '7';
-  const text = { loading: '读取名称中', unnamed: '未命名' };
-  assert.deepEqual(plateLabel(new Map(), a, text), { title: '读取名称中', address: '0x659b…7777' });
-  assert.deepEqual(plateLabel(new Map([[a, {}]]), a, text), { title: '未命名', address: '0x659b…7777' });
-  assert.deepEqual(plateLabel(new Map([[a, { name: 'dog', symbol: 'dog' }]]), a, text), { title: 'dog', address: '0x659b…7777' });
-  assert.deepEqual(plateLabel(new Map([[a, { symbol: 'TWO' }]]), a, text), { title: 'TWO', address: '0x659b…7777' });
+test('今日发射榜只用代币名称，缺少名称时显示读取状态', async () => {
+  const { boardTitle } = await import('../src/venue/launchpad/names.js');
+  const a = '0x659ba00000000000000000000000000000007777';
+  assert.match(boardTitle(new Map(), a), /读取名称|Reading name/);
+  assert.match(boardTitle(new Map([[a, {}]]), a), /未命名|Unnamed/);
+  assert.equal(boardTitle(new Map([[a, { name: 'dog', symbol: 'DOG' }]]), a), 'dog');
+  assert.match(boardTitle(new Map([[a, { symbol: 'TWO' }]]), a), /未命名|Unnamed/);
 });
