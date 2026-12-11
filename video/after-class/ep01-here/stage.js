@@ -1,4 +1,4 @@
-// 第 1 集《到！》v5 一镜到底：全片只有售货机巷一个场景，U 老师、小 402、贩卖机从头到尾都在场上；
+// 第 1 集《到！》v5 一镜到底（结尾：贩卖机要打分，小 402 用 402 收打分费，把多花的钱要回来）：全片只有售货机巷一个场景，U 老师、小 402、贩卖机从头到尾都在场上；
 // 镜头只推近、拉远，不硬切；道具跟着台词出现。段落 b1–b4 只提供台词时间（剧本见 docs/video/after-class/ep01-here-script.md）
 import { K, pose, show, prog, bump, shake, lerp, clamp, easeIn, easeOut, h, frag, L } from '../src/core.js'
 import { Actor } from '../src/cast.js'
@@ -28,7 +28,8 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const smokeB = put(world, P.smoke(170), 9), smokeV = put(world, P.smoke(220), 9)
   const tag = put(world, P.sticker(L('402 = 先付钱', '402 = PAY FIRST'), { bg: '#ff3b4f', fs: 54, rot: 4 }), 16)
   const coins = [0, 1, 2].map(() => put(world, P.coin(56), 8))
-  const change = put(world, P.coin(84), 10)
+  const change = put(world, h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' } }, P.coin(84),
+    h('div', { style: { font: '900 36px var(--num)', color: '#ffd23f', textShadow: '0 2px 6px #000' } }, '$0.002')), 10)
   const arrow = put(world, frag('<svg width="220" height="60" viewBox="0 0 220 60"><path d="M0 30 H186" stroke="#fff" stroke-width="12" stroke-linecap="round"/><path d="M166 6 L216 30 L166 54Z" fill="#fff"/></svg>'), 8)
   const egg = put(ui, P.egg(L('0.006：机器付款的真实中位数，2026-11 实测', '$0.006: real median robot payment, Nov 2026')), 19)
   const cnt = put(ui, P.counter(L('买了几口', 'Bites bought')), 12), num = cnt.querySelector('.cn-n')
@@ -46,8 +47,9 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const BUY = [b3.ge(0, .1), b3.ge(2, .05)]                    // 前两口
   const M0 = b3.ge(2, .2), M1 = M0 + 3.4                        // 快进：2 → 167 口
   const PRINT = b3.ge(2, 3.7)
-  const SQ = b4.gc(0, -.9)                                      // 小 402 眯眼
-  const SPIT = b4.gm(2, .62), FRY = b4.ge(2, .1)                // 吐零钱、贩卖机冒烟
+  const SQ = b4.gc(2, -.4)                                      // 小 402 眯眼：“402！打分要先付钱”
+  const SPIT = b4.gm(4, .75), FRY = SPIT + .3                   // 贩卖机付打分费、冒烟
+  const STARS = b4.gc(5)                                        // 五星好评
   const END = end.t0
   const vend402 = [[b1, 3], [b1, 6], [b1, 8], [b3, 1]].map(([s, i]) => [s.gc(i, -.05), s.ge(i, .45)])
 
@@ -60,14 +62,16 @@ export function build(root, { b1, b2, b3, b4, end }) {
   move(b2.gc(4, 0), b2.gc(4, .9), { x: 720, y: 700, s: 1.12 })
   move(b3.gc(0, -.3), b3.gc(0, .6), { x: 1040, y: 700, s: 1.14 })        // 买买买：中景
   move(M0, M0 + .8, { x: 960, y: 540, s: 1 })
-  move(b4.t0 + .1, SQ + .2, { x: 760, y: 700, s: 1.38 })                // 推近眯眼的小 402
-  move(b4.gc(1, -.55), b4.gc(1, -.3), { x: VX, y: 540, s: 2, e: easeOut })  // 甩到贩卖机的脸：“……到？”
-  move(b4.gc(2, .3), b4.gc(2, 1.3), { x: 1040, y: 700, s: 1.12 })
-  move(b4.gc(3, -.2), b4.gc(3, .7), { x: 960, y: 540, s: 1 })
+  move(b4.t0 + .1, b4.gc(0, .4), { x: VX - 120, y: 660, s: 1.3 })       // 贩卖机：“请为本次购物打分”
+  move(b4.gc(1, -.35), b4.gc(1, .2), { x: 820, y: 700, s: 1.3 })        // 小 402 眼睛一亮
+  move(b4.gc(2, -.3), b4.gc(2, .3), { x: 760, y: 700, s: 1.4 })
+  move(b4.gc(3, -.55), b4.gc(3, -.3), { x: VX, y: 540, s: 2, e: easeOut })  // 甩到贩卖机的脸：“……到？”
+  move(b4.gc(4, .3), b4.gc(4, 1.3), { x: 1040, y: 700, s: 1.12 })
+  move(b4.gc(6, -.2), b4.gc(6, .7), { x: 960, y: 540, s: 1 })
 
   const U_keys = [[0, { x: UX }], [b2.gc(2, 0), { x: UX }], [b2.gc(2, 1.4), { x: 330 }], [b3.gc(0, -.2), { x: 330 }], [b3.gc(0, .8), { x: 280 }]]
   const B_keys = [[0, { x: -170, e: easeOut }], [1.25, { x: BX }], [b3.gc(0, .1), { x: BX }], [b3.gc(0, .9), { x: 720 }]]
-  const sips = [2.6, b1.gc(6), b2.gc(1), b4.gc(3, -.4)]
+  const sips = [2.6, b1.gc(6), b2.gc(1), b4.gc(6, -.4)]
 
   return t => {
     // 镜头
@@ -78,16 +82,18 @@ export function build(root, { b1, b2, b3, b4, end }) {
     const n = count(t)
     const montage = t > M0 && t < M1
     const say402 = vend402.some(([a, b]) => t >= a && t < b) || (montage && Math.floor(n) % 2 === 0)
-    const blink = (t > b4.gc(1, -.35) && t < b4.gc(1, -.22)) || (t > b4.ge(1, .3) && t < b4.ge(1, .42))
+    const blink = (t > b4.gc(3, -.35) && t < b4.gc(3, -.22)) || (t > b4.ge(3, .3) && t < b4.ge(3, .42))
     let vf = say402 ? P.face.red402() : blink ? P.face.blink() : P.face.flat()
     if (t > b2.gm(2, .55) && t < CRASH) vf = P.face.red402()
-    if (t > b4.gc(2, .1) && t < SPIT) vf = Math.floor((t - b4.gc(2)) * 2.5) % 2 ? P.face.door() : P.face.flat()
-    if (t > FRY) vf = P.face.spiral()
+    if (t > b4.gc(0, -.15) && t < b4.gc(2, -.1)) vf = rate(0)        // 请打分：五颗灰星
+    if (t > b4.gc(4, .1) && t < SPIT) vf = Math.floor((t - b4.gc(4)) * 2.5) % 2 ? P.face.door() : P.face.flat()
+    if (t > SPIT + .1) vf = P.face.spiral()
+    if (t > STARS - .05) vf = rate(Math.min(5, Math.floor(prog(t, STARS - .05, .5) * 5) + 1))  // 小 402 给了五星
     vend.overlay('face', 'vendFace', vf)
     const pz = vend.layers.glass.querySelector('svg')
     pz.style.clipPath = `inset(0 0 ${(clamp((n - 1) / 166) * 100).toFixed(1)}% 0)`
     vend.update(t, { x: VX, y: G, r: shake(t, FRY, 3, 2.2, 30) + shake(t, SPIT - .25, 2, .3, 50) })
-    pose(smokeV, { x: VX + 90, y: 330 - ((t - FRY) * 50) % 30, o: prog(t, FRY, .4) * (1 - prog(t, END - .2, .3)) }, 'c')
+    pose(smokeV, { x: VX + 90, y: 330 - ((t - FRY) * 50) % 30, o: prog(t, FRY, .4) * (1 - prog(t, STARS + 1, .6)) }, 'c')
     show(tag, t, b2.gm(2, .6), CRASH, { base: { x: 1150, y: 330 } })
 
     // 价签：拍按钮时“每口”那一行按下去发亮
@@ -98,7 +104,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
 
     // ---- U 老师：端茶看本子，见怪不怪 ----
     const ux = K(U_keys, t).x
-    const uMood = t > X3 && t < X3 + 1.1 ? 'surprised' : t > b4.ge(4, .1) ? 'happy' : 'idle'
+    const uMood = t > X3 && t < X3 + 1.1 ? 'surprised' : t > b4.ge(6, .1) ? 'happy' : 'idle'
     const uTalk = [b2, b3, b4].some(S => S.lines.some(l => l.who === 'U' && t > l.start - .2 && t < l.end + .2))
     U.update(t, { x: ux, y: G - bump(t, X3, .3) * 30 }, uTalk && uMood === 'idle' ? 'explain' : uMood)
     const sip = Math.max(...sips.map(a => bump(t, a, .6)))
@@ -112,13 +118,13 @@ export function build(root, { b1, b2, b3, b4, end }) {
     let hop = running ? Math.abs(Math.sin(t * 13)) * 26 : 0
     hop += bump(t, SLAP - .2, .35) * 70
     HOPS.forEach((a, k) => { hop += bump(t, a - .05, .45) * (50 + k * 45) })
-    hop += bump(t, b3.gc(0, -.1), .4) * 40 + bump(t, b4.ge(4, -.2), .45) * 70
+    hop += bump(t, b3.gc(0, -.1), .4) * 40 + bump(t, STARS - .1, .45) * 70 + bump(t, b4.gc(1, -.05), .35) * 40
     let sy = 1, r = 0
     if (t > X3 - .05 && t < X3 + 1.6) { sy = 1 + .22 * prog(t, X3 - .05, .15) * (1 - prog(t, X3 + 1.2, .3)); r = shake(t, X3 + .1, 7, 1, 50) }
     const chewing = BUY.some(a => t > a + .3 && t < a + .9) || montage
     if (chewing) sy *= 1 - Math.abs(Math.sin(t * 16)) * .05
     if (t > b3.ge(4, -.1) && t < b3.ge(4, .5)) r += shake(t, b3.ge(4, -.1), 5, .5, 40)
-    if (t > SQ + .4 && t < b4.ge(1)) r += 5
+    if (t > SQ + .4 && t < b4.ge(3)) r += 5
     let mood = 'idle'
     if (t > b1.gc(5) && t < b1.gc(7)) mood = 'confused'
     if (HOPS.some(a => t > a - .05 && t < a + .8)) mood = 'happy'
@@ -131,13 +137,14 @@ export function build(root, { b1, b2, b3, b4, end }) {
     if (t > SPIT + .5) mood = 'happy'
     let bf = ''
     if (t > STAR && t < b2.ge(6, 1.4)) bf = P.face.stars()
-    if (t > SQ && t < b4.ge(1, .2)) bf = P.face.squint402()
+    if (t > b4.gc(1, -.1) && t < SQ) bf = P.face.emoji('💡')         // “打分？”——有主意了
+    if (t > SQ && t < b4.ge(3, .2)) bf = P.face.squint402()
     bot.overlay('face', 'botFace', bf)
     bot.update(t, { x: bx, y: G - hop, sy, r, s: t > HOPS[1] && t < X3 + 1.6 ? 1.06 : 1 }, mood)
     pose(rays, { x: bx, y: G - 160, s: 1 + Math.sin(t * 2) * .04, r: t * 12, o: prog(t, STAR, .3) * (1 - prog(t, STAR + 2.2, .5)) }, 'c')
     // 小 402 抬手一指：一道白箭头射向贩卖机
-    const ap = prog(t, b4.gc(0, -.05), .2)
-    pose(arrow, { x: bx + 230, y: G - 380, s: lerp(.5, 1, ap), o: ap * (1 - prog(t, b4.gc(1, -.6), .25)) }, 'c')
+    const ap = prog(t, b4.gc(2, -.05), .2)
+    pose(arrow, { x: bx + 230, y: G - 380, s: lerp(.5, 1, ap), o: ap * (1 - prog(t, b4.gc(3, -.6), .25)) }, 'c')
     show(err, t, CRASH + .15, CALM, { base: { x: bx + 60, y: 420 } })
     pose(smokeB, { x: bx + 40, y: G - 330 - ((t * 40) % 40), o: prog(t, CRASH, .3) * (1 - prog(t, CALM - .3, .4)) * .9 }, 'c')
 
@@ -151,9 +158,9 @@ export function build(root, { b1, b2, b3, b4, end }) {
     })
     // 吐零钱：从取物口飞到小 402 手里，最后举高
     const ck = prog(t, SPIT, .6), held = t > SPIT + .6
-    const top = b4.ge(4, -.25)
+    const top = STARS - .15
     pose(change, held ? { x: bx + 10, y: G - 330 - easeOut(prog(t, top, .3)) * 90 + Math.sin(t * 6) * 5 - bump(t, top, .45) * 70, o: 1 - prog(t, END + .1, .3) }
-      : { x: lerp(SLOT.x, bx + 10, ck), y: lerp(SLOT.y, G - 330, ck) - Math.sin(ck * Math.PI) * 240, r: ck * 720, o: ck > 0 ? 1 : 0 }, 'c')
+      : { x: lerp(SLOT.x, bx + 10, ck), y: lerp(SLOT.y, G - 330, ck) - Math.sin(ck * Math.PI) * 240, r: Math.sin(ck * 12) * 15, o: ck > 0 ? 1 : 0 }, 'c')
 
     // ---- 屏幕层 ----
     show(egg, t, b1.gc(1, .4), b2.t0, { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
@@ -172,6 +179,9 @@ export function build(root, { b1, b2, b3, b4, end }) {
     return 2 + 165 * easeIn(prog(t, M0, M1 - M0))
   }
 }
+
+/** 贩卖机屏幕上的五星评分：n 颗点亮 */
+const rate = n => `<div class="scr" style="gap:3cqw;font:900 36cqh/1 sans-serif">${[0, 1, 2, 3, 4].map(i => `<span style="color:${i < n ? '#ffd23f' : '#4a5178'}">★</span>`).join('')}</div>`
 
 /** 片尾：署名、非官方声明、音乐与声音致谢 */
 function endCard() {

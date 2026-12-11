@@ -8,7 +8,7 @@
  "stage": "stage.js",
  "cover": [
   "b4",
-  1
+  3
  ],
  "shots": [
   {
@@ -148,10 +148,10 @@
     },
     {
      "who": "U",
-     "zh": "别冒烟。现在的机器，听见 402 就会自己付钱。",
-     "en": "Don't smoke. These days, when a machine hears 402, it pays.",
-     "sayZh": "别冒烟。现在的机器，听见四零二，就会自己付钱。",
-     "sayEn": "Don't smoke. These days, when a machine hears four-oh-two, it pays.",
+     "zh": "别冒烟。现在机器跟机器买东西，对方说 402，它就自己付钱。",
+     "en": "Don't smoke. When machines buy from machines and hear 402, they just pay.",
+     "sayZh": "别冒烟。现在机器跟机器买东西，对方说四零二，它就自己付钱。",
+     "sayEn": "Don't smoke. When machines buy from machines and hear four-oh-two, they just pay.",
      "gap": 0.75
     },
     {
@@ -281,12 +281,26 @@
    "tail": 0.9,
    "lines": [
     {
+     "who": "vendo",
+     "zh": "请为本次购物打分。",
+     "en": "Please rate your purchase.",
+     "at": 0.5
+    },
+    {
      "who": "bot402",
-     "zh": "402！",
-     "en": "402!",
-     "sayZh": "四零二！",
-     "sayEn": "Four-oh-two!",
-     "at": 1.2
+     "zh": "打分？",
+     "en": "A rating?",
+     "sayZh": "打分？",
+     "sayEn": "A rating?",
+     "gap": 0.35
+    },
+    {
+     "who": "bot402",
+     "zh": "402！打分要先付钱，0.002。",
+     "en": "402! Pay me first!",
+     "sayZh": "四零二！打分要先付钱，零点零零二。",
+     "sayEn": "Four-oh-two! Pay me first!",
+     "gap": 0.45
     },
     {
      "who": "vendo",
@@ -294,65 +308,73 @@
      "en": "…Here?",
      "sayZh": "嗯……到？",
      "sayEn": "Here?",
-     "gap": 1.1
+     "gap": 1.0
     },
     {
      "who": "vendo",
-     "zh": "找零……规定里没写。见了 402 掏钱……规定里写了。",
-     "en": "Giving change… not in the rules. Paying a 402… is.",
-     "sayZh": "找零……规定里没写。见了四零二掏钱……规定里写了。",
-     "sayEn": "Giving change... not in the rules. Paying a four-oh-two... is.",
-     "gap": 0.9
-    },
-    {
-     "who": "U",
-     "zh": "行，你俩都会了。",
-     "en": "Well. Now you both get it.",
-     "gap": 0.45
+     "zh": "规定里写了：要东西，听见 402，就付钱。",
+     "en": "Rules say: if I want something and hear 402, I pay.",
+     "sayZh": "规定里写了：要东西，听见四零二，就付钱。",
+     "sayEn": "Rules say: if I want something, and I hear four-oh-two, I pay.",
+     "gap": 0.6
     },
     {
      "who": "bot402",
-     "zh": "到！",
-     "en": "Here!",
-     "gap": 0.25
+     "zh": "五星好评！",
+     "en": "Five stars!",
+     "gap": 0.35
+    },
+    {
+     "who": "U",
+     "zh": "不叫找零，叫收费。学得挺快。",
+     "en": "That's not change. That's a fee. Quick learner.",
+     "gap": 0.3
     }
    ],
    "sfx": [
     [
-     "mute",
-     0.2
+     "dingdong",
+     "c0-0.15"
     ],
     [
      "scratch",
-     0.2
+     "c2-0.35"
+    ],
+    [
+     "mute",
+     "c2-0.3"
     ],
     [
      "click",
-     1.2
+     "c2-0.05"
     ],
     [
      "lonebeep",
-     "e1+0.4"
+     "e3+0.4"
     ],
     [
      "coin2",
-     "c2~0.62"
+     "c4~0.75"
     ],
     [
      "fizz",
-     "e2+0.1"
+     "e4+0.1"
     ],
     [
      "unmute",
-     "e2+0.2"
+     "e4+0.2"
     ],
     [
-     "sip",
-     "c3-0.4"
+     "ding",
+     "c5"
     ],
     [
      "sparkle",
-     "e4+0.05"
+     "e5+0.05"
+    ],
+    [
+     "sip",
+     "c6-0.4"
     ]
    ]
   },
