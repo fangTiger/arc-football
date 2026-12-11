@@ -1,7 +1,7 @@
 # brand-identity Specification
 
 ## Purpose
-Night City 的品牌标识：城心光轮 LOGO、英文组合标与英文标签页标题的使用规则。
+Night City 的品牌标识：城心光轮 LOGO 在标签页图标、触屏图标、品牌区与开屏中的用法，英文组合标的构成，以及任何界面语言下都使用英文的标签页标题规则。
 
 ## Requirements
 
