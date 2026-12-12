@@ -53,6 +53,8 @@ export const series = [
           { status: 'released', releasedAt: '2026-12-11', dub: true }),
         episode(2, 'after-class-ep02-click', '点一下就好', '"Just One Click"', { zh: 84, en: 86 }, ['keys'], ['security'],
           { status: 'released', releasedAt: '2026-12-11', dub: true }),
+        episode(3, 'after-class-ep03-stamp', '收到了吗？', '"No Backsies"', { zh: 81, en: 81 }, ['clock'], ['transactions'],
+          { status: 'released', releasedAt: '2026-12-12', dub: true }),
       ],
     }],
   },

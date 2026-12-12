@@ -6,6 +6,7 @@ import { allEpisodes, episodesIn, series } from '../src/cinema/catalog.js';
 const episode = 'ep03-usdc-mint-burn';
 const afterClass = 'after-class-ep01-here';
 const afterClassEp2 = 'after-class-ep02-click';
+const afterClassEp3 = 'after-class-ep03-stamp';
 const media = `/cinema-fixture/${episode}/${episode}`;
 const shots = process.env.CITY_CINEMA_SHOTS;
 async function shot(page, name) {
@@ -95,7 +96,10 @@ export async function testCinema(test, open, settled) {
     const ep2 = panel.locator('.cinema-card[data-episode=' + afterClassEp2 + ']');
     await ep2.getByText('第 2 集 · 1:24', { exact: true }).waitFor();
     assert.equal(await ep2.locator('strong').textContent(), '点一下就好');
-    assert.equal(await cards.count(), 2);
+    const ep3 = panel.locator('.cinema-card[data-episode=' + afterClassEp3 + ']');
+    await ep3.getByText('第 3 集 · 1:21', { exact: true }).waitFor();
+    assert.equal(await ep3.locator('strong').textContent(), '收到了吗？');
+    assert.equal(await cards.count(), 3);
     await panel.getByRole('tab', { name: 'Arc 夜校' }).click();
     await panel.getByRole('combobox', { name: '对应场所' }).selectOption('mint');
     assert.equal(await cards.count(), 1);

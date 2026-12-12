@@ -1,0 +1,381 @@
+{
+ "_说明": "第 3 集《收到了吗？》定稿 v3 一镜到底版（依据 docs/video/after-class/ep03-stamp-script.md）。字段同第 1 集：shots 为段落 b1–b4 加片尾 end，由 stage.js 统一演；闪电的“叮！盖章，算数！”四次朗读文本相同，只合成一次；b3 的“到——”用同一条“到！”的 cut 变体，被闪电的“叮”盖掉；b4 第 5 句前的长间隔是钟楼分针转一圈的时间流逝",
+ "episode": "ep03-stamp",
+ "title": {
+  "zh": "下课以后 · 第 3 集《收到了吗？》",
+  "en": "After Class · Ep. 3 \"No Backsies\""
+ },
+ "stage": "stage.js",
+ "cover": [
+  "b3",
+  6
+ ],
+ "shots": [
+  {
+   "id": "b1",
+   "min": 0,
+   "tail": 0.35,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "橙叔，您的热茶！跑腿费一块！",
+     "en": "Uncle B! Hot tea, delivered! That's one buck!",
+     "at": 0.4
+    },
+    {
+     "who": "uncleb",
+     "zh": "好好好，这就付。",
+     "en": "Alright, alright. Paying now.",
+     "gap": 0.3
+    },
+    {
+     "who": "zap",
+     "zh": "叮！盖章，算数！",
+     "en": "Ding! Stamped! No backsies!",
+     "gap": 0.45
+    },
+    {
+     "who": "bot402",
+     "zh": "又是外卖小哥？！",
+     "en": "Another delivery guy?! Not again!",
+     "sayZh": "又是外卖小哥？",
+     "sayEn": "Another delivery guy? Not again!",
+     "gap": 0.25
+    },
+    {
+     "who": "zap",
+     "zh": "正规的！不送披萨，钱一到，我就盖章！",
+     "en": "Legit! No pizza. Money lands, I stamp it!",
+     "gap": 0.45
+    }
+   ],
+   "sfx": [
+    [
+     "coin",
+     "e1+0.1"
+    ],
+    [
+     "whoosh",
+     "c2-0.35"
+    ],
+    [
+     "ding",
+     "c2-0.05"
+    ],
+    [
+     "stamp",
+     "c2+0.2"
+    ],
+    [
+     "whoosh",
+     "e2+0.05"
+    ],
+    [
+     "pop",
+     "c3-0.1"
+    ],
+    [
+     "whoosh",
+     "c4-0.35"
+    ],
+    [
+     "sparkle",
+     "c4+0.9"
+    ],
+    [
+     "whoosh",
+     "e4+0.05"
+    ]
+   ]
+  },
+  {
+   "id": "b2",
+   "min": 0,
+   "tail": 0.3,
+   "lines": [
+    {
+     "who": "uncleb",
+     "zh": "急什么？想当年，盖一个章要等十分钟。",
+     "en": "What's the rush? Back in my day, one stamp took ten minutes.",
+     "at": 0.3
+    },
+    {
+     "who": "uncleb",
+     "zh": "盖满六个，一个钟头，我才放心。",
+     "en": "Six stamps. One whole hour. THEN I trust it.",
+     "sayEn": "Six stamps. One whole hour. Then I trust it.",
+     "gap": 0.35
+    },
+    {
+     "who": "zap",
+     "zh": "这儿盖一个就算数，不用等第二个！",
+     "en": "Here, one stamp and it's final. No waiting!",
+     "gap": 0.5
+    },
+    {
+     "who": "uncleb",
+     "zh": "年轻人，毛毛躁躁的。……收到了吗？",
+     "en": "Kids these days. …Did it go through?",
+     "sayZh": "年轻人，毛毛躁躁的。收到了吗？",
+     "sayEn": "Kids these days. Did it go through?",
+     "gap": 0.4
+    },
+    {
+     "who": "bot402",
+     "zh": "到！",
+     "en": "Here!",
+     "gap": 0.2
+    },
+    {
+     "who": "uncleb",
+     "zh": "小孩子说话不算数。保险起见，再付一次。",
+     "en": "Kids'll say anything. Just to be safe, I'll pay again.",
+     "gap": 0.35
+    }
+   ],
+   "sfx": [
+    [
+     "click",
+     "c0~0.55"
+    ],
+    [
+     "winder",
+     "c1+0.5",
+     0.8
+    ],
+    [
+     "whoosh",
+     "c2-0.35"
+    ],
+    [
+     "whoosh",
+     "e2+0.05"
+    ],
+    [
+     "coin",
+     "e5+0.1"
+    ]
+   ]
+  },
+  {
+   "id": "b3",
+   "min": 0,
+   "tail": 1.0,
+   "lines": [
+    {
+     "who": "zap",
+     "zh": "叮！盖章，算数！",
+     "en": "Ding! Stamped! No backsies!",
+     "gap": 0.3
+    },
+    {
+     "who": "uncleb",
+     "zh": "才五秒，哪能收到？再付一次。",
+     "en": "Five seconds? No way it went through. One more.",
+     "gap": 0.3
+    },
+    {
+     "who": "bot402",
+     "zh": "到——",
+     "en": "Here—",
+     "sayZh": "到！",
+     "sayEn": "Here!",
+     "fx": "cut",
+     "gap": 0.15
+    },
+    {
+     "who": "zap",
+     "zh": "叮！盖章，算数！",
+     "en": "Ding! Stamped! No backsies!",
+     "gap": 0.0
+    },
+    {
+     "who": "bot402",
+     "zh": "收到了！收到三回了！您付了三块！",
+     "en": "It went through! Three times! You paid three bucks!",
+     "gap": 0.3
+    },
+    {
+     "who": "uncleb",
+     "zh": "啊？那快撤回！",
+     "en": "What?! Unsend it!",
+     "sayZh": "啊？那快撤回！",
+     "sayEn": "What? Unsend it!",
+     "gap": 0.25
+    },
+    {
+     "who": "zap",
+     "zh": "盖了章就算数，撤不回！",
+     "en": "Stamped means done. No backsies!",
+     "gap": 0.35,
+     "sayZh": "盖了章，就算数，撤不回！"
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     "c0-0.35"
+    ],
+    [
+     "ding",
+     "c0-0.05"
+    ],
+    [
+     "stamp",
+     "c0+0.2"
+    ],
+    [
+     "whoosh",
+     "e0+0.05"
+    ],
+    [
+     "coin",
+     "e1-0.2"
+    ],
+    [
+     "whoosh",
+     "c3-0.35"
+    ],
+    [
+     "ding",
+     "c3-0.05"
+    ],
+    [
+     "stamp",
+     "c3+0.2"
+    ],
+    [
+     "whoosh",
+     "e3+0.05"
+    ],
+    [
+     "coin2",
+     "c4+0.1"
+    ],
+    [
+     "scratch",
+     "c5-0.1"
+    ],
+    [
+     "clang",
+     "c6-0.15"
+    ],
+    [
+     "whoosh",
+     "e6+0.25"
+    ],
+    [
+     "thud",
+     "e6+0.45"
+    ]
+   ]
+  },
+  {
+   "id": "b4",
+   "min": 0,
+   "tail": 0.8,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "撤不回？那我还给您呀！",
+     "en": "Can't unsend it? I'll send it back!",
+     "gap": 0,
+     "at": 0.2
+    },
+    {
+     "who": "bot402",
+     "zh": "多的两块还您，手续费我出！",
+     "en": "Here's your two bucks. Fee's on me!",
+     "gap": 0.3,
+     "sayEn": "Here's your two bucks. The fee is on me!"
+    },
+    {
+     "who": "zap",
+     "zh": "叮！盖章，算数！",
+     "en": "Ding! Stamped! No backsies!",
+     "gap": 0.35
+    },
+    {
+     "who": "uncleb",
+     "zh": "好孩子。钱跑得这么快，付之前可得想清楚。",
+     "en": "Good kid. Money moves that fast… better look before you pay.",
+     "sayEn": "Good kid. Money moves that fast. Better look before you pay.",
+     "gap": 0.4
+    },
+    {
+     "who": "uncleb",
+     "zh": "……不过，我还是等满一个钟头。",
+     "en": "…Still waiting the full hour, though.",
+     "sayZh": "不过，我还是等满一个钟头。",
+     "sayEn": "Still waiting the full hour, though.",
+     "gap": 0.45
+    },
+    {
+     "who": "uncleb",
+     "zh": "嗯，这下放心了。",
+     "en": "Mm. NOW I trust it.",
+     "sayEn": "Mm. Now I trust it.",
+     "gap": 3.8
+    },
+    {
+     "who": "bot402",
+     "zh": "……早算数了。茶都凉了。",
+     "en": "…It counted an hour ago. Your tea's cold.",
+     "sayZh": "早算数了。茶都凉了。",
+     "sayEn": "It counted an hour ago. Your tea's cold.",
+     "gap": 0.4
+    }
+   ],
+   "sfx": [
+    [
+     "sparkle",
+     "c0-0.25"
+    ],
+    [
+     "coin",
+     "c1+0.7"
+    ],
+    [
+     "coin",
+     "c1+0.95"
+    ],
+    [
+     "pop",
+     "c1+1.0"
+    ],
+    [
+     "whoosh",
+     "c2-0.35"
+    ],
+    [
+     "ding",
+     "c2-0.05"
+    ],
+    [
+     "stamp",
+     "c2+0.2"
+    ],
+    [
+     "whoosh",
+     "e2+0.05"
+    ],
+    [
+     "whir",
+     "e4+0.3",
+     3.2
+    ],
+    [
+     "alarm",
+     "c5-1.25",
+     1.0
+    ]
+   ]
+  },
+  {
+   "id": "end",
+   "min": 3.6,
+   "lines": [],
+   "sfx": []
+  }
+ ]
+}

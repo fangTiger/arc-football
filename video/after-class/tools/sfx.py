@@ -195,4 +195,20 @@ def make(kind, dur=None):
         while tt < d - .03:
             place(out, band(noise(.02), 2500, 6000) * env(.02, .001, 150) * .25, tt); tt += .035
         return out
+    if kind == 'winder':     # 拧煮蛋计时器“咔、咔、咔”（比卷轮慢、低沉）
+        d = dur or .7; out = gap(d + .05); tt = 0.0
+        while tt < d - .04:
+            place(out, band(noise(.03), 1200, 3200) * env(.03, .001, 110) * .3 + bell([1800], .03, 90, .05), tt); tt += .09
+        return out
+    if kind == 'alarm':      # 煮蛋计时器“叮铃铃”：小锤快速敲铃
+        d = dur or 1.3; out = gap(d + .4); tt = 0.0
+        while tt < d:
+            place(out, bell([2350, 3520, 4700], .12, 30, .11), tt); tt += 1 / 17
+        return out * np.concatenate([np.ones(int(d * SR)), np.linspace(1, 0, len(out) - int(d * SR))])
+    if kind == 'whir':       # 钟楼指针飞转：滴答越来越快再慢下来
+        d = dur or 3.2; out = gap(d + .1); tt = 0.0
+        while tt < d:
+            k = tt / d; place(out, band(noise(.015), 3000, 7000) * env(.015, .001, 200) * .18, tt)
+            tt += .02 + .16 * (2 * k - 1) ** 2
+        return out
     raise ValueError('未知音效 ' + kind)
