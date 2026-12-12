@@ -6,7 +6,7 @@
 ## Requirements
 
 ### Requirement: 视频清单
-系统 SHALL 用一份元数据清单按“栏目 → 季 → 集”组织视频。每集 SHALL 有短名、媒体目录名（默认与短名相同）、中英标题、按成片实测的时长、对应场所 id 和状态（即将上映 / 已上映）。视频、字幕、封面地址 SHALL 由媒体根地址加 `/<目录>/<目录>` 和固定后缀（`.mp4`、`.jpg`、`.zh.vtt`、`.en.vtt`）拼接。集 MAY 标记为分语言配音：这样的集按当前界面语言取 `<目录>.<语言>.mp4`、`<目录>.<语言>.jpg` 和唯一一条同语言字幕 `<目录>.<语言>.vtt`，时长 MAY 按语言分别记录。媒体根地址 SHALL 默认为 `https://video.captain-dock.xyz/night-school`，构建环境变量 `VITE_CINEMA_MEDIA_BASE` 可覆盖；媒体文件 MUST NOT 进入代码仓库。新增栏目或集 MUST 只需改清单数据。Arc 夜校第 1–16 集与《下课以后》第 1–3 集 SHALL 为已上映。
+系统 SHALL 用一份元数据清单按“栏目 → 季 → 集”组织视频。每集 SHALL 有短名、媒体目录名（默认与短名相同）、中英标题、按成片实测的时长、对应场所 id 和状态（即将上映 / 已上映）。视频、字幕、封面地址 SHALL 由媒体根地址加 `/<目录>/<目录>` 和固定后缀（`.mp4`、`.jpg`、`.zh.vtt`、`.en.vtt`）拼接。集 MAY 标记为分语言配音：这样的集按当前界面语言取 `<目录>.<语言>.mp4`、`<目录>.<语言>.jpg` 和唯一一条同语言字幕 `<目录>.<语言>.vtt`，时长 MAY 按语言分别记录。媒体根地址 SHALL 默认为 `https://video.captain-dock.xyz/night-school`，构建环境变量 `VITE_CINEMA_MEDIA_BASE` 可覆盖；媒体文件 MUST NOT 进入代码仓库。新增栏目或集 MUST 只需改清单数据。Arc 夜校第 1–16 集与《下课以后》第 1–4 集 SHALL 为已上映。
 
 #### Scenario: 默认媒体地址
 - **WHEN** 构建时没有设置 `VITE_CINEMA_MEDIA_BASE`
@@ -27,6 +27,10 @@
 #### Scenario: 《下课以后》第 3 集
 - **WHEN** 英文界面打开《下课以后》栏目
 - **THEN** 第一季第 3 集显示英文片名 "No Backsies"（中文界面为《收到了吗？》，中英片名各自本地化），对应钟楼，时长 1:21，视频为 `after-class-ep03-stamp/after-class-ep03-stamp.en.mp4`
+
+#### Scenario: 《下课以后》第 4 集
+- **WHEN** 中文界面打开《下课以后》栏目
+- **THEN** 第一季第 4 集显示《这次一定——》（英文界面为 "New Name, Who Dis?"，中英片名各自本地化），对应发射台，时长 1:11，视频为 `after-class-ep04-rename/after-class-ep04-rename.zh.mp4`
 
 ### Requirement: 放映厅节目单
 放映厅 SHALL 提供节目单：栏目页签由清单生成；当前栏目按季分组展示 16:9 海报卡片（集号、当前界面语言的标题、时长、对应场所、状态角标）；提供按场所筛选，集数多于 12 时提供标题搜索；提供“从第 1 集看起”；“已看过”标记 MUST 只保存在浏览器本地。没有封面时 SHALL 用当前语言生成夜校风格的占位海报。节目单 SHALL 可收起与展开：进场时展开，开始放映时自动收起并只保留一个节目单按钮。

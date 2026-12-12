@@ -55,6 +55,8 @@ export const series = [
           { status: 'released', releasedAt: '2026-12-11', dub: true }),
         episode(3, 'after-class-ep03-stamp', '收到了吗？', '"No Backsies"', { zh: 81, en: 81 }, ['clock'], ['transactions'],
           { status: 'released', releasedAt: '2026-12-12', dub: true }),
+        episode(4, 'after-class-ep04-rename', '这次一定——', '"New Name, Who Dis?"', { zh: 71, en: 68 }, ['launchpad'], ['security'],
+          { status: 'released', releasedAt: '2026-12-12', dub: true }),
       ],
     }],
   },

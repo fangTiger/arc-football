@@ -1,5 +1,5 @@
 // 可动角色：把定稿 SVG 包成可摆放的演员，加上眨眼、说话口型/弹跳、屏幕脸覆盖层
-import { coinSVG, botSVG, btcSVG, vendSVG, zapSVG, memeSVG, euroSVG, phishSVG, phishCourierSVG } from './svg.js'
+import { coinSVG, botSVG, btcSVG, vendSVG, zapSVG, memeSVG, euroSVG, phishSVG, phishCourierSVG, coinBackSVG, memeBackSVG } from './svg.js'
 import { pose, talking, L } from './core.js'
 
 // 覆盖区域（占 SVG 盒子的百分比：左、上、宽、高）
@@ -15,7 +15,7 @@ const VARIANTS = {
   U: size => {
     const v = {}
     for (const m of ['idle', 'explain']) for (const mo of ['open', 'closed']) v[m + '-' + mo] = coinSVG(size, m, mo)
-    v.happy = coinSVG(size, 'happy'); v.surprised = coinSVG(size, 'surprised')
+    v.happy = coinSVG(size, 'happy'); v.surprised = coinSVG(size, 'surprised'); v.back = coinBackSVG(size)
     return v
   },
   bot402: size => Object.fromEntries(['idle', 'confused', 'crash', 'happy'].map(m => [m, botSVG(size, m)])),
@@ -23,6 +23,8 @@ const VARIANTS = {
   uncleb: size => ({ idle: btcSVG(size) }),
   zap: size => ({ idle: zapSVG(size) }),
   moonie: size => ({ idle: memeSVG(size) }),
+  // 第 4 集：便利贴由舞台另贴（bare），转身亮背上的抄本（back）
+  moonieBare: size => ({ idle: memeSVG(size, { note: false }), back: memeBackSVG(size) }),
   euri: size => ({ idle: euroSVG(size) }),
   phish: size => ({ idle: phishSVG(size) }),
   // 第 2 集：外卖小哥扮相；bare 为假胡子掉了

@@ -265,7 +265,7 @@ function zapSVG(size = 240) {
 }
 
 /** 窜天猴：咋咋呼呼的小火箭 meme 币，大小眼、张嘴大喊，屁股冒火，头顶便签上的名字被划掉重写 */
-function memeSVG(size = 240) {
+function memeSVG(size = 240, { note = true } = {}) {
   const u = 'm' + (++_pid)
   let s = `<defs><linearGradient id="${u}r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ffd6e6"/></linearGradient></defs>`
   // 火焰
@@ -282,11 +282,26 @@ function memeSVG(size = 240) {
   s += `<circle cx="132" cy="140" r="15" fill="#fff"/><circle cx="135" cy="143" r="7" fill="${PINK}"/><circle cx="170" cy="142" r="9" fill="#fff"/><circle cx="168" cy="144" r="4" fill="${PINK}"/>`
   s += `<path d="M130 166 Q150 196 172 166 Z" fill="#ff4f6d"/><path d="M140 178 Q150 186 160 178" fill="#ff9fb0"/>`
   s += `<ellipse cx="114" cy="196" rx="10" ry="6" fill="#ff8fb1" opacity=".75"/><ellipse cx="186" cy="196" rx="10" ry="6" fill="#ff8fb1" opacity=".75"/>`
-  // 头顶便签：名字划掉重写（虚构代号）
-  s += `<g transform="translate(222 30) rotate(10)"><rect x="-40" y="-26" width="80" height="54" rx="4" fill="#fff59a"/><text y="-6" text-anchor="middle" font-family="Marker Felt, sans-serif" font-size="15" fill="#888">$ZOOM</text><path d="M-26 -11 H26" stroke="#e23c3c" stroke-width="3"/><text y="18" text-anchor="middle" font-family="Marker Felt, sans-serif" font-size="17" fill="#2b2340">$ZOOMZ</text></g>`
+  // 头顶便签：名字划掉重写（虚构代号）；第 4 集由舞台另贴可换的便利贴，这里不画
+  if (note) s += `<g transform="translate(222 30) rotate(10)"><rect x="-40" y="-26" width="80" height="54" rx="4" fill="#fff59a"/><text y="-6" text-anchor="middle" font-family="Marker Felt, sans-serif" font-size="15" fill="#888">$ZOOM</text><path d="M-26 -11 H26" stroke="#e23c3c" stroke-width="3"/><text y="18" text-anchor="middle" font-family="Marker Felt, sans-serif" font-size="17" fill="#2b2340">$ZOOMZ</text></g>`
   // 手臂挥舞
   s += `<ellipse cx="86" cy="140" rx="12" ry="18" fill="#ffc2d6" transform="rotate(-40 86 140)"/><ellipse cx="214" cy="120" rx="12" ry="18" fill="#ffc2d6" transform="rotate(40 214 120)"/>`
   return wrapSVG(s, size)
 }
 
-export { euroSVG, btcSVG, vendSVG, phishSVG, phishCourierSVG, zapSVG, memeSVG }
+/** U 老师背面（第 4 集转身亮地址）：同一枚硬币，没有脸，背上留出地址牌位置（地址牌由舞台叠加） */
+function coinBackSVG(size = 300) {
+  let s = `<ellipse cx="122" cy="306" rx="18" ry="10" fill="#1b4fa8"/><ellipse cx="178" cy="306" rx="18" ry="10" fill="#1b4fa8"/>`
+  s += `<ellipse cx="34" cy="206" rx="15" ry="20" fill="#2a6ad6" transform="rotate(20 34 206)"/><ellipse cx="266" cy="206" rx="15" ry="20" fill="#2a6ad6" transform="rotate(-20 266 206)"/>`
+  s += `<circle cx="150" cy="190" r="118" fill="#2a64c8"/><circle cx="150" cy="190" r="111" fill="none" stroke="#9cc8ff" stroke-width="7" stroke-dasharray="3 6" opacity=".55"/><circle cx="150" cy="190" r="100" fill="#3474d8"/>`
+  return `<svg width="${size}" height="${size * 340 / 310}" viewBox="0 -20 310 340" style="overflow:visible">${s}</svg>`  // 与正面同一个画框
+}
+/** 窜天猴背面：箭身、尾翼、火焰，没有舷窗脸（背上的抄本由舞台叠加） */
+function memeBackSVG(size = 240) {
+  let s = `<path d="M118 256 Q150 340 182 256Z" fill="#ff8a2a"/><path d="M132 256 Q150 314 168 256Z" fill="#ffd23f"/>`
+  s += `<path d="M104 190 L60 258 L110 250Z" fill="#ffd23f"/><path d="M196 190 L240 258 L190 250Z" fill="#ffd23f"/>`
+  s += `<path d="M150 30 Q206 90 200 250 H100 Q94 90 150 30Z" fill="#ffe3ee"/><path d="M150 30 Q178 56 190 92 H110 Q122 56 150 30Z" fill="#ff4f6d"/><rect x="100" y="232" width="100" height="18" fill="#ff4f6d"/>`
+  return wrapSVG(s, size)
+}
+
+export { euroSVG, btcSVG, vendSVG, phishSVG, phishCourierSVG, zapSVG, memeSVG, coinBackSVG, memeBackSVG }

@@ -12,6 +12,7 @@ const defaultMediaBase = 'https://video.captain-dock.xyz/night-school';
 const afterClassSlug = 'after-class-ep01-here';
 const afterClassEp2 = 'after-class-ep02-click';
 const afterClassEp3 = 'after-class-ep03-stamp';
+const afterClassEp4 = 'after-class-ep04-rename';
 
 test('夜校清单与制作说明和集目一致', () => {
   const read = name => readFileSync(new URL('../docs/plans/2026-12-09-' + name + '.md', import.meta.url), 'utf8');
@@ -33,11 +34,11 @@ test('夜校清单与制作说明和集目一致', () => {
   }
 });
 
-test('下课以后第一季有三集，且都已上映', () => {
+test('下课以后第一季有四集，且都已上映', () => {
   const show = series.find(item => item.id === 'after-class');
   assert.equal(show.seasons.length, 1);
   assert.deepEqual(show.seasons[0].title, { zh: '第一季', en: 'Season 1' });
-  assert.deepEqual(episodesIn(show).map(ep => ep.slug), [afterClassSlug, afterClassEp2, afterClassEp3]);
+  assert.deepEqual(episodesIn(show).map(ep => ep.slug), [afterClassSlug, afterClassEp2, afterClassEp3, afterClassEp4]);
   const ep = episodeBySlug(afterClassSlug);
   assert.equal(ep.number, 1);
   assert.deepEqual(ep.title, { zh: '到！', en: '"Here!"' });
@@ -77,6 +78,22 @@ test('下课以后第 3 集《收到了吗？》在钟楼上映，中英片名�
   const path = `${defaultMediaBase}/${afterClassEp3}/${afterClassEp3}`;
   assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'en'), { video: path + '.en.mp4', poster: path + '.en.jpg', zh: null, en: path + '.en.vtt', dub: true });
   assert.equal(lesson(ep, 'zh'), '第 3 集');
+});
+
+test('下课以后第 4 集《这次一定——》在发射台上映，中英片名各自本地化', () => {
+  const ep = episodeBySlug(afterClassEp4);
+  assert.equal(ep.number, 4);
+  assert.deepEqual(ep.title, { zh: '这次一定——', en: '"New Name, Who Dis?"' });
+  assert.deepEqual(ep.venues, ['launchpad']);
+  assert.equal(ep.dub, true);
+  assert.equal(ep.releasedAt, '2026-12-12');
+  assert.equal(isReleased(ep), true);
+  assert.ok(episodesForVenue('launchpad').includes(ep));
+  assert.equal(episodeSeconds(ep, 'zh'), 71);
+  assert.equal(episodeSeconds(ep, 'en'), 68);
+  const path = `${defaultMediaBase}/${afterClassEp4}/${afterClassEp4}`;
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), { video: path + '.zh.mp4', poster: path + '.zh.jpg', zh: path + '.zh.vtt', en: null, dub: true });
+  assert.equal(lesson(ep, 'en'), 'EP. 04');
 });
 
 test('分语言配音的媒体地址只提供同语言字幕，默认使用界面语言', t => {

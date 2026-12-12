@@ -1,0 +1,360 @@
+{
+ "_说明": "第 4 集《这次一定——》定稿 v3 一镜到底版（依据 docs/video/after-class/ep04-rename-script.md）。shots 为段落 b1–b4 加片尾 end，由 stage.js 统一演；窜天猴的“这次一定——”三次朗读文本相同，只合成一次，每次结尾接爆炸；第 15、16 句拆成前半句 + 共用的“这次一定——”",
+ "episode": "ep04-rename",
+ "title": {
+  "zh": "下课以后 · 第 4 集《这次一定——》",
+  "en": "After Class · Ep. 4 \"New Name, Who Dis?\""
+ },
+ "stage": "stage.js",
+ "cover": [
+  "b2",
+  1
+ ],
+ "shots": [
+  {
+   "id": "b1",
+   "min": 0,
+   "tail": 0.3,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "U 老师！上回您请的零点零零一，我来还！",
+     "en": "Prof. U! I'm here to pay you back!",
+     "sayZh": "U老师！上回您请的零点零零一，我来还！",
+     "at": 0.35,
+     "sayEn": "Professor U! I'm here to pay you back!"
+    },
+    {
+     "who": "moonie",
+     "zh": "家人们！我就是 U 老师！",
+     "en": "Hey fam! Prof. U here!",
+     "sayZh": "家人们！我就是U老师！",
+     "sayEn": "Hey fam! Professor U here!",
+     "gap": 0.3
+    },
+    {
+     "who": "bot402",
+     "zh": "您……什么时候变成火箭了？",
+     "en": "Since when are you a rocket?",
+     "sayZh": "您，什么时候变成火箭了？",
+     "gap": 0.35
+    },
+    {
+     "who": "moonie",
+     "zh": "升级了！U 老师二代，更快更强！",
+     "en": "Upgraded! Prof. U 2.0! Now with more rocket!",
+     "sayZh": "升级了！U老师二代，更快更强！",
+     "sayEn": "Upgraded! Professor U two point oh! Now with more rocket!",
+     "gap": 0.25
+    },
+    {
+     "who": "bot402",
+     "zh": "名字……差不多对上了！转了！",
+     "en": "Close enough! Sending!",
+     "sayZh": "名字，差不多对上了！转了！",
+     "gap": 0.3
+    },
+    {
+     "who": "U",
+     "zh": "先别转。我在这儿。",
+     "en": "Don't. I'm right here.",
+     "gap": 0.15
+    }
+   ],
+   "sfx": [
+    [
+     "rise",
+     "c1-1.1"
+    ],
+    [
+     "thud",
+     "c1-0.25"
+    ],
+    [
+     "rustle",
+     "c1+0.55"
+    ],
+    [
+     "chalk",
+     "c1+0.9"
+    ],
+    [
+     "pop",
+     "c2-0.1"
+    ],
+    [
+     "whoosh",
+     "c3+0.1"
+    ],
+    [
+     "crackle",
+     "c3+0.3",
+     0.8
+    ],
+    [
+     "click",
+     "c4+0.6"
+    ],
+    [
+     "sip",
+     "e5+0.1"
+    ]
+   ]
+  },
+  {
+   "id": "b2",
+   "min": 0,
+   "tail": 0.3,
+   "lines": [
+    {
+     "who": "U",
+     "zh": "名字谁都能写。",
+     "en": "Anyone can write a name.",
+     "at": 0.25
+    },
+    {
+     "who": "bot402",
+     "zh": "那……我欠我自己钱？",
+     "en": "So… I owe myself money?",
+     "sayZh": "那，我欠我自己钱？",
+     "sayEn": "So, I owe myself money?",
+     "gap": 0.35
+    },
+    {
+     "who": "U",
+     "zh": "转钱不看名字，看这个。",
+     "en": "Forget the name. Check this.",
+     "gap": 0.3
+    },
+    {
+     "who": "U",
+     "zh": "这串叫地址，就像卡号，独一份，造不出第二串。",
+     "en": "That's an address. Like a bank account number. One of a kind.",
+     "gap": 0.3
+    },
+    {
+     "who": "moonie",
+     "zh": "我也有！",
+     "en": "Got one too!",
+     "gap": 0.3
+    },
+    {
+     "who": "bot402",
+     "zh": "开头一样，结尾也一样……那就是了！",
+     "en": "Same start, same end… must be legit!",
+     "sayZh": "开头一样，结尾也一样，那就是了！",
+     "sayEn": "Same start, same end, must be legit!",
+     "gap": 0.3
+    },
+    {
+     "who": "U",
+     "zh": "看中间。",
+     "en": "Check the middle.",
+     "gap": 0.2
+    },
+    {
+     "who": "bot402",
+     "zh": "……中间不一样！",
+     "en": "…The middle's different!",
+     "sayZh": "中间不一样！",
+     "sayEn": "The middle's different!",
+     "gap": 0.35
+    }
+   ],
+   "sfx": [
+    [
+     "rustle",
+     "c0+0.2"
+    ],
+    [
+     "chalk",
+     "c0+0.6"
+    ],
+    [
+     "pop",
+     "c0+1.1"
+    ],
+    [
+     "flip",
+     "c2+0.5"
+    ],
+    [
+     "chalk",
+     "c3+0.4",
+     0.6
+    ],
+    [
+     "flip",
+     "c4-0.1"
+    ],
+    [
+     "sparkle",
+     "c6+0.2"
+    ],
+    [
+     "error",
+     "c7+0.1"
+    ]
+   ]
+  },
+  {
+   "id": "b3",
+   "min": 0,
+   "tail": 0.2,
+   "lines": [
+    {
+     "who": "moonie",
+     "zh": "家人们别走！",
+     "en": "Don't go, fam!",
+     "at": 0.15
+    },
+    {
+     "who": "moonie",
+     "zh": "这次一定——",
+     "en": "This time for sure—",
+     "sayZh": "这次一定！",
+     "sayEn": "This time for sure!",
+     "gap": 0.05
+    },
+    {
+     "who": "moonie",
+     "zh": "真的！这回是真的！",
+     "en": "For real this time!",
+     "gap": 1.15
+    },
+    {
+     "who": "moonie",
+     "zh": "这次一定——",
+     "en": "This time for sure—",
+     "sayZh": "这次一定！",
+     "sayEn": "This time for sure!",
+     "gap": 0.05
+    },
+    {
+     "who": "bot402",
+     "zh": "它怎么老炸？",
+     "en": "Why does it keep exploding?",
+     "gap": 1.1
+    },
+    {
+     "who": "U",
+     "zh": "它一直这样：炸了，换个名，接着吹。",
+     "en": "It does that. Blow up. Rebrand. Repeat.",
+     "sayZh": "它一直这样。炸了，换个名，接着吹。",
+     "gap": 0.3
+    }
+   ],
+   "sfx": [
+    [
+     "fizz",
+     "c1-0.3"
+    ],
+    [
+     "boom",
+     "e1+0.0"
+    ],
+    [
+     "pop",
+     "e1+0.75"
+    ],
+    [
+     "fizz",
+     "c3-0.3"
+    ],
+    [
+     "boom",
+     "e3+0.0"
+    ],
+    [
+     "pop",
+     "e3+0.75"
+    ],
+    [
+     "sip",
+     "c5-0.25"
+    ]
+   ]
+  },
+  {
+   "id": "b4",
+   "min": 0,
+   "tail": 1.0,
+   "lines": [
+    {
+     "who": "bot402",
+     "zh": "U 老师，您也转个身！",
+     "en": "You too, Prof. U. Turn around!",
+     "sayZh": "U老师，您也转个身！",
+     "sayEn": "You too, Professor U. Turn around!",
+     "at": 0.2
+    },
+    {
+     "who": "bot402",
+     "zh": "对、对、对……从头到尾全对！转！",
+     "en": "Match, match, match… start to finish! Sending!",
+     "sayZh": "对，对，对，从头到尾全对！转！",
+     "sayEn": "Match, match, match! Start to finish! Sending!",
+     "gap": 0.6
+    },
+    {
+     "who": "moonie",
+     "zh": "这次一定——",
+     "en": "This time for sure—",
+     "sayZh": "这次一定！",
+     "sayEn": "This time for sure!",
+     "gap": 0.05
+    },
+    {
+     "who": "U",
+     "zh": "收到。名字谁都能贴，地址要从头对到尾。",
+     "en": "Got it. Anyone can wear a name. Check the whole address.",
+     "gap": 1.0
+    }
+   ],
+   "sfx": [
+    [
+     "flip",
+     "c0+0.9"
+    ],
+    [
+     "ding",
+     "e1+0.05"
+    ],
+    [
+     "coin",
+     "e1+0.2"
+    ],
+    [
+     "fizz",
+     "c2-0.3"
+    ],
+    [
+     "boom",
+     "e2+0.0"
+    ],
+    [
+     "sparkle",
+     "e2+0.3"
+    ],
+    [
+     "sparkle",
+     "e2+0.7"
+    ],
+    [
+     "rustle",
+     "e2+1.2"
+    ],
+    [
+     "sip",
+     "e3+0.15"
+    ]
+   ]
+  },
+  {
+   "id": "end",
+   "min": 3.6,
+   "lines": [],
+   "sfx": []
+  }
+ ]
+}
