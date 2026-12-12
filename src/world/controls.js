@@ -192,8 +192,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   function select(id) {
     if (locked) return;
     markInput();
-    if (id === 'stadium') go('stadium');
-    else if (id == null && district) {
+    // 体育场与其他场所一致：第一次点击先聚焦并弹出介绍卡，再点一次或点“进入比赛”才进场。
+    if (id == null && district) {
       district = null;
       flyTo(overview, null);
     } else go('map', { focus: id });

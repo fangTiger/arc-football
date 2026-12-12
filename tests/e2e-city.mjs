@@ -243,6 +243,17 @@ const settled = (page, id) => page.waitForFunction(id => {
 const visible = (page, selector) => page.locator(selector).waitFor({ state: 'visible' });
 const escape = page => page.keyboard.press('Escape');
 const stadiumPin = page => page.locator('.city-pin').filter({ hasText: 'Central Stadium' });
+// 体育场和其他场所一样先聚焦：点标注只飞过去并弹介绍卡，再点“进入比赛”才进场。
+async function focusStadium(page) {
+  // 已经聚焦在体育场时再点标注会直接进场，这里只在未聚焦时点。
+  if (new URL(page.url()).searchParams.get('focus') !== 'stadium') await stadiumPin(page).click();
+  await page.waitForURL(url => url.searchParams.get('focus') === 'stadium');
+  await page.locator('.city-panel .city-primary').waitFor();
+}
+async function enterStadium(page) {
+  await focusStadium(page);
+  await page.locator('.city-panel .city-primary').click();
+}
 const mintEntry = page => page.locator('.city-panel .city-primary').click();
 const lighthouseDebug = page => page.evaluate(() => window.__debug.venue('lighthouse'));
 const lighthouseRows = page => page.locator('[data-venue=lighthouse] .venue-feed-row');
@@ -538,10 +549,11 @@ try {
     assert.deepEqual(warm.requests, [], '预热期间不加载任何渲染资源');
     assert.ok(warm.samples > 0 && warm.medianMs <= 12, '地图预热帧时间中位数须不超过 12 ms');
 
+    await focusStadium(page);
     await page.evaluate(() => document.addEventListener('click', () => {
       window.__stadiumEntryAt = performance.now();
     }, { capture: true, once: true }));
-    await stadiumPin(page).click();
+    await page.locator('.city-panel .city-primary').click();
     await settled(page, 'stadium');
     const first = await page.evaluate(() => new Promise(resolve => {
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1156,7 +1168,7 @@ try {
     assert.ok(![...chunks].some(path => /\/construction-/.test(path)), '未进入室内时不加载室内分块');
     await screenshot(page, 'map-desktop');
     // 首次进场才创建体育场。再次进场测量已有场景的飞行过渡。
-    await stadiumPin(page).click();
+    await enterStadium(page);
     await settled(page, 'stadium');
     await page.goBack();
     await settled(page, 'map');
@@ -1175,7 +1187,7 @@ try {
       }
       requestAnimationFrame(frame);
     });
-    await stadiumPin(page).click();
+    await enterStadium(page);
     await settled(page, 'stadium');
     const gaps = await page.evaluate(() => window.__cityE2E.entryFrames);
     const maxFrameMs = Math.max(...gaps);
@@ -1184,7 +1196,9 @@ try {
 
     await page.goBack();
     await settled(page, 'map');
-    assert.equal(new URL(page.url()).searchParams.get('place'), 'map');
+    // 体育场先聚焦再进场，后退回到聚焦体育场的地图（地图是默认场景，URL 省略 place）。
+    assert.equal(new URL(page.url()).searchParams.get('focus'), 'stadium');
+    assert.ok(new URL(page.url()).searchParams.get('place') !== 'stadium', '后退应回到地图');
     const stadiumSamples = [];
     await page.goForward();
     await settled(page, 'stadium');
@@ -1215,7 +1229,7 @@ try {
     assert.equal(away.seen, before.seen + 1);
     assert.equal(away.anim, null);
     assert.equal(away.queue, 0);
-    await stadiumPin(page).click();
+    await enterStadium(page);
     await settled(page, 'stadium');
     const after = await clock();
     const expected = (after.t - before.t) / 1000 * 90 / MATCH_SECONDS;
@@ -1230,7 +1244,7 @@ try {
 
     // 独立于长时间离开用例，保留连续十次往返的每一次样本。
     for (let index = 0; index < 10; index++) {
-      await stadiumPin(page).click();
+      await enterStadium(page);
       await settled(page, 'stadium');
       await escape(page);
       await settled(page, 'map');
@@ -2387,7 +2401,7 @@ async function verifyLighthouseTravel(page) {
 
   await escape(page);
   const afterLighthouse = await returnToMap();
-  await stadiumPin(page).click();
+  await enterStadium(page);
   await settled(page, 'stadium');
   assert.equal(await page.locator('.city-pulse').isVisible(), false);
   await visible(page, '#board');
