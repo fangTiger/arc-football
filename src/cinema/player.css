@@ -22,7 +22,14 @@
   border: 1px solid #bfdbd1;
   border-radius: 50%;
 }
-.cinema-close { position: absolute; z-index: 1; top: 10px; right: 10px; width: 37px; height: 37px; font-size: 23px !important; }
+.cinema-close { position: absolute; z-index: 1; top: 10px; right: 10px; width: 37px; height: 37px; padding: 0; font-size: 0 !important; line-height: 0; }
+/* × 用两条线画出，避免字形基线让叉号偏下 */
+.cinema-close::before, .cinema-close::after {
+  content: ""; position: absolute; top: 50%; left: 50%;
+  width: 16px; height: 2px; border-radius: 1px; background: currentColor;
+  translate: -50% -50%; rotate: 45deg;
+}
+.cinema-close::after { rotate: -45deg; }
 .cinema-play { position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; width: 65px; height: 65px; font-size: 25px !important; }
 .cinema-play:hover, .cinema-close:hover { background: #344b43; }
 .cinema-player-details { padding: 13px 19px 16px; }
