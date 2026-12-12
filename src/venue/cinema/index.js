@@ -29,6 +29,7 @@ export async function loadCinema() {
             shell.classList.toggle('cinema-fallback', !room);
             shell.append(program.root, program.toggle, screening.root);
           },
+          showFacility(_tab, note) { program.showFacility(note); },
           resume({ route }) { cinemaVisit.enter(); routeToEpisode(route); },
           onRoute: routeToEpisode,
           suspend() { cinemaVisit.leave(); },

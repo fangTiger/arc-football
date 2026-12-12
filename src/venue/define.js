@@ -12,7 +12,8 @@ import { createAmbientCues } from './hud/ambient-cues.js';
 import { elapsedMinutes, quietLine, venueIdle } from './hud/quiet.js';
 import { createVenueHud } from './hud/index.js';
 import { blockRangeTimes, getVenueSession } from './session.js';
-import { createPicker } from './interact.js';
+import { loadFixedFacilities } from './fixed-facilities.js';
+import { createFacilityHits, createPicker } from './interact.js';
 import './venue.css';
 
 const backfillRetryDelays = [5, 15, 30];
@@ -36,11 +37,12 @@ function waitForCityHead(net, block, signal) {
 export function defineVenue({ id, load, rules, period, backfill: defaultBackfill, history, hud, sign,
   liveQuery, mapSample, snapshot, desktopSnapshot, snapshotGap }) {
   return async function createVenue() {
-    const { createInterior } = await load();
+    const [{ createInterior }, facilities] = await Promise.all([load(), loadFixedFacilities(id)]);
     const replaySnapshot = snapshot ?? (!globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches && desktopSnapshot);
     const backfill = defaultBackfill ?? (replaySnapshot && snapshotGap);
     const live = liveQuery && await import('./live-query.js');
-    let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked;
+    let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
+    let facilityNote, facilityInfo;
     let lookup, releaseLookupRender;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController, backfillRetryTimer;
     const reportCoverage = new Map();
@@ -329,8 +331,29 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
       }
       signLanguage = language;
       interior.localize?.();
+      localizeFacility();
       paintHud();
       cues?.localize();
+    }
+
+    function localizeFacility() {
+      if (!facilityInfo) return;
+      facilityNote.firstElementChild.textContent = facilityInfo.label[lang()];
+      facilityNote.lastElementChild.textContent = facilityInfo.description[lang()];
+    }
+
+    function showFacility(info) {
+      if (!facilityNote) {
+        facilityNote = document.createElement('div');
+        facilityNote.className = 'venue-facility-note';
+        facilityNote.setAttribute('role', 'status');
+        facilityNote.append(document.createElement('strong'), document.createElement('p'));
+      }
+      facilityInfo = info;
+      facilityNote.dataset.facility = info.key;
+      localizeFacility();
+      if (display) display.showTab(info.tab, facilityNote);
+      else interior.showFacility?.(info.tab, facilityNote);
     }
 
     const venue = {
@@ -476,20 +499,35 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.(ctx);
-        if (engine.webgl && interior.interaction) {
-          const { onSelect, handlesDrag, ...options } = interior.interaction;
+        const root = interior.facilitiesRoot ?? interior.scene;
+        if (engine.webgl && facilities && root) facilityHits = createFacilityHits(root, facilities, interior.facilityRoots);
+        if (engine.webgl && (interior.interaction || facilityHits)) {
+          const { onSelect, onHover, label, handlesDrag, resolve, targets, ...options } = interior.interaction ?? {};
+          const canvas = engine.renderer.domElement;
           picker = createPicker({
-            canvas: engine.renderer.domElement, camera: interior.camera,
+            canvas, camera: interior.camera,
             isActive: () => !!handlers && !releaseLookupRender && !engine.transitioning && !document.body.classList.contains('tv'),
-            label: () => lang() === 'zh' ? '点击查看详情' : 'Click for details',
-            dragCamera: !handlesDrag,
+            label: target => target.facility?.label[lang()] ?? label?.(target) ??
+              (lang() === 'zh' ? '点击查看详情' : 'Click for details'),
+            dragCamera: Boolean(interior.interaction) && !handlesDrag,
             ...options,
+            facilityBlockers: options.blockers ? [] : interior.ambient?.pickBlockers,
+            targets: () => [...(targets?.() ?? []), ...(facilityHits?.targets ?? [])],
+            resolve: facilityHits ? hit => facilityHits.resolve(hit) ?? resolve?.(hit) : resolve,
+            onHover: target => onHover?.(target?.facility ? undefined : target),
             onSelect(target) {
-              if (onSelect(target) !== true) return false;
+              if (target.facility) {
+                showFacility(target.facility);
+                return false;
+              }
+              if (onSelect?.(target) !== true) return false;
               picked = target;
               return true;
             },
           });
+          if (window.__cityE2E && facilityHits) {
+            window.__cityE2E.facilityPoints = () => facilityHits?.points(interior.camera, canvas);
+          }
           if (picked) picker.setSelected(picked);
         }
         interior.ambient?.resume();
@@ -510,6 +548,10 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         document.body.classList.remove('venue-active');
         picker?.dispose();
         picker = undefined;
+        facilityHits?.dispose();
+        facilityHits = undefined;
+        facilityNote?.remove();
+        facilityInfo = undefined;
         display?.suspend?.(interior.resetHudOnSuspend);
         cues?.suspend();
         interior.ambient?.suspend();
@@ -547,7 +589,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
       ambientStats: () => interior?.ambient?.stats() ?? { actors: 0, moving: 0 },
       ambientFraming: () => interior?.ambient?.framing(interior.camera, engine.renderer.domElement,
         ['apartments', 'bridge', 'bazaar', 'vending'].includes(id) ? 30 : 60),
-      ambientPoint: () => interior?.ambient?.screenPoint(interior.camera, engine.renderer.domElement),
+      ambientPoint: bounds => interior?.ambient?.screenPoint(interior.camera, engine.renderer.domElement, bounds),
       tick() { if (cycle && interior) roll(Date.now()); },
       stats: () => ({ period: cycle?.current, history: cycle?.history, state, actions, backfill: backfillStatus, replayed, liveQuery: query?.status() }),
     };

@@ -236,5 +236,33 @@ export function dressWorkshop(scene, { steel, frame, warm, dark }) {
       panel(drawing, x, 3.40, z + .103, 1.99, 1.19);
       if (x < 0) label(1.99, .40, x, 2.60, z + .11, '装配图纸', 'ASSEMBLY DRAWINGS', '#304955');
     }
+
+    // 右墙的检测柜和工具车贴边放置，装配台至货架的转运动线保留。
+    box(frame, 13.53, 2.94, 3.15, .27, 5.89, 7.4);
+    for (const z of [.85, 3.15, 5.45]) {
+      box(steel, 13.34, 2.81, z, .18, 5.40, 2.12);
+      box(dark, 13.23, 2.66, z, .08, 4.68, 1.85);
+      box(paint, 13.17, 4.97, z, .061, .073, 1.94);
+      panel(drawing, 13.168, 3.80, z, 1.42, 1.02).rotation.y = -Math.PI / 2;
+      for (const y of [.62, 1.22, 1.82, 2.42]) {
+        box(frame, 13.12, y, z, .24, .51, 1.65);
+        box(edge, 12.98, y + .09, z, .06, .07, .62);
+      }
+    }
+    for (const z of [4.68, 6.54]) {
+      box(frame, 11.93, .58, z, 1.13, .78, 1.35);
+      box(copper, 11.93, 1.01, z, 1.22, .115, 1.42);
+      box(rubber, 11.93, 1.083, z, 1.11, .034, 1.29);
+      for (const dz of [-.50, .50]) for (const x of [11.52, 12.34]) {
+        cylinder(dark, x, .15, z + dz, .28, .13, .28).rotation.z = Math.PI / 2;
+      }
+      for (const dz of [-.35, 0, .35]) box(edge, 11.73, 1.135, z + dz, .51, .071, .12);
+    }
+    for (const x of [1.43, 10.8]) {
+      box(paint, x, .013, 5.85, .067, .017, 5.7);
+      for (let i = 0; i < 6; i++) {
+        box(paint, x + .18, .019, 3.5 + i * .85, .34, .014, .066).rotation.y = -.62;
+      }
+    }
   });
 }

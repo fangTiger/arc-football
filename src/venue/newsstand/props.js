@@ -137,6 +137,24 @@ export function dressNewsstand(scene) {
     for (const dz of [-.18, 0, .18]) box(wood, seatX, .49, seatZ + dz, 2.04, .085, .16);
     for (const y of [.72, .90]) box(wood, seatX, y, seatZ - .235, 2.04, .139, .085);
 
+    // 送货车停在灯柱旁，压实的报捆留出前方的人行横道。
+    const cartX = 5.55, cartZ = 2.33;
+    box(iron, cartX, .38, cartZ, 1.03, .15, .67);
+    box(green, cartX, .48, cartZ, .96, .07, .63);
+    for (const dx of [-.35, .35]) {
+      for (const dz of [-.30, .30]) {
+        cylinder(iron, cartX + dx, .20, cartZ + dz, .30, .092, .30).rotation.x = Math.PI / 2;
+        cylinder(brass, cartX + dx, .20, cartZ + dz * 1.15, .117, .028, .117).rotation.x = Math.PI / 2;
+      }
+      box(brass, cartX + dx, .83, cartZ - .29, .045, .79, .045);
+      for (let i = 0; i < 7; i++) {
+        box(i % 3 ? paper : cream, cartX + dx * .67, .53 + i * .036, cartZ, .42, .035, .52).rotation.y = (i % 3 - 1) * .046;
+      }
+      box(red, cartX + dx * .67, .66, cartZ + .267, .045, .31, .027);
+      box(red, cartX + dx * .67, .781, cartZ, .046, .017, .53);
+    }
+    box(brass, cartX, 1.19, cartZ - .29, .77, .052, .049);
+
     for (const [x, z] of [[-5.18, .55], [5.34, .84], [-12.4, -4.8]]) {
       cylinder(iron, x, .16, z, .37, .32, .37);
       cylinder(iron, x, 2.34, z, .109, 4.30, .109);

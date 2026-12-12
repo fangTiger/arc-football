@@ -15,7 +15,7 @@ function exposeAmbient(venue) {
     const result = read?.(name);
     return name === venue.id && result ? { ...result, ambient: venue.ambientStats() } : result;
   };
-  debug.ambientPoint = name => name === venue.id ? venue.ambientPoint() : point?.(name);
+  debug.ambientPoint = (name, bounds) => name === venue.id ? venue.ambientPoint(bounds) : point?.(name, bounds);
   debug.ambientFraming = name => name === venue.id ? venue.ambientFraming() : framing?.(name);
   return venue;
 }

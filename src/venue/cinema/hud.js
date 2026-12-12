@@ -159,6 +159,11 @@ export function createProgram(context, selectEpisode) {
 
   return {
     root, toggle, highlight, refreshWatched, setExpanded, localize: paint,
+    showFacility(note) {
+      body.prepend(note);
+      body.scrollTop = 0;
+      setExpanded(true);
+    },
     focus(ep) {
       if (!ep) {
         if (!selected) select(episodesIn(show)[0]);

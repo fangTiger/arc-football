@@ -25,7 +25,40 @@ export function pickTarget(hit, value, root = hit.object, identity) {
   return { root, value, key: identity ?? key, hit, instanceId: root.isInstancedMesh ? hit.instanceId : undefined };
 }
 
-export function createPicker({ canvas, camera, targets, blockers = [], onSelect, resolve = markedRoot,
+// 代理只参与射线拾取，材质关闭渲染以保留原有场景的视觉表现。
+export function createFacilityHits(root, facilities, anchors = {}) {
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial({ visible: false });
+  const values = new Map();
+  for (const facility of facilities) {
+    for (const [x, y, z, width, height, depth] of facility.bounds) {
+      const box = new THREE.Mesh(geometry, material);
+      box.position.set(x, y, z);
+      box.scale.set(width, height, depth);
+      (anchors[facility.key] ?? root).add(box);
+      values.set(box, facility);
+    }
+  }
+  return {
+    targets: [...values.keys()],
+    resolve(hit) {
+      const facility = values.get(hit.object);
+      if (facility) return { ...pickTarget(hit, facility), fallback: true, facility };
+    },
+    points(camera, canvas) {
+      return Object.fromEntries(facilities.map(facility => [
+        facility.key,
+        [...values].filter(([, value]) => value === facility).map(([box]) => pickPoint(box, camera, canvas)),
+      ]));
+    },
+    dispose() {
+      for (const box of values.keys()) box.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+export function createPicker({ canvas, camera, targets, blockers = [], facilityBlockers = [], onSelect, resolve = markedRoot,
   isActive = () => true, onHover, dragCamera = false, label = () => 'Click for details' }) {
   const document = canvas.ownerDocument;
   const view = document.defaultView;
@@ -33,6 +66,7 @@ export function createPicker({ canvas, camera, targets, blockers = [], onSelect,
   const previousCursor = canvas.style.cursor;
   const events = new AbortController();
   const background = new Set(blockers);
+  const facilityOccluders = new Set(facilityBlockers);
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const glowMaterial = new THREE.MeshBasicMaterial({
     color: '#8deeff', transparent: true, opacity: .28, blending: THREE.AdditiveBlending,
@@ -59,22 +93,27 @@ export function createPicker({ canvas, camera, targets, blockers = [], onSelect,
     if (Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1) return;
     camera.updateWorldMatrix(true, false);
     ray.setFromCamera(ndc, camera);
-    const candidates = [...targets(), ...blockers].filter(visible);
+    const candidates = [...targets(), ...blockers, ...facilityBlockers].filter(visible);
     for (const object of candidates) {
       object.updateWorldMatrix(true, true);
       if (object.isInstancedMesh && object.instanceMatrix.usage === THREE.DynamicDrawUsage) object.computeBoundingSphere();
     }
-    let fallback;
+    let fallback, facility, facilityOccluded = false;
     for (const hit of ray.intersectObjects(candidates, true)) {
       if (!visible(hit.object)) continue;
-      // 按距离处理命中，先碰到背景就到此为止。
+      // 场所原有遮挡会终止搜索。专用遮挡只影响身后的补充设施。
+      if (facilityOccluders.has(hit.object)) {
+        facilityOccluded = true;
+        continue;
+      }
       const target = background.has(hit.object) ? blockedHit : resolve(hit);
       if (!target) continue;
-      if (!target.fallback) return target.blocked ? fallback ?? target : target;
-      // 固定设施只填补没有动画物件命中的区域。
-      fallback ??= target;
+      if (!target.fallback) return target.blocked ? fallback ?? facility ?? target : target;
+      // 补充设施保留在已有动态物件与原有设施之后。
+      if (!target.facility) fallback ??= target;
+      else if (!facilityOccluded) facility ??= target;
     }
-    return fallback;
+    return fallback ?? facility ?? (facilityOccluded ? blockedHit : undefined);
   }
 
   function paintHover(target) {
@@ -91,9 +130,10 @@ export function createPicker({ canvas, camera, targets, blockers = [], onSelect,
     if (tip) {
       tip.hidden = !target;
       if (target) {
-        tip.textContent = label(target);
-        tip.style.left = Math.max(4, Math.min(pointer.clientX + 14, (view.innerWidth ?? Infinity) - 132)) + 'px';
-        tip.style.top = Math.max(4, Math.min(pointer.clientY + 16, (view.innerHeight ?? Infinity) - 32)) + 'px';
+        const text = label(target);
+        if (tip.textContent !== text) tip.textContent = text;
+        tip.style.left = Math.max(4, Math.min(pointer.clientX + 14, (view.innerWidth ?? Infinity) - (tip.offsetWidth ?? 128) - 4)) + 'px';
+        tip.style.top = Math.max(4, Math.min(pointer.clientY + 16, (view.innerHeight ?? Infinity) - (tip.offsetHeight ?? 28) - 4)) + 'px';
       }
     }
   }
@@ -136,7 +176,7 @@ export function createPicker({ canvas, camera, targets, blockers = [], onSelect,
   }
 
   function paintFeedback() {
-    paintGlow(hoverGlow, glowMaterial, hovered);
+    paintGlow(hoverGlow, glowMaterial, hovered?.facility ? undefined : hovered);
     const target = selected ?? pulse?.target;
     // 槽位回收后，原详情仍可阅读，但高亮不能移到另一笔记录。
     const current = target?.hit ? same(target, resolve(target.hit)) : !!target;
@@ -253,7 +293,7 @@ export function createPicker({ canvas, camera, targets, blockers = [], onSelect,
     const target = pick(event);
     if (!target || target.blocked) return;
     finishPulse();
-    if (!reduced.matches) {
+    if (!reduced.matches && !target.facility) {
       const root = rootOf(target);
       pulse = { target, start: view.performance.now(), scaled: !root.isInstancedMesh, scale: 1 };
       baseScale.copy(root.scale);

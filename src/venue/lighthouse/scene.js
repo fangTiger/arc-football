@@ -265,6 +265,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
 
   return {
     get scene() { return loan?.scene; },
+    get facilitiesRoot() { return room?.group; },
     camera, ambient, grade,
     interaction: {
       targets() {

@@ -19,6 +19,7 @@ export function loadNewsstand() {
           ...street,
           mountHud: shell => shell.append(hud.root),
           closeDetail: hud.closeDetail,
+          showFacility: hud.showFacility,
           localize() { street.localize(); hud.localize(); },
           resume() { hud.reset(); feed.start(); },
           suspend: feed.stop,

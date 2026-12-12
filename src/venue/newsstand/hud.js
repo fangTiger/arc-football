@@ -83,7 +83,7 @@ export function createNewsHud({ source, filter, more }) {
   const collapse = createHudCollapse('drawer', document, 'newsstand');
   collapse.attach(root);
 
-  let state, item, triggerId, channelKey, paintedChannels, paintedItems, paintedFresh;
+  let state, item, triggerId, channelKey, paintedChannels, paintedItems, paintedFresh, facilityNote;
   let selectedTab = 'live';
   let flash = new Set();
   let flashTimer;
@@ -106,6 +106,8 @@ export function createNewsHud({ source, filter, more }) {
   moreButton.onclick = more;
 
   function switchTab(tab) {
+    facilityNote?.remove();
+    facilityNote = undefined;
     selectedTab = tab;
     live.setAttribute('aria-pressed', String(tab === 'live'));
     official.setAttribute('aria-pressed', String(tab === 'official'));
@@ -133,6 +135,8 @@ export function createNewsHud({ source, filter, more }) {
   close.onclick = () => closeDetail();
 
   function choose(entry) {
+    facilityNote?.remove();
+    facilityNote = undefined;
     item = entry;
     triggerId = entry.id;
     renderDetail();
@@ -248,6 +252,13 @@ export function createNewsHud({ source, filter, more }) {
   switchTab('live');
   return {
     root, localize, closeDetail, dispose: collapse.detach,
+    showFacility(tab, note) {
+      closeDetail({ focus: false });
+      switchTab(tab === 1 ? 'official' : 'live');
+      facilityNote = note;
+      tabs.after(note);
+      collapse.expand();
+    },
     update(next) {
       state = next;
       if (next.fresh.length) {

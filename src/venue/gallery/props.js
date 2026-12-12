@@ -163,6 +163,19 @@ export function dressGallery(scene, rooms) {
       deskZ + .17, .083, .24, .34).rotation.z = -.12;
     box(deep, deskX + .44, 1.38, deskZ + .14, .94, .17, .30);
     label(1.80, .65, deskX + .51, 1.73, deskZ + .208, '← 展厅导览 →', '← GALLERY GUIDE →', '#293c3f');
+
+    ground(runner, 4.9, .026, 13.6, 17.2, 3.15);
+    const studyX = 13.7, studyZ = 10.1;
+    box(deep, studyX, .13, studyZ, 2.65, .26, 1.72);
+    box(walnut, studyX, .62, studyZ, 2.34, .89, 1.53);
+    box(bronze, studyX, 1.11, studyZ, 2.46, .096, 1.60);
+    for (let i = 0; i < 9; i++) {
+      const angle = i * .74;
+      box(i % 3 ? bronze : teal, studyX + Math.cos(angle) * .42, 1.21 + .112 * i,
+        studyZ + Math.sin(angle) * .34, 1.17 - i * .04, .083, .25).rotation.set(.14, -angle, -.17);
+    }
+    label(1.72, .42, studyX, .66, studyZ + .80, '折线 · 铜构', 'FOLDED BRONZE', '#293c3f');
+    ground(light, studyX, .031, studyZ, 4.5, 4);
   });
   set.name = 'gallery-dressing';
 

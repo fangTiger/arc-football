@@ -52,7 +52,7 @@ export function createPostPeople(scene, recent, incomingAge, onCourierPose) {
   const uniform = (id, clothing) => ({
     uniform: true, scale: .99, appearance: { clothing, helmet: '#254b3b', skinColor: skin[id], hairStyle: id === 7 ? 2 : id, capBrim: true, faceDetails: true },
   });
-  return createAmbient({ scene, seed: 184, minimum: 8, recent, baseline: 12, actors: [
+  return createAmbient({ scene, seed: 184, minimum: 8, recent, baseline: 12, blockPicking: true, actors: [
     ...[[-3.58, 0, .57], [-2.34, 0, .55]].map((at, i) => ({
       ...uniform(i, ['#355b45', '#2d5546'][i]), mail: 'sort',
       pose: clock => ({ at, yaw: -Math.PI / 2 + .2 * Math.sin(clock * 2.2 + i), action: 'sort' }),

@@ -1,4 +1,5 @@
 import { rng } from '../../render/textures.js';
+import { lang } from '../../world/i18n-city.js';
 import { dressing, lightPool, skyline } from '../interior-dressing.js';
 import { lit, surface } from '../market-scene.js';
 
@@ -85,6 +86,38 @@ export function dressHangar(scene, { beam, dark, amber, rail }, [px, , pz]) {
       box(steel, x, 1.38, -4.52, 3.24, .22, .43);
       for (let i = 0; i < 15; i++) box(i % 5 ? rail : amber, x - 1.40 + i * .20, 1.43, -4.285, .086, .056, .027);
       box(beam, x - 1.64, 1.42, -4.72, .11, 2.63, .23);
+    }
+
+    // 榜下保留火箭升降层，流程图退到背墙并使用低亮度暖色标线。
+    const sequence = graphic(1024, 250, (ctx, w, h) => {
+      ctx.fillStyle = '#263841';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#627777';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(9, 9, w - 18, h - 18);
+      const stages = lang() === 'zh' ? ['机体检查', '发射许可', '点火升空', '架位归档'] : ['CHECKOUT', 'CLEARANCE', 'LIFTOFF', 'BERTH LOG'];
+      ctx.font = '600 29px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (const [i, stage] of stages.entries()) {
+        const x = 128 + 256 * i;
+        ctx.strokeStyle = '#ac895e';
+        ctx.strokeRect(x - 37, 47, 74, 74);
+        ctx.fillStyle = '#d6b889';
+        ctx.fillText(String(i + 1).padStart(2, '0'), x, 95);
+        ctx.fillStyle = '#b8c7c0';
+        ctx.fillText(stage, x, 169, 216);
+        if (i < stages.length - 1) {
+          ctx.beginPath();
+          ctx.moveTo(x + 55, 85); ctx.lineTo(x + 201, 85);
+          ctx.lineTo(x + 190, 76); ctx.moveTo(x + 201, 85); ctx.lineTo(x + 190, 94);
+          ctx.stroke();
+        }
+      }
+    }, { localized: true });
+    box(steel, .18, 3.26, -5.46, 9.9, 1.81, .28);
+    panel(sequence, .18, 3.26, -5.31, 9.62, 1.66);
+    for (const dx of [-4.70, 4.70]) {
+      box(copper, .18 + dx, 3.26, -5.29, .066, 1.72, .04);
     }
     for (const x of [-10.55, 8.3]) {
       box(copper, x, .65, -.18, .86, 1.27, .72);

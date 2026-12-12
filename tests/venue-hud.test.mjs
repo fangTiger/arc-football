@@ -73,6 +73,20 @@ test('码头图例独立于可收起的面板并随语言刷新', context => {
   assert.match(legend().textContent, /Colored containers = Add liquidity.*Red-striped containers = Remove liquidity/);
 });
 
+test('固定设施说明随目标页签展示，替换详情时执行原关闭回调', () => {
+  const { hud, panel } = mount();
+  let closed = 0;
+  hud.update({ title: '游戏厅', onClose() { closed++; } });
+  hud.select({ key: 'game', detailTitle: '街机' });
+  const note = document.createElement('p');
+  note.textContent = '兑币机';
+  hud.showTab(0, note);
+  assert.equal(closed, 1);
+  assert.match(panel('drawer').textContent, /兑币机/);
+  assert.equal(hud.close(), true);
+  assert.doesNotMatch(panel('drawer').textContent, /兑币机/);
+});
+
 test('选中详情会展开抽屉，后续重绘与切换语言保留手动收起状态', () => {
   const { hud, update, panel, toggle } = mount();
   assert.equal(toggle('drawer')?.getAttribute('aria-expanded'), 'true');

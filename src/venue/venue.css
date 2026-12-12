@@ -31,3 +31,14 @@ body.venue-active:not(.tv) > #report[data-venue-report]:not([hidden]){display:bl
 
 .venue-shell > .venue-cinema-tool { margin-inline-start: 0; color: #ffe2ee; border-color: #d998b486; }
 .venue-shell > .venue-cinema-tool:hover { background: #402c38; }
+.venue-facility-note {
+  flex: 0 0 auto;
+  padding: 8px 11px;
+  margin: 6px 0 10px;
+  border-inline-start: 2px solid #ad8a5c;
+  background: #aa895519;
+  color: #f4dfbc;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+.venue-facility-note p { margin: 3px 0 0; }

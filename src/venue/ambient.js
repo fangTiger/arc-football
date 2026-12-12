@@ -428,7 +428,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
       }
       return { humans, cars };
     },
-    screenPoint(camera, canvas) {
+    screenPoint(camera, canvas, { minX = -Infinity } = {}) {
       const rect = canvas.getBoundingClientRect();
       group.updateWorldMatrix(true, false);
       camera.updateMatrixWorld();
@@ -441,7 +441,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
           if (Math.abs(projected.x) >= 1 || Math.abs(projected.y) >= 1 || Math.abs(projected.z) >= 1) continue;
           const x = rect.left + (1 + projected.x) * rect.width / 2;
           const y = rect.top + (1 - projected.y) * rect.height / 2;
-          if (document.elementFromPoint(x, y) !== canvas) continue;
+          if (x < minX || document.elementFromPoint(x, y) !== canvas) continue;
           const distance = Math.abs(projected.x) + .1 * Math.abs(projected.y);
           if (distance < score) { score = distance; best = [x, y]; }
         }

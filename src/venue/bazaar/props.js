@@ -103,7 +103,7 @@ export function addFoodCounters(scene, cooks, reduced) {
 }
 
 export function addStreetProps(scene) {
-  const boxes = batch(scene, cube, surface('#fff'), 256);
+  const boxes = batch(scene, cube, surface('#fff'), 360);
   const discs = batch(scene, new THREE.CylinderGeometry(1, 1, 1, 16), surface('#fff', { metalness: .24 }), 10);
   const shades = batch(scene, cube, lit('#dc9f64'), 2);
   const box = (...args) => instance(boxes, boxes.count, ...args);
@@ -120,6 +120,20 @@ export function addStreetProps(scene) {
         box(x + sx * .148, .184, z + dz + sz * .148, .065, .33, .065, tint, 0, sx * .08);
       }
     }
+  }
+  // 备货架贴着店面，米袋与食材箱照亮店门之间的低处。
+  for (const [x, z, tint] of [[-5.77, .2, '#704939'], [5.69, 1.2, '#62654f'], [-5.8, -6.3, '#714c44'], [5.72, -8.05, '#63524b']]) {
+    box(x, .44, z, .79, .12, 1.55, '#916647');
+    for (const dz of [-.62, .62]) box(x, .24, z + dz, .65, .36, .11, '#503936');
+    for (const [i, dz] of [-.47, .012, .49].entries()) {
+      const height = i === 1 ? .49 : .37;
+      box(x, .50 + height / 2, z + dz, .64, height, .43, tint);
+      for (const offset of [-.13, .13]) {
+        box(x + offset, .514 + height, z + dz, .046, .04, .43, '#ae8160');
+      }
+      box(x, .62, z + dz + .219, .33, .097, .014, '#b59a71');
+    }
+    box(x, .18, z - .84, .56, .31, .38, '#8d765f', .16);
   }
   for (const [x, z] of [[-.36, 7.8], [2.03, -.8], [-1.85, -13.5]]) {
     disc(x, .045, z, .38, .037, .38, '#555459');

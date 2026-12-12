@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-city-map. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: 场所定义与室内生命周期
 系统 SHALL 提供 `defineVenue()`，把一个场所的规则、周期、回填、HUD 和按需加载的室内场景组装成符合场景契约的对象。室内场景模块 SHALL 按需加载（单个场所分块 ≤60 KB gzip），进入室内前 MUST NOT 下载。进入时 SHALL 先在城市里飞到建筑前，再推近并交叉淡入室内，约 1.7 秒；返回时倒放。
 
@@ -257,3 +255,27 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 #### Scenario: 读屏与悬停
 - **WHEN** 读屏软件聚焦复制图标，或鼠标悬停缩写地址
 - **THEN** 读屏读出“复制地址”（英文界面为 Copy address），悬停提示显示完整地址
+
+### Requirement: 场所室内固定设施可发现且可交互
+
+拥有 3D 室内或场内观察机位的场所 SHALL 提供至少三个固定设施点击入口。固定设施 SHALL 提供中英文悬停提示，点击 SHALL 打开对应的已有 HUD 页签或详情，或展示中英文设施说明并打开最相关的现有面板。设施交互 SHALL 复用已加载的数据，且 SHALL 保持原有动态物件的拾取优先级。
+
+#### Scenario: 空场也可查看固定设施
+
+- **WHEN** 玩家进入室内且场内没有活动事件，悬停并点击主要固定设施
+- **THEN** 玩家看到当前语言的悬停提示，并在场所 HUD 中看到对应信息
+
+#### Scenario: 动态物件经过固定设施
+
+- **WHEN** 同次拾取同时命中固定设施和有效的动态物件
+- **THEN** 拾取按已有规则优先处理动态物件，并保留背景阻挡规则
+
+### Requirement: 室内默认机位具有符合用途的陈设
+
+场所室内 SHALL 针对默认机位补足明显空旷的区域，使用与场所用途匹配的陈设并沿用现有夜城视觉风格。用于通行、观影或展示外景的开阔区域 MAY 按原用途保留。
+
+#### Scenario: 从场所入口查看默认机位
+
+- **WHEN** 玩家从入口进入并等候镜头到位
+- **THEN** 主要画面区域呈现与场所相符的设施、陈设或有明确用途的通行与观景空间
+

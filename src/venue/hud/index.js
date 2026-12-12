@@ -32,12 +32,13 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
   drawerToggle.attach(drawer);
   const scoreToggle = createHudCollapse('scoreboard', document);
   const tickerToggle = createHudCollapse('ticker', document);
-  let cleanupChart, anatomy, anatomyTx, legend;
+  let cleanupChart, anatomy, anatomyTx, legend, facilityNote;
   let state = {}, selected = null, chart = 0, timer, lastTimer, ticker, lastTicker, report, controls, status, quietScore, quietFeed;
   const render = description => renderNode(document, description);
 
   function close() {
-    if (!selected && !chart) return false;
+    if (!selected && !chart && !facilityNote) return false;
+    facilityNote = undefined;
     if (selected) {
       selected = null;
       state.onClose?.();
@@ -51,6 +52,7 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
   function select(action) {
     onSelectionChange?.();
     selected = action;
+    facilityNote = undefined;
     drawerToggle.expand();
     paintDrawer();
     drawer.scrollTop = 0;
@@ -101,7 +103,8 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
 
     }
     const scroll = resolved || preserveScroll ? drawer.scrollTop : 0;
-    if ((!charts.length && !state.feedTab) || resolved) drawerContent.replaceChildren(content);
+    const sections = facilityNote ? [facilityNote, content] : [content];
+    if ((!charts.length && !state.feedTab) || resolved) drawerContent.replaceChildren(...sections);
     else {
       const tabs = document.createElement('nav');
       tabs.className = 'venue-tabs';
@@ -111,7 +114,7 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
         button.setAttribute('aria-pressed', String(chart === index));
         tabs.append(button);
       });
-      drawerContent.replaceChildren(tabs, content);
+      drawerContent.replaceChildren(tabs, ...sections);
     }
     drawer.scrollTop = scroll;
     if (focus) {
@@ -195,6 +198,7 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
 
   root.append(drawer);
   function suspend(reset) {
+    facilityNote = undefined;
     if (reset) { onSelectionChange?.(); selected = null; chart = 0; anatomy = null; anatomyTx = undefined; }
     cleanupChart?.();
     cleanupChart = null;
@@ -206,9 +210,12 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
     root.remove();
   }
 
-  function showTab(index) {
+  function showTab(index, note) {
     onSelectionChange?.();
+    const hadSelection = Boolean(selected);
+    facilityNote = note;
     selected = null;
+    if (hadSelection) state.onClose?.();
     chart = index;
     drawerToggle.expand();
     paintDrawer();

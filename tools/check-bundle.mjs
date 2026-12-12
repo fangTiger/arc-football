@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { fixedFacilityGroup } from '../src/venue/fixed-facilities.js';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -108,7 +109,16 @@ const mint = 'src/venue/mint/index.js';
 assert.ok(interiors.includes(mint), '造币厂应按需加载');
 assert.ok(!initial.includes(manifest[mint].file), '造币厂分块不能进入首包依赖');
 const registryFiles = related(registry, initial);
-const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, initial)])];
+const facilityEntry = group => 'src/venue/fixed-facilities/' + group + '.js';
+for (const group of new Set(Object.values(fixedFacilityGroup))) {
+  const entry = facilityEntry(group);
+  assert.ok(interiors.includes(entry) && manifest[entry]?.isDynamicEntry, '固定设施文案应按区域加载');
+  budget('固定设施文案 · ' + group, related(entry, [...initial, ...registryFiles]), 2_800);
+}
+const facilityFiles = (id, shared = initial) => related(facilityEntry(fixedFacilityGroup[id]), shared);
+const venueFiles = entry => [...new Set([...registryFiles, ...related(entry, initial), ...facilityFiles(entry.split('/')[2])])];
+// 共用拾取、场所 HUD 说明和单区域文案合计占用约 3–4 kB gzip。
+const facilityBudget = 4_000;
 // 场所共享的放映入口及双语文案单独预留 0.8 kB。
 // 共用场所工厂增加快照回放与实时接续，加载器另按需下载。
 const recentVenueBudget = 1200;
@@ -117,12 +127,12 @@ const extendedRecentVenueBudget = 450;
 // 关注回顾复用请求超时工具，公共分块重排使造币厂依赖增加约 0.21 kB gzip。
 const watchSharedChunkBudget = 250;
 const mintFacilityBudget = 2_000;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget + mintFacilityBudget);
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
 budget('跨链桥入口与样式', [manifest[bridge].file, ...(manifest[bridge].css ?? [])], 80_000);
-budget('跨链桥及所需分块', venueFiles(bridge), 80000);
+budget('跨链桥及所需分块', venueFiles(bridge), 80_000);
 const lighthouse = 'src/venue/lighthouse/index.js';
 assert.ok(interiors.includes(lighthouse), '灯塔应按需加载');
 assert.ok(!initial.includes(manifest[lighthouse].file), '灯塔不能进入首包依赖');
@@ -131,14 +141,14 @@ assert.ok(manifest[lighthouse].dynamicImports?.includes(flow), '落点流向图�
 // 注册入口的动态分支属于各个场所。这里只递归跟随灯塔自身和它的依赖。
 const lighthouseFiles = related(lighthouse, initial, { followDynamic: key => key !== registry });
 // 每新增一个场所，共享注册表与城市文案都会略增；12-09 加入发射台后由 80 kB 调到 82 kB。
-budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles])], 82_000);
+budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles, ...facilityFiles('lighthouse')])], 82_000 + facilityBudget);
 const vending = 'src/venue/vending/index.js';
 assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
 const vendingFiles = related(vending, initial, { followDynamic: key => key === vending });
 budget('售货机巷入口与样式', [manifest[vending].file, ...(manifest[vending].css ?? [])], 60_000);
 // 12-09 售货机巷室内细节第二轮（电线、霓虹竖牌、消防梯、猫等程序化陈设）约增 2 kB，按需分块上限与灯塔对齐到 80 kB。
-budget('售货机巷及所需分块', [...new Set([...registryFiles, ...vendingFiles])], 80_000);
+budget('售货机巷及所需分块', [...new Set([...venueFiles(vending), ...vendingFiles])], 80_000 + facilityBudget);
 // 阶段 B 的首包基线，见阶段 C 的验收记录。
 log('售货机巷阶段 C 首包对比增加 ' + (initialGzip - 207_170) + ' B gzip');
 const fx = 'src/venue/fx/index.js';
@@ -151,7 +161,7 @@ const vault = 'src/venue/vault/index.js';
 assert.ok(interiors.includes(vault), '金库应按需加载');
 assert.ok(!initial.includes(manifest[vault].file), '金库不能进入首包依赖');
 export const vaultGzip = budget('金库入口与样式', [manifest[vault].file, ...(manifest[vault].css ?? [])], 80_000);
-export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000);
+export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget);
 export const beforeVaultGzip = 206_248;
 log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
 
@@ -163,7 +173,7 @@ for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
   assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   const files = [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])];
-  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000);
+  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000 + facilityBudget);
   marketGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -221,7 +231,9 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   // 交易所新增按需加载的室内窗景、灯具和工位陈设。
   const withDependenciesBytes = budget(label + '及所需分块',
-    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])], id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget + exchangeHallBudget : 80_000);
+    [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])],
+    (id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget + exchangeHallBudget : 80_000) +
+      (id === 'apartments' ? 0 : facilityBudget));
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -399,7 +411,8 @@ assert.ok(pedestrians?.isDynamicEntry && !initial.includes(pedestrians.file) && 
 budget('近景行人分块', [pedestrians.file], 3_700);
 
 assert.ok(interiors.includes(cinema) && manifest[player]?.isDynamicEntry, '放映厅室内与播放层应按需加载');
-const cinemaFiles = related(cinema, [...initial, ...registryFiles, ...mapFiles]);
+const cinemaShared = [...initial, ...registryFiles, ...mapFiles];
+const cinemaFiles = [...new Set([...related(cinema, cinemaShared), ...facilityFiles('cinema', cinemaShared)])];
 const playerFiles = related(player, [...initial, ...mapFiles]);
 for (const files of [initial, mapFiles]) {
   assert.ok(!files.includes(manifest[cinema].file) && !files.includes(manifest[player].file),

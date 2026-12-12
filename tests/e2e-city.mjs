@@ -7,6 +7,7 @@ import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpa
 import { WORKSHOP_FILTER } from '../src/venue/workshop/filters.js';
 import { LENDING_CONTRACT, MARKET_PARAMS, MARKET_STATE, parseLending } from '../src/venue/lending/filters.js';
 import { BRIDGE as BRIDGE_PLACE, LAYOUT } from '../src/world/catalog.js';
+import { loadFixedFacilities } from '../src/venue/fixed-facilities.js';
 import { AGENT_FILTERS, AGENT_REGISTRIES, AGENT_TOPICS } from '../src/venue/agents/filters.js';
 import { collection as gallerySeries, mintLog as galleryLog, word as galleryWord } from './fixtures/gallery/logs.mjs';
 // 离线验收。主网、测试网和本地地址代理均在浏览器里拦截。
@@ -354,6 +355,11 @@ try {
   ]) await test('环境活动 ' + id, page => verifyAmbient(page, id, people, cars, calls, triangles));
   await test('场所静止画面巡检', verifyQuietVenues, {
     respondNews: () => ({ items: [], next_cursor: null }),
+    respond: (method, params) => method === 'eth_getBlockByNumber' ? {
+      number: params[0], timestamp: mock.eth_getBlockByNumber.timestamp, transactions: [],
+    } : undefined,
+  });
+  await test('场所固定设施：默认机位的提示、说明和页签', verifyFixedFacilities, {
     respond: (method, params) => method === 'eth_getBlockByNumber' ? {
       number: params[0], timestamp: mock.eth_getBlockByNumber.timestamp, transactions: [],
     } : undefined,
@@ -4555,6 +4561,44 @@ async function verifyQuietVenues(page) {
   assert.deepEqual([...still.map(id => id + ' 画面变化低于 0.5%'), ...failures], []);
 }
 
+async function verifyFixedFacilities(page) {
+  const ids = 'bazaar fx exchange gold lending workshop dock lighthouse bridge launchpad gallery arcade post apartments council cinema newsstand'.split(' ');
+  const tip = page.locator('.venue-pick-tip:visible');
+  const note = page.locator('.venue-facility-note:visible');
+  for (const id of ids) {
+    await open(page, '?place=' + id + '&lang=zh');
+    await settled(page, id);
+    await page.waitForFunction(() => window.__debug.place().render?.calls > 0);
+    const coordinates = await page.evaluate(() => window.__cityE2E.facilityPoints());
+    const facilities = await loadFixedFacilities(id);
+    for (const { key, label, description, tab } of facilities) {
+      const points = coordinates[key].flatMap(([x, y]) => [[x, y], [x - 22, y], [x + 22, y], [x, y + 16], [x, y - 16]]);
+      const visiblePoints = await page.evaluate(points => points.filter(([x, y]) =>
+        document.elementFromPoint(x, y)?.id === 'gl'), points);
+      let found;
+      for (const point of visiblePoints) {
+        await page.mouse.move(...point);
+        found = await tip.filter({ hasText: label.zh }).waitFor({ state: 'visible', timeout: 800 })
+          .then(() => true, () => false);
+        if (found) {
+          await page.mouse.click(...point);
+          break;
+        }
+      }
+      assert.ok(found, id + '/' + key + ' 应能从默认机位悬停');
+      assert.equal(await note.getAttribute('data-facility'), key, id);
+      assert.equal(await note.locator('p').textContent(), description.zh, id);
+      const tabs = page.locator('.venue-tabs button, .newsstand-tabs button');
+      if (await tabs.count()) assert.equal(await tabs.nth(tab).getAttribute('aria-pressed'), 'true', id);
+      if (id === 'cinema') assert.ok(await page.locator('.cinema-program').isVisible());
+    }
+    const { label, description } = facilities.at(-1);
+    await page.locator('#langBtn').click();
+    assert.equal(await note.locator('strong').textContent(), label.en, id);
+    assert.equal(await note.locator('p').textContent(), description.en, id);
+  }
+}
+
 function screenshotDifference(page, first, second) {
   return page.evaluate(async images => {
     const canvas = document.createElement('canvas');
@@ -4602,10 +4646,12 @@ async function verifyPostScene(page, rpc) {
   const idleLater = await read();
   assert.equal(idleLater.events, 0);
   assert.ok(idleLater.ambient.moving >= 4, '十秒后仍须有背景活动');
-  const target = await page.waitForFunction(() => window.__debug.ambientPoint('post'));
+  // 取右侧排队区的人物，避开会挡住后台邮差的信袋。
+  const target = await page.waitForFunction(() => window.__debug.ambientPoint('post', { minX: 1100 }));
   await page.mouse.click(...await target.jsonValue());
   await target.dispose();
   assert.equal(await shell.locator('.venue-detail:visible').count(), 0);
+  assert.equal(await shell.locator('.venue-facility-note:visible').count(), 0);
   await shot('09-bags-and-mail-slots');
   const sound = page.locator('#soundBtn');
   if (await sound.getAttribute('aria-pressed') !== 'true') await sound.click();

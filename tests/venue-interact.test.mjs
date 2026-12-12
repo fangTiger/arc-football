@@ -3,7 +3,7 @@ import { same } from './helpers/same.mjs';
 import test from 'node:test';
 import * as THREE from 'three';
 
-async function setup({ reduced = false, resolve, dragCamera } = {}) {
+async function setup({ reduced = false, resolve, dragCamera, occludeFacility = false } = {}) {
   const { createPicker } = await import('../src/venue/interact.js');
   const frames = new Map(), tips = new Set(), selected = [];
   let nextFrame = 0, time = 0, active = true;
@@ -32,9 +32,11 @@ async function setup({ reduced = false, resolve, dragCamera } = {}) {
   scene.add(root);
   const background = new THREE.Mesh(mesh.geometry, mesh.material);
   background.position.z = 2;
-  background.raycast = () => {};
+  if (!occludeFacility) background.raycast = () => {};
   scene.add(background);
-  const picker = createPicker({ canvas, camera, targets: () => scene.children.filter(item => !item.userData.target), resolve, dragCamera,
+  const picker = createPicker({ canvas, camera, targets: () => scene.children.filter(item =>
+    !item.userData.target && (!occludeFacility || item !== background)), resolve, dragCamera,
+    facilityBlockers: occludeFacility ? [background] : [],
     isActive: () => active, onSelect: item => { selected.push(item); picker.setSelected(item); } });
   const event = (type, x = 50, y = 50) => canvas.dispatchEvent(Object.assign(new Event(type), {
     clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse', isPrimary: true,
@@ -190,4 +192,28 @@ test('固定设施作为后备命中，动画物件穿过时保持可选', async
   event('pointerdown'); event('pointerup');
   assert.equal(selected.at(-1)?.value, 'facility');
   picker.dispose();
+});
+
+test('补充设施不覆盖原有固定入口，且背景人物只遮挡补充设施', async () => {
+  const { createFacilityHits, pickTarget } = await import('../src/venue/interact.js');
+  let hits, report = true;
+  const { scene, root, background, event, selected, picker } = await setup({
+    reduced: true, occludeFacility: true,
+    resolve: hit => hits.resolve(hit) ?? { ...pickTarget(hit, report ? 'report' : 'transaction'), fallback: report },
+  });
+  hits = createFacilityHits(scene, [{ key: 'note', bounds: [[0, 0, 1, 1, 1, .1]] }]);
+  const click = () => { event('pointerdown'); event('pointerup'); };
+  click();
+  assert.equal(selected.at(-1)?.value, 'report');
+  report = false;
+  click();
+  assert.equal(selected.at(-1)?.value, 'transaction');
+  root.visible = false;
+  click();
+  assert.equal(selected.length, 2, '背景人物应遮住后方的补充设施');
+  background.visible = false;
+  click();
+  assert.equal(selected.at(-1)?.value.key, 'note');
+  picker.dispose();
+  hits.dispose();
 });

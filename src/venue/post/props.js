@@ -3,6 +3,7 @@ import { batch, cube, instance, mesh, surface } from '../market-scene.js';
 import { canvasTexture } from '../scene-kit.js';
 import { rng } from '../../render/textures.js';
 import { lang } from '../../world/i18n-city.js';
+import { dressing } from '../interior-dressing.js';
 
 export const SCALE_PAN = [-2.97, 1.49, 2.49];
 export const SCALE_TRAVEL = .046;
@@ -261,6 +262,26 @@ export function addPostProps(scene, { green, dark, iron, gold, wood }) {
   const paintPosters = posters(scene, wood);
   const paintMailbox = floorProps(scene, iron, gold, dark);
   rubberMat(scene);
+  dressing(scene, ({ box, label }) => {
+    // 邮袋靠墙暂存，架前保留通往柜台的排队空间。
+    const canvas = surface('#8e7257', { roughness: .91 });
+    const jute = surface('#a49270', { roughness: .93 });
+    const leather = surface('#655544');
+    const x = 8.16, z = -.66;
+    box(wood, x, 1.49, z, .18, 2.65, 3.11);
+    for (const y of [.23, 1.23, 2.23]) {
+      box(wood, x - .36, y, z, .92, .12, 3.18);
+      box(gold, x - .84, y, z, .05, .04, 3.2);
+    }
+    for (const dz of [-1.49, 0, 1.49]) box(dark, x - .75, 1.21, z + dz, .095, 2.43, .085);
+    for (const [i, dz] of [-1.09, -.51, .48, 1.05].entries()) {
+      const y = i % 2 ? 1.54 : .55;
+      box(i % 2 ? canvas : jute, x - .39, y, z + dz, .55, .54, .45).rotation.x = i % 3 * .075;
+      box(leather, x - .684, y, z + dz, .04, .51, .093);
+      box(gold, x - .713, y + .10, z + dz, .018, .107, .15);
+    }
+    label(1.83, .33, x - .86, 2.69, z, '邮袋暂存', 'MAILBAG HOLD', '#294039').rotation.y = -Math.PI / 2;
+  });
   let language;
   return {
     setScaleLoad,

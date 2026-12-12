@@ -135,7 +135,7 @@ export function createDockCrane(scene, cargo, container) {
   set(SHIP_LIFT.x, -5.2, CLEAR, false);
   let idleTime = 0;
   return {
-    box,
+    box, gantry,
     setColor(color) { box.material.color.copy(color); },
     start(action, source, target, duration) {
       staged.position.copy(source);

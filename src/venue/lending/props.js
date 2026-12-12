@@ -101,5 +101,49 @@ export function dressLendingHall(scene, { bronze, stone, dark }, windows) {
       box(walnut, signX, 1.24, 5.90, 1.14, .62, .091);
       label(1.06, .49, signX, 1.24, 5.953, '等候区', 'WAITING', '#354640');
     }
+
+    // 档案柜沿右墙翻向大厅，前端留出座椅与柜台之间的通路。
+    const archiveX = 14.75, archiveZ = 3.28;
+    box(reeded, 15.9, 4.30, 7.72, .46, 8.6, 9.43);
+    box(walnut, 15.57, .27, 7.72, .27, .54, 9.43);
+    for (const z of [4.65, 7.70, 10.75]) {
+      box(walnut, 15.61, 2.07, z, .18, 3.31, 2.84);
+      box(green, 15.49, 2.08, z, .082, 3.07, 2.59);
+      box(gilt, 15.41, 3.65, z, .055, .056, 2.77);
+      box(gilt, 15.41, .51, z, .055, .056, 2.77);
+      for (const dz of [-1.34, 1.34]) box(gilt, 15.41, 2.08, z + dz, .055, 3.18, .048);
+      box(walnut, 15.48, 5.33, z, .28, 2.05, 2.39);
+      panel(night, 15.319, 5.33, z, 2.19, 1.83).rotation.y = -Math.PI / 2;
+      box(gilt, 15.30, 5.33, z, .14, 1.86, .048);
+      box(cream, 15.27, 4.35, z, .31, .13, 2.47);
+    }
+    box(walnut, archiveX, 2.20, archiveZ, 1.00, 4.38, 6.35);
+    box(reeded, archiveX - .515, 2.40, archiveZ, .06, 3.57, 5.88);
+    for (const dz of [-3, -1, 1, 3]) box(gilt, archiveX - .58, 2.18, archiveZ + dz, .13, 4.25, .08);
+    for (const [i, y] of [1.03, 1.86, 2.69, 3.52].entries()) {
+      box(walnut, archiveX - .63, y - .31, archiveZ, .41, .115, 5.87);
+      for (let j = 0; j < 18; j++) {
+        const z = archiveZ - 2.71 + j * .32;
+        const h = .31 + (i * 7 + j * 5) % 7 * .04;
+        box([dark, cream, green, bronze][(i + j) % 4], archiveX - .67, y - .24 + h / 2, z, .37, h, .22);
+        box(gilt, archiveX - .863, y - .088, z, .019, .05, .15);
+      }
+    }
+    box(gilt, archiveX - .53, 4.38, archiveZ, .19, .08, 6.37);
+    label(2.85, .44, archiveX - .68, 4.09, archiveZ, '市场档案', 'MARKET ARCHIVE', '#354640').rotation.y = -Math.PI / 2;
+    for (const z of [archiveZ - 2.18, archiveZ + 2.18]) {
+      box(reeded, 13.4, 1.10, z + 2.9, .88, .22, 1.58);
+      for (const dz of [-.62, .62]) box(walnut, 13.4, .49, z + 2.9 + dz, .74, .97, .12);
+      box(cream, 13.33, 1.225, z + 2.9, .67, .025, .84).rotation.y = -.12;
+    }
+    ground(pool, 13.6, .016, 5.2, 3.55, 7.1);
+    const waitingMat = graphic(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#485b50'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#a49871';
+      for (const inset of [13, 21]) ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+      ctx.fillStyle = '#9f9b731e';
+      for (let x = 6; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
+    }, { floor: true });
+    ground(waitingMat, 11.2, .016, 7.42, 4.1, 4.48);
   });
 }
