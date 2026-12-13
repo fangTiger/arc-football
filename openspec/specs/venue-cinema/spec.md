@@ -6,7 +6,7 @@
 ## Requirements
 
 ### Requirement: 视频清单
-系统 SHALL 用一份元数据清单按“栏目 → 季 → 集”组织视频。每集 SHALL 有短名、媒体目录名（默认与短名相同）、中英标题、按成片实测的时长、对应场所 id 和状态（即将上映 / 已上映）。视频、字幕、封面地址 SHALL 由媒体根地址加 `/<目录>/<目录>` 和固定后缀（`.mp4`、`.jpg`、`.zh.vtt`、`.en.vtt`）拼接。集 MAY 标记为分语言配音：这样的集按当前界面语言取 `<目录>.<语言>.mp4`、`<目录>.<语言>.jpg` 和唯一一条同语言字幕 `<目录>.<语言>.vtt`，时长 MAY 按语言分别记录。媒体根地址 SHALL 默认为 `https://video.captain-dock.xyz/night-school`，构建环境变量 `VITE_CINEMA_MEDIA_BASE` 可覆盖；媒体文件 MUST NOT 进入代码仓库。新增栏目或集 MUST 只需改清单数据。Arc 夜校第 1–16 集与《下课以后》第 1–4 集 SHALL 为已上映。
+系统 SHALL 用一份元数据清单按“栏目 → 季 → 集”组织视频。每集 SHALL 有短名、媒体目录名（默认与短名相同）、中英标题、按成片实测的时长、对应场所 id 和状态（即将上映 / 已上映）。视频、字幕、封面地址 SHALL 由媒体根地址加 `/<目录>/<目录>` 和固定后缀（`.mp4`、`.jpg`、`.zh.vtt`、`.en.vtt`）拼接。集 MAY 标记为分语言配音：这样的集按当前界面语言取 `<目录>.<语言>.mp4`、`<目录>.<语言>.jpg` 和唯一一条同语言字幕 `<目录>.<语言>.vtt`，时长 MAY 按语言分别记录。集 MAY 带媒体版本号 `rev`：有版本号时，这一集的视频、字幕、封面地址末尾 SHALL 加 `?v=<rev>`；同名覆盖重新上传后 MUST 更新版本号，避免浏览器继续使用旧缓存。媒体根地址 SHALL 默认为 `https://video.captain-dock.xyz/night-school`，构建环境变量 `VITE_CINEMA_MEDIA_BASE` 可覆盖；媒体文件 MUST NOT 进入代码仓库。新增栏目或集 MUST 只需改清单数据。Arc 夜校第 1–16 集与《下课以后》第 1–4 集 SHALL 为已上映。
 
 #### Scenario: 默认媒体地址
 - **WHEN** 构建时没有设置 `VITE_CINEMA_MEDIA_BASE`
@@ -14,7 +14,11 @@
 
 #### Scenario: 分语言配音
 - **WHEN** 英文界面下取《下课以后》第 1 集的媒体地址
-- **THEN** 视频为 `https://video.captain-dock.xyz/night-school/after-class-ep01-here/after-class-ep01-here.en.mp4`，封面为同目录 `.en.jpg`，只有英文字幕 `.en.vtt`，时长显示 1:23
+- **THEN** 视频为 `https://video.captain-dock.xyz/night-school/after-class-ep01-here/after-class-ep01-here.en.mp4?v=2026-12-13`，封面为同目录 `.en.jpg?v=2026-12-13`，只有英文字幕 `.en.vtt?v=2026-12-13`，时长显示 1:23
+
+#### Scenario: 重新上传后换版本号
+- **WHEN** 《下课以后》第 2 集换新画面后同名覆盖上传，清单里的 `rev` 改为新日期
+- **THEN** 节目单封面地址随之变化，浏览器重新下载新封面，不再显示旧图；没有版本号的集地址不带参数
 
 #### Scenario: 未配置媒体地址
 - **WHEN** 构建时把 `VITE_CINEMA_MEDIA_BASE` 显式设为空字符串（不使用任何媒体地址）

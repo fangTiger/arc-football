@@ -13,6 +13,7 @@ const afterClassSlug = 'after-class-ep01-here';
 const afterClassEp2 = 'after-class-ep02-click';
 const afterClassEp3 = 'after-class-ep03-stamp';
 const afterClassEp4 = 'after-class-ep04-rename';
+const V = '?v=2026-12-13';   // 下课以后四集重新上传后的媒体版本号
 
 test('夜校清单与制作说明和集目一致', () => {
   const read = name => readFileSync(new URL('../docs/plans/2026-12-09-' + name + '.md', import.meta.url), 'utf8');
@@ -60,7 +61,7 @@ test('下课以后第 2 集《点一下就好》在钥匙铺上映，按语言�
   assert.equal(episodeSeconds(ep, 'zh'), 84);
   assert.equal(episodeSeconds(ep, 'en'), 86);
   const path = `${defaultMediaBase}/${afterClassEp2}/${afterClassEp2}`;
-  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), { video: path + '.zh.mp4', poster: path + '.zh.jpg', zh: path + '.zh.vtt', en: null, dub: true });
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), { video: path + '.zh.mp4' + V, poster: path + '.zh.jpg' + V, zh: path + '.zh.vtt' + V, en: null, dub: true });
   assert.equal(lesson(ep, 'en'), 'EP. 02');
 });
 
@@ -76,7 +77,7 @@ test('下课以后第 3 集《收到了吗？》在钟楼上映，中英片名�
   assert.equal(episodeSeconds(ep, 'zh'), 81);
   assert.equal(episodeSeconds(ep, 'en'), 81);
   const path = `${defaultMediaBase}/${afterClassEp3}/${afterClassEp3}`;
-  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'en'), { video: path + '.en.mp4', poster: path + '.en.jpg', zh: null, en: path + '.en.vtt', dub: true });
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'en'), { video: path + '.en.mp4' + V, poster: path + '.en.jpg' + V, zh: null, en: path + '.en.vtt' + V, dub: true });
   assert.equal(lesson(ep, 'zh'), '第 3 集');
 });
 
@@ -92,15 +93,15 @@ test('下课以后第 4 集《这次一定——》在发射台上映，中英�
   assert.equal(episodeSeconds(ep, 'zh'), 71);
   assert.equal(episodeSeconds(ep, 'en'), 68);
   const path = `${defaultMediaBase}/${afterClassEp4}/${afterClassEp4}`;
-  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), { video: path + '.zh.mp4', poster: path + '.zh.jpg', zh: path + '.zh.vtt', en: null, dub: true });
+  assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), { video: path + '.zh.mp4' + V, poster: path + '.zh.jpg' + V, zh: path + '.zh.vtt' + V, en: null, dub: true });
   assert.equal(lesson(ep, 'en'), 'EP. 04');
 });
 
 test('分语言配音的媒体地址只提供同语言字幕，默认使用界面语言', t => {
   const ep = episodeBySlug(afterClassSlug);
   const path = `${defaultMediaBase}/${afterClassSlug}/${afterClassSlug}`;
-  const en = { video: path + '.en.mp4', poster: path + '.en.jpg', zh: null, en: path + '.en.vtt', dub: true };
-  const zh = { video: path + '.zh.mp4', poster: path + '.zh.jpg', zh: path + '.zh.vtt', en: null, dub: true };
+  const en = { video: path + '.en.mp4' + V, poster: path + '.en.jpg' + V, zh: null, en: path + '.en.vtt' + V, dub: true };
+  const zh = { video: path + '.zh.mp4' + V, poster: path + '.zh.jpg' + V, zh: path + '.zh.vtt' + V, en: null, dub: true };
   assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'en'), en);
   assert.deepEqual(mediaUrls(ep, defaultMediaBase, 'zh'), zh);
   const previous = lang();
@@ -217,4 +218,14 @@ test('放映厅深链直接进入场景并保留选集参数，兼容原有 less
   const search = serialize({ place: 'cinema', lesson: ep }, '?lang=zh', options);
   assert.equal(new URLSearchParams(search).get('ep'), ep);
   assert.equal(serialize({ place: 'map' }, search, options), '?lang=zh');
+});
+
+test('下课以后各集媒体地址带版本号，重新上传后浏览器不会继续用旧封面', () => {
+  for (const slug of [afterClassSlug, afterClassEp2, afterClassEp3, afterClassEp4]) {
+    const urls = mediaUrls(episodeBySlug(slug), defaultMediaBase, 'zh');
+    assert.ok(urls.poster.endsWith('.zh.jpg' + V), slug + ' 封面地址应带版本号');
+    assert.ok(urls.video.endsWith('.zh.mp4' + V), slug + ' 视频地址应带版本号');
+  }
+  const ep = episodeBySlug('ep03-usdc-mint-burn');
+  assert.ok(!mediaUrls(ep, defaultMediaBase).poster.includes('?'), '没设版本号的片子地址不变');
 });

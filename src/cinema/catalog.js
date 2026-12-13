@@ -5,8 +5,9 @@ export { cinemaEnabled, DEFAULT_MEDIA_BASE };
 
 // 仅含元数据与纯查询，地图可直接引用。
 const copy = (zh, en) => ({ zh, en });
-const episode = (number, slug, zh, en, seconds, venues, tags, { media = slug, status = 'coming', releasedAt, dub } = {}) => ({
-  number, slug, media, title: copy(zh, en), seconds, venues, tags, status, releasedAt, dub,
+// rev：片子重新上传（同名覆盖）时改成新日期，媒体地址带上 ?v=rev，浏览器才会丢掉旧缓存重新下载
+const episode = (number, slug, zh, en, seconds, venues, tags, { media = slug, status = 'coming', releasedAt, dub, rev } = {}) => ({
+  number, slug, media, title: copy(zh, en), seconds, venues, tags, status, releasedAt, dub, rev,
 });
 const nightSchoolRelease = { status: 'released', releasedAt: '2026-12-10' };
 
@@ -50,13 +51,13 @@ export const series = [
       title: copy('第一季', 'Season 1'),
       episodes: [
         episode(1, 'after-class-ep01-here', '到！', '"Here!"', { zh: 87, en: 83 }, ['vending'], ['payments'],
-          { status: 'released', releasedAt: '2026-12-11', dub: true }),
+          { status: 'released', releasedAt: '2026-12-11', dub: true, rev: '2026-12-13' }),
         episode(2, 'after-class-ep02-click', '点一下就好', '"Just One Click"', { zh: 84, en: 86 }, ['keys'], ['security'],
-          { status: 'released', releasedAt: '2026-12-11', dub: true }),
+          { status: 'released', releasedAt: '2026-12-11', dub: true, rev: '2026-12-13' }),
         episode(3, 'after-class-ep03-stamp', '收到了吗？', '"No Backsies"', { zh: 81, en: 81 }, ['clock'], ['transactions'],
-          { status: 'released', releasedAt: '2026-12-12', dub: true }),
+          { status: 'released', releasedAt: '2026-12-12', dub: true, rev: '2026-12-13' }),
         episode(4, 'after-class-ep04-rename', '这次一定——', '"New Name, Who Dis?"', { zh: 71, en: 68 }, ['launchpad'], ['security'],
-          { status: 'released', releasedAt: '2026-12-12', dub: true }),
+          { status: 'released', releasedAt: '2026-12-12', dub: true, rev: '2026-12-13' }),
       ],
     }],
   },
@@ -94,7 +95,8 @@ export function mediaUrls(ep, base = mediaBase(), language = lang()) {
   const { media, dub } = ep;
   const path = `${base.trim().replace(/\/+$/, '')}/${media}/${media}`;
   const localized = dub ? path + '.' + language : path;
-  const urls = { video: localized + '.mp4', zh: path + '.zh.vtt', en: path + '.en.vtt', poster: localized + '.jpg' };
+  const v = ep.rev ? '?v=' + encodeURIComponent(ep.rev) : '';
+  const urls = { video: localized + '.mp4' + v, zh: path + '.zh.vtt' + v, en: path + '.en.vtt' + v, poster: localized + '.jpg' + v };
   if (dub) {
     if (language !== 'zh') urls.zh = null;
     if (language !== 'en') urls.en = null;
