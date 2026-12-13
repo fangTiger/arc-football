@@ -3,6 +3,7 @@
 // 橙叔一直不信的伏笔：第一次盖章时帽子被风吹下盖住眼睛；小 402 把硬币藏到身后，直到“收到三回了”才亮出来。
 // 段落 b1–b4 只提供台词时间（剧本见 docs/video/after-class/ep03-stamp-script.md）
 import { K, pose, show, prog, bump, shake, lerp, clamp, easeIn, easeOut, easeInOut, talking, h, frag, L } from '../src/core.js'
+import { LOOK2, setupLook } from '../src/look.js'
 import { Actor } from '../src/cast.js'
 import * as P from '../src/props.js'
 
@@ -21,7 +22,8 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const world = h('div', { style: { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', transformOrigin: '0 0' } })
   const ui = h('div', { style: { position: 'absolute', inset: '0' } })
   root.append(world, ui)
-  world.append(P.bg('clock'))
+  const look = setupLook(root, world, ui, 'clock')   // 画面风格：远景图、视差、接触阴影、轮廓光、暗角
+  world.append(P.bg('clock', { plate: LOOK2 }))
   const put = (layer, node, z) => { node.classList.add('p'); node.style.zIndex = z; layer.append(node); return node }
   const actor = (who, size, z, o = {}) => { const a = new Actor(who, size, { z, ...o }); world.append(a.el); return a }
 
@@ -113,10 +115,13 @@ export function build(root, { b1, b2, b3, b4, end }) {
     return { x: OFF, v: null, speed: 0, leaving: false, o: 0 }
   }
 
+  look.ground(bot, G); look.ground(zap, G)   // 橙叔坐在长椅上，不画地面阴影
+
   return t => {
     // 镜头
     const c = K(camKeys, t), s = c.s, cx = clamp(c.x, 960 / s, 1920 - 960 / s), cy = clamp(c.y, 540 / s, 1080 - 540 / s)
     world.style.transform = `scale(${s.toFixed(4)}) translate(${(960 / s - cx).toFixed(2)}px,${(540 / s - cy).toFixed(2)}px)`
+    look.camera(cx, cy, s)
 
     // ---- 钟楼：分针平时慢慢走，时间流逝时整整转一圈 ----
     const lapse = easeInOut(prog(t, LAPSE, LAPSE_D))
@@ -240,6 +245,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
     show(egg2, t, b2.gc(1, .2), b2.ge(1, .4), { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
     show(egg3, t, b2.gc(2, .2), b2.ge(3), { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
     show(egg4, t, FLICK, b4.ge(3), { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
+    look.update()   // 接触阴影：在所有角色更新之后
     card.style.opacity = prog(t, END - .1, .6).toFixed(3)
     card.style.visibility = t > END - .1 ? 'visible' : 'hidden'
   }

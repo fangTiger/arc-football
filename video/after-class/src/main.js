@@ -35,10 +35,21 @@ async function boot() {
     sub.style.visibility = cur ? 'visible' : 'hidden'
     await document.fonts.ready
   }
-  if (Q.get('cover')) {   // 封面：叠加系列名和集名
+  if (Q.get('cover')) {   // 封面：叠加系列名、集名和封面那句台词（都取自本集 script.json，不再写死第 1 集）
+    const script = await (await fetch(`${EP}/script.json`)).json()
+    const cut = TL.title.search(LANG === 'en' ? /"/ : /《/)
+    const kick = TL.title.slice(0, cut).trim(), name = TL.title.slice(cut).trim()
+    const [cid, ci] = script.cover
+    const said = TL.lines[TL.shots.find(x => x.id === cid).lines[ci]].text
+    const width = s => [...s].reduce((w, ch) => w + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1 : .56), 0)   // 中文按 1 个字宽，英文约半个
     const c = document.createElement('div'); c.id = 'cover'
-    c.innerHTML = `<div class="cv-k">${LANG === 'en' ? 'AFTER CLASS · EP. 1' : '下课以后 · 第 1 集'}</div><div class="cv-t">${LANG === 'en' ? '"Here!"' : '《到！》'}</div><div class="cv-b">${LANG === 'en' ? '…Here?' : '……到？'}</div>`
-    document.getElementById('stage').append(c); document.getElementById('stage').classList.add('cover'); sub.style.display = 'none'
+    const k = document.createElement('div'); k.className = 'cv-k'; k.textContent = LANG === 'en' ? kick.toUpperCase() : kick
+    const t = document.createElement('div'); t.className = 'cv-t'; t.textContent = name
+    t.style.fontSize = Math.min(210, Math.floor(1450 / width(name))) + 'px'
+    c.append(k, t)
+    const b = document.createElement('div'); b.className = 'cv-b2'; b.textContent = said
+    b.style.fontSize = Math.min(110, Math.floor(1050 / width(said))) + 'px'
+    document.getElementById('stage').append(c, b); document.getElementById('stage').classList.add('cover'); sub.style.display = 'none'
   }
   window.DURATION = TL.duration
   await Promise.all([...document.images].map(img => img.decode().catch(() => {})))   // 背景图等解码完再开始截帧

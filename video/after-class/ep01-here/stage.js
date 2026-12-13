@@ -1,6 +1,7 @@
 // 第 1 集《到！》v5 一镜到底（结尾：贩卖机要打分，小 402 用 402 收打分费，把多花的钱要回来）：全片只有售货机巷一个场景，U 老师、小 402、贩卖机从头到尾都在场上；
 // 镜头只推近、拉远，不硬切；道具跟着台词出现。段落 b1–b4 只提供台词时间（剧本见 docs/video/after-class/ep01-here-script.md）
 import { K, pose, show, prog, bump, shake, lerp, clamp, easeIn, easeOut, h, frag, L } from '../src/core.js'
+import { LOOK2, setupLook } from '../src/look.js'
 import { Actor } from '../src/cast.js'
 import * as P from '../src/props.js'
 
@@ -13,7 +14,8 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const world = h('div', { style: { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', transformOrigin: '0 0' } })
   const ui = h('div', { style: { position: 'absolute', inset: '0' } })
   root.append(world, ui)
-  world.append(P.bg('alley'))
+  const look = setupLook(root, world, ui, 'alley')   // 画面风格：远景图、视差、接触阴影、轮廓光、暗角
+  world.append(P.bg('alley', { plate: LOOK2 }))
   const put = (layer, node, z) => { node.classList.add('p'); node.style.zIndex = z; layer.append(node); return node }
   const actor = (who, size, z) => { const a = new Actor(who, size, { z }); world.append(a.el); return a }
 
@@ -73,10 +75,13 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const B_keys = [[0, { x: -170, e: easeOut }], [1.25, { x: BX }], [b3.gc(0, .1), { x: BX }], [b3.gc(0, .9), { x: 720 }]]
   const sips = [2.6, b1.gc(6), b2.gc(1), b4.gc(6, -.4)]
 
+  look.ground(vend, G, 1.4); look.ground(U, G, 1.1); look.ground(bot, G)
+
   return t => {
     // 镜头
     const c = K(camKeys, t), s = c.s, cx = clamp(c.x, 960 / s, 1920 - 960 / s), cy = clamp(c.y, 540 / s, 1080 - 540 / s)
     world.style.transform = `scale(${s.toFixed(4)}) translate(${(960 / s - cx).toFixed(2)}px,${(540 / s - cy).toFixed(2)}px)`
+    look.camera(cx, cy, s)
 
     // ---- 贩卖机 ----
     const n = count(t)
@@ -167,6 +172,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
     num.textContent = Math.max(1, Math.floor(n))
     show(cnt, t, BUY[0] + .2, PRINT, { base: { x: 1640, y: 190, s: 1 + (montage ? bump((n % 1), 0, 1) * .04 : 0) } })
     pose(rc, { x: 1240, y: lerp(-640, 110, easeOut(prog(t, PRINT, 1.6))) - easeIn(prog(t, b4.t0, .6)) * 900, r: 2, o: t > PRINT ? 1 : 0 }, 'tl')
+    look.update()   // 接触阴影：在所有角色更新之后
     card.style.opacity = prog(t, END - .1, .6).toFixed(3)
     card.style.visibility = t > END - .1 ? 'visible' : 'hidden'
   }

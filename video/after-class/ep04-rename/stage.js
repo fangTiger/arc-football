@@ -2,7 +2,8 @@
 // 道具前后呼应：便利贴（名字谁都能贴：窜天猴一路改名 → U 老师给小 402 也贴一张 → 结尾“窜天猴”落到 U 老师头上）、
 // 背上的地址牌（U 老师的真地址 vs 窜天猴现抄的首尾相同的假地址）、放大镜（第 2 集同款）、小 402 的 $0.999（还完变 $0.997）。
 // 段落 b1–b4 只提供台词时间（剧本见 docs/video/after-class/ep04-rename-script.md）
-import { K, pose, show, prog, bump, shake, lerp, clamp, easeIn, easeOut, easeInOut, h, frag, L, Q } from '../src/core.js'
+import { K, pose, show, prog, bump, shake, lerp, clamp, easeIn, easeOut, easeInOut, h, frag, L } from '../src/core.js'
+import { LOOK2, setupLook } from '../src/look.js'
 import { Actor } from '../src/cast.js'
 import * as P from '../src/props.js'
 
@@ -17,21 +18,17 @@ const PAD = { x: 1700, y: 300 }       // 发射架顶端（窜天猴从这里落
 // 地址（虚构，不对应任何真实账户）：两行各 5 组；窜天猴的抄本只有第一组和最后一组一样
 const REAL = ['0x7A3F', '9C21', 'B4E8', '15D6', '0F3A', 'C772', '9E14', 'A06B', '8E05', '0D42']
 const FAKE = ['0x7A3F', '6E0B', '22C9', 'F781', '3D5A', '91BE', '07F4', 'C3A8', '5B6D', '0D42']
-// 试验风格（?look=2）：AI 生成的远景图（RunningHub · Qwen-Image）+ 视差 + 接触阴影 + 角色轮廓光；不带参数时与正式版完全相同
-const LOOK2 = Q.get('look') === '2'
 
 export function build(root, { b1, b2, b3, b4, end }) {
   const world = h('div', { style: { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', transformOrigin: '0 0' } })
   const ui = h('div', { style: { position: 'absolute', inset: '0' } })
-  const far = h('div', { style: { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', transformOrigin: '50% 50%' } })
-  if (LOOK2) far.append(h('img', { src: 'assets/bg/launch-far.jpg', style: { position: 'absolute', left: '-192px', top: '-110px', width: '2304px', height: '1285px', filter: 'blur(1.4px) brightness(.8) saturate(.9)' } }))   // 远景略暗略虚：景深，角色更突出
-  root.append(far, world, ui)
+  root.append(world, ui)
+  const look = setupLook(root, world, ui, 'launch')
   world.append(P.bg('launch', { plate: LOOK2 }))
   const put = (layer, node, z) => { node.classList.add('p'); node.style.zIndex = z; layer.append(node); return node }
   const actor = (who, size, z, o = {}) => { const a = new Actor(who, size, { z, ...o }); world.append(a.el); return a }
 
   put(world, gantry(), 1)
-  const shadows = LOOK2 ? [0, 1, 2].map(() => put(world, frag('<svg width="260" height="60" viewBox="-130 -30 260 60"><defs><filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter></defs><ellipse rx="100" ry="14" fill="#05030c" opacity=".55" filter="url(#sh)"/></svg>'), 4)) : []
   const u = actor('U', US, 5)
   const cup = put(world, P.teacup(78), 6), steam = cup.querySelector('.steam')
   const uPlate = put(world, plate(REAL, false), 6)
@@ -64,10 +61,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const egg3 = put(ui, P.egg(L('骗子会造首尾相同的地址（“地址投毒”）：要整串核对，常用地址存进通讯录', 'Scammers make look-alikes with the same start and end ("address poisoning"). Check every character; save addresses you use')), 19)
   const egg4 = put(ui, P.egg(L('还 0.001 + 手续费约 0.001（用 USDC 付）', 'Paid back 0.001 + a fee of about 0.001 (paid in USDC)')), 19)
   const card = put(ui, endCard(), 30)
-  if (LOOK2) {
-    for (const a of [u, bot, moonie]) a.el.style.filter = 'drop-shadow(0 0 2px rgba(255,255,255,.35)) drop-shadow(0 0 16px rgba(255,120,200,.22))'
-    put(ui, h('div', { style: { position: 'absolute', inset: '0', background: 'radial-gradient(ellipse 75% 70% at 50% 45%, transparent 60%, rgba(5,3,15,.55) 100%)' } }), 18)   // 暗角
-  }
+  look.ground(u, G, 1.1); look.ground(bot, G); look.ground(moonie, G, .9)
 
   // ---- 关键时刻（全局秒）----
   const LAND = b1.gc(1, -.25), FALL0 = LAND - .9              // 窜天猴从发射架落下
@@ -107,7 +101,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
     const c = K(camKeys, t), s = c.s, cx = clamp(c.x, 960 / s, 1920 - 960 / s), cy = clamp(c.y, 540 / s, 1080 - 540 / s)
     const quake = booms.reduce((m, b) => m + shake(t, b, 9, .5, 40), 0)
     world.style.transform = `scale(${s.toFixed(4)}) translate(${(960 / s - cx + quake).toFixed(2)}px,${(540 / s - cy).toFixed(2)}px)`
-    if (LOOK2) far.style.transform = `translate(${(-(cx - 960) * .3 + quake * .3).toFixed(2)}px,${(-(cy - 540) * .3).toFixed(2)}px) scale(${(1 + (s - 1) * .35).toFixed(4)})`   // 远景移动得慢：视差
+    look.camera(cx, cy, s, quake)
 
     // ---- U 老师 ----
     const ux = K([[0, { x: -320 }], [UIN, { x: -320 }], [UIN + UIN_D, { x: UX, e: easeOut }], [GRAB - .25, { x: UX }], [GRAB + .1, { x: 740, e: easeOut }], [SLAP + .25, { x: 740 }], [SLAP + .6, { x: UX, e: easeInOut }]], t).x
@@ -229,11 +223,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
     }
     pose(glass, gp, 'c')
 
-    // ---- 接触阴影（试验风格）：离地越高越小越淡 ----
-    if (LOOK2) {
-      const feet = [[ux, G - uy, 1.25, t > UIN - .2 ? 1 : 0], [bx, G - bot_y, 1.0, 1], [mx, G - (my - hop), .95, t < FALL0 || blown ? 0 : 1]]
-      feet.forEach(([x, lift, w, on], i) => pose(shadows[i], { x, y: G + 4, s: w * (1 - clamp(lift / 400) * .6), o: on * (1 - clamp(lift / 500) * .7) }, 'c'))
-    }
+    look.update()   // 接触阴影：在所有角色更新之后
 
     // ---- 屏幕层 ----
     show(egg1, t, b1.gc(3, .2), b1.ge(4, .3), { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })

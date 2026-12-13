@@ -96,3 +96,7 @@
 
 - 工程目录 `video/after-class/`，每集一个子目录。画面沿用夜校的做法：HTML/CSS 场景按时间轴逐帧渲染，配音、混音、字幕、封面用同一套工具思路；素材和渲染结果不进 git。
 - 第 1 集实现计划：`docs/plans/2026-12-11-after-class-ep01-plan.md`；用法见 `video/after-class/README.md`。
+- 画面风格（2026-12-13 起四集统一，作者认可对比样片后定）：每个场所一张 AI 生成的远景图，镜头推拉时远景移动得慢（视差），并加角色接触阴影、轮廓光和暗角；角色、道具、招牌仍是矢量图，保证每帧形象一致。实现见 `video/after-class/src/look.js`，渲染时 `--look 1` 可回到旧版平面背景。
+  - 远景图由 RunningHub 上的 Qwen-Image（Apache-2.0）生成，提示词要求无文字、无商标、无人物；文件放 `video/after-class/assets/bg/<场所>-far.jpg`（不进 git），备份在 R2 的 `after-class-assets/bg/`。每张约 6–14 积分（约 0.06–0.14 元）。
+  - RunningHub 密钥放本项目 `.env.local` 的 `RUNNINGHUB_API_KEY`，不打印、不提交。这把密钥只能用 ComfyUI 工作流接口，标准模型接口仅限企业密钥。
+  - 发布到 B 站等平台时按平台规则标注含 AI 生成内容。

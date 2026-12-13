@@ -83,5 +83,6 @@ export class Actor {
     p.sy = (p.sy ?? 1) * (1 + breath + talkSq)
     p.sx = (p.sx ?? 1) * (this.flip ? -1 : 1) * (1 - breath * .5)
     pose(this.el, p, 'bc')
+    this.last = p   // 画面风格模块据此画接触阴影
   }
 }

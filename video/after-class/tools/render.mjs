@@ -3,7 +3,7 @@
 //   VLANG=zh EP=ep01-here node tools/render.mjs --stills 3,12.5,40           截取指定时刻 PNG 到 out/stills/
 //   VLANG=zh EP=ep01-here node tools/render.mjs --video [--fps 60] [--scale 2] [--from 0 --to 30] [--workers 4] [--resume] [--nosub]
 //   --nosub：不烧字幕（放映厅用，字幕由播放器显示），输出 video_silent_clean.mp4
-//   --look 2：试验画面风格（AI 远景 + 视差 + 光影），中间文件加后缀 _look2，不覆盖正式版
+//   --look 1：旧版平面背景（默认是 look 2 新风格，见 src/look.js），中间文件加后缀 _look1
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'

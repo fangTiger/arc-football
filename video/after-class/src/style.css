@@ -82,3 +82,10 @@ html, body { background: #000 }
 #stage.cover .neon { display: none }
 #cover .cv-b { position: absolute; left: 1180px; top: 250px; background: #fff; color: #1d1a26; font: 900 110px var(--cn); padding: 18px 50px; border-radius: 50px; box-shadow: 0 14px 40px rgba(0,0,0,.45); white-space: nowrap; transform: rotate(5deg) }
 #cover .cv-b::after { content: ''; position: absolute; left: 60px; bottom: -40px; border: 40px solid transparent; border-top-color: #fff; border-bottom: 0 }
+
+/* 画面风格 look=2：角色一圈淡淡的轮廓光 */
+.look2 .actor { filter: drop-shadow(0 0 2px rgba(255,255,255,.35)) drop-shadow(0 0 16px rgba(255,120,200,.22)) }
+
+/* 封面台词气泡：靠右放，字号按台词长短由 main.js 设定 */
+.cv-b2 { position: absolute; right: 90px; top: 450px; z-index: 60; background: #fff; color: #1d1a26; font: 900 110px var(--cn); padding: 18px 50px; border-radius: 50px; box-shadow: 0 14px 40px rgba(0,0,0,.45); white-space: nowrap; transform: rotate(5deg) }
+.cv-b2::after { content: ''; position: absolute; left: 60px; bottom: -40px; border: 40px solid transparent; border-top-color: #fff; border-bottom: 0 }

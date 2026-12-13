@@ -2,6 +2,7 @@
 // 三件道具前后呼应：“同意”按钮（开权限）→ 金钥匙（权限本身，在骗子手里）→ 小 402 头顶小牌（开 / 已关闭）。
 // 段落 b1–b4 只提供台词时间（剧本见 docs/video/after-class/ep02-click-script.md）
 import { K, pose, show, prog, bump, shake, lerp, clamp, easeIn, easeOut, h, frag, L } from '../src/core.js'
+import { LOOK2, setupLook } from '../src/look.js'
 import { Actor } from '../src/cast.js'
 import * as P from '../src/props.js'
 
@@ -18,7 +19,8 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const world = h('div', { style: { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', transformOrigin: '0 0' } })
   const ui = h('div', { style: { position: 'absolute', inset: '0' } })
   root.append(world, ui)
-  world.append(P.bg('keys'))
+  const look = setupLook(root, world, ui, 'keys')   // 画面风格：远景图、视差、接触阴影、轮廓光、暗角
+  world.append(P.bg('keys', { plate: LOOK2 }))
   const put = (layer, node, z) => { node.classList.add('p'); node.style.zIndex = z; layer.append(node); return node }
   const actor = (who, size, z, o = {}) => { const a = new Actor(who, size, { z, ...o }); world.append(a.el); return a }
 
@@ -117,10 +119,13 @@ export function build(root, { b1, b2, b3, b4, end }) {
     return { ...held, o: 1 }
   }
 
+  look.ground(U, G, 1.1); look.ground(bot, G); look.ground(phish, G, 1.1)
+
   return t => {
     // 镜头
     const c = K(camKeys, t), s = c.s, cx = clamp(c.x, 960 / s, 1920 - 960 / s), cy = clamp(c.y, 540 / s, 1080 - 540 / s)
     world.style.transform = `scale(${s.toFixed(4)}) translate(${(960 / s - cx).toFixed(2)}px,${(540 / s - cy).toFixed(2)}px)`
+    look.camera(cx, cy, s)
 
     // ---- 钓鱼佬 ----
     const px = K(P_keys, t).x, dxp = px - PX
@@ -236,6 +241,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
     show(egg1, t, b3.gc(0, .3), b3.ge(1, .3), { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
     show(egg2, t, b3.gc(3, -.1), b3.ge(5), { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
     show(egg3, t, REV + .6, END - .2, { anim: 'fade', base: { x: 1880, y: 62 }, anchor: 'tr' })
+    look.update()   // 接触阴影：在所有角色更新之后
     card.style.opacity = prog(t, END - .1, .6).toFixed(3)
     card.style.visibility = t > END - .1 ? 'visible' : 'hidden'
   }
