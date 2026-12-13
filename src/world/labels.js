@@ -380,6 +380,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   localize();
   return {
     tv: isTv,
+    attachWeather(node) { brandReadout.root.append(node); },
     attachRoamEntry(button) {
       button.prepend(brandArt('.city-roam-icon'));
       brandActions.insertBefore(button, overview);

@@ -110,7 +110,7 @@ export function createAdaptiveSpectacles() {
       const { amount, at, block, blockTime, eventAt, hash, idx, position, sampleRef } = next.candidate;
       const show = roam ? { entry: { ...next.chosen, amount, block, eventAt: eventAt ?? Date.now() - (now - at), hash } }
         : schedule.start(next.chosen, now, position);
-      if (!roam) Object.assign(show, { eventAt, blockTime, hash, idx, sampleRef });
+      Object.assign(show, { eventAt, blockTime, hash, idx, sampleRef });
       waiting.delete(next.id);
       const { place, tier } = show.entry;
       played.push({ place, at: now, hash });

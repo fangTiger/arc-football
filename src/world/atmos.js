@@ -19,6 +19,7 @@ export const FOG_H = 500;
 export const FOG_A = 4.5e-5; // 低雾密度保留近景和中景的明暗。
 const fogMaterials = new WeakSet();
 export const fogDensity = { value: FOG_A };
+export const cityMist = { value: 0 };
 /**
  * 把 FogExp2 改成指数高度雾：fogDensity 当作海平面处的消光系数 a，沿视线积分
  *   amount = a·H·e^(-y0/H)·(1 - e^(-d·dy/H)) / dy，fogFactor = 1 - e^(-amount)
@@ -33,6 +34,9 @@ export function applyHeightFog(scene) {
     uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogWorld;
     #ifdef FOG_EXP2
       uniform float fogDensity;
+      #ifdef HARBOUR_WINDOWS
+        uniform float uCityMist;
+      #endif
     #else
       uniform float fogNear; uniform float fogFar;
     #endif
@@ -47,7 +51,9 @@ export function applyHeightFog(scene) {
       vec3 fogTint = fogColor * mix(vec3(.91, .99, 1.04), vec3(1.38, 1.02, .68), localWarmth);
       #ifdef HARBOUR_WINDOWS
         // 对岸已有坡面冷色衰减，轻叠一层远雾，让岸线融进同一片空气。
-        fogFactor *= .18;
+        float bankMist = (1. - smoothstep(26., 200., vFogWorld.y)) * smoothstep(700., 2600., fD);
+        fogFactor = mix(fogFactor * .18, max(fogFactor * .62, bankMist * .43), uCityMist);
+        fogTint = mix(fogTint, vec3(.102, .144, .188), uCityMist);
       #endif
     #else
       float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
@@ -68,6 +74,7 @@ export function applyHeightFog(scene) {
           const stage = chunk.endsWith('vertex') ? 'vertexShader' : 'fragmentShader';
           shader[stage] = shader[stage].replace('#include <' + chunk + '>', glsl);
         }
+        if (material.defines?.HARBOUR_WINDOWS) shader.uniforms.uCityMist = cityMist;
         if (shader.vertexShader.includes('uCityFog') || shader.fragmentShader.includes('uCityFog')) shader.uniforms.uCityFog = fogDensity;
       };
       material.needsUpdate = true;
@@ -177,7 +184,7 @@ export function sky(scene, preset, { clouds, time }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('level', new THREE.BufferAttribute(levels, 1));
     const st = new THREE.Points(g, new THREE.ShaderMaterial({ fog: false, transparent: true, depthWrite: false,
-      uniforms: { uTime: time, uDpr: { value: 1 } },
+      uniforms: { uTime: time, uDpr: { value: 1 }, uStarMood: { value: 1 } },
       // 与天空球使用同一深度，保留建筑遮挡，也不会被远裁剪面截掉。
       vertexShader: `attribute float level; uniform float uTime, uDpr; varying float vLight;
         void main() {
@@ -188,14 +195,15 @@ export function sky(scene, preset, { clouds, time }) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
           gl_Position.z = gl_Position.w;
         }`,
-      fragmentShader: `varying float vLight;
+      fragmentShader: `uniform float uStarMood; varying float vLight;
         void main() {
           vec2 q = gl_PointCoord * 2. - 1.;
           float falloff = 1. - smoothstep(0., 1., dot(q, q));
-          gl_FragColor = vec4(.56, .68, .92, falloff * vLight * .22);
+          gl_FragColor = vec4(.56, .68, .92, falloff * vLight * .22 * uStarMood);
         }` }));
     st.onBeforeRender = renderer => { st.material.uniforms.uDpr.value = renderer.getPixelRatio(); };
     st.frustumCulled = false; scene.add(st);
+    s.userData.starMood = st.material.uniforms.uStarMood;
   }
   return s;
 }

@@ -112,10 +112,25 @@ const citySpectacleBudget = 9_000;
 const roamingRoadBudget = 4_200;
 // 地图只常驻候选分发、实例池扩展与总览详情接线。
 const chaseCityBudget = 700;
+// 第二轮把海面涟漪、低空雾带和云内闪光并入现有材质，城市静态代码实测增加约 1.5 kB。
+const weatherMaterialBudget = 1_550;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
+const weather = 'src/world/city-weather.js';
+const weatherEffects = 'src/world/city-weather-effects.js';
+const weatherBase = [...initial, ...mapFiles];
+assert.ok(manifest[cityEntry].dynamicImports?.includes(weather) && manifest[weather]?.dynamicImports?.includes(weatherEffects),
+  '城市天气应按需加载，并延迟加载雨丝与雷声');
+for (const key of [weather, weatherEffects]) {
+  assert.ok(manifest[key]?.isDynamicEntry && !weatherBase.includes(manifest[key].file), '天气分块不能进入首包或地图静态依赖');
+}
+const weatherFiles = related(weather, weatherBase);
+budget('城市天气判定与标签', weatherFiles, 6_250);
+budget('雨幕与远雷按需分块', related(weatherEffects, [...weatherBase, ...weatherFiles]), 1_600);
+// 变更前以同一工具链测得首包 219,770 B gzip。
+assert.ok(initial.reduce((sum, file) => sum + size(file), 0) - 219_770 <= 3_000, '城市天气首包增量超出 3 kB gzip');
 const rewindPanel = 'src/world/rewind-panel.js';
 assert.ok(manifest[rewindPanel]?.isDynamicEntry && manifest[cityEntry].dynamicImports?.includes(rewindPanel),
   '城市时光机面板和播放控制应从地图按需加载');
@@ -490,10 +505,12 @@ const ambientHintBudget = 1_000;
 const cinemaCatalogBudget = 600;
 // 城市入口、录制接线和现有渲染接口的适配随地图交付，面板及播放逻辑单独计算。
 const rewindCityBudget = 6_000;
+// 天空、路面材质和场景接线随地图交付，其余天气逻辑保留独立分块。
+const weatherCityBudget = 1_450;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

@@ -430,6 +430,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   paintHud(performance.now());
   root.focus({ preventScroll: true });
   return {
+    weather(wetness) { reflection?.weather(wetness); assets.vehicle?.weather(wetness); },
     acceptsChase: (entry, now) => !warp && hunt.accepts(entry, now),
     offerChase: (entry, now) => !warp && hunt.offer(entry, now, flight.state ?? drive),
     paintChase: hunt.paint,

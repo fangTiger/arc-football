@@ -6,7 +6,7 @@ const wetSurface = `
   uniform sampler2D uR4Asphalt, uR4AsphaltNormal, uR4AsphaltRough;
   uniform sampler2D uRoamMirror;
   uniform mat4 uRoamMirrorMatrix;
-  uniform float uRoamMirrorReady, uRoamMirrorHeight;
+  uniform float uRoamMirrorReady, uRoamMirrorHeight, uRoamMirrorMood;
   uniform vec2 uR4RoadCenter, uR4Forward;
 
   vec3 roamLampSpill(vec2 p) {
@@ -46,7 +46,7 @@ const wetSurface = `
           float grazing = 1. - abs(normalize(cameraPosition - worldPoint).y);
           float fresnel = mix(.33, .81, pow(grazing, 3.));
           float amount = edge * (1. - smoothstep(50., 91., range)) * mix(.31, .92, wet)
-            * mix(.98, .56, roughness) * fresnel;
+            * mix(.98, .56, roughness) * fresnel * uRoamMirrorMood;
           paved += min(mirror, vec3(2.1)) * amount;
         }
       }

@@ -452,7 +452,7 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
     },
   });
   const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
-    uniforms: { uCityFog: fogDensity, ...LAMP_U, uRoadAtlas: { value: texture } },
+    uniforms: { uCityFog: fogDensity, ...LAMP_U, uRoadAtlas: { value: texture }, uRoadMood: { value: new THREE.Vector3() } },
     vertexShader: `attribute vec2 aRoadUV; attribute vec3 aRoadStyle;
       varying vec2 vRoadUV; varying vec3 vRoadStyle; varying vec3 vW; varying float vD;
       ${HFOG_GLSL}
@@ -462,7 +462,7 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
       }`,
     fragmentShader: `varying vec2 vRoadUV; varying vec3 vRoadStyle; varying vec3 vW; varying float vD;
-      uniform sampler2D uRoadAtlas;
+      uniform sampler2D uRoadAtlas; uniform vec3 uRoadMood;
       ${LAMP_GLSL}
       float roadNoise(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * .1031);
@@ -511,7 +511,21 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
         c = mix(c, vec3(.079, .069, .063), curb * detail * .68);
         c *= 1. - ao * .34;
         c += pool * mix(.55, .72, surface) * (1. - .5 * ao);
-        c += wet * grazing * grazing * mix(.43, .29, high) * (1. - .8 * ao);
+        c += wet * grazing * grazing * mix(.43, .29, high) * (1. - .8 * ao) * (1. + uRoadMood.x * .84);
+        // 俯瞰时视线较陡，用既有灯色的扩散亮带保留湿面辨识度。
+        c += uRoadMood.x * surface * (vec3(.002, .005, .011) + wet * mix(.24, .53, high) * (1. - .55 * ao));
+        c *= 1. - max(0., uRoadMood.x) * surface * .05 * (1. - smoothstep(.024, .11, dot(c, vec3(.3, .5, .2))));
+        // 涟漪只在镜头能分辨的沥青表面展开，远景保留稳定倒影。
+        if (uRoadMood.y > .01 && dist < 120. && surface > .8 && decal < .5) {
+          vec2 cell = p * .47;
+          float seed = roadNoise(floor(cell));
+          float age = fract(seed * 9.5 + uRoadMood.z * .73);
+          vec2 center = vec2(.2 + seed * .6, .2 + fract(seed * 6.3) * .6);
+          float ring = abs(length(fract(cell) - center) - (.025 + age * .25));
+          float edge = max(.015, length(fwidth(cell)));
+          c += (vec3(.10, .17, .24) + pool * .48) * (1. - smoothstep(.012, .012 + edge, ring))
+            * (1. - age) * (1. - smoothstep(42., 120., dist)) * step(.64, seed) * uRoadMood.y * .28;
+        }
         c += (vec3(.066, .057, .044) + .38 * pool) * curbLip * detail * (1. - high) * (1. - .5 * ao);
         // ROAM_ROAD_SURFACE
         float paint = decal * vRoadStyle.z;

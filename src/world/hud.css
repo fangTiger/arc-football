@@ -7,9 +7,9 @@ body.city-active.lookup-open #gl{pointer-events:none}
   9%,33%{opacity:.73;text-shadow:0 0 2px #86e8ff40}
 }
 .city-brand-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;color:#b8c4d0;font-size:10px;line-height:14px;letter-spacing:.04em}
-.city-brand-status span::before{content:"";display:inline-block;width:5px;height:5px;margin-right:6px;vertical-align:2px;border-radius:50%;background:#85909f}
-.city-brand-status[data-live=true] span::before{background:#91e8b4;box-shadow:0 0 6px #82edac7a}
-.city-brand:not(.city-brand-quiet) .city-brand-status[data-live=true] span::before{animation:city-brand-live 3s ease-in-out infinite}
+.city-brand-status>span::before{content:"";display:inline-block;width:5px;height:5px;margin-right:6px;vertical-align:2px;border-radius:50%;background:#85909f}
+.city-brand-status[data-live=true]>span::before{background:#91e8b4;box-shadow:0 0 6px #82edac7a}
+.city-brand:not(.city-brand-quiet) .city-brand-status[data-live=true]>span::before{animation:city-brand-live 3s ease-in-out infinite}
 @keyframes city-brand-live{50%{box-shadow:0 0 2px #82edac30;opacity:.62}}
 .city-brand-status time{color:#b8c4d0;font:10px/14px ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .city-brand-actions{position:relative;z-index:1;display:flex;gap:6px}
@@ -92,7 +92,7 @@ body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
 @media(max-width:767px){
   /* 窄屏上把广播和场所抽屉放在品牌区下方。 */
   .city-hud .city-broadcast{top:80px;left:12px;transform:none;font-size:11px;width:calc(100% - 24px)}
-  body:not(.tv) .city-brand:has(button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
+  body:not(.tv) .city-brand:has(.city-brand-actions>button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
 }
 @media(max-width:767px),(max-width:900px) and (orientation:portrait){
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}
@@ -107,7 +107,7 @@ body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
 }
 @media(prefers-reduced-motion:reduce){
   .city-hud *{animation:none!important;transition:none!important}
-  .city-brand-status span::before{animation:none!important}
+  .city-brand-status>span::before{animation:none!important}
 }
 body.tv .city-hud .city-notice{display:none}
 

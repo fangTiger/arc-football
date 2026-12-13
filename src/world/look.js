@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from './kit.js';
-import { SKY } from './atmos.js';
+import { cityMist, SKY } from './atmos.js';
 
 export const CITY_FOG_SCALE = .94;
 
@@ -132,7 +132,7 @@ function districtAir(scene, lights, tint, strength, overview = false) {
   return mesh;
 }
 
-export function installCityLook(renderer, scene, { low, surroundings, sky, haze, dome, ground, road, lamps, water }) {
+export function installCityLook(renderer, scene, { low, surroundings, sky, haze, dome, ground, road, lamps, water, moonlight, weatherUniforms }) {
   const air = low ? [] : [
     districtAir(scene, closeLights, '#91aed7', .008),
     districtAir(scene, overviewLights, '#ffc68d', .072, true),
@@ -157,13 +157,47 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
     material.customProgramCacheKey = () => key + ':city-look' + variant;
   }
 
+  const skyMood = { value: 0 }, { uSeaMood: seaMood, uSkyFlash: skyFlash } = weatherUniforms;
   patch(sky.material, shader => {
-    shader.fragmentShader = `uniform float uLook;
+    shader.uniforms.uSkyMood = skyMood;
+    shader.uniforms.uSkyFlash = skyFlash;
+    shader.fragmentShader = `uniform float uLook, uSkyMood; uniform vec4 uSkyFlash;
       ${overviewShader}
+      float sparkOffset(float t, float seed) {
+        float stepAt = t * 8., cell = floor(stepAt);
+        return mix(fract(sin(cell + seed) * 18371.), fract(sin(cell + seed + 1.) * 18371.), fract(stepAt)) - .5;
+      }
+      float spark(float x, float width) {
+        return 1. - smoothstep(width, width * 1.9, abs(x));
+      }
     ` + shader.fragmentShader.replace('gl_FragColor = vec4(c, 1.);', `
       float horizon = exp(-pow((h + .085) / .106, 2.));
       float citySide = .45 + .55 * smoothstep(.22, .96, dot(normalize(vp.xz + 1e-5), vec2(-.45, -.893)));
       c += vec3(.105, .039, .014) * horizon * citySide * uLook * overviewLight();
+      c *= 1. + uSkyMood * .88;
+      c += vec3(.016, .027, .043) * max(0., -uSkyMood) * horizon;
+      #ifdef LOW_CLOUDS
+        if (uSkyFlash.x > 0.) {
+          c += vec3(.014, .020, .032) * uSkyFlash.x;
+          float angle = atan(vp.x, vp.z) - uSkyFlash.y;
+          vec2 q = vec2(atan(sin(angle), cos(angle)), h - uSkyFlash.z);
+          if (abs(q.x) < .36 && abs(q.y) < .105) {
+            // 云内散射柔化发光区，细分叉只在局部较薄的云下露出。
+            vec2 cloudUV = q * vec2(19., 53.) + uSkyFlash.w;
+            float grain = noiseCloud(cloudUV) * .72 + noiseCloud(cloudUV * 2.16 + 8.) * .28;
+            vec2 ell = q * vec2(6.2, 27.);
+            float halo = exp(-dot(ell, ell)) * mix(.22, .78, grain);
+            float t = .4 - q.y * 23.;
+            float path = (t - .4) * .022 + sparkOffset(t, uSkyFlash.w) * .0085;
+            float trunk = spark(q.x - path, .00084) * smoothstep(0., .24, t) * (1. - smoothstep(.65, 1., t));
+            float fork = t - .29;
+            float twig = spark(q.x - path + fork * .054 - sparkOffset(t, 11.) * .004, .00064)
+              * smoothstep(0., .055, fork) * (1. - smoothstep(.23, .43, fork));
+            float vein = max(trunk, twig * .61) * mix(.30, 1., smoothstep(.21, .65, grain));
+            c += vec3(.48, .60, .84) * (halo * .29 + vein * .71) * uSkyFlash.x;
+          }
+        }
+      #endif
       gl_FragColor = vec4(c, 1.);`);
   });
   patch(road, shader => {
@@ -271,8 +305,46 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
   const reflectionsOn = { value: 0 };
   if (!low) patch(water, shader => {
     shader.uniforms.uNightReflection = reflectionsOn;
-    shader.fragmentShader = 'uniform float uNightReflection;\n' + shader.fragmentShader
-      .replace('reflectedLight.indirectSpecular *= .08;', 'reflectedLight.indirectSpecular *= mix(.08, .42, uNightReflection);');
+    Object.assign(shader.uniforms, weatherUniforms);
+    shader.vertexShader = 'varying vec2 vSeaXZ;\n' + shader.vertexShader
+      .replace('vBanks = banks;', 'vBanks = banks; vSeaXZ = position.xz;');
+    shader.fragmentShader = 'uniform float uNightReflection; uniform vec3 uSeaMood; uniform vec4 uSkyFlash; varying vec2 vSeaXZ;\n'
+      + shader.fragmentShader
+        .replace('reflectedLight.indirectSpecular *= .08;', 'reflectedLight.indirectSpecular *= mix(.08, .42, uNightReflection);')
+        .replace('#include <opaque_fragment>', `
+          if (uSeaMood.x > .01) {
+            // 细涟漪按屏幕覆盖尺度取样，俯瞰时避免亚像素闪烁。
+            float pixel = max(length(dFdx(vSeaXZ)), length(dFdy(vSeaXZ)));
+            float span = mix(2.3, 17., smoothstep(25., 1500., cameraPosition.y));
+            vec2 uvRain = vSeaXZ / span;
+            vec2 id = floor(uvRain);
+            vec3 h = fract(id.xyx * vec3(.1031, .1030, .0973));
+            h += dot(h, h.yzx + 33.33);
+            vec3 seed = fract((h.xxy + h.yzz) * h.zyx);
+            float t = fract(seed.z * 8. + uSeaMood.z * (.73 + seed.x * .7));
+            float radius = mix(.055, .32, t);
+            float d = length(fract(uvRain) - (.22 + seed.xy * .56));
+            float edge = clamp(pixel / span * .64, .015, .15);
+            float ring = 1. - smoothstep(.016, .016 + edge, abs(d - radius));
+            float drop = (1. - smoothstep(.025, .025 + edge, d)) * (1. - smoothstep(.02, .21, t));
+            float resolved = 1. - smoothstep(.24, .62, pixel / span);
+            float light = (ring * .64 + drop * .72) * (1. - t) * step(.40, seed.z) * resolved;
+            outgoingLight += vec3(.050, .083, .133) * light * uSeaMood.x;
+          }
+          if (uSeaMood.y > .01) {
+            float bank = 1. - smoothstep(35., 790., vBanks.y);
+            float nearBank = 1. - smoothstep(25., 470., vBanks.x);
+            float drift = .79 + .13 * sin(vSeaXZ.x * .0021 + vBanks.y * .006 - uSeaMood.z * .22)
+              + .08 * sin(vSeaXZ.x * .0036 - vSeaXZ.y * .002 + uSeaMood.z * .15);
+            float veil = (.18 + .63 * bank + .25 * nearBank) * drift * uSeaMood.y;
+            outgoingLight = mix(outgoingLight, vec3(.092, .132, .178), veil);
+          }
+          if (uSkyFlash.x > 0.) {
+            vec2 facing = normalize(vSeaXZ - cameraPosition.xz + 1e-4);
+            float cloudGlow = smoothstep(.87, .998, dot(facing, vec2(sin(uSkyFlash.y), cos(uSkyFlash.y))));
+            outgoingLight += vec3(.010, .017, .029) * uSkyFlash.x * (.35 + cloudGlow * .49);
+          }
+          #include <opaque_fragment>`);
   });
 
   const traffic = scene.getObjectByName('ambient-traffic-lights').material;
@@ -337,6 +409,17 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
 
   return {
     setEnabled,
+    weather({ sky: skyTint, stars, wetness, ripples, mist }, now) {
+      skyMood.value = skyTint;
+      moonlight.intensity = SKY.hemi[2] * (1 + Math.max(0, stars) * .14);
+      if (sky.userData.starMood) sky.userData.starMood.value = 1 + stars;
+      road.uniforms.uRoadMood.value.set(wetness, ripples, (now % 100_000) / 1000);
+      seaMood.value.set(ripples, mist, now / 1000);
+      cityMist.value = mist;
+    },
+    weatherFlash(strength, angle = skyFlash.value.y, height = skyFlash.value.z, seed = skyFlash.value.w) {
+      skyFlash.value.set(strength, angle, height, seed);
+    },
     roamEnvironment() {
       environment ??= nightEnvironment(renderer);
       return environment.texture;

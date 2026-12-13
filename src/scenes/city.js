@@ -57,7 +57,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let lookup, ambient, rewind, rewindEntry, rewindFrame, rewindShows;
-  let rewindCurveRequest;
+  let rewindCurveRequest, weather, weatherFog = 0;
   let rewindLoading = false, rewindFailed = false;
   let rewindBursts = [], rewindLastPoint = {};
   const recording = cityRewind();
@@ -167,10 +167,20 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
   }
 
+  function rememberWeatherShow(show) {
+    const { entry } = show;
+    if (entry.tier !== 'major') return;
+    if (show.hash || show.sampleRef) recordRewindShow(show.eventAt ?? Date.now(), entry, show);
+    weather?.major();
+  }
+
   function startSpectacle(now) {
     if (roam && !document.hidden) {
       const chase = spectacles.take(now, roam.acceptsChase, { roam: true });
-      if (chase) roam.offerChase(chase.entry, now);
+      if (chase) {
+        roam.offerChase(chase.entry, now);
+        rememberWeatherShow(chase);
+      }
       return;
     }
     if (!showSpectacles()) return;
@@ -178,7 +188,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (!show) return;
     const { entry } = show;
     hud.broadcast.highlight(entry, now);
-    if (entry.tier === 'major' && (show.hash || show.sampleRef)) recordRewindShow(show.eventAt ?? Date.now(), entry, show);
+    rememberWeatherShow(show);
     recentSpectacles.set(entry.place, { entry, at: Date.now() });
   }
 
@@ -254,6 +264,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   });
   bus.on('lang', () => {
     hud?.localize();
+    weather?.localize();
     ambient?.localize();
     localizeRoamEntry();
     syncRewindEntry();
@@ -504,6 +515,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function clearRewindEffects() {
+    weather?.reset();
     rewindShows?.clear();
     rewindBursts = [];
     rewindLastPoint = {};
@@ -518,6 +530,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       const district = places[id]?.district;
       districts[district] = Math.max(districts[district] ?? 0, ratio);
     }
+    weather?.replay(at);
     rewindFrame = { at, counts, ratios, total,
       occupancy: Object.keys(DISTRICT_INDEX).map(key => occupancy(districts[key] ?? 0)) };
     if (!motion.matches) {
@@ -537,6 +550,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function restoreLive() {
     clearRewindEffects();
     rewind = rewindFrame = rewindShows = null;
+    weather?.replay();
     document.body.classList.remove('city-rewinding', 'city-rewind-scan');
     const now = performance.now();
     hud.broadcast.rewind(undefined, false);
@@ -566,7 +580,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         attach: hud.attachRewind,
         focus: id => controls.select(id, { useSnapshot: true }),
         frame: showRewindFrame,
-        show: ({ entry }) => rewindShows.start({ ...entry, rewind: true }, performance.now()),
+        show: ({ entry }) => {
+          rewindShows.start({ ...entry, rewind: true }, performance.now());
+          if (entry.tier === 'major') weather?.major();
+        },
         reset: clearRewindEffects,
         restore: restoreLive,
         returnFocus: value => { if (value) rewindEntry.focus({ preventScroll: true }); },
@@ -695,6 +712,21 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         }).catch(error => console.warn('放映入口加载失败：', error));
       },
     });
+    const mountedWorld = world;
+    void import('../world/city-weather.js').then(({ createCityWeather }) => {
+      if (world !== mountedWorld) return;
+      weather = createCityWeather({ scene, world, recording, attach: hud.attachWeather,
+        apply(style) {
+          weatherFog = style.fog;
+          syncFogDensity();
+          engine.bloom.strength = (roam ? .35 : CITY_GRADE.bloom[0]) + style.bloom;
+          engine.grade.uniforms.contrast.value = CITY_GRADE.contrast - Math.max(0, style.fog - .6) * .045;
+          roam?.weather(style.wetness);
+        },
+      });
+      if (rewindFrame) weather.replay(rewindFrame.at);
+      window.__debug.weather = weather.force;
+    }).catch(error => console.warn('城市天气加载失败：', error));
     document.addEventListener('visibilitychange', visibilityChanged);
     motion.addEventListener('change', motionChanged);
     function go(id, opts) {
@@ -784,7 +816,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function syncFogDensity() {
     const scale = loan ? 1 : CITY_FOG_SCALE;
     const density = FOG_A * fogFactors[fog ?? 0] * scale;
-    scene.fog.density = fogDensity.value = roam ? Math.max(density, .00023) : density;
+    scene.fog.density = fogDensity.value = (roam ? Math.max(density, .00023) : density) * (1 + weatherFog);
   }
 
   function stepWorld(dt, now, viewCamera, mapHud, shows = spectacles.update(now)) {
@@ -806,6 +838,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function parkMap(preserve) {
     rewind?.close();
+    weather?.suspend();
     syncRewindEntry();
     stopRoam();
     clearSpectacles();
@@ -937,6 +970,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       controls.dispose();
       travel?.dispose();
       hud.dispose();
+      weather?.dispose();
+      weather = null;
+      delete window.__debug.weather;
       world.appearance.dispose();
       const resources = new Set([world.places.stadium.maskDisk.geometry, world.places.stadium.maskDisk.material]);
       scene.traverse(object => {
@@ -993,6 +1029,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         if (!ambient?.running) controls.update(dt, now);
       }
       hud.broadcast.update(now);
+      if (!switching) weather?.tick(now, Date.now(), camera, {
+        feed, status, heat, openedAt, roam: Boolean(roam), low: low(), reduced: motion.matches,
+      });
       stepWorld(dt, now, camera, true, shows);
     },
     get hover() { return controls?.hover; },
@@ -1005,7 +1044,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },
     aimCamera(camera) { world.updateView(camera); },
     setTransition(value, usesFlightCamera = false) {
-      if (value) { rewind?.close(); stopRoam(); }
+      if (value) { rewind?.close(); stopRoam(); weather?.suspend(); }
       switching = value;
       syncRewindEntry();
       if (value && active) clearSpectacles();

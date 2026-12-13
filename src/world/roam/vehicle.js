@@ -67,6 +67,11 @@ export async function loadRoamVehicle() {
 
   return {
     model,
+    weather(wetness) {
+      const wet = Math.max(0, wetness);
+      paint.roughness = .265 - .095 * wet;
+      paint.clearcoatRoughness = .095 - .052 * wet;
+    },
     update(slowing) { if (brake) brake.emissiveIntensity = slowing ? 3.5 : 2.25; },
     dispose() {
       model.removeFromParent();

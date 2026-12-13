@@ -233,7 +233,7 @@ export function createRoamReflection({ scene, camera, engine, streetLights = [],
   target.texture.name = 'roam-road-planar-hdr';
   const uniforms = {
     uRoamMirror: { value: target.texture }, uRoamMirrorMatrix: { value: new Matrix4() },
-    uRoamMirrorHeight: { value: .59 }, uRoamMirrorReady: { value: 0 },
+    uRoamMirrorHeight: { value: .59 }, uRoamMirrorReady: { value: 0 }, uRoamMirrorMood: { value: 1 },
     uRoamMirrorTexel: { value: { x: 1 / WIDTH, y: 1 / HEIGHT } },
   };
   const local = reflectionScene(scene, streetLights, lightCount, places);
@@ -306,6 +306,7 @@ export function createRoamReflection({ scene, camera, engine, streetLights = [],
   camera.userData.renderView = render;
   return {
     uniforms,
+    weather(wetness) { uniforms.uRoamMirrorMood.value = 1 + wetness * .56; },
     update(drive, enabled = true) {
       point = drive.point;
       active = enabled && !drive.road?.y;

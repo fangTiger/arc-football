@@ -334,7 +334,8 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   // 从地平线的冷蓝色出发，在低空近处混入市灯暖色。
   scene.fog = new THREE.FogExp2(SK.hor, FOG_A);
   // 楼体颜色来自天光：半球光（天 = 灰蓝，地 = 近黑），楼体是深灰蓝而不是黑块
-  scene.add(new THREE.HemisphereLight(...SK.hemi)); FACADE_U.uSkyAmb.value.set(SK.hemi[0]).multiplyScalar(SK.hemi[2] / .3);
+  const moonlight = new THREE.HemisphereLight(...SK.hemi);
+  scene.add(moonlight); FACADE_U.uSkyAmb.value.set(SK.hemi[0]).multiplyScalar(SK.hemi[2] / .3);
   FACADE_U.uSkyHor.value.set(SK.hor); FACADE_U.uSkyTop.value.set(SK.mid); // 幕墙反射的天空渐变
   const stadiumLight = new THREE.PointLight('#dfe8ff', 5, 380, 1.3); stadiumLight.position.set(0, 90, 0); scene.add(stadiumLight);
   const skyTime = { value: -1 };
@@ -449,12 +450,13 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   for (let i = 4; i < br.pts.length - 4; i += 4) refl.push([br.pts[i][0], br.pts[i][1], '#ffa04a', 8, 140, .4]);
   refl.push(...shipRefl, ...skyline.reflections);
   const bridgeTraffic = buildBridgeFlow(scene, br, places.mint.group.position);
-  const aimRefl = reflections(scene, refl, skyTime);
+  const weatherUniforms = { uSeaMood: { value: new THREE.Vector3() }, uSkyFlash: { value: new THREE.Vector4() } };
+  const aimRefl = reflections(scene, refl, skyTime, weatherUniforms);
   const ambientTraffic = buildAmbientTraffic(scene, net.roads, skyline.roads.slice(0, 3), quality, clearance);
   applyHeightFog(scene);
   const appearance = installCityLook(renderer, scene, {
-    low: quality === 'low', surroundings, sky: skyMesh, haze: cityHaze, dome, ground,
-    road: roads.mesh.material, lamps: [cityLights, harbourLights], water,
+    low: quality === 'low', surroundings, sky: skyMesh, haze: cityHaze, dome, ground, moonlight,
+    road: roads.mesh.material, lamps: [cityLights, harbourLights], water, weatherUniforms,
   });
   const lastLodCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lodFrames = 0;
@@ -495,8 +497,8 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
 }
 
 /** 倒影沿视线伸展，亮带随世界坐标的波峰左右摇动。 */
-export function reflections(scene, pts, time) {
-  const material = new THREE.ShaderMaterial({ uniforms: { uTime: time },
+export function reflections(scene, pts, time, weatherUniforms) {
+  const material = new THREE.ShaderMaterial({ uniforms: { uTime: time, ...weatherUniforms },
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     vertexShader: `varying vec2 vUv,vWater; varying vec3 vLight;
       void main() {
@@ -505,7 +507,7 @@ export function reflections(scene, pts, time) {
         vWater=point.xz;
         gl_Position=projectionMatrix*modelViewMatrix*point;
       }`,
-    fragmentShader: `uniform float uTime; varying vec2 vUv,vWater; varying vec3 vLight;
+    fragmentShader: `uniform float uTime; uniform vec3 uSeaMood; uniform vec4 uSkyFlash; varying vec2 vUv,vWater; varying vec3 vLight;
       void main() {
         float t=mod(max(0.,uTime),1000.);
         float falloff=clamp(vUv.y,0.,1.);
@@ -517,6 +519,7 @@ export function reflections(scene, pts, time) {
         float core=1.-smoothstep(0.,.24,x);
         float crest=mix(smoothstep(-.26,.78,sin(wave+t*1.25)),.47,smoothstep(.45,2.4,fwidth(wave)));
         float light=(body*.075+core*(.18+.37*crest))*falloff*(.65+.35*falloff);
+        light *= (1. + .32 * uSeaMood.x + .12 * uSkyFlash.x) * (1. - .49 * uSeaMood.y);
         gl_FragColor=vec4(vLight*light,1.);
       }` });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, pts.length);

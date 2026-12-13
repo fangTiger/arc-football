@@ -70,7 +70,7 @@ body.city-rewinding.city-rewind-scan::after {
 .city-rewind-speeds button[aria-pressed=true] {color:#d7f8ff;background:#1b4053;border-color:#8fe3ff69}
 body.city-rewinding .city-pulse {bottom:204px;grid-template-columns:auto}
 body.city-rewinding .city-pulse>div:not(:nth-child(2)),
-body.city-rewinding :is(.city-controls-hint,.city-brand-status span,.city-ambient-hint,.city-onboard) {display:none}
+body.city-rewinding :is(.city-controls-hint,.city-brand-status>span,.city-ambient-hint,.city-onboard) {display:none}
 body.city-rewinding .city-brand-status {justify-content:flex-end}
 body.city-rewinding .city-pulse>div:nth-child(2) {border:0}
 @media(max-width:650px) {

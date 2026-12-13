@@ -707,6 +707,65 @@ try {
     await page.waitForFunction(() => window.__debug.place().hover === 'vault');
   });
 
+  await test('城市情绪天气：标签、强制雷雨闪电、关闭开关', async page => {
+    const shaderErrors = [];
+    page.on('console', message => {
+      if (/WebGLProgram: Shader Error/.test(message.text())) shaderErrors.push(message.text());
+    });
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const chip = page.locator('.city-weather-chip');
+    await chip.waitFor();
+    assert.equal(await chip.getAttribute('aria-pressed'), 'true');
+    await page.evaluate(() => window.__debug.weather('rain'));
+    await page.waitForFunction(() => window.__debug.weather().rainDraws === 1);
+    const rainTriangles = await page.evaluate(() => window.__debug.weather().rainTriangles);
+    assert.ok(rainTriangles > 334, '俯瞰雨幕应有足量细雨丝');
+    await page.evaluate(() => window.__debug.weather('storm'));
+    await page.waitForFunction(() => window.__debug.weather().rainDraws === 1);
+    assert.match(await chip.textContent(), /雷雨/);
+    const stormTriangles = await page.evaluate(() => window.__debug.weather().rainTriangles);
+    assert.ok(stormTriangles > rainTriangles && stormTriangles < 20_000);
+    await chip.focus();
+    const tooltip = page.locator('.city-weather-help');
+    await tooltip.waitFor();
+    assert.match(await tooltip.textContent(), /链上/);
+    const flashes = await page.evaluate(() => {
+      const weather = window.__debug.weather;
+      const before = weather().strikes;
+      window.__debug.injectSpectacle({
+        kind: 'bridge', payload: { amount: 3_000_000, direction: 'in', domain: 6, protocol: 'cctp', vehicle: 'truck' },
+      });
+      return new Promise(resolve => {
+        const start = performance.now();
+        let count = 0, lit = false;
+        function frame() {
+          const current = weather();
+          const next = current.flash > 0 && current.strikes === before + 1;
+          if (next && !lit) count++;
+          lit = next;
+          if (count === 2 || performance.now() - start > 4000) resolve(count);
+          else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+    });
+    assert.equal(flashes, 2, '两次云层亮起之间应有暗帧');
+    const point = await page.evaluate(() => window.__debug.weather().flashPoint);
+    assert.ok(point?.x >= .28 && point.x <= .72 && point.y < .12, '云内闪光的位置应在画面上方中段');
+    await chip.click();
+    assert.equal(await chip.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => window.__debug.weather().rainDraws), 0);
+    assert.equal(await page.evaluate(() => window.__debug.weather().flash), 0);
+    await page.reload();
+    await settled(page, 'map');
+    await chip.waitFor();
+    assert.equal(await chip.getAttribute('aria-pressed'), 'false');
+    await chip.click();
+    assert.equal(await chip.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(shaderErrors, [], '天气着色器应正常编译');
+  });
+
   await test('城市漫游：桌面入口、驾驶、穿梭到站和返回总览', async (page, chunks) => {
     const requests = new Set();
     const warnings = [];

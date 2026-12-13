@@ -1,0 +1,26 @@
+.city-hud .city-brand:has(.city-weather){overflow:visible}
+.city-brand:has(.city-weather) .city-brand-skyline{border-radius:0 0 12px 12px}
+.city-brand .city-brand-status:has(.city-weather){justify-content:flex-start;flex-wrap:wrap;gap:4px 7px}
+.city-weather{display:inline-flex;align-items:center;margin-inline-start:auto}
+.city-hud .city-weather-chip{
+  display:inline-flex;align-items:center;gap:4px;padding:1px 5px;white-space:nowrap;
+  border:1px solid #9cc7df26;border-radius:5px;background:#111e2c;color:#bdd5e7;
+  font:500 10px/15px system-ui,sans-serif;letter-spacing:.015em
+}
+.city-weather-chip b{font-weight:inherit}
+.city-weather-chip svg{width:11px;height:11px;flex:none;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.city-weather-chip[data-weather=clear]{color:#e4d5b7}
+.city-weather-chip[data-weather=storm]{color:#d3d9fa}
+.city-weather-chip[data-weather=off]{color:#a3afbb}
+.city-hud .city-weather-chip:is(:hover,:focus-visible){background:#21374a;border-color:#96cce894}
+.city-weather-help{
+  position:absolute;z-index:4;top:100%;left:0;width:max-content;max-width:min(250px,calc(100vw - 40px));
+  visibility:hidden;padding:8px 10px;border-radius:7px;border:1px solid #96cce84f;
+  background:#101b28;color:#d1e2ef;box-shadow:0 8px 22px #0006;font:400 11px/1.5 system-ui,sans-serif
+}
+.city-weather:not([data-dismissed]):is(:hover,:focus-within) .city-weather-help{visibility:visible}
+@media(max-width:767px){
+  body:not(.tv) .city-brand .city-brand-status:has(.city-weather){display:flex}
+  .city-brand .city-brand-status:has(.city-weather)>:is(span,time){display:none}
+  .city-weather{margin-inline-start:0}
+}
