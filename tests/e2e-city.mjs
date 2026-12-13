@@ -121,9 +121,9 @@ const unexpected = [];
 const failures = [];
 const cityChunk = /\/assets\/city-[^/]+\.(?:js|css)$/;
 const forbidden = USDC_NATIVE_LOG.toLowerCase();
-// 默认由操作系统分配回环端口，允许不同工作区同时运行；需要固定时用 CITY_E2E_PORT。
+// 回环端口默认由系统分配。使用 runner 加载配置，避免向 worktree 共用的 node_modules 写临时文件。
 const port = Number(process.env.CITY_E2E_PORT ?? 0);
-const server = await preview({ root, preview: { host: '127.0.0.1', port, strictPort: true } });
+const server = await preview({ root, configLoader: 'runner', preview: { host: '127.0.0.1', port, strictPort: true } });
 const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 let browser;
 
@@ -693,6 +693,67 @@ try {
     assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [x, y]), 'gl');
     await page.mouse.move(x, y);
     await page.waitForFunction(() => window.__debug.place().hover === 'vault');
+  });
+
+  await test('城市漫游：桌面入口、驾驶、穿梭到站和返回总览', async (page, chunks) => {
+    const requests = new Set();
+    const warnings = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/assets/roam/')) requests.add(path);
+    });
+    page.on('console', message => {
+      if (/道路漫游加载失败|漫游画质资源加载失败|WebGLProgram: Shader Error/.test(message.text())) warnings.push(message.text());
+    });
+    const hasRoamChunk = () => [...chunks].some(path => /^\/assets\/roam-[^/]+\.js$/.test(path));
+    const roamState = () => page.evaluate(() => window.__debug.roam());
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const entry = page.getByRole('button', { name: '漫游', exact: true });
+    await entry.waitFor();
+    assert.equal(new URL(page.url()).searchParams.has('roam'), false);
+    assert.ok(!hasRoamChunk() && requests.size === 0, '总览不预载漫游代码或素材');
+    const { camera } = await roamState();
+
+    await entry.click();
+    await visible(page, '.roam-hud');
+    const departure = await roamState();
+    assert.ok(hasRoamChunk(), '点击漫游后加载功能分块');
+    assert.ok(departure.assets.vehicle && departure.assets.asphalt, '使用完整车模和路面贴图');
+    for (const filename of ['roadster-2020.glb', 'asphalt_02_diff.webp', 'asphalt_02_nor.webp', 'asphalt_02_rough.webp']) {
+      assert.ok(requests.has('/assets/roam/' + filename), '点击漫游后加载 ' + filename);
+    }
+
+    await page.keyboard.down('w');
+    try {
+      await page.waitForFunction(({ origin, start }) => {
+        const { point, speed } = window.__debug.roam();
+        return performance.now() - start >= 2000 && speed > 5 &&
+          Math.hypot(point[0] - origin[0], point[1] - origin[1]) > 15;
+      }, { origin: departure.point, start: await page.evaluate(() => performance.now()) });
+    } finally {
+      await page.keyboard.up('w');
+    }
+
+    const next = await page.getByRole('button', { name: /^下一站：/ }).textContent();
+    const { stop: previous } = await roamState();
+    await page.keyboard.press('n');
+    await page.waitForFunction(() => window.__debug.roam().warping);
+    await page.waitForFunction(previous => {
+      const { warping, near, stop, speed } = window.__debug.roam();
+      return !warping && stop !== previous && near === stop && speed === 0;
+    }, previous);
+    const arrived = await roamState();
+    const name = await page.locator(`.roam-station[data-place="${arrived.stop}"] strong`).innerText();
+    assert.ok(name && next.includes('下一站：' + name), '到站站牌显示原先预告的场所');
+
+    await escape(page);
+    await page.locator('.roam-hud').waitFor({ state: 'detached' });
+    await settled(page, 'map');
+    await entry.waitFor();
+    const { camera: returned } = await roamState();
+    assert.ok(Math.hypot(...returned.map((value, i) => value - camera[i])) < 1, '返回入场前的总览机位');
+    assert.deepEqual(warnings, [], '漫游资源和着色器错误');
   });
 
   await test('场所介绍：双语卡片、悬停卡与截图', async page => {

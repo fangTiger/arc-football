@@ -11,6 +11,9 @@ export function newsTime(time) {
 
 registerTranslations({
   en: {
+    cityRoam: "Roam",
+    cityRoamLoading: "Loading drive…",
+    cityRoamRetry: "Retry drive",
     cityIntroWhat: "What it is",
     cityIntroSee: "Inside",
     cityEnterAgain: "Click again to enter",
@@ -185,6 +188,9 @@ registerTranslations({
     "cityBridgeTransfers": "Cross-chain transfers",
   },
   zh: {
+    cityRoam: "漫游",
+    cityRoamLoading: "正在加载漫游…",
+    cityRoamRetry: "重试漫游",
     cityIntroWhat: "这是什么",
     cityIntroSee: "进去能看到",
     cityEnterAgain: "再点一下进入",

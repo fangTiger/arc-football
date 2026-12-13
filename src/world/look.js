@@ -167,27 +167,20 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
       gl_FragColor = vec4(c, 1.);`);
   });
   patch(road, shader => {
-    shader.vertexShader = 'attribute float aRoadClass; varying float vRoadClass;\n' +
-      shader.vertexShader.replace('vUV = aUV;', 'vUV = aUV; vRoadClass = aRoadClass;');
     shader.fragmentShader = `uniform float uLook;
-      varying float vRoadClass;
       ${overviewShader}
       ${regionShader}
     ` + shader.fragmentShader.replace('gl_FragColor = vec4(c * vD, 1.);', `
       float lift = uLook * overviewLight();
       if (lift > 0.) {
         float tier = lookLevel(vW.xz, vec3(.55, .84, 1.2));
-        float artery = 1. - step(.5, vRoadClass);
-        float major = 1. - step(1.5, vRoadClass);
-        float secondary = 1. - step(2.5, vRoadClass);
-        float bank = 1. - smoothstep(.58, 1., av);
-        float falloff = exp(-2.8 * av * av) * bank;
-        float rhythm = .87 + .09 * cos(vUV.x * .049) + .04 * cos(vUV.x * .157);
-        vec3 gold = vec3(1., .48, .18);
-        float band = .004 + .061 * secondary + .070 * major + .095 * artery;
-        float lampRetention = mix(.30, .71, min(1., tier * .77)) + .28 * major + .10 * (secondary - major);
-        vec3 wash = gold * (band * falloff + .021 * artery * bank) * rhythm * tier;
-        c = mix(c, c * lampRetention + wash * (1. - ao * .54), lift);
+        float artery = smoothstep(.76, .95, roadClass);
+        float major = smoothstep(.53, .71, roadClass);
+        float secondary = smoothstep(.3, .46, roadClass);
+        float band = .004 + .034 * secondary + .044 * major + .054 * artery;
+        float retention = mix(.33, .69, min(1., tier * .77)) + .27 * major + .08 * (secondary - major);
+        vec3 wash = vec3(1., .48, .18) * band * (.26 + .74 * surface) * tier;
+        c = mix(c, c * retention + wash * (1. - ao * .54), lift);
       }
       gl_FragColor = vec4(c * vD, 1.);`);
   });
@@ -344,6 +337,10 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
 
   return {
     setEnabled,
+    roamEnvironment() {
+      environment ??= nightEnvironment(renderer);
+      return environment.texture;
+    },
     disableEffects() {
       effects = false;
       syncEffects();

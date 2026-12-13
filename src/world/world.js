@@ -7,6 +7,9 @@ import { lampColor, HFOG_GLSL, fogDensity } from './atmos.js';
 import { along, cutRoad, inPolygon, projectPoint, retainConnectedRoads, segmentsOf, snapRoadEnds } from './road-topology.js';
 import { inSite, lotOverlapsSite, siteBoundary, SITE_ROAD_WIDTH } from './site-footprint.js';
 import { LAYOUT } from './catalog.js';
+import { isMarketTrafficRoad, marketCrossing } from './market-crossing.js';
+import { buildRoadSurface } from './road-surface.js';
+export { ROAD_SURFACE_Y } from './road-surface.js';
 export { roadDeadEnds } from './road-topology.js';
 
 // ---------- 地理 ----------
@@ -437,87 +440,96 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21, roa
   });
 }
 
-// ---------- 道路发光（一次绘制） ----------
-// 次干道采用暖白灯，支路小街保持低亮度。
-const GLOW = [['#ff9a3d', .5], ['#ffa24a', .4], ['#ffe0bc', .2], ['#cfe0ff', .035]];
-const OVERVIEW_ARTERIES = new Set(['ring', 'radial', 'stub', 'shore', 'bridge']);
-export function roadMesh(roads) {
-  const P = [], UV = [], COL = [], MARK = [], IDX = []; let base = 0;
-  const classes = [];
-  const c = new THREE.Color();
-  roads.forEach(rd => {
-    const pts = rd.pts, n = pts.length, [hex, k] = GLOW[rd.cls]; c.set(hex).multiplyScalar(k);
-    const loop = n > 2 && Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < .001;
-    const grid = ZONES[rd.zone], junctions = grid && rd.axis != null && rd.zone !== 'sub' ? grid : null;
-    const angle = (junctions?.ang ?? 0) + (rd.axis === 0 ? Math.PI / 2 : 0);
-    let u = junctions ? (pts[0][0] - grid.c[0]) * Math.cos(angle) + (pts[0][1] - grid.c[1]) * Math.sin(angle) : 0;
-    for (let i = 0; i < n; i++) {
-      const [x, z] = pts[i];
-      const a = pts[i === 0 && loop ? n - 2 : Math.max(0, i - 1)];
-      const b = pts[i === n - 1 && loop ? 1 : Math.min(n - 1, i + 1)];
-      const incoming = Math.hypot(x - a[0], z - a[1]), outgoing = Math.hypot(b[0] - x, b[1] - z);
-      const tx = (x - a[0]) / (incoming || 1) + (b[0] - x) / (outgoing || 1);
-      const tz = (z - a[1]) / (incoming || 1) + (b[1] - z) / (outgoing || 1);
-      const L = Math.hypot(tx, tz) || 1;
-      const miter = incoming && outgoing ? Math.min(1.55, Math.max(1, 2 / L)) : 1;
-      const nx = -tz / L * rd.w / 2 * miter, nz = tx / L * rd.w / 2 * miter, y = (rd.y ? rd.y[Math.round(i / (n - 1) * (rd.y.length - 1))] : 0) + .55 + rd.cls * .04;
-      if (i) u += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      for (const s of [-1, 1]) {
-        P.push(pts[i][0] + nx * s, y, pts[i][1] + nz * s);
-        UV.push(u, s);
-        COL.push(c.r, c.g, c.b);
-        MARK.push(rd.w, junctions?.sp ?? 0);
-        classes.push(rd.cls < 2 ? Number(!OVERVIEW_ARTERIES.has(rd.name)) : rd.cls);
-      }
-      if (i) IDX.push(base + (i - 1) * 2, base + (i - 1) * 2 + 1, base + i * 2, base + i * 2, base + (i - 1) * 2 + 1, base + i * 2 + 1);
-    }
-    base += n * 2;
+// ---------- 连续道路与独立架空桥面（一次绘制） ----------
+export function roadMesh(roads, { quality = 'high' } = {}) {
+  const { geometry, texture, info } = buildRoadSurface(roads, {
+    low: quality === 'low',
+    bakedCrossing(road) {
+      if (!isMarketTrafficRoad(road)) return undefined;
+      const { fraction } = marketCrossing(road);
+      return fraction * road.pts.slice(1).reduce((total, [x, z], i) => total +
+        Math.hypot(x - road.pts[i][0], z - road.pts[i][1]), 0);
+    },
   });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aUV', new THREE.Float32BufferAttribute(UV, 2));
-  g.setAttribute('aCol', new THREE.Float32BufferAttribute(COL, 3));
-  g.setAttribute('aMark', new THREE.Float32BufferAttribute(MARK, 2));
-  g.setAttribute('aRoadClass', new THREE.Float32BufferAttribute(classes, 1));
-  g.setIndex(IDX);
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uCityFog: fogDensity, ...LAMP_U },
-    vertexShader: `attribute vec2 aUV,aMark; attribute vec3 aCol; varying vec2 vUV,vMark; varying vec3 vCol; varying float vD; varying vec3 vW;
+  const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+    uniforms: { uCityFog: fogDensity, ...LAMP_U, uRoadAtlas: { value: texture } },
+    vertexShader: `attribute vec2 aRoadUV; attribute vec3 aRoadStyle;
+      varying vec2 vRoadUV; varying vec3 vRoadStyle; varying vec3 vW; varying float vD;
       ${HFOG_GLSL}
-      void main(){ vUV = aUV; vMark = aMark; vCol = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.); vW = (modelMatrix * vec4(position, 1.)).xyz; vD = hFogT(vW); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec2 vUV,vMark; varying vec3 vCol; varying float vD; varying vec3 vW;
+      void main() {
+        vRoadUV = aRoadUV; vRoadStyle = aRoadStyle;
+        vW = (modelMatrix * vec4(position, 1.)).xyz; vD = hFogT(vW);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
+      }`,
+    fragmentShader: `varying vec2 vRoadUV; varying vec3 vRoadStyle; varying vec3 vW; varying float vD;
+      uniform sampler2D uRoadAtlas;
       ${LAMP_GLSL}
-      float stripe(float p, float width, float aa) {
-        return 1. - smoothstep(width - aa, width + aa, abs(p));
+      float roadNoise(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
       }
-      void main(){
-        float v = vUV.y, av = abs(v);
-        float ao = aoAt(vW.xz);
-        vec3 c = vCol * (.42 + .58 * (1. - av * av)) * .1 + lampAt(vW.xz) * .7 * (1. - .5 * ao);
-        vec3 toC = cameraPosition - vW; float dC = length(toC); vec2 dir = -toC.xz / max(length(toC.xz), 1e-3);
-        float graze = pow(1. - clamp(toC.y / max(dC, 1.), 0., 1.), 2.);
+      void main() {
         vec2 p = vW.xz;
-        vec3 wet = lampAt(p + dir * 5.) + lampAt(p + dir * 12.) * .85
-                 + lampAt(p + dir * 24.) * .58 + lampAt(p + dir * 42.) * .32;
-        float nearRoad = 1. - smoothstep(65., 430., dC);
-        float lateral = dot(p, vec2(dir.y, -dir.x));
-        float gloss = .56 + .31 * sin(lateral * 1.48 + sin(vUV.x * .29)) + .13 * sin(lateral * 3.7);
-        c += wet * graze * mix(.29, .37 + .62 * gloss, nearRoad) * (1. - .8 * ao);
-        // 车道标线按像素覆盖率淡出；网格街道在相邻街道两侧留出过街位置。
-        float side = v * vMark.x * .5, aa = max(fwidth(side) * .55, .025);
-        float sidewalk = smoothstep(.76, .88, av);
-        float curb = stripe(abs(side) - vMark.x * .45, .075, aa);
-        float dash = stripe(mod(vUV.x + 4., 12.) - 6., 1.35, max(fwidth(vUV.x) * .6, .03));
-        float center = stripe(side, .075, aa) * dash;
-        float spacing = max(vMark.y, 1.);
-        float junction = abs(mod(vUV.x + spacing * .5, spacing) - spacing * .5);
-        float zebra = stripe(junction - 8.3, 1.65, max(fwidth(vUV.x) * .6, .03))
-          * stripe(mod(side + .46, .92) - .46, .245, aa) * (1. - smoothstep(.65, .73, av)) * step(2., vMark.y);
-        center *= max(1. - step(2., vMark.y), smoothstep(10., 12., junction));
-        c += nearRoad * (mix(vec3(.007,.011,.017), vec3(.032,.025,.022), sidewalk)
-          + (vec3(.13,.12,.105) + wet * .23) * max(zebra, max(curb * .68, center * .58)));
-        gl_FragColor = vec4(c * vD, 1.); }` });
-  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 2;
-  return { mesh: m };
+        vec3 eye = cameraPosition - vW;
+        float dist = length(eye);
+        float detail = 1. - smoothstep(75., 375., dist);
+        float deck = step(.5, vRoadStyle.x) * (1. - step(1.5, vRoadStyle.x));
+        float decal = step(1.5, vRoadStyle.x);
+        float surface = 1., curb = 0., curbLip = 0., roadClass = vRoadStyle.y;
+        if (vRoadStyle.x < .5) {
+          vec2 mask = texture2D(uRoadAtlas, vRoadUV).rg;
+          if (mask.r < .19) discard;
+          surface = smoothstep(.75, .94, mask.r);
+          curb = max(0., smoothstep(.46, .6, mask.r) - surface);
+          // 路缘顶面亮边下留一道窄阴面，低机位也能读出石材高差。
+          float aa = max(fwidth(mask.r) * .65, .012);
+          curbLip = (1. - smoothstep(.022, .022 + aa, abs(mask.r - .75))) * (1. - smoothstep(.075, .25, aa));
+          curb *= 1. - .86 * (1. - smoothstep(.023, .023 + aa, abs(mask.r - .81)));
+          roadClass = mask.g;
+        } else if (decal > 0. && (detail < .01 ||
+          (vRoadStyle.x > 3.5 && abs(mod(vRoadUV.x + 4., 12.) - 6.) > 1.35) ||
+          (vRoadStyle.x > 2.5 && vRoadStyle.x < 3.5 && abs(mod(vRoadUV.y + .475, .95) - .475) > .22))) discard;
+        float ao = aoAt(p);
+        vec3 pool = lampAt(p);
+        float high = smoothstep(18., 100., eye.y);
+        float grazing = 1. - clamp(eye.y / max(dist, 1.), 0., 1.);
+        vec3 wet = pool;
+        if (high > 0.) {
+          vec2 dir = -eye.xz / max(length(eye.xz), 1e-3);
+          vec3 spread = lampAt(p + dir * 5.) + lampAt(p + dir * 12.) * .85
+                      + lampAt(p + dir * 24.) * .58 + lampAt(p + dir * 42.) * .32;
+          wet = mix(pool, spread, high);
+        }
+        float grainFade = 1. - smoothstep(.06, .31, max(length(dFdx(p)), length(dFdy(p))));
+        float grain = (roadNoise(floor(p * 11.)) - .5) * grainFade;
+        vec3 asphalt = vec3(.019, .0195, .024) * (1. + grain * .22);
+        vec2 joint = abs(fract(p / vec2(1.5, .78) + .5) - .5);
+        float seam = 1. - smoothstep(.009, .04 + length(fwidth(p)) * .12, min(joint.x, joint.y));
+        vec3 pavement = vec3(.041, .036, .034) * (1. - seam * detail * .22);
+        vec3 c = mix(pavement, asphalt, surface);
+        c = mix(c, vec3(.079, .069, .063), curb * detail * .68);
+        c *= 1. - ao * .34;
+        c += pool * mix(.55, .72, surface) * (1. - .5 * ao);
+        c += wet * grazing * grazing * mix(.43, .29, high) * (1. - .8 * ao);
+        c += (vec3(.066, .057, .044) + .38 * pool) * curbLip * detail * (1. - high) * (1. - .5 * ao);
+        // ROAM_ROAD_SURFACE
+        float paint = decal * vRoadStyle.z;
+        if (deck > 0.) {
+          float along = mod(vRoadUV.x + 4., 12.) - 6.;
+          float aa = max(fwidth(vRoadUV.y) * .64, .015);
+          float edge = 1. - smoothstep(.04, .09 + aa, abs(abs(vRoadUV.y) - vRoadStyle.z * .44));
+          float center = (1. - smoothstep(.06, .09 + aa, abs(vRoadUV.y))) *
+            (1. - smoothstep(1.3, 1.4 + fwidth(vRoadUV.x), abs(along)));
+          paint = max(edge * .45, center * .45);
+        }
+        c += (vec3(.16, .142, .117) + pool * .27) * paint * detail;
+        gl_FragColor = vec4(c * vD, 1.);
+      }` });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'city-road-surface';
+  mesh.frustumCulled = false;
+  return { mesh, info };
 }
 
 /** 路灯光点：按道路等级区分颜色、亮度和间距（主干道钠灯橙、密；小街冷白 LED、稀） */

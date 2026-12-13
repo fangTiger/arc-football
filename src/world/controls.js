@@ -338,6 +338,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   return {
     route, pose, enterPlace,
+    canEnter: id => canEnter(places[id]),
+    get canRoam() { return !locked && !flight && !tour && !hud.tv(); },
     target: controls.target,
     get touring() { return Boolean(tour); },
     pauseForAmbient() {

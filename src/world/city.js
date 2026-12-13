@@ -351,12 +351,13 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const skyline = harbourSkyline(scene, quality, br, northGround);
   const harbourTime = quality === 'low' ? null : { value: 0 };
   buildings(scene, skyline.lots, { harbour: true, windowTime: harbourTime }).name = 'harbour-skyline';
-  const roads = roadMesh([...net.roads, ...skyline.roads]); scene.add(roads.mesh);
+  const roads = roadMesh([...net.roads, ...skyline.roads], { quality }); scene.add(roads.mesh);
   const lots = buildLots(net.majors, clear, { quality, roads: net.roads });
   const L = lampData(net.roads);
   // 金融区：高街区合并成“裙楼 + 塔楼”，被取代的地块不再进普通楼的实例
   const beacons = [...skyline.beacons];
   const fin = buildFinance(scene, lots, L, beacons, sites);
+  const financeParts = FIN_PARTS.slice();
   const leds = buildScreens(scene); // 金融区 LED 屏（一张图集、一次绘制）
   const streetLots = lots.filter((b) => !fin.used.has(b));
   const places = {}, ptrees = [];
@@ -367,7 +368,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   streetBuildings(scene, streetLots.map((b) => ({ ...b, style: residentialStyle(b) })));
   // 中景环带（5–15 km）：第二个 InstancedMesh，低矮楼体，窗光在着色器里自动退化成平均微光
   const mids = midLots({ quality }); streetBuildings(scene, mids);
-  heroes(scene, beacons, quality);
+  const heroTowers = heroes(scene, beacons, quality);
   for (const b of streetLots) if (b.h > 190) addRoofBeacon(beacons, b.x, b.h, b.z);
   const siteLods = sites.map(site => buildVenueSite(scene, site, L, { quality }));
   const parkLampStart = L.length / 7;
@@ -469,6 +470,9 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
     }
   }
   return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, localizeStreet: street.localize, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
+    roadSurface: roads.info,
+    roamRoads: () => ({ roads: net.roads, clearance, roadMesh: roads.mesh, streetLights: L, lightCount: nCore,
+      shopLots: streetLots, flightLots: [...streetLots, ...financeParts, ...skyline.lots], heroTowers }),
     lodStats() {
       const nearIds = [];
       let keep = 0;

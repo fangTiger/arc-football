@@ -12,7 +12,7 @@ const cityLevel = id => id === 'cinema' ? .28 : Number(id === 'map');
 const placeLevels = id => places.map(place => place === 'map' ? cityLevel(id) : Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
-  let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf;
+  let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf, cityOutput;
   let stadiumMix, cityMix, cityGate, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, galleryMix, agentsMix, councilMix, lendingMix, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let screening = false;
@@ -55,6 +55,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     cityMix = ctx.createGain(); cityMix.gain.value = cityLevel(place);
     cityGate = ctx.createGain(); cityGate.gain.value = cityBedEnabled();
     cityMix.connect(cityGate); cityGate.connect(master);
+    cityOutput = { context: ctx, destination: cityMix };
     mintMix = ctx.createGain(); mintMix.gain.value = Number(place === 'mint'); mintMix.connect(master);
     bridgeMix = ctx.createGain(); bridgeMix.gain.value = Number(place === 'bridge'); bridgeMix.connect(master);
     lighthouseMix = ctx.createGain(); lighthouseMix.gain.value = Number(place === 'lighthouse'); lighthouseMix.connect(master);
@@ -730,6 +731,14 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     },
     /** 录屏用：返回混音总输出的 MediaStream（与扬声器听到的一致） */
     tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); analyser.connect(d); return d.stream; },
+    /** 城市声效接同一场景混音。只有用户操作时可请求解锁，静音偏好优先。 */
+    citySfxOutput(unlock = false) {
+      if (!soundPref || place !== 'map') return null;
+      if (unlock && !running) {
+        try { enable(true); } catch { return null; }
+      }
+      return running ? cityOutput : null;
+    },
     toggle() { enable(!(soundPref && running)); },
     toggleMusic() { setMusic(!musicPref); },
     /** 切到歌单下一首 */

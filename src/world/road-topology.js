@@ -13,7 +13,7 @@ export function projectPoint(point, a, b) {
 }
 
 // 平行重叠线段只在重叠区的端点建立节点。
-function intersections(a, b, c, d) {
+export function intersections(a, b, c, d) {
   const v = delta(b, a), w = delta(d, c), offset = delta(c, a);
   const det = cross(v, w);
   if (Math.abs(det) > EPS) {
