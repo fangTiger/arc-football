@@ -4,15 +4,15 @@
 TBD - created by archiving change add-venue-arcade. Update Purpose after archive.
 ## Requirements
 ### Requirement: 街机列表
-游戏厅 SHALL 从配置文件读取项目列表，每一项包含 id、分组（`game` 小游戏 / `fortune` 占卜）、名称（中英）、类型、一句话介绍、钱包或付费说明、作者、可选的操作说明，以及 HTTPS 外链、有效的 `embed` 路径或 `inline` 动态导入函数。`embed` 路径 SHALL 匹配 `^games/[a-z0-9-]+/[a-z0-9._-]+$`，文件名 SHALL 为有效文件段。配置了 `embed` 或 `inline` 的项目可以省略 `url`。`game` 项 SHALL 对应室内一台街机，`fortune` 项 SHALL 放在游戏厅一角单独的占卜亭里（木质小亭、红灯笼、“易”字招牌），不占街机位。HUD 列表 SHALL 按“小游戏”“占卜”分两组。无有效入口的项 MUST NOT 显示。
+游戏厅 SHALL 从配置文件读取项目列表，每一项包含 id、分组（`game` 小游戏 / `fortune` 占卜）、名称（中英）、类型、一句话介绍、钱包或付费说明、作者、可选的操作说明，以及 HTTPS 外链、有效的 `embed` 路径或 `inline` 动态导入函数。`embed` 路径 SHALL 匹配 `^games/[a-z0-9-]+/[a-z0-9._-]+$`，文件名 SHALL 为有效文件段。配置了 `embed` 或 `inline` 的项目可以省略 `url`。`game` 项 SHALL 对应室内一台街机，`fortune` 项 SHALL 放在游戏厅一角单独的占卜亭里（木质小亭、红灯笼、“易”字招牌），不占街机位。HUD 列表 SHALL 按“小游戏”“占卜”分两组。无有效入口的项 MUST NOT 显示。街机 SHALL 按可玩性排序：Mars Roadster、合成大牛马、守桥人、飞刀夜巷、链上节拍、分拣邮差。
 
-#### Scenario: 第一批
+#### Scenario: 街机顺序
 - **WHEN** 用户进入游戏厅
-- **THEN** 街机排里依次有 Mars Roadster、“合成大牛马”、“分拣邮差”“链上节拍”和两台“即将上架”的街机，Yarrow 在占卜亭里，列表分“小游戏”和“占卜”两组
+- **THEN** 街机排里依次有 Mars Roadster、“合成大牛马”、“守桥人”、“飞刀夜巷”、“链上节拍”、“分拣邮差”和一台“即将上架”的街机，Yarrow 在占卜亭里，列表分“小游戏”和“占卜”两组
 
 #### Scenario: 游戏和占卜计数
 - **WHEN** 用户查看游戏厅地图提示或室内记分牌
-- **THEN** 显示“4 台街机 · 1 个占卜亭在营业”
+- **THEN** 显示可玩街机数与占卜亭数，例如“6 台街机 · 1 个占卜亭在营业”
 
 ### Requirement: 介绍卡与跳转
 点击一台街机、占卜亭或列表中的一行（行尾写“看介绍 →”）时，系统 SHALL 推近镜头并显示介绍卡，内容包括名称、类型、一句话介绍、钱包或付费说明和作者。外链项目 SHALL 显示“外部网站，将在新标签页打开”，站内项目 SHALL 显示“开始玩 →”。所有可玩项目 SHALL 在用户点击后以 `noopener,noreferrer` 打开新标签页。打开后原标签页 SHALL 保留在游戏厅、收起介绍卡并退回总览机位。弹窗受阻时，站内游戏 SHALL 在本页弹层打开并提示，外链 SHALL 提示允许弹窗后重试。系统 MUST NOT 嵌入外部页面，也 MUST NOT 在用户点击前向外部街机或占卜网站发出请求。
