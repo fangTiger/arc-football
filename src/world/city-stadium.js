@@ -207,17 +207,6 @@ export function buildStadium() {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeM);
   dome.scale.set(70 * SX, 130, 70); dome.position.y = 22; dome.userData.dynamic = true; dome.userData.bigGlow = true; dome.renderOrder = 3; dyn.add(dome);
   dome.onBeforeRender = () => domeM.uniforms.uO.value.setFromMatrixPosition(group.matrixWorld);
-  // 光柱：默认关闭；只在进球 / 鲸鱼级大额事件时亮 3 秒（flashColumns），概念图里不出现
-  const colM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { c: { value: new THREE.Color('#dfe9ff').multiplyScalar(.09) } },
-    vertexShader: 'varying float vY; varying vec3 vN, vV; void main(){ vY = uv.y; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'uniform vec3 c; varying float vY; varying vec3 vN, vV; void main(){ vec3 n = vN / max(length(vN), 1e-4), v = vV / max(length(vV), 1e-4); float e = pow(clamp(abs(dot(n, v)), 0., 1.), 2.); gl_FragColor = vec4(c * clamp(pow(1. - vY, 2.2) * e, 0., 1.), 1.); }' });
-  const colG = new THREE.CylinderGeometry(30, 3, 1500, 20, 1, true).translate(0, 750, 0), cols = [], colBase = colM.uniforms.c.value.clone();
-  let flashT = -1e9;
-  for (const [x, z] of MASTS) {
-    const a = Math.atan2(z, x / SX), col = new THREE.Mesh(colG, colM);
-    col.position.set(x, 62, z); col.rotation.set(Math.sin(a) * .1, 0, -Math.cos(a) * .1); col.userData.dynamic = true; col.visible = false; dyn.add(col); cols.push(col);
-  }
   // 大额事件：全息事件环（单圈金色细环自体育场上空扩散，约 1.8 秒淡出）
   const ringM = new THREE.MeshBasicMaterial({ color: new THREE.Color(C.gold).multiplyScalar(1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const holo = new THREE.Mesh(torus(1, .004, 4, 256), ringM); holo.rotation.x = Math.PI / 2; holo.position.y = 58; dyn.add(holo);
@@ -231,10 +220,6 @@ export function buildStadium() {
     ringM.opacity = (1 - u) * (gold ? .94 : .55);
     holo.visible = u < 1;
     pitchMat.color.setScalar(opts.pitch ?? 2);
-    // 光柱：flashColumns(t) 之后 3 秒内亮起，0.3 秒升起、末尾 1 秒淡出
-    const fk = t - flashT, on = fk >= 0 && fk < 3;
-    for (const c of cols) c.visible = on;
-    if (on) colM.uniforms.c.value.copy(colBase).multiplyScalar(Math.min(1, fk / .3) * Math.min(1, (3 - fk) / 1));
     // 出块心跳（每个块一次）：广场上的细环读 STADIUM_U.uBeat
     STADIUM_U.uBeat.value = Math.exp(-(opts.beatAge ?? 10) * 9);
     // 颜色波：opts.wave = [年龄, 颜色序号] 可由实时事件驱动；缺省按固定节奏演示
@@ -249,7 +234,7 @@ export function buildStadium() {
   // 顶棚白边、光穹亮度（进场时压低，避免推近后被泛光放大成一圈白边 / 一片白雾）
   const lipMat = lip.material, rimMat = rimLight.material, rimBase = rimMat.color.clone();
   function glow(k) { lipMat.emissiveIntensity = .64 * k; roofM.uniforms.uK.value = .4 + .6 * k; rimMat.color.copy(rimBase).multiplyScalar(k); domeM.uniforms.uK.value = .8 * k * k; }
-  return { id: 'stadium', group, anchor: new THREE.Vector3(0, 40, -80), hub: new THREE.Vector3(0, 34, 0), update, maskDisk, glow, flashColumns: (t) => { flashT = t; },
+  return { id: 'stadium', group, anchor: new THREE.Vector3(0, 40, -80), hub: new THREE.Vector3(0, 34, 0), update, maskDisk, glow,
     addPlayers(show) {
       if (show && !players) {
         players = createPlayers(team, true);

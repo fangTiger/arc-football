@@ -248,12 +248,12 @@ export function createLiveQuery({
 }
 
 export function createMapSampler({
-  net, venues, publish, head, document = globalThis.document, now = Date.now,
+  net, venues, publish, head, baseline, document = globalThis.document, now = Date.now,
   rpc = readRpc, bucket = getNetworkBucket(net.key),
   setTimeout: setTimer = globalThis.setTimeout, clearTimeout: clearTimer = globalThis.clearTimeout,
 }) {
   const read = logReader(net, bucket, rpc, DEFAULT_MAX_BYTES);
-  const entries = venues.filter(venue => venue.mapSample?.filters.length).map(venue => ({ ...venue, filterIndex: 0 }));
+  const entries = venues.filter(venue => venue.mapSample?.filters.length).map(venue => ({ ...venue, filterIndex: 0, sampledTo: [] }));
   let index = 0, running = false, timer, controller, pendingId, samplingId;
   const ready = () => running && !document?.hidden && entries.length > 0;
   function schedule() {
@@ -266,7 +266,7 @@ export function createMapSampler({
     pendingId = undefined;
     const active = controller = new AbortController();
     samplingId = entry.id;
-    const { filters, blocks, matches } = entry.mapSample;
+    const { filters, blocks, matches, arrivalKey } = entry.mapSample;
     try {
       const to = head();
       if (!validHead(to)) return;
@@ -274,7 +274,16 @@ export function createMapSampler({
       // 每轮只提交一个过滤器，轮到同一场所时换用下一个。
       const logs = await read(filters[entry.filterIndex], from, to, active.signal);
       active.signal.throwIfAborted();
-      publish(entry.id, { count: matches ? logs.filter(matches).length : logs.length, blocks: to - from + 1, from, to, at: now(), sampled: true });
+      const matched = matches ? logs.filter(matches) : logs;
+      const since = entry.sampledTo[entry.filterIndex] ?? baseline?.();
+      // 过滤器轮换时各自维护覆盖上界。重叠窗口只统计首次覆盖的日志。
+      const fresh = since == null ? [] : matched.filter(log => {
+        const block = Number(log.blockNumber);
+        return !log.removed && Number.isSafeInteger(block) && block > since && block >= from && block <= to;
+      });
+      entry.sampledTo[entry.filterIndex] = Math.max(since ?? 0, to);
+      publish(entry.id, { count: matched.length, delta: fresh.length, arrivals: arrivalKey ? new Set(fresh.map(arrivalKey).filter(Boolean)).size : 0,
+        blocks: to - from + 1, from, to, at: now(), sampled: true });
     } catch {
       // 抽样失败时保留最近一次可用的地图读数。
     } finally {

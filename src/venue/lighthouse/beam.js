@@ -81,6 +81,13 @@ export function createLighthouseBeam(group) {
       }
       queue.push(action);
     },
+    clear() {
+      queue.length = 0;
+      active = undefined;
+      began = -Infinity;
+      returning = false;
+      spot.visible = false;
+    },
     snapshot() {
       return { tier: active?.tier ?? null, type: active?.type ?? 'cruise', landing: active?.landing.place ?? null,
         locked: spot.visible, direction: direction.toArray() };

@@ -165,7 +165,7 @@ export function createAmbientMode({ camera, controls, motion, placeForKind, plac
       highlighted = id;
       lastEvent = event;
     }
-    labels.update(camera, target, buttons);
+    labels.update(camera, target, buttons, now);
   }
 
   window.addEventListener('pointermove', reveal, { passive: true, signal });

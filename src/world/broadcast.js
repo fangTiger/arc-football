@@ -37,6 +37,9 @@ export function createBroadcast({ element, button, select, reduced }) {
       heartbeat.getAnimations().forEach(animation => animation.cancel());
       heartbeat.animate([{ boxShadow: '0 0 26px #7fe3ff' }, { boxShadow: '0 0 0 #0000' }], { duration: 420 });
     },
+    canHighlight: queue.canHighlight,
+    highlight: queue.highlight,
+    clearHighlight: queue.clearHighlight,
     events(compound, now) {
       for (const event of compound) {
         const entry = broadcastEvent(event);

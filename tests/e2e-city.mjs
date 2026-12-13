@@ -879,6 +879,40 @@ try {
     assert.equal((await marketDebug(page, 'exchange')).cells, 12);
   }, { reducedMotion: 'reduce' });
 
+  await test('城市大事件：总览光柱可悬停并点击聚焦场所', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await page.evaluate(() => window.__debug.injectSpectacle({
+      kind: 'bridge', payload: { amount: 3_000_000, direction: 'in', domain: 6, protocol: 'cctp', vehicle: 'truck' },
+    }));
+    await page.locator('.city-broadcast-message').filter({ hasText: '跨链桥 · Base → Arc' }).waitFor();
+    const pin = page.locator('.city-pin[data-place=bridge][data-spectacle=major]');
+    const note = page.locator('.city-spectacle-note:visible').filter({ hasText: 'Base → Arc · 300 万' });
+    await pin.waitFor();
+    await note.waitFor();
+    assert.equal(await page.locator('[data-spectacle]:not(.city-pin[data-place])').count(), 0);
+    assert.notEqual(await pin.evaluate(node => getComputedStyle(node, '::before').animationName), 'none');
+    assert.ok(await note.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return [...document.querySelectorAll('.city-pin:not([hidden]), .city-district:not([hidden]), .city-panel:not([hidden])')]
+        .every(label => {
+          const box = label.getBoundingClientRect();
+          return rect.right <= box.left || rect.left >= box.right || rect.bottom <= box.top || rect.top >= box.bottom;
+        });
+    }), '事件短播报须避开地图标注和场所面板');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await pin.evaluate(node => getComputedStyle(node, '::before').animationName), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const target = await page.waitForFunction(() => window.__debug.spectacles()?.find(event => event.place === 'bridge')?.point);
+    const { x, y } = await target.jsonValue();
+    await page.mouse.move(x, y);
+    await page.locator('.city-hover').getByText(/刚刚.*Base → Arc/).waitFor();
+    await page.mouse.click(x, y);
+    await page.locator('.city-panel h2').getByText('跨链桥', { exact: true }).waitFor();
+    assert.equal((await place(page)).route.focus, 'bridge');
+    assert.equal((await place(page)).current, 'map');
+  });
+
   const broadcastWhale = lighthouseMock(34_919_148);
   const messengerAddress = Object.entries(REGISTRY.mainnet.bridge.contracts)
     .find(([, { name }]) => name === 'TokenMessengerV2')[0];

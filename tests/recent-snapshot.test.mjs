@@ -83,3 +83,19 @@ test('近期快照与后续日志使用同一笔成交或授权的稳定标识�
     assert.equal(count(replayed), 1, scope);
   }
 });
+
+test('已加载交易所快照只缓存真实新池摘要，到龄后隐藏', async () => {
+  const { recentCityActivity } = await import('../src/chain/recent-city-activity.js');
+  const { parseInitialize } = await import('../src/venue/exchange/filters.js');
+  const { listingLog } = await import('./fixtures/exchange/logs.mjs');
+  const { broadcastText } = await import('../src/world/broadcast-text.js');
+  const event = parseInitialize(listingLog(999, 0, now - 1000), { now });
+  const encoded = JSON.parse(JSON.stringify(event, (_key, value) => typeof value === 'bigint' ? value.toString() : value));
+  const snapshot = await load('exchange', { ...base, scope: 'exchange', events: [encoded] });
+  assert.equal(snapshot?.events[0].animate, false);
+  const activity = recentCityActivity('exchange', now);
+  assert.equal(activity?.at, now - 1000);
+  assert.equal(broadcastText(activity.entry, 'zh', true, false), '新流动性池');
+  assert.equal(broadcastText(activity.entry, 'en', true, false), 'New liquidity pool');
+  assert.equal(recentCityActivity('exchange', now + 599_000), null);
+});

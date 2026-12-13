@@ -70,7 +70,7 @@ const TOUR = [
 const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
 
-export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup }) {
+export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup, pickSpectacle }) {
   const dom = engine.renderer.domElement;
   const reduced = motion.matches;
   // 自动验收依赖可重复的总览机位。
@@ -115,13 +115,15 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       }
     });
     const hit = hits.reduce((best, current) => !best || current.distance < best.distance ? current : best, null);
+    const spectacle = pickSpectacle?.(raycaster, hit?.distance ?? Infinity);
+    if (spectacle) return { place: places[spectacle], spectacle: true };
     for (let object = hit?.object; object; object = object.parent) {
-      if (object.userData.place) return object.userData.place;
+      if (object.userData.place) return { place: object.userData.place };
     }
     return null;
   }
 
-  function showHover(place, at, grace) {
+  function showHover(place, at, grace, spectacle = false) {
     hovered = place;
     hoveredDistrict = null;
     ring.visible = Boolean(place);
@@ -133,7 +135,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       ring.material.opacity = place.id === 'clock' ? 1 : .8;
       ring.scale.set(place.id === 'stadium' ? radius * 1.3 : radius, 1, radius);
     }
-    hud.hover(place, at, !low && place === focus && canEnter(place), grace);
+    hud.hover(place, at, !spectacle && !low && place === focus && canEnter(place), grace);
   }
 
   function clearHover(grace) {
@@ -406,7 +408,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         if (hud.tv() || locked || (low && flight) || !start || e.button !== 0 ||
             Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return;
         const hit = pick(e.clientX, e.clientY);
-        if (hit) pickPlace(hit.id);
+        if (hit?.spectacle) { if (!flight) select(hit.place.id); }
+        else if (hit) pickPlace(hit.place.id);
       });
       on(window, 'keydown', e => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -474,7 +477,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       near();
       camera.updateMatrixWorld();
       if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
-        showHover(pick(pointer.clientX, pointer.clientY), pointer, true);
+        const hit = pick(pointer.clientX, pointer.clientY);
+        showHover(hit?.place, pointer, true, hit?.spectacle);
       }
       hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
     },

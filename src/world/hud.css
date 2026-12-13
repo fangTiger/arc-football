@@ -143,3 +143,71 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
   background: #483328;
   font-size: 11px;
 }
+
+.city-hover-recent {
+  margin: .52rem 0 0;
+  padding-top: .45rem;
+  border-top: 1px solid #f5d7a633;
+  color: #ffdfad;
+  font-size: .76rem;
+  line-height: 1.35;
+}
+
+.city-labels .city-pin[data-spectacle] {
+  --event-edge: color-mix(in srgb, var(--district) 86%, #fff3dc);
+  --event-glow: color-mix(in srgb, var(--district) 52%, transparent);
+  --event-spread: 20px;
+  --event-cycle: 1.55s;
+  z-index: 1;
+  border-color: var(--event-edge);
+  color: #fff9eb;
+  background: color-mix(in srgb, var(--district) 25%, #0a1020);
+  box-shadow: 0 0 0 1px var(--event-glow), 0 0 var(--event-spread) var(--event-glow), 0 4px 10px #06070bb0;
+  font-weight: 700;
+}
+.city-labels .city-pin[data-spectacle=major] {
+  --event-edge: color-mix(in srgb, var(--district) 65%, #fff3dc);
+  --event-glow: color-mix(in srgb, var(--district) 72%, transparent);
+  --event-spread: 28px;
+  --event-cycle: 1.9s;
+  --pulse-extent: 1.38;
+}
+.city-labels .city-pin[data-spectacle]::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--event-edge);
+  border-radius: inherit;
+  box-shadow: 0 0 9px var(--event-glow);
+  pointer-events: none;
+  animation: city-spectacle-pulse var(--event-cycle) ease-out infinite;
+}
+@keyframes city-spectacle-pulse {
+  0%   { opacity: .9; transform: scale(.96); }
+  64%, 100% { opacity: 0; transform: scale(var(--pulse-extent, 1.26)); }
+}
+.city-spectacle-note {
+  position: absolute;
+  z-index: 2;
+  max-width: min(205px, 47vw);
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--district) 61%, transparent);
+  border-radius: 5px;
+  background: #0b111eea;
+  color: color-mix(in srgb, var(--district) 28%, #fff6e6);
+  box-shadow: 0 3px 9px #0009;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 650 12px/17px system-ui, sans-serif;
+  pointer-events: none;
+}
+.city-spectacle-note[data-tone=major] {
+  border-color: color-mix(in srgb, var(--district) 76%, #fff3dc);
+  padding-inline: 10px;
+  font-size: 13px;
+}
+@media(prefers-reduced-motion:reduce) {
+  .city-labels .city-pin[data-spectacle]::before { animation: none; opacity: .5; }
+  .city-spectacle-note { opacity: 1!important; }
+}

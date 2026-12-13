@@ -1,12 +1,13 @@
 import { lang, t } from '../i18n-city-common.js';
 import { layoutLabels } from '../label-layout.js';
 import { createMapLabels, localizeMapLabel } from '../map-labels.js';
+import { createSpectacleLabels } from '../spectacle-labels.js';
 
 const seenKey = 'arc-city-ambient-seen';
 // 由地图传入共用标注，夜景分块无需回引地图入口。
-const labelComponents = { layoutLabels, createMapLabels, localizeMapLabel };
+const labelComponents = { layoutLabels, createMapLabels, localizeMapLabel, createSpectacleLabels };
 
-export function createAmbientEntry({ camera, controls, motion, canStart, placeForKind, places, hud }) {
+export function createAmbientEntry({ camera, controls, motion, canStart, placeForKind, places, hud, getSpectacles }) {
   const button = document.createElement('button');
   button.id = 'city-ambient-toggle';
   button.type = 'button';
@@ -114,7 +115,7 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
     fullscreen();
     void import('./night-mode.js').then(({ createAmbientMode }) => {
       if (session !== current) return;
-      current.mode = createAmbientMode({ camera, controls, motion, placeForKind, places, labelComponents,
+      current.mode = createAmbientMode({ camera, controls, motion, placeForKind, places, labelComponents: { ...labelComponents, getSpectacles },
         tour, toggle: button, exit: () => stop(true) });
       remember();
       hideHint();

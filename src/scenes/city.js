@@ -9,13 +9,18 @@ import { t } from '../world/i18n-city.js';
 import { rpc } from '../chain/rpc.js';
 import { getNetworkBucket } from '../city/budget.js';
 import { REGISTRY } from '../city/registry.js';
+import { watchPlace } from '../city/footprint.js';
 import { warmStadium } from '../place/stadium-warm.js';
 import { CITY_GRADE, createStadiumTransition } from '../place/transition.js';
 import { buildCity, LAYOUT } from '../world/city.js';
 import { BRIDGE } from '../world/catalog.js';
 import { createCityControls } from '../world/controls.js';
 import { createAmbientEntry } from '../world/ambient/entry.js';
-import { admitPoint, districtHeat, enqueueHalo, fogLevel, occupancy, placeForKind, signLevel, takeHalo } from '../world/data.js';
+import { admitPoint, districtHeat, fogLevel, occupancy, placeForKind, signLevel } from '../world/data.js';
+import { classifySpectacle, createVolumeRecord } from '../world/spectacle-events.js';
+import { createAdaptiveSpectacles, SPECTACLE_WINDOW_MS } from '../world/spectacle-cadence.js';
+import { createSpectacleRenderer } from '../world/spectacle-render.js';
+import { recentCityActivity, recentCityObservations } from '../chain/recent-city-activity.js';
 import { FEE_METER_INTERVAL, isFeeMeterActive, shouldPollFeeMeter, summarizeFeeHistory } from '../world/fee-meter.js';
 import { glowTex } from '../world/kit.js';
 import { DISTRICT_INDEX, FACADE_U, LAMP_U } from '../world/facade.js';
@@ -55,7 +60,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const samples = {};
   const newsSample = createNewsMapSample(publishSample);
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
-  let beatAt = -Infinity, haloAt = -Infinity, fxAt = -Infinity, haloQueue = [], haloKind, haloTier;
+  let beatAt = -Infinity, fxAt = -Infinity, spectacleRenderer;
+  const spectacles = createAdaptiveSpectacles(), recentSpectacles = new Map();
+  const showSpectacles = () => active && !switching && !loan && !document.hidden;
   let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
   let nextFog = 0, pendingFog, epoch = 0, navigation = 0;
   let nextMeter = 0, pendingMeter, meterActive = false;
@@ -68,9 +75,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     panelDirty = true;
   }
 
-  let feedAt;
+  const volumeRecord = createVolumeRecord();
+  let feedAt, mapSampleBaseline;
   function setFeed(next) {
     const firstHead = !feed?.head && next?.head;
+    mapSampleBaseline ??= next?.head || undefined;
     if (next?.rpcOk && next.lastBlock) feedAt = Date.now();
     feed = next;
     if (!running() || document.hidden) towerClock.update(feed, performance.now(), status?.interval, true);
@@ -92,49 +101,89 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (!running() || document.hidden) return;
     const now = performance.now();
     bursts = bursts.filter(p => now - p.at < pointLife);
-    if (active) hud.broadcast.events(compound, now);
+    if (showSpectacles()) hud.broadcast.events(compound, now);
     world.bridgeTraffic.add(compound);
     let ambientWhales;
+    const whaleLandings = new Map();
     const whales = compound.filter(event => event.kind === 'whale');
-    if (whales.length) {
+    const exteriorBeam = showSpectacles() && !motion.matches && !low();
+    if (whales.length && (loan || exteriorBeam || ambient?.running)) {
       const result = lighthouseRules.reduce(lighthouseState, { events: whales, now: Date.now() });
       // 地图只保留配对窗口。图鉴、记分和航海日志由灯塔场所维护。
       lighthouseState = { ...lighthouseRules.initialState, pairs: result.state.pairs };
       if (ambient?.running) ambientWhales = result.actions;
       const merged = new Set(result.actions.flatMap(action => action.members?.map(member => member.ref) ?? []));
-      for (const action of result.actions) {
+      for (const action of loan || exteriorBeam ? result.actions : []) {
         if (merged.has(action.ref) && action.type !== 'pod') continue;
         const { landing } = action;
         const model = world.places[landing.place];
         const hit = landing.place === 'bridge' ? world.bridgeTops[0] : model?.world(model.beamTarget ?? model.hub);
+        if (hit && action.type === 'beam') whaleLandings.set(action.ref.tx + ':' + action.ref.logIndex, hit);
         world.places.lighthouse.beam.enqueue(hit ? { ...action, landing: { ...landing, position: hit.toArray() } } : action);
       }
     }
     if (ambient?.running) ambient.events(compound, ambientWhales ?? []);
-    const batch = [...compound, ...raw];
-    const firstHalo = haloQueue.length;
-    for (const item of batch) {
+    if (!showSpectacles()) return;
+    const compoundHashes = new Set(compound.filter(item => classifySpectacle(item)).map(item => item.hash));
+    for (const item of [...compound, ...raw]) {
       const id = placeForKind(item.kind);
-      if (admitPoint(id, now, lastPoint, bursts.length)) {
+      if (!motion.matches && admitPoint(id, now, lastPoint, bursts.length)) {
         lastPoint[id] = now;
         bursts.push({ id, at: now });
       }
       if (item.kind === 'fx.settle') fxAt = now;
-      if (item.kind !== 'whale' || item.payload?.tier !== 'gold') haloQueue = enqueueHalo(haloQueue, item);
+      const transfer = item.kind === 'usdc.transfer' || item.kind === 'eurc.transfer';
+      if (transfer && item.hash && compoundHashes.has(item.hash)) continue;
+      const place = item.kind === 'usdc.transfer' ? watchPlace(item.payload?.to, item.payload?.from, net) : undefined;
+      const position = item.kind === 'whale' ? whaleLandings.get(item.hash + ':' + item.idx) : undefined;
+      spectacles.observe(item, now, { place, position });
     }
-    if (!firstHalo) startHalo(now);
+    const record = feed?.rpcOk && volumeRecord.update(now, raw);
+    if (record) spectacles.observe(record, now);
   }
 
-  function startHalo(now) {
-    if (reduced || !hud) { haloQueue = []; return; }
-    const { event, queue } = takeHalo(haloQueue, now, haloAt, hud.tv());
-    haloQueue = queue;
-    if (event) {
-      haloAt = now;
-      haloKind = event.kind;
-      haloTier = event.payload?.tier;
-      world.places.stadium.flashColumns(now / 1000);
+  function warmSpectacles() {
+    const wall = Date.now(), now = performance.now();
+    for (const event of [...bus.history({ sinceMs: wall - SPECTACLE_WINDOW_MS }), ...recentCityObservations()]) {
+      const at = event.seenAt ?? event.blockTime;
+      if (Number.isFinite(at)) spectacles.observe(event, now, { warm: true, at: now - Math.max(0, wall - at) });
     }
+  }
+
+  function startSpectacle(now) {
+    if (!showSpectacles()) return;
+    const show = spectacles.take(now, hud.broadcast.canHighlight);
+    if (!show) return;
+    const { entry } = show;
+    hud.broadcast.highlight(entry, now);
+    recentSpectacles.set(entry.place, { entry, at: Date.now() });
+  }
+
+  function recentActivity(id, now) {
+    const record = recentSpectacles.get(id);
+    return record && now >= record.at && now - record.at < 60_000 ? record : recentCityActivity(id, now);
+  }
+
+  function clearSpectacles() {
+    spectacles.clear();
+    volumeRecord.clear();
+    hud?.broadcast.clearHighlight();
+    hud?.spectacles([], performance.now());
+    spectacleRenderer?.clear();
+    world?.places.lighthouse.beam.clear();
+    fxAt = -Infinity;
+    bursts = [];
+    lastPoint = {};
+    points?.geometry.setDrawRange(0, 0);
+  }
+
+  function motionChanged() {
+    if (motion.matches && active && !loan) world.places.lighthouse.beam.clear();
+  }
+
+  function visibilityChanged() {
+    if (document.hidden && active) clearSpectacles();
+    syncFeeMeter();
   }
 
   bus.on('feed:status', setFeed);
@@ -168,11 +217,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       console.warn('查地址面板打开失败：', error);
     }
   });
-  bus.on('goal', () => {
-    if (running() && !document.hidden) {
-      haloQueue = enqueueHalo(haloQueue, { kind: 'goal' });
-      startHalo(performance.now());
-    }
+  bus.on('goal', payload => {
+    if (showSpectacles()) spectacles.observe({ kind: 'goal', payload }, performance.now());
   });
   bus.on('lang', () => {
     hud?.localize();
@@ -269,7 +315,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world.places.exchange.setTicker(sample);
     }
     samples[id] = sample;
-    if (sample.count) hud.broadcast.sample(id, sample);
+    if (showSpectacles()) {
+      if (sample.count) hud.broadcast.sample(id, sample);
+      spectacles.sample(id, sample, performance.now());
+    }
     panelDirty = true;
   }
 
@@ -340,7 +389,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         else material.color.setScalar(userData.sign * glow);
       }
     }
-    startHalo(now);
+    const shows = spectacles.update(now);
+    const staticMotion = motion.matches;
+    const stadiumShow = staticMotion || low() ? null : shows.find(show => show.entry.place === 'stadium');
+    spectacleRenderer.update(shows, now, viewCamera, { low: low(), reduced: staticMotion });
+    points.visible = !staticMotion;
     updatePoints(now);
     world.update(now / 1000, {
       camera: transitionCamera ? undefined : viewCamera, reduced,
@@ -350,15 +403,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
       mintHeat: signLevel(heat.mint?.ratio ?? 0),
       beatAge: (now - beatAt) / 1000,
-      eventPhase: (now - haloAt) / 2800,
-      eventTier: haloTier,
-      lighthouseStart(action) {
-        if (action.tier !== 'gold') return;
-        haloQueue = enqueueHalo(haloQueue, { kind: 'whale', payload: action });
-        startHalo(now);
-      },
-      fx: Math.max(0, 1 - (now - fxAt) / 3600),
-      wave: [(now - haloAt) / 1000, haloKind === 'fx.settle' ? 1 : 0],
+      eventPhase: stadiumShow ? (now - stadiumShow.at) / (stadiumShow.until - stadiumShow.at) : 1,
+      eventTier: stadiumShow?.entry.tier === 'major' ? 'gold' : undefined,
+      fx: staticMotion ? 0 : Math.max(0, 1 - (now - fxAt) / 3600),
     });
     if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt);
   }
@@ -415,7 +462,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const bridge = world.bridgeTops[0];
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
-    hud = createCityHud({ places, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter,
+    spectacleRenderer = createSpectacleRenderer(scene, places, world);
+    hud = createCityHud({ places, recentActivity, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter,
       openCinema(ep, autoplay) {
         const place = placeContext, signal = place.signal;
         void import('../cinema/open.js').then(({ openEpisodeRoute }) => {
@@ -423,7 +471,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         }).catch(error => console.warn('放映入口加载失败：', error));
       },
     });
-    document.addEventListener('visibilitychange', syncFeeMeter);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    motion.addEventListener('change', motionChanged);
     function go(id, opts) {
       const request = ++navigation;
       if (id !== 'stadium' || (warmed && !stadiumScene().mounted)) return ctx.go(id, opts);
@@ -434,9 +483,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       });
     }
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion,
+      pickSpectacle: spectacleRenderer.pick,
       closeLookup: () => lookup?.escape(),
     });
     if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, places, hud,
+      getSpectacles: spectacles.update,
       canStart: () => active && !switching && !loan && !lookup,
     });
     controls.route({ focus: null }, true);
@@ -444,6 +495,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     window.__debug.marketMap = () => ({
       samples: { ...samples }, fxHint: activeKeyHint('fx'), bazaarHint: activeKeyHint('bazaar'),
     });
+    if (window.__cityE2E) {
+      window.__debug.spectacles = () => showSpectacles() ? spectacles.update(performance.now()).map(({ entry }) => ({
+        place: entry.place, tier: entry.tier, point: spectacleRenderer.screen(entry.place, camera, innerWidth, innerHeight),
+      })) : [];
+      window.__debug.injectSpectacle = event => {
+        if (event.sample) { publishSample(event.place, event.sample); return; }
+        if (event.kind === 'goal') { bus.emit('goal', event.payload); return; }
+        bus.emit('city:events', event.kind === 'usdc.transfer' ? { raw: [event], compound: [] } : { raw: [], compound: [event] });
+      };
+    }
     window.__debug.meter = () => ({ active: isFeeMeterActive(meterState()), ...meterStats });
     const initialStatus = cityStatus();
     setHeat(initialStatus.heat);
@@ -455,7 +516,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       void import('../venue/city-samples.js').then(({ createCitySampler }) => {
         if (world !== mounted) return;
         sampler = createCitySampler({
-          net, head: () => feed?.head,
+          net, head: () => feed?.head, baseline: () => mapSampleBaseline,
           publish: publishSample,
         });
         if (active) sampler.start();
@@ -487,6 +548,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function parkMap(preserve) {
+    clearSpectacles();
     ambient?.stop();
     parked = preserve;
     bus.emit('watch:map');
@@ -513,7 +575,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     id: 'map', scene, camera, lowQuality: phone,
     mount(ctx) { prepare(ctx); city.resume(ctx); },
     beamState() {
-      if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: performance.now() - haloAt < 2800 ? haloTier : null };
+      if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: spectacles.update(performance.now()).some(({ entry }) => entry.place === 'stadium' && entry.tier === 'major') ? 'gold' : null };
     },
     get retained() { return Boolean(loan); },
     borrowScene({ camera: borrowerCamera = camera, go = changeScene } = {}) {
@@ -532,6 +594,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         release() {
           if (loan !== token) return;
           loan = null;
+          landmark.beam.clear();
           landmark.setRoomOpen(false);
           if (active) {
             showMap();
@@ -549,6 +612,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       towerClock.update(feed, performance.now(), status?.interval, true);
       beatAt = -Infinity;
       active = true;
+      warmSpectacles();
       epoch++;
       showMap();
       samples.council = councilMapRecord();
@@ -575,11 +639,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       parkMap(to === 'lighthouse');
       if (parked) return;
       world.bridgeTraffic.clear();
-      bursts = []; haloQueue = []; lastPoint = {};
-      points.geometry.setDrawRange(0, 0);
     },
     dispose() {
-      document.removeEventListener('visibilitychange', syncFeeMeter);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      motion.removeEventListener('change', motionChanged);
       pendingMeter?.abort();
       pendingFog?.abort();
       sampler?.stop();
@@ -607,7 +670,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       scene.fog = null;
       parked = false;
       engine.renderer.renderLists.dispose();
-      world = controls = hud = travel = places = points = signMeshes = signTextures = null;
+      world = controls = hud = travel = places = points = spectacleRenderer = signMeshes = signTextures = null;
       syncFeeMeter();
     },
     get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
@@ -624,6 +687,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         hud.recent(recentPlace);
         recentPlace = null;
       }
+      startSpectacle(now);
+      hud.spectacles(spectacles.update(now), now);
       ambient?.update(now);
       if (!ambient?.running) controls.update(dt, now);
       hud.broadcast.update(now);
@@ -640,6 +705,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     aimCamera(camera) { world.updateView(camera); },
     setTransition(value, usesFlightCamera = false) {
       switching = value;
+      if (value && active) clearSpectacles();
       transitionCamera = value && usesFlightCamera;
       syncFeeMeter();
       controls.lock(value);

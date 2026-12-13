@@ -3,10 +3,12 @@ import { lookupAddress, renderHexChip } from '../ui/hex-chip.js';
 import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
 import { layoutLabels } from './label-layout.js';
+import { createSpectacleLabels } from './spectacle-labels.js';
 import { createMapLabels, element, localizeMapLabel } from './map-labels.js';
 import { newsTime } from './i18n-city-common.js';
 import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
+import { broadcastText, broadcastTime } from './broadcast-text.js';
 import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import { cinemaSchedule, cinemaVisit, releaseDateLabel } from '../cinema/releases.js';
 
@@ -34,7 +36,7 @@ function introRow(list, label, value, cls) {
   return body;
 }
 
-export function createCityHud({ places, contracts, low, reduced, openedAt, onPanelChange, openCinema }) {
+export function createCityHud({ recentActivity, places, contracts, low, reduced, openedAt, onPanelChange, openCinema }) {
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
@@ -60,7 +62,9 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
   const card = element('aside', 'city-hover ' + glass);
   card.hidden = true;
   const hoverName = element('strong'), hoverIntro = element('dl', 'city-intro');
-  card.append(hoverName, hoverIntro);
+  const hoverRecent = element('p', 'city-hover-recent');
+  hoverRecent.hidden = true;
+  card.append(hoverName, hoverIntro, hoverRecent);
   const tags = element('div', 'city-labels');
   const pulse = element('section', 'city-pulse ' + glass);
   const pulseCells = pulseKeys.map(key => {
@@ -70,12 +74,14 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     return { key, val, text };
   });
   const labelObstacles = [panel, card, tour, brand, pulse];
+  const eventObstacles = [broadcast.root, notice, tour.parentElement];
   const onboarding = element('aside', 'city-onboard ' + glass);
   const stepText = element('p'), stepNext = button('', advanceHint);
   onboarding.append(stepText, stepNext);
   // 选中场所时，它的名字已隐藏，悬停建筑只在指针旁提示“再点一下进入”。
   const enterTip = element('div', 'city-enter-tip');
   enterTip.hidden = true;
+  eventObstacles.push(onboarding, enterTip);
   root.append(brand, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding, enterTip);
   document.body.append(root);
 
@@ -94,9 +100,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     tags.append(el);
   }
 
+  const eventLabels = createSpectacleLabels(tags, labels);
+  let eventNow = 0, showEventNotes = false;
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let meterSummary, meterBody;
-  let step = 0, hoverPointer, hoverTimer, recentLabel, recentTimer;
+  let step = 0, hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
   card.onpointerenter = cancelHoverClose;
   card.onpointerleave = deferHoverClose;
@@ -318,9 +326,20 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
       hoverPointer = null;
       return;
     }
+    const now = Date.now();
+    const activity = recentActivity?.(place.id, now);
+    const minutes = activity && Math.floor((now - activity.at) / 60_000);
+    const recentChanged = activity !== hoverActivity || minutes !== hoverMinutes;
+    if (recentChanged || force) {
+      hoverActivity = activity;
+      hoverMinutes = minutes;
+      hoverRecent.hidden = !activity;
+      hoverRecent.textContent = activity
+        ? broadcastTime(now - activity.at, lang()) + ' · ' + broadcastText(activity.entry, lang(), true, false) : '';
+    }
     const pin = pinFrom(pointer);
     // 从同一建筑移向卡片时保持锚点，切换到建筑的标注时才重新定位。
-    if (!changed && !force && pin === pinFrom(hoverPointer)) return;
+    if (!changed && !force && !recentChanged && pin === pinFrom(hoverPointer)) return;
     hoverPointer = pointer;
     const anchor = pin?.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = card;
@@ -364,6 +383,11 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
     },
     dispose() { recent(null); cancelHoverClose(); tour.onclick = null; root.remove(); },
     recent,
+    spectacles(shows, now) {
+      eventNow = now;
+      showEventNotes = Boolean(shows.length);
+      eventLabels.sync(shows, now);
+    },
     localize,
     data: updateData,
     broadcast,
@@ -408,8 +432,8 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         const { id, district, point, el, metric } = label;
         const ratio = hot.find(([place]) => place === id)?.[1];
         const base = label === recentLabel || district || id === 'stadium' || id === 'bridge';
-        const visible = selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
-          : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned');
+        const visible = label.spectacle || (selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
+          : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned'));
         // 被点中的场所由右侧介绍卡显示名字，地图上的名字隐藏。
         if (focus?.id === id) { el.hidden = true; continue; }
         projected.copy(point).project(camera);
@@ -442,12 +466,17 @@ export function createCityHud({ places, contracts, low, reduced, openedAt, onPan
         label.distance = camera.position.distanceToSquared(point);
         candidates.push(label);
       }
-      const priority = label => label === recentLabel ? 5 : label.priority;
+      const priority = label => label.spectacle ? 6 + (label.spectacle === 'major' ? 1 : 0)
+        : label === recentLabel ? 5 : label.priority;
       candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
       const occupied = labelObstacles.filter(element => !element.hidden)
         .map(element => element.getBoundingClientRect())
         .filter(rect => rect.width > 0 && rect.height > 0);
       layoutLabels(candidates, occupied);
+      if (showEventNotes) {
+        for (const element of eventObstacles) if (!element.hidden) occupied.push(element.getBoundingClientRect());
+        eventLabels.layout(occupied, eventNow);
+      }
     },
   };
 }

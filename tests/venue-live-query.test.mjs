@@ -387,3 +387,25 @@ test('近期快照补读从末块向前连续分批，交接后恢复实时动�
   assert.deepEqual(applied.at(-1), { from: 701, to: 710, animate: true });
   loop.stop();
 });
+
+test('地图首轮按地图已见块识别增量，相同住户与重叠窗口只计一次', async () => {
+  const s = await setup(), samples = [];
+  const sampler = s.createMapSampler({ ...s.options, baseline: () => 97,
+    venues: [{ id: 'apartments', mapSample: { filters: [s.filters[0]], everyMs: 120_000, blocks: 20,
+      arrivalKey: log => log.sender } }],
+    rpc: async () => [
+      { blockNumber: '0x5f', sender: '历史' },
+      { blockNumber: '0x63', sender: '甲' },
+      { blockNumber: '0x64', sender: '甲' },
+      { blockNumber: '0x65', sender: '乙' },
+    ],
+    publish: (_, value) => samples.push([value.delta, value.arrivals]),
+  });
+  sampler.start();
+  await s.tick();
+  await s.tick();
+  s.setHead(101);
+  await s.tick();
+  sampler.stop();
+  assert.deepEqual(samples, [[2, 1], [0, 0], [1, 1]]);
+});

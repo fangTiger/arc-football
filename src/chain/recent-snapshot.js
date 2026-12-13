@@ -1,3 +1,4 @@
+import { rememberCityActivity } from './recent-city-activity.js';
 import { withDeadline } from './deadline.js';
 import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
 
@@ -180,7 +181,9 @@ export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch,
       if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== scope || !isRecentSnapshotFresh(data, time)) return;
       const valid = range => validCoverage(range, data.generatedAt, time);
       if (!valid(data.coverage) || !Array.isArray(data.events) || data.events.length > RECENT_LIMITS[scope].events) return;
-      return { ...data, events: data.events.map(event => decodeEvent(event, scope, data.coverage)) };
+      const snapshot = { ...data, events: data.events.map(event => decodeEvent(event, scope, data.coverage)) };
+      rememberCityActivity(snapshot);
+      return snapshot;
     }, signal);
   } catch { return undefined; }
 }

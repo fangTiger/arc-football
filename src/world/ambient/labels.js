@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { lang } from '../i18n-city-common.js';
 
-export function createAmbientLabels(overlay, places, { layoutLabels, createMapLabels, localizeMapLabel }) {
+export function createAmbientLabels(overlay, places, { layoutLabels, createMapLabels, localizeMapLabel, createSpectacleLabels, getSpectacles }) {
   const layer = document.createElement('div');
   layer.className = 'city-labels city-ambient-labels';
   layer.inert = true;
@@ -12,6 +12,7 @@ export function createAmbientLabels(overlay, places, { layoutLabels, createMapLa
     el.hidden = true;
     layer.append(el);
   }
+  const eventLabels = createSpectacleLabels(layer, labels);
   const projected = new Vector3(), ground = new Vector3();
   let active, shownEvent;
 
@@ -40,7 +41,9 @@ export function createAmbientLabels(overlay, places, { layoutLabels, createMapLa
       if (shownEvent) highlight(active.id, shownEvent);
     },
     highlight,
-    update(camera, target, buttons) {
+    update(camera, target, buttons, now) {
+      const spectacles = getSpectacles(now);
+      eventLabels.sync(spectacles, now);
       const width = innerWidth, height = innerHeight;
       const center = { left: width * .36, right: width * .64, top: height * .41, bottom: height * .59 };
       // 远景用同款标注，近景只保留取景范围内的场所。
@@ -77,9 +80,10 @@ export function createAmbientLabels(overlay, places, { layoutLabels, createMapLa
         if (eventPin) label.x = Math.max(width * .15, Math.min(width * .85, label.x));
         candidates.push(label);
       }
-      const priority = label => label === active ? 2 : label.district ? 0 : 1;
+      const priority = label => label.spectacle ? 3 : label === active ? 2 : label.district ? 0 : 1;
       candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
       layoutLabels(candidates, occupied);
+      if (spectacles.length) eventLabels.layout(occupied, now);
     },
   };
 }
