@@ -40,3 +40,20 @@ test('触地脉冲复用一批粒子，尘环向外扩散后回收', () => {
   assert.equal(effects.snapshot().particles, 0);
   effects.dispose();
 });
+
+test('超级加速复用车尾暖光斑，随离地高度衰减且不增加喷尘', () => {
+  const scene = new Scene(), effects = createJetGround({ scene });
+  const glow = scene.getObjectByName('roam-jet-ground-glow');
+  const pose = { point, height: .59, heading: Math.PI / 2, boost: 1 };
+  effects.update(0, pose);
+  const ground = effects.snapshot().opacity;
+  assert.ok(ground > .4 && glow.position.x < point[0] - 2);
+  assert.equal(glow.material.uniforms.uTint.value.getHexString(), 'ffc24a');
+  assert.equal(effects.snapshot().particles, 0);
+  effects.update(0, { ...pose, altitude: 3 });
+  assert.ok(effects.snapshot().opacity > 0 && effects.snapshot().opacity < ground);
+  effects.update(0, { ...pose, altitude: 8 });
+  assert.equal(effects.snapshot().opacity, 0);
+  assert.equal(scene.children.length, 2);
+  effects.dispose();
+});

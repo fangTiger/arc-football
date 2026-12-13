@@ -1,6 +1,8 @@
 import { bus } from '../../bus.js';
 
 const SFX_LEVEL = .72;
+const THRUST_GAIN = .41;
+const SURGE_GAIN = .20;
 const climbMode = 'ascent';
 const clamp = (value, max = 1) => Math.min(max, Math.max(0, Number.isFinite(value) ? value : Number(value === true)));
 
@@ -154,7 +156,7 @@ function createSynth({ context, destination }) {
     const climb = signals.mode === climbMode;
     const power = Math.max(clamp(signals.lift), boost * .8, signals.jet ? Math.max(throttle, .35) : 0);
     const pitch = 80 + sp * 820, motorHz = 300 + 2300 * sp ** .8;
-    const surgeLevel = accel * throttle * .32;
+    const surgeLevel = accel * throttle * SURGE_GAIN;
     smooth(motor.frequency, pitch, .08);
     smooth(motorSine.frequency, pitch, .08);
     smooth(whine.frequency, pitch * 3, .1);
@@ -170,7 +172,7 @@ function createSynth({ context, destination }) {
     smooth(road.level, clamp(speed / 250) * .14, .15);
     smooth(wind.level, clamp(speed / 350) * .2 + (climb ? .23 : 0), .25);
     smooth(wind.frequency, 450 + sp * 6500 + (climb ? 2500 : 0), .2);
-    if (power > .001) smooth(thrust.gain, power * .65, .045);
+    if (power > .001) smooth(thrust.gain, power * THRUST_GAIN, .045);
     smooth(envelope.gain, Number(power > .001), power > .001 ? .08 / 3 : .6 / 3);
     return { motorHz, surge: surgeLevel, thrust: power };
   }

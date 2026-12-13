@@ -4,13 +4,15 @@ import {
 } from 'three';
 
 const CAPACITY = 70;
+const LIFT_TINT = new Color('#9fd8ff');
+const BOOST_TINT = new Color('#ffc24a');
 const clamp = value => Math.min(1, Math.max(0, value));
 
 function groundGlow() {
   const geometry = new PlaneGeometry(4.2, 6.4).rotateX(-Math.PI / 2);
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { uTint: { value: new Color('#9fd8ff') }, uOpacity: { value: 0 } },
+    uniforms: { uTint: { value: LIFT_TINT.clone() }, uOpacity: { value: 0 } },
     vertexShader: `varying vec2 patchUv;
       void main() { patchUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `varying vec2 patchUv;
@@ -73,7 +75,7 @@ function dustRing() {
 export function createJetGround({ scene, random = Math.random }) {
   const glow = groundGlow(), ring = dustRing();
   scene.add(glow, ring);
-  const { uOpacity } = glow.material.uniforms;
+  const { uOpacity, uTint } = glow.material.uniforms;
   const centers = ring.geometry.getAttribute('aCenter');
   const visual = ring.geometry.getAttribute('aParticle');
   const pool = Array.from({ length: CAPACITY }, () => ({ ttl: 0 }));
@@ -98,16 +100,23 @@ export function createJetGround({ scene, random = Math.random }) {
   }
 
   function update(dt, { point, height, altitude = 0, heading = 0, lift = 0,
-    touchdown = false, impact = 0, landing = 0, time }) {
+    touchdown = false, impact = 0, landing = 0, boost = 0, time }) {
     elapsed += dt;
     const above = Math.max(0, altitude), lifting = clamp(lift);
     const dust = lifting * Math.max(0, 1 - above / 7);
     const strike = touchdown ? clamp(impact / 3) : 0;
-    uOpacity.value = lifting * Math.max(0, 1 - above / 5) * (.75 + .25 * Math.sin((time ?? elapsed) * 70));
+    const cool = lifting * Math.max(0, 1 - above / 5) * (.75 + .25 * Math.sin((time ?? elapsed) * 70));
+    const warm = clamp(boost) * Math.max(0, 1 - above / 8) * .66;
+    uOpacity.value = Math.max(cool, warm);
     glow.visible = !glowWarmed || uOpacity.value > 0;
     if (glow.visible) {
-      glow.position.set(point[0], height + .03, point[1]);
+      // 在原有地面光斑上混入车尾暖光，沿车身纵轴将光斑延向尾部。
+      const mix = warm > 0 ? warm / (warm + cool * .4) : 0;
+      uTint.value.copy(LIFT_TINT).lerp(BOOST_TINT, mix);
+      const offset = 3.2 * mix;
+      glow.position.set(point[0] - Math.sin(heading) * offset, height + .03, point[1] - Math.cos(heading) * offset);
       glow.rotation.y = heading;
+      glow.scale.set(1 + .3 * mix, 1, 1 + .45 * mix);
     }
 
     accumulator += dust * 70 * dt + 28 * strike;

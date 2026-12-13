@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFlight } from '../src/world/roam/flight.js';
-import { indexRoads, roadSurfaceHeight } from '../src/world/roam/drive.js';
+import { createDrive, indexRoads, roadSurfaceHeight } from '../src/world/roam/drive.js';
 
 const street = { pts: [[0, -1000], [0, 1000]], w: 18, cls: 1 };
 const initial = { point: [0, 0], y: 0, heading: 0, speed: 0, road: street };
@@ -88,6 +88,91 @@ test('主动下降会对正附近的道路并缓冲落地，重置可以再次�
   flight.reset();
   assert.equal(flight.state, null);
   assert.ok(flight.launch(initial));
+});
+
+test('低空 W 和 Shift 持续提速贴地飞行，投影进入道路后带速落地', () => {
+  const runway = { ...street, pts: [[14, 245], [14, 900]] };
+  const graph = indexRoads([street, runway]);
+  const flight = makeFlight({ graph, bounds: { ...bounds, maxZ: 950 } });
+  flight.launch({ ...initial, point: [14, 0] });
+  tick(flight, .3, { lift: true });
+  const boost = { throttle: true, boost: true };
+  tick(flight, 1.9, boost);
+  const before = flight.state.point[1];
+  const low = tick(flight, .1, boost);
+  assert.ok(!low.landed && low.speed > 115 && (low.point[1] - before) / .1 > 115, '实测位移与 122 m/s 的加速目标接近');
+  assert.ok(low.y - .59 >= 2 && low.y - .59 <= 3, '路外继续贴地飞行');
+  assert.ok(Math.abs(low.point[0] - 14) < .1, '引导不会把车拉回平行道路');
+
+  let approach;
+  for (let i = 0; i < 150 && !flight.state.landed; i++) {
+    approach = { point: flight.state.point, speed: flight.state.speed };
+    flight.step(1 / 60, boost);
+  }
+  const { landed, speed, y } = flight.state;
+  assert.ok(landed?.road === runway && Math.abs(y - .59) < .01);
+  assert.ok(landed.point[1] > approach.point[1], '触地点沿原飞行方向前进');
+  assert.ok(Math.abs(speed - approach.speed) < 1);
+  const drive = createDrive(graph, [], () => Infinity);
+  drive.land(landed, speed);
+  assert.equal(drive.speed, speed);
+  drive.update(1 / 60, 1, 0, true);
+  assert.ok(drive.speed > speed - 1 && drive.point[1] > landed.point[1]);
+});
+
+test('空中只按 Shift 也能加速并带速触地', () => {
+  const flight = makeFlight({ bounds: { ...bounds, maxZ: 900 } });
+  flight.launch(initial);
+  tick(flight, .3, { lift: true });
+  const landed = tick(flight, 4, { boost: true });
+  assert.ok(landed.landed?.road === street);
+  assert.ok(landed.speed > 55 && landed.point[1] > 35);
+});
+
+test('带油门经过较低的码头前庭时能够触地', () => {
+  const road = { ...street, name: 'dock-apron' };
+  const flight = makeFlight({ graph: indexRoads([road]), bounds: { ...bounds, maxZ: 900 } });
+  flight.launch(initial);
+  tick(flight, .3, { lift: true });
+  const landed = tick(flight, 5, { throttle: true });
+  assert.ok(landed.landed?.road === road && Math.abs(landed.y - .38) < .01);
+  assert.ok(landed.speed > 60);
+});
+
+test('高速触地跳过来不及制动的道路尽头，继续向前低飞', () => {
+  const deadEnd = { ...street, pts: [[14, 245], [14, 341]] };
+  const graph = indexRoads([street, deadEnd]);
+  const flight = makeFlight({ graph, bounds: { ...bounds, maxZ: 950 } });
+  flight.launch({ ...initial, point: [14, 0] });
+  tick(flight, .3, { lift: true });
+  const low = tick(flight, 3.6, { throttle: true, boost: true });
+  assert.ok(!low.landed && low.point[1] > 350 && low.speed > 120);
+  assert.ok(low.y - .59 >= 2 && low.y - .59 <= 3);
+});
+
+test('在十字路口触地时优先延续飞行方向', () => {
+  const runway = { ...street, pts: [[16, 245], [16, 900]] };
+  const cross = { ...street, pts: [[-400, 340], [400, 340]] };
+  const graph = indexRoads([street, cross, runway]);
+  const flight = makeFlight({ graph, bounds: { ...bounds, maxZ: 950 } });
+  flight.launch({ ...initial, point: [14, 0] });
+  tick(flight, .3, { lift: true });
+  const pose = tick(flight, 4, { throttle: true, boost: true });
+  assert.ok(pose.landed?.road === runway && Math.abs(pose.heading) < .1);
+});
+
+test('带油门下降时不会穿过迎面的上坡路面', () => {
+  const ramp = { ...street, pts: [[0, 0], [0, 400]], y: [0, 28] };
+  const graph = indexRoads([street, ramp]);
+  const flight = makeFlight({ graph, bounds: { ...bounds, maxZ: 500 } });
+  flight.launch(initial);
+  tick(flight, 25 / 60, { lift: true });
+  for (let i = 0; i < 180 && !flight.state.landed; i++) {
+    const pose = flight.step(1 / 60, { throttle: true, boost: true });
+    const rampHeight = .59 + pose.point[1] * .07;
+    assert.ok(pose.y >= rampHeight - .01, '车底至少与坡面齐平');
+  }
+  assert.ok(flight.state.landed?.road === ramp);
 });
 
 test('停在码头前庭起飞后可以回落到低于普通路面的同一路面', () => {

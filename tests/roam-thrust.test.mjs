@@ -64,6 +64,26 @@ test('尾部喷口在 +Z 车头坐标中对齐 GLB 归一化后的车尾', () =>
   thrust.dispose();
 });
 
+test('四道尾焰升温并短暂爆燃，松开 Shift 后在 0.3 秒内恢复', () => {
+  const { car, thrust, flame } = setup();
+  const boostUniform = flame.material.uniforms.uBoost;
+  thrust.update({ boost: true, dt: 1 / 60, thrust: 1 });
+  const [color, detail, flash] = boostUniform?.value.toArray() ?? [];
+  assert.ok(color > 0 && detail > 0 && flash > .8, 'Shift 当帧点火');
+  thrust.update({ boost: true, dt: .15, thrust: 1 });
+  assert.deepEqual(boostUniform.value.toArray(), [1, 1, 0]);
+  thrust.update({ dt: .15, thrust: .5 });
+  assert.deepEqual(boostUniform.value.toArray(), [.5, .5, 0]);
+  thrust.update({ dt: .15, thrust: .5 });
+  assert.deepEqual(boostUniform.value.toArray(), [0, 0, 0]);
+  thrust.update({ boost: true, boostDetails: false, dt: .15, thrust: .5 });
+  assert.deepEqual(boostUniform.value.toArray(), [1, 0, 0]);
+  assert.equal(car.children.length, 1);
+  thrust.reset();
+  assert.deepEqual(boostUniform.value.toArray(), [0, 0, 0]);
+  thrust.dispose();
+});
+
 test('四个升力出口从轮胎内侧的底板朝下喷，四个姿态喷口保持源坐标向车外喷', () => {
   const { thrust, flame } = setup();
   const { aNozzle, aOrientation } = flame.geometry.attributes;

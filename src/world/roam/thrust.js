@@ -5,6 +5,9 @@ import {
 
 const ZERO_RCS = [0, 0, 0, 0];
 const NO_CLIP = 1000000;
+const BOOST_RISE = .09;
+const BOOST_FADE = .30;
+const BOOST_IGNITION = .15;
 const clamp = value => Math.min(1, Math.max(0, value));
 
 function flameGeometry(car) {
@@ -52,20 +55,24 @@ function flameMaterial() {
       uBlue: { value: new Color('#9fdcff') }, uTime: { value: 0 },
       uTail: { value: 0 }, uLift: { value: 0 }, uClip: { value: NO_CLIP },
       uRcs: { value: new Vector4() },
+      uBoost: { value: new Vector3() },
+      uGold: { value: new Color('#ffc24a') }, uAmber: { value: new Color('#ff9a2e') },
     },
     vertexShader: `
       attribute vec3 aNozzle;
       attribute vec4 aOrientation, aPlume;
-      uniform float uTail, uLift, uClip;
+      uniform float uTail, uLift, uClip, uTime;
       uniform vec4 uRcs;
+      uniform vec3 uBoost;
       varying vec2 vUv;
       varying vec3 vN, vV;
-      varying float vPower, vCore;
+      varying float vPower, vCore, vTail;
       vec3 rotateVector(vec3 v, vec4 q) {
         return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v);
       }
       void main() {
         int port = int(aPlume.z + .5);
+        vTail = port == 0 ? 1. : 0.;
         vPower = port == 0 ? uTail : port == 1 ? uLift : uRcs[port - 2];
         if (vPower <= .01) {
           gl_Position = vec4(2., 2., 2., 1.);
@@ -79,8 +86,13 @@ function flameMaterial() {
           reach = max(0., nozzleHeight / down);
         }
         float stretch = min(.4 + .6 * vPower, max(.12, (reach + .15) / aPlume.y));
-        vec3 shape = vec3(aPlume.x, aPlume.y * stretch, aPlume.x);
-        vec3 local = rotateVector((position + vec3(0., .5, 0.)) * shape, aOrientation);
+        float detail = vTail * uBoost.y;
+        stretch *= 1. + detail * (.4 + .025 * sin(uTime * 67. + aNozzle.x * 13.));
+        float width = aPlume.x * (1. + vTail * uBoost.z * .38);
+        vec3 shape = vec3(width, aPlume.y * stretch, width);
+        vec3 plume = (position + vec3(0., .5, 0.)) * shape;
+        plume.x += detail * uv.y * .022 * sin(uTime * 49. + aNozzle.x * 17.);
+        vec3 local = rotateVector(plume, aOrientation);
         vec4 mv = modelViewMatrix * vec4(aNozzle + local, 1.);
         vN = normalize(normalMatrix * rotateVector(normal / shape, aOrientation));
         vV = normalize(-mv.xyz);
@@ -89,18 +101,28 @@ function flameMaterial() {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
-      uniform vec3 uBlue;
+      uniform vec3 uBlue, uBoost, uGold, uAmber;
       uniform float uTime;
       varying vec2 vUv;
       varying vec3 vN, vV;
-      varying float vPower, vCore;
+      varying float vPower, vCore, vTail;
       void main() {
         float along = clamp(1. - vUv.y, 0., 1.);
         vec3 n = vN / max(length(vN), 1e-4), v = vV / max(length(vV), 1e-4);
         float rim = pow(clamp(abs(dot(n, v)), 1e-4, 1.), 1.4);
         float flick = .85 + .15 * sin(uTime * 90. + vUv.y * 30.) * sin(uTime * 53.);
         float a = pow(max(along, 1e-4), 1.6) * rim * vPower * flick;
-        vec3 col = mix(uBlue, vec3(1.), max(vCore, pow(max(along, 1e-4), 5.)));
+        vec3 outer = mix(uBlue, mix(uAmber, uGold, along), vTail * uBoost.x);
+        // 超级加速时收窄白芯、外焰提亮，让黄光在远景和飞行视角里也看得出来。
+        float hot = vTail * uBoost.x;
+        vec3 core = mix(vec3(1.), vec3(1., .95, .8), hot);
+        vec3 col = mix(outer * (1. + .6 * hot), core, max(vCore * (1. - .45 * hot), pow(max(along, 1e-4), 5. + 7. * hot)));
+        if (vTail > .5 && uBoost.y > 0.) {
+          // 尾焰薄边上的纵向光纹与点火亮度共用这一批实例。
+          float streak = smoothstep(.75, 1., sin(vUv.x * 25.13 + uTime * 18.));
+          a += (1. - vCore) * uBoost.y * streak * along * (1. - along) * .22;
+          a += (1. - vCore) * uBoost.z * along * .65;
+        }
         gl_FragColor = vec4(clamp(col * a * 1.4, 0., 8.), 1.);
       }`,
   });
@@ -114,20 +136,29 @@ export function createThrust({ car }) {
   flame.renderOrder = 10;
   car.add(flame);
 
-  const { uTime, uTail, uLift, uClip, uRcs } = material.uniforms;
-  let warmed = false;
+  const { uTime, uTail, uLift, uClip, uRcs, uBoost } = material.uniforms;
+  let warmed = false, wasBoosting = false, warmth = 0, flash = 0;
   flame.onBeforeRender = () => { warmed = true; };
-  function update({ thrust = 0, lift = 0, rcs = ZERO_RCS, liftClip = Infinity, time = 0 } = {}) {
+  function update({ thrust = 0, lift = 0, rcs = ZERO_RCS, liftClip = Infinity, time = 0,
+    boost = false, boostDetails = true, dt = 0 } = {}) {
+    if (boost && !wasBoosting && boostDetails) flash = BOOST_IGNITION;
+    wasBoosting = boost;
+    flash = boostDetails ? Math.max(0, flash - dt) : 0;
+    warmth = clamp(warmth + (boost ? dt / BOOST_RISE : -dt / BOOST_FADE));
+    const ignition = flash / BOOST_IGNITION;
+    const detail = boostDetails ? warmth : 0;
+    uBoost.value.set(Math.max(warmth, ignition), detail, ignition);
     uTime.value = time;
     uTail.value = clamp(thrust);
     uLift.value = clamp(lift);
     uClip.value = Math.min(NO_CLIP, liftClip);
     uRcs.value.set(clamp(rcs[0]), clamp(rcs[1]), clamp(rcs[2]), clamp(rcs[3]));
     flame.visible = !warmed || Math.max(uTail.value, uLift.value, uRcs.value.x, uRcs.value.y, uRcs.value.z, uRcs.value.w) > .01;
+    return Math.max(detail, ignition);
   }
   return {
     update,
-    reset() { update(); },
+    reset() { wasBoosting = false; warmth = flash = 0; update(); },
     dispose() {
       flame.removeFromParent();
       geometry.dispose();

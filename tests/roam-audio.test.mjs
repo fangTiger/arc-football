@@ -48,20 +48,25 @@ test('漫游音频等手势才建立，通过共享音效总线输出', t => {
   assert.ok(audio.snapshot().active);
 });
 
-test('电机、涌动和推进器复用参考映射与独立上下行包络', t => {
+test('降低加速涌动和巡航、Shift 推力的混音增益，保留电机和推进包络', t => {
   const { audio, nodes, context } = fixture();
   t.after(audio.dispose);
   audio.engage();
-  audio.update(1 / 60, { speedKmh: 400, throttle: true, boost: .5, accel: .8 });
+  audio.update(1 / 60, { speedKmh: 400, throttle: true, boost: 1, accel: .8 });
   const ev = nodes.find(node => node.kind === 'oscillator' && node.frequency.value === 300);
   assert.deepEqual(ev.frequency.targets.at(-1), [2600, 0, .05]);
-  assert.equal(audio.snapshot().surge, .8 * .32);
-  assert.equal(audio.snapshot().thrust, .4);
+  assert.equal(audio.snapshot().surge, .8 * .20);
+  assert.equal(audio.snapshot().thrust, .8);
+  const thrust = nodes.find(node => node.gain.targets.some(([, , tau]) => tau === .045));
+  assert.deepEqual(thrust.gain.targets.at(-1), [.8 * .41, 0, .045]);
   const envelope = nodes.find(node => node.gain.targets.some(([, , tau]) => tau === .08 / 3));
   assert.deepEqual(envelope.gain.targets.at(-1), [1, 0, .08 / 3]);
   context.currentTime = 1;
+  audio.update(1 / 60, { speedKmh: 100, boost: .20 });
+  assert.deepEqual(thrust.gain.targets.at(-1), [.20 * .8 * .41, 1, .045]);
+  context.currentTime = 2;
   audio.update(1 / 60, {});
-  assert.deepEqual(envelope.gain.targets.at(-1), [0, 1, .6 / 3]);
+  assert.deepEqual(envelope.gain.targets.at(-1), [0, 2, .6 / 3]);
 });
 
 test('翻滚用参考的粉噪扫频，离开漫游时仍断开短音节点', t => {

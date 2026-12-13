@@ -24,6 +24,7 @@ test('加速度叠加到巡航尾焰，Shift 使用最高推力，起飞保留�
   const step = options => tail.update(1 / 60, options);
   assert.ok(Math.abs(step({ speed: 20, throttle: true, acceleration: 17 }).strength - .71) < 1e-9);
   assert.equal(step({ speed: 20, throttle: true, boost: true }).strength, 1);
+  assert.deepEqual(step({ speed: 20, throttle: true, boost: true, boostDetails: false }), { strength: .42, sound: 1 });
   assert.equal(step({ flightPower: .8 }).strength, .8);
   tail.reset();
   assert.deepEqual(step({ speed: .25 }), { strength: 0, sound: 0 });

@@ -1,11 +1,14 @@
 import { along, projectPoint } from '../road-topology.js';
-import { roadSurfaceBelow, roadSurfaceHeight } from './drive.js';
+import { hasLandingRunout, projectRoad, roadSurfaceBelow, roadSurfaceHeight } from './drive.js';
 import { ROLL_CLEARANCE } from './roll.js';
 
 const CELL = 72;
 const BODY_RADIUS = 2.05;
 const BODY_HEIGHT = 1.9;
 const LANDING_LIFT_HEIGHT = 7;
+const LOW_FLY_HEIGHT = 2.8;
+const TOUCHDOWN_GAP = .06;
+const GROUND_HEIGHT = roadSurfaceHeight({});
 const CITY_BOUNDS = { minX: -1800, maxX: 1720, minZ: -1300, maxZ: 1700 };
 const MAX_STEP = .05;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -143,7 +146,7 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
         const y = road.y ? road.y[i - 1] + t * (road.y[i] - road.y[i - 1]) : 0;
         const floor = roadSurfaceHeight({ y, road });
         if (floor > state.y + .5 || clearance(...next, floor) < 1.65) continue;
-        const altitude = Math.max(floor + 2.8, state.y);
+        const altitude = Math.max(floor + LOW_FLY_HEIGHT, state.y);
         const travel = [next[0], altitude, next[1]];
         const obstacle = collide(start, travel, BODY_RADIUS, BODY_HEIGHT);
         if (obstacle && !allowOccluded) continue;
@@ -160,10 +163,41 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
     return best;
   }
 
+  function roadUnder(point, from, height, heading) {
+    let best, bestScore = Infinity;
+    for (const segment of graph.nearby(point)) {
+      const hit = projectRoad(point, segment);
+      if (hit.distance > hit.road.w / 2) continue;
+      const floor = roadSurfaceHeight(hit);
+      if (floor < (best?.floor ?? -Infinity)) continue;
+      if (floor > height + TOUCHDOWN_GAP) {
+        // 同一坡面在一帧内抬过车底时仍应托住车；原本在车上方的高架不参与。
+        const previous = projectRoad(from, segment);
+        if (previous.distance > hit.road.w / 2 || roadSurfaceHeight(previous) > height + TOUCHDOWN_GAP) continue;
+      }
+      const lane = hit.distance <= hit.road.w / 2 - 1;
+      const score = hit.distance + 12 * Math.abs(Math.sin(heading - hit.heading)) + (lane ? 0 : 100);
+      if (floor === best?.floor && score >= bestScore) continue;
+      bestScore = score;
+      best = { ...hit, point, floor };
+    }
+    return best;
+  }
+
+  function finishLanding(road, heading, powered = false) {
+    const { floor, point } = road;
+    const impact = Math.max(0, -state.verticalSpeed);
+    Object.assign(state, { point, y: floor, heading, alt: Math.max(0, floor - GROUND_HEIGHT),
+      verticalSpeed: 0, pitch: 0, roll: 0, thrust: 0, landingLift: 0, boosting: false,
+      landed: { ...road, heading, impact, powered } });
+    return state;
+  }
+
   function step(dt, { lift = false, throttle = false, steer = 0, boost = false, dive = false, rolling = false } = {}) {
     if (!state || state.landed) return state;
     dt = clamp(dt, 0, MAX_STEP);
-    const firing = lift && !dive, boosting = !!(throttle && boost && !dive);
+    const firing = lift && !dive, boosting = boost && !dive;
+    const powered = throttle || boosting;
     const { y, point } = state;
     const [x, z] = point;
     state.hit = null;
@@ -174,24 +208,33 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
     yawRate = damp(yawRate, -steer * turnRate, 8, dt);
     state.heading += yawRate * dt;
     state.roll = damp(state.roll, clamp(yawRate * .25, -.31, .31), 5, dt);
-    const spd = throttle ? boosting ? 122 : 62 : 0;
-    state.speed = damp(state.speed, recovery > 0 ? 0 : spd, throttle && !recovery ? 1.85 : 2.25, dt);
+    const spd = powered ? boosting ? 122 : 62 : 0;
+    state.speed = damp(state.speed, recovery > 0 ? 0 : spd, powered && !recovery ? 1.85 : 2.25, dt);
 
-    if (firing || y > 95) {
+    if (firing || powered || y > 95) {
       landing = null;
       findCooldown = 0;
-    }
-    if (!firing && y <= 95 && !roof) {
+    } else if (!roof) {
       findCooldown -= dt;
       if (findCooldown <= 0) {
         landing = findLanding();
         findCooldown = .26;
       }
     }
+    let vx = Math.sin(state.heading) * state.speed + impulseX;
+    let vz = Math.cos(state.heading) * state.speed + impulseZ;
+    impulseX = damp(impulseX, 0, 6, dt);
+    impulseZ = damp(impulseZ, 0, 6, dt);
+    // 有油门时只检查下一步投影下方的路面，水平轨迹仍由油门、转向和碰撞决定。
+    const direct = powered && !firing && !roof && y <= 95 && state.verticalSpeed <= 0;
+    const ahead = direct ? [x + vx * dt, z + vz * dt] : null;
+    const under = ahead && roadUnder(ahead, point, y, state.heading);
+    const safeRoad = under && under.distance <= under.road.w / 2 - 1 && inBounds(ahead);
+    const road = under ?? landing;
     // 原版再入末段把升力从 .35 提至 1。城市把同一增益曲线压到候选路面上方 7 米。
-    const above = landing ? Math.max(0, y - landing.floor) : Infinity;
-    const nearLandingRoad = !firing && !roof && landing && state.verticalSpeed <= 0 &&
-      Math.hypot(x - landing.point[0], z - landing.point[1]) <= 9;
+    const above = road ? Math.max(0, y - road.floor) : Infinity;
+    const nearLandingRoad = safeRoad || (!firing && !roof && landing && state.verticalSpeed <= 0 &&
+      Math.hypot(x - landing.point[0], z - landing.point[1]) <= 9);
     const flare = nearLandingRoad ? clamp(1 - above / LANDING_LIFT_HEIGHT, 0, 1) : 0;
     state.landingLift = flare > 0 ? .35 + .65 * flare : 0;
     const verticalTarget = firing ? boosting ? 50 : 40 : dive ? -Math.min(48, 9 + y * .58) : -Math.min(21, 4 + y * .15);
@@ -212,12 +255,9 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
     state.verticalSpeed = damp(state.verticalSpeed, rollAssist ? rollTarget : target, rollAssist ? 3 : verticalRate + flare * 8, dt);
     if (y >= ceiling - .02) state.verticalSpeed = Math.min(0, state.verticalSpeed);
 
-    let vx = Math.sin(state.heading) * state.speed + impulseX;
-    let vz = Math.cos(state.heading) * state.speed + impulseZ;
-    impulseX = damp(impulseX, 0, 6, dt);
-    impulseZ = damp(impulseZ, 0, 6, dt);
-    let nextY = clamp(y + state.verticalSpeed * dt, Math.min(.62, landing?.floor ?? origin), ceiling);
+    let nextY = clamp(y + state.verticalSpeed * dt, Math.min(.62, road?.floor ?? origin), ceiling);
     let landingYaw = state.heading;
+    let touchdown = false, hovering = false;
 
     if (roof) {
       const escape = roofExit(roof, [x, y, z], roofTarget);
@@ -227,7 +267,16 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
         vz = escape[2] * 14;
         nextY = Math.max(nextY, roof.high + .09);
       }
-    } else if (!firing && landing) {
+    } else if (direct && !rolling) {
+      const floor = under?.floor ?? GROUND_HEIGHT;
+      // 提前留出贴地高度，跳过被阻挡或制动距离不足的触地点。
+      const clear = safeRoad && (nextY > floor + LOW_FLY_HEIGHT || (
+        clearance(...ahead, floor) >= 1.65 && hasLandingRunout(graph, under, state.heading, state.speed, steer)));
+      const minimum = Math.min(ceiling, clear ? floor : floor + LOW_FLY_HEIGHT);
+      touchdown = Boolean(clear && nextY <= floor + TOUCHDOWN_GAP);
+      hovering = !clear && nextY <= minimum;
+      nextY = touchdown ? floor : Math.max(nextY, minimum);
+    } else if (landing) {
       const dx = landing.point[0] - x, dz = landing.point[1] - z;
       const distance = Math.hypot(dx, dz);
       const aim = Math.abs(angleDiff(state.heading, landing.heading)) < Math.PI / 2 ? landing.heading : landing.heading + Math.PI;
@@ -239,18 +288,10 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
         landingYaw += damp(0, angleDiff(state.heading, aim), 3.4 * mix, dt);
       }
       if (above < 6 && !rolling) {
-        if (distance > 1.35) nextY = Math.max(nextY, landing.floor + 2.8);
+        if (distance > 1.35) nextY = Math.max(nextY, landing.floor + LOW_FLY_HEIGHT);
         else nextY = Math.max(nextY, y - (1.6 + above * 1.65) * dt, landing.floor);
-        if (distance <= 1.35 && nextY <= landing.floor + .06) {
-          const impact = Math.max(0, -state.verticalSpeed);
-          state.point = landing.point;
-          state.y = landing.floor;
-          state.heading = aim;
-          state.alt = Math.max(0, landing.floor - .59);
-          state.verticalSpeed = state.pitch = state.roll = state.thrust = state.landingLift = 0;
-          state.boosting = false;
-          state.landed = { ...landing, heading: aim, impact };
-          return state;
+        if (distance <= 1.35 && nextY <= landing.floor + TOUCHDOWN_GAP) {
+          return finishLanding(landing, aim);
         }
       }
     }
@@ -278,6 +319,11 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
         recovery = .32;
       }
       state.hit = 'building';
+    } else if (touchdown) {
+      const heading = Math.abs(angleDiff(state.heading, under.heading)) < Math.PI / 2 ? under.heading : under.heading + Math.PI;
+      return finishLanding(under, heading, true);
+    } else if (hovering) {
+      state.verticalSpeed = 0;
     }
 
     const safeX = clamp(end[0], bounds.minX, bounds.maxX);
@@ -296,7 +342,7 @@ export function createFlight({ graph, lots = [], ceiling = 492, bounds = CITY_BO
     if (!state.airborne && state.y - roadSurfaceBelow(graph, state.point, state.y) > ROLL_CLEARANCE) state.airborne = true;
     state.alt = Math.max(0, state.y - Math.min(origin, .59));
     state.heading = landingYaw;
-    const level = landing ? clamp((state.y - landing.floor - 2.5) / 12, 0, 1) : 1;
+    const level = road ? clamp((state.y - road.floor - 2.5) / 12, 0, 1) : 1;
     const pitch = firing ? .13 + Math.max(0, state.verticalSpeed) * .0048 : dive ? -.32 : -.074;
     state.pitch = damp(state.pitch, pitch * level, 5.4, dt);
     return state;

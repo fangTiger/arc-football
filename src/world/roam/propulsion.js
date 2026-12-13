@@ -11,12 +11,15 @@ export function driveThrust(acceleration, throttle) {
 export function createTailThrust() {
   let strength = 0, sound = 0, remaining = 0;
   return {
-    update(dt, { speed = 0, throttle = false, acceleration = 0, boost = false, flightPower = 0 } = {}) {
+    update(dt, { speed = 0, throttle = false, acceleration = 0, boost = false, boostDetails = true, flightPower = 0 } = {}) {
       const moving = Math.abs(speed) > 1 / 3.6 || throttle;
       if (moving || flightPower > 0) {
-        const burst = throttle && boost ? 1 : driveThrust(acceleration, throttle);
-        strength = Math.max(flightPower, moving ? CRUISE_FLAME + (1 - CRUISE_FLAME) * burst : 0);
-        sound = Math.max(flightPower, moving ? CRUISE_SOUND + (1 - CRUISE_SOUND) * burst : 0);
+        const normal = driveThrust(acceleration, throttle);
+        const boosted = throttle && boost;
+        const visual = boosted && boostDetails ? 1 : normal;
+        const audible = boosted ? 1 : normal;
+        strength = Math.max(flightPower, moving ? CRUISE_FLAME + (1 - CRUISE_FLAME) * visual : 0);
+        sound = Math.max(flightPower, moving ? CRUISE_SOUND + (1 - CRUISE_SOUND) * audible : 0);
         remaining = STOP_FADE;
       } else {
         remaining = Math.max(0, remaining - dt);

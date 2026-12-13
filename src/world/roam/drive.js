@@ -79,7 +79,7 @@ export function indexRoads(roads) {
   return { segments, nearby, crossings };
 }
 
-function project(p, segment) {
+export function projectRoad(p, segment) {
   const { a, b, heading, road } = segment;
   const t = projectPoint(p, a, b);
   const point = along(a, b, t);
@@ -89,7 +89,7 @@ function project(p, segment) {
 export function roadSurfaceBelow(index, point, height) {
   let surface = -Infinity;
   for (const segment of index.nearby(point)) {
-    const hit = project(point, segment);
+    const hit = projectRoad(point, segment);
     if (hit.distance > hit.road.w / 2) continue;
     const floor = roadSurfaceHeight(hit);
     if (floor <= height + .06 && floor > surface) surface = floor;
@@ -100,7 +100,7 @@ export function roadSurfaceBelow(index, point, height) {
 function nearest(point, segments, score) {
   let best, bestScore = Infinity;
   for (const segment of segments) {
-    const hit = project(point, segment);
+    const hit = projectRoad(point, segment);
     const nextScore = score(hit);
     if (nextScore < bestScore) {
       best = hit;
@@ -155,6 +155,19 @@ function ahead(roads, closest, heading, scan, steer) {
     if (!next || visited.size > 48) return null;
     ({ edge: segment, t, sign } = next);
   }
+}
+
+function junctionWidth(plan) {
+  return Math.max(plan?.left?.edge.road.w ?? 0, plan?.right?.edge.road.w ?? 0);
+}
+
+export function hasLandingRunout(roads, pose, heading, speed, steer) {
+  const braking = speed ** 2 / (2 * BRAKE);
+  const plan = ahead(roads, pose, heading, braking + TURN_SCAN, steer);
+  if (!plan) return true;
+  const setback = Math.max(2, junctionWidth(plan) / 2 + 1);
+  const required = plan.selected ? braking - CORNER_SPEED ** 2 / (2 * BRAKE) : braking;
+  return required <= 0 || plan.distance - setback >= required;
 }
 
 function turnCurve(point, junction) {
@@ -235,7 +248,7 @@ export function createDrive(roads, stops, clearance) {
     let best = incoming, score = -Infinity;
     const angles = Array.from({ length: 24 }, (_, i) => incoming + i * Math.PI / 12);
     for (const segment of roads.nearby(point)) {
-      const hit = project(point, segment);
+      const hit = projectRoad(point, segment);
       if (hit.distance <= hit.road.w / 2 + 2 && Math.abs(hit.y - y) <= 2) angles.push(hit.heading, hit.heading + Math.PI);
     }
     for (const angle of angles) {
@@ -265,7 +278,8 @@ export function createDrive(roads, stops, clearance) {
   function land(pose, approachSpeed) {
     reset(pose);
     stoppedNear = brakeStop = null;
-    speed = clamp(approachSpeed, 0, 22);
+    // 带油门触地保留空速，随后由正常驾驶逻辑平滑降到路段限速。
+    speed = clamp(approachSpeed, 0, pose.powered ? Infinity : 22);
   }
 
   function update(dt, throttle, steer, boost) {
@@ -283,7 +297,7 @@ export function createDrive(roads, stops, clearance) {
     const delta = guide ? angleDiff(heading, facing(guide.heading, heading)) : 0;
     const sight = Math.max(TURN_SCAN, speed * speed / (2 * BRAKE) + 20);
     const plan = direction > 0 && !turn ? ahead(roads, allowed(point, y, road), heading, sight, steer) : null;
-    const streetWidth = Math.max(plan?.left?.edge.road.w ?? 0, plan?.right?.edge.road.w ?? 0);
+    const streetWidth = junctionWidth(plan);
     const setback = Math.max(2, streetWidth / 2 + 1);
     const remaining = plan && !plan.straight && !plan.selected ? Math.max(0, plan.distance - setback) : Infinity;
     junction = plan && !plan.straight && !plan.selected && plan.distance < setback + 15 && streetWidth

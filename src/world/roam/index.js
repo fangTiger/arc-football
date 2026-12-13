@@ -221,6 +221,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     liftBlocked = keys.has('Space');
     roll.reset();
     tail.reset();
+    plumes.reset();
     audio.stop();
     if (event?.isTrusted) audio.engage();
     audio.warp();
@@ -425,6 +426,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       const forward = pressed('forward'), reverse = pressed('back');
       const steer = pressed('right') - pressed('left');
       const lift = !liftBlocked && pressed('lift'), boost = pressed('boost');
+      const powered = Boolean((forward || boost) && !reverse);
       let impact = 0;
       let frame;
       if (warp) {
@@ -443,7 +445,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
           paintWarp(frame);
         }
       } else if (now >= arrivalHold) {
-        const throttle = forward - (!diveBlocked && reverse);
+        const throttle = Number(forward || (boost && !reverse)) - Number(!diveBlocked && reverse);
         if (!flight.state && lift && flight.launch(drive)) {
           arrival = framedStop = null;
           flightAge = 0;
@@ -481,10 +483,11 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       }
 
       const air = flight.state, pose = air ?? drive;
-      const boosting = !warp && (air ? air.boosting : boost && drive.speed > 19);
+      const boosting = Boolean(!warp && now >= arrivalHold && (air ? air.boosting : boost && powered));
+      const boostDetails = !motion.matches && !scene.userData.disableMSAA && !engine.degraded;
       const boostStrength = Math.max(0, Math.min(1, (pose.speed - 19) / 40));
-      amount += ((boosting && !motion.matches ? boostStrength : 0) - amount) * (1 - Math.exp(-dt * 9));
-      root.toggleAttribute('data-boost', Boolean(boosting));
+      amount += ((boosting && boostDetails ? boostStrength : 0) - amount) * (1 - Math.exp(-dt * 9));
+      root.toggleAttribute('data-boost', boosting);
       zoom.value = amount * .83 + (frame?.rush ?? 0) * .44;
       roll.update(dt);
       const rotation = roll.state;
@@ -496,21 +499,21 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       const firing = Boolean(!warp && air && lift && !reverse);
       const landingLift = air?.landingLift ?? 0;
       const rollLift = air?.rollLift ?? 0;
-      jets = air && !warp ? flightThrust({ age: flightAge, firing, boosting: air.boosting,
+      jets = air && !warp ? flightThrust({ age: flightAge, firing, boosting: boosting && boostDetails,
         steer: altitude > .4 ? steer : 0, strafe: rotation?.strafe ?? 0,
         verticalSpeed: air.verticalSpeed, landingLift }) : { thrust: 0, lift: 0, rcs: ZERO_RCS };
       if (!warp) jets.lift = Math.max(jets.lift, unitPower(rollLift * 1.4));
-      const exhaust = tail.update(dt, !warp ? { speed, throttle: forward && !reverse, acceleration,
-        boost: air ? air.boosting : boost, flightPower: jets.thrust } : undefined);
+      const exhaust = tail.update(dt, !warp ? { speed, throttle: powered, acceleration,
+        boost: boosting, boostDetails, flightPower: jets.thrust } : undefined);
       jets.thrust = exhaust.strength;
-      plumes.update({ ...jets, liftClip: altitude + .16, time });
+      const boostGlow = plumes.update({ ...jets, liftClip: altitude + .16, time, dt, boost: boosting, boostDetails });
       jetGround.update(dt, { point: pose.point, height: groundHeight, altitude, heading: pose.heading,
-        lift: jets.lift, touchdown: impact > 0, impact, landing: landingPower });
+        lift: jets.lift, boost: boostGlow, touchdown: impact > 0, impact, landing: landingPower });
       if (!warp && listening) {
         const angle = pose.heading - previousHeading;
         const tireSlip = !air && !impact && dt > 0 ? unitPower(Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) * speed / (dt * 60)) : 0;
         audio.update(dt, { mode: air ? 'ascent' : 'drive', speedKmh: speed * 3.6,
-          throttle: forward, brake: Number(reverse || acceleration < -4), jet: firing, tireSlip,
+          throttle: Number(forward || boosting), brake: Number(reverse || acceleration < -4), jet: firing, tireSlip,
           lift: Math.max(Number(firing), Math.max(...jets.rcs) * .45, Math.max(landingLift, rollLift) * .60),
           boost: exhaust.sound, accel: unitPower(acceleration / 34) });
         if (impact > 0) audio.landing(landingPower);
