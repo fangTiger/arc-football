@@ -67,7 +67,7 @@ export async function testCinema(test, open, settled) {
     const iconResponse = await page.request.get(favicon);
     assert.ok(iconResponse.ok());
     assert.match(iconResponse.headers()['content-type'], /^image\/svg\+xml\b/);
-    // 页面内不再显示 LOGO，只保留标签页图标。
+    // 城市品牌徽标内联显示，品牌区无需加载图像。
     assert.equal(await page.locator('.city-brand img, #brand h1 img, .city-boot-brand img').count(), 0);
     await page.locator('.city-brand').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.city-brand h1').textContent(), 'NIGHT CITY');

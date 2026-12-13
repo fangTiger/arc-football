@@ -55,7 +55,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let lookup, ambient;
-  let roam, roamEntry, restoreRoamControls;
+  let roam, roamEntry, roamLabel, restoreRoamControls;
   let roamLoading = false, roamFailed = false;
   let transitionCamera = false;
   engine.onDegrade(() => world?.appearance.disableEffects());
@@ -446,7 +446,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   let placeContext;
   function localizeRoamEntry() {
-    if (roamEntry) roamEntry.textContent = t(roamLoading ? 'cityRoamLoading' : roamFailed ? 'cityRoamRetry' : 'cityRoam');
+    if (roamLabel) roamLabel.textContent = t(roamLoading ? 'cityRoamLoading' : roamFailed ? 'cityRoamRetry' : 'cityRoam');
   }
 
   function canStartRoam() {
@@ -533,7 +533,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
     spectacleRenderer = createSpectacleRenderer(scene, places, world);
-    hud = createCityHud({ places, recentActivity, contracts, low: phone, reduced, openedAt, onPanelChange: syncFeeMeter,
+    hud = createCityHud({ places, recentActivity, contracts, low: phone, reduced, quietBrand: builtLow, openedAt, onPanelChange: syncFeeMeter,
       openCinema(ep, autoplay) {
         const place = placeContext, signal = place.signal;
         void import('../cinema/open.js').then(({ openEpisodeRoute }) => {
@@ -565,6 +565,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     roamEntry.className = 'city-roam-entry';
     roamEntry.hidden = !canStartRoam();
     roamEntry.onclick = startRoam;
+    roamLabel = document.createElement('span');
+    roamEntry.append(roamLabel);
     localizeRoamEntry();
     hud.attachRoamEntry(roamEntry);
     if (window.__cityE2E) {
@@ -726,7 +728,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     },
     dispose() {
       stopRoam();
-      roamEntry = null;
+      roamEntry = roamLabel = null;
       roamLoading = roamFailed = false;
       document.removeEventListener('visibilitychange', visibilityChanged);
       motion.removeEventListener('change', motionChanged);

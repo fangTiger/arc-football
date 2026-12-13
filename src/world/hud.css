@@ -1,10 +1,35 @@
 /* 独立的城市界面。比赛与城市共用画布。 */
 body.city-active #gl{touch-action:none}
 body.city-active.lookup-open #gl{pointer-events:none}
-.city-brand button{margin-top:8px}
-.city-brand .city-watch{margin-right:8px}
-.city-brand .city-roam-entry{margin-left:8px;color:#f5cc9a;border-color:#dcb48766}
-@media(max-width:767px){.city-brand .city-watch{display:none}}
+#city-boot[data-phase=ready]~.city-hud .city-brand-ignite h1{animation:city-brand-ignite .6s ease-out}
+@keyframes city-brand-ignite{
+  0%,22%,46%,100%{opacity:1}
+  9%,33%{opacity:.73;text-shadow:0 0 2px #86e8ff40}
+}
+.city-brand-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;color:#b8c4d0;font-size:10px;line-height:14px;letter-spacing:.04em}
+.city-brand-status span::before{content:"";display:inline-block;width:5px;height:5px;margin-right:6px;vertical-align:2px;border-radius:50%;background:#85909f}
+.city-brand-status[data-live=true] span::before{background:#91e8b4;box-shadow:0 0 6px #82edac7a}
+.city-brand:not(.city-brand-quiet) .city-brand-status[data-live=true] span::before{animation:city-brand-live 3s ease-in-out infinite}
+@keyframes city-brand-live{50%{box-shadow:0 0 2px #82edac30;opacity:.62}}
+.city-brand-status time{color:#b8c4d0;font:10px/14px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.city-brand-actions{position:relative;z-index:1;display:flex;gap:6px}
+.city-brand-actions:has(>button:not([hidden])){margin-top:7px}
+.city-hud .city-brand-actions button{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap}
+.city-brand-actions button svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.city-brand .city-watch{background:linear-gradient(155deg,#173342,#101e2c)}
+.city-brand .city-roam-entry{color:#f4d4af;border-color:#dcb48766;background:linear-gradient(155deg,#362a24,#1a1920)}
+.city-brand .city-watch:is(:hover,:focus-visible){box-shadow:0 0 11px #8fe3ff27}
+.city-brand .city-roam-entry:is(:hover,:focus-visible){color:#ffe4c1;border-color:#edc18ab3;box-shadow:0 0 11px #ffce8c26}
+.city-brand-skyline{position:absolute;bottom:0;left:0;width:100%;height:20px;fill:#2c455f;opacity:.34;pointer-events:none}
+.city-brand-skyline path+path{stroke:#ffd19a;stroke-width:1.2;opacity:.78}
+@media(min-width:768px){
+  body:not(.tv) .city-brand{padding-bottom:16px}
+  .city-brand-actions button{flex:auto;justify-content:center}
+}
+@media(max-width:767px){
+  .city-hud .city-brand .city-watch,.city-brand :is(.city-brand-status,.city-brand-skyline),
+  .city-brand-actions:not(:has(>button:not(.city-watch,[hidden]))){display:none}
+}
 .city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;width:min(590px,calc(100vw - 1040px));z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
 .city-hud .city-broadcast-message{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;background:transparent;text-align:left}
 .city-broadcast-message:disabled{pointer-events:none;color:var(--city-dim)}
@@ -57,7 +82,7 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-transition .city-hud{visibility:hidden}
 .city-flying .city-labels>*{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;pointer-events:none}
 .city-enter-tip{position:fixed;z-index:6;padding:5px 10px;border:1px solid #7fe3ff66;border-radius:8px;background:#0b101ce6;color:#e8f6ff;font-size:12px;pointer-events:none;white-space:nowrap}
-body.tv .city-hud :is(.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand button,.city-pulse),
+body.tv .city-hud :is(.city-controls-hint,.city-panel,.city-onboard,.city-labels,.city-hover,.city-brand-actions,.city-brand-status,.city-brand-skyline,.city-pulse),
 body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
 @media(max-width:767px){
   /* 窄屏上把广播和场所抽屉放在品牌区下方。 */
@@ -75,7 +100,10 @@ body:is(.tv,.lookup-open) .city-ambient-hint{display:none}
   .city-controls-hint{display:none}
   .city-labels .city-district{font-size:10px}.city-labels .city-pin{font-size:11px;padding:3px 6px}
 }
-@media(prefers-reduced-motion:reduce){.city-hud *{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){
+  .city-hud *{animation:none!important;transition:none!important}
+  .city-brand-status span::before{animation:none!important}
+}
 body.tv .city-hud .city-notice{display:none}
 
 body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}

@@ -584,6 +584,8 @@ try {
         await route.fallback();
       });
       const poster = page.locator('#city-boot');
+      const bootEmblem = poster.locator('.city-emblem');
+      let emblemBox;
       try {
         await page.goto(base + '/' + query, { waitUntil: 'commit' });
         await poster.waitFor({ state: 'visible', timeout: 3500 });
@@ -592,6 +594,9 @@ try {
         assert.equal(await page.locator('html').getAttribute('lang'), lang === 'zh' ? 'zh-CN' : 'en');
         await poster.getByText('NIGHT CITY', { exact: true }).waitFor({ state: 'visible' });
         await poster.getByText('built on Arc', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await poster.getByText('不夜城 ·', { exact: true }).isVisible(), lang === 'zh');
+        emblemBox = await bootEmblem.boundingBox();
+        assert.ok(emblemBox.width >= 40 && emblemBox.width <= 44);
       } finally {
         releaseModule();
       }
@@ -600,7 +605,12 @@ try {
         const phase = document.getElementById('city-boot')?.dataset.phase;
         return phase === 'ready' && state?.current === id && state.render.calls > 0;
       }, id);
-      if (id === 'map') assert.deepEqual((await place(page)).camera.map(Math.round), [1150, 1550, 1800]);
+      if (id === 'map') {
+        assert.deepEqual((await place(page)).camera.map(Math.round), [1150, 1550, 1800]);
+        const hudEmblem = page.locator('.city-brand .city-emblem');
+        assert.deepEqual(await hudEmblem.boundingBox(), emblemBox);
+        assert.equal(await hudEmblem.innerHTML(), await bootEmblem.innerHTML());
+      }
       await poster.waitFor({ state: 'hidden' });
     });
   }
@@ -1211,6 +1221,8 @@ try {
     await settled(page, 'map');
     await visible(page, '.city-pulse');
     await page.waitForFunction(() => window.__debug.feed()?.lastBlock > 0);
+    await page.locator('.city-brand-status').getByText('Mainnet live', { exact: true }).waitFor();
+    assert.match(await page.locator('.city-brand-status time').textContent(), /^\d{2}:\d{2}$/);
     assert.deepEqual((await place(page)).scenes, { map: 'active' });
     assert.equal(await page.evaluate(() => typeof window.__debug.lookup), 'undefined');
     await page.screenshot({ path: homeShots + 'desktop-home.png' });
@@ -1237,6 +1249,7 @@ try {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     await page.getByRole('button', { name: '直接看球' }).waitFor();
+    await page.locator('.city-brand').getByText('不夜城 ·', { exact: true }).waitFor();
     const brand = await page.locator('.city-brand').boundingBox();
     await page.screenshot({ path: homeShots + 'watch-football.png',
       clip: { x: brand.x - 8, y: brand.y - 8, width: brand.width + 16, height: brand.height + 16 } });

@@ -9,6 +9,7 @@ import { newsTime } from './i18n-city-common.js';
 import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from './readouts.js';
 import { createBroadcast } from './broadcast.js';
 import { broadcastText, broadcastTime } from './broadcast-text.js';
+import { createBrandReadout } from './brand-readout.js';
 import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import { cinemaSchedule, cinemaVisit, releaseDateLabel } from '../cinema/releases.js';
 
@@ -22,6 +23,7 @@ const OVERVIEW_OFFSETS = {
 };
 const NO_OFFSET = [0, 0];
 const pinFrom = pointer => pointer?.target?.closest('.city-pin');
+let brandShown = false;
 
 function button(value, action, cls) {
   const el = element('button', cls, value);
@@ -36,20 +38,27 @@ function introRow(list, label, value, cls) {
   return body;
 }
 
-export function createCityHud({ recentActivity, places, contracts, low, reduced, openedAt, onPanelChange, openCinema }) {
+export function createCityHud({ recentActivity, places, contracts, low, reduced, quietBrand, openedAt, onPanelChange, openCinema }) {
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
-  const brand = element('header', 'city-brand ' + glass);
-  const nameplate = element('div', 'city-nameplate');
-  nameplate.lang = 'en';
-  const names = element('div');
-  names.append(element('h1', '', 'NIGHT CITY'), element('small', 'city-built-on', 'built on Arc'));
-  nameplate.append(names);
+  const brand = element('header', 'city-brand city-sign ' + glass);
+  const nameplate = document.querySelector('.city-boot-brand .city-nameplate').cloneNode(true);
+  const art = document.getElementById('city-brand-art').content;
+  const brandArt = selector => art.querySelector(selector).cloneNode(true);
+  const brandReadout = createBrandReadout();
+  const brandActions = element('div', 'city-brand-actions');
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
   const watch = button('', () => actions.enter('stadium'), 'city-watch city-primary');
-  brand.append(nameplate, watch, overview);
+  const watchLabel = element('span');
+  watch.append(brandArt('.city-watch-icon'), watchLabel);
+  brandActions.append(watch, overview);
+  brand.append(nameplate, brandReadout.root, brandActions, brandArt('.city-brand-skyline'));
+  brand.classList.toggle('city-brand-quiet', quietBrand);
+  brand.addEventListener('animationend', event => {
+    if (event.animationName === 'city-brand-ignite') brand.classList.remove('city-brand-ignite');
+  });
   const tour = document.querySelector('#tools .city-tour');
   tour.onclick = () => actions.tour();
   const lookupButton = document.getElementById('lookupBtn');
@@ -279,6 +288,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
 
   function updateData(value) {
     data = value;
+    brandReadout.network(value.feed);
     const values = pulseValues(value);
     values.forEach((text, i) => { pulseCells[i].val.textContent = text; });
     pulseCells[2].text.hidden = values[2] === t('cityQuiet');
@@ -288,8 +298,10 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   }
 
   function updateClock() {
+    const now = Date.now();
+    brandReadout.clock(now);
     for (const cell of pulseCells) {
-      const label = pulseLabel(cell.key, openedAt, Date.now());
+      const label = pulseLabel(cell.key, openedAt, now);
       if (cell.text.textContent !== label) cell.text.textContent = label;
     }
   }
@@ -297,7 +309,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   function localize() {
     hint.textContent = low ? t('cityTouch') : t('cityControls') + ' · ' + t('cityAmbientTitle');
     overview.textContent = t('cityHome');
-    watch.textContent = t('cityWatch');
+    watchLabel.textContent = t('cityWatch');
     tour.textContent = t(touring ? 'cityTourStop' : 'cityTour');
     for (const label of labels) {
       const { id, metric } = label;
@@ -359,14 +371,22 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   localize();
   return {
     tv: isTv,
-    attachRoamEntry(button) { brand.append(button); },
+    attachRoamEntry(button) {
+      button.prepend(brandArt('.city-roam-icon'));
+      brandActions.insertBefore(button, overview);
+    },
     attachAmbientHint(hint) { onboarding.after(hint); },
     get hintsDone() { return onboarding.hidden; },
     interact(value) { actions = value; },
     show(value) {
       root.hidden = !value;
+      if (value && !brandShown) {
+        brandShown = true;
+        if (!quietBrand && !reduced) brand.classList.add('city-brand-ignite');
+      }
       hints();
       if (!value) {
+        brand.classList.remove('city-brand-ignite');
         recent(null);
         cancelHoverClose();
         paintHover(null);

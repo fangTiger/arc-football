@@ -13,9 +13,20 @@
   #city-boot > img{position:absolute;top:0;left:50%;width:auto;height:100%;transform:translateX(-50%);z-index:-1}
   @media(aspect-ratio > 16/9){#city-boot > img{mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}}
   .city-boot-copy{position:absolute;inset:auto 0 0;padding:88px max(6vw,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(6vw,env(safe-area-inset-left));background:linear-gradient(transparent,rgba(5,9,19,.93))}
-  .city-boot-brand{display:flex;align-items:center;gap:12px}
-  .city-boot-title{display:block;font-size:clamp(22px,4vw,42px);font-weight:800;line-height:1.12;letter-spacing:.16em}
-  .city-boot-subtitle{display:block;margin-top:3px;color:#c0cbdc;letter-spacing:.08em}
+  /* 开屏与总览共用字标、内边距和屏幕锚点。 */
+  .city-sign{--sign-surface:linear-gradient(152deg,#111b29f2,#090e19ed 67%) padding-box,linear-gradient(128deg,#8fe3ff60,#8fe3ff14 51%,#ffd19a43) border-box;position:absolute;top:22px;left:22px;padding:10px 14px;border:1px solid transparent;border-radius:16px}
+  .city-boot-brand{background:var(--sign-surface)}
+  .city-nameplate{display:flex;align-items:center;gap:10px}
+  .city-emblem{display:block;flex:none;width:42px;height:42px;box-sizing:border-box;padding:1px;border-radius:50%;background:linear-gradient(140deg,#a0efffd1,#66acd45c 45%,#efbd78bf);box-shadow:0 0 9px #76e1ff26,0 0 13px #ffd19110}
+  .city-nameplate h1{margin:0;color:#f6fbff;font-size:20px;font-weight:800;line-height:1.15;letter-spacing:.16em;text-shadow:0 0 5px #86e8ff76,0 0 15px #fed6a43b}
+  .city-built-on{display:flex;align-items:center;gap:5px;margin-top:3px;color:#b4bfce;font-size:11px;line-height:1.2;letter-spacing:.06em}
+  .city-brand-zh{display:none}
+  html:lang(zh) .city-brand-zh{display:inline;color:#d6d9dd}
+  @media(max-width:767px){
+    .city-sign{top:12px;left:12px;padding:8px 12px}
+    .city-emblem{width:40px;height:40px}
+    .city-nameplate h1{font-size:14px}
+  }
   .city-boot-track{width:min(220px,62vw);height:2px;margin:18px 0 8px;background:#f2f5fb44}
   .city-boot-track::before{content:"";display:block;height:100%;background:#a4e6f9;transform:scaleX(var(--boot-progress,.14));transform-origin:left;transition:transform .2s ease}
   .city-boot-copy [data-step],.city-boot-copy [role="alert"],html:lang(zh) #city-boot :is([data-step],[role="alert"]) [lang=en],html:lang(en) #city-boot :is([data-step],[role="alert"]) [lang=zh]{display:none}
@@ -52,10 +63,20 @@
 <body>
 <div id="city-boot" data-phase="download">
   <img src="/city-boot.webp" fetchpriority="high" alt="" decoding="async" width="1440" height="810">
-  <div class="city-boot-copy">
-    <div class="city-boot-brand" lang="en">
-      <div><strong class="city-boot-title">NIGHT CITY</strong><span class="city-boot-subtitle">built on Arc</span></div>
+  <header class="city-boot-brand city-sign">
+    <div class="city-nameplate">
+      <svg class="city-emblem" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="32" fill="#101a2a"/>
+        <path fill="#f2f5fb" d="M17 46V26C17 20 21 16 28 16H46V24H27C25 24 24 25 24 27V46Z"/>
+        <path fill="#ffd166" d="M35 40H44L50 46H30Z"/>
+      </svg>
+      <div>
+        <h1 lang="en">NIGHT CITY</h1>
+        <small class="city-built-on"><span class="city-brand-zh" lang="zh">不夜城 ·</span> <span lang="en">built on Arc</span></small>
+      </div>
     </div>
+  </header>
+  <div class="city-boot-copy">
     <div class="city-boot-track" aria-hidden="true"></div>
     <div role="status">
       <div data-step="download"><span lang="zh">正在下载城市</span><span lang="en">Downloading the city</span></div>
@@ -65,6 +86,21 @@
     <p role="alert"><span lang="zh">城市加载失败，请刷新页面重试。</span><span lang="en">The city couldn’t load. Refresh to try again.</span></p>
   </div>
 </div>
+<template id="city-brand-art">
+  <svg class="city-watch-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="6"/>
+    <path d="m8 5 3 2-1 3H6L5 7l3-2V2m3 5 3-1m-4 4 2 3m-6-3-2 3m1-6L2 6"/>
+  </svg>
+  <svg class="city-roam-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="6"/>
+    <circle cx="8" cy="8" r="1.5"/>
+    <path d="M2.5 6h11M8 9.5V14"/>
+  </svg>
+  <svg class="city-brand-skyline" viewBox="0 0 208 20" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 20V14h8v-3h9V7h9v6h8V9h6V5h8v11h10v-3h7v-5h9v3h8v6h8V9h7V5h3V2h2v3h3v4h7v5h9v-3h9v5h6v-5h8V6h10V4h5v2h7v9h12v-3h8v-3h7v3h7v5h8v3Z"/>
+    <path d="M19 12h2m21-3h2m24 3h2m29 0h2m3 3h2m37-4h2m8-2h2m35 5h2"/>
+  </svg>
+</template>
 <section id="brand" class="ui g">
   <span id="chip"><i></i><span id="chipText"></span></span>
   <h1 lang="en">

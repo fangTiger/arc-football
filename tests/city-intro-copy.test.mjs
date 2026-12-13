@@ -87,8 +87,11 @@ test('邮局已开放，广播采用抽样读数，地图没有跑腿码头', ()
 test('地图悬停卡保留简介和双语放映入口，并在指针进入时保留卡片', async t => {
   const { installDom, Element, find } = await import('./helpers/dom.mjs');
   const { createCityHud } = await import('../src/world/labels.js');
-  installDom();
-  document.querySelector = () => new Element('button');
+  const elements = installDom();
+  const cloneArt = { cloneNode: () => new Element('svg') };
+  elements.set('city-brand-art', { content: { querySelector: () => cloneArt } });
+  document.querySelector = selector => selector === '.city-boot-brand .city-nameplate'
+    ? { cloneNode: () => new Element('div') } : new Element('button');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   document.createElement = tag => {
     const el = new Element(tag);
