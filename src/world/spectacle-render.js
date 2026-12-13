@@ -24,6 +24,8 @@ const styles = {
   vault: ['#ffc888', 79, null, 69],
   apartments: ['#ffce8d', 49, [0, 71, 8]],
   bazaar: ['#ffc481', 100],
+  launchpad: ['#ffc482', 52],
+  exchange: ['#90d6ff', 64],
   keys: ['#8ad8d6', 54],
   gold: ['#ffce7a', 68, null, 46],
   post: ['#ffd4a2', 50],

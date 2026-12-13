@@ -58,7 +58,7 @@ export function createAdaptiveSpectacles() {
       began ??= now;
       const promotion = entry.kind !== 'x402' || amount >= majorFloor;
       queue({ entry: result, key, at: now, amount, promotion, forced, preferred, position,
-        hash: event.hash, block: event.block, eventAt: event.blockTime ?? event.seenAt }, now);
+        hash: event.hash, idx: event.idx, block: event.block, blockTime: event.blockTime, eventAt: event.blockTime ?? event.seenAt }, now);
       return preferred ? result : null;
     },
     sample(place, sample, now, { warm = false } = {}) {
@@ -69,7 +69,7 @@ export function createAdaptiveSpectacles() {
       if (warm || !amount) return null;
       const preferred = ranks.count < 5 || ranks.rank >= .9;
       began ??= now;
-      queue({ entry, key, at: now, amount, preferred }, now);
+      queue({ entry, key, at: now, amount, preferred, eventAt: sample.at, sampleRef: 'sample:' + sample.at }, now);
       return preferred ? entry : null;
     },
     take(now, canHighlight = allow, { roam = false } = {}) {
@@ -107,9 +107,10 @@ export function createAdaptiveSpectacles() {
         || b.candidate.at - a.candidate.at);
       const next = ready[0];
       if (!next) return null;
-      const { amount, at, block, eventAt, hash, position } = next.candidate;
+      const { amount, at, block, blockTime, eventAt, hash, idx, position, sampleRef } = next.candidate;
       const show = roam ? { entry: { ...next.chosen, amount, block, eventAt: eventAt ?? Date.now() - (now - at), hash } }
         : schedule.start(next.chosen, now, position);
+      if (!roam) Object.assign(show, { eventAt, blockTime, hash, idx, sampleRef });
       waiting.delete(next.id);
       const { place, tier } = show.entry;
       played.push({ place, at: now, hash });

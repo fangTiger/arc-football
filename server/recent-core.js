@@ -1,7 +1,7 @@
 import { NETS } from '../src/config.js';
 import { readBoundedBody, RPC_RESPONSE_LIMIT } from '../src/chain/bounded-body.js';
 import { withDeadline } from '../src/chain/deadline.js';
-import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
+import { countsRecentEvent, RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
 import { recentSources } from './recent-sources.js';
 
 const FRESH_MS = 120_000;
@@ -211,7 +211,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
       const duration = head.time - start.time;
       if (duration < 0 || duration > 45 * 60_000) throw fail();
       const coverage = { fromBlock, toBlock: head.block, fromMs: start.time, toMs: head.time, minutes: duration / 60_000 };
-      return { generatedAt: now(), coverage, events, count: source.count ? events.filter(source.count).length : events.length,
+      return { generatedAt: now(), coverage, events, count: events.filter(event => countsRecentEvent(scope, event)).length,
         complete, head, requests, bytes };
     }
   }

@@ -27,3 +27,14 @@ export const RECENT_LIMITS = Object.freeze({
 });
 export const RECENT_MAX_EVENTS = Math.max(...Object.values(RECENT_LIMITS).map(limit => limit.events));
 export const RECENT_VENUES = Object.freeze(Object.keys(RECENT_LIMITS));
+
+// 近期读数的计数口径与快照回填一致。部分日志仅提供上下文。
+export function countsRecentEvent(scope, { kind }) {
+  switch (scope) {
+    case 'post': return kind !== 'account';
+    case 'exchange': return kind !== 'listing';
+    case 'fx': return kind === 'fx.step1';
+    case 'apartments': return kind !== 'before';
+    default: return true;
+  }
+}

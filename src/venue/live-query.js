@@ -283,7 +283,7 @@ export function createMapSampler({
       });
       entry.sampledTo[entry.filterIndex] = Math.max(since ?? 0, to);
       publish(entry.id, { count: matched.length, delta: fresh.length, arrivals: arrivalKey ? new Set(fresh.map(arrivalKey).filter(Boolean)).size : 0,
-        blocks: to - from + 1, from, to, at: now(), sampled: true });
+        blocks: to - from + 1, from, to, at: now(), sampled: true }, fresh, matched);
     } catch {
       // 抽样失败时保留最近一次可用的地图读数。
     } finally {

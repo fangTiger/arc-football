@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { transformWithEsbuild } from 'vite';
 import { fixedFacilityGroup } from '../src/venue/fixed-facilities.js';
 
 const root = new URL('../', import.meta.url);
@@ -115,6 +116,20 @@ budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
   + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
+const rewindPanel = 'src/world/rewind-panel.js';
+assert.ok(manifest[rewindPanel]?.isDynamicEntry && manifest[cityEntry].dynamicImports?.includes(rewindPanel),
+  '城市时光机面板和播放控制应从地图按需加载');
+const rewindSource = Object.values(manifest).find(asset => asset.name === 'rewind-source');
+assert.ok(rewindSource && !initial.includes(rewindSource.file), '时光机录制接线不得进入首包');
+for (const file of [manifest[rewindPanel].file, ...(manifest[rewindPanel].css ?? [])]) {
+  assert.ok(!initial.includes(file) && !mapFiles.includes(file), '时光机界面不能进入首包或地图静态依赖');
+}
+const recorderSource = new URL('src/world/rewind-recorder.js', root);
+const recorderCode = await transformWithEsbuild(readFileSync(recorderSource, 'utf8'), 'rewind-recorder.js', { minify: true });
+const recorderGzip = gzipSync(recorderCode.code).length;
+assert.ok(recorderGzip <= 1500, '时光机记录器超出 1.5 kB gzip');
+log('时光机记录器 ' + recorderGzip + ' B gzip');
+budget('城市时光机按需分块', related(rewindPanel, [...initial, ...mapFiles]), 6_000);
 const roaming = 'src/world/roam/index.js';
 assert.ok(manifest[roaming]?.isDynamicEntry && manifest[cityEntry].dynamicImports?.includes(roaming),
   '城市必须按需加载漫游入口');
@@ -473,10 +488,12 @@ const retentionMapBudget = 800;
 const ambientHintBudget = 1_000;
 // 放映厅片目随地图静态依赖交付（地图介绍卡与巨屏排期要用），每新增一集约 160 B gzip，留出几集余量。
 const cinemaCatalogBudget = 600;
+// 城市入口、录制接线和现有渲染接口的适配随地图交付，面板及播放逻辑单独计算。
+const rewindCityBudget = 6_000;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

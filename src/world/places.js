@@ -244,7 +244,7 @@ function lighthouse() {
       const detail = g.getObjectByName('exterior-detail');
       if (detail) detail.visible = !open;
     },
-    update(time, { lighthouseStart }) { beam.update(time, lighthouseStart); },
+    update(time, { lighthouseStart, trafficReplay }) { beam.update(time, lighthouseStart, trafficReplay == null); },
   };
 }
 // ---------------- 市集区 ----------------

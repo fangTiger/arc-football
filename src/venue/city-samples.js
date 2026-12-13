@@ -26,9 +26,9 @@ const MIRRORS = { bazaar: ['exchange'] };
 const SOURCE = { exchange: 'bazaar' };
 
 export function createCitySampler(options) {
-  const publish = (id, sample) => {
-    options.publish(id, sample);
-    for (const mirror of MIRRORS[id] ?? []) options.publish(mirror, sample);
+  const publish = (id, sample, logs, matched) => {
+    options.publish(id, sample, logs, matched);
+    for (const mirror of MIRRORS[id] ?? []) options.publish(mirror, sample, logs, matched);
   };
   const sampler = createMapSampler({ ...options, publish, venues });
   return {

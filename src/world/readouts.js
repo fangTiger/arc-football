@@ -12,6 +12,7 @@ export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed
 
 export function placeSummary(place, data, now = Date.now()) {
   const { id, status } = place;
+  if (data.rewind) return t('cityRewindCount', { n: count(data.rewind.counts[id] ?? 0) });
   if (status === 'planned') return t('cityStatus_planned');
   const key = 'cityNow_' + id;
   if (id === 'cinema') return t(key, {

@@ -59,6 +59,7 @@ mkdirSync(batchBShots, { recursive: true });
 const batchBShot = (page, id) => page.screenshot({ path: batchBShots + id + '.png' });
 mkdirSync(fixShots, { recursive: true });
 const interactionShots = process.env.CITY_INTERACTION_SHOTS;
+const rewindShots = process.env.CITY_REWIND_SHOTS;
 const interactionShot = (page, name) => interactionShots && page.screenshot({ path: interactionShots + '/' + name + '.png' });
 const uxShots = root + 'output/ux/';
 const homeShots = root + 'output/home-map/';
@@ -123,8 +124,9 @@ const cityChunk = /\/assets\/city-[^/]+\.(?:js|css)$/;
 const forbidden = USDC_NATIVE_LOG.toLowerCase();
 // 回环端口默认由系统分配。使用 runner 加载配置，避免向 worktree 共用的 node_modules 写临时文件。
 const port = Number(process.env.CITY_E2E_PORT ?? 0);
-const server = await preview({ root, configLoader: 'runner', preview: { host: '127.0.0.1', port, strictPort: true } });
-const base = 'http://127.0.0.1:' + server.httpServer.address().port;
+const externalBase = process.env.CITY_E2E_BASE;
+const server = externalBase ? null : await preview({ root, configLoader: 'runner', preview: { host: '127.0.0.1', port, strictPort: true } });
+const base = externalBase ? new URL(externalBase).origin : 'http://127.0.0.1:' + server.httpServer.address().port;
 let browser;
 
 async function open(page, query = '') {
@@ -346,7 +348,7 @@ try {
   if (process.platform === 'darwin') args.push('--use-angle=metal');
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   const frameArgs = [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'];
-  browser = await chromium.launch({ executablePath, headless: true, args: frameArgs });
+  browser = await chromium.launch({ executablePath, headless: true, args: rewindShots ? args : frameArgs });
   for (const [id, people, cars, calls, triangles] of [
     ['mint', 5, 0, 280, 300_000], ['bridge', 1, 6, 280, 300_000], ['fx', 9, 0, 280, 300_000],
     ['vending', 4, 0, 220, 250_000], ['lighthouse', 1, 0, 300, 350_000], ['vault', 4, 0, 250, 250_000],
@@ -977,6 +979,90 @@ try {
     assert.ok([...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)));
     assert.equal((await marketDebug(page, 'exchange')).cells, 12);
   }, { reducedMotion: 'reduce' });
+
+  await test('城市时光机：回放、跳到大事、退出回实时', async (page, chunks) => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const entry = page.locator('#city-rewind-entry');
+    await entry.waitFor();
+    assert.equal(await entry.isDisabled(), true);
+    assert.match(await entry.getAttribute('title'), /城市正在记录/);
+    await page.keyboard.press('t');
+    assert.equal(await page.locator('.city-rewind-panel').count(), 0);
+    const lazy = () => [...chunks].some(path => /\/assets\/rewind-panel-.*\.js$/.test(path));
+    assert.equal(lazy(), false);
+    await page.evaluate(() => window.__debug.rewindSeed(14, { majors: ['bridge', 'mint'], mediums: ['stadium', 'bazaar'] }));
+    await page.waitForFunction(() => !document.getElementById('city-rewind-entry').disabled);
+    const measure = () => page.evaluate(() => new Promise(resolve => {
+      const gaps = [];
+      let previous, warm = 30;
+      requestAnimationFrame(function frame(now) {
+        // 给两种模式相同的预热时间，采样排除切换画面的首帧。
+        if (warm > 0) warm--;
+        else if (previous != null) gaps.push(now - previous);
+        previous = now;
+        if (gaps.length < 120) requestAnimationFrame(frame);
+        else {
+          gaps.sort((a, b) => a - b);
+          resolve({ medianMs: gaps[60], maxMs: gaps.at(-1), frames: gaps.length });
+        }
+      });
+    }));
+    const liveFrames = rewindShots && await measure();
+    await page.keyboard.press('t');
+    const panel = page.getByRole('region', { name: '城市时光机' });
+    await panel.waitFor();
+    assert.equal(lazy(), true);
+    assert.match(await panel.innerText(), /可回放最近 14 分钟/);
+    assert.equal(await panel.getByRole('button', { name: '30×' }).getAttribute('aria-pressed'), 'true');
+    await page.locator('.city-rewind-badge').getByText('回放中').waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body, '::after').backgroundImage), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const seek = panel.getByRole('slider');
+    const position = async () => Number(await seek.inputValue());
+    const start = await position();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(start => Number(document.querySelector('.city-rewind-scrub').value) > start, start);
+    if (rewindShots) log('1440×900 时光机 rAF', { live: liveFrames, replay30x: await measure() });
+    await page.keyboard.press('Space');
+    if (rewindShots) {
+      mkdirSync(rewindShots, { recursive: true });
+      await page.screenshot({ path: rewindShots + '/rewind-panel.png' });
+    }
+    const area = await seek.boundingBox();
+    await page.mouse.move(area.x + 8, area.y + area.height - 4);
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width * .23, area.y + area.height - 4, { steps: 12 });
+    await page.mouse.up();
+    const scrubbed = await position();
+    assert.ok(scrubbed > start + 100_000, '拖动后显示目标时间的活动');
+    if (rewindShots) await page.screenshot({ path: rewindShots + '/rewind-scrub.png' });
+    await page.keyboard.press('ArrowRight');
+    const first = await position();
+    assert.ok(first > start);
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await position() > first);
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await position(), first);
+    const marker = panel.locator('.city-rewind-major').first();
+    await marker.click();
+    await page.locator('.city-panel h2').getByText('跨链桥', { exact: true }).waitFor();
+    await page.locator('.city-broadcast-message').filter({ hasText: /^回放 · 跨链桥/ }).waitFor();
+    if (rewindShots) await page.screenshot({ path: rewindShots + '/rewind-major.png' });
+    await page.evaluate(() => window.__debug.injectSpectacle({
+      kind: 'mint', payload: { amount: 6_000_000, symbol: 'USDC' },
+    }));
+    assert.match(await page.locator('.city-broadcast-message').innerText(), /^回放/);
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.city-rewind-badge').count(), 0);
+    await page.locator('.city-broadcast-message').filter({ hasText: /^造币厂/ }).waitFor();
+    assert.equal((await place(page)).route.focus, 'bridge', 'Esc 只关闭时光机');
+    await open(page, '?place=map&lang=en&tv=1');
+    await settled(page, 'map');
+    assert.equal(await entry.isHidden(), true, 'TV 模式隐藏时光机入口');
+  });
 
   await test('城市大事件：总览光柱可悬停并点击聚焦场所', async page => {
     await open(page, '?place=map&lang=zh');
@@ -1907,7 +1993,7 @@ try {
   });
 } finally {
   await browser?.close();
-  await server.close();
+  await server?.close();
   log('模拟 RPC 请求，已放行的公网请求为 0', rpcCalls);
   reportBudgetOverages();
   assert.deepEqual(unexpected, [], '出现未配置或禁止的网络请求');

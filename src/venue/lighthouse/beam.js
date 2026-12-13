@@ -54,7 +54,7 @@ export function createLighthouseBeam(group) {
   let active, began = -Infinity, fromLength = 540, fromWidth = 17, length = 540, width = 17;
   let returning = false;
 
-  function start(now, action) {
+  function start(now, action, audible = true) {
     began = now;
     from.copy(beam.quaternion);
     fromLength = length;
@@ -65,7 +65,7 @@ export function createLighthouseBeam(group) {
     landing.fromArray(action.landing.position).sub(group.position);
     aim.copy(landing).sub(origin);
     goal.setFromUnitVectors(down, aim.clone().normalize());
-    bus.emit('lighthouse:sound', action.tier);
+    if (audible) bus.emit('lighthouse:sound', action.tier);
   }
 
   return {
@@ -92,12 +92,13 @@ export function createLighthouseBeam(group) {
       return { tier: active?.tier ?? null, type: active?.type ?? 'cruise', landing: active?.landing.place ?? null,
         locked: spot.visible, direction: direction.toArray() };
     },
-    update(now, onStart) {
+    update(now, onStart, visible = true) {
       if (active && now - began >= turn + active.durationMs / 1000) start(now);
       if (!active && queue.length) {
-        start(now, queue.shift());
+        start(now, queue.shift(), visible);
         onStart?.(active);
       }
+      beam.visible = visible;
       const progress = smoothstep(now - began, 0, turn);
       const angle = Math.sin(now * .11) * 1.15;
       cruise.set(Math.sin(angle), -.085, -Math.cos(angle)).normalize();
@@ -111,7 +112,7 @@ export function createLighthouseBeam(group) {
       uniforms.hue.value.set(color).multiplyScalar(active ? 1.9 : 1.15);
       uniforms.clock.value = now;
       uniforms.strength.value = active ? .55 : .16;
-      spot.visible = Boolean(active && progress === 1);
+      spot.visible = Boolean(visible && active && progress === 1);
       if (spot.visible) {
         spot.position.copy(landing).y += .65;
         spot.scale.setScalar(width * 3.1);

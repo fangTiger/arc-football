@@ -51,7 +51,7 @@ export function buildBridgeFlow(scene, bridge, mint) {
         .map(({ payload, animate }) => ({ ...payload, animate })));
     },
     clear() { traffic.clear(); last = {}; started = -Infinity; display.begin(); display.end(); },
-    update(time) {
+    update(time, visible = true) {
       if (time - started > .22) {
         const entry = traffic.next();
         if (entry) {
@@ -68,6 +68,7 @@ export function buildBridgeFlow(scene, bridge, mint) {
         const phase = (time - entry.start) * speed[action.vehicle], incoming = action.direction === 'in';
         if (phase < 0) continue;
         if (phase > 1 + (action.supplyRef ? .12 : 0)) { active.splice(i, 1); continue; }
+        if (!visible) continue;
 
         const along = Math.min(1, phase), u = (incoming ? 1 - along : along) * (path.length - 1);
         const index = Math.min(path.length - 2, Math.floor(u));

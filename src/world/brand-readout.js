@@ -10,12 +10,12 @@ export function createBrandReadout() {
 
   return {
     root,
-    network(feed) {
+    network(feed, rewind) {
       const connected = feed?.rpcOk === true && Boolean(feed.lastBlock);
-      const key = feed?.rpcOk === false ? 'cityBrandReconnecting' : !connected ? 'cityConnecting'
+      const key = rewind ? 'cityRewindStatus' : feed?.rpcOk === false ? 'cityBrandReconnecting' : !connected ? 'cityConnecting'
         : feed.net?.key === 'testnet' ? 'cityBrandTestnet' : 'cityBrandMainnet';
       const status = t(key);
-      root.dataset.live = String(connected);
+      if (root.dataset.live !== String(connected)) root.dataset.live = String(connected);
       if (label.textContent !== status) label.textContent = status;
     },
     clock(now) {

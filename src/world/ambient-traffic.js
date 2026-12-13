@@ -338,9 +338,10 @@ export function buildAmbientTraffic(scene, roads, waterfront, quality, clearance
     vehicles.forEach(({ paint }, i) => body.setColorAt(i, color.set(paint)));
   }
   let cameraHeight = Infinity;
-  function update(time, level = quality, nearbyBodies = true) {
+  function update(time, level = quality, nearbyBodies = true, activity) {
     uniforms.uTime.value = time;
-    lamp.count = counts[level] ?? counts.high;
+    const limit = counts[level] ?? counts.high;
+    lamp.count = activity == null ? limit : Math.ceil(limit * Math.min(1, .08 + .16 * Math.log2(1 + activity)));
     const lightIndices = nearbyBodies && level !== 'low' && cameraHeight < 190 ? 36 : cameraHeight < 900 ? 24 : 12;
     if (lamp.geometry.drawRange.count !== lightIndices) lamp.geometry.setDrawRange(0, lightIndices);
     if (body) {

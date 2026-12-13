@@ -36,6 +36,8 @@ export function broadcastText(entry, language, connected, withPlace = true, comp
   const pick = (chinese, english) => zh ? chinese : english;
   const number = value => value.toLocaleString(language, { maximumFractionDigits: 0 });
   if (!entry) return connected ? pick('暂无新播报', 'No new broadcasts') : pick('正在连接', 'Connecting');
+  if (entry.rewind) return pick('回放 · ', 'Replay · ') +
+    broadcastText({ ...entry, rewind: false }, language, connected, withPlace, compact);
   const { place, kind, payload: p, sample } = entry;
   const prefix = withPlace ? names[place][zh ? 0 : 1] + ' · ' : '';
   if (sample) {

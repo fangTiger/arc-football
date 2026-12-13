@@ -1,6 +1,7 @@
 import { setCityQueryState } from './query-state.js';
 export { latestCityQueryState } from './query-state.js';
 import { bus } from '../bus.js';
+import '../world/rewind-source.js';
 import { startBeatCache } from '../minigames/beat/session-cache.js';
 import { BlockClock, parseLog, pickTop, RollingStats } from '../chain/parse.js';
 import { rpc as readRpc } from '../chain/rpc.js';

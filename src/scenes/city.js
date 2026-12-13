@@ -17,9 +17,10 @@ import { BRIDGE } from '../world/catalog.js';
 import { createCityControls } from '../world/controls.js';
 import { createAmbientEntry } from '../world/ambient/entry.js';
 import { admitPoint, districtHeat, fogLevel, occupancy, placeForKind, signLevel } from '../world/data.js';
-import { classifySpectacle, createVolumeRecord } from '../world/spectacle-events.js';
+import { classifySpectacle, createSpectacleSchedule, createVolumeRecord } from '../world/spectacle-events.js';
 import { createAdaptiveSpectacles, SPECTACLE_WINDOW_MS } from '../world/spectacle-cadence.js';
 import { createSpectacleRenderer } from '../world/spectacle-render.js';
+import { cityRewind, recordRewindSample, recordRewindShow } from '../world/rewind-source.js';
 import { recentCityActivity, recentCityObservations } from '../chain/recent-city-activity.js';
 import { FEE_METER_INTERVAL, isFeeMeterActive, shouldPollFeeMeter, summarizeFeeHistory } from '../world/fee-meter.js';
 import { glowTex } from '../world/kit.js';
@@ -32,6 +33,7 @@ import { FOG_A, fogDensity } from '../world/atmos.js';
 import { createLighthouseRules } from '../venue/lighthouse/rules.js';
 import '../world/hud-common.css';
 import '../world/hud.css';
+import '../world/rewind-i18n.js';
 
 const fogFactors = [1, 1.9, 3.3];
 const signBrightness = [.42, .62, .83, 1.02, 1.22];
@@ -54,12 +56,18 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const running = () => active || Boolean(loan);
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
-  let lookup, ambient;
+  let lookup, ambient, rewind, rewindEntry, rewindFrame, rewindShows;
+  let rewindLoading = false, rewindFailed = false;
+  let rewindBursts = [], rewindLastPoint = {};
+  const recording = cityRewind();
   let roam, roamEntry, roamLabel, restoreRoamControls;
   const chaseSession = {};
   let roamLoading = false, roamFailed = false;
   let transitionCamera = false;
-  engine.onDegrade(() => world?.appearance.disableEffects());
+  engine.onDegrade(() => {
+    world?.appearance.disableEffects();
+    if (rewind) document.body.classList.remove('city-rewind-scan');
+  });
   let places, points, signMeshes, signTextures, dust, sampler;
   const samples = {};
   const newsSample = createNewsMapSample(publishSample);
@@ -144,7 +152,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       spectacles.observe(item, now, { place, position });
     }
     const record = feed?.rpcOk && volumeRecord.update(now, raw);
-    if (record) spectacles.observe(record, now);
+    if (record) {
+      recordRewindShow(Date.now(), record);
+      spectacles.observe(record, now);
+    }
   }
 
   function warmSpectacles() {
@@ -166,6 +177,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (!show) return;
     const { entry } = show;
     hud.broadcast.highlight(entry, now);
+    if (entry.tier === 'major' && (show.hash || show.sampleRef)) recordRewindShow(show.eventAt ?? Date.now(), entry, show);
     recentSpectacles.set(entry.place, { entry, at: Date.now() });
   }
 
@@ -188,11 +200,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function motionChanged() {
+    if (rewind) document.body.classList.toggle('city-rewind-scan', !low() && !motion.matches);
     if (motion.matches && active && !loan) world.places.lighthouse.beam.clear();
   }
 
   function visibilityChanged() {
-    if (document.hidden && active) clearSpectacles();
+    if (document.hidden && active) { rewind?.close(); clearSpectacles(); }
     syncFeeMeter();
   }
 
@@ -201,7 +214,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('city:status', setStatus);
   bus.on('city:events', addEvents);
   bus.on('tv', value => {
-    if (value) stopRoam();
+    if (value) { stopRoam(); rewind?.close(); }
+    syncRewindEntry();
     syncFeeMeter();
   });
   bus.on('lookup:open', async addr => {
@@ -215,6 +229,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         goToPlace: id => controls.enterPlace(id, true),
         onOpenStadium: address => changeScene('stadium', { addr: address }),
         onOpen() {
+          rewind?.close();
           hud.setLookupOpen(true);
           controls.lock(true);
         },
@@ -231,12 +246,17 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
   });
   bus.on('goal', payload => {
-    if (showSpectacles()) spectacles.observe({ kind: 'goal', payload }, performance.now());
+    const event = { kind: 'goal', payload };
+    const entry = classifySpectacle(event);
+    if (entry) recordRewindShow(Date.now(), entry);
+    if (showSpectacles()) spectacles.observe(event, performance.now());
   });
   bus.on('lang', () => {
     hud?.localize();
     ambient?.localize();
     localizeRoamEntry();
+    syncRewindEntry();
+    rewind?.localize();
     world?.localizeStreet();
     for (const texture of signTextures ?? []) texture.userData.localize();
     panelDirty = true;
@@ -322,11 +342,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     world.places.clock.setHead(height, t('cityHead'), blockSeconds(feed), beat);
   }
 
-  function publishSample(id, sample) {
+  function publishSample(id, sample, logs, matched) {
+    recordRewindSample(id, sample, logs, matched);
     if (id === 'exchange') {
       const perMinute = 60 * sample.count / (sample.blocks * (feed?.blockTime || .55));
       sample = { ...sample, perMinute };
-      world.places.exchange.setTicker(sample);
+      if (!rewind) world.places.exchange.setTicker(sample);
     }
     samples[id] = sample;
     if (showSpectacles()) {
@@ -342,6 +363,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function updateReadouts() {
+    if (rewindFrame) {
+      hud.data({ rewind: rewindFrame, heatMap: { places: rewindFrame.ratios }, low: low() });
+      panelDirty = false;
+      return;
+    }
     hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, low: low() });
     const rate = formatFxRate(settle?.rate);
     const head = feed?.head;
@@ -371,30 +397,34 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function updatePoints(now) {
     bursts = bursts.filter(p => now - p.at < pointLife);
     const pos = points.geometry.getAttribute('position'), color = points.geometry.getAttribute('color');
-    bursts.forEach((point, i) => {
+    const visible = rewindFrame ? rewindBursts : bursts;
+    visible.forEach((point, i) => {
       const { base } = places[point.id];
-      const phase = (now - point.at) / pointLife;
+      const phase = Math.max(0, now - point.at) / pointLife;
       pos.setXYZ(i, base.x + phase * 58, base.y + 10 + Math.sin(phase * Math.PI) * 40, base.z + phase * 32);
       const alpha = Math.sin(phase * Math.PI);
       color.setXYZ(i, dust.r * alpha, dust.g * alpha * 1.8, dust.b * alpha * 2);
     });
-    points.geometry.setDrawRange(0, bursts.length);
+    points.geometry.setDrawRange(0, visible.length);
     pos.needsUpdate = color.needsUpdate = true;
   }
 
-  function updateLights(dt, now, viewCamera) {
-    if (targetOcc) {
+  function updateLights(dt, now, viewCamera, shows) {
+    if (rewindFrame) {
+      rewindFrame.occupancy.forEach((value, i) => { FACADE_U.uOcc.value[i] = value; });
+    } else if (targetOcc) {
       const u = MathUtils.smoothstep(now - targetOcc.start, 0, 3000);
       targetOcc.to.forEach((n, i) => { FACADE_U.uOcc.value[i] = MathUtils.lerp(targetOcc.from[i], n, u); });
     }
     const wallTime = Date.now();
-    const fxHint = activeKeyHint('fx', wallTime);
-    const bazaarHint = activeKeyHint('bazaar', wallTime);
+    const fxHint = !rewindFrame && activeKeyHint('fx', wallTime);
+    const bazaarHint = !rewindFrame && activeKeyHint('bazaar', wallTime);
     const flash = hint => hint ? (1 - (wallTime - hint.at) / 10_000) * (.48 + .52 * Math.abs(Math.cos(now / 260))) : 0;
     world.places.fx.approvalHint(fxHint ? t('cityHintFx') : '', flash(fxHint));
     for (const [id, signs] of Object.entries(signMeshes)) {
       const count = samples[id]?.count;
-      const ratio = count == null ? heatMap.places[id] ?? 0 : Math.log2(1 + count);
+      const ratio = rewindFrame ? rewindFrame.ratios[id] ?? 0
+        : count == null ? heatMap.places[id] ?? 0 : Math.log2(1 + count);
       const glow = signBrightness[signLevel(ratio)] * (ratio > 2 && !reduced ? 1 + .14 * Math.sin(now / 350) : 1)
         + (id === 'bazaar' ? flash(bazaarHint) * 1.35 : 0);
       world.places[id].activity?.(glow);
@@ -403,23 +433,25 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         else material.color.setScalar(userData.sign * glow);
       }
     }
-    const shows = spectacles.update(now);
     const staticMotion = motion.matches;
     const stadiumShow = staticMotion || low() ? null : shows.find(show => show.entry.place === 'stadium');
     spectacleRenderer.update(shows, now, viewCamera, { low: low(), reduced: staticMotion }, roam?.paintChase);
     points.visible = !staticMotion;
+    if (rewindFrame) rewindBursts = rewindBursts.filter(point => now - point.at < pointLife);
     updatePoints(now);
     world.update(now / 1000, {
       camera: transitionCamera ? undefined : viewCamera, reduced,
       quality: builtLow ? 'low' : engine.stats().quality,
       trafficBodies: !loan,
+      trafficReplay: rewindFrame?.total,
       streetDetails: active && !switching && !loan && !low(),
-      led: signBrightness[signLevel(heatMap.places.stadium ?? 0)],
-      mintHeat: signLevel(heat.mint?.ratio ?? 0),
-      beatAge: (now - beatAt) / 1000,
+      led: signBrightness[signLevel((rewindFrame?.ratios ?? heatMap.places).stadium ?? 0)],
+      mintHeat: signLevel(rewindFrame ? rewindFrame.ratios.mint ?? 0 : heat.mint?.ratio ?? 0),
+      beatAge: rewindFrame ? Infinity : (now - beatAt) / 1000,
       eventPhase: stadiumShow ? (now - stadiumShow.at) / (stadiumShow.until - stadiumShow.at) : 1,
       eventTier: stadiumShow?.entry.tier === 'major' ? 'gold' : undefined,
-      fx: staticMotion ? 0 : Math.max(0, 1 - (now - fxAt) / 3600),
+      fx: staticMotion ? 0 : rewindFrame ? Number(shows.some(show => show.entry.kind === 'fx.settle'))
+        : Math.max(0, 1 - (now - fxAt) / 3600),
     });
     if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt);
   }
@@ -452,12 +484,121 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   let placeContext;
+  function canOpenRewind() {
+    return active && !switching && !loan && !roam && !roamLoading && !hud?.tv() &&
+      !lookup && !ambient?.running && !controls?.touring;
+  }
+
+  function syncRewindEntry() {
+    if (!rewindEntry) return;
+    const range = recording.bounds();
+    const ready = recording.available();
+    rewindEntry.hidden = !canOpenRewind();
+    rewindEntry.disabled = !ready || rewindLoading;
+    rewindEntry.textContent = t('cityRewindEntry');
+    rewindEntry.title = t(rewindLoading ? 'cityRewindLoading' : rewindFailed ? 'cityRewindRetry'
+      : ready ? 'cityRewindCoverage' : 'cityRewindWait', { n: Math.floor((range.to - range.from) / 60_000) });
+    rewindEntry.setAttribute('aria-expanded', String(Boolean(rewind)));
+    rewindEntry.setAttribute('aria-label', rewindEntry.textContent + ' · ' + rewindEntry.title);
+  }
+
+  function clearRewindEffects() {
+    rewindShows?.clear();
+    rewindBursts = [];
+    rewindLastPoint = {};
+    spectacleRenderer.clear();
+  }
+
+  function showRewindFrame(at, counts) {
+    const ratios = Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, Math.log2(1 + count)]));
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const districts = {};
+    for (const [id, ratio] of Object.entries(ratios)) {
+      const district = places[id]?.district;
+      districts[district] = Math.max(districts[district] ?? 0, ratio);
+    }
+    rewindFrame = { at, counts, ratios, total,
+      occupancy: Object.keys(DISTRICT_INDEX).map(key => occupancy(districts[key] ?? 0)) };
+    if (!motion.matches) {
+      const now = performance.now();
+      for (const [id, count] of Object.entries(counts)) {
+        if (!admitPoint(id, now, rewindLastPoint, rewindBursts.length)) continue;
+        rewindLastPoint[id] = now;
+        const points = Math.min(5, count, 120 - rewindBursts.length);
+        for (let i = 0; i < points; i++) {
+          rewindBursts.push({ id, at: now - i * 85 });
+        }
+      }
+    }
+    updateReadouts();
+  }
+
+  function restoreLive() {
+    clearRewindEffects();
+    rewind = rewindFrame = rewindShows = null;
+    document.body.classList.remove('city-rewinding', 'city-rewind-scan');
+    const now = performance.now();
+    hud.broadcast.rewind(undefined, false);
+    hud.broadcast.update(now);
+    if (targetOcc) {
+      targetOcc.to.forEach((value, i) => { FACADE_U.uOcc.value[i] = value; });
+      targetOcc = null;
+    }
+    if (samples.exchange) world.places.exchange.setTicker(samples.exchange);
+    updateTower(false);
+    updateReadouts();
+    syncRewindEntry();
+  }
+
+  async function toggleRewind() {
+    if (rewind) { rewind.close(true); return; }
+    if (!canOpenRewind() || rewindLoading || !recording.available()) return;
+    const current = epoch, request = navigation;
+    rewindLoading = true;
+    rewindFailed = false;
+    syncRewindEntry();
+    try {
+      const { createRewindPanel } = await import('../world/rewind-panel.js');
+      if (current !== epoch || request !== navigation || roamLoading || !canOpenRewind()) return;
+      rewindShows = createSpectacleSchedule(undefined, { replay: true });
+      rewind = createRewindPanel(recording, {
+        attach: hud.attachRewind,
+        focus: id => controls.select(id, { useSnapshot: true }),
+        frame: showRewindFrame,
+        show: ({ entry }) => rewindShows.start({ ...entry, rewind: true }, performance.now()),
+        reset: clearRewindEffects,
+        restore: restoreLive,
+        returnFocus: value => { if (value) rewindEntry.focus({ preventScroll: true }); },
+      });
+      document.body.classList.add('city-rewinding');
+      document.body.classList.toggle('city-rewind-scan', !low() && !motion.matches);
+      hud.broadcast.rewind(undefined, true);
+    } catch (error) {
+      if (rewindFrame) restoreLive();
+      rewindFailed = true;
+      console.warn('城市时光机加载失败：', error);
+    } finally {
+      rewindLoading = false;
+      syncRewindEntry();
+    }
+  }
+
+  function rewindKeys(event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.target?.closest?.('input:not(.city-rewind-scrub), textarea, select, [contenteditable]')) return;
+    if (event.key.toLowerCase() === 't' && canOpenRewind()) {
+      if (!event.repeat) void toggleRewind();
+    } else if (!rewind?.key(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function localizeRoamEntry() {
     if (roamLabel) roamLabel.textContent = t(roamLoading ? 'cityRoamLoading' : roamFailed ? 'cityRoamRetry' : 'cityRoam');
   }
 
   function canStartRoam() {
-    return !compact.matches && active && !switching && !loan && !lookup && !ambient?.running && !visit?.focus && controls?.canRoam;
+    return !compact.matches && active && !switching && !loan && !lookup && !ambient?.running && !rewind && !visit?.focus && controls?.canRoam;
   }
 
   async function startRoam() {
@@ -570,7 +711,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     });
     if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, places, hud,
       getSpectacles: spectacles.update,
-      canStart: () => active && !switching && !loan && !lookup && !roam,
+      canStart: () => active && !switching && !loan && !lookup && !roam && !rewind,
     });
     roamEntry = document.createElement('button');
     roamEntry.type = 'button';
@@ -581,7 +722,21 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     roamEntry.append(roamLabel);
     localizeRoamEntry();
     hud.attachRoamEntry(roamEntry);
+    rewindEntry = document.createElement('button');
+    rewindEntry.id = 'city-rewind-entry';
+    rewindEntry.type = 'button';
+    rewindEntry.hidden = true;
+    rewindEntry.setAttribute('aria-keyshortcuts', 'T');
+    rewindEntry.onclick = toggleRewind;
+    document.getElementById('lookupBtn').before(rewindEntry);
+    window.addEventListener('keydown', rewindKeys, true);
     if (window.__cityE2E) {
+      window.__debug.rewindSeed = (minutes, options) => {
+        void import('../world/rewind-debug.js').then(({ seedRewind }) => {
+          seedRewind(recording, minutes, options);
+          syncRewindEntry();
+        });
+      };
       window.__debug.roam = () => roam?.snapshot() ?? {
         camera: camera.position.toArray(), fov: camera.fov, stats: engine.stats(),
       };
@@ -631,16 +786,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     scene.fog.density = fogDensity.value = roam ? Math.max(density, .00023) : density;
   }
 
-  function stepWorld(dt, now, viewCamera, mapHud) {
+  function stepWorld(dt, now, viewCamera, mapHud, shows = spectacles.update(now)) {
     const previousHeight = towerClock.height;
     const beat = towerClock.update(feed, now, status?.interval, motion.matches || document.hidden);
     if (beat) {
       beatAt = now;
       if (mapHud) hud.beat();
     }
-    if (towerClock.height !== previousHeight || (panelDirty && !switching)) updateTower(beat);
-    if (panelDirty && !switching) updateReadouts();
-    updateLights(dt, now, viewCamera);
+    if (!rewindFrame && (towerClock.height !== previousHeight || (panelDirty && !switching))) updateTower(beat);
+    if (panelDirty && !switching && !rewindFrame) updateReadouts();
+    updateLights(dt, now, viewCamera, shows);
     syncFeeMeter();
     if (!switching) {
       if (meterActive) void pollFeeMeter(now);
@@ -649,6 +804,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function parkMap(preserve) {
+    rewind?.close();
+    syncRewindEntry();
     stopRoam();
     clearSpectacles();
     ambient?.stop();
@@ -671,6 +828,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     syncFogDensity();
     engine.setGrade(CITY_GRADE);
     controls.activate();
+    syncRewindEntry();
   }
 
   const city = {
@@ -753,6 +911,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world.bridgeTraffic.clear();
     },
     dispose() {
+      rewind?.close();
+      rewindEntry?.remove();
+      rewindEntry = null;
+      window.removeEventListener('keydown', rewindKeys, true);
       stopRoam();
       roamEntry = roamLabel = null;
       roamLoading = roamFailed = false;
@@ -791,7 +953,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
     update(dt, now) {
       if (loan) return;
-      if (low() && !builtLow && !switching && !roam) {
+      if (low() && !builtLow && !switching && !roam && !rewind) {
         // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
         const inspection = hud.inspection;
         city.suspend();
@@ -799,13 +961,24 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         city.mount({ route: visit, go: changeScene, useSnapshot: Boolean(inspection) });
         if (inspection) hud.inspect(inspection.id, inspection.render);
       }
-      if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
+      if (now >= nextClock) {
+        nextClock = now + 1000;
+        hud.clock();
+        syncRewindEntry();
+      }
       if (recentPlace && !switching) {
         hud.recent(recentPlace);
         recentPlace = null;
       }
       startSpectacle(now);
-      hud.spectacles(spectacles.update(now), now);
+      if (rewind && !canOpenRewind()) rewind.close();
+      rewind?.update(dt);
+      const shows = rewindShows ? rewindShows.update(now) : spectacles.update(now);
+      if (rewind) {
+        const entry = shows.findLast(show => show.entry.tier === 'major')?.entry ?? shows.at(-1)?.entry;
+        hud.broadcast.rewind(entry, true);
+      }
+      hud.spectacles(shows, now);
       if (roamEntry) roamEntry.hidden = !canStartRoam();
       if (roam) roam.update(dt, now);
       else {
@@ -813,7 +986,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         if (!ambient?.running) controls.update(dt, now);
       }
       hud.broadcast.update(now);
-      stepWorld(dt, now, camera, true);
+      stepWorld(dt, now, camera, true, shows);
     },
     get hover() { return controls?.hover; },
     watchView: () => active && !loan && hud && {
@@ -825,8 +998,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },
     aimCamera(camera) { world.updateView(camera); },
     setTransition(value, usesFlightCamera = false) {
-      if (value) stopRoam();
+      if (value) { rewind?.close(); stopRoam(); }
       switching = value;
+      syncRewindEntry();
       if (value && active) clearSpectacles();
       transitionCamera = value && usesFlightCamera;
       syncFeeMeter();

@@ -245,3 +245,10 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
   .city-labels .city-pin[data-spectacle]::before { animation: none; opacity: .5; }
   .city-spectacle-note { opacity: 1!important; }
 }
+
+body[data-audio-place=map].city-active:not(.tv,.city-transition,.city-roaming)>#tools>#city-rewind-entry:not([hidden]) {
+  display:block!important;
+}
+#tools #city-rewind-entry {font-variant-numeric:tabular-nums}
+#tools #city-rewind-entry:disabled {opacity:.55;cursor:default}
+#tools #city-rewind-entry[aria-expanded=true] {color:var(--cy);border-color:#8fe3ff80}

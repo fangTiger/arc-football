@@ -295,9 +295,11 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
 
   function updateData(value) {
     data = value;
-    brandReadout.network(value.feed);
-    const values = pulseValues(value);
-    values.forEach((text, i) => { pulseCells[i].val.textContent = text; });
+    brandReadout.network(value.feed, value.rewind);
+    const values = value.rewind
+      ? ['', count(value.rewind.total), '', '', '']
+      : pulseValues(value);
+    values.forEach((text, i) => { if (pulseCells[i].val.textContent !== text) pulseCells[i].val.textContent = text; });
     pulseCells[2].text.hidden = values[2] === t('cityQuiet');
     pulseCells.at(-1).text.hidden = values.at(-1) !== t('cityStats');
     updateClock();
@@ -305,10 +307,10 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   }
 
   function updateClock() {
-    const now = Date.now();
+    const now = data.rewind?.at ?? Date.now();
     brandReadout.clock(now);
     for (const cell of pulseCells) {
-      const label = pulseLabel(cell.key, openedAt, now);
+      const label = data.rewind ? t('cityRewindActivity') : pulseLabel(cell.key, openedAt, now);
       if (cell.text.textContent !== label) cell.text.textContent = label;
     }
   }
@@ -346,7 +348,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
       return;
     }
     const now = Date.now();
-    const activity = recentActivity?.(place.id, now);
+    const activity = data.rewind ? null : recentActivity?.(place.id, now);
     const minutes = activity && Math.floor((now - activity.at) / 60_000);
     const recentChanged = activity !== hoverActivity || minutes !== hoverMinutes;
     if (recentChanged || force) {
@@ -381,6 +383,16 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     attachRoamEntry(button) {
       button.prepend(brandArt('.city-roam-icon'));
       brandActions.insertBefore(button, overview);
+    },
+    attachRewind(panel, badge) {
+      root.append(panel);
+      brandActions.append(badge);
+      labelObstacles.push(panel);
+      return () => {
+        labelObstacles.splice(labelObstacles.indexOf(panel), 1);
+        panel.remove();
+        badge.remove();
+      };
     },
     attachAmbientHint(hint) { onboarding.after(hint); },
     get hintsDone() { return onboarding.hidden; },
@@ -473,7 +485,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         const visible = label.spectacle || (selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
           : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned'));
         // 被点中的场所由右侧介绍卡显示名字，地图上的名字隐藏。
-        if (focus?.id === id) { el.hidden = true; continue; }
+        if (focus?.id === id && !(data.rewind && label.spectacle)) { el.hidden = true; continue; }
         projected.copy(point).project(camera);
         if (selectedDistrict && visible) {
           projected.x = Math.max(-.86, Math.min(.86, projected.x));
@@ -490,7 +502,9 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         if (metric) {
           const stamp = data.samples?.newsstand?.time;
           const utilization = data.samples?.lending?.utilization;
-          const text = id === 'council' ? placeSummary(places[id], data)
+          const text = data.rewind
+            ? (data.rewind.counts[id] ? placeSummary(places[id], data) : '')
+            : id === 'council' ? placeSummary(places[id], data)
             : id === 'lending' && utilization != null ? count(utilization * 100) + '%'
             : id === 'newsstand' && stamp != null ? newsTime(stamp) : ratio ? ratio.toFixed(2) + '×' : '';
           if (metric.textContent !== text) {

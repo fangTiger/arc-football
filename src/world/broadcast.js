@@ -5,27 +5,35 @@ import { broadcastEvent, broadcastText, broadcastTime } from './broadcast-text.j
 
 export function createBroadcast({ element, button, select, reduced }) {
   const root = element('section', 'city-broadcast city-glass');
-  const message = button('', () => { if (shown) select(shown.place); }, 'city-broadcast-message');
+  const message = button('', () => { const entry = replay ? replay.entry : shown; if (entry) select(entry.place); }, 'city-broadcast-message');
   const label = element('span', 'city-broadcast-label');
   const age = element('span', 'city-broadcast-age');
   const heartbeat = button('', () => select('clock'), 'city-heart');
   root.append(label, message, age, heartbeat);
   const queue = createBroadcastQueue();
-  let shown, height, elapsed, connected;
+  let shown, height, elapsed, connected, replay;
 
   function paint() {
     label.textContent = lang() === 'zh' ? '城市广播' : 'City feed';
-    const text = broadcastText(shown, lang(), connected);
-    age.textContent = elapsed == null ? '' : broadcastTime(elapsed, lang());
+    const text = replay ? (replay.entry ? broadcastText(replay.entry, lang(), true) : t('cityRewindStatus'))
+      : broadcastText(shown, lang(), connected);
+    age.textContent = replay || elapsed == null ? '' : broadcastTime(elapsed, lang());
     if (message.textContent !== text) message.title = message.textContent = text;
-    message.disabled = !shown;
-    heartbeat.textContent = height ? '#' + count(height) : '—';
+    message.disabled = replay ? !replay.entry : !shown;
+    heartbeat.textContent = replay ? '⟲' : height ? '#' + count(height) : '—';
     heartbeat.setAttribute('aria-label', t('cityAbout') + ' · ' + heartbeat.textContent);
   }
 
   return {
     root,
     localize: paint,
+    rewind(entry, active) {
+      if (Boolean(replay) === active && replay?.entry === entry) return;
+      replay = active ? { entry } : null;
+      message.getAnimations().forEach(animation => animation.cancel());
+      heartbeat.getAnimations().forEach(animation => animation.cancel());
+      paint();
+    },
     head(value, ready) {
       if (height === value && connected === ready) return;
       height = value;
@@ -33,7 +41,7 @@ export function createBroadcast({ element, button, select, reduced }) {
       paint();
     },
     beat() {
-      if (reduced) return;
+      if (reduced || replay) return;
       heartbeat.getAnimations().forEach(animation => animation.cancel());
       heartbeat.animate([{ boxShadow: '0 0 26px #7fe3ff' }, { boxShadow: '0 0 0 #0000' }], { duration: 420 });
     },
@@ -48,6 +56,7 @@ export function createBroadcast({ element, button, select, reduced }) {
     },
     sample(place, sample) { queue.push({ place, sample }, performance.now()); },
     update(now) {
+      if (replay) return;
       const live = queue.read(now);
       const latest = live ? null : queue.latest(now);
       const next = live ?? latest?.entry;

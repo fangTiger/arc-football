@@ -484,11 +484,11 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
       return { near: nearIds.length, far: lods.length - nearIds.length, keep, nearIds };
     },
     update(t, opts = {}) {
-      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t); shipInfo.update(t); street.update(t, opts.reduced); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
+      flows.update(t, opts.fx ?? 0); bridgeTraffic.update(t, opts.trafficReplay == null); shipInfo.update(t); street.update(t, opts.reduced); ground.uniforms.uT.value = opts.beatAge ?? 10; leds.update(t);
       skyTime.value = opts.reduced ? -1 : t;
       if (harbourTime) harbourTime.value = opts.reduced ? -1 : t;
       if (opts.camera) updateView(opts.camera);
-      ambientTraffic.update(opts.reduced ? 0 : t, opts.quality ?? quality, opts.trafficBodies);
+      ambientTraffic.update(opts.reduced ? 0 : t, opts.quality ?? quality, opts.trafficBodies, opts.trafficReplay);
       if (opts.camera) street.updateDetails(opts.camera.position, opts.streetDetails);
       for (const p of Object.values(places)) p.update?.(t, opts);
     } };

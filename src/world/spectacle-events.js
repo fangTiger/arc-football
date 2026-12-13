@@ -28,9 +28,9 @@ export function spectacleAmount(event, place) {
   return { entry, amount, floor, majorFloor, absolute, key: kind + ':' + entry.place };
 }
 
-export function classifySpectacle(event) {
+export function classifySpectacle(event, place) {
   if (event.animate === false || event.backfilled) return null;
-  const value = spectacleAmount(event);
+  const value = spectacleAmount(event, place);
   if (!value || value.amount < value.floor) return null;
   return { ...value.entry, tier: value.amount >= value.absolute ? 'major' : 'medium' };
 }
@@ -47,7 +47,7 @@ const limits = {
   medium: { max: 4, duration: 3600, cooldown: 18_000 },
 };
 
-export function createSpectacleSchedule(spacing = { major: 35_000, medium: 8000 }) {
+export function createSpectacleSchedule(spacing = { major: 35_000, medium: 8000 }, { replay = false } = {}) {
   const active = [], lastTier = {}, nextPlace = new Map();
   function update(now) {
     for (let i = active.length - 1; i >= 0; i--) {
@@ -63,12 +63,19 @@ export function createSpectacleSchedule(spacing = { major: 35_000, medium: 8000 
     update, ready,
     start(entry, now, position) {
       const { tier, place } = entry;
-      if (!ready(tier, now, place)) return null;
-      const { duration, cooldown } = limits[tier];
+      if (!replay && !ready(tier, now, place)) return null;
+      const limit = limits[tier];
       update(now);
-      lastTier[tier] = now;
-      nextPlace.set(place, now + cooldown);
-      const show = { entry, at: now, until: now + duration, position };
+      if (replay) {
+        const samePlace = active.findIndex(show => show.entry.place === place && show.entry.tier === tier);
+        if (samePlace >= 0) active.splice(samePlace, 1);
+        const lane = active.filter(show => show.entry.tier === tier);
+        if (lane.length >= limit.max) active.splice(active.indexOf(lane[0]), 1);
+      } else {
+        lastTier[tier] = now;
+        nextPlace.set(place, now + limit.cooldown);
+      }
+      const show = { entry, at: now, until: now + limit.duration, position };
       active.push(show);
       return show;
     },
