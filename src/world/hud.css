@@ -3,6 +3,7 @@ body.city-active #gl{touch-action:none}
 body.city-active.lookup-open #gl{pointer-events:none}
 .city-brand button{margin-top:8px}
 .city-brand .city-watch{margin-right:8px}
+.city-brand .city-roam-entry{margin-left:8px;color:#f5cc9a;border-color:#dcb48766}
 @media(max-width:767px){.city-brand .city-watch{display:none}}
 .city-hud .city-broadcast{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;width:min(590px,calc(100vw - 1040px));z-index:2;font-size:13px;overflow:hidden;padding:3px 5px 3px 9px}
 .city-hud .city-broadcast-message{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;background:transparent;text-align:left}
@@ -120,14 +121,14 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
   box-shadow: inset -3px -2px currentColor;
 }
 @media (min-width: 651px) and (pointer: fine) {
-  body.city-active:not(.tv, .city-transition) > #tools > #city-ambient-toggle {
+  body.city-active:not(.tv, .city-transition, .city-roaming) > #tools > #city-ambient-toggle {
     display: inline-flex !important;
     align-items: center;
     gap: 5px;
     color: #ffe3bb;
     border-color: #a6805378;
   }
-  body.city-active:not(.tv, .city-transition) > #tools > #city-ambient-toggle:hover {
+  body.city-active:not(.tv, .city-transition, .city-roaming) > #tools > #city-ambient-toggle:hover {
     border-color: #e0b37b;
   }
 }

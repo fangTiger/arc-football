@@ -43,7 +43,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const camera = new PerspectiveCamera(38, innerWidth / innerHeight, 3, 30_000);
   const net = pickNet(location.search);
   const contracts = REGISTRY[net.key]?.contracts ?? {};
-  const phone = matchMedia('(pointer: coarse), (max-width: 650px)').matches;
+  const compact = matchMedia('(pointer: coarse), (max-width: 650px)');
+  const phone = compact.matches;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const reduced = motion.matches;
   const low = () => phone || engine.degraded;
@@ -54,6 +55,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let lookup, ambient;
+  let roam, roamEntry, restoreRoamControls;
+  let roamLoading = false, roamFailed = false;
   let transitionCamera = false;
   engine.onDegrade(() => world?.appearance.disableEffects());
   let places, points, signMeshes, signTextures, dust, sampler;
@@ -62,7 +65,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
   let beatAt = -Infinity, fxAt = -Infinity, spectacleRenderer;
   const spectacles = createAdaptiveSpectacles(), recentSpectacles = new Map();
-  const showSpectacles = () => active && !switching && !loan && !document.hidden;
+  const showSpectacles = () => active && !switching && !loan && !roam && !document.hidden;
   let settle, settleAt, lastPoint = {}, bursts = [], panelDirty = true, targetOcc;
   let nextFog = 0, pendingFog, epoch = 0, navigation = 0;
   let nextMeter = 0, pendingMeter, meterActive = false;
@@ -190,9 +193,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('city:heat', setHeat);
   bus.on('city:status', setStatus);
   bus.on('city:events', addEvents);
-  bus.on('tv', syncFeeMeter);
+  bus.on('tv', value => {
+    if (value) stopRoam();
+    syncFeeMeter();
+  });
   bus.on('lookup:open', async addr => {
-    if (!active || switching || loan || ambient?.running) return;
+    if (!active || switching || loan || roam || ambient?.running) return;
     const { signal } = placeContext;
     try {
       const { getSharedLookup } = await import('../ui/lookup.js');
@@ -223,6 +229,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('lang', () => {
     hud?.localize();
     ambient?.localize();
+    localizeRoamEntry();
     world?.localizeStreet();
     for (const texture of signTextures ?? []) texture.userData.localize();
     panelDirty = true;
@@ -421,7 +428,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (warming) return warming;
     const stadium = stadiumScene();
     const current = epoch;
-    const allowed = () => active && !switching && current === epoch;
+    const allowed = () => active && !switching && !roam && !roamLoading && current === epoch;
     warming = (async () => {
       if (!stadium.mounted && !warmed) warmed = await warmStadium(engine, stadium, allowed);
       if (allowed() && stadium.mounted) await stadiumTransition().prewarm();
@@ -433,11 +440,74 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     clearTimeout(idle);
     idle = setTimeout(() => {
       idle = null;
-      if (active && !switching) void prewarm();
+      if (active && !switching && !roam && !roamLoading) void prewarm();
     }, 3000);
   }
 
   let placeContext;
+  function localizeRoamEntry() {
+    if (roamEntry) roamEntry.textContent = t(roamLoading ? 'cityRoamLoading' : roamFailed ? 'cityRoamRetry' : 'cityRoam');
+  }
+
+  function canStartRoam() {
+    return !compact.matches && active && !switching && !loan && !lookup && !ambient?.running && !visit?.focus && controls?.canRoam;
+  }
+
+  async function startRoam() {
+    if (!canStartRoam() || roamLoading || roam) return;
+    const current = epoch, request = navigation, button = roamEntry;
+    roamLoading = button.disabled = true;
+    roamFailed = false;
+    localizeRoamEntry();
+    let assets;
+    try {
+      const { createRoam, loadRoamAssets, warmRoamCity } = await import('../world/roam/index.js');
+      if (current !== epoch || request !== navigation || !canStartRoam()) return;
+      assets = await loadRoamAssets();
+      if (current !== epoch || request !== navigation || !canStartRoam()) return;
+      warmRoamCity(scene, camera, engine, world);
+      restoreRoamControls = controls.pauseForAmbient();
+      roam = createRoam({ scene, camera, engine, world, places, motion, assets,
+        canEnter: controls.canEnter,
+        readouts: () => ({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples }),
+        exit: () => stopRoam(true),
+        enter: id => { stopRoam(); controls.enterPlace(id); },
+      });
+      assets = null;
+      clearSpectacles();
+      hud.show(false);
+      syncFogDensity();
+    } catch (error) {
+      if (button === roamEntry) {
+        restoreRoamControls?.();
+        restoreRoamControls = null;
+        roamFailed = true;
+      }
+      console.warn('道路漫游加载失败：', error);
+    } finally {
+      assets?.dispose();
+      if (button === roamEntry) {
+        roamLoading = button.disabled = false;
+        localizeRoamEntry();
+      }
+    }
+  }
+
+  function stopRoam(focusEntry = false) {
+    if (!roam) return;
+    roam.dispose();
+    roam = null;
+    restoreRoamControls();
+    restoreRoamControls = null;
+    syncFogDensity();
+    if (active && !loan) {
+      hud.show(true);
+      world.updateView(camera);
+      warmSoon();
+      if (focusEntry) roamEntry.focus({ preventScroll: true });
+    }
+  }
+
   function prepare(ctx) {
     if (world) return;
     builtLow = low();
@@ -488,8 +558,20 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     });
     if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, places, hud,
       getSpectacles: spectacles.update,
-      canStart: () => active && !switching && !loan && !lookup,
+      canStart: () => active && !switching && !loan && !lookup && !roam,
     });
+    roamEntry = document.createElement('button');
+    roamEntry.type = 'button';
+    roamEntry.className = 'city-roam-entry';
+    roamEntry.hidden = !canStartRoam();
+    roamEntry.onclick = startRoam;
+    localizeRoamEntry();
+    hud.attachRoamEntry(roamEntry);
+    if (window.__cityE2E) {
+      if (window.__cityE2E) window.__debug.roam = () => roam?.snapshot() ?? {
+        camera: camera.position.toArray(), fov: camera.fov, stats: engine.stats(),
+      };
+    }
     controls.route({ focus: null }, true);
     window.__debug.placeScreen = id => controls.screenOf(id);
     window.__debug.marketMap = () => ({
@@ -527,7 +609,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function syncFogDensity() {
     const scale = loan ? 1 : CITY_FOG_SCALE;
-    scene.fog.density = fogDensity.value = FOG_A * fogFactors[fog ?? 0] * scale;
+    const density = FOG_A * fogFactors[fog ?? 0] * scale;
+    scene.fog.density = fogDensity.value = roam ? Math.max(density, .00023) : density;
   }
 
   function stepWorld(dt, now, viewCamera, mapHud) {
@@ -548,6 +631,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function parkMap(preserve) {
+    stopRoam();
     clearSpectacles();
     ambient?.stop();
     parked = preserve;
@@ -626,7 +710,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       warmSoon();
       bus.emit('watch:map');
     },
-    onRoute(route) { ambient?.stop(); lookup?.close(); visit = route; navigation++; controls.route(route); prioritizeSample(); },
+    onRoute(route) { stopRoam(); ambient?.stop(); lookup?.close(); visit = route; navigation++; controls.route(route); prioritizeSample(); },
     suspend({ to } = {}) {
       navigation++;
       active = false;
@@ -641,6 +725,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world.bridgeTraffic.clear();
     },
     dispose() {
+      stopRoam();
+      roamEntry = null;
+      roamLoading = roamFailed = false;
       document.removeEventListener('visibilitychange', visibilityChanged);
       motion.removeEventListener('change', motionChanged);
       pendingMeter?.abort();
@@ -676,7 +763,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
     update(dt, now) {
       if (loan) return;
-      if (low() && !builtLow && !switching) {
+      if (low() && !builtLow && !switching && !roam) {
         // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
         city.suspend();
         city.dispose();
@@ -689,8 +776,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       }
       startSpectacle(now);
       hud.spectacles(spectacles.update(now), now);
-      ambient?.update(now);
-      if (!ambient?.running) controls.update(dt, now);
+      if (roamEntry) roamEntry.hidden = !canStartRoam();
+      if (roam) roam.update(dt, now);
+      else {
+        ambient?.update(now);
+        if (!ambient?.running) controls.update(dt, now);
+      }
       hud.broadcast.update(now);
       stepWorld(dt, now, camera, true);
     },
@@ -699,11 +790,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       attach: hud.attachWatch, focused: hud.panelFocus, scene, camera, places, reduced,
       placeName: id => t('cityPlace_' + id),
     },
-    renderStats() { return world && { lod: world.lodStats() }; },
+    renderStats() { return world && { lod: world.lodStats(), roadSurface: world.roadSurface }; },
     lookTarget() { return controls.target; },
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },
     aimCamera(camera) { world.updateView(camera); },
     setTransition(value, usesFlightCamera = false) {
+      if (value) stopRoam();
       switching = value;
       if (value && active) clearSpectacles();
       transitionCamera = value && usesFlightCamera;

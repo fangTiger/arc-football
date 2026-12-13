@@ -359,6 +359,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   localize();
   return {
     tv: isTv,
+    attachRoamEntry(button) { brand.append(button); },
     attachAmbientHint(hint) { onboarding.after(hint); },
     get hintsDone() { return onboarding.hidden; },
     interact(value) { actions = value; },

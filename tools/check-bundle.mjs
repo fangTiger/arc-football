@@ -65,13 +65,20 @@ const onchainShellJsBudget = 2_000;
 export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget);
 // 同一批外壳加上它们的样式。
 const onchainShellTotalBudget = 2_200;
-budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget);
+// GLTFLoader 仍是动态依赖。Three.js 的单体内核共用分块因车模支持增加约 10.7 kB gzip，
+// 首包 JS 仍用现行上限，只有包含样式的上限需另补约 0.6 kB。
+const roamSharedThreeBudget = 10_900;
+const roamShellTotalBudget = 650;
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget);
 const about = manifest['src/world/about.js'];
 assert.ok(about?.isDynamicEntry && !initial.includes(about.file), '简介文案应按需加载');
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
 export const beforeBazaarKeysGzip = 206_300;
 log('第八期首包增量约 ' + (initialGzip - beforeBazaarKeysGzip) + ' B gzip');
-const city = manifest['src/scenes/city.js'].file;
+// 漫游静态复用路网和场地数据后，Rollup 可用共用分块名记录城市入口。
+const cityEntry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'city');
+assert.ok(cityEntry && manifest[cityEntry].isDynamicEntry, '构建清单缺少城市动态入口');
+const city = manifest[cityEntry].file;
 assert.match(city, /^assets\/city-[^/]+\.js$/);
 // 城市原预算加上远景合批、贴图采样和切换逻辑的 1.5 kB；外观及内景仍分别计算。
 // 地图介绍卡、放映入口和取景逻辑新增 0.5 kB 余量。
@@ -100,9 +107,19 @@ const venueSitesBudget = 9_300; // 场地共用路缘、前庭视廊和窄屏取
 const exchangeFxCityBudget = 1_200;
 // 实例着色器、自适应分级与双语近期提示随地图加载。
 const citySpectacleBudget = 9_000;
+// 统一路面覆盖图、路口标线和漫游启停控制随地图加载。
+const roamingRoadBudget = 4_200;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
+const mapFiles = related(cityEntry);
+const roaming = 'src/world/roam/index.js';
+assert.ok(manifest[roaming]?.isDynamicEntry && manifest[cityEntry].dynamicImports?.includes(roaming),
+  '城市必须按需加载漫游入口');
+for (const file of [manifest[roaming].file, ...(manifest[roaming].css ?? [])]) {
+  assert.ok(!mapFiles.includes(file) && !initial.includes(file), '首包和地图不得预载漫游脚本或样式');
+}
+budget('城市漫游及专用分块', related(roaming, [...initial, ...mapFiles]), 58_000);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -241,14 +258,14 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
 
 const gallery = 'src/venue/gallery/index.js';
 assert.ok(interiors.includes(gallery) && manifest[gallery]?.isDynamicEntry, '画廊应按需加载');
-assert.ok(!initial.includes(manifest[gallery].file) && !related('src/scenes/city.js').includes(manifest[gallery].file),
+assert.ok(!initial.includes(manifest[gallery].file) && !mapFiles.includes(manifest[gallery].file),
   '首包和地图不得预载画廊内景');
 budget('画廊入口与样式', [manifest[gallery].file, ...(manifest[gallery].css ?? [])], 20_000);
 budget('画廊及所需分块', [...new Set([...venueFiles(gallery), ...related(liveQuery, initial)])], 80_000);
 
 const newsstand = 'src/venue/newsstand/index.js';
 assert.ok(interiors.includes(newsstand) && !initial.includes(manifest[newsstand].file), '报刊亭分块应按需加载');
-assert.ok(!related('src/scenes/city.js', initial).includes(manifest[newsstand].file), '地图不得预加载报刊亭内景');
+assert.ok(!mapFiles.includes(manifest[newsstand].file), '地图不得预加载报刊亭内景');
 budget('报刊亭入口与样式', [manifest[newsstand].file, ...(manifest[newsstand].css ?? [])], 80_000);
 budget('报刊亭及所需分块', venueFiles(newsstand), 80_000);
 
@@ -300,7 +317,7 @@ const beatEntry = manifest[beat];
 const arcadeFiles = related(arcade);
 assert.ok(beatEntry?.isDynamicEntry && Object.values(manifest).some(asset =>
   arcadeFiles.includes(asset.file) && asset.dynamicImports?.includes(beat)), '链上节拍应随街机按需加载');
-for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', arcade]) {
+for (const entry of ['index.html', cityEntry, 'src/city/bus.js', arcade]) {
   assert.ok(!related(entry).includes(beatEntry.file), '链上节拍游戏逻辑进入了 ' + entry + ' 的静态依赖');
 }
 budget('链上节拍按需分块', related(beat, initial), 40_000);
@@ -322,7 +339,7 @@ const orbitEntry = manifest[orbit];
 assert.ok(orbitEntry?.isDynamicEntry && Object.values(manifest).some(asset =>
   arcadeFiles.includes(asset.file) && asset.dynamicImports?.includes(orbit)), '飞刀夜巷应随机台按需加载');
 const orbitOwn = [orbitEntry.file, ...(orbitEntry.css ?? [])];
-for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', registry, arcade]) {
+for (const entry of ['index.html', cityEntry, 'src/city/bus.js', registry, arcade]) {
   assert.ok(orbitOwn.every(file => !related(entry).includes(file)), '飞刀夜巷进入了 ' + entry + ' 的静态依赖');
 }
 const orbitStandalone = standalone[orbit];
@@ -335,7 +352,7 @@ const bridgeHoldEntry = manifest[bridgeHold];
 assert.ok(bridgeHoldEntry?.isDynamicEntry && Object.values(manifest).some(asset =>
   arcadeFiles.includes(asset.file) && asset.dynamicImports?.includes(bridgeHold)), '守桥人应从街机动态导入');
 const bridgeHoldFiles = [bridgeHoldEntry.file, ...(bridgeHoldEntry.css ?? [])];
-for (const entry of ['index.html', 'src/scenes/city.js', 'src/city/bus.js', registry, arcade]) {
+for (const entry of ['index.html', cityEntry, 'src/city/bus.js', registry, arcade]) {
   assert.ok(related(entry).every(file => !bridgeHoldFiles.includes(file)),
     '守桥人进入了 ' + entry + ' 的静态依赖');
 }
@@ -347,27 +364,27 @@ budget('守桥人独立页按需分块', related(bridgeHold, standaloneInitial, 
 
 const agents = 'src/venue/agents/index.js';
 assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
-assert.ok(!initial.includes(manifest[agents].file) && !related('src/scenes/city.js').includes(manifest[agents].file),
+assert.ok(!initial.includes(manifest[agents].file) && !mapFiles.includes(manifest[agents].file),
   '首包和地图不得预载事务所内景');
 budget('事务所入口与样式', [manifest[agents].file, ...(manifest[agents].css ?? [])], 20_000);
 budget('事务所及所需分块', [...new Set([...venueFiles(agents), ...related(liveQuery, initial)])], 80_000);
 
 const council = 'src/venue/council/index.js';
 assert.ok(interiors.includes(council) && manifest[council]?.isDynamicEntry, '议事厅应按需加载');
-assert.ok(!initial.includes(manifest[council].file) && !related('src/scenes/city.js').includes(manifest[council].file),
+assert.ok(!initial.includes(manifest[council].file) && !mapFiles.includes(manifest[council].file),
   '首包和地图不得预载议事厅内景');
 budget('议事厅入口与样式', [manifest[council].file, ...(manifest[council].css ?? [])], 20_000);
 budget('议事厅及所需分块', venueFiles(council), 80_000);
 
 const workshop = 'src/venue/workshop/index.js';
 assert.ok(interiors.includes(workshop) && manifest[workshop]?.isDynamicEntry, '开发者工坊应按需加载');
-assert.ok(!initial.includes(manifest[workshop].file) && !related('src/scenes/city.js').includes(manifest[workshop].file),
+assert.ok(!initial.includes(manifest[workshop].file) && !mapFiles.includes(manifest[workshop].file),
   '首包和地图不得预载开发者工坊内景');
 budget('开发者工坊及所需分块', [...new Set([...venueFiles(workshop), ...related(liveQuery, initial)])], 80_000);
 
 const launchpad = 'src/venue/launchpad/index.js';
 assert.ok(interiors.includes(launchpad) && manifest[launchpad]?.isDynamicEntry, '发射台应按需加载');
-assert.ok(!initial.includes(manifest[launchpad].file) && !related('src/scenes/city.js').includes(manifest[launchpad].file),
+assert.ok(!initial.includes(manifest[launchpad].file) && !mapFiles.includes(manifest[launchpad].file),
   '首包和地图不得预载发射台内景');
 budget('发射台入口与样式', [manifest[launchpad].file, ...(manifest[launchpad].css ?? [])], 60_000);
 budget('发射台及所需分块', [...new Set([...venueFiles(launchpad), ...related(liveQuery, initial)])], 80_000);
@@ -396,7 +413,6 @@ budget('地图场所外观（含放映厅）', [manifest[exteriors].file], 8_300
 
 const cinema = 'src/venue/cinema/index.js';
 const player = 'src/cinema/player.js';
-const mapFiles = related('src/scenes/city.js');
 const nightMode = manifest['src/world/ambient/night-mode.js'];
 assert.ok(nightMode?.isDynamicEntry, '夜景模式须有独立分块');
 const nightModeFiles = [nightMode.file, ...(nightMode.css ?? [])];
@@ -435,7 +451,7 @@ const cityBootJsBudget = 250;
 // 关注地址只有存储探测、路由与按需入口常驻应用首包。
 const watchShellJsBudget = 550;
 assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget
-  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget + watchShellJsBudget, '放映厅路由、地址工具、十六进制组件与首屏交接使首包增量超出预算');
+  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget + watchShellJsBudget + roamSharedThreeBudget, '放映厅路由、地址工具、十六进制组件与首屏交接使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
@@ -456,7 +472,7 @@ const cinemaCatalogBudget = 600;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

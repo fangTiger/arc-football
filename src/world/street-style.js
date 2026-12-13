@@ -14,10 +14,11 @@ const signs = [
 ];
 
 // 用网格 UV 取图集切片，招牌正反面各自朝向行人。
-function signAtlas() {
+export function signAtlas() {
   const cell = 160, height = 320;
   const [image, ctx] = canvas(signs.length * cell, height * 2);
   const texture = tex(image);
+  texture.userData.signCount = signs.length;
   function paint() {
     const zh = lang() === 'zh';
     for (const [i, [word, edge, background, text, english]] of signs.entries()) {
