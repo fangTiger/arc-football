@@ -11,7 +11,11 @@ const TIERS = ['lt1', 'lt100', 'lt1k', 'lt10k', 'lt100k', 'gte100k'];
 const TIER_LIMITS = [1, 100, 1000, 10_000, 100_000, Infinity];
 const TIER_LANES = [0, 1, 3, 4, CENTER_LANE, CENTER_LANE];
 const NEIGHBORS = [[1], [0, 3], [], [4, 1], [3]];
-const SHIFTS = { easy: -1, normal: 0, hard: 1 };
+const SHIFTS = { easy: -2, normal: -1, hard: 0 };
+// 简单和普通最高 L3，困难最高 L4。
+const MAX_LEVEL = { easy: 3, normal: 3, hard: 4 };
+// 普通只在高潮段第 1、5 小节各留一次双押。
+const NORMAL_ACCENT_BARS = [0, 4];
 const CHORD_TONES = [0, 1, null, 2, 3];
 const slotsIn = ({ steps }) => steps.replaceAll('.', '').length;
 
@@ -21,15 +25,19 @@ function byTransferTime(a, b) {
 }
 
 function selectSong(difficulty, chapter) {
-  const shift = (SHIFTS[difficulty] ?? 0) + Number(chapter >= 3 && difficulty !== 'easy');
+  const shift = (SHIFTS[difficulty] ?? SHIFTS.normal) + Number(chapter >= 3 && difficulty !== 'easy');
   const structure = buildSong(chapter);
-  const fill = structure.findIndex(bar => bar.fill);
+  const dropStart = structure.findIndex(bar => bar.section === SECTIONS.drop);
   const eighthOnly = difficulty !== 'hard';
-  // 后续普通章节的加花已占满八分网格，将重音预留给前半段的最后一小节。
-  const normalAccent = chapter < 3 ? fill : fill - 2;
   const song = structure.map(bar => {
-    const patterns = patternsFor(bar, shift, eighthOnly);
-    const accentSlot = difficulty === 'hard' || (difficulty === 'normal' && bar.bar === normalAccent);
+    const inDrop = bar.section === SECTIONS.drop;
+    // L0 每小节只有 2–3 个音，为保证空档不超过一拍需要每小节一个长按；
+    // 简单的高潮段保底 L1，避免整章 L0 时长按占比超过四分之一。
+    const minLevel = difficulty === 'easy' && inDrop ? 1 : 0;
+    const patterns = patternsFor(bar, shift, eighthOnly, MAX_LEVEL[difficulty] ?? MAX_LEVEL.normal, minLevel);
+    // 双押只出现在高潮段：简单没有，普通只在固定两小节，困难每小节至多一个。
+    const accentSlot = inDrop && (difficulty === 'hard'
+      || (difficulty === 'normal' && NORMAL_ACCENT_BARS.includes(bar.bar - dropStart)));
     // 双押预留一个音符，无法双押时用同一小节的单点补足。
     return { ...bar, patterns, accentSlot, slots: slotsIn(patterns[0]) + Number(accentSlot) };
   });

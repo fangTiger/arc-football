@@ -37,8 +37,8 @@ function maxRestAfterIntro(chart) {
 }
 
 test('真实空档前的音符可变成一至两拍的长按', () => {
-  const chart = buildChart(batch(120, 70), { difficulty: 'easy', debug: true });
-  const hold = chart.notes.find(note => note.source === 70).hold;
+  const chart = buildChart(batch(120, 72), { difficulty: 'easy', debug: true });
+  const hold = chart.notes.find(note => note.source === 72).hold;
   assert.ok(hold >= BEAT && hold <= 2 * BEAT, String(hold));
 });
 
@@ -85,7 +85,7 @@ test('十六分邻接和双押使用不同非中央轨，中央音符始终在�
 
 test('128 BPM 下三档首章实测密度符合目标，第 3 章起普通和困难仅递进一次', t => {
   assert.equal(chartModule.BPM, 128);
-  for (const [difficulty, target] of [['easy', 1.72], ['normal', 2.56], ['hard', 4.14]]) {
+  for (const [difficulty, target] of [['easy', 1.68], ['normal', 1.76], ['hard', 2.71]]) {
     const input = poisson(300);
     const charts = [1, 2, 3, 4].map(chapter => buildChart(input, { difficulty, chapter }));
     const rates = charts.map(chart => chart.count / chart.chapterLength);
@@ -96,8 +96,8 @@ test('128 BPM 下三档首章实测密度符合目标，第 3 章起普通和困
     assert.ok(Math.abs(rates[3] - rates[2]) < .15);
     if (difficulty === 'normal') {
       const { notes } = charts[0];
-      assert.equal(notes.filter(note => note.section === 'verse').length / (8 * 4 * BEAT), 32 / 15);
-      assert.equal(notes.filter(note => note.section === 'drop').length / (8 * 4 * BEAT), 3.2);
+      assert.equal(notes.filter(note => note.section === 'verse').length / (8 * 4 * BEAT), 1.6);
+      assert.equal(notes.filter(note => note.section === 'drop').length / (8 * 4 * BEAT), 34 / 15);
     }
   }
 });
@@ -128,8 +128,8 @@ test('前奏后至章末占用之间至多空一拍，涵盖第二章和稀疏�
 test('两章三档的长按占比与密度符合目标', t => {
   const errors = [];
   const baseline = [
-    { easy: [84, 18], normal: [125, 17], hard: [202, 14] },
-    { easy: [80, 16], normal: [117, 14], hard: [188, 14] },
+    { easy: [82, 19], normal: [86, 14], hard: [132, 17] },
+    { easy: [78, 19], normal: [82, 13], hard: [124, 16] },
   ];
   for (const chapter of [1, 2]) {
     for (const difficulty of ['easy', 'normal', 'hard']) {
@@ -149,7 +149,8 @@ test('两章三档的长按占比与密度符合目标', t => {
         if (holdRatio > .25) errors.push(label + ' 的长按占比超过 25%');
         if (durationRatio > .35) errors.push(label + ' 的长按时长超过章长的 35%');
         if (difficulty === 'easy' && (density < 1 || density > 2.1)) errors.push(label + ' 超出简单档密度区间');
-        if (difficulty === 'normal' && (density < 2.3 || density > 2.8)) errors.push(label + ' 超出普通档密度区间');
+        if (difficulty === 'normal' && (density < 1.5 || density > 2.1)) errors.push(label + ' 超出普通档密度区间');
+        if (difficulty === 'hard' && (density < 2.4 || density > 3)) errors.push(label + ' 超出困难档密度区间');
         if (chart.count !== full.count) errors.push(label + ' 的音符数随转账数变化');
         if (maxRestAfterIntro(chart) > BEAT + 1e-9) errors.push(label + ' 的前奏后空档超过一拍');
       }
@@ -161,7 +162,8 @@ test('两章三档的长按占比与密度符合目标', t => {
 test('普通首章的底鼓重拍固定在空格轨，占全部音符的 10% 至 25%', () => {
   const chart = buildChart(poisson(300));
   const centers = chart.notes.filter(note => note.lane === CENTER_LANE);
-  assert.ok(centers.length / chart.count >= .10 && centers.length / chart.count <= .25);
+  // 普通首章降为四分音符为主，每小节首拍落空格，中央轨占比随之升高。
+  assert.ok(centers.length / chart.count >= .10 && centers.length / chart.count <= .35, String(centers.length / chart.count));
   const accents = chart.notes.filter(isKickAccent);
   assert.ok(accents.every((note, i) => accents[i - 1]?.t === note.t || note.lane === CENTER_LANE));
   assert.equal(new Set(accents.map(note => note.t)).size, 28);
@@ -172,7 +174,7 @@ test('普通档各章的音符起点都在八分网格上，后续章节保留�
     for (const input of [poisson(300), [{ at: 0, amount: 25_000 }]]) {
       const chart = buildChart(input, { chapter });
       assert.ok(chart.notes.every(note => (note.t - LEAD_IN) % (2 * GRID) === 0), String(chapter));
-      assert.equal(chart.notes.filter(note => note.section === 'build').length, chapter < 3 ? 21 : 29);
+      assert.equal(chart.notes.filter(note => note.section === 'build').length, chapter < 3 ? 14 : 20);
     }
   }
 });
@@ -190,6 +192,35 @@ test('非中央轨按手位依次使用当前小节的根音、三音、五音�
         assert.equal(pitch % 12, pitches[lanePitches[lane]] % 12);
         assert.equal(pitch, pitches[lanePitches[lane]] + (pitches[0] < 60 ? 12 : 0));
       }
+    }
+  }
+});
+
+test('简单难度第 1 至第 4 章没有双押，任何时刻最多一个音符', () => {
+  for (const chapter of [1, 2, 3, 4]) {
+    for (const input of [poisson(300), poisson(60)]) {
+      const times = buildChart(input, { difficulty: 'easy', chapter }).notes.map(note => note.t);
+      assert.equal(new Set(times).size, times.length, '第 ' + chapter + ' 章出现双押');
+    }
+  }
+});
+
+test('双押只出现在高潮段，普通每小节最多 1 个且全章至多 2 个', () => {
+  for (const difficulty of ['normal', 'hard']) {
+    for (const chapter of [1, 2, 3, 4]) {
+      const { notes } = buildChart(poisson(300), { difficulty, chapter });
+      const counts = new Map();
+      for (const note of notes) counts.set(note.t, (counts.get(note.t) ?? 0) + 1);
+      const doubles = notes.filter(note => counts.get(note.t) > 1);
+      assert.ok(doubles.every(note => note.section === 'drop'), difficulty + ' 第 ' + chapter + ' 章高潮段外出现双押');
+      const perBar = new Map();
+      for (const [t, count] of counts) {
+        if (count < 2) continue;
+        const bar = Math.floor((t - LEAD_IN) / BAR);
+        perBar.set(bar, (perBar.get(bar) ?? 0) + 1);
+      }
+      assert.ok([...perBar.values()].every(count => count <= 1), difficulty + ' 第 ' + chapter + ' 章某小节双押多于 1 个');
+      if (difficulty === 'normal') assert.ok(perBar.size <= 2, '普通第 ' + chapter + ' 章双押 ' + perBar.size + ' 个');
     }
   }
 });

@@ -9,7 +9,7 @@ const note = (id, t, { lane = 0, hold = 0, whale = false } = {}) => ({ id, t, la
 const judgeFor = (notes, difficulty = 'normal') => createJudge({ notes, difficulty });
 
 test('提前 30 毫秒判为 Perfect、连击加一并交付结算快照', () => {
-  assert.deepEqual(WINDOWS, { perfect: 0.045, great: 0.09, good: 0.135 });
+  assert.deepEqual(WINDOWS, { perfect: 0.06, great: 0.11, good: 0.16 });
   assert.deepEqual(BASE, { perfect: 300, great: 200, good: 100 });
   const judge = judgeFor([note(0, 2)]);
   const { delta, ...hit } = judge.press(0, 1.97);
@@ -22,9 +22,9 @@ test('提前 30 毫秒判为 Perfect、连击加一并交付结算快照', () =>
   });
 });
 
-test('窗口两侧均包含 45、90、135 毫秒边界，超过 Good 的按下忽略', () => {
+test('窗口两侧均包含 60、110、160 毫秒边界，超过 Good 的按下忽略', () => {
   for (const sign of [-1, 1]) {
-    for (const [offset, grade] of [[0.045, 'perfect'], [0.09, 'great'], [0.135, 'good'], [0.136, undefined]]) {
+    for (const [offset, grade] of [[0.06, 'perfect'], [0.11, 'great'], [0.16, 'good'], [0.161, undefined]]) {
       assert.equal(judgeFor([note(0, 90)]).press(0, 90 + sign * offset)?.grade, grade);
     }
   }
@@ -74,12 +74,13 @@ test('提前松手判尾部 Miss，漏按长按头时头尾均判 Miss', () => {
   const chart = [note(0, 2, { hold: 1 })];
   const early = judgeFor(chart);
   early.press(0, 2);
-  assert.equal(early.release(0, 2.864).grade, 'miss');
+  // 按住 50% 就松开：尾部 Miss，期间两次半拍计数后连击 3 减半为 1。
+  assert.equal(early.release(0, 2.5).grade, 'miss');
   assert.equal(early.result().accuracy, 0.5);
-  assert.equal(early.combo, 0);
+  assert.equal(early.combo, 1);
   assert.equal(early.over, true);
   const missed = judgeFor(chart);
-  assert.deepEqual(missed.tick(2.136).map(r => r.grade), ['miss', 'miss']);
+  assert.deepEqual(missed.tick(2.161).map(r => r.grade), ['miss', 'miss']);
   assert.equal(missed.over, true);
 });
 
@@ -183,4 +184,38 @@ test('松开时结清已经按住的半拍，提前松开后不再计数', () =>
   assert.equal(tail.grade, 'miss');
   assert.equal(judge.result().ticks, 1);
   assert.deepEqual(judge.tick(4), []);
+});
+
+test('到达判定线前 50 毫秒按下判 Perfect', () => {
+  assert.equal(judgeFor([note(0, 2)]).press(0, 1.95).grade, 'perfect');
+});
+
+test('连击 31 时漏拍，连击减半为 15，倍数按 15 重新计算', () => {
+  const judge = judgeFor(Array.from({ length: 33 }, (_, id) => note(id, id)));
+  for (let id = 0; id < 31; id++) judge.press(0, id);
+  assert.equal(judge.combo, 31);
+  const [miss] = judge.tick(31.5);
+  assert.deepEqual([miss.grade, miss.combo], ['miss', 15]);
+  const before = judge.score;
+  const hit = judge.press(0, 32);
+  // 连击 15 对应倍数 1。
+  assert.deepEqual([hit.combo, hit.score - before], [16, 300]);
+  assert.equal(judge.maxCombo, 31);
+});
+
+test('长按头部漏按时头尾都判 Miss，但连击只减半一次', () => {
+  const judge = judgeFor([...Array.from({ length: 8 }, (_, id) => note(id, id / 4, { lane: 1 })), note(8, 3, { hold: 1 })]);
+  for (let id = 0; id < 8; id++) judge.press(1, id / 4);
+  assert.equal(judge.combo, 8);
+  assert.deepEqual(judge.tick(3.2).map(r => [r.grade, r.combo]), [['miss', 4], ['miss', 4]]);
+});
+
+test('长按尾部按完成比例结算：85% Perfect、70% Great 且连击不中断、50% Miss', () => {
+  for (const [ratio, grade] of [[0.85, 'perfect'], [0.7, 'great'], [0.5, 'miss']]) {
+    const judge = judgeFor([note(0, 2, { hold: 2 * BEAT })]);
+    judge.press(0, 2);
+    const tail = judge.release(0, 2 + 2 * BEAT * ratio);
+    assert.equal(tail.grade, grade, '按住 ' + ratio + ' 时尾部判定');
+    if (grade !== 'miss') assert.ok(tail.combo > 1, '尾部 ' + grade + ' 不应中断连击');
+  }
 });

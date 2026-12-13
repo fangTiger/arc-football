@@ -34,6 +34,8 @@ export function mount(container, ctx) {
   let visibleNotes = NO_NOTES;
   let startAt = 0, lastAt = 0, pausedAt = 0, judged = 0, markedScore = 0;
   let chaptersCleared = 0, from = Infinity, to = -Infinity, reused = false;
+  // 第 1 章结束时刻，之前的音符显示键位预示。
+  let hintUntil = -Infinity;
   let requests = 0, bytes = 0, pages = 0, overflow = false, source = 'bus', difficulty = 'normal';
   let refreshIntroAt;
   let beats, taps, showBeats, calibrationToGame = false;
@@ -146,6 +148,7 @@ export function mount(container, ctx) {
     judged = markedScore = chaptersCleared = 0;
     judge = createJudge({ notes: [] });
     chart = append(first, transfers);
+    hintUntil = first.end;
     scene.reset();
     down.clear();
     pressed.fill(0);
@@ -363,7 +366,7 @@ export function mount(container, ctx) {
     const intensity = section === 'drop' ? .54 : section === 'build'
       ? .54 * Math.max(0, 1 - (segment.end - time) / BAR)
       : section === 'intro' || (active && time < LEAD_IN) ? -.29 : 0;
-    scene.draw(time, active ? visibleNotes : NO_NOTES, states, pressed, reduced, difficulty, intensity);
+    scene.draw(time, active ? visibleNotes : NO_NOTES, states, pressed, reduced, difficulty, intensity, hintUntil);
   }
 
   input.addEventListener('keydown', keydown, { capture: true, signal });

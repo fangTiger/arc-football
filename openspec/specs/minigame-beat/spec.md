@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change add-minigame-beat. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 真实转账谱面
 《链上节拍》SHALL 用 Arc 主网最近的真实 USDC 转账生成谱面：按到达顺序把转账填进 128 BPM 曲子各段落（前奏、主歌、铺垫、高潮、尾奏）的节奏型，将主歌、铺垫、高潮的小节第 1 拍及高潮的第 3 拍分配到中央空格轨，其他音符按金额档位分配到 5 条轨道（D、F、空格、J、K）。≥10,000 USDC 的大额转账落在中央的空格轨。简单与普通档只在八分音网格上设置音符起点，长按和双押也从偶数格开始。真实时间里的长间隔变成长按音符，谱面不留大段空白。≥10,000 USDC 生成长按音符，≥100,000 USDC 标为鲸鱼音符。相同输入和章号 SHALL 生成相同谱面。系统 MUST NOT 伪造转账；每章取缓存中刚好填满节奏型的最近一段转账。结算卡 SHALL 写明谱面对应的真实时间范围和转账笔数，中英时间范围均保持在同一行。
 
@@ -15,7 +17,7 @@ TBD - created by archiving change add-minigame-beat. Update Purpose after archiv
 - **THEN** 两份谱面逐个音符相同
 
 ### Requirement: 节拍判定
-系统 SHALL 以音频时钟为准判定：Perfect ±45 ms、Great ±90 ms、Good ±135 ms，超出为 Miss。连击提高倍数，Miss 清零连击。支持 D F 空格 J K，方向键对应 D F J K。音符下落时间：简单 2.6 秒、普通 2.2 秒、困难 1.7 秒。
+系统 SHALL 以音频时钟为准判定：Perfect ±60 ms、Great ±110 ms、Good ±160 ms，超出为 Miss。连击提高倍数，Miss SHALL 把连击减半（向下取整）而不是清零。支持 D F 空格 J K，方向键对应 D F J K。音符下落时间：简单 3.0 秒、普通 2.6 秒、困难 2.0 秒。长按尾部 SHALL 按已按住的比例结算：≥80% 判 Perfect，60%–80% 判 Great，不足 60% 判 Miss。第 1 章 SHALL 在音符到达判定线前 0.4 秒点亮对应轨道的键位提示，低闪烁模式只改变颜色。
 
 #### Scenario: 空格轨
 - **WHEN** 一笔 25,000 USDC 的长按音符到达判定线，玩家按住空格
@@ -39,7 +41,6 @@ TBD - created by archiving change add-minigame-beat. Update Purpose after archiv
 - **THEN** 直接从最早一笔开始按到达顺序循环复用，环绕处间隔视为 0，章长和音符密度与同难度、同章号且转账充足时相同，所有音符都来自这 60 笔转账
 
 #### Scenario: 长按只占部分
-
 - **WHEN** 用常规金额分布的 40、72、120 或 300 笔转账生成任意难度的第 1 章或第 2 章谱面
 - **THEN** 长按音符占比不超过 25%，长按时长总和不超过章长的 35%
 - **AND** 中央轨大额长按仍按金额计算长度
@@ -55,12 +56,24 @@ TBD - created by archiving change add-minigame-beat. Update Purpose after archiv
 - **THEN** 期间连击每半拍 +1，尾部判 Perfect
 - **AND** 计数弹出元素复用固定池，动画结束或结算时隐藏
 
+#### Scenario: 长按提前松开
+- **WHEN** 玩家按住一个 2 拍的长按音符到总长的 70% 时松开
+- **THEN** 尾部判 Great，连击不中断
+
 #### Scenario: Perfect
-- **WHEN** 玩家在音符到达判定线前 30 ms 按下对应的键
+- **WHEN** 玩家在音符到达判定线前 50 ms 按下对应的键
 - **THEN** 判定为 Perfect，连击加 1
 
+#### Scenario: Miss 连击减半
+- **WHEN** 玩家连击 31 时漏掉一个音符
+- **THEN** 判定为 Miss，连击变为 15，倍数按 15 重新计算
+
+#### Scenario: 第 1 章键位预示
+- **WHEN** 第 1 章一个 F 轨音符距判定线还有 0.4 秒
+- **THEN** F 轨键帽亮起提示，按中或 Miss 后熄灭
+
 ### Requirement: 无尽章节
-游戏 SHALL 自第 1 章连续推进。第 1 章包含前奏 4、主歌 8、铺垫 4、高潮 8、尾奏 2 小节，其后前奏改为 2 小节。前奏、主歌、尾奏为 L1，铺垫前半 L1 后半 L2，高潮 L2；简单偏移 −1、普通 0、困难 +1；第 3 章起普通和困难仅额外 +1 级，上限 L4。HUD SHALL 显示章号和本章进度。
+游戏 SHALL 自第 1 章连续推进。第 1 章包含前奏 4、主歌 8、铺垫 4、高潮 8、尾奏 2 小节，其后前奏改为 2 小节。前奏、主歌、尾奏为 L1，铺垫前半 L1 后半 L2，高潮 L2；简单偏移 −2、普通 −1、困难 0，简单的高潮段保底 L1（整章 L0 时为保证空档不超过一拍，长按占比会超过四分之一）；第 3 章起普通和困难额外 +1 级，简单和普通上限 L3、困难上限 L4。双押 SHALL 只在高潮段出现，每小节最多 1 个；普通只在高潮段第 1、5 小节预留双押，简单不出双押。HUD SHALL 显示章号和本章进度。介绍卡的“简单”选项 SHALL 标注“第一次玩推荐”，默认难度仍为“普通”。
 
 #### Scenario: 尾奏接上下一章
 - **WHEN** 当前章进入尾奏
@@ -72,6 +85,10 @@ TBD - created by archiving change add-minigame-beat. Update Purpose after archiv
 - **WHEN** 玩家按 Esc 暂停并选择结算
 - **THEN** 提交整局总分，显示完成章数、未完成章节进度、各判定和准确率、最大连击、整局真实转账时间范围和去重笔数，发生复用时说明
 - **AND** 再来一局从第 1 章开始
+
+#### Scenario: 简单难度没有双押
+- **WHEN** 用简单难度生成第 1 至第 4 章谱面
+- **THEN** 任何时刻最多只有一个音符需要按下
 
 ### Requirement: 节拍的数据预算与隐私
 原页弹层中的游戏 SHALL 优先使用城市总线已经收到的转账，不增加游戏请求；独立游戏页从空缓存开始，按相同预算回填。首章开局不足 120 笔时 SHALL 两步自适应回填，总计最多 2 次请求、60,000 字节，查询过滤条件里 MUST NOT 使用 `0xffff…fffe`。界面和结算卡 MUST NOT 显示地址和交易哈希。
@@ -107,4 +124,3 @@ TBD - created by archiving change add-minigame-beat. Update Purpose after archiv
 #### Scenario: 退出释放
 - **WHEN** 玩家在 Esc 菜单中退出游戏
 - **THEN** 所有音频节点 stop 并 disconnect，几何体和纹理全部释放
-

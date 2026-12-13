@@ -1,13 +1,15 @@
 import { BEAT, CENTER_LANE } from './chart.js';
 
-export const WINDOWS = Object.freeze({ perfect: 0.045, great: 0.09, good: 0.135 });
+export const WINDOWS = Object.freeze({ perfect: 0.06, great: 0.11, good: 0.16 });
 export const BASE = Object.freeze({ perfect: 300, great: 200, good: 100 });
 export const KEYMAP = Object.freeze({
   KeyD: 0, KeyF: 1, Space: CENTER_LANE, KeyJ: 3, KeyK: 4,
   ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4,
 });
 
-export const APPROACH = Object.freeze({ easy: 2.6, normal: 2.2, hard: 1.7 });
+export const APPROACH = Object.freeze({ easy: 3.0, normal: 2.6, hard: 2.0 });
+// 长按尾部按已按住比例结算：达到 80% 判 Perfect，60%–80% 判 Great。
+export const HOLD_TAIL = Object.freeze({ perfect: 0.8, great: 0.6 });
 const CALIBRATION_LIMIT = 0.25;
 const clampCalibration = seconds => Math.max(-CALIBRATION_LIMIT, Math.min(CALIBRATION_LIMIT, seconds));
 let calibration = 0;
@@ -38,14 +40,15 @@ export function createJudge(chart) {
     score += base * multiplier * (note.whale ? 2 : 1);
   }
 
-  function record(note, grade, delta) {
+  function record(note, grade, delta, keepCombo = false) {
     const base = BASE[grade] ?? 0;
     addScore(note, base);
     baseEarned += base;
     counts[grade]++;
     judged++;
 
-    combo = grade === 'miss' ? 0 : combo + 1;
+    // Miss 不再清零，连击减半，降低一次失误的挫败感。
+    if (!keepCombo) combo = grade === 'miss' ? Math.floor(combo / 2) : combo + 1;
     maxCombo = Math.max(maxCombo, combo);
     return { grade, noteId: note.id, delta, score, combo, whale: note.whale };
   }
@@ -70,7 +73,9 @@ export function createJudge(chart) {
   function finishHold(note, time) {
     note.state = 'done';
     const end = note.t + note.hold;
-    return record(note, time < end - WINDOWS.good ? 'miss' : 'perfect', time - end);
+    const ratio = (Math.min(time, end) - note.t) / note.hold;
+    const grade = ratio >= HOLD_TAIL.perfect ? 'perfect' : ratio >= HOLD_TAIL.great ? 'great' : 'miss';
+    return record(note, grade, time - end);
   }
 
   return {
@@ -120,8 +125,8 @@ export function createJudge(chart) {
         } else {
           note.state = 'done';
           results.push(record(note, 'miss', time - note.t));
-          // 头部漏按时，长按已无法成立，尾部一并结算。
-          if (note.hold > 0) results.push(record(note, 'miss', time - note.t - note.hold));
+          // 头部漏按时，长按已无法成立，尾部一并结算；同一个音符只减半一次连击。
+          if (note.hold > 0) results.push(record(note, 'miss', time - note.t - note.hold, true));
         }
       }
       notes = notes.filter(note => note.state !== 'done');

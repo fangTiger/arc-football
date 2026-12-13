@@ -172,7 +172,8 @@ export async function testBeat({ test, open, settled, budget, log, blockArcadeGa
     assert.equal(await holdTicks.count(), 5);
     await finish(page);
     assert.doesNotMatch(await dialog(page).innerText(), /×\s*\d/);
-  }, fixtureOptions(124));
+    // 普通首章 86 格，转账少一笔时从最早的鲸鱼转账开始循环复用。
+  }, fixtureOptions(85));
 
   await test('节拍：Esc 退出释放', async page => {
     const play = await cabinet(page);

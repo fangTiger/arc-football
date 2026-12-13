@@ -92,8 +92,8 @@ export function chapterStartBar(chapter) {
   return chapter === 1 ? 0 : 26 + (chapter - 2) * 24;
 }
 
-export function patternsFor(bar, shift, eighthOnly = false) {
-  const level = Math.max(0, Math.min(4, bar.level + shift));
+export function patternsFor(bar, shift, eighthOnly = false, maxLevel = 4, minLevel = 0) {
+  const level = Math.max(minLevel, 0, Math.min(maxLevel, 4, bar.level + shift));
   if (level === 0) {
     // 前奏用第 1、3 拍起势，后续每小节固定三个起点。
     return bar.section === SECTIONS.intro ? PATTERNS[0].slice(0, 1) : PATTERNS[0].slice(1);

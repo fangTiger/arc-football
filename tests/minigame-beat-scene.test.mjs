@@ -65,3 +65,27 @@ test('高潮段的窗灯更亮，低闪烁将段落亮度变化减半', t => {
   assert.ok(delta(false) > 0);
   assert.ok(Math.abs(delta(true) * 2 - delta(false)) < 1e-9);
 });
+
+test('第 1 章音符到达前 0.4 秒点亮对应键帽，按中或 Miss 后熄灭，后续章节不提示', async () => {
+  const { keyHints, HINT_LEAD } = await import('../src/minigames/beat/hints.js');
+  assert.equal(HINT_LEAD, 0.4);
+  const notes = [{ id: 0, t: 3, lane: 1 }, { id: 1, t: 3.2, lane: 4 }, { id: 2, t: 10, lane: 3 }];
+  const states = new Map();
+  const lit = (time, until = 9) => [...keyHints(notes, states, time, until)];
+  assert.deepEqual(lit(2.5), [0, 0, 0, 0, 0]);
+  assert.deepEqual(lit(2.6), [0, 1, 0, 0, 0]);
+  assert.deepEqual(lit(2.9), [0, 1, 0, 0, 1]);
+  states.set(0, 2);
+  assert.deepEqual(lit(3), [0, 0, 0, 0, 1]);
+  states.set(1, 2);
+  assert.deepEqual(lit(3.1), [0, 0, 0, 0, 0]);
+  // 第 2 章的音符（到达时间不早于第 1 章结束）不提示。
+  assert.deepEqual(lit(9.7), [0, 0, 0, 0, 0]);
+  assert.deepEqual(lit(2.9, -Infinity), [0, 0, 0, 0, 0]);
+});
+
+test('难度介绍给“简单”标注第一次玩推荐，中英文都有', async () => {
+  const { copy } = await import('../src/minigames/beat/copy.js');
+  assert.equal(copy.zh.recommended, '第一次玩推荐');
+  assert.equal(copy.en.recommended, 'Best for beginners');
+});

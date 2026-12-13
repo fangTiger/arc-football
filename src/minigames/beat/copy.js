@@ -4,7 +4,7 @@ const estimatedWait = (n, seconds) => seconds ?? Math.ceil((FULL_SONG_TRANSFERS 
 
 export const copy = {
   zh: {
-    difficulty: '难度', easy: '简单', normal: '普通', hard: '困难',
+    difficulty: '难度', easy: '简单', normal: '普通', hard: '困难', recommended: '第一次玩推荐',
     lowFlash: '低闪烁模式', start: '开始', calibrate: '校准', calibration: '跟拍校准',
     tap: '听到节拍时按任意轨道键，跟满 8 拍。', skip: '跳过', loading: '正在生成谱面…',
     empty: '暂时没有收到链上转账，稍后再试', mainnetOnly: '请切换到 Arc 主网游玩。',
@@ -28,7 +28,7 @@ export const copy = {
       : ' · 攒到 120 笔谱面就不重复（大约还要 ' + estimatedWait(n, remaining) + ' 秒）'),
   },
   en: {
-    difficulty: 'Difficulty', easy: 'Easy', normal: 'Normal', hard: 'Hard',
+    difficulty: 'Difficulty', easy: 'Easy', normal: 'Normal', hard: 'Hard', recommended: 'Best for beginners',
     lowFlash: 'Low-flash mode', start: 'Start', calibrate: 'Calibrate', calibration: 'Timing calibration',
     tap: 'Press any lane key in time with the 8 clicks.', skip: 'Skip', loading: 'Building chart…',
     empty: 'No onchain transfers yet. Try again shortly.', mainnetOnly: 'Switch to Arc mainnet to play.',

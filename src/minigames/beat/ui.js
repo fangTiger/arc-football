@@ -122,6 +122,14 @@ export function createBeatUi(container, language) {
       input.onchange = () => onDifficulty(key);
       const option = element('label');
       option.append(input, element('span', '', words[key]));
+      if (key === 'easy') {
+        // 推荐语作为描述，单选框的名称仍只是难度名。
+        const note = element('small', 'beat-recommended', words.recommended);
+        note.id = 'beat-recommended-note';
+        input.setAttribute('aria-label', words[key]);
+        input.setAttribute('aria-describedby', note.id);
+        option.append(note);
+      }
       options.append(option);
     }
     const toggle = element('label', 'beat-toggle');

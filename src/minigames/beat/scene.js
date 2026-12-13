@@ -5,6 +5,7 @@ import { getEngine } from '../../render/engine.js';
 import { canvasTexture, createGlow } from '../../venue/scene-kit.js';
 import { BEAT, CENTER_LANE, LEAD_IN, LANES } from './chart.js';
 import { buildCityscape, createBatch, glowTexture, unitMesh, whaleSilhouette } from './cityscape.js';
+import { keyHints } from './hints.js';
 
 
 const HIT_Z = 1;
@@ -113,9 +114,11 @@ export function createBeatScene(container, spaceLabel) {
   const glass = glassTexture();
   const glassMaterial = new THREE.MeshBasicMaterial({ map: glass });
   const color = new THREE.Color();
+  const white = new THREE.Color('#ffffff');
   const dummy = new THREE.Object3D();
   const impacts = new Float64Array(LANES).fill(-Infinity);
   const activeHolds = new Uint8Array(LANES);
+  const hinted = new Uint8Array(LANES);
   const keys = [], labels = [], rings = [], beams = [], railGlows = [];
   const padPoint = new THREE.Vector3();
   const trackCenter = 8 - TRACK_LENGTH / 2;
@@ -331,7 +334,13 @@ export function createBeatScene(container, spaceLabel) {
       const age = time - impacts[lane];
       const opacity = age >= 0 && age < .39 ? 1 - age / .39 : 0;
       const held = activeHolds[lane] && pressed?.[lane];
-      keys[lane].material.color.set(tint).multiplyScalar(pressed?.[lane] ? 1.65 : .76);
+      keys[lane].material.color.set(tint);
+      if (pressed?.[lane]) keys[lane].material.color.multiplyScalar(1.65);
+      else if (hinted[lane]) {
+        // 第 1 章键位预示：提亮并偏白；低闪烁模式只变色，不随时间脉动。
+        const glow = reduced ? .5 : .42 + .16 * Math.sin(time * Math.PI * 8);
+        keys[lane].material.color.lerp(white, glow).multiplyScalar(1.3);
+      } else keys[lane].material.color.multiplyScalar(.76);
       labels[lane].material.color.setScalar(pressed?.[lane] ? 1.25 : 1);
       if (low) continue;
       const halo = rings[lane], beam = beams[lane];
@@ -375,7 +384,7 @@ export function createBeatScene(container, spaceLabel) {
       padPoint.set(laneX(lane), .75, HIT_Z).project(camera);
       return { x: (1 + padPoint.x) * 50, y: (1 - padPoint.y) * 50 };
     },
-    draw(time, notes, states, pressed, reduced, difficulty, intensity) {
+    draw(time, notes, states, pressed, reduced, difficulty, intensity, hintUntil = -Infinity) {
       resize();
       const approach = APPROACH[difficulty];
       const speed = TRACK_VISIBLE_LENGTH / approach;
@@ -388,6 +397,7 @@ export function createBeatScene(container, spaceLabel) {
       renderBeats(quarter, speed);
       const approaching = renderNotes(time, notes, states, reduced, approach, speed);
       city.update(time, pulse, approaching, reduced, intensity);
+      keyHints(notes, states, time, hintUntil, hinted);
       effects(time, pressed, reduced);
       const kick = (time - kickAt) / KICK_TIME;
       const dip = kick >= 0 && kick < 1 ? Math.sin(Math.PI * kick) * (1 - kick) * (reduced ? .065 : .13) : 0;
