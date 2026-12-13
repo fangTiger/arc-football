@@ -17,22 +17,31 @@ export function createStepper(step) {
   };
 }
 
-// 与五封策略校准机器人共用目标与绕街区算法，每六步重新规划。
+// 与规则校准的进攻驾驶员相同，切下的格数优先，收益相同时选最近的切点。
 export function createAutopilot() {
-  let mailbox, aim;
+  let post;
   return state => {
     const car = state.player;
-    if (!aim || state.tick % 6 === 0) {
-      const objective = goal(state);
-      if (mailbox && !car.tail.some(slot => slot.bag === mailbox.bag)) mailbox = null;
-      if (!mailbox && objective.count >= 5) mailbox = MAILBOXES.find(box => box.bag === objective.bag);
-      const stock = [...state.letters, ...state.scattered].filter(letter =>
-        letter.tier !== 'large' || car.tail.length <= car.capacity - 3);
-      const matching = stock.filter(letter => letter.bag === objective.bag);
-      const target = mailbox ?? (matching.length ? matching : stock).reduce((best, letter) =>
-        !best || distance2(car, letter) < distance2(car, best) ? letter : best, null);
-      aim = target && waypoint(car, target, VEHICLES[car.vehicle].radius + .4);
+    if (post && !car.cargo.some(l => l.bag === post.bag)) post = null;
+    if (!post && car.cargo.length >= 5) post = MAILBOXES.find(b => b.bag === goal(state).bag);
+    let target = post ?? [...state.letters, ...state.scattered].reduce((best, l) =>
+      !best || distance2(car, l) < distance2(car, best) ? l : best, null);
+    let gain = 0, closest = Infinity;
+    const forwardX = Math.cos(car.heading), forwardZ = Math.sin(car.heading);
+    for (const rival of state.rivals) {
+      if (rival.eliminated || rival.tail.length < 4) continue;
+      for (const [i, slot] of rival.tail.entries()) {
+        const dx = slot.x - car.x, dz = slot.z - car.z, distance = Math.hypot(dx, dz);
+        if (distance > 8 || dx * forwardX + dz * forwardZ < distance * Math.cos(Math.PI / 6)) continue;
+        const count = rival.tail.length - i;
+        if (count > gain || (count === gain && distance < closest)) {
+          target = slot;
+          gain = count;
+          closest = distance;
+        }
+      }
     }
-    return { steer: aim && { x: aim.x - car.x, z: aim.z - car.z }, dash: Boolean(aim) };
+    const aim = target && waypoint(car, target, VEHICLES[car.vehicle].radius + .4);
+    return { steer: aim && { x: aim.x - car.x, z: aim.z - car.z }, dash: gain > 0 };
   };
 }

@@ -5,12 +5,14 @@ export const SPACING = 1.6;
 // 半格采一个轨迹点，保留满级长龙所需的整段路。
 const SAMPLE = SPACING / 2;
 const RING = 88;
-export function vehicle(id, x, z, model = 0) {
+export function vehicle(id, x, z, model = 0, name = 'player', traits = { speed: 1, turn: 1, acceleration: 1, cooldown: 1.2 }) {
   return {
     id, x, z, vehicle: model, heading: 0, vx: 0, vz: 0, speed: 0,
     dashLeft: 0, cooldown: 0, capacity: 24, cargo: [], tail: [],
     trail: Array.from({ length: RING }, () => ({ x, z })), head: 0, remainder: 0,
-    mode: 'seek', decisionIn: 0, aim: null, contacts: 0,
+    name, traits, stun: 0, eliminated: false, eliminatedAt: null, shiftScore: 0, totalScore: 0,
+    target: null, grudge: { by: null, until: -Infinity }, streak: 0, lastSteal: -Infinity,
+    mode: id ? 'collect' : 'player', decisionIn: 0, aim: null, contacts: 0,
   };
 }
 
@@ -59,6 +61,7 @@ export function changeVehicle(car, model) {
 
 export function drive(car, steer, dash, cooldown, events) {
   const model = VEHICLES[car.vehicle];
+  if (car.stun > 0) return;
   if (dash && car.cooldown <= 0) {
     car.dashLeft = .4;
     car.cooldown = cooldown;
@@ -68,13 +71,12 @@ export function drive(car, steer, dash, cooldown, events) {
   if (moving) {
     const diff = Math.atan2(steer.z, steer.x) - car.heading;
     const angle = Math.atan2(Math.sin(diff), Math.cos(diff));
-    const turn = model.turn * STEP * (car.id ? .48 : 1);
+    const turn = model.turn * STEP * car.traits.turn;
     car.heading += Math.max(-turn, Math.min(turn, angle));
   }
   const heavy = car.cargo.some(l => l.tier === 'large');
-  // 留出绕开抢单车的速度优势，较长的车尾仍会在交叉路口被截断。
-  const maximum = model.speed * (heavy ? .85 : 1) * (car.id ? .6 : 1);
-  const acceleration = model.acceleration * STEP * (car.id ? .7 : 1);
+  const maximum = model.speed * (heavy ? .85 : 1) * car.traits.speed;
+  const acceleration = model.acceleration * STEP * car.traits.acceleration;
   const desired = car.dashLeft > 0 ? maximum * 2 : moving ? maximum : 0;
   car.speed += Math.max(-acceleration, Math.min(car.dashLeft > 0 ? desired : acceleration, desired - car.speed));
   // 速度方向略滞后于车头，松手后保留惯性。
@@ -91,4 +93,8 @@ export function move(car, dt) {
   if (street(nx, z, r)) car.x = nx;
   if (street(car.x, nz, r)) car.z = nz;
   trace(car, x, z);
+}
+
+export function tonnage(car, perks) {
+  return car.tail.length + (car.dashLeft > 0 ? 4 : 0) + (car.id === 0 ? 3 * perks.tonnage : 0);
 }

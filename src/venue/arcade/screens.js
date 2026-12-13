@@ -212,25 +212,26 @@ function sorter(ctx, t, language, title) {
   }
   rect(ctx, '#647a80', 0, 112, 480, 4);
   rect(ctx, '#647a80', 0, 222, 480, 4);
-  const x = Math.round(-40 + 475 * Math.min(1, progress / .82));
-  const laneY = pos => 173 + Math.round(17 * Math.sin(pos * .018));
-  const colors = ['#edb880', '#8fcab6', '#cbc0e0'];
-  for (let i = 6; i > 0; i--) {
-    const gap = Math.max(0, 1 - Math.max(0, progress - .82) / .18);
-    const tx = x - Math.round(i * 25 * gap), ty = laneY(tx);
-    rect(ctx, colors[i % 3], tx - 9, ty - 6, 18, 12);
-    rect(ctx, '#4b515d', tx - 5, ty - 4, 10, 2);
+  // 黄车横切头车车尾，两封信飞出，后车赶到时重新开始追逐。
+  const lead = Math.round(42 + progress * 448);
+  const lane = x => 158 + Math.round(14 * Math.sin(x / 70));
+  const cut = Math.max(0, progress - .5);
+  function van(x, y, color) {
+    rect(ctx, '#111b28', x - 12, y - 12, 23, 24);
+    rect(ctx, color, x - 17, y - 9, 35, 18);
+    rect(ctx, '#2a4961', x + 4, y - 6, 7, 12);
+    rect(ctx, '#fff1be', x + 15, y - 7, 3, 4);
   }
-  const y = laneY(x);
-  rect(ctx, '#101c28', x - 13, y - 14, 22, 28);
-  rect(ctx, '#a8ecd1', x - 18, y - 10, 37, 20);
-  rect(ctx, '#436c79', x + 1, y - 7, 8, 14);
-  rect(ctx, '#ffe7aa', x + 17, y - 7, 4, 4);
-  rect(ctx, '#ffe7aa', x + 17, y + 4, 4, 4);
-  rect(ctx, '#8aa89b', 412, 117, 41, 49);
-  rect(ctx, '#d9edd2', 415, 114, 35, 8);
-  rect(ctx, '#233946', 419, 130, 27, 5);
-  type(ctx, 'USD', 433, 154, 13, '#122e37');
+  for (let i = 4; i > 0; i--) {
+    const x = lead - i * 23 - (i > 2 ? Math.round(cut * 145) : 0);
+    const y = lane(x) + (i > 2 ? Math.round(cut * (i === 3 ? -75 : 72)) : 0);
+    rect(ctx, '#ffdfaf', x - 8, y - 5, 16, 10);
+    rect(ctx, '#af704e', x - 4, y - 3, 8, 2);
+  }
+  van(lead, lane(lead), '#8dfbe6');
+  const rival = lead - 78;
+  van(rival, lane(rival) + Math.round(46 * Math.cos(progress * Math.PI)), '#ffb74b');
+  van(lead - 149, lane(lead - 149) + Math.round(29 * Math.cos(progress * 7)), '#ea80be');
   type(ctx, title, 240, 37, 36, '#fff1cf');
 }
 

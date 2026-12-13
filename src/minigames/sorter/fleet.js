@@ -1,12 +1,13 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR_COLORS } from './palette.js';
 import { batch, instance } from '../../venue/market-scene.js';
 
 // 车头沿 +X。每款车的车轮、车身、骑手烘进一份带顶点色的几何体。
-function vehicleGeometry(model, player) {
+function vehicleGeometry(model, id) {
   const pieces = [];
-  const shell = player ? '#76ffe2' : '#96607b', trim = player ? '#ffda77' : '#b79996';
-  const pale = player ? '#f8fff1' : '#aca6b1';
+  const shell = CAR_COLORS[id], trim = id ? shell : '#ffda77';
+  const pale = id ? new T.Color(shell).lerp(new T.Color('#d7dfe5'), .32) : '#f8fff1';
   function part(geometry, color, x, y, z) {
     geometry.translate(x, y, z);
     const tint = new T.Color(color), data = new Float32Array(geometry.attributes.position.count * 3);
@@ -62,20 +63,38 @@ function vehicleGeometry(model, player) {
 }
 
 export function createFleet(scene) {
-  const finish = new T.MeshLambertMaterial({ vertexColors: true });
   const batches = new Map();
   return {
-    begin() { for (const object of batches.values()) object.count = 0; },
-    draw(car, x, z, heading) {
-      const key = car.vehicle * 2 + (car.id === 0 ? 1 : 0);
-      let object = batches.get(key);
-      if (!object) {
-        object = batch(scene, vehicleGeometry(car.vehicle, car.id === 0), finish, car.id === 0 ? 1 : 5);
-        batches.set(key, object);
+    begin() {
+      for (const body of batches.values()) {
+        body.count = 0;
+        body.visible = false;
       }
+    },
+    draw(car, x, z, heading, time = 0, reduced = false) {
+      const opacity = car.eliminated ? T.MathUtils.clamp(1 - (time - car.eliminatedAt) / 1.5, 0, 1) : 1;
+      if (opacity === 0) return null;
+      const key = car.vehicle * CAR_COLORS.length + car.id;
+      let body = batches.get(key);
+      if (!body) {
+        const finish = new T.MeshLambertMaterial({ vertexColors: true });
+        body = batch(scene, vehicleGeometry(car.vehicle, car.id), finish, 1);
+        batches.set(key, body);
+      }
+      const material = body.material;
+      if (material.transparent !== car.eliminated) {
+        material.transparent = car.eliminated;
+        material.depthWrite = material.vertexColors = !car.eliminated;
+        material.color.set(car.eliminated ? '#87939a' : '#ffffff');
+        material.needsUpdate = true;
+      }
+      material.opacity = opacity;
+      const flash = car.stun > 0 ? reduced ? .22 : .48 + .32 * Math.cos(time * 26) : 0;
+      material.emissive.setRGB(flash, flash * .88, flash * .5);
+      body.visible = true;
       const scale = (car.id ? .88 : 1.13) * 1.3;
-      instance(object, object.count, x, .03, z, scale, scale, scale, null, -heading);
-      return object;
+      instance(body, 0, x, .03, z, scale, scale, scale, null, -heading);
+      return body;
     },
   };
 }

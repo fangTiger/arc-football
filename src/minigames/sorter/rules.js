@@ -1,30 +1,25 @@
-import { WORLD, BLOCKS, MAILBOXES, VEHICLES, STOPS, deliveryDistance, distance2, random, street, waypoint } from './world.js';
+import { WORLD, BLOCKS, MAILBOXES, VEHICLES, STARTS, STOPS, deliveryDistance, distance2, random, street, waypoint } from './world.js';
 import { STEP, vehicle, changeVehicle, drive, move, size, updateTail } from './vehicles.js';
-import { leading, pilot } from './ai.js';
+import { leading, pilot, PERSONALITIES, shiftTraits } from './ai.js';
+import { award, collide, drop } from './combat.js';
 
 export { WORLD, BLOCKS, MAILBOXES, VEHICLES, STEP };
 // 下标为等级，0 表示尚未获得。数值直接用于半径、格数、比例或倍数。
 export const PERKS = {
   magnet: [0, .8, 1.6, 2.4], tail: [0, 6, 12, 18], dash: [0, .2, .35, .5],
-  time: [0, .2, .4, .6], keep: [0, 1, 2, 3], parcel: [4, 5, 6, 7],
+  tonnage: [0, 3, 6, 9], keep: [0, 1, 2, 3], parcel: [4, 5, 6, 7],
 };
-export const SHIFT_NAMES = ['morning', 'midday', 'evening', 'overnight', 'overtime'];
-export const TITLES = [
-  ['intern', 0], ['rider', 1500], ['goldCourier', 5000], ['postalKing', 12000], ['chainLegend', 26000],
-].map(([key, score]) => ({ key, score }));
-const BANDS = [
-  { count: 1, multiplier: 1, seconds: .6 }, { count: 3, multiplier: 2, seconds: 1.2 },
-  { count: 6, multiplier: 3, seconds: 1.6 }, { count: 10, multiplier: 5, seconds: 2 },
-];
+export const SHIFT_NAMES = ['morning', 'midday', 'evening', 'overnight', 'final'];
+const SHIFT_LENGTHS = [45, 40, 40, 40, 45];
+export const TITLES = ['intern', 'rider', 'goldCourier', 'postalKing', 'chainLegend'].map(key => ({ key }));
+const BANDS = [1, 3, 6, 10].map((count, i) => ({ count, multiplier: [1, 2, 3, 5][i] }));
 export const LIVE_SECONDS = 6;
-const INTERVAL = .75;
+const INTERVAL = 0.55;
 const LIMIT = 30;
-const FIRST_SHIFT_TICK = 45 / STEP;
-const SHIFT_TICKS = 60 / STEP;
 const PICKUP_RADIUS = 1.25;
 const EPS = 1e-8;
 const perk = (s, key) => PERKS[key][s.perks[key]];
-const fleet = s => [s.player, ...s.rivals];
+const fleet = s => [s.player, ...s.rivals].filter(c => !c.eliminated);
 
 // 五条取件街与投递光圈留出往返路程，骑手可以在街内连续收同色信。
 const mailStops = STOPS.filter(clearOfBoxes);
@@ -38,16 +33,8 @@ function clearOfMail(s, p, ignoreId) {
 }
 const districts = Object.fromEntries(MAILBOXES.map((box, i) => {
   const [x, z] = depots[i];
-  return [box.bag, mailStops.filter(p => distance2(p, { x, z }) <= 8 ** 2)];
+  return [box.bag, mailStops.filter(p => distance2(p, { x, z }) <= 20 ** 2)];
 }));
-// 爆单的信沿当前投递路线出现，让玩家能看见连续同色的取件机会。
-function rushStops(s, bag) {
-  const box = MAILBOXES.find(b => b.bag === bag);
-  const car = s.player, next = waypoint(car, box, VEHICLES[car.vehicle].radius);
-  const d = Math.max(1, Math.sqrt(distance2(car, next)));
-  const center = { x: car.x + (next.x - car.x) / d * 7, z: car.z + (next.z - car.z) / d * 7 };
-  return mailStops.filter(p => distance2(p, center) <= 7 ** 2);
-}
 const firstStops = Object.fromEntries(MAILBOXES.map(box => [box.bag,
   mailStops.filter(p => {
     const d = deliveryDistance(p, box) / VEHICLES[0].speed;
@@ -82,7 +69,6 @@ function spawn(s, live, events, opening = false) {
     return d >= 4.5 ** 2 && d <= 10 ** 2 && waypoint(s.player, p, VEHICLES[s.player.vehicle].radius) === p;
   });
   else if (first) spots = firstStops[sample.bag];
-  else if (rush) spots = rushStops(s, sample.bag);
   let spot = emptyStop(s, spots, first) ?? emptyStop(s, mailStops, false);
   if (opening && !first) {
     // 开局优先填补空街，同币种候选仍参与选择，后续补货再偏向币种街区。
@@ -113,10 +99,13 @@ function opening(s) {
 export function createRun({ seed = 1, best = 0, pool = [] } = {}) {
   const s = {
     rng: seed >>> 0, best, pool: [...pool], cursor: 0, used: new Set(), nextId: 0,
-    player: vehicle(0, 0, 0), rivals: [vehicle(1, -5, -21), vehicle(2, 5, 21)],
-    letters: [], scattered: [], gates: [], clock: 45, clockRate: 1, tick: 0,
-    shift: 1, shiftName: SHIFT_NAMES[0], rush: null, lastBus: false, over: false,
-    score: 0, delivered: 0, voided: 0, lost: 0, biggest: { count: 0, score: 0 },
+    player: vehicle(0, ...STARTS[0]), rivals: Object.keys(PERSONALITIES).map((name, i) =>
+      vehicle(i + 1, ...STARTS[i + 1], 0, name, shiftTraits(name, 1))),
+    letters: [], scattered: [], gates: [], tick: 0,
+    shift: 1, shiftLength: SHIFT_LENGTHS[0], shiftLeft: SHIFT_LENGTHS[0], shiftName: SHIFT_NAMES[0], bell: false, rush: null,
+    ranking: STARTS.map((_, i) => i), history: [], clutchRisk: false, over: false, result: null, nearMiss: null,
+    score: 0, delivered: 0, stats: { steals: 0, stolen: 0, revenges: 0, bestStreak: 0,
+      stolenBy: Object.fromEntries(Object.keys(PERSONALITIES).map(k => [k, 0])), biggest: { count: 0, score: 0 } },
     perks: Object.fromEntries(Object.keys(PERKS).map(k => [k, 0])),
     spawnIn: INTERVAL, data: { real: 0, sinceMs: null, untilMs: null, looped: false, sample: pool.length },
   };
@@ -146,24 +135,23 @@ function deliver(s, car, box, events) {
   if (!order.length) return;
   const count = order.reduce((n, l) => n + size(l), 0);
   const band = BANDS.findLast(b => b.count <= count);
-  const factor = band.multiplier * (!car.id && s.lastBus ? 1.5 : 1);
+  const factor = band.multiplier * (s.bell ? 1.5 : 1);
   const parcelFactor = car.id ? 4 : perk(s, 'parcel');
   let score = 0, gold = 0;
   for (const l of order) {
     const special = (l.tier === 'large' ? parcelFactor : 1) * (l.gold ? 3 : 1);
-    score += size(l) * 10 * Math.min(10, special * factor);
+    score += size(l) * 10 * Math.min(10, special * band.multiplier) * (s.bell ? 1.5 : 1);
     if (l.gold) gold++;
   }
-  const seconds = car.id ? 0 : Math.min(15, (count * band.seconds + gold * 3) * (1 + perk(s, 'time')));
-  const clockGain = Math.min(seconds, 60 - s.clock);
+  award(car, score);
   if (!car.id) {
-    s.score += score;
     s.delivered += count;
-    s.clock = Math.min(60, s.clock + seconds);
-    if (count > s.biggest.count || (count === s.biggest.count && score > s.biggest.score)) s.biggest = { count, score };
+    const biggest = s.stats.biggest;
+    if (count > biggest.count || (count === biggest.count && score > biggest.score))
+      s.stats = { ...s.stats, biggest: { count, score } };
   }
   events.push({ type: 'deliver', id: car.id, bag: box.bag, x: box.x, z: box.z,
-    count, gold, multiplier: factor, score, seconds, clockGain });
+    count, gold, multiplier: factor, score, bell: s.bell });
   car.cargo = car.cargo.filter(l => l.bag !== box.bag);
   updateTail(car);
 }
@@ -172,7 +160,8 @@ function pickup(s, car, list, events, path) {
   const radius = VEHICLES[car.vehicle].headRadius + PICKUP_RADIUS + (car.id ? 0 : perk(s, 'magnet'));
   for (const l of s[list]) {
     if (l.dropped === s.tick || !path.some(p => distance2(p, l) <= radius ** 2) || size(l) + car.tail.length > car.capacity) continue;
-    car.cargo = [...car.cargo, { ...l, gray: 0, remaining: l.gold ? l.remaining : Infinity }];
+    const goldLeft = l.goldUntil == null ? l.remaining : l.goldUntil - s.tick * STEP;
+    car.cargo = [...car.cargo, { ...l, gray: 0, remaining: l.gold ? Math.min(l.remaining, goldLeft) : Infinity }];
     updateTail(car);
     s[list] = s[list].filter(m => m.id !== l.id);
     events.push({ type: 'pickup', id: car.id, letterId: l.id, bag: l.bag, tier: l.tier, gold: l.gold,
@@ -180,53 +169,14 @@ function pickup(s, car, list, events, path) {
   }
 }
 
-function scatter(s, attacker, owner, events) {
-  const r = VEHICLES[attacker.vehicle].headRadius + .14;
-  let hit = -1, closest = r * r;
-  for (let i = 0; i < owner.tail.length; i++) {
-    const d = distance2(owner.tail[i], attacker);
-    if (d < closest) { closest = d; hit = i; }
+function landing(s, origin) {
+  if (street(origin.x, origin.z, .2) && clearOfBoxes(origin) && clearOfMail(s, origin)) return { x: origin.x, z: origin.z };
+  let spot, nearest = Infinity;
+  for (const p of mailStops) {
+    const d = distance2(origin, p);
+    if (d < nearest && clearOfMail(s, p)) { spot = p; nearest = d; }
   }
-  // 同一次持续接触只撞散一次，脱离长龙后才能再次撞断。
-  const mask = 1 << owner.id;
-  if (hit < 0) {
-    attacker.contacts &= ~mask;
-    return;
-  }
-  if (attacker.contacts & mask) return;
-  attacker.contacts |= mask;
-  const keep = owner.id ? 0 : perk(s, 'keep');
-  let slot = 0, cut = 0;
-  // 包裹不可拆分。保留边界落在包裹内部时保留整个包裹。
-  while (cut < owner.cargo.length && (slot + size(owner.cargo[cut]) <= hit || slot < keep)) {
-    slot += size(owner.cargo[cut++]);
-  }
-  if (cut === owner.cargo.length) return;
-  let count = 0;
-  s.scattered = [...s.scattered];
-  const kept = owner.cargo.slice(0, cut);
-  for (const mail of owner.cargo.slice(cut)) {
-    const origin = owner.tail[slot];
-    slot += size(mail);
-    let spot = origin;
-    if (!street(spot.x, spot.z, .2) || !clearOfBoxes(spot) || !clearOfMail(s, spot)) {
-      let nearest = Infinity;
-      spot = null;
-      for (const p of mailStops) {
-        const d = distance2(origin, p);
-        if (d < nearest && clearOfMail(s, p)) { spot = p; nearest = d; }
-      }
-    }
-    if (!spot) { kept.push(mail); continue; }
-    s.scattered.push({ ...mail, x: spot.x, z: spot.z, dropped: s.tick, remaining: Math.min(6, mail.remaining), gray: 0,
-      vx: owner.vx * .75, vz: owner.vz * .75 });
-    count += size(mail);
-  }
-  if (!count) return;
-  owner.cargo = kept;
-  updateTail(owner);
-  if (!owner.id) s.lost += count;
-  events.push({ type: 'scatter', id: owner.id, attacker: attacker.id, x: attacker.x, z: attacker.z, count });
+  return spot ?? { x: origin.x, z: origin.z };
 }
 
 function gates(s) {
@@ -252,24 +202,25 @@ function gates(s) {
 function promote(s, events) {
   s.shift++;
   s.shiftName = SHIFT_NAMES[Math.min(s.shift - 1, 4)];
-  s.clockRate = Math.min(1.8, 1 + .06 * (s.shift - 1));
-  s.clock = Math.min(60, s.clock + 5);
-  if (s.rivals.length < 5) {
-    const spot = emptyStop(s, STOPS, false);
-    if (spot) s.rivals.push(vehicle(s.rivals.length + 1, spot.x, spot.z));
+  s.shiftLength = s.shiftLeft = SHIFT_LENGTHS[s.shift - 1];
+  s.bell = s.clutchRisk = false;
+  for (const car of fleet(s)) {
+    car.shiftScore = 0;
+    changeVehicle(car, Math.min(3, s.shift - 1));
+    if (car.id) car.traits = shiftTraits(car.name, s.shift);
   }
-  for (const car of fleet(s)) changeVehicle(car, Math.min(3, s.shift - 1));
+  s.ranking = rank(fleet(s));
   s.gates = gates(s);
-  s.spawnIn *= .88;
-  events.push({ type: 'shift', shift: s.shift, shiftName: s.shiftName, seconds: 5 });
+  if (s.shift === 5) s.spawnIn /= 1.3;
+  events.push({ type: 'shift', shift: s.shift, shiftName: s.shiftName, final: s.shift === 5 });
   if (s.gates.length) events.push({ type: 'gate', gates: s.gates });
-  if (s.shift % 3 || !s.pool.length) return;
+  if (s.shift !== 3 || !s.pool.length) return;
   const groups = MAILBOXES.map(b => ({ bag: b.bag, indices: [] }));
   s.pool.forEach((l, i) => groups.find(g => g.bag === l.bag).indices.push(i));
   const max = Math.max(...groups.map(g => g.indices.length));
   const leaders = groups.filter(g => g.indices.length === max);
-  s.rush = { ...leaders[Math.floor(random(s) * leaders.length)], cursor: 0, remaining: 15, spawnIn: 0 };
-  events.push({ type: 'rush', bag: s.rush.bag, remaining: 15 });
+  s.rush = { ...leaders[Math.floor(random(s) * leaders.length)], cursor: 0, remaining: 12, spawnIn: 0 };
+  events.push({ type: 'rush', bag: s.rush.bag, remaining: 12 });
 }
 
 function chooseGate(s, events) {
@@ -291,7 +242,8 @@ function streetMail(s) {
     // 逐封移动并占位，后移的信也必须与本步已移动的散件保持间距。
     const point = { x, z };
     const clear = street(x, z, .2) && clearOfBoxes(point) && clearOfMail(s, point, l.id);
-    s.scattered[i] = { ...l, remaining, gray: Math.min(1, (s.tick - l.dropped) * STEP / 3),
+    const gold = l.gold && (l.goldUntil == null || l.goldUntil > s.tick * STEP + EPS);
+    s.scattered[i] = { ...l, remaining, gold, gray: Math.min(1, (s.tick - l.dropped) * STEP / 3),
       x: clear ? x : l.x, z: clear ? z : l.z, vx: clear ? l.vx * .965 : 0, vz: clear ? l.vz * .965 : 0 };
   }
   s.scattered = s.scattered.filter(l => l.remaining > EPS);
@@ -310,7 +262,7 @@ function dispatch(s) {
   const timer = s.rush ?? s;
   timer.spawnIn -= STEP;
   if (timer.spawnIn > EPS || !s.pool.length) return;
-  const interval = s.rush ? .25 : Math.max(STEP, INTERVAL * .88 ** (s.shift - 1));
+  const interval = s.rush ? .25 : INTERVAL / (s.shift === 5 ? 1.3 : 1);
   if (s.letters.filter(l => !l.gold).length >= LIMIT) {
     const oldest = s.letters.find(l => !l.gold);
     s.letters = s.letters.filter(l => l !== oldest);
@@ -319,10 +271,30 @@ function dispatch(s) {
   (s.rush ?? s).spawnIn = Math.max(0, timer.spawnIn + interval);
 }
 
-function lastBus(s, events) {
-  const active = s.clock < 10;
-  if (active && !s.lastBus) events.push({ type: 'lastBus', clock: s.clock });
-  s.lastBus = active;
+function rank(cars) {
+  return cars.slice().sort((a, b) => b.shiftScore - a.shiftScore || b.tail.length - a.tail.length || a.id - b.id).map(c => c.id);
+}
+
+function closeShift(s, cars, events) {
+  const id = s.ranking.at(-1), loser = cars.find(c => c.id === id);
+  const place = s.ranking.indexOf(0) + 1;
+  s.history = [...s.history, place];
+  if (s.clutchRisk && id !== 0) events.push({ type: 'clutch', shift: s.shift, place });
+  loser.eliminated = true;
+  drop(s, loser, 0, 0, 8, landing);
+  // 保留车和名次数据，渲染可按比赛秒数让车体淡出。
+  loser.eliminatedAt = s.tick * STEP;
+  loser.target = null;
+  loser.mode = 'eliminated';
+  loser.speed = loser.vx = loser.vz = 0;
+  for (const c of cars) if (c.target === id) { c.target = null; c.decisionIn = 0; }
+  events.push({ type: 'eliminate', id, player: id === 0, place: cars.length });
+  s.ranking = s.ranking.slice(0, -1);
+  if (id !== 0 && s.shift < 5) return promote(s, events);
+  s.over = true;
+  s.result = id === 0 ? 'eliminated' : 'champion';
+  if (!id) s.nearMiss = cars.find(c => c.id === s.ranking.at(-1)).shiftScore - loser.shiftScore;
+  events.push({ type: 'over', result: s.result });
 }
 
 // 每次恰好推进一个物理步。车辆取浅副本，轨迹、货物和统计在写入时才复制。
@@ -330,13 +302,12 @@ export function advance(state, input = {}) {
   const events = [];
   if (state.over || (!state.data.real && !input.arrivals?.some(l => l.live))) return { state, events };
   const s = { ...state, tick: state.tick + 1, player: { ...state.player }, rivals: state.rivals.map(c => ({ ...c })) };
-  s.clock = Math.max(0, s.clock - STEP * s.clockRate);
-  if (s.clock < EPS) {
-    s.clock = 0;
-    s.over = true;
-    s.voided = s.player.tail.length;
-    events.push({ type: 'over', voided: s.voided, score: s.score });
-    return { state: s, events };
+  s.shiftLeft = Math.max(0, s.shiftLeft - STEP);
+  if (s.shiftLeft < EPS) s.shiftLeft = 0;
+  if (!s.bell && s.shiftLeft <= 10 + EPS) {
+    s.bell = true;
+    s.clutchRisk = s.ranking.at(-1) === 0;
+    events.push({ type: 'bell', shift: s.shift });
   }
   streetMail(s);
   for (const l of input.arrivals ?? []) if (l.live) spawn(s, l, events);
@@ -345,15 +316,16 @@ export function advance(state, input = {}) {
     if (s.rush.remaining < EPS) s.rush = null;
   }
   s.gates = s.gates.map(g => ({ ...g, remaining: decay(g.remaining) })).filter(g => g.remaining > EPS);
-  if (s.tick >= FIRST_SHIFT_TICK && (s.tick - FIRST_SHIFT_TICK) % SHIFT_TICKS === 0) promote(s, events);
-  lastBus(s, events);
   dispatch(s);
-  drive(s.player, input.steer, input.dash, 1.2 * (1 - perk(s, 'dash')), events);
-  for (const car of s.rivals) {
-    const command = pilot(s, car);
-    drive(car, command.steer, command.dash, 1.2, events);
-  }
   const cars = fleet(s);
+  for (const car of cars) {
+    const command = car.id ? pilot(s, car, cars, events) : input;
+    drive(car, command.steer, command.dash, car.traits.cooldown * (car.id ? 1 : 1 - perk(s, 'dash')), events);
+    if (car.stun > 0) {
+      car.stun = car.stun <= STEP + EPS ? 0 : decay(car.stun);
+      if (!car.stun && !car.id) car.mode = 'player';
+    }
+  }
   const parts = cars.some(c => c.dashLeft > EPS) ? 3 : 1;
   const paths = cars.map(() => []);
   for (let part = 0; part < parts; part++) {
@@ -361,8 +333,8 @@ export function advance(state, input = {}) {
       move(car, STEP / parts);
       paths[i].push({ x: car.x, z: car.z });
     }
-    for (const car of cars) {
-      for (const owner of cars) if (owner !== car && (owner.tail.length || car.contacts)) scatter(s, car, owner, events);
+    for (let i = 0; i < cars.length; i++) {
+      for (let j = i + 1; j < cars.length; j++) collide(s, cars[i], cars[j], events, landing);
     }
     if (s.gates.length) chooseGate(s, events);
   }
@@ -378,17 +350,23 @@ export function advance(state, input = {}) {
     car.cooldown = car.cooldown <= STEP + EPS ? 0 : decay(car.cooldown);
     car.dashLeft = car.dashLeft <= STEP + EPS ? 0 : decay(car.dashLeft);
   }
-  lastBus(s, events);
+  s.score = s.player.totalScore;
+  s.ranking = rank(cars);
+  if (s.bell && s.ranking.at(-1) === 0) s.clutchRisk = true;
+  if (!s.shiftLeft) closeShift(s, cars, events);
   return { state: s, events };
 }
 
 export function summary(s) {
-  const titleIndex = TITLES.findLastIndex(t => t.score <= s.score);
-  const key = s.voided ? 'voided' : s.lost ? 'scatter' : s.biggest.count ? 'biggest' : 'empty';
-  return {
-    score: s.score, title: TITLES[titleIndex].key, titleIndex, stars: Math.min(3, 1 + Math.floor(titleIndex / 2)),
-    survived: s.tick * STEP, shift: s.shift, biggest: { ...s.biggest }, delivered: s.delivered, voided: s.voided,
-    toNextTitle: TITLES[titleIndex + 1] ? TITLES[titleIndex + 1].score - s.score : 0, toBest: Math.max(0, s.best - s.score),
-    recap: { key, params: { voided: s.voided, lost: s.lost, biggest: s.biggest.count } }, data: { ...s.data },
-  };
+  const place = s.over ? s.history.at(-1) : s.ranking.indexOf(0) + 1;
+  const champion = s.result === 'champion';
+  const legend = champion && s.history.every(p => p <= 2);
+  const title = champion ? (legend ? 'chainLegend' : 'postalKing') : place <= 3 ? 'goldCourier' : place <= 5 ? 'rider' : 'intern';
+  const { steals, stolen, revenges, bestStreak, biggest, stolenBy } = s.stats;
+  const nemesis = stolen ? Object.keys(stolenBy).reduce((a, b) => stolenBy[b] > stolenBy[a] ? b : a) : null;
+  const key = champion ? title : revenges ? 'revenge' : stolen ? 'scatter' : biggest.count ? 'biggest' : 'empty';
+  return { result: s.result, place, title, stars: legend ? 3 : champion ? 2 : place <= 3 ? 1 : 0,
+    history: [...s.history], shift: s.shift, score: s.player.totalScore, nearMiss: s.nearMiss,
+    steals, stolen, nemesis, revenges, bestStreak, biggest: { ...biggest },
+    recap: { key, params: { place, nemesis, stolen, revenges, biggest: biggest.count } }, data: { ...s.data } };
 }

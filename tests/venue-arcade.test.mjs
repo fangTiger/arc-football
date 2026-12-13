@@ -73,6 +73,9 @@ test('页面内游戏以动态导入函数作为入口，并计入可玩街机',
   const { ARCADE, arcadeCounts, playableCabinets } = await import('../src/venue/arcade/catalog.js');
   const sorter = ARCADE.find(({ id }) => id === 'sorter');
   assert.equal(typeof sorter?.inline, 'function');
+  assert.equal(sorter.kind.zh, '邮差淘汰赛');
+  assert.match(sorter.pitch.en, /last/i);
+  assert.match(sorter.controls.zh, /切尾|截胡/);
   const entries = [{ inline: true }, { inline: './index.js' }, sorter];
   assert.deepEqual(playableCabinets(entries), [sorter]);
   assert.deepEqual(arcadeCounts(entries), { n: 1, booths: 0 });

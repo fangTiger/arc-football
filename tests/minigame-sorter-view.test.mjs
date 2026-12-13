@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as ui from '../src/minigames/sorter/ui.js';
 import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
-import { createBoundsProjector, createStreetView, layoutFeedback, placeArrow } from '../src/minigames/sorter/view.js';
+import { createBoundsProjector, createStreetView, layoutFeedback, nameplateBottom, placeArrow } from '../src/minigames/sorter/view.js';
 import { createRun, MAILBOXES } from '../src/minigames/sorter/rules.js';
 
 test('实时箭头指向视野上方的金信时贴近屏幕边缘，给信封和标签留出空间', () => {
@@ -101,4 +102,80 @@ test('屏幕包围盒来自逐帧实例几何体的投影并合并整条车尾',
   projector.include(object, 0);
   assert.equal(projector.pixels(1200, 600).left, body.left);
   object.geometry.dispose(); object.material.dispose(); object.dispose();
+});
+
+test('威胁箭头即使对手在画面内也贴边，左侧留出文字宽度', () => {
+  const left = placeArrow('threat', { left: 46, top: 51 }, { left: 50, top: 51 }, 1440, 810);
+  assert.ok(left.x * 1440 >= 68 && left.x * 1440 < 103);
+  assert.ok(Math.abs(left.angle - Math.PI) < .001);
+});
+
+test('开局全景容得下六车，并为右侧排名榜留出空间', () => {
+  const s = createRun();
+  for (const [w, h] of [[1280, 650], [1440, 820]]) {
+    const view = createStreetView();
+    view.fit(w, h);
+    view.follow(s.player, s.player, 1, 1);
+    for (const car of [s.player, ...s.rivals]) {
+      const p = view.project(car.x, car.z, .7);
+      assert.ok(p.left >= 4 && p.left <= 82 && p.top >= 8 && p.top <= 94,
+        '全景内应能找到 ' + car.name);
+    }
+  }
+});
+
+test('两张车头名牌靠得很近时沿垂直方向错开，远车的牌保持原位', () => {
+  const placed = [{ left: 440, right: 560, top: 180, bottom: 200 }];
+  assert.equal(nameplateBottom(455, 540, 205, 20, placed), 176);
+  assert.equal(nameplateBottom(100, 170, 205, 20, placed), 205);
+});
+
+test('投递与截胡弹字居中于上部提示带，追车转弯时横幅同时绕开右榜', () => {
+  const width = 1440, height = 810;
+  const train = { left: 580, right: 1090, top: 390, bottom: 560 };
+  const frame = { width, height, train, hudBottom: 78, delivery: { width: 270, height: 68 } };
+  const { delivery } = layoutFeedback(frame);
+  const center = (delivery.top + delivery.bottom) / (2 * height);
+  assert.ok(center >= .16 && center <= .24);
+  const ranking = { left: 1100, right: 1440, top: 0, bottom: 430 };
+  const blocked = { ...train, left: 230, top: 80 };
+  const { banner } = layoutFeedback({ ...frame, train: blocked, ranking, banner: { width: 198, height: 38 } });
+  assert.ok(banner && banner.right <= blocked.left - 6);
+  const covered = layoutFeedback({ ...frame, train: { ...blocked, left: 0 }, ranking, banner: { width: 198, height: 38 } });
+  assert.ok(!covered.banner, '唯一的空位落入积分板时不应显示横幅');
+});
+
+test('横幅避开画面上部的对手车身和名牌', () => {
+  const car = { left: 510, right: 730, top: 50, bottom: 178 };
+  const train = { left: 560, right: 680, top: 260, bottom: 360, obstacles: [car] };
+  const layout = layoutFeedback({ width: 1280, height: 650, hudBottom: 70,
+    train, banner: { width: 250, height: 44 } });
+  assert.ok(layout.banner && (layout.banner.right < car.left || layout.banner.left > car.right));
+  const cramped = layoutFeedback({ width: 1280, height: 650, hudBottom: 70,
+    train: { ...train, obstacles: [{ left: 0, right: 1280, top: 0, bottom: 650 }] }, banner: { width: 250, height: 44 } });
+  assert.ok(cramped.banner && cramped.banner.bottom < train.top, '拥挤时优先保留横幅，并避开玩家');
+});
+
+
+test('横幅按事件先后各显示 1.4 秒，跳过多帧仍能准时切换', () => {
+  const out = { type: 'eliminate', text: '截胡王下岗了' };
+  const final = { type: 'final', text: '决赛 1v1' };
+  const first = ui.updateBannerQueue([], 100, out);
+  const queue = ui.updateBannerQueue(first, 100, final);
+  assert.equal(first.length, 1);
+  assert.equal(ui.updateBannerQueue(queue, 183)[0].text, out.text);
+  assert.equal(ui.updateBannerQueue(queue, 184)[0].text, final.text);
+  assert.equal(ui.updateBannerQueue(queue, 267)[0].text, final.text);
+  assert.equal(ui.updateBannerQueue(queue, 268).length, 0);
+});
+
+test('第四条横幅入队时丢弃最早一条，其余按序各显示完整时长', () => {
+  let queue = [];
+  for (const [tick, text] of ['甲', '乙', '丙', '丁'].entries()) {
+    queue = ui.updateBannerQueue(queue, tick, { text });
+  }
+  assert.deepEqual(queue.map(entry => entry.text), ['乙', '丙', '丁']);
+  assert.equal(ui.updateBannerQueue(queue, 87)[0].text, '丙');
+  assert.equal(ui.updateBannerQueue(queue, 171)[0].text, '丁');
+  assert.equal(ui.updateBannerQueue(queue, 255).length, 0);
 });

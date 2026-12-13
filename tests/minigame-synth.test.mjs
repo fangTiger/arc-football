@@ -135,3 +135,22 @@ test('信号已中止时既不订阅也不建音频', async t => {
   assert.equal(state.created, 0);
   assert.equal(state.setHostMute, undefined);
 });
+
+test('邮差收班铃、碰撞与玩家复仇各有声音，静音后不发声', async t => {
+  const { createSorterAudio } = await import('../src/minigames/sorter/audio.js');
+  const { state, ctx, controller } = mockAudio(t);
+  const audio = createSorterAudio(ctx, controller.signal);
+  audio.wake();
+  audio.event({ type: 'pickup', id: 0, length: 3 });
+  for (const type of ['bell', 'bump', 'revenge', 'eliminate']) {
+    const before = state.sources.length;
+    audio.event({ type, id: 0, attacker: 0, victim: 1 });
+    assert.ok(state.sources.length > before, type);
+    for (const source of state.sources.slice(before)) source.onended();
+    state.audio.currentTime++;
+  }
+  state.setHostMute(true);
+  const before = state.sources.length;
+  audio.event({ type: 'bell' });
+  assert.equal(state.sources.length, before);
+});

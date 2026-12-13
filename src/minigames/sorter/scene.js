@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { getRenderQuality } from '../../render/engine.js';
-import { rng } from '../../render/textures.js';
+import { createNameplates } from './nameplates.js';
 import { batch, cube, disposeMarket, instance, mesh } from '../../venue/market-scene.js';
 import { canvasTexture } from '../../venue/scene-kit.js';
 import { MAILBOXES, STEP } from './rules.js';
@@ -18,6 +18,9 @@ const STREET_MAIL_SCALE = 1.13;
 export function goldHaloRadius(time, reduced) {
   return reduced ? 1.46 : 1.46 + .17 * Math.sin(time * TAU);
 }
+
+// 信封翻落后保留各自的朝向，同时让封口始终朝向斜俯视镜头。
+export function scatterYaw(id) { return .67 * Math.sin(id * 2.39996); }
 
 function mailTexture(parcel, seal) {
   return canvasTexture(128, 96, (g, w, h) => {
@@ -53,28 +56,17 @@ function softSpot() {
   }).texture;
 }
 
-function speedLines(camera, reduced, low) {
-  const random = rng(901);
-  const { texture } = canvasTexture(768, 512, (g, w, h) => {
-    g.translate(w / 2, h / 2); g.scale(w / 2, h / 2);
-    for (let i = 0; i < (low ? 42 : 74); i++) {
-      const angle = random() * TAU, edge = 1 / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
-      g.save(); g.rotate(angle);
-      g.beginPath(); g.moveTo(edge * (.64 + random() * .29), 0);
-      g.lineTo(edge * 1.3, -.004 - random() * .01); g.lineTo(edge * 1.3, .005); g.closePath();
-      g.fillStyle = i % 2 ? '#c2e0ff9c' : '#f7fdffd9'; g.fill(); g.restore();
-    }
-  });
-  const mat = new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
-  const lines = mesh(camera, new T.PlaneGeometry(), mat, 0, 0, -1);
-  lines.renderOrder = 20; lines.visible = false;
-  return (on, age) => {
-    lines.visible = on;
-    if (!on) return;
-    const pulse = reduced.matches ? 1 : 1 + (age * 2.6 % 1) * .08;
-    lines.scale.set(camera.right * 2 * pulse, camera.top * 2 * pulse, 1);
-    mat.opacity = reduced.matches ? .22 : .65;
-  };
+function stunStar() {
+  const points = [0, 0, 0], faces = [];
+  for (let i = 0; i < 10; i++) {
+    const angle = Math.PI / 2 + i * Math.PI / 5, radius = i % 2 ? .43 : 1;
+    points.push(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+    faces.push(0, i + 1, (i + 1) % 10 + 1);
+  }
+  const star = new T.BufferGeometry();
+  star.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  star.setIndex(faces);
+  return star.rotateX(-.88);
 }
 
 function buildGates(scene, labels) {
@@ -137,12 +129,18 @@ export function createSorterScene(container, labels) {
     scene.background = new T.Color('#182532');
     const view = createStreetView(); scene.add(view.camera);
     const playerBounds = createBoundsProjector(view.camera);
+    const rivalBounds = createBoundsProjector(view.camera);
+    const obstacles = [];
     const sky = new T.HemisphereLight('#e1edff', '#bd9a91', 1.56);
     const moon = new T.DirectionalLight('#ffeece', 1.55); moon.position.set(-7, 12, 8);
     scene.add(sky, moon);
     const { pavement, revealTrain } = buildStreet(scene, low);
     const boxes = buildMailboxes(scene, labels), gates = buildGates(scene, labels), fleet = createFleet(scene);
-    const showLines = speedLines(view.camera, reduced, low);
+    const plates = low ? null : createNameplates(scene, view, labels);
+    const grudges = new Float64Array(6);
+    const stars = batch(scene, stunStar(), new T.MeshBasicMaterial({ color: '#ffe85b',
+      side: T.DoubleSide, depthTest: false, depthWrite: false }), 18);
+    stars.renderOrder = 6;
     const flat = new T.PlaneGeometry().rotateX(-Math.PI / 2);
     const glows = batch(scene, flat, new T.MeshBasicMaterial({ map: softSpot(), transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, opacity: .57 }), 768);
@@ -193,13 +191,29 @@ export function createSorterScene(container, labels) {
       return group;
     }
 
-    function carParts(old, car, alpha, measure = false) {
+    function carParts(old, car, alpha, time, ranking, measure = false) {
       const x = lerp(old.x, car.x, alpha), z = lerp(old.z, car.z, alpha);
       const heading = lerp(old.heading, car.heading, alpha);
-      const body = fleet.draw(car, x, z, heading);
-      if (measure) playerBounds.include(body, body.count - 1);
+      const body = fleet.draw(car, x, z, heading, time, reduced.matches);
+      if (!body) return;
+      const plate = plates?.draw(car, x, z, ranking, grudges[car.id] > time, width, height);
+      if (measure && plate) obstacles.push(plate);
+      if (car.stun > 0) {
+        for (let i = 0; i < 3; i++) {
+          const a = i * TAU / 3 + (reduced.matches ? 0 : time * 7);
+          instance(stars, stars.count, x + Math.cos(a) * .81, 2.9 + Math.sin(a) * .17,
+            z + Math.sin(a) * .5, .34, .34, .34);
+        }
+      }
+      if (measure) {
+        if (car.id === 0) playerBounds.include(body, body.count - 1);
+        else {
+          rivalBounds.reset(); rivalBounds.include(body, body.count - 1);
+          obstacles.push(rivalBounds.pixels(width, height));
+        }
+      }
       spot(shadows, x + .08, z + .16, car.vehicle > 1 ? 4.18 : 3.12, 1.78, null, -heading);
-      if (!car.id || car.dashLeft > 0) spot(glows, x, z, 4.68, 3.12, car.id ? '#d390a9' : '#71fff1', -heading);
+      if (!car.eliminated && (!car.id || car.dashLeft > 0)) spot(glows, x, z, 4.68, 3.12, car.id ? '#d390a9' : '#71fff1', -heading);
       let i = 0;
       for (const item of car.cargo) {
         // 大包裹占三格，只在中间一格画一只完整箱子。
@@ -207,7 +221,7 @@ export function createSorterScene(container, labels) {
         const here = car.tail[slot], prev = old.tail[slot]?.id === here.id ? old.tail[slot] : here;
         const part = mail(item, lerp(prev.x, here.x, alpha), .62, lerp(prev.z, here.z, alpha),
           STREET_MAIL_SCALE * .75, Math.sin(item.id) * .08, 'tail');
-        if (measure && part) playerBounds.include(part, part.count - 1);
+        if (measure && car.id === 0 && part) playerBounds.include(part, part.count - 1);
         i += large ? 3 : 1;
       }
     }
@@ -226,7 +240,10 @@ export function createSorterScene(container, labels) {
         // 同一步在投递圈里捡到的信还没有上一帧的车尾坐标。
         if (!count) effects.push({ type: 'flight', from: { x: car.x, z: car.z, bag: e.bag }, to: e, start: time });
       } else if (e.type === 'scatter') {
+        if (e.victim === 0) grudges[e.attacker] = time + 12;
         effects.push({ type: 'paper', x: e.x, z: e.z, start: time });
+      } else if (e.type === 'bump') {
+        effects.push({ type: 'spark', x: e.x, z: e.z, start: time });
       }
       if (effects.length > 220) effects.splice(0, effects.length - 220);
     }
@@ -240,6 +257,13 @@ export function createSorterScene(container, labels) {
           const { from, to } = fx;
           mail(from, lerp(from.x, to.x, p), lerp(.44, 1.77, p) + 9 * p * (1 - p),
             lerp(from.z, to.z, p), 1 - .37 * p, p * 1.6, 'flight');
+        } else if (fx.type === 'spark') {
+          for (let j = 0; j < (low ? 5 : 10) && crumbs.count < 256; j++) {
+            const angle = j * 2.39996, radius = .65 + (1.7 + j % 3 * .6) * p;
+            instance(crumbs, crumbs.count, fx.x + Math.cos(angle) * radius, .95 + 1.3 * Math.sin(Math.PI * p),
+              fx.z + Math.sin(angle) * radius, .62 * (1 - p), .12 * (1 - p), .15 * (1 - p),
+              j % 2 ? '#ffea6e' : '#ff893d', -angle, .28);
+          }
         } else {
           for (let j = 0; j < (low ? 6 : 12) && crumbs.count < 256; j++) {
             const angle = j * 2.39996, radius = (1.2 + j % 3 * .47) * p;
@@ -250,26 +274,28 @@ export function createSorterScene(container, labels) {
       }
     }
 
-    function draw(previous, current, alpha, playing = true, measure = false) {
+    function draw(previous, current, alpha, playing = true, feedback = false) {
       const w = container.clientWidth, h = container.clientHeight;
       if (!w || !h) return;
       if (width !== w || height !== h) {
         width = w; height = h; renderer.setSize(w, h, false); view.fit(w, h);
       }
-      view.follow(previous.player, current.player, alpha);
-      revealTrain(view.camera, current.player);
       const time = lerp(previous.tick, current.tick, alpha) * STEP;
+      // 开局先让六位邮差同框，再靠近驾驶位；低动态只在开局后切一次镜头。
+      const overview = current.shift === 1 ? reduced.matches ? Number(time < 2) : 1 - T.MathUtils.smoothstep(time, 1.8, 4) : 0;
+      view.follow(previous.player, current.player, alpha, overview);
+      revealTrain(view.camera, current.player);
       const hue = current.rush && INKS[current.rush.bag];
       sky.color.copy(day); pavement.color.copy(white);
       if (hue) {
         tint.set(hue); sky.color.lerp(tint, .67); pavement.color.lerp(tint, .42);
       }
-      showLines(playing && current.lastBus, time);
+      stars.count = 0;
       letters.count = parcels.count = glows.count = shadows.count = crumbs.count = rings.count = 0;
       for (const group of goldEnvelopes.values()) group.count = 0;
       liveMail.length = 0;
       haloRadius = goldHaloRadius(time, reduced.matches);
-      fleet.begin();
+      fleet.begin(); plates?.begin();
       current.letters.forEach(m => {
         const bob = reduced.matches ? 0 : Math.sin(time * 2.4 + m.id) * .055;
         mail(m, m.x, (m.gold ? .74 : .52) + bob, m.z, STREET_MAIL_SCALE, Math.sin(m.id) * .19);
@@ -277,11 +303,11 @@ export function createSorterScene(container, labels) {
       });
       for (const m of current.scattered) {
         const old = previous.scattered.find(p => p.id === m.id) || m;
-        mail(m, lerp(old.x, m.x, alpha), .34, lerp(old.z, m.z, alpha), .91, m.id * .7);
+        mail(m, lerp(old.x, m.x, alpha), .34, lerp(old.z, m.z, alpha), .91, scatterYaw(m.id));
       }
-      if (measure) playerBounds.reset();
-      carParts(previous.player, current.player, alpha, measure);
-      current.rivals.forEach((car, i) => carParts(previous.rivals[i] ?? car, car, alpha));
+      if (playing) { playerBounds.reset(); obstacles.length = 0; }
+      carParts(previous.player, current.player, alpha, time, current.ranking, playing);
+      current.rivals.forEach((car, i) => carParts(previous.rivals[i] ?? car, car, alpha, time, current.ranking, feedback));
       gates(current.gates); drawEffects(time);
       boxes.forEach((box, i) => {
         const p = (time - pulses[i]) / .36;
@@ -289,7 +315,7 @@ export function createSorterScene(container, labels) {
         box.scale.set(1 + bump * .20, 1 + bump * .12, 1 + bump * .20);
       });
       renderer.render(scene, view.camera);
-      if (measure) return playerBounds.pixels(width, height);
+      if (playing) return { ...playerBounds.pixels(width, height), obstacles };
     }
 
     function direction(clientX, clientY, player) {
@@ -299,7 +325,7 @@ export function createSorterScene(container, labels) {
         1 - (clientY - rect.top) * 2 / rect.height, player);
     }
 
-    function reset() { effects.length = liveMail.length = 0; pulses.fill(-Infinity); }
+    function reset() { effects.length = liveMail.length = 0; pulses.fill(-Infinity); grudges.fill(-Infinity); }
     reset();
     return { canvas, draw, event, project: view.project, liveMail: () => liveMail, direction, reset, dispose,
       stats() { const { calls, triangles } = renderer.info.render; return { calls, triangles, quality }; } };

@@ -5,12 +5,14 @@ import { createAutopilot, createStepper } from './driver.js';
 import { advance, createRun, goal, MAILBOXES, summary } from './rules.js';
 import { createSorterScene } from './scene.js';
 import { createSorterUI } from './ui.js';
+import { distance2 } from './world.js';
 import { placeArrow } from './view.js';
-import { loadTestRun } from './capture.js';
+import { loadTestRun, prepareCapture } from './capture.js';
 import './style.css';
 
 export function meta() { return { id: 'sorter', name: { ...sorterName } }; }
 
+let bestPlace = Infinity;
 const directions = new Set(['a', 'd', 'w', 's', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown']);
 
 export function mount(container, ctx) {
@@ -103,9 +105,9 @@ export function mount(container, ctx) {
     return pointer && scene.direction(pointer.x, pointer.y, state.player);
   }
 
-  function step() {
+  function step(command) {
     if (phase !== 'playing') return;
-    const input = auto ? auto(state) : { steer: steer(), dash };
+    const input = command ?? (auto ? auto(state) : { steer: steer(), dash });
     input.arrivals = arrivals;
     dash = false;
     const result = advance(state, input);
@@ -118,8 +120,7 @@ export function mount(container, ctx) {
       ui.event(e, state.tick);
       audio.event(e);
       if (e.type === 'deliver' && e.id === 0) {
-        lastDelivery = { count: e.count, score: e.score, clockBefore: previous.clock,
-          clockAfter: state.clock, tick: state.tick };
+        lastDelivery = { count: e.count, score: e.score, multiplier: e.multiplier, tick: state.tick };
       }
     }
     audio.update(state);
@@ -128,9 +129,11 @@ export function mount(container, ctx) {
       feed.stop();
       clearControls();
       audio.reset();
+      const report = summary(state);
       ctx.score.submit(state.score);
+      bestPlace = Math.min(bestPlace, report.place);
       draw(1);
-      ui.result(summary(state), ctx.score.best(), startedAt);
+      ui.result(report, bestPlace, startedAt);
     }
   }
 
@@ -143,8 +146,12 @@ export function mount(container, ctx) {
   function draw(alpha) {
     if (!state) return;
     ui.update(phase, state, objective);
-    trainBounds = scene.draw(previous, state, alpha, phase === 'playing', ui.hasFeedback());
-    if (trainBounds) ui.placeFeedback(trainBounds);
+    const playing = phase === 'playing', feedback = ui.hasFeedback();
+    trainBounds = scene.draw(previous, state, alpha, playing, feedback);
+    if (trainBounds && playing) {
+      ui.placePanels(trainBounds);
+      if (feedback) ui.placeFeedback(trainBounds);
+    }
     if (shownScore !== state.score) ctx.setScore(shownScore = state.score);
     if (phase !== 'playing') return;
     const p = scene.project(state.player.x, state.player.z);
@@ -152,6 +159,13 @@ export function mount(container, ctx) {
     arrow('mailbox', box, box && copy.bags[box.bag], p);
     const gold = state.letters.find(l => l.gold) ?? state.scattered.find(l => l.gold);
     arrow('gold', gold, gold && copy.liveLabel(copy.bags[gold.bag], true), p);
+    let threat, nearest = 15 ** 2;
+    for (const car of state.rivals) {
+      if (car.eliminated || car.target !== 0) continue;
+      const distance = distance2(car, state.player);
+      if (distance <= nearest) { nearest = distance; threat = car; }
+    }
+    arrow('threat', threat, threat && copy.targeted(threat.name), p);
     ui.liveTags(scene.liveMail(), scene.project);
   }
 
@@ -201,11 +215,19 @@ export function mount(container, ctx) {
       letters: state.letters.map(l => scene.project(l.x, l.z, .45)),
       tail: state.player.tail.map(l => scene.project(l.x, l.z, .45)),
     };
+    const retired = state?.rivals.concat(state.player).filter(c => c.eliminated)
+      .sort((a, b) => b.eliminatedAt - a.eliminatedAt) ?? [];
+    const standings = state && [...state.ranking, ...retired.map(c => c.id)];
     return { ...feed.stats(), render: scene.stats(), state: !state ? { phase } : {
-      phase, clock: state.clock, tick: state.tick, shift: state.shift, score: state.score,
+      phase, shiftLeft: state.shiftLeft, tick: state.tick, shift: state.shift, score: state.score,
       tail: state.player.tail.length, cargo: state.player.cargo.length, rivals: state.rivals.length,
       letters: state.letters.length, gold: state.letters.filter(l => l.gold).length, gates: state.gates.length,
-      player: { x: state.player.x, z: state.player.z }, over: state.over, lastBus: state.lastBus,
+      player: { x: state.player.x, z: state.player.z }, over: state.over,
+      ranking: [...state.ranking], result: state.result, report: state.over ? summary(state) : null,
+      cars: [state.player, ...state.rivals].map(c => ({ id: c.id, name: copy.courierName(c.name),
+        rank: standings.indexOf(c.id) + 1, target: c.target, stun: c.stun, eliminated: c.eliminated,
+        mode: c.mode, x: c.x, z: c.z, tail: c.tail.length, shiftScore: c.shiftScore })),
+      stats: { steals: state.stats.steals, stolen: state.stats.stolen }, scattered: state.scattered.length,
       delivered: state.delivered, lastDelivery, view,
     } };
   }
@@ -213,30 +235,56 @@ export function mount(container, ctx) {
   function installCapture() {
     debugTools = {
       sorterAutopilot(on) { auto = on ? createAutopilot() : null; },
-      sorterClock(seconds) {
-        if (phase === 'playing' && Number.isFinite(seconds)) state = { ...state, clock: Math.min(60, Math.max(0, seconds)) };
-      },
       sorterStep(steps, until) {
         if (phase !== 'playing') return;
         frozen = steps > 0;
         loop.reset();
-        const delivered = state.delivered;
+        const delivered = state.delivered, steals = state.stats.steals;
         for (let i = 0; i < Math.min(600, steps) && phase === 'playing'; i++) {
           step();
           if (until === 'tail' && state.player.cargo.length >= 6 || until === 'delivery' && delivered < state.delivered
-              || until === 'gate' && state.gates.length) break;
+              || until === 'steal' && state.stats.steals > steals || until === 'gate' && state.gates.length) break;
         }
         draw(1);
       },
       sorterLoadTest() {
         if (phase !== 'playing') return;
+        frozen = false;
         previous = state = loadTestRun(state);
         auto = null;
         objective = goal(state);
         draw(1);
       },
     };
+    if (params.has('capture')) debugTools.sorterJump = jump;
     Object.assign(window.__debug ??= {}, debugTools);
+  }
+
+  function jump(target) {
+    if (phase !== 'playing') return;
+    const staged = ['threat', 'bump', 'scramble'].includes(target);
+    const end = target === 'champion' || target === 'eliminated';
+    if (!staged && !end && !(Number.isInteger(target) && target >= state.shift && target <= 5)) return;
+    frozen = true;
+    auto = null;
+    clearControls();
+    scene.reset();
+    if (staged) {
+      previous = state = prepareCapture(state, target);
+      objective = goal(state);
+      ui.update(phase, state, objective);
+      step({});
+      // 撞车保留半秒眩晕，收班给附近车辆一次重新选择散信的机会。
+      const frames = target === 'scramble' ? 20 : target === 'bump' ? 5 : 0;
+      for (let i = 0; i < frames; i++) step({});
+    } else {
+      while (!state.over && (end || state.shift < target)) {
+        previous = state = prepareCapture(state, target);
+        step({});
+      }
+    }
+    objective = goal(state);
+    draw(1);
   }
 
   // 没有回放的主网开局等首批真实来信，收到后也能用这批样本再开。

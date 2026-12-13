@@ -3,11 +3,12 @@ import { MAILBAGS } from '../../venue/post/rules.js';
 export const WORLD = { width: 72, depth: 48 };
 export const MAILBOXES = [[-29, 0], [28, 0], [-12, -15], [-12, 15], [13, 5]]
   .map(([x, z], i) => ({ bag: MAILBAGS[i], x, z, radius: 4.5 }));
+export const STARTS = [[0, 0], [-5, -21], [5, 21], [-30, 9], [28, -8], [1, 12]];
 export const BLOCKS = [[-20, -10, -5, 10], [-28, -18, -23, -14], [17, -17, 23, -12], [-22, 12, -17, 17], [19, 12, 24, 17]]
   .map(([minX, minZ, maxX, maxZ]) => ({ minX, minZ, maxX, maxZ }));
 export const VEHICLES = [
   ['scooter', 6.4, 24, 9, .46], ['trike', 7.2, 32, 9, .50],
-  ['van', 8.2, 42, 8, .55], ['express', 10.5, 50, 8, .61],
+  ['van', 8.2, 42, 8, .55], ['express', 10.8, 54, 10, 0.61],
 ].map(([key, speed, acceleration, turn, radius]) => ({ key, speed, acceleration, turn, radius, headRadius: radius * .55 }));
 
 export const distance2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;

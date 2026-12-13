@@ -16,7 +16,8 @@ const CUES = {
   newbest: { interval: .3, notes: [['triangle', 523, 523, .14, .15], ['triangle', 659, 659, .14, .15, .08], ['triangle', 784, 784, .17, .16, .16], ['sine', 1047, 1047, .36, .25, .24]] },
 };
 
-export function createSynth(ctx, signal = ctx.signal) {
+export function createSynth(ctx, signal = ctx.signal, extraCues) {
+  const cues = extraCues ? { ...CUES, ...extraCues } : CUES;
   let audio, compressor, output, noise, unsubscribe;
   let muted = ctx.muted(), disposed = signal?.aborted ?? false;
   const active = new Set();
@@ -120,8 +121,8 @@ export function createSynth(ctx, signal = ctx.signal) {
   }
 
   function play(name, { pitch = 1, volume = 1 } = {}) {
-    if (disposed || muted || audio?.state !== 'running' || !Object.hasOwn(CUES, name)) return;
-    const cue = CUES[name], at = audio.currentTime;
+    if (disposed || muted || audio?.state !== 'running' || !Object.hasOwn(cues, name)) return;
+    const cue = cues[name], at = audio.currentTime;
     if (at < (lastPlay.get(name) ?? -Infinity) + cue.interval) return;
     const count = cue.notes.length;
     if ((cueCounts.get(name) ?? 0) + count > (cue.overlap ?? 1) * count) return;

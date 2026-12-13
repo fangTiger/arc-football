@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Matrix4, Scene, Vector3 } from 'three';
+import { Box3, Matrix4, Scene, Sprite, Vector3 } from 'three';
+import { disposeMarket } from '../src/venue/market-scene.js';
+import { createNameplates } from '../src/minigames/sorter/nameplates.js';
+import { createStreetView } from '../src/minigames/sorter/view.js';
+import { sorterCopy } from '../src/minigames/sorter/copy.js';
 import { createFleet } from '../src/minigames/sorter/fleet.js';
-import { goldHaloRadius } from '../src/minigames/sorter/scene.js';
+import { goldHaloRadius, scatterYaw } from '../src/minigames/sorter/scene.js';
 import { blockHidesTrain } from '../src/minigames/sorter/street.js';
 import { move, updateTail, vehicle, STEP } from '../src/minigames/sorter/vehicles.js';
 
@@ -53,4 +57,67 @@ test('仅淡化从相机看挡住玩家或尾格的楼栋，路过后恢复', ()
   assert.ok(blockHidesTrain(box, { ...player, tail: [{ x: -9, z: -12.5 }] }, ray));
   assert.ok(!blockHidesTrain(box, { ...player, tail: [{ x: -9, z: 13 }] }, ray));
   assert.ok(!blockHidesTrain(box, { ...player, tail: [{ x: -9, z: -18 }] }, ray));
+});
+
+test('六名邮差具有各自的车壳和头盔颜色，下岗车辆逐渐变灰隐去', () => {
+  const fleet = createFleet(new Scene());
+  const finishes = new Set();
+  const cars = Array.from({ length: 6 }, (_, id) => vehicle(id, id, 0));
+  for (const car of cars) {
+    const body = fleet.draw(car, car.x, 0, 0);
+    const colors = body.geometry.attributes.color.array;
+    finishes.add(colors.join(','));
+  }
+  assert.equal(finishes.size, 6, '六辆车的顶点配色应互不相同');
+  const car = cars[5];
+  car.eliminated = true;
+  car.eliminatedAt = 10;
+  fleet.begin();
+  const fading = fleet.draw(car, car.x, 0, 0, 10.75);
+  assert.ok(close(fading.material.opacity, .5) && fading.material.transparent);
+  assert.ok(!fading.material.vertexColors, '下岗时统一使用灰色车壳');
+  fleet.begin();
+  assert.ok(!fleet.draw(car, car.x, 0, 0, 11.5), '1.5 秒后不再绘制');
+});
+
+test('车头用同一块画布画名字、名次和双标记，退出时只释放比赛的资源', t => {
+  const painted = [];
+  const ctx = { fillRect() {}, clearRect() {}, fillText(s) { painted.push(s); },
+    measureText(s) { return { width: s.length * 24 }; } };
+  const original = globalThis.document;
+  t.after(() => { globalThis.document = original; });
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const venueSprite = new Sprite();
+  let venueDisposed = false;
+  function onDispose() { venueDisposed = true; }
+  venueSprite.geometry.addEventListener('dispose', onDispose);
+  t.after(() => {
+    venueSprite.geometry.removeEventListener('dispose', onDispose);
+    venueSprite.material.dispose();
+  });
+  const scene = new Scene(), view = createStreetView();
+  const car = vehicle(2, 0, 0, 0, 'hunter');
+  view.fit(1280, 720); view.follow(car, car, 1);
+  const plates = createNameplates(scene, view, sorterCopy('zh'));
+  plates.begin(); plates.draw(car, 0, 0, [0, 2], true, 1280, 720);
+  assert.deepEqual(painted, ['#2  截胡王', '危', '仇人']);
+  plates.begin(); plates.draw(car, 1, 0, [0, 2], true, 1280, 720);
+  assert.equal(painted.length, 3, '移动不应重绘内容相同的名牌');
+  car.eliminated = true;
+  plates.begin(); plates.draw(car, 1, 0, [0], true, 1280, 720);
+  assert.ok(scene.children.every(c => !c.visible), '下岗后隐藏名牌');
+  let released = 0;
+  const { geometry, material } = scene.children[0];
+  for (const resource of [geometry, material, material.map]) resource.addEventListener('dispose', () => released++);
+  disposeMarket(scene);
+  assert.equal(released, 3);
+  assert.equal(venueDisposed, false, '不应释放宿主其他精灵共用的几何体');
+});
+
+test('被撞散或下岗的信件角度各异，封口向镜头而不会侧成一条线', () => {
+  const normal = new Vector3(0, Math.sin(.88), Math.cos(.88));
+  const eye = new Vector3(-2, 30, 26).normalize(), up = new Vector3(0, 1, 0);
+  const angles = Array.from({ length: 30 }, (_, id) => scatterYaw(id));
+  assert.ok(Math.max(...angles) - Math.min(...angles) > .8);
+  assert.ok(angles.every(yaw => normal.clone().applyAxisAngle(up, yaw).dot(eye) > .85));
 });
