@@ -147,3 +147,26 @@ test('现有场所快照解码后预热城市记录器，跨链条目使用链�
   assert.equal(major.at, at);
   assert.equal(major.entry.tier, 'major');
 });
+
+
+test('分钟曲线覆盖完整一小时，在交界后续用实时记录', async () => {
+  const { createCurvePlayback } = await import('../src/world/rewind-curve.js');
+  const now = 1_800_000_000_000;
+  const record = createRewindRecorder({ places: ['stadium'], openedAt: now - 3_000, now: () => now });
+  const toMs = now - 1_000, fromMs = toMs - 3_600_000;
+  const minutes = Array.from({ length: 60 }, () => ({ counts: {}, events: [] }));
+  minutes[59] = { counts: { stadium: 120 }, events: [
+    { place: 'stadium', kind: 'usdc.transfer', tier: 'major', amount: 100_000, at: toMs - 2_000 },
+  ] };
+  record.record(toMs - 2_000, 'stadium', 100);
+  record.record(now, 'stadium', 3);
+  record.addEntry(toMs - 2_000, { place: 'stadium', kind: 'usdc.transfer', tier: 'medium',
+    payload: { amount: 100_000, symbol: 'USDC' } }, 'fixture', true);
+  record.warmCurve(createCurvePlayback({ fromMs, toMs, minutes }));
+  assert.equal(record.available(), true);
+  assert.deepEqual(record.bounds(), { from: now - 3_600_000, to: now });
+  assert.equal(record.counts(toMs - 2_000).stadium, 2);
+  assert.equal(record.counts(now).stadium, 3);
+  assert.equal(record.entries().length, 1);
+  assert.equal(record.entries()[0].entry.tier, 'major');
+});

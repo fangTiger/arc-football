@@ -980,6 +980,34 @@ try {
     assert.equal((await marketDebug(page, 'exchange')).cells, 12);
   }, { reducedMotion: 'reduce' });
 
+  await test('城市时光机：打开即可回放近 60 分钟', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const entry = page.locator('#city-rewind-entry');
+    await entry.waitFor();
+    await page.waitForFunction(() => document.querySelector('#city-rewind-entry')?.title.includes('最近 60 分钟'));
+    assert.equal(await entry.isEnabled(), true);
+    await entry.click();
+    const panel = page.locator('.city-rewind-panel');
+    await panel.waitFor();
+    assert.match(await panel.locator('.city-rewind-coverage').textContent(), /最近 60 分钟/);
+    assert.equal(Number(await panel.locator('.city-rewind-scrub').getAttribute('max')), 3_600_000);
+    const marker = panel.locator('.city-rewind-major');
+    assert.equal(await marker.count(), 1);
+    await marker.click();
+    await page.waitForFunction(() => document.querySelector('.city-rewind-badge')?.isConnected);
+    assert.equal((await place(page)).route.focus, 'bridge');
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+  }, { respondRecent(search) {
+    if (!search.has('curve')) return;
+    const toMs = Date.now(), fromMs = toMs - 3_600_000;
+    const minutes = Array.from({ length: 60 }, (_, i) => ({ counts: { bridge: i % 8 }, events: [] }));
+    minutes[20].events.push({ at: fromMs + 1_200_000, place: 'bridge', kind: 'bridge:in', tier: 'major', amount: 250_000 });
+    minutes[40].events.push({ at: fromMs + 2_400_000, place: 'stadium', kind: 'usdc.transfer', tier: 'medium', amount: 300 });
+    return { scope: 'curve', version: 1, net: 'mainnet', generatedAt: toMs, fromMs, toMs, sampled: true, minutes };
+  } });
+
   await test('城市时光机：回放、跳到大事、退出回实时', async (page, chunks) => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');

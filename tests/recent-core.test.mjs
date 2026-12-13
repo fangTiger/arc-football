@@ -18,7 +18,7 @@ const launch = (block, index = 0) => ({
 const query = scope => new URLSearchParams(scope);
 const isLaunchFilter = arg => JSON.stringify(arg?.topics) === JSON.stringify(LAUNCH_FILTER.topics);
 
-function fixture(logs = () => []) {
+function fixture(logs = () => [], shift = () => 0) {
   const calls = [];
   let active = 0, peak = 0;
   return { calls, peak: () => peak, fetch: async (url, request) => {
@@ -30,7 +30,7 @@ function fixture(logs = () => []) {
       await new Promise(resolve => setImmediate(resolve));
       request.signal.throwIfAborted();
       if (method === 'eth_getBlockByNumber') {
-        const block = arg === 'latest' ? head : Number(arg);
+        const block = arg === 'latest' ? head + shift() : Number(arg);
         return Response.json({ result: { number: hex(block), timestamp: timestamp(block) } });
       }
       assert.equal(method, 'eth_getLogs');
@@ -43,7 +43,7 @@ function fixture(logs = () => []) {
 test('近期快照只接受单一白名单参数，错误不缓存', async () => {
   const rpc = fixture();
   const recent = createRecent({ fetch: rpc.fetch, now: () => at });
-  for (const search of ['', 'map=1', 'map&map', 'venue=post&net=mainnet', 'map&venue=post', 'venue=constructor']) {
+  for (const search of ['', 'map=1', 'curve=1', 'curve&map', 'map&map', 'venue=post&net=mainnet', 'map&venue=post', 'venue=constructor']) {
     const result = await recent({ query: query(search) });
     assert.ok([400, 404].includes(result.status), search);
     assert.equal(result.headers['Cache-Control'], 'no-store');
@@ -82,13 +82,23 @@ test('近期快照遵守日志次数和字节上限，交易所半页不推进�
   const exchange = await recent({ query: query('venue=exchange') });
   assert.equal(exchange.status, 200);
   // 交易所上限为 4 次日志请求（两个过滤器各两页）。
-  assert.equal(exchange.body.coverage.fromBlock, head - 239);
-  assert.equal(exchange.body.coverage.minutes, 2);
+  assert.equal(exchange.body.coverage.fromBlock, head - 7199);
+  assert.equal(exchange.body.coverage.minutes, 60);
   assert.equal(rpc.calls.filter(call => call.method === 'eth_getLogs').length, 4);
   rpc.calls.length = 0;
   const post = await recent({ query: query('venue=post') });
-  assert.equal(post.body.coverage.fromBlock, head - 599);
-  assert.equal(rpc.calls.filter(call => call.method === 'eth_getLogs').length, 3);
+  assert.equal(post.body.coverage.fromBlock, head - 7199);
+  assert.equal(rpc.calls.filter(call => call.method === 'eth_getLogs').length, 2);
+});
+
+test('冷清场所一次查询覆盖约一小时，以链上时间为准', async () => {
+  const rpc = fixture();
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const result = await recent({ query: query('venue=launchpad') });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.coverage.fromBlock, head - 7199);
+  assert.equal(result.body.coverage.minutes, 60);
+  assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
 });
 
 test('近期快照收到 429 后熔断，沿用最后成功快照并淘汰超龄数据', async () => {
@@ -254,4 +264,60 @@ test('近期快照地图加入明细扫描后遇限流也复用旧覆盖', async
   assert.deepEqual(detail.body, previous.body);
   assert.equal(map.status, 200);
   assert.deepEqual(map.body.venues.launchpad, { ...previous.body.coverage, count: 0 });
+});
+
+
+test('城市曲线冷启动、按新区块续写并淘汰一小时前的样本', async () => {
+  const { TRANSFER_TOPIC, USDC } = await import('../src/config.js');
+  let shift = 0;
+  const from = '0x' + '1'.repeat(64), to = '0x' + '2'.repeat(64);
+  const rpc = fixture(arg => {
+    const block = Number(arg.fromBlock);
+    const addresses = [arg.address].flat();
+    if (!addresses.includes(USDC) || (shift === 0 ? block > head - 6850 : block <= head)) return [];
+    return [{ ...launch(block), address: USDC, topics: [TRANSFER_TOPIC, from, to], data: hash(6_000_000_000_000) }];
+  }, () => shift);
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at + shift * 500 });
+  const request = () => recent({ query: query('curve=') });
+  const [first, concurrent] = await Promise.all([request(), request()]);
+  assert.equal(first.status, 200);
+  assert.deepEqual(concurrent, first);
+  assert.equal(first.headers['Vercel-CDN-Cache-Control'], 'public, s-maxage=120, stale-while-revalidate=180');
+  assert.equal(first.body.sampled, true);
+  assert.equal(first.body.fromMs, at - 3_600_000);
+  assert.equal(first.body.minutes.length, 60);
+  assert.ok(first.body.minutes[0].counts.stadium > 0);
+  const events = first.body.minutes.flatMap(minute => minute.events);
+  assert.ok(events.some(event => event.place === 'stadium' && event.tier === 'major'));
+  assert.ok(events.every(event => Object.keys(event).sort().join(',') === 'amount,at,kind,place,tier'));
+  assert.doesNotMatch(JSON.stringify(first.body), /0x[\da-f]{40}/i);
+  assert.ok(gzipSync(JSON.stringify(first.body)).length <= 15_000);
+  assert.ok(rpc.calls.filter(call => call.method === 'eth_getLogs').length <= 186);
+  assert.deepEqual(await request(), first);
+  rpc.calls.length = 0;
+
+  shift = 480;
+  const next = await request();
+  assert.equal(next.status, 200);
+  assert.equal(next.body.toMs, at + 240_000);
+  assert.equal(next.body.minutes[0].counts.stadium, undefined);
+  assert.ok(next.body.minutes.at(-1).counts.stadium > 0 || next.body.minutes.at(-2).counts.stadium > 0);
+  const logs = rpc.calls.filter(call => call.method === 'eth_getLogs');
+  assert.ok(logs.length > 0 && logs.length <= 12);
+  assert.ok(logs.every(({ arg }) => Number(arg.fromBlock) > head && Number(arg.toBlock) - Number(arg.fromBlock) < 5));
+});
+
+test('城市曲线的画廊活动只计入 NFT 铸造', async () => {
+  const { mintLog, word } = await import('./fixtures/gallery/logs.mjs');
+  const { GALLERY_FILTERS } = await import('../src/venue/gallery/filters.js');
+  const rpc = fixture(arg => {
+    if (JSON.stringify(arg.topics) !== JSON.stringify(GALLERY_FILTERS[0].topics)) return [];
+    const block = Number(arg.fromBlock);
+    const log = mintLog(block, 0, Number(timestamp(block)) * 1000);
+    return [log, { ...log, logIndex: hex(1), topics: log.topics.slice(0, 3), data: word(3000000) }];
+  });
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const result = await recent({ query: query('curve=') });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.minutes.filter(minute => minute.counts.gallery === 24).length, 60);
 });

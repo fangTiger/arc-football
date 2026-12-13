@@ -1,6 +1,6 @@
 import { rememberCityActivity } from './recent-city-activity.js';
 import { withDeadline } from './deadline.js';
-import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
+import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_MAX_MINUTES, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
 
 const hash = /^0x[\da-f]{64}$/i;
 const address = /^0x[\da-f]{40}$/i;
@@ -34,7 +34,7 @@ function validCoverage(range, generatedAt, now) {
   const { fromBlock, toBlock, fromMs, toMs, minutes } = range;
   return uint(fromBlock) && uint(toBlock) && toBlock >= fromBlock && toBlock - fromBlock < RECENT_BLOCKS
     && uint(fromMs) && age(toMs, now) && toMs <= generatedAt + 10_000 && toMs >= fromMs
-    && minutes === (toMs - fromMs) / 60_000 && minutes <= 45;
+    && minutes === (toMs - fromMs) / 60_000 && minutes <= RECENT_MAX_MINUTES;
 }
 
 function restoreAmounts(event, fields) {

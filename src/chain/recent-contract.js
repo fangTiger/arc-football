@@ -1,6 +1,9 @@
 export const RECENT_VERSION = 1;
 export { RECENT_MAX_AGE } from '../config.js';
-export const RECENT_BLOCKS = 1200;
+export const RECENT_BLOCKS = 7200;
+export const RECENT_MAX_MINUTES = 65;
+export const RECENT_CURVE_MINUTES = 60;
+export const RECENT_MINUTE_MS = 60_000;
 // 每场所按画面需要封顶（条数 / 上游字节 / 日志请求次数，先到为止）：
 // 冷清场所 80 条足够；邮局、码头需要填满信格与堆场；交易所多交易对行情图需要更多点位。
 const limit = (events, bytes, requests) => Object.freeze({ events, bytes, requests });
@@ -27,6 +30,9 @@ export const RECENT_LIMITS = Object.freeze({
 });
 export const RECENT_MAX_EVENTS = Math.max(...Object.values(RECENT_LIMITS).map(limit => limit.events));
 export const RECENT_VENUES = Object.freeze(Object.keys(RECENT_LIMITS));
+export const RECENT_CURVE_VENUES = Object.freeze(['stadium', ...RECENT_VENUES]);
+export const RECENT_CURVE_KINDS = Object.freeze(['usdc.transfer', 'whale', 'mint', 'mint:EURC', 'burn', 'burn:EURC',
+  'bridge:in', 'bridge:out', 'vault:deposit', 'vault:withdraw', 'vault:credit']);
 
 // 近期读数的计数口径与快照回填一致。部分日志仅提供上下文。
 export function countsRecentEvent(scope, { kind }) {

@@ -10,12 +10,16 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
     times: new Float64Array(n), bytes: new Uint8Array(n * stride), sizes: new Uint16Array(n), next: 0,
   }));
   const refs = new Uint32Array(16_384), refTimes = new Float64Array(refs.length);
+  let curve;
   const encode = new TextEncoder(), decode = new TextDecoder();
   const byteLength = [values, stamps, refs, refTimes, ...rings.flatMap(r => [r.times, r.bytes, r.sizes])]
     .reduce((n, array) => n + array.byteLength, 0);
   let first = openedAt;
   const oldest = () => now() - windowMs;
-  const bounds = () => ({ from: Math.max(first, oldest()), to: now() });
+  const bounds = () => {
+    const to = now();
+    return { from: Math.max(first, to - windowMs), to };
+  };
 
   // 同一引用后来有真实区块时间时，返回原观测时间以迁移计数。
   function remember(ref, at, precise) {
@@ -76,16 +80,19 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
   function counts(at) {
     const result = {};
     const sec = Math.floor(at / 1000), slot = sec % seconds;
-    if (at < oldest() || stamps[slot] !== sec) return result;
-    for (let i = 0; i < width; i++) {
-      const count = values[slot * width + i];
-      if (count) result[ids[i]] = count;
+    if (at < oldest()) return result;
+    if (stamps[slot] === sec) {
+      for (let i = 0; i < width; i++) {
+        const count = values[slot * width + i];
+        if (count) result[ids[i]] = count;
+      }
     }
-    return result;
+    return curve?.counts(at, result) ?? result;
   }
 
   return {
-    record, addEntry, counts, bounds, byteLength,
+    record, addEntry, counts, bounds,
+    get byteLength() { return byteLength + (curve?.byteLength ?? 0); },
     available: () => now() - Math.max(first, oldest()) >= 120_000,
     warm(from, rows) {
       if (Number.isFinite(from) && from <= now()) first = Math.min(first, from);
@@ -94,8 +101,14 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
         if (entry) addEntry(at, entry, ref, true);
       }
     },
+    warmCurve(next) {
+      if (curve && curve.toMs >= next.toMs) return;
+      curve = next;
+      first = Math.min(first, next.fromMs);
+    },
     entries({ from = -Infinity, to = now() } = {}) {
-      const rows = [], since = Math.max(from, oldest());
+      const since = Math.max(from, oldest());
+      const rows = [];
       for (const { times, sizes, bytes } of rings) {
         times.forEach((at, i) => {
           if (sizes[i] && at >= since && at <= to) {
@@ -103,6 +116,7 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
           }
         });
       }
+      curve?.entries(rows, since, to);
       return rows.sort((a, b) => a.at - b.at);
     },
   };

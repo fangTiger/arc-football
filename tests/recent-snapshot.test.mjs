@@ -99,3 +99,12 @@ test('已加载交易所快照只缓存真实新池摘要，到龄后隐藏', as
   assert.equal(broadcastText(activity.entry, 'en', true, false), 'New liquidity pool');
   assert.equal(recentCityActivity('exchange', now + 599_000), null);
 });
+
+
+test('场所快照接受一小时覆盖，保持快照年龄和覆盖容差各自独立', async () => {
+  const hour = { fromBlock: 1, toBlock: 7200, fromMs: now - 3_600_000, toMs: now, minutes: 60 };
+  assert.deepEqual((await load('post', { ...base, coverage: hour }))?.coverage, hour);
+  assert.equal(await load('post', { ...base, coverage: hour, generatedAt: now - 300_001 }), undefined);
+  const long = { ...hour, fromMs: now - 3_960_000, minutes: 66 };
+  assert.equal(await load('post', { ...base, coverage: long }), undefined);
+});

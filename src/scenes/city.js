@@ -57,6 +57,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let visit, changeScene, builtLow, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let lookup, ambient, rewind, rewindEntry, rewindFrame, rewindShows;
+  let rewindCurveRequest;
   let rewindLoading = false, rewindFailed = false;
   let rewindBursts = [], rewindLastPoint = {};
   const recording = cityRewind();
@@ -875,6 +876,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       warmSpectacles();
       epoch++;
       showMap();
+      if (!rewindCurveRequest && net.key === 'mainnet') {
+        const request = rewindCurveRequest = new AbortController();
+        void import('../world/rewind-curve.js').then(({ warmRewindCurve }) =>
+          warmRewindCurve(recording, net.key, request.signal)).then(syncRewindEntry).catch(() => {});
+      }
       samples.council = councilMapRecord();
       samples.lending = lendingMapRecord(net);
       sampler?.start();
@@ -911,6 +917,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world.bridgeTraffic.clear();
     },
     dispose() {
+      rewindCurveRequest?.abort();
       rewind?.close();
       rewindEntry?.remove();
       rewindEntry = null;

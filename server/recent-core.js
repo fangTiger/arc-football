@@ -1,7 +1,9 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { NETS } from '../src/config.js';
 import { readBoundedBody, RPC_RESPONSE_LIMIT } from '../src/chain/bounded-body.js';
 import { withDeadline } from '../src/chain/deadline.js';
-import { countsRecentEvent, RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
+import { countsRecentEvent, RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_MAX_MINUTES, RECENT_MINUTE_MS, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
+import { createCurve } from './recent-curve.js';
 import { recentSources } from './recent-sources.js';
 
 const FRESH_MS = 120_000;
@@ -26,7 +28,7 @@ function scopeOf(query) {
   const entries = [...query];
   if (entries.length !== 1) throw fail(400);
   const [[key, value]] = entries;
-  if (key === 'map' && value === '') return 'map';
+  if ((key === 'map' || key === 'curve') && value === '') return key;
   if (key !== 'venue' || !value) throw fail(400);
   if (!RECENT_VENUES.includes(value)) throw fail(404);
   return value;
@@ -49,11 +51,12 @@ function pageLogs(result, from, to) {
 }
 
 /** 实例内共享扫描结果、链头及上游并发额度。 */
-export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350 } = {}) {
+export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350,
+  curveIntervalMs = minIntervalMs ? 1050 : 0 } = {}) {
   const latest = new Map(), mapLatest = new Map(), flights = new Map(), starts = new Map();
   const waiting = [];
   let active = 0, blockedUntil = 0, id = 0, sendAfter = 0, rpcTimer;
-  let cachedHead, mapRound, mapFinishedAt = -Infinity;
+  let cachedHead, mapRound, mapFinishedAt = -Infinity, curveAfter = 0;
 
   function pump() {
     while (active < 2 && waiting.length) {
@@ -150,6 +153,27 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     });
   }
 
+  const curve = createCurve({ headAt, startAt, now, async readLogs(filter, from, to, signal) {
+    // 曲线冷回扫单独限速，保留场所明细原有的发送节奏。
+    const time = performance.now(), wait = Math.max(0, curveAfter - time);
+    curveAfter = time + wait + curveIntervalMs;
+    if (wait > 0) await delay(Math.ceil(wait), undefined, { signal });
+    const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], 256_000, signal);
+    return pageLogs(result, from, to);
+  } });
+
+  const curveAvailable = body => body && now() - body.toMs <= RECENT_MAX_AGE && now() - body.generatedAt <= RECENT_MAX_AGE;
+  function getCurve(waitUntil) {
+    const previous = curve.cached;
+    if (curveAvailable(previous) && now() - previous.generatedAt < FRESH_MS) return previous;
+    const task = single('curve', signal => curve.refresh(signal), 245_000);
+    waitUntil?.(task.catch(() => {}));
+    return task.catch(error => {
+      if (curveAvailable(previous)) return previous;
+      throw error;
+    });
+  }
+
   async function scan(scope, signal, { map = false, seed } = {}) {
     const source = recentSources[scope], limit = RECENT_LIMITS[scope];
     const head = seed?.head ?? await headAt();
@@ -158,7 +182,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     // 每场所扣除共享链头的响应字节，同时为核实覆盖起点预留额度。
     const logBudget = limit.bytes - head.bytes - BLOCK_BYTES;
     const requestLimit = map ? source.mapRequests ?? source.filters.length : limit.requests;
-    const width = map ? source.mapBlocks ?? source.blocks : source.blocks;
+    let width = map ? source.mapBlocks ?? source.blocks : source.blocks;
     let fromBlock = seed?.coverage.fromBlock ?? head.block + 1;
     let { bytes = 0, requests = 0, events = [] } = seed ?? {};
     let capped = false;
@@ -166,6 +190,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
         && bytes < logBudget && requests + source.filters.length <= requestLimit) {
       const to = fromBlock - 1, from = Math.max(target, fromBlock - width);
       const logs = [];
+      const before = bytes;
       let firstFilter = true;
       async function read(filter) {
         if (bytes >= logBudget) throw Object.assign(fail(), { code: RPC_RESPONSE_LIMIT });
@@ -200,6 +225,12 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
       }
       events = page.concat(events);
       fromBlock = from;
+      // 只有低字节、低事件密度的完整明细页才扩大下一页。
+      if (!map && !source.fixedBlocks && bytes - before < 16_000 && page.length < limit.events / 5) {
+        const room = logBudget - bytes;
+        const densityWidth = Math.floor((to - from + 1) * room / (2 * Math.max(1, bytes - before)));
+        width = Math.min(RECENT_BLOCKS, Math.max(width, densityWidth));
+      }
     }
     return finish(!map || fromBlock <= target || capped || events.length >= limit.events || bytes >= logBudget
       || requests + source.filters.length > limit.requests);
@@ -209,7 +240,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
       const start = await startAt(fromBlock, head);
       signal.throwIfAborted();
       const duration = head.time - start.time;
-      if (duration < 0 || duration > 45 * 60_000) throw fail();
+      if (duration < 0 || duration > RECENT_MAX_MINUTES * RECENT_MINUTE_MS) throw fail();
       const coverage = { fromBlock, toBlock: head.block, fromMs: start.time, toMs: head.time, minutes: duration / 60_000 };
       return { generatedAt: now(), coverage, events, count: events.filter(event => countsRecentEvent(scope, event)).length,
         complete, head, requests, bytes };
@@ -306,6 +337,9 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     if (method !== 'GET') return reply(405, { error: 'method' }, { Allow: 'GET' });
     try {
       const scope = scopeOf(query);
+      if (scope === 'curve') return reply(200, {
+        version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...await getCurve(waitUntil),
+      });
       const { generatedAt, venues, coverage, events, partial } = scope === 'map'
         ? await aggregate(waitUntil) : await getVenue(scope);
       const body = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt,
