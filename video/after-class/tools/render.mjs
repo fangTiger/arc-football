@@ -3,6 +3,7 @@
 //   VLANG=zh EP=ep01-here node tools/render.mjs --stills 3,12.5,40           截取指定时刻 PNG 到 out/stills/
 //   VLANG=zh EP=ep01-here node tools/render.mjs --video [--fps 60] [--scale 2] [--from 0 --to 30] [--workers 4] [--resume] [--nosub]
 //   --nosub：不烧字幕（放映厅用，字幕由播放器显示），输出 video_silent_clean.mp4
+//   --look 2：试验画面风格（AI 远景 + 视差 + 光影），中间文件加后缀 _look2，不覆盖正式版
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,8 +34,8 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const EP = process.env.EP || 'ep01-here', LANG = process.env.VLANG || 'zh'
 const OUTD = path.join(ROOT, 'out', EP, LANG)
-const URL0 = `http://127.0.0.1:${server.address().port}/index.html?ep=${EP}&lang=${LANG}${args.cover ? "&cover=1" : ""}${args.nosub ? "&nosub=1" : ""}`
-const TAG = args.nosub ? '_clean' : ''  // 无字幕版的中间文件与成品分开放
+const URL0 = `http://127.0.0.1:${server.address().port}/index.html?ep=${EP}&lang=${LANG}${args.cover ? "&cover=1" : ""}${args.nosub ? "&nosub=1" : ""}${args.look ? "&look=" + args.look : ""}`
+const TAG = (args.nosub ? '_clean' : '') + (args.look ? '_look' + args.look : '')  // 无字幕版的中间文件与成品分开放
 const scale = +(args.scale || 1)
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--force-color-profile=srgb'] })
 async function openPage() {

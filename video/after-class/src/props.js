@@ -5,13 +5,14 @@ import { h, frag, L, LANG } from './core.js'
 const CN = '"PingFang SC", sans-serif', NUM = '"Avenir Next", "PingFang SC", sans-serif'
 
 /** 背景：alley 不夜城售货机巷（夜景、霓虹、楼群）；keys 不夜城钥匙铺门口；clock 不夜城钟楼下（钟楼本身由第 3 集舞台画，招牌挪到右侧）；launch 不夜城发射台（发射架由第 4 集舞台画）；flash 泛黄回忆；door 夜里的门；board 黑板；west 西部对决；end 片尾 */
-export function bg(kind) {
-  const el = h('div.bg.bg-' + kind)
+export function bg(kind, { plate = false } = {}) {
+  // plate：只要招牌（远景由舞台另放图片），不画楼群、渐变底色和路沿
+  const el = h(plate ? 'div.bg' : 'div.bg.bg-' + kind)
   if (kind === 'alley' || kind === 'keys' || kind === 'clock' || kind === 'launch' || kind === 'door' || kind === 'west') {
     // 远处楼群剪影 + 亮着的窗
     let b = ''
     const blds = [[0, 380, 170], [150, 300, 140], [270, 420, 210], [470, 340, 150], [600, 260, 120], [1220, 300, 170], [1370, 400, 200], [1560, 330, 150], [1700, 280, 230]]
-    for (const [x, hgt, w] of blds) {
+    for (const [x, hgt, w] of plate ? [] : blds) {
       b += `<rect x="${x}" y="${740 - hgt}" width="${w}" height="${hgt}" fill="${kind === 'west' ? '#5a2a3a' : '#1c2340'}"/>`
       for (let wy = 740 - hgt + 26; wy < 720; wy += 44) for (let wx = x + 18; wx < x + w - 24; wx += 38) {
         const on = ((wx * 7 + wy * 13) % 5) < 2
@@ -22,7 +23,7 @@ export function bg(kind) {
     const sign = kind === 'alley' || kind === 'keys' || kind === 'clock' || kind === 'launch' ? `<g class="neon" transform="translate(${kind === 'clock' ? '1250 440' : '1000 170'})"><rect x="${L(-200, -330)}" y="-46" width="${L(400, 660)}" height="92" rx="18" fill="#140f24" stroke="#ff4fa3" stroke-width="5"/><text y="16" text-anchor="middle" font-family='${CN}' font-weight="800" font-size="${L(44, 40)}" fill="#ffd1ea" style="filter:drop-shadow(0 0 10px #ff4fa3)">${signText}</text></g>` : ''
     el.append(frag(`<svg class="skyline" width="1920" height="1080" viewBox="0 0 1920 1080">${b}${sign}</svg>`))
   }
-  if (kind === 'alley' || kind === 'keys' || kind === 'clock' || kind === 'launch') el.append(h('div.curb'))
+  if (!plate && (kind === 'alley' || kind === 'keys' || kind === 'clock' || kind === 'launch')) el.append(h('div.curb'))
   return el
 }
 

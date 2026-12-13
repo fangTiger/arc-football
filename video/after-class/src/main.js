@@ -41,6 +41,7 @@ async function boot() {
     document.getElementById('stage').append(c); document.getElementById('stage').classList.add('cover'); sub.style.display = 'none'
   }
   window.DURATION = TL.duration
+  await Promise.all([...document.images].map(img => img.decode().catch(() => {})))   // 背景图等解码完再开始截帧
   await window.seek(Q.get('t') ? +Q.get('t') : 0)
   window.READY = true
 }
