@@ -57,7 +57,8 @@ export function createAdaptiveSpectacles() {
       const result = { ...entry, tier: major ? 'major' : 'medium' };
       began ??= now;
       const promotion = entry.kind !== 'x402' || amount >= majorFloor;
-      queue({ entry: result, key, at: now, amount, promotion, forced, preferred, position, hash: event.hash }, now);
+      queue({ entry: result, key, at: now, amount, promotion, forced, preferred, position,
+        hash: event.hash, block: event.block, eventAt: event.blockTime ?? event.seenAt }, now);
       return preferred ? result : null;
     },
     sample(place, sample, now, { warm = false } = {}) {
@@ -71,9 +72,9 @@ export function createAdaptiveSpectacles() {
       queue({ entry, key, at: now, amount, preferred }, now);
       return preferred ? entry : null;
     },
-    take(now, canHighlight = allow) {
+    take(now, canHighlight = allow, { roam = false } = {}) {
       if (!waiting.size) return null;
-      const majorReady = schedule.ready('major', now), mediumReady = schedule.ready('medium', now);
+      const majorReady = roam || schedule.ready('major', now), mediumReady = roam || schedule.ready('medium', now);
       if (!majorReady && !mediumReady) return null;
       while (played.length && now - played[0].at >= balanceMs) played.shift();
       const counts = {};
@@ -89,15 +90,15 @@ export function createAdaptiveSpectacles() {
           continue;
         }
         const count = counts[entry.place] ?? 0;
-        if (!forced && count && (count + 1) * 5 > (played.length + 1) * 2) continue;
+        if (!roam && !forced && count && (count + 1) * 5 > (played.length + 1) * 2) continue;
         let chosen = entry;
         if (entry.tier === 'medium') {
           const peak = drought && majorReady && promotion && (preferred || reserve) &&
             !lanes.get(key).some(row => now - row.at < mediumTtl && row.amount > amount);
-          if (peak && schedule.ready('major', now, entry.place)) chosen = { ...entry, tier: 'major' };
+          if (peak && (roam || schedule.ready('major', now, entry.place))) chosen = { ...entry, tier: 'major' };
           else if (!mediumReady || !preferred && !reserve || waiting.has(entry.place + ':major')) continue;
         }
-        if (!schedule.ready(chosen.tier, now, chosen.place) || !canHighlight(chosen, now)) continue;
+        if ((!roam && !schedule.ready(chosen.tier, now, chosen.place)) || !canHighlight(chosen, now)) continue;
         ready.push({ id, candidate, chosen, count });
       }
       ready.sort((a, b) => Number(b.chosen.tier === 'major') - Number(a.chosen.tier === 'major')
@@ -106,10 +107,12 @@ export function createAdaptiveSpectacles() {
         || b.candidate.at - a.candidate.at);
       const next = ready[0];
       if (!next) return null;
-      const show = schedule.start(next.chosen, now, next.candidate.position);
+      const { amount, at, block, eventAt, hash, position } = next.candidate;
+      const show = roam ? { entry: { ...next.chosen, amount, block, eventAt: eventAt ?? Date.now() - (now - at), hash } }
+        : schedule.start(next.chosen, now, position);
       waiting.delete(next.id);
       const { place, tier } = show.entry;
-      played.push({ place, at: now, hash: next.candidate.hash });
+      played.push({ place, at: now, hash });
       if (tier === 'major') lastMajor = now;
       else lastMedium = now;
       return show;

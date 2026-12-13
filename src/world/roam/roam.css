@@ -20,6 +20,7 @@ body.city-roaming > #tools > #soundBtn { width: 36px; height: 36px; }
   font: 500 13px/1.4 'Avenir Next', 'PingFang SC', sans-serif;
 }
 
+.roam-hud:focus { outline: none; }
 .roam-hud [hidden] { display: none !important; }
 
 .roam-warp {

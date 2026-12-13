@@ -191,14 +191,14 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     stopTour();
   }
 
-  function select(id) {
+  function select(id, options) {
     if (locked) return;
     markInput();
     // 体育场与其他场所一致：第一次点击先聚焦并弹出介绍卡，再点一次或点“进入比赛”才进场。
     if (id == null && district) {
       district = null;
       flyTo(overview, null);
-    } else go('map', { focus: id });
+    } else go('map', { ...options, focus: id });
   }
 
   function pickPlace(id) {
@@ -337,7 +337,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   } });
 
   return {
-    route, pose, enterPlace,
+    route, pose, select, enterPlace,
     canEnter: id => canEnter(places[id]),
     get canRoam() { return !locked && !flight && !tour && !hud.tv(); },
     target: controls.target,

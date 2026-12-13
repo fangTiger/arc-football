@@ -112,6 +112,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   const eventLabels = createSpectacleLabels(tags, labels);
   let eventNow = 0, showEventNotes = false;
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
+  let inspection;
   let meterSummary, meterBody;
   let step = 0, hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
@@ -238,6 +239,12 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         if (!low) buttons.append(element('small', '', t('cityEnterOr')));
         content.push(buttons);
       }
+    }
+    if (inspection?.id === p.id) {
+      content.push(inspection.render(() => {
+        inspection = null;
+        paintPanel(p, true);
+      }));
     }
     panel.replaceChildren(...content);
     updateDetails();
@@ -417,6 +424,16 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     overview(value) { overview.hidden = !value; },
     clock: updateClock,
     panel: paintPanel,
+    inspect(id, render) {
+      inspection = { id, render };
+      if (focused?.id === id) paintPanel(focused, true);
+    },
+    get inspection() { return inspection; },
+    clearInspection() {
+      const wasVisible = inspection && focused?.id === inspection.id;
+      inspection = null;
+      if (wasVisible) paintPanel(focused, true);
+    },
     panelFocus: () => root.hidden || panel.hidden || isTv() ? null : focused?.id,
     meter(summary) { meterSummary = summary; paintMeter(); },
     notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? t('cityUnknown') : ''; },

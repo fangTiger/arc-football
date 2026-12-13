@@ -6,6 +6,7 @@ import {
 const { smoothstep, clamp } = MathUtils;
 const capacity = 112;
 const BEAM = 0, LAMP = 1, RING = 2, EMBER = 3, RIPPLE = 4;
+export const SPECTACLE_EFFECT = { beam: 5, ring: RING, ember: EMBER, ripple: RIPPLE };
 const rippleRadii = { stadium: 154, bridge: 75, lighthouse: 47, dock: 61, apartments: 62, vault: 68, gold: 60 };
 // 楼群较密时从实际地块边缘向外扩，靠近前庭或楼侧空地的弧线在总览可见。
 const rippleOffsets = { apartments: [-14, -27], vault: [0, 30], gold: [-10, 34] };
@@ -50,11 +51,12 @@ const fragmentShader = `
     vec2 p = coords * 2. - 1.;
     float x = abs(p.x), y = coords.y;
     float alpha;
-    if (style.x < .5) {
+    if (style.x < .5 || style.x > 4.5) {
       float taper = x / mix(1., .52, smoothstep(.05, .97, y));
       float haze = exp(-taper * taper * 5.) * .31;
       float core = exp(-taper * taper * 23.) * (.5 + .22 * exp(-y * 7.));
-      alpha = (haze + core) * smoothstep(0., .035, y) * (1. - smoothstep(.49, .97, y));
+      float fade = style.x > 4.5 ? smoothstep(.76, 1., y) : smoothstep(.49, .97, y);
+      alpha = (haze + core) * smoothstep(0., .035, y) * (1. - fade);
     } else if (style.x < 1.5) {
       alpha = (1. - smoothstep(.44, 1., x)) * (1. - smoothstep(.45, 1., abs(p.y))) *
         (.48 * exp(-p.y * p.y * 3.) + .52 * exp(-p.y * p.y * 14.));
@@ -239,11 +241,12 @@ export function createSpectacleRenderer(scene, places, { bridgeTops }) {
   }
 
   return {
-    update(shows, now, camera, options) {
+    update(shows, now, camera, options, overlay) {
       const previous = pool.count;
       pool.count = 0;
       for (const point of points.values()) point.y = -Infinity;
       for (const show of shows) render(show, now, camera, options);
+      overlay?.(draw, now, camera, options);
       if (previous || pool.count) {
         look.needsUpdate = pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true;
       }
@@ -255,7 +258,7 @@ export function createSpectacleRenderer(scene, places, { bridgeTops }) {
       let place = null;
       for (const hit of hits) {
         const i = hit.instanceId, mode = instanceModes[i], uv = hit.uv;
-        if (hit.distance >= before || !uv || mode === RING || mode === RIPPLE) continue;
+        if (!instancePlaces[i] || hit.distance >= before || !uv || mode === RING || mode === RIPPLE) continue;
         const halfWidth = mode === BEAM ? .27 * (1 - .48 * smoothstep(uv.y, .05, .97)) : .42;
         if (Math.abs(uv.x - .5) > halfWidth || mode === BEAM && (uv.y < .035 || uv.y > .85)) continue;
         before = hit.distance;

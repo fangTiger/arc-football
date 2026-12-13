@@ -109,6 +109,8 @@ const exchangeFxCityBudget = 1_200;
 const citySpectacleBudget = 9_000;
 // 统一路面覆盖图、路口标线和漫游启停控制随地图加载。
 const roamingRoadBudget = 4_200;
+// 地图只常驻候选分发、实例池扩展与总览详情接线。
+const chaseCityBudget = 700;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
   + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
@@ -119,7 +121,9 @@ assert.ok(manifest[roaming]?.isDynamicEntry && manifest[cityEntry].dynamicImport
 for (const file of [manifest[roaming].file, ...(manifest[roaming].css ?? [])]) {
   assert.ok(!mapFiles.includes(file) && !initial.includes(file), '首包和地图不得预载漫游脚本或样式');
 }
-budget('城市漫游及专用分块', related(roaming, [...initial, ...mapFiles]), 58_000);
+// 追光状态、导航与双语故事随漫游加载，并复用交易详情卡分块。
+const chaseRoamBudget = 6_900;
+budget('城市漫游及专用分块', related(roaming, [...initial, ...mapFiles]), 58_000 + chaseRoamBudget);
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -472,7 +476,7 @@ const cinemaCatalogBudget = 600;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

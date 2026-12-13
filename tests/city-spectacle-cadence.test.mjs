@@ -50,6 +50,23 @@ test('场所轮换在冷启动便阻止同一热场所连续占用中档', () =>
   assert.equal(city.take(20_000)?.entry.place, 'stadium');
 });
 
+test('漫游使用同一候选及分级，保留交易信息且使用追光自己的冷却', () => {
+  const city = createAdaptiveSpectacles();
+  const first = { ...transfer('mint', 5_000_000), hash: 'first', blockTime: 123, block: 42 };
+  city.observe(first, 0);
+  assert.equal(city.take(0, () => false, { roam: true }), null);
+  const show = city.take(1, () => true, { roam: true });
+  assert.equal(show?.entry.tier, 'major');
+  assert.equal(show?.entry.hash, 'first');
+  assert.equal(show?.entry.eventAt, 123);
+  assert.equal(show?.entry.block, 42);
+  assert.equal(show?.entry.amount, 5_000_000);
+  assert.equal(city.update(1).length, 0, '漫游不同时播放总览演出');
+  city.observe({ ...first, hash: 'second' }, 8001);
+  assert.equal(city.take(8001, () => true, { roam: true })?.entry.hash, 'second');
+  assert.equal(city.take(8001), null, '追光已消费同一候选');
+});
+
 test('抽样使用各场所自己的增量分布及一个真实事件的冷启动下限', () => {
   const city = createAdaptiveSpectacles();
   const sample = delta => ({ sampled: true, delta, arrivals: 0 });

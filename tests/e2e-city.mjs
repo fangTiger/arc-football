@@ -766,6 +766,34 @@ try {
     assert.deepEqual(warnings, [], '漫游资源和着色器错误');
   });
 
+  await test('城市漫游：追光到达弹出交易故事卡', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await page.getByRole('button', { name: '漫游', exact: true }).click();
+    await visible(page, '.roam-hud');
+    await page.evaluate(() => {
+      const debug = window.__debug;
+      const { point } = debug.roamChase('gold', { tier: 'major', amount: 999.98 });
+      const [x, z] = debug.roam().point;
+      debug.roamChaseMove('stadium', { heading: Math.atan2(x - point[0], z - point[1]) });
+    });
+    await page.locator('.roam-chase-bar').getByText('追光 · 金店 · 999.98 USDC 转账').waitFor();
+    await page.locator('.roam-chase-arrow').waitFor();
+    assert.match(await page.locator('.roam-chase-readout').innerText(), /^0:\d{2} · \d+ m$/);
+    await page.evaluate(() => window.__debug.roamChaseMove('gold'));
+    const story = page.locator('.roam-chase-card');
+    await story.waitFor();
+    await story.getByText('999.98 USDC', { exact: true }).waitFor();
+    await story.getByText(/第 1 束光/).waitFor();
+    await story.getByRole('button', { name: '在总览查看' }).click();
+    await page.locator('.roam-hud').waitFor({ state: 'detached' });
+    await page.locator('.city-panel h2').getByText('金店', { exact: true }).waitFor();
+    await page.locator('.city-panel .venue-detail').getByText('999.98 USDC', { exact: true }).waitFor();
+    const state = await place(page);
+    assert.equal(state.current, 'map');
+    assert.equal(state.route.focus, 'gold');
+  });
+
   await test('场所介绍：双语卡片、悬停卡与截图', async page => {
     const dir = root + 'output/intro/';
     mkdirSync(dir, { recursive: true });

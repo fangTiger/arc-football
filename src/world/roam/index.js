@@ -8,6 +8,7 @@ import { ZONES } from '../world.js';
 import { arrivalDiagnostics, createArrivalFraming, flightArchitecture } from './arrival.js';
 import { loadRoamAsphalt } from './asphalt.js';
 import { createRoamAudio } from './audio.js';
+import { createRoamChase } from './chase.js';
 import { createDrive, indexRoads, makeStops, roadSurfaceBelow, roadSurfaceHeight } from './drive.js';
 import { createFlight } from './flight.js';
 import { createJetGround } from './jet-ground.js';
@@ -21,6 +22,7 @@ import { buildRoamCar } from './visuals.js';
 import { makeWarp, sampleWarp, WARP_MS } from './warp.js';
 import './i18n.js';
 import './roam.css';
+import './chase.css';
 
 const FOV = 54;
 const ZERO_RCS = [0, 0, 0, 0];
@@ -80,7 +82,8 @@ function applyRoamLight(scene, engine, world) {
   };
 }
 
-export function createRoam({ scene, camera, engine, world, places, motion, readouts, canEnter, enter, exit, assets }) {
+export function createRoam({ scene, camera, engine, world, places, motion, readouts, canEnter, enter, exit,
+  assets, net, chaseSession, openDetail }) {
   const { roads, clearance, roadMesh, streetLights, lightCount, shopLots, flightLots, heroTowers } = world.roamRoads();
   const index = indexRoads([...roads, ...portRoamSurfaces(places.dock.pos)]);
   const stops = makeStops(index, places, world.places, clearance);
@@ -109,6 +112,8 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   const root = element('section', 'roam-hud', document.body);
   root.tabIndex = -1;
   const paintWarp = makeWarp(root);
+  const quiet = () => motion.matches || scene.userData.disableMSAA || engine.degraded;
+  const hunt = createRoamChase({ root, net, session: chaseSession, stops, camera, audio, quiet, openDetail });
   const header = element('header', 'roam-header', root);
   const mode = element('span', 'roam-mode roam-glass', header);
   const station = element('aside', 'roam-station roam-glass', root);
@@ -136,6 +141,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   const liftLabel = document.createTextNode('');
   const rollLabel = document.createTextNode('');
   const hornLabel = document.createTextNode('');
+  const chaseLabel = document.createTextNode('');
   const flightHint = element('span', 'roam-flight-hint', hint);
   const diveLabel = document.createTextNode('');
   const cap = (key, parent) => { element('kbd', '', parent).textContent = key; };
@@ -156,6 +162,8 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   hint.append(rollLabel);
   cap('H', hint);
   hint.append(hornLabel);
+  cap('G', hint);
+  hint.append(chaseLabel);
 
   function button(parent, label, key, action, className = '') {
     const node = element('button', 'roam-glass ' + className, parent);
@@ -203,6 +211,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     liftLabel.nodeValue = ' ' + t(flying ? 'roamClimb' : 'roamTakeoff');
     rollLabel.nodeValue = ' ' + t('roamRoll');
     hornLabel.nodeValue = ' ' + t('roamHorn');
+    chaseLabel.nodeValue = ' ' + t(hunt.enabled ? 'chaseOn' : 'chaseOff');
     diveLabel.nodeValue = ' ' + t('roamDive');
     flightDriveLabel.nodeValue = ' ' + t('roamSteer');
     altLabel.textContent = t('roamAltitude');
@@ -218,6 +227,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   function nextStop(event) {
     if (warp) return;
     warp = { start: performance.now(), destination: nextIndex(), arrived: false, reduced: motion.matches };
+    hunt.beginWarp(stops[warp.destination].id, warp.start);
     liftBlocked = keys.has('Space');
     roll.reset();
     tail.reset();
@@ -254,6 +264,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
         if (code === 'Space' && warp) liftBlocked = true;
         if (!repeat && !warp) {
           if (event.isTrusted) audio.engage();
+          if (['forward', 'back', 'boost'].some(action => keysByAction[action].includes(code))) hunt.dismiss();
           if (code === 'KeyH') audio.horn(true);
           if (code === 'KeyR') {
             const air = flight.state;
@@ -264,13 +275,15 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       }
       return;
     }
-    if (type !== 'keydown' || !['Escape', 'KeyN', 'Enter'].includes(code)) return;
+    if (type !== 'keydown' || !['Escape', 'KeyN', 'KeyG', 'Enter'].includes(code)) return;
     if (code === 'Enter' && event.target instanceof HTMLButtonElement && event.target !== enterButton.node) return;
+    if (code === 'KeyG' && (event.metaKey || event.ctrlKey || event.altKey)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (repeat) return;
     if (code === 'Escape') exit();
     if (code === 'KeyN') nextStop(event);
+    if (code === 'KeyG') { hunt.toggle(performance.now()); localize(); }
     if (code === 'Enter') enterStop();
   }
   const on = { capture: true, signal: events.signal };
@@ -417,7 +430,30 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   paintHud(performance.now());
   root.focus({ preventScroll: true });
   return {
+    acceptsChase: (entry, now) => !warp && hunt.accepts(entry, now),
+    offerChase: (entry, now) => !warp && hunt.offer(entry, now, flight.state ?? drive),
+    paintChase: hunt.paint,
+    debugChaseMove(id, { heading, altitude = 0, offset } = {}) {
+      const index = stops.findIndex(stop => stop.id === id);
+      if (warp || index < 0) return false;
+      park(index, performance.now());
+      if (heading != null || altitude || offset) {
+        const stop = stops[index];
+        const point = offset ? stop.point.map((coord, axis) => coord + offset[axis]) : stop.point;
+        arrival = null;
+        drive.reset({ ...stop, point }, heading ?? drive.heading);
+        framedStop = stop;
+        const air = altitude && flight.launch(drive);
+        if (air) { air.y += altitude; air.alt = altitude; air.airborne = true; }
+        cameraHeading = drive.heading;
+        car.update(air || drive, 0, air || undefined);
+        chase(0, null, true, altitude);
+        localize();
+      }
+      return true;
+    },
     update(dt, now) {
+      dt *= hunt.frameScale(now);
       time += dt;
       landingTime = Math.max(0, landingTime - dt);
       landingPower = Math.max(0, landingPower - dt * 2.5);
@@ -435,6 +471,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
         if (frame.arrive && !warp.arrived) {
           warp.arrived = true;
           park(warp.destination, now);
+          hunt.arriveWarp(now, Math.max(now, warp.start + WARP_MS));
         }
         if (frame.done) {
           warp = null;
@@ -484,7 +521,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
 
       const air = flight.state, pose = air ?? drive;
       const boosting = Boolean(!warp && now >= arrivalHold && (air ? air.boosting : boost && powered));
-      const boostDetails = !motion.matches && !scene.userData.disableMSAA && !engine.degraded;
+      const boostDetails = !quiet();
       const boostStrength = Math.max(0, Math.min(1, (pose.speed - 19) / 40));
       amount += ((boosting && boostDetails ? boostStrength : 0) - amount) * (1 - Math.exp(-dt * 9));
       root.toggleAttribute('data-boost', boosting);
@@ -522,6 +559,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       reflection?.update(drive, !air);
       shops.update(pose.point, air?.y ?? 0);
       chase(dt, frame, false, altitude);
+      hunt.update(now, pose, Boolean(air), Boolean(warp));
       paintHud(now);
     },
     snapshot() {
@@ -535,9 +573,11 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
         flight: air && { altitude: air.alt, y: air.y, ceiling, pitch: air.pitch, verticalSpeed: air.verticalSpeed, hit: air.hit, hits: air.hits },
         landing: landingTime > 0, suspension: car.suspension, shops: shops.stats(), lod: world.lodStats(),
         propulsion: { ...jets, ground: jetGround.snapshot(), audio: audio.snapshot() },
+        chase: hunt.snapshot(performance.now()),
         framing: arrival && arrivalDiagnostics(arrival.view, camera) };
     },
     dispose() {
+      hunt.cancel(performance.now());
       events.abort();
       offLang();
       root.remove();

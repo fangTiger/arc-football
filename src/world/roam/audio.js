@@ -198,6 +198,11 @@ function createSynth({ context, destination }) {
     roll() {
       shot({ kind: 'pink', duration: 1.1, level: .55, type: 'bandpass', cutoff: 300, cutoffEnd: 2600 });
     },
+    chaseHit() {
+      shot({ kind: 'triangle', frequency: 710, end: 1480, duration: .32, level: .28, cutoff: 2900, attack: .02 });
+      shot({ frequency: 52, end: 104, duration: .39, level: .65, cutoff: 420, delay: .12, attack: .05 });
+      shot({ kind: 'brown', duration: .36, level: .43, cutoff: 680, delay: .15 });
+    },
     warp() {
       shot({ kind: 'triangle', frequency: 110, end: 810, duration: .27, level: .19,
         cutoff: 1300, attack: .075, hold: .82 });
@@ -269,6 +274,7 @@ export function createRoamAudio({ getOutput }) {
       const mixer = connection();
       if (mixer) { mixer.roll(); rolls++; }
     },
+    chaseHit() { connection()?.chaseHit(); },
     warp() {
       const mixer = connection();
       if (mixer) {

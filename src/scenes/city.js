@@ -56,6 +56,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   let world, controls, hud, travel, active = false, switching = false, idle;
   let lookup, ambient;
   let roam, roamEntry, roamLabel, restoreRoamControls;
+  const chaseSession = {};
   let roamLoading = false, roamFailed = false;
   let transitionCamera = false;
   engine.onDegrade(() => world?.appearance.disableEffects());
@@ -103,13 +104,14 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function addEvents({ raw, compound }) {
     if (!running() || document.hidden) return;
     const now = performance.now();
+    const overview = showSpectacles();
     bursts = bursts.filter(p => now - p.at < pointLife);
-    if (showSpectacles()) hud.broadcast.events(compound, now);
+    if (overview) hud.broadcast.events(compound, now);
     world.bridgeTraffic.add(compound);
     let ambientWhales;
     const whaleLandings = new Map();
     const whales = compound.filter(event => event.kind === 'whale');
-    const exteriorBeam = showSpectacles() && !motion.matches && !low();
+    const exteriorBeam = overview && !motion.matches && !low();
     if (whales.length && (loan || exteriorBeam || ambient?.running)) {
       const result = lighthouseRules.reduce(lighthouseState, { events: whales, now: Date.now() });
       // 地图只保留配对窗口。图鉴、记分和航海日志由灯塔场所维护。
@@ -126,15 +128,15 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       }
     }
     if (ambient?.running) ambient.events(compound, ambientWhales ?? []);
-    if (!showSpectacles()) return;
+    if (!overview && !roam) return;
     const compoundHashes = new Set(compound.filter(item => classifySpectacle(item)).map(item => item.hash));
     for (const item of [...compound, ...raw]) {
       const id = placeForKind(item.kind);
-      if (!motion.matches && admitPoint(id, now, lastPoint, bursts.length)) {
+      if (overview && !motion.matches && admitPoint(id, now, lastPoint, bursts.length)) {
         lastPoint[id] = now;
         bursts.push({ id, at: now });
       }
-      if (item.kind === 'fx.settle') fxAt = now;
+      if (overview && item.kind === 'fx.settle') fxAt = now;
       const transfer = item.kind === 'usdc.transfer' || item.kind === 'eurc.transfer';
       if (transfer && item.hash && compoundHashes.has(item.hash)) continue;
       const place = item.kind === 'usdc.transfer' ? watchPlace(item.payload?.to, item.payload?.from, net) : undefined;
@@ -154,6 +156,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function startSpectacle(now) {
+    if (roam && !document.hidden) {
+      const chase = spectacles.take(now, roam.acceptsChase, { roam: true });
+      if (chase) roam.offerChase(chase.entry, now);
+      return;
+    }
     if (!showSpectacles()) return;
     const show = spectacles.take(now, hud.broadcast.canHighlight);
     if (!show) return;
@@ -324,8 +331,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     samples[id] = sample;
     if (showSpectacles()) {
       if (sample.count) hud.broadcast.sample(id, sample);
-      spectacles.sample(id, sample, performance.now());
     }
+    if (showSpectacles() || roam && !document.hidden) spectacles.sample(id, sample, performance.now());
     panelDirty = true;
   }
 
@@ -399,7 +406,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const shows = spectacles.update(now);
     const staticMotion = motion.matches;
     const stadiumShow = staticMotion || low() ? null : shows.find(show => show.entry.place === 'stadium');
-    spectacleRenderer.update(shows, now, viewCamera, { low: low(), reduced: staticMotion });
+    spectacleRenderer.update(shows, now, viewCamera, { low: low(), reduced: staticMotion }, roam?.paintChase);
     points.visible = !staticMotion;
     updatePoints(now);
     world.update(now / 1000, {
@@ -467,11 +474,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (current !== epoch || request !== navigation || !canStartRoam()) return;
       warmRoamCity(scene, camera, engine, world);
       restoreRoamControls = controls.pauseForAmbient();
-      roam = createRoam({ scene, camera, engine, world, places, motion, assets,
+      roam = createRoam({ scene, camera, engine, world, places, motion, assets, net, chaseSession,
         canEnter: controls.canEnter,
         readouts: () => ({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples }),
         exit: () => stopRoam(true),
         enter: id => { stopRoam(); controls.enterPlace(id); },
+        openDetail: (id, render) => {
+          stopRoam();
+          controls.select(id, { useSnapshot: true });
+          hud.inspect(id, render);
+        },
       });
       assets = null;
       clearSpectacles();
@@ -570,9 +582,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     localizeRoamEntry();
     hud.attachRoamEntry(roamEntry);
     if (window.__cityE2E) {
-      if (window.__cityE2E) window.__debug.roam = () => roam?.snapshot() ?? {
+      window.__debug.roam = () => roam?.snapshot() ?? {
         camera: camera.position.toArray(), fov: camera.fov, stats: engine.stats(),
       };
+      window.__debug.roamChase = (place, { tier = 'major', amount = 999.98 } = {}) =>
+        roam?.offerChase({ place, tier, amount, kind: 'usdc.transfer',
+          payload: { amount, symbol: 'USDC' }, eventAt: Date.now() }, performance.now());
+      window.__debug.roamChaseMove = (id, options) => roam?.debugChaseMove(id, options);
     }
     controls.route({ focus: null }, true);
     window.__debug.placeScreen = id => controls.screenOf(id);
@@ -689,7 +705,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         },
       };
     },
-    resume({ route, go, from, place }) {
+    resume({ route, go, from, place, useSnapshot }) {
       if (place) placeContext = place;
       const restore = parked && from === 'lighthouse' && route.focus && route.focus === visit?.focus;
       parked = false;
@@ -705,18 +721,28 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       samples.lending = lendingMapRecord(net);
       sampler?.start();
       newsSample.start();
-      prioritizeSample();
+      if (!useSnapshot) prioritizeSample();
       if (!restore) controls.route(route, true);
       recentPlace = !phone && !route.focus && places[from] ? from : null;
       panelDirty = true;
       warmSoon();
       bus.emit('watch:map');
     },
-    onRoute(route) { stopRoam(); ambient?.stop(); lookup?.close(); visit = route; navigation++; controls.route(route); prioritizeSample(); },
+    onRoute(route, options) {
+      stopRoam();
+      ambient?.stop();
+      lookup?.close();
+      hud.clearInspection();
+      visit = route;
+      navigation++;
+      controls.route(route);
+      if (!options?.useSnapshot) prioritizeSample();
+    },
     suspend({ to } = {}) {
       navigation++;
       active = false;
       lookup?.close();
+      hud.clearInspection();
       epoch++;
       pendingFog?.abort();
       sampler?.stop();
@@ -767,9 +793,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (loan) return;
       if (low() && !builtLow && !switching && !roam) {
         // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
+        const inspection = hud.inspection;
         city.suspend();
         city.dispose();
-        city.mount({ route: visit, go: changeScene });
+        city.mount({ route: visit, go: changeScene, useSnapshot: Boolean(inspection) });
+        if (inspection) hud.inspect(inspection.id, inspection.render);
       }
       if (now >= nextClock) { nextClock = now + 1000; hud.clock(); }
       if (recentPlace && !switching) {
