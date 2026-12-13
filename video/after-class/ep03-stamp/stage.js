@@ -30,7 +30,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
   const streaks = Array.from({ length: 7 }, () => put(world, bgStreak(), 2))   // 时间流逝时背景里闪电不停盖章
   const ticks = Array.from({ length: 7 }, () => put(world, P.stamp(34), 2))
   put(world, bench(), 3)
-  const uncle = actor('uncleb', US, 4)
+  const uncle = actor('unclebBare', US, 4, { voice: 'uncleb' })   // 不带帽子的本体，帽子只用下面那顶（被风吹下来时头顶不会再留一顶）
   const hat = put(world, hatCover(), 5)
   const watch = put(world, pocketWatch(), 6)
   const timer = put(world, eggTimer(), 6), dial = timer.querySelector('.dial')
@@ -138,7 +138,7 @@ export function build(root, { b1, b2, b3, b4, end }) {
     // 帽子：风一吹盖住眼睛，b2 开头扶正；随呼吸、说话和本体一起伸缩
     const br = Math.sin(t * 2.4 + uncle.blinkOff) * .012, sq = talking('uncleb', t) ? Math.sin(t * 26) * .035 : 0
     const drop = easeOut(prog(t, HATDROP, .25)) * (1 - easeOut(prog(t, HATFIX, .35)))
-    pose(hat, { x: ux, y: uy, dy: drop * 60, r: ur + shake(t, HATDROP, 9, .7, 24) + drop * 4, sx: 1 - br * .5, sy: 1 + br + sq }, 'bc')
+    pose(hat, { x: ux, y: uy, dy: drop * 56, r: ur + shake(t, HATDROP, 9, .7, 24) + drop * 4, sx: 1 - br * .5, sy: 1 + br + sq }, 'bc')
     // 怀表：说“想当年”时打开，第 13 句再看一次
     const wOn = (t > b2.gc(0, .2) && t < b2.ge(0, .5)) || (t > b3.gc(1, -.15) && t < b3.ge(1, .2))
     pose(watch, { x: ux + 125, y: uy - 150 + Math.sin(t * 3) * 3, r: -10, s: 1 + bump(t, b2.gc(0, .55), .3) * .15, o: wOn ? 1 : 0 }, 'c')

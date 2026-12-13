@@ -21,6 +21,7 @@ const VARIANTS = {
   bot402: size => Object.fromEntries(['idle', 'confused', 'crash', 'happy'].map(m => [m, botSVG(size, m)])),
   vendo: size => ({ idle: vendSVG(size) }),
   uncleb: size => ({ idle: btcSVG(size) }),
+  unclebBare: size => ({ idle: btcSVG(size, { hat: false }) }),   // 第 3 集：帽子由舞台单独叠加
   zap: size => ({ idle: zapSVG(size) }),
   moonie: size => ({ idle: memeSVG(size) }),
   // 第 4 集：便利贴由舞台另贴（bare），转身亮背上的抄本（back）

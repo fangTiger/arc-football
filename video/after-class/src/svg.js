@@ -125,7 +125,7 @@ function euroSVG(size = 240) {
 }
 
 /** 橙叔：橙色老比特币，斜挎一条透明“包装纸”带子打着蝴蝶结（代币化），鸭舌帽、大白胡子、拄拐 */
-function btcSVG(size = 240) {
+function btcSVG(size = 240, { hat = true } = {}) {
   const u = 'b' + (++_pid)
   let s = `<defs><radialGradient id="${u}g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffd08a"/><stop offset=".5" stop-color="#f7931a"/><stop offset="1" stop-color="#cf6a0c"/></radialGradient></defs>`
   s += `<ellipse cx="120" cy="306" rx="20" ry="10" fill="#8f4a0a"/><ellipse cx="182" cy="306" rx="20" ry="10" fill="#8f4a0a"/>`
@@ -135,8 +135,8 @@ function btcSVG(size = 240) {
   s += `<circle cx="150" cy="192" r="116" fill="#c2620c"/><circle cx="150" cy="192" r="108" fill="none" stroke="#ffd9a8" stroke-width="7" stroke-dasharray="3 6" opacity=".5"/><circle cx="150" cy="192" r="98" fill="url(#${u}g)"/>`
   // 自己画的 B 加两道竖线，不依赖字体里有没有 ₿
   s += `<g transform="translate(150 140)"><path d="M-5 -26 v-7 M5 -26 v-7 M-5 18 v7 M5 18 v7" stroke="#fff" stroke-width="4"/><text y="14" text-anchor="middle" font-family="Avenir Next, sans-serif" font-weight="800" font-size="36" fill="#fff">B</text></g>`
-  // 鸭舌帽
-  s += `<path d="M66 124 Q70 40 150 34 Q230 40 234 124 Z" fill="#6b6f80"/><circle cx="150" cy="38" r="8" fill="#555a6b"/><path d="M206 116 Q256 110 268 128 Q232 130 208 126Z" fill="#555a6b"/><path d="M68 122 H232" stroke="#4a4e5e" stroke-width="7"/>`
+  // 鸭舌帽（第 3 集由舞台另叠一顶会被风吹下来的，这里不画，免得两顶帽子）
+  if (hat) s += `<path d="M66 124 Q70 40 150 34 Q230 40 234 124 Z" fill="#6b6f80"/><circle cx="150" cy="38" r="8" fill="#555a6b"/><path d="M206 116 Q256 110 268 128 Q232 130 208 126Z" fill="#555a6b"/><path d="M68 122 H232" stroke="#4a4e5e" stroke-width="7"/>`
   // 眉毛、困倦眼
   s += `<path d="M100 172 q20 -14 40 -2 M160 170 q20 -12 40 2" stroke="#eeeeee" stroke-width="9" fill="none" stroke-linecap="round"/>`
   s += `<path d="M108 192 Q122 202 136 192" stroke="${PINK}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M164 192 Q178 202 192 192" stroke="${PINK}" stroke-width="6" fill="none" stroke-linecap="round"/>`
