@@ -6,6 +6,10 @@ export function openCabinet(entry, { lang, net, signal }, browser = window) {
   if (signal.aborted) return Promise.resolve(false);
   const url = new URL('play.html', browser.location.href);
   url.search = new URLSearchParams({ play: entry.id, lang, net });
+  if (entry.id === 'sorter') {
+    const source = new URL(browser.location.href).searchParams;
+    for (const key of ['seed', 'capture']) if (source.has(key)) url.searchParams.set(key, source.get(key));
+  }
   const token = browser.crypto.randomUUID();
   url.hash = token;
   const channel = new browser.BroadcastChannel(channelName(token));

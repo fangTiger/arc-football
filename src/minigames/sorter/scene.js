@@ -1,348 +1,307 @@
-import * as THREE from 'three';
+import * as T from 'three';
 import { getRenderQuality } from '../../render/engine.js';
-import { batch, cube, disposeMarket, instance, lit, mesh, surface } from '../../venue/market-scene.js';
+import { rng } from '../../render/textures.js';
+import { batch, cube, disposeMarket, instance, mesh } from '../../venue/market-scene.js';
 import { canvasTexture } from '../../venue/scene-kit.js';
-import { BAG_LIP, BAG_Z, CURRENCIES, bagX, buildSortingStation } from '../../venue/post/station.js';
-import { makeLetter } from '../../venue/post/letter.js';
-import { beltElapsed, BELT_MS } from './rules.js';
-import { dressWorkroom } from './workroom.js';
+import { MAILBOXES, STEP } from './rules.js';
+import { createFleet } from './fleet.js';
+import { buildStreet, buildMailboxes, INKS, plaque } from './street.js';
+import { createBoundsProjector, createStreetView } from './view.js';
 
-const { clamp, lerp } = THREE.MathUtils;
-const BELT_Y = 1.46, BELT_Z = .96, LEFT = -4.05, RIGHT = 4.03;
-const BELT_LENGTH = 9.45, BELT_TRAVEL = RIGHT - LEFT;
-const ROLLER_RADIUS = .14;
-const FLIGHT_MS = 430, BURST_MS = 500;
-const tierScale = { small: 1.06, medium: 1.17, large: 1.29 };
-const position = new THREE.Vector3();
+const { lerp } = T.MathUtils;
+const BOX_INDEX = Object.fromEntries(MAILBOXES.map((b, i) => [b.bag, i]));
+const TAU = Math.PI * 2;
+const FLIGHT = .52;
+const PERK_COLORS = ['#70f8d7', '#ffd279', '#e9a6f8'];
 
-function radialTexture() {
-  return canvasTexture(64, 64, (ctx, w, h) => {
-    const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    gradient.addColorStop(0, '#ffffffe8');
-    gradient.addColorStop(.49, '#ffffff70');
-    gradient.addColorStop(1, '#ffffff00');
-    ctx.fillStyle = gradient; ctx.fillRect(0, 0, w, h);
+const STREET_MAIL_SCALE = 1.13;
+export function goldHaloRadius(time, reduced) {
+  return reduced ? 1.46 : 1.46 + .17 * Math.sin(time * TAU);
+}
+
+function mailTexture(parcel, seal) {
+  return canvasTexture(128, 96, (g, w, h) => {
+    if (seal) {
+      const foil = g.createLinearGradient(0, 0, w, h);
+      foil.addColorStop(0, '#ffe17b'); foil.addColorStop(.29, '#fff4ac');
+      foil.addColorStop(.55, '#ffcc40'); foil.addColorStop(1, '#e99c18');
+      g.fillStyle = foil;
+    } else g.fillStyle = parcel ? '#cebba0' : '#fff6e6';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = seal ? '#a8630b' : '#594f51'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+    if (parcel) {
+      g.fillStyle = '#ffeece'; g.fillRect(w * .39, 2, w * .2, h - 4);
+      g.fillRect(2, h * .42, w - 4, h * .15);
+    } else {
+      g.beginPath(); g.moveTo(2, 8); g.lineTo(w / 2, h * .62); g.lineTo(w - 2, 8); g.stroke();
+      g.beginPath(); g.moveTo(2, h - 4); g.lineTo(w * .36, h * .49);
+      g.moveTo(w - 2, h - 4); g.lineTo(w * .64, h * .49); g.stroke();
+      g.fillStyle = seal || '#fffdf1'; g.fillRect(w * .78, 7, 17, 19);
+      if (seal) {
+        g.strokeRect(w * .78, 7, 17, 19);
+        g.beginPath(); g.arc(w / 2, h * .59, 9, 0, TAU); g.fill(); g.stroke();
+      }
+    }
   }).texture;
 }
 
-function buildSet(scene, labels, quality) {
-  const station = buildSortingStation(scene, {
-    detail: quality === 'high' ? 52 : quality === 'medium' ? 30 : 16,
-    deskLabel: labels.desk, otherLabel: () => labels.bags.other, shadows: quality !== 'low',
-  });
-  const { bags, frame, gold, green, dark } = station;
-  dressWorkroom(scene, station, quality);
-  const floorMap = canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#64786a'; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#b7a68677'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, w, h);
-    ctx.strokeStyle = '#e0d2ae29'; ctx.lineWidth = 2; ctx.strokeRect(11, 11, w - 22, h - 22);
-    ctx.fillStyle = '#ab9978';
-    for (const x of [14, w - 14]) for (const y of [14, h - 14]) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-5, -5, 10, 10); ctx.restore();
-    }
+function softSpot() {
+  return canvasTexture(64, 64, g => {
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, '#ffffffee'); grad.addColorStop(.45, '#ffffff78'); grad.addColorStop(1, '#ffffff00');
+    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   }).texture;
-  floorMap.wrapS = floorMap.wrapT = THREE.RepeatWrapping;
-  floorMap.repeat.set(13, 10);
-  const plane = new THREE.PlaneGeometry();
-  const floor = mesh(scene, plane, surface('#aebbae', { map: floorMap }), 0, 0, 1, 20, 17);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
+}
 
-  const rubber = canvasTexture(512, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#293b36'; ctx.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 32) {
-      ctx.fillStyle = '#70827a52'; ctx.fillRect(x, 0, 3, h);
-      ctx.fillStyle = '#101a17a0'; ctx.fillRect(x + 3, 0, 4, h);
-      ctx.fillStyle = '#c4a97a'; ctx.fillRect(x + 10, 8, 15, 2); ctx.fillRect(x + 10, h - 10, 15, 2);
+function speedLines(camera, reduced, low) {
+  const random = rng(901);
+  const { texture } = canvasTexture(768, 512, (g, w, h) => {
+    g.translate(w / 2, h / 2); g.scale(w / 2, h / 2);
+    for (let i = 0; i < (low ? 42 : 74); i++) {
+      const angle = random() * TAU, edge = 1 / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
+      g.save(); g.rotate(angle);
+      g.beginPath(); g.moveTo(edge * (.64 + random() * .29), 0);
+      g.lineTo(edge * 1.3, -.004 - random() * .01); g.lineTo(edge * 1.3, .005); g.closePath();
+      g.fillStyle = i % 2 ? '#c2e0ff9c' : '#f7fdffd9'; g.fill(); g.restore();
     }
-    ctx.fillStyle = '#b2b5842a';
-    for (let i = 0; i < 2600; i++) ctx.fillRect(i * 127 % w, i * (37 + i % 19) % h, 2, 1);
-  }).texture;
-  rubber.wrapS = THREE.RepeatWrapping;
-  rubber.repeat.x = 2;
-  rubber.anisotropy = quality === 'high' ? 8 : 2;
-  const deck = mesh(scene, cube, frame, 0, 1.316, BELT_Z, 9.28, .192, 1.69);
-  deck.castShadow = true;
-  const belt = mesh(scene, plane, surface('#c0c5ac', { map: rubber }), 0, BELT_Y - .025, BELT_Z, BELT_LENGTH, 1.38);
-  belt.rotation.x = -Math.PI / 2;
-  belt.receiveShadow = true;
-  for (const z of [BELT_Z - .77, BELT_Z + .77]) {
-    mesh(scene, cube, frame, 0, 1.47, z, 9.98, .12, .10).castShadow = true;
-    mesh(scene, cube, gold, 0, 1.531, z, 9.98, .026, .062);
-  }
-  const caps = new THREE.CylinderGeometry(.5, .5, 1, 24).rotateX(Math.PI / 2);
-  const drumMaterial = surface('#68736a', { roughness: .34, metalness: .3 });
-  const rollers = [-1, 1].map(side => {
-    const roller = new THREE.Group();
-    roller.position.set(side * (BELT_LENGTH / 2 + .015), BELT_Y - .025 - ROLLER_RADIUS, BELT_Z);
-    scene.add(roller);
-    mesh(roller, caps, drumMaterial, 0, 0, 0, 2 * ROLLER_RADIUS, 2 * ROLLER_RADIUS, 1.54);
-    for (const z of [-.67, .67]) {
-      mesh(roller, caps, gold, 0, 0, z, .29, .29, .045);
-      mesh(roller, cube, dark, 0, .067, z, .047, .11, .052);
+  });
+  const mat = new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
+  const lines = mesh(camera, new T.PlaneGeometry(), mat, 0, 0, -1);
+  lines.renderOrder = 20; lines.visible = false;
+  return (on, age) => {
+    lines.visible = on;
+    if (!on) return;
+    const pulse = reduced.matches ? 1 : 1 + (age * 2.6 % 1) * .08;
+    lines.scale.set(camera.right * 2 * pulse, camera.top * 2 * pulse, 1);
+    mat.opacity = reduced.matches ? .22 : .65;
+  };
+}
+
+function buildGates(scene, labels) {
+  const arches = PERK_COLORS.map(color => {
+    const group = new T.Group();
+    group.visible = false; scene.add(group);
+    const metal = new T.MeshLambertMaterial({ color: '#314655' });
+    const neon = new T.MeshBasicMaterial({ color });
+    for (const side of [-1, 1]) {
+      mesh(group, cube, metal, side * 1.20, .18, 0, .43, .35, .73);
+      mesh(group, cube, metal, side * 1.20, 1.24, 0, .19, 2.3, .23);
+      mesh(group, cube, neon, side * 1.20, 1.27, .13, .09, 2.33, .04);
     }
-    for (const z of [-.84, .84]) mesh(scene, caps, gold, roller.position.x, roller.position.y, BELT_Z + z, .20, .20, .14);
-    return roller;
+    mesh(group, new T.TorusGeometry(1.2, .09, 6, 20, Math.PI), neon, 0, 2.34, 0);
+    const sign = plaque(group, 3.38, .72, '', color);
+    sign.face.position.set(0, 3.05, .18); sign.face.rotation.x = -.49;
+    return { group, sign, color, perk: null };
   });
-  const rivets = batch(scene, caps, gold, 24);
-  for (const z of [BELT_Z - .83, BELT_Z + .83]) for (let i = 0; i < 12; i++) {
-    instance(rivets, rivets.count, (i - 5.5) * .84, 1.43, z, .037, .037, .034);
-  }
-
-  const bulb = lit('#fff1c5');
-  const shade = new THREE.CylinderGeometry(.19, .49, .32, 28, 2, true);
-  const radial = radialTexture();
-  const shadow = new THREE.MeshBasicMaterial({ color: '#15221b', map: radial, transparent: true, opacity: .67, depthWrite: false });
-  for (const [x, z, w, d] of [[0, .85, 12, 5], [-.27, BAG_Z, 9, 2.9]]) {
-    mesh(scene, plane, shadow, x, .012, z, w, d).rotation.x = -Math.PI / 2;
-  }
-  const warmPool = new THREE.MeshBasicMaterial({
-    color: '#ffb964', map: radial, transparent: true, opacity: .45,
-    depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  for (const x of [-4.86, 4.46]) {
-    const height = x < 0 ? 3.12 : 3.53;
-    mesh(scene, caps, frame, x, .095, -2.92, .48, .13, .43);
-    mesh(scene, cube, frame, x, height / 2, -2.92, .064, height, .064);
-    mesh(scene, cube, gold, x, height, -2.50, .073, .073, .88);
-    mesh(scene, shade, surface('#b38451', { side: THREE.DoubleSide, roughness: .39 }), x, height - .15, -2.08);
-    mesh(scene, plane, bulb, x, height - .305, -2.08, .63, .63).rotation.x = Math.PI / 2;
-    const lamp = new THREE.PointLight('#ffcd91', 19, 7);
-    lamp.position.set(x, height - .43, -2.08);
-    scene.add(lamp);
-    mesh(scene, plane, warmPool, x * .94, .018, -1.9, 3.1, 3.3).rotation.x = -Math.PI / 2;
-    mesh(scene, plane, warmPool, x * .94, 1.246, -.12, 1.76, 1.28).rotation.x = -Math.PI / 2;
-  }
-
-  const base = mesh(scene, cube, green, -.27, .083, BAG_Z, 7.87, .16, 1.84);
-  base.receiveShadow = true;
-  const marker = mesh(scene, plane, new THREE.MeshBasicMaterial({
-    color: '#ffcb6d', map: radial, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, opacity: .92,
-  }), bagX(0), .167, BAG_Z + .25, 1.43, 1.14);
-  marker.rotation.x = -Math.PI / 2;
-  const ring = mesh(scene, new THREE.RingGeometry(.36, .385, 40), lit('#ffdf93'), bagX(0), .171, BAG_Z + .36);
-  ring.rotation.x = -Math.PI / 2;
-  const cursor = mesh(scene, new THREE.CylinderGeometry(0, .145, .245, 4), lit('#ffe2a0'), bagX(0), BAG_LIP + .49, BAG_Z);
-  cursor.rotation.set(0, Math.PI / 4, Math.PI);
-  return { bags, marker, ring, cursor, rubber, rollers, radial };
+  return gates => {
+    for (const [i, arch] of arches.entries()) {
+      const gate = gates[i];
+      arch.group.visible = Boolean(gate);
+      if (!gate) continue;
+      arch.group.position.set(gate.x, 0, gate.z);
+      if (arch.perk !== gate.perk) {
+        arch.sign.paint(labels.perks[gate.perk], arch.color); arch.perk = gate.perk;
+      }
+    }
+  };
 }
 
 export function createSorterScene(container, labels) {
   const canvas = document.createElement('canvas');
-  canvas.className = 'sorter-canvas';
-  canvas.setAttribute('aria-hidden', 'true');
+  canvas.className = 'sorter-canvas'; canvas.setAttribute('aria-hidden', 'true');
   const quality = matchMedia('(pointer: coarse), (max-width: 650px)').matches ? 'low' : getRenderQuality();
+  const low = quality === 'low', reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
+    renderer = new T.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
   } catch {
     return null;
   }
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#162923');
-  const camera = new THREE.OrthographicCamera();
-  // 朝台面斜看，俯角约 43°；不同视口保持机位方向，只调整取景范围。
-  camera.position.set(3.45, 12.7, 11.85);
-  camera.lookAt(-.10, 1.18, -.23);
-  const home = camera.position.clone();
-  scene.add(new THREE.HemisphereLight('#fff1d4', '#a0b1a2', 1.75));
-  const key = new THREE.DirectionalLight('#ffe3be', 1.9);
-  key.position.set(-3.5, 7.5, 2.5);
-  key.castShadow = quality !== 'low';
-  key.shadow.mapSize.setScalar(quality === 'high' ? 1024 : 512);
-  Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: .1, far: 16 });
-  key.shadow.normalBias = .032;
-  key.shadow.radius = 3;
-  scene.add(key);
-  const set = buildSet(scene, labels, quality);
-  // 预算统计包含阴影通道和主场景。
-  renderer.info.autoReset = false;
-  renderer.shadowMap.enabled = key.castShadow;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  container.prepend(canvas);
-
-  const amount = quality === 'high' ? 16 : 8;
-  const particles = batch(scene, new THREE.OctahedronGeometry(1), lit('#fff0c4'), amount * 4 + 36);
-  const shadowMaterial = new THREE.MeshBasicMaterial({
-    color: '#142218', map: set.radial, transparent: true, opacity: .72, depthWrite: false,
-  });
-  const gleam = new THREE.MeshBasicMaterial({
-    color: '#ffbb4c', map: set.radial, transparent: true, opacity: .88,
-    depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const letterPlane = new THREE.PlaneGeometry();
-  const leadGlow = mesh(scene, letterPlane, new THREE.MeshBasicMaterial({
-    color: '#ffdb87', map: set.radial, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  }), 0, BELT_Y - .019, BELT_Z, 2.9, 1.82);
-  leadGlow.rotation.x = -Math.PI / 2;
-  leadGlow.visible = false;
-  // 绘在信件阴影之后，让光晕在纸张的四边透出。
-  leadGlow.renderOrder = 1;
-  const slots = Array.from({ length: 12 }, () => {
-    const model = makeLetter(scene, { paper: true, textureScale: quality === 'low' ? .5 : 1 });
-    model.shadow = mesh(scene, letterPlane, shadowMaterial, 0, BELT_Y - .023, BELT_Z, 2.05, 1.24);
-    model.shadow.rotation.x = -Math.PI / 2;
-    model.shadow.visible = false;
-    model.glow = mesh(model.root, letterPlane, gleam, 0, 0, -.014, 2.36, 1.49);
-    return model;
-  });
-  const models = new Map(), flights = [], bursts = [];
-  let shakeAt = -Infinity, width = 0, height = 0;
-
-  function xAt(entry, at) {
-    return lerp(LEFT, RIGHT, clamp((at - entry.enteredAt) / entry.duration, 0, 1));
+  const scene = new T.Scene();
+  function dispose() {
+    disposeMarket(scene);
+    renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
+  }
+  try {
+    return mount();
+  } catch (error) {
+    dispose();
+    throw error;
   }
 
-  function fit() {
-    const w = container.clientWidth, h = container.clientHeight;
-    if (!w || !h) return false;
-    if (w !== width || h !== height) {
-      width = w; height = h;
-      renderer.setSize(w, h, false);
-      const halfWidth = Math.max(5.75, 3.60 * w / h);
-      const halfHeight = halfWidth * h / w;
-      Object.assign(camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight, near: .1, far: 42 });
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld();
+  function mount() {
+    canvas.style.touchAction = 'none';
+    container.prepend(canvas);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.5 : 1));
+    scene.background = new T.Color('#182532');
+    const view = createStreetView(); scene.add(view.camera);
+    const playerBounds = createBoundsProjector(view.camera);
+    const sky = new T.HemisphereLight('#e1edff', '#bd9a91', 1.56);
+    const moon = new T.DirectionalLight('#ffeece', 1.55); moon.position.set(-7, 12, 8);
+    scene.add(sky, moon);
+    const { pavement, revealTrain } = buildStreet(scene, low);
+    const boxes = buildMailboxes(scene, labels), gates = buildGates(scene, labels), fleet = createFleet(scene);
+    const showLines = speedLines(view.camera, reduced, low);
+    const flat = new T.PlaneGeometry().rotateX(-Math.PI / 2);
+    const glows = batch(scene, flat, new T.MeshBasicMaterial({ map: softSpot(), transparent: true,
+      depthWrite: false, blending: T.AdditiveBlending, opacity: .57 }), 768);
+    const shadows = batch(scene, flat, new T.MeshBasicMaterial({ map: softSpot(), transparent: true,
+      depthWrite: false, opacity: .72, color: '#090f1b' }), 768);
+    const letters = batch(scene, new T.PlaneGeometry().rotateX(-.88), new T.MeshBasicMaterial({ map: mailTexture(false),
+      side: T.DoubleSide }), 768);
+    const parcels = batch(scene, cube, new T.MeshLambertMaterial({ map: mailTexture(true) }), 768);
+    const goldEnvelopes = new Map(), liveMail = [];
+    const rings = batch(scene, new T.RingGeometry(.935, 1, 48).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color: '#ffdc60', transparent: true, opacity: .9, depthWrite: false }), 768);
+    const crumbs = batch(scene, cube, new T.MeshBasicMaterial(), 256);
+    const effects = [], pulses = new Float64Array(5);
+    const tint = new T.Color(), silver = new T.Color('#8f9ca3'), white = new T.Color(0xffffff);
+    const day = sky.color.clone();
+    let width = 0, height = 0, haloRadius = 1;
+
+    function spot(layer, x, z, w, d, ink, yaw = 0) {
+      if (layer.count < layer.instanceMatrix.count) instance(layer, layer.count, x, layer === shadows ? .022 : .032,
+        z, w, 1, d, ink, yaw);
     }
-    return true;
-  }
 
-  function remove(id) {
-    const model = models.get(id);
-    if (model) model.root.visible = model.shadow.visible = false;
-    models.delete(id);
-  }
+    function goldEnvelope(bag) {
+      if (!goldEnvelopes.has(bag)) {
+        const foil = new T.MeshBasicMaterial({ map: mailTexture(false, INKS[bag]), side: T.DoubleSide });
+        goldEnvelopes.set(bag, batch(scene, letters.geometry, foil, 768));
+      }
+      return goldEnvelopes.get(bag);
+    }
 
-  function show(entry) {
-    if (models.has(entry.id)) return models.get(entry.id);
-    const model = slots.find(slot => !slot.root.visible);
-    if (!model) return;
-    const { bag, category, tier, live } = entry.letter;
-    model.paint({ currency: labels.bags[bag], category, live }, true);
-    model.root.visible = model.shadow.visible = true;
-    model.glow.visible = live;
-    model.root.scale.setScalar(tierScale[tier] ?? 1);
-    model.root.rotation.set(-Math.PI / 2, 0, -.04);
-    models.set(entry.id, model);
-    return model;
-  }
+    function mail(m, x, y, z, scale, yaw = 0, location = 'street') {
+      const large = m.tier === 'large' && (!m.gold || location !== 'street');
+      const group = large ? parcels : m.gold ? goldEnvelope(m.bag) : letters;
+      if (group.count >= group.instanceMatrix.count) return;
+      tint.set(m.gold ? (large ? '#ffcd49' : '#ffffff') : INKS[m.bag]).lerp(silver, m.gray || 0);
+      if (m.gold) {
+        scale *= 1.3;
+        if (location !== 'flight') {
+          liveMail.push({ id: m.id, bag: m.bag, x, y, z, remaining: m.remaining });
+          const r = haloRadius * scale / (STREET_MAIL_SCALE * 1.3);
+          if (rings.count < rings.instanceMatrix.count) instance(rings, rings.count, x, .055, z, r, 1, r);
+        }
+      }
+      if (m.gold || location === 'flight') spot(glows, x, z, 3 * scale, 2.4 * scale, m.gold ? '#ffbd47' : tint, yaw);
+      spot(shadows, x + .07, z + .09, 1.45 * scale, 1.05 * scale, null, yaw);
+      if (large) instance(group, group.count, x, y, z, scale, scale * .77, scale * .84, tint, yaw);
+      else instance(group, group.count, x, y, z, scale * 1.38, scale, scale, tint, yaw);
+      return group;
+    }
 
-  function toss(entry, bag, at) {
-    show(entry);
-    flights.push({ id: entry.id, x: xAt(entry, at), index: CURRENCIES.indexOf(bag), at });
-  }
+    function carParts(old, car, alpha, measure = false) {
+      const x = lerp(old.x, car.x, alpha), z = lerp(old.z, car.z, alpha);
+      const heading = lerp(old.heading, car.heading, alpha);
+      const body = fleet.draw(car, x, z, heading);
+      if (measure) playerBounds.include(body, body.count - 1);
+      spot(shadows, x + .08, z + .16, car.vehicle > 1 ? 4.18 : 3.12, 1.78, null, -heading);
+      if (!car.id || car.dashLeft > 0) spot(glows, x, z, 4.68, 3.12, car.id ? '#d390a9' : '#71fff1', -heading);
+      let i = 0;
+      for (const item of car.cargo) {
+        // 大包裹占三格，只在中间一格画一只完整箱子。
+        const large = item.tier === 'large', slot = i + (large ? 1 : 0);
+        const here = car.tail[slot], prev = old.tail[slot]?.id === here.id ? old.tail[slot] : here;
+        const part = mail(item, lerp(prev.x, here.x, alpha), .62, lerp(prev.z, here.z, alpha),
+          STREET_MAIL_SCALE * .75, Math.sin(item.id) * .08, 'tail');
+        if (measure && part) playerBounds.include(part, part.count - 1);
+        i += large ? 3 : 1;
+      }
+    }
 
-  function draw(state, at, { motion, landed }) {
-    if (!fit()) return;
-    const active = new Set(state.letters.map(entry => entry.id));
-    for (const { id } of flights) active.add(id);
-    for (const id of models.keys()) if (!active.has(id)) remove(id);
-    particles.count = 0;
-    const lead = state.letters[0];
-    leadGlow.visible = Boolean(lead);
-    if (lead) leadGlow.position.x = xAt(lead, state.at);
-    for (const entry of state.letters) {
-      const model = show(entry);
-      if (!model) continue;
-      const x = xAt(entry, state.at);
-      model.root.position.set(x, BELT_Y, BELT_Z);
-      model.shadow.position.x = x;
-      if (entry.letter.live) {
-        for (let j = 0; j < 3; j++) {
-          const angle = j * 2.4 + at * .003, size = .021 + .019 * Math.sin(angle * 1.4) ** 2;
-          instance(particles, particles.count, x + Math.cos(angle) * .89, BELT_Y + .13 + j * .075,
-            BELT_Z + Math.sin(angle) * .56, size, size * 2.4, size, '#ffe19b', 0, angle);
+    function event(e, before, after) {
+      const time = after.tick * STEP;
+      if (e.type === 'deliver') {
+        pulses[BOX_INDEX[e.bag]] = time + FLIGHT;
+        const car = e.id ? before.rivals.find(v => v.id === e.id) ?? after.rivals.find(v => v.id === e.id) : before.player;
+        let count = 0, lastId;
+        for (const segment of car.tail) {
+          if (segment.id === lastId || segment.bag !== e.bag) continue;
+          lastId = segment.id;
+          effects.push({ type: 'flight', from: segment, to: e, start: time + count++ * .014 });
+        }
+        // 同一步在投递圈里捡到的信还没有上一帧的车尾坐标。
+        if (!count) effects.push({ type: 'flight', from: { x: car.x, z: car.z, bag: e.bag }, to: e, start: time });
+      } else if (e.type === 'scatter') {
+        effects.push({ type: 'paper', x: e.x, z: e.z, start: time });
+      }
+      if (effects.length > 220) effects.splice(0, effects.length - 220);
+    }
+
+    function drawEffects(time) {
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const fx = effects[i], life = fx.type === 'flight' ? FLIGHT : .51;
+        const p = Math.max(0, (time - fx.start) / life);
+        if (p >= 1) { effects.splice(i, 1); continue; }
+        if (fx.type === 'flight') {
+          const { from, to } = fx;
+          mail(from, lerp(from.x, to.x, p), lerp(.44, 1.77, p) + 9 * p * (1 - p),
+            lerp(from.z, to.z, p), 1 - .37 * p, p * 1.6, 'flight');
+        } else {
+          for (let j = 0; j < (low ? 6 : 12) && crumbs.count < 256; j++) {
+            const angle = j * 2.39996, radius = (1.2 + j % 3 * .47) * p;
+            instance(crumbs, crumbs.count, fx.x + Math.cos(angle) * radius, .21 + 7 * p * (1 - p),
+              fx.z + Math.sin(angle) * radius, .22 * (1 - p), .04, .13, j % 2 ? '#ffdb99' : '#e5f5ff', angle + p * 3, p * 4);
+          }
         }
       }
     }
 
-    for (let i = flights.length - 1; i >= 0; i--) {
-      const { id, x, index, at: start } = flights[i];
-      const p = clamp((at - start) / FLIGHT_MS, 0, 1);
-      if (p >= 1) {
-        remove(id); flights.splice(i, 1);
-        bursts.push({ index, at: start + FLIGHT_MS });
-        landed();
-      } else {
-        const model = models.get(id);
-        if (!model) continue;
-        model.shadow.visible = false;
-        // 信件起飞时马上抬离皮带并立起一角，和仍可投递的信件区分开。
-        const launch = 1 - p;
-        model.root.position.set(lerp(x, bagX(index), p),
-          lerp(BELT_Y + .29, BAG_LIP - .13, p) + 5.2 * p * launch, lerp(BELT_Z - .23, BAG_Z, p));
-        model.root.rotation.set(-Math.PI / 2 + .55 * launch + Math.sin(p * Math.PI) * .42, -.25, -.22 - .43 * p);
+    function draw(previous, current, alpha, playing = true, measure = false) {
+      const w = container.clientWidth, h = container.clientHeight;
+      if (!w || !h) return;
+      if (width !== w || height !== h) {
+        width = w; height = h; renderer.setSize(w, h, false); view.fit(w, h);
       }
-    }
-    const selected = CURRENCIES.indexOf(state.selected);
-    set.marker.position.x = set.ring.position.x = set.cursor.position.x = bagX(selected);
-    set.cursor.position.y = BAG_LIP + .46 + (motion ? .055 * Math.sin(at * .005) : 0);
-    const distance = beltElapsed(state) * BELT_TRAVEL / BELT_MS;
-    set.rubber.offset.x = -(distance / BELT_LENGTH * set.rubber.repeat.x % 1);
-    for (const roller of set.rollers) roller.rotation.z = -distance / ROLLER_RADIUS;
-    const pulses = [0, 0, 0, 0, 0];
-    while (bursts.length && at - bursts[0].at >= BURST_MS) bursts.shift();
-    for (const burst of bursts.slice(-4)) {
-      const p = clamp((at - burst.at) / BURST_MS, 0, 1), x = bagX(burst.index);
-      pulses[burst.index] = Math.max(pulses[burst.index], Math.sin(Math.PI * p));
-      for (let j = 0; j < amount; j++) {
-        const angle = j * 2.39996, spread = (.32 + j % 4 * .07) * p;
-        const size = .038 * (1 - p);
-        instance(particles, particles.count, x + Math.cos(angle) * spread, BAG_LIP + p * (1 - p) * 2.6,
-          BAG_Z + Math.sin(angle) * spread, size, size * 1.7, size, j % 2 ? '#ffd66b' : '#fff0bc');
+      view.follow(previous.player, current.player, alpha);
+      revealTrain(view.camera, current.player);
+      const time = lerp(previous.tick, current.tick, alpha) * STEP;
+      const hue = current.rush && INKS[current.rush.bag];
+      sky.color.copy(day); pavement.color.copy(white);
+      if (hue) {
+        tint.set(hue); sky.color.lerp(tint, .67); pavement.color.lerp(tint, .42);
       }
+      showLines(playing && current.lastBus, time);
+      letters.count = parcels.count = glows.count = shadows.count = crumbs.count = rings.count = 0;
+      for (const group of goldEnvelopes.values()) group.count = 0;
+      liveMail.length = 0;
+      haloRadius = goldHaloRadius(time, reduced.matches);
+      fleet.begin();
+      current.letters.forEach(m => {
+        const bob = reduced.matches ? 0 : Math.sin(time * 2.4 + m.id) * .055;
+        mail(m, m.x, (m.gold ? .74 : .52) + bob, m.z, STREET_MAIL_SCALE, Math.sin(m.id) * .19);
+        if (!m.gold) spot(glows, m.x, m.z, 2.05, 1.63, INKS[m.bag]);
+      });
+      for (const m of current.scattered) {
+        const old = previous.scattered.find(p => p.id === m.id) || m;
+        mail(m, lerp(old.x, m.x, alpha), .34, lerp(old.z, m.z, alpha), .91, m.id * .7);
+      }
+      if (measure) playerBounds.reset();
+      carParts(previous.player, current.player, alpha, measure);
+      current.rivals.forEach((car, i) => carParts(previous.rivals[i] ?? car, car, alpha));
+      gates(current.gates); drawEffects(time);
+      boxes.forEach((box, i) => {
+        const p = (time - pulses[i]) / .36;
+        const bump = p > 0 && p < 1 ? Math.sin(p * Math.PI) : 0;
+        box.scale.set(1 + bump * .20, 1 + bump * .12, 1 + bump * .20);
+      });
+      renderer.render(scene, view.camera);
+      if (measure) return playerBounds.pixels(width, height);
     }
-    const target = lead && state.roundStartedAt === null ? CURRENCIES.indexOf(lead.letter.bag) : -1;
-    set.cursor.visible = target !== selected;
-    set.bags.forEach((bag, i) => {
-      const pulse = pulses[i];
-      bag.swell(1 + pulse * .12, pulse);
-      bag.light(i === selected || i === target ? 1 : pulse);
-    });
-    const shake = motion ? Math.max(0, 1 - (at - shakeAt) / 180) : 0;
-    camera.position.x = home.x + Math.sin((at - (shake ? shakeAt : at)) * .09) * shake * .055;
-    renderer.info.reset();
-    renderer.render(scene, camera);
-  }
 
-  function screenPoint(x, y, z) {
-    position.set(x, y, z).project(camera);
-    return { left: (position.x + 1) * 50, top: (1 - position.y) * 50 };
-  }
-
-  function bagBounds(index) {
-    // 投影袋身的角点，使按钮的点击区和焦点环随构图缩放。
-    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-    for (const dx of [-.56, .56]) for (const y of [1.01, BAG_LIP + .29]) for (const dz of [-.45, .64]) {
-      position.set(bagX(index) + dx, y, BAG_Z + dz).project(camera);
-      const x = (position.x + 1) * 50;
-      const screenY = (1 - position.y) * 50;
-      left = Math.min(left, x); right = Math.max(right, x);
-      top = Math.min(top, screenY); bottom = Math.max(bottom, screenY);
+    function direction(clientX, clientY, player) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      return view.direction((clientX - rect.left) * 2 / rect.width - 1,
+        1 - (clientY - rect.top) * 2 / rect.height, player);
     }
-    return { left, top, width: right - left, height: bottom - top };
-  }
 
-  return {
-    draw, toss, bagBounds, fit,
-    letterAnchor: (entry, at) => screenPoint(xAt(entry, at), BELT_Y + .16, BELT_Z - .61),
-    bagAnchor: index => screenPoint(bagX(index), BAG_LIP + .63, BAG_Z),
-    shake(at) { shakeAt = at; },
-    reset() { for (const id of models.keys()) remove(id); flights.length = bursts.length = 0; shakeAt = -Infinity; },
-    stats() { const { calls, triangles } = renderer.info.render; return { calls, triangles }; },
-    dispose() {
-      key.shadow.dispose();
-      disposeMarket(scene);
-      renderer.dispose();
-      renderer.forceContextLoss();
-      canvas.remove();
-    },
-  };
+    function reset() { effects.length = liveMail.length = 0; pulses.fill(-Infinity); }
+    reset();
+    return { canvas, draw, event, project: view.project, liveMail: () => liveMail, direction, reset, dispose,
+      stats() { const { calls, triangles } = renderer.info.render; return { calls, triangles, quality }; } };
+  }
 }

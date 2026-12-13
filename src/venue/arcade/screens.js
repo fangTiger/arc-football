@@ -200,38 +200,38 @@ function niuma(ctx, t, language, title) {
 }
 
 function sorter(ctx, t, language, title) {
-  const phase = t % 2.6;
-  rect(ctx, '#27263d', 0, 0, 480, 320);
-  rect(ctx, '#374759', 0, 47, 480, 199);
-  for (let x = 0; x < 480; x += 48) {
-    rect(ctx, '#405467', x, 54, 46, 82);
-    rect(ctx, '#294052', x, 138, 46, 52);
+  const progress = (t % 5) / 5;
+  rect(ctx, '#11232c', 0, 0, 480, 320);
+  rect(ctx, '#233846', 0, 50, 480, 202);
+  for (let x = 18; x < 480; x += 75) {
+    rect(ctx, '#42616a', x, 65, 60, 38);
+    rect(ctx, '#84b0ab', x, 65, 60, 4);
+    rect(ctx, '#e5b477', x + 7, 86, 14, 6);
+    rect(ctx, '#e5b477', x + 29, 86, 14, 6);
+    rect(ctx, '#a0a8a0', x, 159, 31, 3);
   }
-  rect(ctx, '#1d2b39', 0, 185, 480, 53);
-  rect(ctx, '#7aa9a8', 0, 187, 480, 4);
-  rect(ctx, '#7aa9a8', 0, 233, 480, 4);
-  for (let x = -36; x < 480; x += 36) {
-    rect(ctx, '#547879', x + Math.floor(t * 108) % 36, 217, 16, 4);
+  rect(ctx, '#647a80', 0, 112, 480, 4);
+  rect(ctx, '#647a80', 0, 222, 480, 4);
+  const x = Math.round(-40 + 475 * Math.min(1, progress / .82));
+  const laneY = pos => 173 + Math.round(17 * Math.sin(pos * .018));
+  const colors = ['#edb880', '#8fcab6', '#cbc0e0'];
+  for (let i = 6; i > 0; i--) {
+    const gap = Math.max(0, 1 - Math.max(0, progress - .82) / .18);
+    const tx = x - Math.round(i * 25 * gap), ty = laneY(tx);
+    rect(ctx, colors[i % 3], tx - 9, ty - 6, 18, 12);
+    rect(ctx, '#4b515d', tx - 5, ty - 4, 10, 2);
   }
-  for (let i = 0; i < 2; i++) {
-    const time = (t + i * 1.3) % 2.6;
-    const x = Math.round(time * 215 - 44);
-    const stamp = time >= 1.31;
-    ctx.save();
-    ctx.translate(x, 185);
-    rect(ctx, '#111a2a', -37, 0, 84, 38);
-    rect(ctx, '#f3d4a3', -42, -6, 84, 36);
-    polygon(ctx, '#dfb888', [[-42, -6], [42, -6], [0, 17]]);
-    if (stamp) type(ctx, ['EUR', 'GBP', 'USD', 'SGD'][(Math.floor((t + i * 1.3) / 2.6) + i) % 4], 0, 22, 20, '#a34339');
-    ctx.restore();
-  }
-  const press = 42 * Math.max(0, 1 - Math.abs(phase - 1.31) / .32,
-    1 - Math.abs(phase - .01) / .32, 1 - Math.abs(phase - 2.61) / .32);
-  rect(ctx, '#a77558', 216, 81, 45, 38);
-  rect(ctx, '#ceaa6f', 230, 106, 18, 24 + press);
-  rect(ctx, '#e3896a', 208, 126 + press, 62, 12);
-  type(ctx, title, 240, 36, 36, '#fff1cf');
-  type(ctx, language === 'zh' ? '邮局分拣台' : 'POST OFFICE', 240, 255, 15, '#d5e9da');
+  const y = laneY(x);
+  rect(ctx, '#101c28', x - 13, y - 14, 22, 28);
+  rect(ctx, '#a8ecd1', x - 18, y - 10, 37, 20);
+  rect(ctx, '#436c79', x + 1, y - 7, 8, 14);
+  rect(ctx, '#ffe7aa', x + 17, y - 7, 4, 4);
+  rect(ctx, '#ffe7aa', x + 17, y + 4, 4, 4);
+  rect(ctx, '#8aa89b', 412, 117, 41, 49);
+  rect(ctx, '#d9edd2', 415, 114, 35, 8);
+  rect(ctx, '#233946', 419, 130, 27, 5);
+  type(ctx, 'USD', 433, 154, 13, '#122e37');
+  type(ctx, title, 240, 37, 36, '#fff1cf');
 }
 
 function beat(ctx, t, language) {

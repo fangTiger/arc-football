@@ -55,6 +55,14 @@ test('隔离 opener 的新标签须由游戏页确认，null 返回值不视为�
   assert.equal(await launch, true);
   assert.equal(channel.reply, 'open');
   assert.equal(channel.closed, true);
+  browser.location.href = 'https://city.test/sub/?place=arcade&capture&seed=17&focus=post';
+  const seeded = openCabinet({ id: 'sorter' }, options, browser);
+  const query = new URL(calls.at(-1)[0]).searchParams;
+  assert.equal(query.get('seed'), '17');
+  assert.ok(query.has('capture'));
+  assert.ok(!query.has('focus'));
+  channel.onmessage({ data: 'ready' });
+  assert.equal(await seeded, true);
   const blocked = openCabinet({ id: 'niuma' }, options, browser);
   timeout();
   assert.equal(await blocked, false);

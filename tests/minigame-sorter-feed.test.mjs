@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createLetterQueue, createSorterFeed, scheduleReplay } from '../src/minigames/sorter/feed.js';
 import { sorterCopy } from '../src/minigames/sorter/copy.js';
 import { getVenueSession, readVenueRecent } from '../src/venue/session.js';
+import { NETS } from '../src/config.js';
 import { POST_CONTRACTS, POST_TOPICS, POST_FILTER } from '../src/venue/post/filters.js';
 
 const at = 1_800_000;
@@ -18,13 +19,13 @@ function log(block, currency = 'EUR', index = 0, time = at - 1000) {
   };
 }
 
-function harness(options = {}) {
+function harness(options = {}, network = net) {
   const controller = new AbortController();
   let time = at;
   const timers = new Map();
   const acquire = [];
   const feed = createSorterFeed({
-    net, signal: controller.signal, budget: { async acquire(priority, signal) {
+    net: network, signal: controller.signal, budget: { async acquire(priority, signal) {
       signal.throwIfAborted();
       acquire.push(priority);
     } },
@@ -212,7 +213,7 @@ test('回填查链头也占用四次请求预算', async () => {
       bytes(24);
       return method === 'eth_blockNumber' ? '0x1000' : [];
     },
-  });
+  }, NETS.mainnet);
   await feed.load();
   assert.deepEqual(methods, ['eth_blockNumber', 'eth_getLogs', 'eth_getLogs', 'eth_getLogs']);
   assert.deepEqual(acquire, Array(4).fill('backfill'));
@@ -281,4 +282,58 @@ test('结算只统计已上带的独立真实信件和它们的时间范围', ()
   queue.take();
   queue.take();
   assert.deepEqual(queue.summary(), { real: 2, sinceMs: at, untilMs: at + 20, looped: false, replayCount: 2 });
+});
+
+test('下班停止轮询，再来只从上次游标按十二秒间隔读新信', async () => {
+  let head = 1000;
+  const ranges = [];
+  const { feed, advance, controller } = harness({
+    queryState: () => ({ head }),
+    readCache: () => ({ sinceMs: at - 600_000, untilMs: at, cursor: head, letters: [] }),
+    rpc: async (_, method, [filter]) => {
+      assert.equal(method, 'eth_getLogs');
+      ranges.push([Number(filter.fromBlock), Number(filter.toBlock)]);
+      return [];
+    },
+  });
+  await feed.load();
+  feed.start(() => {});
+  head++;
+  await advance(12_000);
+  feed.stop();
+  head++;
+  await advance(12_000);
+  feed.start(() => {});
+  await advance(11_999);
+  assert.deepEqual(ranges, [[1001, 1001]]);
+  await advance(1);
+  assert.deepEqual(ranges, [[1001, 1001], [1002, 1002]]);
+  controller.abort();
+});
+
+test('独立游戏页没有城市链头时，分两个轮询时隙读链头和金色来信', async () => {
+  const reads = [], received = [];
+  const { feed, advance, controller } = harness({
+    queryState: () => undefined,
+    backfill: async () => ({ endBlock: 1000, logs: [log(1000)] }),
+    rpc: async (_, method, params, _timeout, bytes, limit) => {
+      assert.equal(limit, 36_000);
+      reads.push(method);
+      if (method === 'eth_blockNumber') return '0x3ea';
+      assert.equal(Number(params[0].fromBlock), 1001);
+      assert.equal(Number(params[0].toBlock), 1002);
+      bytes(400);
+      return [log(1002, 'USD', 1, at + 6000)];
+    },
+  });
+  await feed.load();
+  feed.start(batch => received.push(...batch));
+  await advance(12_000);
+  assert.deepEqual(reads, ['eth_blockNumber']);
+  await advance(11_999);
+  assert.equal(received.length, 0);
+  await advance(1);
+  assert.deepEqual(reads, ['eth_blockNumber', 'eth_getLogs']);
+  assert.ok(received.length === 1 && received[0].live && received[0].bag === 'USD');
+  controller.abort();
 });
