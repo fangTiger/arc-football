@@ -2,7 +2,8 @@ node_modules
 fbshots
 log
 prototype
-tools
+tools/*
+!tools/venue-asset-manifest.mjs
 tests
 docs
 openspec
