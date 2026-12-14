@@ -5,12 +5,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import time
 
 TOOLS = Path(__file__).resolve().parent
-OUTPUT = TOOLS.parents[1] / 'output' / 'promo' / 'voice'
+OUTPUT = TOOLS.parents[1] / 'output' / 'promo' / 'voice-v2'
 REFERENCE_DIR = '/Users/captain/python/Claude/life-guiji/tts'
 MODEL_DIR = ('/Users/captain/Documents/Codex/2026-10-20/'
              'https-www-bilibili-com-video-bv1ggje6aehx/work/models/Qwen3-TTS-12Hz-1.7B-Base-4bit')
@@ -58,29 +59,51 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     manifest_path = OUTPUT / 'manifest.json'
     manifest = read(manifest_path) if manifest_path.exists() else {}
+    old_dir = OUTPUT.with_name('voice')
+    old_path = old_dir / 'manifest.json'
+    reusable = {entry['say']: (old_dir / f'{key}.wav', entry)
+                for key, entry in (read(old_path) if old_path.exists() else {}).items()
+                if entry.get('voice') == fingerprint and entry.get('seed') == seed}
 
-    pending = []
-    for line in lines:
-        key = line['id']
-        if only and key not in only:
-            continue
-        wav = OUTPUT / f'{key}.wav'
-        old = manifest.get(key, {})
-        if not only and wav.exists() and old.get('say') == line['say'] and old.get('voice') == fingerprint \
-                and (args.seed is None or seed == old.get('seed')):
-            print(f'{key} 复用 {old["dur"]:.3f} 秒', flush=True)
-            continue
-        pending.append(line)
-    if not pending:
-        return
-
-    import mlx.core as mx
-    import numpy as np
-    import soundfile as sf
-    from mlx_audio.tts.utils import load_model
-
-    model = load_model(str(model_path))
     with TemporaryDirectory(prefix='.tts-', dir=OUTPUT) as temp:
+        state = Path(temp) / 'manifest.json'
+        processed = Path(temp) / 'processed.wav'
+
+        def save(key, entry):
+            processed.replace(OUTPUT / f'{key}.wav')
+            manifest[key] = entry
+            state.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            state.replace(manifest_path)
+
+        pending = []
+        for line in lines:
+            key, say = line['id'], line['say']
+            if only and key not in only:
+                continue
+            old = manifest.get(key, {})
+            if not only and (OUTPUT / f'{key}.wav').exists() and old.get('say') == say \
+                    and old.get('voice') == fingerprint and old.get('seed') == seed:
+                print(f'{key} 复用 {old["dur"]:.3f} 秒', flush=True)
+                continue
+            cached = reusable.get(say) if not only else None
+            if cached and cached[0].is_file() and abs(wav_duration(cached[0]) - cached[1]['dur']) < 1 / 48000:
+                shutil.copyfile(cached[0], processed)
+                save(key, cached[1])
+                print(f'{key} 复用同音色原句 {cached[1]["dur"]:.3f} 秒', flush=True)
+            else:
+                pending.append(line)
+        if not pending:
+            return
+
+        import mlx.core as mx
+        import numpy as np
+        import soundfile as sf
+        from mlx_audio.tts.utils import load_model
+
+        # 保留各句之间的必要缓存，并限制录制机上的 MLX 内存占用。
+        mx.set_memory_limit(6 * 1024 ** 3)
+        mx.set_cache_limit(256 * 1024 ** 2)
+        model = load_model(str(model_path))
         for line in pending:
             start = time.monotonic()
             key = line['id']
@@ -91,7 +114,6 @@ def main():
             if not parts:
                 raise RuntimeError(f'{key} 没有音频')
             raw = Path(temp) / 'raw.wav'
-            processed = Path(temp) / 'processed.wav'
             sf.write(raw, np.concatenate(parts), model.sample_rate)
             subprocess.run([
                 'ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', raw,
@@ -100,11 +122,7 @@ def main():
             dur = wav_duration(processed)
             if not dur > 0:
                 raise RuntimeError(f'{key} 去静音后没有音频')
-            processed.replace(OUTPUT / f'{key}.wav')
-            manifest[key] = {'say': line['say'], 'dur': dur, 'seed': seed, 'voice': fingerprint}
-            state = Path(temp) / 'manifest.json'
-            state.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-            state.replace(manifest_path)
+            save(key, {'say': line['say'], 'dur': dur, 'seed': seed, 'voice': fingerprint})
             print(f'{key} {dur:.3f} 秒，合成用时 {time.monotonic() - start:.1f} 秒', flush=True)
 
 

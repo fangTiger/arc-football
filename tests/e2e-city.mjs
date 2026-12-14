@@ -396,7 +396,16 @@ try {
     for (const selector of ['.roam-keys', '.roam-credit']) {
       assert.equal(await page.locator(selector).isVisible(), false, selector);
     }
+    const parked = await page.evaluate(() => window.__debug.promoRoam());
+    assert.equal(parked.cameraPreset, 'default');
+    assert.equal(await page.evaluate(() => window.__debug.promoCamera('low')), true);
+    await page.waitForFunction(y => window.__debug.promoRoam().camera[1] < y - .3, parked.camera[1]);
+    assert.deepEqual(await page.evaluate(() => window.__debug.promoRoam().point), parked.point);
+    assert.equal(await page.evaluate(() => window.__debug.promoCamera('不支持')), false);
+    assert.equal(await page.evaluate(() => window.__debug.promoCamera('default')), true);
     await escape(page);
+    assert.equal(await page.evaluate(() => typeof window.__debug.promoCamera), 'undefined');
+    assert.equal(await page.evaluate(() => typeof window.__debug.promoRoam), 'undefined');
     await page.locator('.city-pin[data-place=mint]').click();
     await page.locator('.city-panel .city-primary').click();
     await settled(page, 'mint');
@@ -429,6 +438,7 @@ try {
     await visible(page, '#city-guide');
     assert.equal(await page.locator('html[data-promo-capture]').count(), 0);
     assert.equal(await page.evaluate(() => typeof window.__debug.promoStadiumPoint), 'undefined');
+    assert.equal(await page.evaluate(() => typeof window.__debug.promoCamera), 'undefined');
     await page.mouse.click(950, 100);
     assert.equal(await ring.count(), 0);
   }, { skipCityHints: false, reducedMotion: 'reduce' });

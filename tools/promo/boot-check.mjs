@@ -11,8 +11,8 @@ export function requireCleanTake(id, meta) {
       meta.recordingStartedAt - meta.bootHiddenAt < frameSettleMs) {
     throw new Error(`${id} 素材缺少加载页淡出和首帧稳定记录，请重新录制`);
   }
-  if (id === 'S8' && (!Number.isFinite(meta.startViewReadyAt) || meta.startViewReadyAt < meta.bootHiddenAt ||
+  if (id === 'S9:search' && (!Number.isFinite(meta.startViewReadyAt) || meta.startViewReadyAt < meta.bootHiddenAt ||
       meta.recordingStartedAt - meta.startViewReadyAt < frameSettleMs)) {
-    throw new Error('S8 素材缺少查地址面板预检关闭后的首帧稳定记录，请重新录制');
+    throw new Error('S9:search 素材缺少查地址面板预检关闭后的首帧稳定记录，请重新录制');
   }
 }

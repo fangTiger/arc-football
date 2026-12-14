@@ -13,6 +13,7 @@ import { createRoamChase } from './chase.js';
 import { createDrive, indexRoads, makeStops, roadSurfaceBelow, roadSurfaceHeight } from './drive.js';
 import { createFlight } from './flight.js';
 import { createJetGround } from './jet-ground.js';
+import { createPromoCamera } from './promo-camera.js';
 import { createTailThrust, flightThrust } from './propulsion.js';
 import { createRoamReflection } from './reflection.js';
 import { createRoamRoll } from './roll.js';
@@ -97,6 +98,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     ? Math.max(top, (lot.y ?? 0) + lot.h) : top, 0) + 24;
   const flight = createFlight({ graph: index, lots: obstacles, ceiling, bounds: FLIGHT_BOUNDS, clearance });
   const roll = createRoamRoll(), tail = createTailThrust();
+  const promoCamera = createPromoCamera(document.documentElement.dataset.promoCapture === '');
   const restoreLight = applyRoamLight(scene, engine, world);
   const reflection = assets.asphalt ? createRoamReflection({
     scene, camera, engine, streetLights, lightCount, places: world.places,
@@ -347,7 +349,13 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     eye.set(x - dx * distance + dz * 2.5 * groundView, height + 4.95 + 3.3 * elevated - 2.2 * pitch - nudge,
       z - dz * distance - dx * 2.5 * groundView);
     aim.set(x + dx * 22, height + 1.25 - .85 * airborne - 11 * elevated + pitch * 5 - 6.6 * groundView, z + dz * 22);
-    if (arrival) {
+    const promoView = !warp && promoCamera?.sample(dt, Boolean(air), Boolean(roll.state));
+    if (promoView) {
+      const { side, forward, height: lift, lead, targetHeight } = promoView;
+      eye.set(x + dx * forward + dz * side, height + lift, z + dz * forward - dx * side);
+      aim.set(x + dx * lead, height + targetHeight, z + dz * lead);
+    }
+    if (arrival && !promoView) {
       eye.copy(arrival.view.eye);
       aim.copy(arrival.view.target);
       if (frame?.dolly) eye.addScaledVector(viewOffset.subVectors(eye, aim).normalize(), frame.dolly);
@@ -365,7 +373,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     }
     previousCar.set(x, height, z);
     camera.position.lerp(eye, smoothing);
-    if (air) camera.position.fromArray(flight.cameraPosition([x, height + 1.4, z], camera.position.toArray()));
+    if (air || promoView) camera.position.fromArray(flight.cameraPosition([x, height + 1.4, z], camera.position.toArray()));
     target.lerp(aim, smoothing);
     if (frame?.shakeX || frame?.shakeY) {
       aim.copy(target);
@@ -374,13 +382,13 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       aim.z -= dx * frame.shakeX;
       camera.lookAt(aim);
     } else camera.lookAt(target);
-    const baseFov = arrival?.view.fov ?? FOV + 6 * airborne;
+    const baseFov = promoView?.fov ?? arrival?.view.fov ?? FOV + 6 * airborne;
     cameraFov += (Math.min(111, baseFov + 11 * amount + 27 * (frame?.rush ?? 0)) - cameraFov)
       * (immediate ? 1 : 1 - Math.exp(-dt * (frame ? 22 : 10)));
     camera.fov = cameraFov;
     // 近裁剪面随飞行高度后移：铺装、草地与路面只差几厘米，固定 0.35 米时高空深度精度不够会闪烁。
     // 镜头离车身至少约 8 米，2.4 米以内不会切到车。
-    camera.near = air ? Math.min(2.4, .35 + air.alt * .012) : .35;
+    camera.near = air ? Math.min(promoView ? .9 : 2.4, .35 + air.alt * .012) : .35;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
@@ -462,7 +470,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   localize();
   paintHud(performance.now());
   root.focus({ preventScroll: true });
-  return {
+  const api = {
     weather(wetness) { reflection?.weather(wetness); assets.vehicle?.weather(wetness); },
     acceptsChase: (entry, now) => !warp && hunt.accepts(entry, now),
     offerChase: (entry, now) => !warp && hunt.offer(entry, now, flight.state ?? drive),
@@ -607,10 +615,15 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
         flight: air && { altitude: air.alt, y: air.y, ceiling, pitch: air.pitch, verticalSpeed: air.verticalSpeed, hit: air.hit, hits: air.hits },
         landing: landingTime > 0, suspension: car.suspension, shops: shops.stats(), lod: world.lodStats(),
         propulsion: { ...jets, ground: jetGround.snapshot(), audio: audio.snapshot() },
+        ...(promoCamera && { cameraPreset: promoCamera.preset }),
         chase: hunt.snapshot(performance.now()),
         framing: arrival && arrivalDiagnostics(arrival.view, camera) };
     },
     dispose() {
+      if (promoCamera) {
+        delete window.__debug.promoCamera;
+        delete window.__debug.promoRoam;
+      }
       hunt.cancel(performance.now());
       events.abort();
       offLang();
@@ -634,4 +647,9 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       camera.updateMatrixWorld();
     },
   };
+  if (promoCamera) {
+    window.__debug.promoCamera = promoCamera.select;
+    window.__debug.promoRoam = api.snapshot;
+  }
+  return api;
 }

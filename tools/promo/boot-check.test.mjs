@@ -21,8 +21,10 @@ test('合成只接受已完成交接并等待 1.5 秒的素材，S1 可保留开
 });
 
 test('查地址面板预检关闭后，还需给浏览器 1.5 秒提交总览帧', () => {
-  const meta = { id: 'S8', bootHiddenAt: 1000, recordingStartedAt: 4500 };
-  assert.throws(() => requireCleanTake('S8', meta), /S8.*面板/);
-  assert.throws(() => requireCleanTake('S8', { ...meta, startViewReadyAt: 4400 }), /S8.*面板/);
-  assert.doesNotThrow(() => requireCleanTake('S8', { ...meta, startViewReadyAt: 3000 }));
+  const id = 'S9:search';
+  const meta = { id, bootHiddenAt: 1000, recordingStartedAt: 4500 };
+  assert.throws(() => requireCleanTake(id, meta), /S9:search.*面板/);
+  assert.throws(() => requireCleanTake(id, { ...meta, startViewReadyAt: 4400 }), /S9:search.*面板/);
+  assert.doesNotThrow(() => requireCleanTake(id, { ...meta, startViewReadyAt: 3000 }));
+  assert.doesNotThrow(() => requireCleanTake('S8', { ...meta, id: 'S8' }));
 });

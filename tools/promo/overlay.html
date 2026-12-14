@@ -6,15 +6,29 @@
   html, body { margin: 0; width: 100%; height: 100% }
   body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: white }
   body[data-view="label"] { display: flex; align-items: center; padding: 5px 12px; }
-  #label { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: .065em;
-    padding: 5px 14px; border: 1px solid rgba(211,227,255,.26); border-radius: 999px;
+  #label, #count { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: var(--tracking, .08em);
+    padding: 5px 14px; border: 1px solid rgba(211,227,255,.3); border-radius: 999px;
     background: rgba(8,12,24,.62); text-transform: uppercase; text-shadow: 0 1px 4px #000; }
+  #label { position: relative; overflow: hidden; transform: scale(var(--zoom, 1)); transform-origin: left center;
+    opacity: var(--alpha, 1); }
+  #label::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(108deg, transparent 0 43%, rgba(170,222,255,.32) 50%, transparent 57%);
+    transform: translateX(var(--sweep, 120%)); }
+  body[data-view="count"] { display: grid; place-items: center; }
+  #count { font-size: 30px; letter-spacing: .13em; border-color: rgba(144,231,255,.55); color: #e4f8ff; }
   body[data-view="caption"] { display: grid; place-items: center; }
-  #caption { margin: 0; padding: 5px 14px; border-radius: 4px; max-width: 1200px;
-    font: 400 26px/1.28 "PingFang SC", "Microsoft YaHei", sans-serif; text-align: center;
-    color: white; background: rgba(0,0,0,.45); text-shadow: 0 1px 2px #000; }
-  body[data-view="slate"] { display: grid; place-items: center; background: #101725; }
-  #slate { color: #b7c3d7; font-size: 42px; font-weight: 600; letter-spacing: .035em }
+  #caption { margin: 0; padding: 7px 14px; border-radius: 5px; max-width: 1500px;
+    text-align: center; color: white; background: rgba(0,0,0,.54); text-shadow: 0 1px 2px #000; }
+  #caption span { display: block; white-space: nowrap; line-height: 1.25; }
+  #caption-en { font-size: 30px; }
+  #caption-zh { font-size: 24px; opacity: .85; margin-top: 3px; }
+  #leak { position: fixed; inset: 0; background:
+    radial-gradient(circle at 31% 39%, rgba(255,231,176,.19), transparent 4%),
+    radial-gradient(circle at 53% 51%, rgba(119,205,252,.15), transparent 3%),
+    radial-gradient(ellipse at 4% 25%, rgba(255,178,78,.44), rgba(226,78,53,.13) 30%, transparent 59%),
+    radial-gradient(ellipse at 82% 0%, rgba(117,192,255,.24), transparent 42%); }
+  #depth { position: fixed; inset: 0;
+    background: radial-gradient(ellipse 72% 66% at 50% 55%, black 33%, #0a0a0a 56%, #a0a0a0 92%, white); }
   body[data-view="cover"] { display: flex; align-items: center; padding: 5px 12px; }
   #cover { margin: 0; padding: 6px 16px; border: 1px solid rgba(211,227,255,.26); border-radius: 999px;
     background: rgba(8,12,24,.62); font-size: 30px; line-height: 1.25; font-weight: 600;
@@ -33,13 +47,15 @@
   [hidden] { display: none !important }
 </style>
 <p id="label" hidden></p>
-<p id="caption" lang="zh" hidden></p>
-<p id="slate" hidden></p>
+<p id="caption" hidden><span id="caption-en" lang="en"></span><span id="caption-zh" lang="zh-Hans"></span></p>
+<p id="count" hidden></p>
+<div id="leak" hidden></div>
+<div id="depth" hidden></div>
 <p id="cover" hidden></p>
 <section id="end" hidden>
   <div>
     <h1>Explore it yourself</h1>
-    <p id="features">Drive · Fly · Rewind · Look up any address</p>
+    <p id="features">Drive · Fly · Learn · Play · Rewind · Look up any address</p>
     <div id="url">nightcity.captain-dock.xyz</div>
     <p id="invitation" lang="zh">不夜城 · 来城里逛逛</p>
   </div>

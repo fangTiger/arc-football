@@ -4,28 +4,31 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { barSeconds, ffmpeg, height, output, parseFlags, readJson, segments, takeId, takeName, width } from './common.mjs';
 import { createAvRecorder, createCdpRecorder } from './recorders.mjs';
-import { eventSignal, lookupContract, projectedEventPoint, shots, venues } from './shots.js';
+import { eventSignal, lookupContract, projectedEventPoint, shots as coreShots, venues } from './shots.js';
+import { extraShots } from './extra-shots.js';
 
 import { activityOrder, discoverContracts, production } from './live-data.mjs';
 import { bootFinished, frameSettleMs, requireCleanTake } from './boot-check.mjs';
 
 const local = 'http://127.0.0.1:8960';
+const shots = { ...coreShots, ...extraShots };
 const [requested, ...args] = process.argv.slice(2);
 const options = parseFlags(args, ['base', 'seconds', 'take', 'method', 'crop', 'variant']);
-let ids = requested === 'S6' ? venues.map(venue => 'S6:' + venue) : [requested];
+let ids = requested === 'S6' ? venues.map(venue => 'S6:' + venue) : requested === 'Q'
+  ? segments.map(segment => segment.id).filter(id => id.startsWith('Q:')) : requested?.split(',') ?? [];
 const take = options.take ?? '1';
 const trial = /(?:^|-)trial(?:-|$)/.test(take);
 const method = options.method ?? 'cdp';
 const alternate = options.variant === 'alternate';
 const base = new URL(options.base ?? local);
-if (ids.some(id => !Object.hasOwn(shots, id)) || !takeId(take) ||
+if (!ids.length || ids.some(id => !Object.hasOwn(shots, id)) || !takeId(take) ||
     options.variant && !alternate ||
     !['cdp', 'avfoundation'].includes(method) || !['http:', 'https:'].includes(base.protocol)) {
-  throw new Error('用法：director.mjs <S1–S9 或 S6:场所> [--base URL] [--seconds N] [--take K] [--variant alternate] [--method cdp|avfoundation] [--crop 宽:高:左:顶]');
+  throw new Error('用法：director.mjs <段落或逗号分隔的段落列表> [--base URL] [--seconds N] [--take K] [--variant alternate] [--method cdp|avfoundation] [--crop 宽:高:左:顶]');
 }
 const dir = join(output, 'takes');
 mkdirSync(dir, { recursive: true });
-const secondsOf = id => Number(options.seconds ?? segments.find(segment => segment.id === id).duration);
+const secondsOf = id => Number(options.seconds ?? shots[id].seconds ?? segments.find(segment => segment.id === id)?.duration);
 for (const id of ids) {
   const seconds = secondsOf(id);
   if (!Number.isFinite(seconds) || seconds <= (shots[id].entry ? 2 * barSeconds + 1 : 0) || seconds > (trial ? 20 : 180)) throw new Error('录制秒数超出范围');
@@ -56,7 +59,7 @@ function isReadOnly(request) {
   } catch { return false; }
 }
 
-const curveFile = join(output, 's7-rpc-curve.json');
+const curveFile = join(output, 'v2-rewind-rpc-curve.json');
 const rankingFile = join(output, 's8-contracts.json');
 const usableCurve = curve => curve?.scope === 'curve' && !curve.warming &&
   curve.minutes?.length === 60 && Date.now() - curve.toMs < 300_000;
@@ -84,7 +87,7 @@ async function configureContext(context, info) {
       info.replaySource = source;
       return route.fulfill({ json: { ...curve, promoSource: 'usdc-rpc' } });
     }
-    if (info.id === 'S7' && !trial) {
+    if (shots[info.id]?.rewind && !trial) {
       const exact = recordedCurve('公开主网 RPC 完整一小时原生 USDC 转账扫描');
       if (exact) return exact;
     }
@@ -100,8 +103,15 @@ async function configureContext(context, info) {
     } catch { return fallback() || route.continue(); }
   });
   await context.routeWebSocket('**/*', route => route.close());
-  if (info.id === 'S4') await context.addInitScript(() => { window.__cityE2E = {}; });
+  if (shots[info.id]?.debugPose) await context.addInitScript(() => { window.__cityE2E = {}; });
   await context.addInitScript(() => {
+    const hideLanguage = () => {
+      const style = document.createElement('style');
+      style.textContent = '#langBtn { display:none !important; }';
+      document.head.append(style);
+    };
+    if (document.head) hideLanguage();
+    else document.addEventListener('DOMContentLoaded', hideLanguage, { once: true });
     try {
       for (const key of ['arc-city-hints', 'arc-venue-hints', 'arc-city-guide-seen', 'arc-city-ambient-seen', 'arc-venue-ambient-hint']) {
         localStorage.setItem(key, 'seen');
@@ -145,6 +155,8 @@ async function verifyLookup(page, info) {
 async function record(id) {
   const shot = shots[id];
   const shotUrl = new URL(url);
+  const params = alternate ? { ...shot.params, ...shot.altParams } : shot.params ?? {};
+  for (const [key, value] of Object.entries(params)) shotUrl.searchParams.set(key, value);
   if (shot.focus) shotUrl.searchParams.set('focus', shot.focus);
   else shotUrl.searchParams.delete('focus');
   const seconds = secondsOf(id);
@@ -155,8 +167,8 @@ async function record(id) {
   const work = mkdtempSync(join(dir, '.frames-'));
   const setupStart = performance.now();
   const context = await browser.newContext({ viewport: method === 'cdp' ? { width, height } : null,
-    deviceScaleFactor: method === 'cdp' ? 1 : undefined, serviceWorkers: 'block' });
-  const page = await context.newPage();
+    deviceScaleFactor: method === 'cdp' ? 1 : undefined, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+  let page = await context.newPage();
   page.on('pageerror', error => info.errors.push(String(error)));
   page.setDefaultTimeout(3000);
   await configureContext(context, info);
@@ -201,29 +213,75 @@ async function record(id) {
               { signal: controller.signal }).then(release, () => {}).catch(error => info.errors.push(String(error))) });
           }
         }
+      } else if (step.pose) {
+        entry.position = await page.evaluate(({ venue, ...config }) => {
+          const debug = window.__debug;
+          return debug.roamChaseMove?.(venue, config) ? debug.promoRoam?.().point : null;
+        }, step.pose);
+        if (!entry.position) throw new Error('无法预定位漫游载具');
+      } else if (step.camera) {
+        const applied = await page.evaluate(preset => window.__debug?.promoCamera?.(preset), step.camera);
+        if (!applied) throw new Error('电影镜头未启用：' + step.camera);
+      } else if (step.queryCSS) {
+        await page.addStyleTag({ content: step.queryCSS });
+      } else if (step.inspect) {
+        entry.evidence = await locate(step.selector).evaluate(element => ({ text: element.textContent.trim().slice(0, 300),
+          data: { ...element.dataset }, alt: element.getAttribute('alt'), title: element.getAttribute('title') }), undefined, options);
+      } else if (step.worldProbe) {
+        entry.evidence = await page.evaluate(() => ({ weather: document.querySelector('.city-weather-chip')?.dataset.weather,
+          night: document.querySelector('.city-night-mode')?.getAttribute('aria-pressed'),
+          scene: window.__debug?.place?.(), camera: window.__debug?.promoRoam?.() }));
+      } else if (step.paste) {
+        const value = step.paste === true ? lookupContract : step.paste;
+        const input = step.pasteTo && locate(step.pasteTo);
+        if (input) await input.focus(options);
+        await page.evaluate(text => navigator.clipboard.writeText(text), value);
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v');
+        if (input && await input.inputValue(options) !== value) {
+          await page.keyboard.press(process.platform === 'darwin' ? 'Control+v' : 'Meta+v');
+          if (await input.inputValue(options) !== value) throw new Error('剪贴板地址未进入搜索框');
+        }
       } else if (step.ringStart) {
         entry.pose = await page.evaluate(({ point, heading }) => {
           const debug = window.__debug;
           if (!debug.roamChaseMove('stadium', { heading, offset: [0, 0] })) return null;
-          const { point: parked } = debug.roam();
+          const { point: parked } = (debug.promoRoam ?? debug.roam)();
           if (!debug.roamChaseMove('stadium', { heading, offset: point.map((value, axis) => value - parked[axis]) })) return null;
-          return debug.roam().point;
+          return (debug.promoRoam ?? debug.roam)().point;
         }, step.ringStart);
         if (!entry.pose) throw new Error('无法预定位体育场环道');
       } else if (step.driveSample) {
         entry.pose = await page.evaluate(() => {
-          const { point, speed, heading, warping } = window.__debug.roam();
-          return { point, speed, heading, warping };
+          const { point, speed, heading, warping, flight, roll, cameraPreset } = window.__debug.promoRoam();
+          return { point, speed, heading, warping, flight, roll, cameraPreset };
         });
+        if (step.expectRoll && !entry.pose?.roll) throw new Error('此时没有检测到真实翻滚');
+      } else if (step.arcade) {
+        const point = await page.evaluate(({ id, part }) => window.__debug?.arcadePoint?.(id, part), step.arcade);
+        if (!Array.isArray(point)) throw new Error('未检测到可交互游戏柜');
+        await page.mouse.click(...point);
+      } else if (step.lookupLink) {
+        const link = locate(step.lookupLink);
+        entry.address = await link.getAttribute('data-lookup', options);
+        await link.click(options);
+      } else if (step.lookupFootprints) {
+        const links = page.locator('#lookup [data-footprint-place]:visible');
+        await links.first().waitFor(options);
+        entry.footprint = await links.evaluateAll(items => items.map(el => el.dataset.footprintPlace));
       } else if (step.click) await locate(step.click).click(options);
       else if (step.hover) await locate(step.hover).hover(options);
       else if (step.fill) await locate(step.fill).fill(step.value ?? info.lookupContract.address, options);
-      else if (step.drag) {
-        const { selector, from, to, seconds: travel } = step.drag;
+      else if (Number.isFinite(step.wheel)) {
+        const [x, y] = step.atPoint ?? [.5, .5];
+        const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+        await page.mouse.move(x * size.width, y * size.height);
+        await page.mouse.wheel(0, step.wheel);
+      } else if (step.drag) {
+        const { selector, from, to, seconds: travel, button = 'left' } = step.drag;
         const box = await locate(selector).boundingBox(options);
         if (!box) throw new Error('拖动目标不可见');
         await page.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
-        await page.mouse.down();
+        await page.mouse.down({ button });
         try {
           const count = Math.max(2, Math.round(travel * 20));
           const start = performance.now();
@@ -233,7 +291,7 @@ async function record(id) {
             const y = from[1] + (to[1] - from[1]) * i / count;
             await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
           }
-        } finally { await page.mouse.up(); }
+        } finally { await page.mouse.up({ button }); }
       } else if (step.media) {
         const video = locate(step.media);
         await video.waitFor(options);
@@ -346,6 +404,45 @@ async function record(id) {
       } else if (step.waitFor === 'broadcast') {
         await page.locator('.city-broadcast-message:enabled').filter({ hasText: /transfer|转账/i }).waitFor(options);
         info.events.push({ venue: 'map', observedAt: new Date().toISOString(), at: elapsed() });
+      } else if (step.waitFor === 'goal' || step.waitFor === 'shot-result') {
+        const result = await page.waitForFunction(allowSave => {
+          const title = document.querySelector('#banner.on #bBig')?.textContent;
+          const kind = title === 'GOAL!' ? 'goal' : allowSave && title === 'SAVED!' ? 'save' : null;
+          if (!kind) return false;
+          const debug = window.__debug;
+          const marker = debug?.promoStadiumPoint?.();
+          const event = [...document.querySelectorAll('#rows .row')]
+            .find(row => row._ev?.kind === 'shot' && row._ev.goal === (kind === 'goal'))?._ev;
+          return { kind, banner: document.querySelector('#bSmall')?.textContent, score: debug?.state?.().score,
+            transfer: event ? debug?.promoDescribe?.(event) : marker?.event ?? null };
+        }, step.waitFor === 'shot-result', { timeout: Math.min(timeout, 60_000) });
+        const found = await result.jsonValue();
+        await result.dispose();
+        const moment = { ...found, at: elapsed(), observedAt: new Date().toISOString() };
+        entry[found.kind] = moment;
+        info.events.push({ ...found.transfer, ...moment, eventAt: moment.observedAt, live: true });
+        info.liveEventCaptured = true;
+      } else if (step.waitFor === 'pitch-ready') {
+        await page.waitForFunction(count => window.__debug?.state?.().seen >= count,
+          step.transfers ?? 12, { timeout: Math.min(timeout, 30_000) });
+      } else if (step.waitFor === 'scoring-shot') {
+        await page.waitForFunction(() => window.__debug?.state?.().anim?.kind === 'shot' &&
+          document.querySelector('#rows .row')?._ev?.goal === true, undefined, { timeout: Math.min(timeout, 60_000) });
+      } else if (step.waitFor === 'mint-press') {
+        const press = await page.waitForFunction(() => {
+          const info = window.__debug?.venue?.('mint')?.animation;
+          if (!(info?.coins > 0)) return false;
+          const marker = document.querySelector('.venue-transaction-marker:not([hidden])[data-promo-event]');
+          const event = marker && JSON.parse(marker.dataset.promoEvent);
+          return { coins: info.coins, transfer: event && window.__debug.promoTransaction?.(event.hash) || event || null };
+        }, undefined, { timeout: Math.min(timeout, 60_000) });
+        const evidence = await press.jsonValue();
+        await press.dispose();
+        entry.press = { ...evidence, at: elapsed() };
+        info.events.push({ ...evidence.transfer, at: entry.press.at, kind: 'press', venue: 'mint', live: true, coins: evidence.coins });
+        info.liveEventCaptured = true;
+      } else if (step.waitFor === 'report') {
+        await locate('#reportBtn:enabled').waitFor({ timeout: Math.min(timeout, 60_000) });
       } else if (step.waitFor === 'playing') {
         const time = await page.waitForFunction(() => {
           const video = document.querySelector('.cinema-player video, .cinema-screen video');
@@ -359,7 +456,7 @@ async function record(id) {
     } catch (error) {
       entry.result = 'missed';
       entry.reason = error.message.split('\n').slice(0, 2).join(' ');
-      if (clock === undefined && (step.required || !['event', 'visible'].includes(step.waitFor))) throw error;
+      if (clock === undefined && !step.optional && (step.required || !['event', 'visible'].includes(step.waitFor))) throw error;
     }
     entry.finishedAt = elapsed();
   }
@@ -424,19 +521,52 @@ async function record(id) {
 
   try {
     if (!shot.boot) {
-      if (id === 'S7') await prepareRewind();
+      if (shot.rewind) await prepareRewind();
       await load('domcontentloaded');
       await page.waitForFunction(bootFinished, undefined, { timeout: 45_000 });
       info.bootHiddenAt = Date.now();
       info.captureUi = await page.locator('html[data-promo-capture]').count() > 0;
       if (!info.captureUi) throw new Error('页面未开启宣传录制模式');
-      if (shot.verifyContract) await verifyLookup(page, info);
-      for (const step of shot.setup ?? []) await action(step);
+      if (shot.verifyContract) {
+        await verifyLookup(page, info);
+        // 预查响应确认能展示真实足迹，复位页面后从真正空的搜索框开始。
+        await load('domcontentloaded');
+        await page.waitForFunction(bootFinished, undefined, { timeout: 45_000 });
+        info.bootHiddenAt = Date.now();
+      }
+      const setup = alternate ? shot.altSetup ?? shot.setup : shot.setup;
+      for (const step of setup ?? []) await action(step);
       // 页面元素隐藏后，合成器可能仍持有上一张完整画面。
       info.startViewReadyAt = Date.now();
       await delay(frameSettleMs);
+      if (alternate && shot.altTrigger) await action(shot.altTrigger);
     }
-    if (shot.entry) {
+    if (shot.gameplay) {
+      // 游戏柜按真实流程通过同源新标签开局，分别录两段再在节拍点衔接。
+      const popup = context.waitForEvent('page', { timeout: 12_000 }).catch(() => null);
+      await captureStage('游戏厅', shot.gameplay.actions, shot.gameplay.seconds, 0);
+      const game = await popup;
+      if (!game) throw new Error('游戏柜未打开真实游戏标签');
+      page = game;
+      page.on('pageerror', error => info.errors.push(String(error)));
+      await page.bringToFront();
+      await page.locator(shot.gameplay.ready).first().waitFor({ timeout: 12_000 });
+      info.gameplayUrl = page.url();
+      await captureStage('实玩', shot.actions, seconds - shot.gameplay.seconds, shot.gameplay.seconds);
+    } else if (shot.football) {
+      const actionSeconds = seconds - 4;
+      const approachFulltime = () => page.waitForFunction(() => window.__debug.state().minute >= 75 ||
+        !document.querySelector('#reportBtn')?.disabled, undefined, { timeout: 300_000 });
+      // 两个拍次各录一个 60 秒窗口，分别覆盖比赛起始与自然终场附近。
+      if (alternate) await approachFulltime();
+      await captureStage('球赛', alternate ? shot.altActions ?? shot.actions : shot.actions, actionSeconds, 0);
+      // 比赛自然运行。只在接近哨响时取战报镜头，绝不拨快比赛时钟。
+      await approachFulltime();
+      await action({ waitFor: 'report', timeout: 60, required: true });
+      await action({ click: '#reportBtn:enabled', timeout: 3.5, required: true });
+      await action({ waitFor: 'visible', selector: '#report:not([hidden]) img:not([hidden])', timeout: 5, required: true });
+      await captureStage('战报', [{ at: .15, inspect: 'match-report', selector: '#report:not([hidden]) img:not([hidden])' }], 4, actionSeconds);
+    } else if (shot.entry) {
       const intro = 2 * barSeconds;
       venueWaitStarted = Date.now();
       await captureStage('外景', shot.entry(barSeconds), intro, 0);
@@ -444,14 +574,14 @@ async function record(id) {
       for (const step of shot.interior) await action(step);
       await captureStage('室内', shot.actions, seconds - intro, intro);
     } else {
-      const steps = shot.actions.map(step => alternate && shot.alternate?.[step.key]
+      const steps = (alternate ? shot.altActions ?? shot.actions : shot.actions).map(step => alternate && shot.alternate?.[step.key]
         ? { ...step, ...shot.alternate[step.key] } : step);
       if (alternate && shot.alternateActions) steps.push(...shot.alternateActions);
       steps.sort((a, b) => a.at - b.at);
       await captureStage('镜头', steps, seconds, 0, shot.boot);
     }
     info.captureUi ??= await page.locator('html[data-promo-capture]').count() > 0;
-    if (!shot.entry && !['S7', 'S8'].includes(id)) {
+    if (!shot.entry && !shot.rewind) {
       const stage = recorded[0];
       const broadcasts = await page.evaluate(() => window.__debug?.promoBroadcasts?.() ?? []);
       for (const event of broadcasts) {

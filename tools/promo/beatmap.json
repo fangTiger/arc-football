@@ -1,17 +1,508 @@
-{"bpm": 120, "beatsPerBar": 4,
+{
+  "bpm": 120,
+  "beatsPerBar": 4,
+  "endCardBar": 129,
+  "silentBars": [
+    [
+      39,
+      42
+    ],
+    [
+      43,
+      47
+    ]
+  ],
+  "cueBars": {
+    "liftoff": 40,
+    "rolls": [
+      44,
+      46
+    ],
+    "grandDrop": 126,
+    "finaleRoll": 128
+  },
   "segments": [
-    {"id":"S1","bars":[0,3],"name":"开场","picture":"加载页插画推近，原生淡出进城","music":"氛围铺底，低频渐入","label":"NIGHT CITY · Built on Arc"},
-    {"id":"S2","bars":[3,8],"name":"全城","picture":"环绕总览、真实转账广播，约第 12 秒悬停标签","music":"鼓点进入","label":"LIVE CITY · Arc mainnet"},
-    {"id":"S3","bars":[8,14],"name":"介绍卡","picture":"体育场题图、大图、静音放映夜校第 2 集","music":"滤波收窄，保留脉冲","label":"STORIES · Arc Night School"},
-    {"id":"S4","bars":[14,22],"name":"开车","picture":"直行、加速、转弯漂移、下一站","music":"贝斯推进，琶音","label":"DRIVE · Street level"},
-    {"id":"S5","bars":[22,28],"name":"起飞","picture":"重拍起飞，拉升转向海港、大桥与灯塔","music":"前一小节上升，首拍全频高潮","label":"FLY · City from above"},
-    {"id":"S6:stadium","bars":[28,32],"name":"体育场","picture":"进场、转账、点击角色、查看详情","music":"场所切换冲击音","label":"STADIUM · USDC transfers"},
-    {"id":"S6:mint","bars":[32,36],"name":"造币厂","picture":"进场、铸造或销毁、点击设施、查看详情","music":"场所切换冲击音","label":"MINT · USDC & EURC"},
-    {"id":"S6:vending","bars":[36,40],"name":"售货机巷","picture":"进场、x402 付款、点击设施、查看详情","music":"场所切换冲击音","label":"VENDING ALLEY · x402 payments"},
-    {"id":"S6:bridge","bars":[40,44],"name":"跨链桥","picture":"进场、跨链转账、点击设施、查看详情","music":"场所切换冲击音","label":"CROSS-CHAIN BRIDGE · Transfers"},
-    {"id":"S6:agents","bars":[44,48],"name":"代理人事务所","picture":"进场、代理登记、点击角色、查看详情","music":"场所切换冲击音","label":"AGENTS BUREAU · ERC-8004"},
-    {"id":"S7","bars":[48,53],"name":"时光机","picture":"拖动近 60 分钟，跳到大事回放灯塔光束","music":"磁带倒放，渐强","label":"REWIND · The last hour"},
-    {"id":"S8","bars":[53,56],"name":"查地址","picture":"公开 USDC 合约地址与城市足迹","music":"节奏收紧","label":"ADDRESS LOOKUP · City footprints"},
-    {"id":"S9","bars":[56,62],"name":"结尾","picture":"总览，结束卡淡入","music":"收束，最后一拍硬停并留下尾音","label":"EXPLORE · Night City"}
+    {
+      "id": "C0:roll",
+      "bars": [
+        0,
+        1
+      ],
+      "name": "冷开场 · 翻滚",
+      "label": "",
+      "picture": "海港上空翻滚",
+      "music": "低频冲击",
+      "cinematic": "cold"
+    },
+    {
+      "id": "C0:beam",
+      "bars": [
+        1,
+        2
+      ],
+      "name": "冷开场 · 灯塔",
+      "label": "",
+      "picture": "真实历史大额转账触发灯塔光束",
+      "music": "冲击与上升",
+      "cinematic": "cold",
+      "flash": 3,
+      "lightLeak": true
+    },
+    {
+      "id": "C0:goal",
+      "bars": [
+        2,
+        3
+      ],
+      "name": "冷开场 · 进球",
+      "label": "",
+      "picture": "实时转账演成进球和闪光",
+      "music": "冲击与上升",
+      "cinematic": "cold",
+      "flash": 3
+    },
+    {
+      "id": "C0:mint",
+      "bars": [
+        3,
+        4
+      ],
+      "name": "冷开场 · 压印",
+      "label": "",
+      "picture": "造币厂压印或售货机投币，最后半秒黑场",
+      "music": "冲击后留白",
+      "cinematic": "cold",
+      "flash": 3,
+      "blackTail": 0.5
+    },
+    {
+      "id": "S1",
+      "bars": [
+        4,
+        7
+      ],
+      "name": "开场",
+      "label": "NIGHT CITY · Built on Arc",
+      "picture": "加载插画推近并淡出进城",
+      "music": "鼓点进入"
+    },
+    {
+      "id": "N",
+      "bars": [
+        7,
+        9
+      ],
+      "name": "昼夜切换",
+      "label": "DAY TO NIGHT · Press N",
+      "picture": "走正常按键切换昼夜"
+    },
+    {
+      "id": "S2",
+      "bars": [
+        9,
+        18
+      ],
+      "name": "全城与天气",
+      "label": "LIVE CITY · Arc mainnet",
+      "picture": "全城真实广播，第 13 小节起查看天气说明",
+      "music": "律动"
+    },
+    {
+      "id": "S3",
+      "bars": [
+        18,
+        24
+      ],
+      "name": "钟楼介绍卡",
+      "label": "STORIES · The Clock Tower",
+      "picture": "打开钟楼介绍卡和大图，最后停在放映入口",
+      "music": "轻拍与铺底"
+    },
+    {
+      "id": "L:street",
+      "bars": [
+        24,
+        26
+      ],
+      "name": "城市生活 · 行人",
+      "label": "STREET LIFE · Pedestrians",
+      "motion": true
+    },
+    {
+      "id": "L:harbor",
+      "bars": [
+        26,
+        28
+      ],
+      "name": "城市生活 · 船",
+      "label": "HARBOR LIFE · Working waterfront",
+      "motion": true,
+      "lightLeak": true
+    },
+    {
+      "id": "L:traffic",
+      "bars": [
+        28,
+        30
+      ],
+      "name": "城市生活 · 车流与街面",
+      "label": "STREET LIFE · Traffic and reflections",
+      "motion": true
+    },
+    {
+      "id": "S4",
+      "bars": [
+        30,
+        40
+      ],
+      "name": "开车",
+      "label": "DRIVE · Street level",
+      "picture": "低机位追车、侧面跟拍、过弯与穿梭",
+      "music": "贝斯推进",
+      "whip": true
+    },
+    {
+      "id": "S5",
+      "bars": [
+        40,
+        52
+      ],
+      "name": "起飞与翻滚",
+      "label": "FLY · Over the harbor",
+      "picture": "40 起飞，44 和 46 小节翻滚，掠过海港、大桥与灯塔",
+      "music": "第一高潮",
+      "cinematic": "flight",
+      "flash": 3,
+      "lightLeak": true
+    },
+    {
+      "id": "S6:stadium",
+      "bars": [
+        52,
+        56
+      ],
+      "name": "体育场",
+      "label": "STADIUM · USDC transfers",
+      "picture": "外景进场，实时转账演成比赛，点击光圈查看详情",
+      "music": "场所切换冲击音"
+    },
+    {
+      "id": "S6:football",
+      "bars": [
+        56,
+        60
+      ],
+      "name": "体育场看球",
+      "label": "WATCH FOOTBALL · Match and report"
+    },
+    {
+      "id": "S6:mint",
+      "bars": [
+        60,
+        64
+      ],
+      "name": "造币厂",
+      "label": "MINT · USDC & EURC",
+      "picture": "外景进场，铸造或销毁，点击设施",
+      "music": "场所切换冲击音"
+    },
+    {
+      "id": "S6:vending",
+      "bars": [
+        64,
+        68
+      ],
+      "name": "售货机巷",
+      "label": "VENDING ALLEY · x402 payments",
+      "picture": "外景进场，x402 付款与详情",
+      "music": "场所切换冲击音"
+    },
+    {
+      "id": "S6:bridge",
+      "bars": [
+        68,
+        72
+      ],
+      "name": "跨链桥",
+      "label": "CROSS-CHAIN BRIDGE · Transfers",
+      "picture": "外景进场，跨链车辆与转账详情",
+      "music": "场所切换冲击音"
+    },
+    {
+      "id": "S6:agents",
+      "bars": [
+        72,
+        76
+      ],
+      "name": "代理人事务所",
+      "label": "AGENTS BUREAU · ERC-8004",
+      "picture": "外景进场，代理登记与交易详情",
+      "music": "场所切换冲击音"
+    },
+    {
+      "id": "Q:fx",
+      "bars": [
+        76,
+        77
+      ],
+      "name": "汇兑所",
+      "label": "FX DESK · StableFX",
+      "glitch": true
+    },
+    {
+      "id": "Q:exchange",
+      "bars": [
+        77,
+        78
+      ],
+      "name": "交易所",
+      "label": "EXCHANGE · Onchain swaps"
+    },
+    {
+      "id": "Q:lending",
+      "bars": [
+        78,
+        79
+      ],
+      "name": "借贷行",
+      "label": "LENDING · Supply and borrow"
+    },
+    {
+      "id": "Q:gold",
+      "bars": [
+        79,
+        80
+      ],
+      "name": "黄金库",
+      "label": "GOLD SHOP · cirBTC trades"
+    },
+    {
+      "id": "Q:vault",
+      "bars": [
+        80,
+        81
+      ],
+      "name": "Gateway 金库",
+      "label": "VAULT · Gateway"
+    },
+    {
+      "id": "Q:launchpad",
+      "bars": [
+        81,
+        82
+      ],
+      "name": "发射台",
+      "label": "LAUNCHPAD · Token launches"
+    },
+    {
+      "id": "Q:gallery",
+      "bars": [
+        82,
+        83
+      ],
+      "name": "画廊",
+      "label": "GALLERY · NFT activity"
+    },
+    {
+      "id": "Q:post",
+      "bars": [
+        83,
+        84
+      ],
+      "name": "邮局",
+      "label": "POST OFFICE · Card payments"
+    },
+    {
+      "id": "Q:apartments",
+      "bars": [
+        84,
+        85
+      ],
+      "name": "公寓",
+      "label": "APARTMENTS · ERC-4337",
+      "glitch": true
+    },
+    {
+      "id": "Q:keys",
+      "bars": [
+        85,
+        86
+      ],
+      "name": "配钥匙铺",
+      "label": "KEY SHOP · Approvals"
+    },
+    {
+      "id": "Q:workshop",
+      "bars": [
+        86,
+        87
+      ],
+      "name": "工坊",
+      "label": "WORKSHOP · Contract deployments"
+    },
+    {
+      "id": "Q:council",
+      "bars": [
+        87,
+        88
+      ],
+      "name": "议事厅",
+      "label": "COUNCIL · Block producers"
+    },
+    {
+      "id": "Q:clock",
+      "bars": [
+        88,
+        89
+      ],
+      "name": "钟楼",
+      "label": "CLOCK TOWER · Block time"
+    },
+    {
+      "id": "Q:newsstand",
+      "bars": [
+        89,
+        90
+      ],
+      "name": "报刊亭",
+      "label": "NEWSSTAND · City news"
+    },
+    {
+      "id": "Q:dock",
+      "bars": [
+        90,
+        91
+      ],
+      "name": "码头",
+      "label": "DOCK · Pool liquidity"
+    },
+    {
+      "id": "Q:bazaar",
+      "bars": [
+        91,
+        92
+      ],
+      "name": "市集",
+      "label": "BAZAAR · DEX swaps"
+    },
+    {
+      "id": "S7:cinema",
+      "bars": [
+        92,
+        96
+      ],
+      "name": "放映厅 · 夜校",
+      "label": "CINEMA · Arc Night School",
+      "picture": "放映一集 Arc 链上概念夜校短片",
+      "music": "间奏，留出旁白空间"
+    },
+    {
+      "id": "S7:after",
+      "bars": [
+        96,
+        100
+      ],
+      "name": "放映厅 · 下课以后",
+      "label": "AFTER CLASS · Onchain safety",
+      "picture": "静音播放链上防坑短片",
+      "music": "间奏，留出旁白空间"
+    },
+    {
+      "id": "S7:arcade",
+      "bars": [
+        100,
+        104
+      ],
+      "name": "游戏厅",
+      "label": "ARCADE · Play in the city",
+      "picture": "进入游戏厅并操作一局游戏",
+      "music": "间奏，留出旁白空间"
+    },
+    {
+      "id": "S8",
+      "bars": [
+        104,
+        109
+      ],
+      "name": "时光机",
+      "label": "REWIND · The last hour",
+      "picture": "定位近一小时最大转账并触发灯塔光束",
+      "music": "倒放音色与渐强",
+      "glitch": true
+    },
+    {
+      "id": "S8:spectacle",
+      "bars": [
+        109,
+        113
+      ],
+      "name": "大事件全城演出",
+      "label": "CITY SPECTACLE · Onchain replay",
+      "lightLeak": true
+    },
+    {
+      "id": "S9:venue",
+      "bars": [
+        113,
+        117
+      ],
+      "name": "查地址 · 场所",
+      "label": "ADDRESS LOOKUP · From a venue",
+      "picture": "从场所详情的地址放大镜打开全城足迹",
+      "music": "收紧"
+    },
+    {
+      "id": "S9:search",
+      "bars": [
+        117,
+        120
+      ],
+      "name": "查地址 · 快捷搜索",
+      "label": "PRESS / · Search any address",
+      "picture": "显示快捷键，按斜杠键打开首页搜索，粘贴地址并查看足迹",
+      "music": "收紧"
+    },
+    {
+      "id": "S9:watch",
+      "bars": [
+        120,
+        124
+      ],
+      "name": "关注地址",
+      "label": "WATCHLIST · Up to 10 addresses"
+    },
+    {
+      "id": "T:tour",
+      "bars": [
+        124,
+        125
+      ],
+      "name": "自动导览",
+      "label": "CITY TOUR · Automatic guide",
+      "whip": true
+    },
+    {
+      "id": "T:tv",
+      "bars": [
+        125,
+        126
+      ],
+      "name": "TV 模式",
+      "label": "TV MODE · Built for the big screen"
+    },
+    {
+      "id": "S10",
+      "bars": [
+        126,
+        135
+      ],
+      "name": "终章",
+      "label": "",
+      "picture": "俯冲穿楼，翻滚拉升，第 129 小节淡入结束卡",
+      "music": "第二高潮与最后一拍硬停",
+      "cinematic": "finale",
+      "flash": 3,
+      "lightLeak": true
+    }
   ]
 }

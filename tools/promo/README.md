@@ -1,53 +1,37 @@
-# 不夜城宣传片工具
+# 不夜城宣传片 v2
 
-`beatmap.json` 定义 120 BPM、每小节四拍、62 小节的段落和英文标记。旁白在 `narration.json` 定位到整或半小节。素材动作在 `shots.js` 编排，最终使用英文站点画面、英文旁白和中文字幕。
+第二版为 120 BPM、135 小节、270 秒。段落、动作重拍、旁白留白和结束卡由 `beatmap.json` 定义。录制保留英文界面，英文旁白逐句配中英字幕。导演、音轨和成片使用此次拍次及 v2 输出路径。
 
-## 本地录制
+## 构建与录制
 
-需要 Node.js、已安装的 Playwright Chromium、FFmpeg 和 FFprobe。先构建分支，再启动 8960 预览。预览脚本使用 `dist/`，将 `/api/` 转发线上。若 8960 已有同分支的预览服务，导演脚本也会在临时浏览器上下文把同源 API 转发到线上，已有进程可以继续使用。浏览器只发只读请求，主网 RPC 直连原公开端点。
+需要 Node.js、Playwright Chromium、FFmpeg 和 FFprobe。用当前分支重建并启动 8960。预览服务读取 `dist/`，将同源 API 请求转发线上。导演记录链接、拍次、画面稳定时间、操作、交易来源和实际帧率。只使用公开主网的只读 RPC，阻止写入及站点远端 WebSocket。
 
 ```sh
 env NODE_OPTIONS=--max-old-space-size=4096 perl -e 'alarm shift; exec @ARGV' 300 npm run build
-perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=2048 tools/promo/preview.mjs
+perl -e 'alarm shift; exec @ARGV' 4500 node --max-old-space-size=2048 tools/promo/preview.mjs
+perl -e 'alarm shift; exec @ARGV' 240 node --max-old-space-size=4096 tools/promo/director.mjs S5 --take v2-1
 ```
 
-```sh
-perl -e 'alarm shift; exec @ARGV' 240 node --max-old-space-size=4096 tools/promo/director.mjs S8 --take local-trial
-perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo/director.mjs S6 --take local-trial --seconds 12
-```
+- 录制从 8960 的 `capture=1` 模式开始。除开场外，先确认加载页淡出并等起始画面稳定 1.5 秒。原生加载画面只在 S1 使用，冷开场使用本轮真实拍次。
+- `shots.js` 定义核心动作，`extra-shots.js` 定义新增亮点。漫游电影预设通过 `window.__debug.promoCamera` 选择，翻滚、俯冲、穿梭仍用站点实际操控。
+- S6 的外景使用场所深链就位，记录真实事件与光圈匹配情况。单次事件等待最多 60 秒。售货机巷可用真实历史详情，并在元数据记录回退。
+- 时光机优先使用近一小时公开原生 USDC 转账的最大一笔。历史回放与实时演出在元数据中分开。查地址仅使用公开地址。关注的公开地址保存于录制用的临时浏览器上下文。
+- 导演用 CDP 和 Metal 录制 1920×1080，按时间戳转为 60 fps。异机 GPU 不可用时可选择 `--method avfoundation --crop 宽:高:左:顶`，先授予录屏权限，保持 Chromium 前台无遮挡，并以实际录屏像素填写裁剪。
 
-- 默认目标为 `http://127.0.0.1:8960`，可用 `--base URL` 覆盖。站点始终以 `capture=1&lang=en` 打开主网。试录的 `take` 名含 `trial` 时每镜头限制在 20 秒，已有同名文件不会覆盖。
-- 只有 S1 录制加载页。其他段落等 `#city-boot` 淡出结束并确认不可见。起始机位就绪后再留 1.5 秒给浏览器提交画面。拍次 JSON 保存 `bootHiddenAt`、`startViewReadyAt` 和 `recordingStartedAt`，均为毫秒时间戳。S8 合成时也核验查地址预检面板关闭后的等待时间。
-- S6 可指定单一场所，如 `S6:mint`。单独传 `S6` 时先在页面读取近十分钟场所活动，按可得计数排序。覆盖不完整的计数会标注。外景通过 `focus` 深链提前对准场所，录一个小节后进场。实况等待最多 60 秒，等待不会写入视频。室内用场景投影光圈打开详情，无法命中时退回场所列表或空态，原因写入同名 JSON。
-- S7 先读取官方回放曲线。官方不可用时，使用原生 USDC 真实转账日志构建近一小时计数与最大转账的回放输入。可显示灯塔光束时直接录制光束，其余情况记录最大金额场景，并在 JSON 留下金额、时间和来源。
-- S8 对最近一小时转账计数排名，以 `eth_getCode` 确认可用合约并排除外部钱包的 EIP-7702 委派标记。导演在录制前确认场所足迹，素材中再走一遍查地址和点击足迹的交互。
+## 旁白、配乐和合成
 
-默认用 CDP 无界面 Chromium，以 Metal 渲染 1920×1080 JPEG，按照真实帧时戳转为 60 fps H.264 MOV。JSON 分别记录进场和室内的收帧数与最长帧间隔。若漫游或飞行低于约 45 fps 或明显顿挫，可改用 AVFoundation。先在 macOS 的屏幕录制设置授权终端，再将 Chromium 放在主屏前台且保持无遮挡。设备为 `Capture screen 0`，`--crop 宽:高:左:顶` 以实际录屏像素为单位，包含 Retina 缩放。
-
-## 离线旁白
+`narration.json` 排定晓辰英文旁白与中译。在预定整小节或半小节入场，实际样本时长约束字幕与混音。默认离线复用已验证文案的音频，`--only` 可重做指定句。音色参考和模型可用 `PROMO_TTS_DIR`、`PROMO_TTS_MODEL` 覆盖。
 
 ```sh
 env HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 perl -e 'alarm shift; exec @ARGV' 600 \
-  /Users/captain/Documents/Codex/2026-10-20/https-www-bilibili-com-video-bv1ggje6aehx/work/qwen-venv/bin/python \
-  tools/promo/tts.py
+  /Users/captain/Documents/Codex/2026-10-20/https-www-bilibili-com-video-bv1ggje6aehx/work/qwen-venv/bin/python tools/promo/tts.py
+perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo/music.mjs
+perl -e 'alarm shift; exec @ARGV' 1650 node --max-old-space-size=4096 tools/promo/assemble.mjs --music a
+perl -e 'alarm shift; exec @ARGV' 1050 node --max-old-space-size=4096 tools/promo/publish.mjs
 ```
 
-`PROMO_TTS_DIR` 和 `PROMO_TTS_MODEL` 可覆盖音色和模型目录。默认用晓辰参考音色、英文、种子 42，后处理去除首尾静音并在保留音高的前提下调至 1.05 倍速。默认复用文字与音色均未变的 WAV；用 `--only n3,n7 --seed 43` 可重做指定句。清单保存在 `output/promo/voice/manifest.json`。合成前检查每句时长、与下一句之间的 0.3 秒间隔和起飞留白。完整检查结果在 `output/promo/voice/timeline.json`。
+配乐在 `output/promo/music-v2/`，A 为港区脉冲，B 为深雾信标，`sfx.wav` 是代码合成的独立音效轨。旁白在 `voice-v2/`，`timeline.json` 可查到每句的实际时长和窗口。
 
-## 合成
+`edit.json` 通过 `take` 选择拍次，通过 `source` 引用另一段的本轮素材。可用 `in`、`speed` 设入点和速度，或通过 `slices` 分片变速。每个分片的 `at` 是源素材时间，`duration` 是成片时长，`speed` 是播放倍率。合成前会确认分片长度、加载页状态与旁白窗口。封面用 `cover.segment` 与 `cover.at` 选择飞行或终章的帧。
 
-```sh
-perl -e 'alarm shift; exec @ARGV' 300 node --max-old-space-size=4096 tools/promo/music.mjs
-perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo/assemble.mjs --music v2
-```
-
-三版配乐为纯代码合成的 Darksynth、Outrun 和 Minimal Techno，附 30 秒 MP3 试听。`edit.json` 选择各段拍次和入点，`speed` 默认为 1。缺段显示纯色段名，短素材定格补足。配乐在旁白期间压低 8 dB，起落各 150 ms，旁白做高通、轻压缩和短混响。中文逐句字幕按实际 WAV 时长出入，各自淡入淡出 120 ms。结束卡从第 57 小节淡入。母版为 `output/promo/night-city.mp4`。
-
-## 正式交付
-
-S4 可为第二条拍次加 `--variant alternate`，飞行也支持同一选项。用 `edit.json` 指定选中拍次和 `cover` 的段内帧时间。合成会在编码前校验所有非 S1 素材的加载页时间戳，无记录或稳定时间不足会报错。产物包括母版、1920×1080 封面、`final-check-*.png` 和每段各取段首与段中一帧的 `final-grid.jpg`。发布版 `output/promo/night-city-x.mp4` 从母版转码，使用 H.264 High、60 fps、CRF 20、AAC 192 kb/s 及 `+faststart`。导出时核验体积在 120 MB 内，解码真峰值不超过 −1 dBTP。
-
-```sh
-perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo/assemble.mjs --music v2
-perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo/publish.mjs
-```
+母版、发布版、封面和全片段首/段中总览分别为 `night-city-v2.mp4`、`night-city-v2-x.mp4`、`night-city-v2-cover.jpg`、`v2-grid.jpg`，均写到 `output/promo/`。发布版为 1080p60、H.264 High、CRF 20、AAC 192 kb/s，开启 `faststart`，验证目标 180 MB 和不超过 −1 dBTP 的解码后真峰值。

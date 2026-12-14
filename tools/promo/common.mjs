@@ -10,7 +10,7 @@ export const height = 1080;
 export const fps = 60;
 export const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 
-const beatmap = readJson(new URL('./beatmap.json', import.meta.url));
+export const beatmap = readJson(new URL('./beatmap.json', import.meta.url));
 export const beatSeconds = 60 / beatmap.bpm;
 export const barSeconds = beatSeconds * beatmap.beatsPerBar;
 export const segments = beatmap.segments.map((segment, index, all) => {
