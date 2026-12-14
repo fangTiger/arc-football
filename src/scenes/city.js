@@ -1034,7 +1034,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         hud.syncGuide(controls.atOverview && !rewind && !lookup && !ambient?.running && !hud.tv() &&
           boot.dataset.phase === 'ready');
         ambient?.update(now);
-        if (!ambient?.running) controls.update(dt, now);
+        if (!ambient?.running) controls.update(dt, now, roamLoading);
       }
       hud.broadcast.update(now);
       if (!switching) weather?.tick(now, Date.now(), camera, {

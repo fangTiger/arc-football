@@ -1,14 +1,14 @@
 import { MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Ray, RingGeometry, Vector3 } from 'three';
 import { DISTRICTS } from './catalog.js';
 import { PORT } from './world.js';
-import { aimPointerRay, createNavigation } from './navigation.js';
+import { aimPointerRay, canIdleOrbit, createNavigation, idleOrbitAngle } from './navigation.js';
 
 // 悬停城区时光环圈住的实体范围；没写的城区按成员场所外扩。
 const DISTRICT_AREA = { harbor: PORT };
 
 export const OVERVIEW = { pos: [1150, 1550, 1800], target: [-180, 0, -330], fov: 47 };
 export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, liftMin: 120, liftMax: 900,
-  blur: .27, vig: .25, nearK: .3, nearMax: 250, idle: 20, tvSpeed: .35, pause: 3 };
+  blur: .27, vig: .25, nearK: .3, nearMax: 250, tvSpeed: .35, pause: 3 };
 
 const FRAME = { stadium: [30, 500], clock: [40, 560] };
 const APPROACH = {
@@ -72,12 +72,14 @@ const TOUR = [
 ];
 const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
+const ORBIT_AXIS = new Vector3(0, 1, 0);
 
 export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup, pickSpectacle }) {
   const dom = engine.renderer.domElement;
   const reduced = motion.matches;
-  // 自动验收依赖可重复的总览机位。
-  const driftEnabled = !window.__cityE2E;
+  // 自动验收默认固定机位，专门的环绕用例可配置闲置阈值。
+  const orbitWait = window.__cityE2E?.idleOrbitMs;
+  const orbitEnabled = !window.__cityE2E || Number.isFinite(orbitWait) && orbitWait >= 0;
   const controls = createNavigation(camera, dom, FLY.tvSpeed);
   const ring = new Mesh(new RingGeometry(.91, 1, 64).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: .8, depthWrite: false, fog: false }));
@@ -101,11 +103,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   let district, hoveredDistrict, labelPlace, hovered, pendingEscape;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
   const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
-  const overviewPosition = vector(overview.pos), overviewTarget = vector(overview.target);
-  const driftOffset = new Vector3();
-  const heldPointers = new Set();
-  const driftAxis = new Vector3().subVectors(overviewPosition, overviewTarget).cross(new Vector3(0, 1, 0)).normalize();
-  let driftFrame, driftElapsed = 0;
+  const heldPointers = new Set(), heldKeys = new Set();
+  let touchHeld = false;
   const canEnter = place => place && place.id !== 'clock' && place.status !== 'planned';
 
   function pick(x, y) {
@@ -185,7 +184,15 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   function resetIdle() {
     lastInput = performance.now();
-    driftFrame = null;
+  }
+
+  function clearHeldInput() {
+    controls.stop();
+    heldPointers.clear();
+    heldKeys.clear();
+    touchHeld = false;
+    down = null;
+    resetIdle();
   }
 
   function markInput() {
@@ -269,8 +276,6 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;
-    driftOffset.set(0, 0, 0);
-    driftElapsed = 0;
     resetIdle();
     hud.flying(false);
     hud.panel(focus);
@@ -353,9 +358,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       const previousZoom = zoom.value;
       zoom.value = 0;
       controls.enabled = false;
-      controls.stop();
-      heldPointers.clear();
-      pointer = down = null;
+      clearHeldInput();
+      pointer = null;
       clearHover();
       return () => {
         const elapsed = performance.now() - start;
@@ -390,7 +394,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       const on = (target, event, fn, options) => target.addEventListener(event, fn, { ...options, signal: listeners.signal });
       on(dom, 'pointerdown', e => { if (e.isPrimary) down = [e.clientX, e.clientY]; else down = null; markInput(); });
       on(dom, 'pointermove', e => { if (e.pointerType === 'mouse') pointer = e; });
-      if (driftEnabled) {
+      if (orbitEnabled) {
         // 在捕获阶段监听，覆盖地图画布和 HUD 上的输入。
         const capture = { capture: true, passive: true };
         on(window, 'pointerdown', e => {
@@ -401,11 +405,15 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
           heldPointers.delete(e.pointerId);
           resetIdle();
         }, capture);
-        for (const type of ['pointermove', 'wheel', 'keydown', 'keyup']) on(window, type, resetIdle, capture);
-        on(window, 'blur', () => {
-          heldPointers.clear();
+        on(window, 'keydown', e => { heldKeys.add(e.code || e.key); resetIdle(); }, capture);
+        on(window, 'keyup', e => { heldKeys.delete(e.code || e.key); resetIdle(); }, capture);
+        for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) on(window, type, e => {
+          touchHeld = e.touches.length > 0;
           resetIdle();
-        });
+        }, capture);
+        for (const type of ['pointermove', 'wheel', 'click', 'input']) on(window, type, resetIdle, capture);
+        on(window, 'blur', clearHeldInput);
+        on(document, 'visibilitychange', clearHeldInput);
       }
       on(dom, 'pointerleave', () => { pointer = null; clearHover(true); });
       on(dom, 'pointercancel', () => { down = null; });
@@ -428,8 +436,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       });
     },
     suspend({ preserve = false } = {}) {
-      resetIdle();
-      heldPointers.clear();
+      clearHeldInput();
       listeners?.abort(); listeners = null;
       pendingEscape = false;
       controls.disconnect();
@@ -443,9 +450,10 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       bridgePick.geometry.dispose();
       bridgePick.material.dispose();
     },
-    update(dt, now) {
+    update(dt, now, roamLoading) {
       if (locked) return;
       const tv = hud.tv();
+      let orbiting = false;
       if (tv && hovered) clearHover();
       if (flight) {
         const f = flight;
@@ -466,21 +474,20 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         controls.target.clamp(lo, hi);
         camera.position.sub(scratch.sub(controls.target)); // 目标受限时保持镜头距离
         if (tour && now > tour.until) nextStop();
-        const drifting = driftEnabled && !motion.matches && !tv && !tour && !focus && !district && !heldPointers.size
-          && now - lastInput > FLY.idle * 1000
-          && scratch.copy(camera.position).sub(driftOffset).distanceToSquared(overviewPosition) < 40 ** 2
-          && controls.target.distanceToSquared(overviewTarget) < 7 ** 2;
-        if (drifting) {
-          driftElapsed += now - (driftFrame ?? now);
-          driftFrame = now;
-          // 48 秒一周期，最多横移 18 米、抬升 8 米，暂停后从同一相位继续。
-          const phase = driftElapsed / 48_000 * Math.PI * 2;
-          camera.position.sub(driftOffset);
-          driftOffset.copy(driftAxis).multiplyScalar(18 * Math.sin(phase));
-          driftOffset.y = 4 * (1 - Math.cos(phase));
-          camera.position.add(driftOffset);
-          camera.lookAt(controls.target);
-        } else driftFrame = null;
+        if (orbitEnabled) {
+          const editor = document.activeElement;
+          const editing = editor?.isContentEditable || editor?.matches('textarea, input:not([type=range])');
+          if (canIdleOrbit({ enabled: orbitEnabled, reduced: motion.matches, paused: roamLoading || document.hidden,
+            flight, tour, tv, pointerHeld: touchHeld || heldPointers.size, dragging: controls.dragging, keyHeld: heldKeys.size, editing })) {
+            const angle = idleOrbitAngle(now - lastInput, dt * 1000, orbitWait);
+            if (angle > 0) {
+              // 围绕当前目标的竖轴转动，保留原有距离和俯仰角。
+              camera.position.sub(controls.target).applyAxisAngle(ORBIT_AXIS, angle).add(controls.target);
+              camera.lookAt(controls.target);
+              orbiting = true;
+            }
+          } else lastInput = now;
+        }
       }
       near();
       camera.updateMatrixWorld();
@@ -488,7 +495,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         const hit = pick(pointer.clientX, pointer.clientY);
         showHover(hit?.place, pointer, true, hit?.spectacle);
       }
-      hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight) });
+      hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight), orbiting });
     },
   };
 }

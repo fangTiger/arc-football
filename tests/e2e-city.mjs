@@ -138,7 +138,7 @@ async function open(page, query = '') {
 
 // 首次打开报告会按需加载同源的绘图代码分块；报告数据仍由场所状态提供，不算网络请求。
 const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(url).pathname);
-async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema = { mediaBase: '' }, skipCityHints = true, watchNative = false, ...options } = {}) {
+async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema = { mediaBase: '' }, skipCityHints = true, watchNative = false, idleOrbitMs, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
@@ -185,8 +185,8 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
       unexpected.push('已阻断未配置的请求 ' + url.origin + url.pathname);
       return route.abort();
     });
-    await context.addInitScript(({ webgl2, cinema, skipCityHints }) => {
-      window.__cityE2E = { webgl2: 0, feeHistory: 0, cinema };
+    await context.addInitScript(({ webgl2, cinema, skipCityHints, idleOrbitMs }) => {
+      window.__cityE2E = { webgl2: 0, feeHistory: 0, cinema, idleOrbitMs };
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
         if (type === 'webgl2' && !webgl2) return null;
@@ -205,7 +205,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
           localStorage.setItem('arc-city-guide-seen', 'seen');
         } catch { /* 跳过不透明来源。 */ }
       }
-    }, { webgl2, cinema, skipCityHints });
+    }, { webgl2, cinema, skipCityHints, idleOrbitMs });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await scenario(page, chunks);
@@ -744,6 +744,52 @@ try {
     await settled(page, 'map');
     assert.equal(new URL(page.url()).searchParams.has('focus'), false);
   });
+
+  await test('闲置镜头环绕：聚焦场所后保持距离，鼠标和方向键立即停止', async page => {
+    await open(page, '?place=map&focus=stadium&lang=zh');
+    await settled(page, 'map');
+    const heading = page.locator('.city-panel h2');
+    await heading.waitFor();
+
+    const waitForOrbit = async ([x, , z], timeout = 14_000) => page.waitForFunction(([x, z]) => {
+      const [nextX, , nextZ] = window.__debug.place().camera;
+      const turn = Math.atan2(nextX * z - nextZ * x, nextX * x + nextZ * z);
+      return turn > .008;
+    }, [x, z], { timeout });
+    const checkStopped = async (event, input, quietMs = 300) => {
+      await page.evaluate(event => {
+        window.addEventListener(event, () => {
+          window.__cityE2E.orbitInput = { camera: window.__debug.place().camera, at: performance.now() };
+        }, { capture: true, once: true });
+      }, event);
+      await input();
+      const before = await page.evaluate(quietMs => new Promise(resolve => {
+        const { camera, at } = window.__cityE2E.orbitInput;
+        const until = at + quietMs;
+        let max = 0;
+        function sample() {
+          if (performance.now() >= until) return resolve({ camera, max });
+          const next = window.__debug.place().camera;
+          max = Math.max(max, Math.hypot(...next.map((value, i) => value - camera[i])));
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      }), quietMs);
+      assert.ok(before.max < .001, '输入后直到本次闲置观察结束，镜头应保持静止');
+      return before.camera;
+    };
+
+    // 从鼠标事件开始计时，检查接近 10 秒的静止区间，再观察缓入转动。
+    const start = await checkStopped('pointermove', () => page.mouse.move(3, 480), 9950);
+    await waitForOrbit(start, 3500);
+    const moved = await checkStopped('pointermove', () => page.mouse.move(4, 480));
+    const radius = ([x, y, z]) => Math.hypot(x, y - 30, z);
+    assert.ok(Math.abs(radius(moved) - radius(start)) < .001, '绕体育场目标保持距离');
+    assert.ok(Math.abs(moved[1] - start[1]) < .001, '保持俯仰角');
+    await waitForOrbit(moved);
+    await checkStopped('keydown', () => page.keyboard.press('ArrowRight'));
+    assert.ok(await heading.isVisible(), '环绕期间介绍卡保持打开');
+  }, { reducedMotion: 'no-preference', idleOrbitMs: 10_000 });
 
   await test('总览远景网格悬停', async page => {
     await open(page, '?place=map&lang=zh');

@@ -1,6 +1,26 @@
 // 地图只需要平面平移、旋转和朝地面光标缩放。
 import { MathUtils, Plane, Ray, Vector2, Vector3 } from 'three';
 
+const ORBIT_IDLE_MS = 10_000;
+const ORBIT_RAMP_MS = 3000;
+const ORBIT_RAD_PER_MS = 2 * Math.PI / 240_000;
+
+export function canIdleOrbit({ enabled, reduced, paused, flight, tour, tv, pointerHeld, dragging, keyHeld, editing }) {
+  return enabled && !(reduced || paused || flight || tour || tv || pointerHeld || dragging || keyHeld || editing);
+}
+
+function orbitTime(elapsed) {
+  const t = MathUtils.clamp(elapsed / ORBIT_RAMP_MS, 0, 1);
+  // 对平滑步进的速度曲线积分，跨过缓入起点或终点的一帧也只转过应有的角度。
+  return ORBIT_RAMP_MS * t ** 3 * (1 - t / 2) + Math.max(0, elapsed - ORBIT_RAMP_MS);
+}
+
+export function idleOrbitAngle(idleMs, frameMs, waitMs = ORBIT_IDLE_MS) {
+  const elapsed = idleMs - waitMs;
+  if (elapsed <= 0) return 0;
+  return (orbitTime(elapsed) - orbitTime(elapsed - frameMs)) * ORBIT_RAD_PER_MS;
+}
+
 export function createNavigation(camera, dom, autoSpeed) {
   const target = new Vector3();
   const origin = new Vector3(), delta = new Vector3(), pan = new Vector3();
@@ -50,6 +70,7 @@ export function createNavigation(camera, dom, autoSpeed) {
   }
 
   function stop() {
+    points.clear();
     yaw = pitch = 0;
     zoom = 1;
     cursor = false;
@@ -58,6 +79,7 @@ export function createNavigation(camera, dom, autoSpeed) {
 
   const navigation = {
     target, enabled: true, autoRotate: false, minDistance: 120,
+    get dragging() { return points.size > 0; },
     connect() {
       events = new AbortController();
       const on = (type, fn, options) => dom.addEventListener(type, fn, { ...options, signal: events.signal });
@@ -76,7 +98,7 @@ export function createNavigation(camera, dom, autoSpeed) {
         zoomAt(Math.exp(MathUtils.clamp(delta * .001, -.7, .7)), e.clientX, e.clientY);
       }, { passive: false });
     },
-    disconnect() { events?.abort(); points.clear(); stop(); },
+    disconnect() { events?.abort(); stop(); },
     stop,
     update(dt) {
       const damping = .075;

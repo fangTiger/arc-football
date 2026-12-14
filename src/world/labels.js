@@ -136,7 +136,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let inspection;
   let meterSummary, meterBody, panelArt;
-  let hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes;
+  let hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes, hoverAbove;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
   card.onpointerenter = cancelHoverClose;
   card.onpointerleave = deferHoverClose;
@@ -387,14 +387,18 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     // 从同一建筑移向卡片时保持锚点，切换到建筑的标注时才重新定位。
     if (!changed && !force && !recentChanged && pin === pinFrom(hoverPointer)) return;
     hoverPointer = pointer;
-    const anchor = pin?.getBoundingClientRect();
-    const { offsetWidth: width, offsetHeight: height } = card;
-    let left = anchor ? anchor.x + (anchor.width - width) / 2 : pointer.clientX + 22;
+    positionHover(pointer, pin?.getBoundingClientRect(), card.offsetWidth, card.offsetHeight);
+  }
+
+  function positionHover(pointer, anchor, width, height, follow = false) {
+    let left = anchor ? (anchor.left + anchor.right - width) / 2 : pointer.clientX + 22;
     const above = (anchor?.top ?? pointer.clientY) - height - 12;
     const below = (anchor?.bottom ?? pointer.clientY) + 12;
     const maxTop = innerHeight - height - 12;
-    const top = above >= 68 ? above : Math.min(below, maxTop);
-    if (above < 68 && below > maxTop) {
+    // 环绕时保留当前摆放方向，直到这一侧放不下，避免在阈值附近反复换边。
+    hoverAbove = above >= 68 && (!follow || hoverAbove || below > maxTop);
+    const top = hoverAbove ? above : Math.min(below, maxTop);
+    if (!hoverAbove && below > maxTop) {
       const right = (anchor?.right ?? pointer.clientX) + 12;
       left = right + width <= innerWidth - 12 ? right : (anchor?.left ?? pointer.clientX) - width - 12;
     }
@@ -502,7 +506,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
       }
       paintHover(place, pointer);
     },
-    labels(camera, { focus, district: selectedDistrict, near, flight }) {
+    labels(camera, { focus, district: selectedDistrict, near, flight, orbiting }) {
       if (flight || isTv()) return;
       const hot = Object.entries(data.heatMap?.places ?? {}).filter(([, ratio]) => ratio > 1)
         .sort((a, b) => b[1] - a[1]).slice(0, low || data.low ? 2 : 3);
@@ -550,10 +554,21 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
       const priority = label => label.spectacle ? 6 + (label.spectacle === 'major' ? 1 : 0)
         : label === recentLabel ? 5 : label.priority;
       candidates.sort((a, b) => priority(b) - priority(a) || a.distance - b.distance);
-      const occupied = labelObstacles.filter(element => !element.hidden)
-        .map(element => element.getBoundingClientRect())
-        .filter(rect => rect.width > 0 && rect.height > 0);
+      const occupied = [];
+      let hoverRect;
+      for (const element of labelObstacles) {
+        if (element.hidden) continue;
+        const rect = element.getBoundingClientRect();
+        if (element === card) hoverRect = rect;
+        if (rect.width > 0 && rect.height > 0) occupied.push(rect);
+      }
       layoutLabels(candidates, occupied);
+      const hoverPin = orbiting && hoverRect && pinFrom(hoverPointer);
+      const anchor = hoverPin && !hoverPin.hidden && placeLabels.get(hoverPin.dataset.place)?.rect;
+      if (anchor) {
+        // 使用标注刚算出的矩形，避免读回 DOM 布局，让悬停卡与标注同帧移动。
+        positionHover(hoverPointer, anchor, hoverRect.width, hoverRect.height, true);
+      }
       if (showEventNotes) {
         for (const element of eventObstacles) if (!element.hidden) occupied.push(element.getBoundingClientRect());
         eventLabels.layout(occupied, eventNow);
