@@ -48,6 +48,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const compact = matchMedia('(pointer: coarse), (max-width: 650px)');
   const phone = compact.matches;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const boot = document.getElementById('city-boot');
   const reduced = motion.matches;
   const low = () => phone || engine.degraded;
   const towerClock = createTowerClock();
@@ -589,6 +590,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         returnFocus: value => { if (value) rewindEntry.focus({ preventScroll: true }); },
       });
       document.body.classList.add('city-rewinding');
+      hud.dismissGuide();
       document.body.classList.toggle('city-rewind-scan', !low() && !motion.matches);
       hud.broadcast.rewind(undefined, true);
     } catch (error) {
@@ -646,6 +648,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       });
       assets = null;
       clearSpectacles();
+      hud.dismissGuide();
       hud.show(false);
       syncFogDensity();
     } catch (error) {
@@ -938,6 +941,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     suspend({ to } = {}) {
       navigation++;
       active = false;
+      if (to && to !== 'map') hud.dismissGuide();
       lookup?.close();
       hud.clearInspection();
       epoch++;
@@ -1025,6 +1029,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (roamEntry) roamEntry.hidden = !canStartRoam();
       if (roam) roam.update(dt, now);
       else {
+        hud.syncGuide(controls.atOverview && !rewind && !lookup && !ambient?.running && !hud.tv() &&
+          boot.dataset.phase === 'ready');
         ambient?.update(now);
         if (!ambient?.running) controls.update(dt, now);
       }

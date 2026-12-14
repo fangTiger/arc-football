@@ -59,6 +59,7 @@ mkdirSync(batchBShots, { recursive: true });
 const batchBShot = (page, id) => page.screenshot({ path: batchBShots + id + '.png' });
 mkdirSync(fixShots, { recursive: true });
 const interactionShots = process.env.CITY_INTERACTION_SHOTS;
+const guideShots = process.env.CITY_GUIDE_SHOTS;
 const rewindShots = process.env.CITY_REWIND_SHOTS;
 const interactionShot = (page, name) => interactionShots && page.screenshot({ path: interactionShots + '/' + name + '.png' });
 const uxShots = root + 'output/ux/';
@@ -197,7 +198,10 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         return fetch.call(this, input, init);
       };
       if (skipCityHints) {
-        try { localStorage.setItem('arc-city-hints', 'seen'); } catch { /* 跳过不透明来源。 */ }
+        try {
+          localStorage.setItem('arc-city-hints', 'seen');
+          localStorage.setItem('arc-city-guide-seen', 'seen');
+        } catch { /* 跳过不透明来源。 */ }
       }
     }, { webgl2, cinema, skipCityHints });
     const page = await context.newPage();
@@ -1365,6 +1369,18 @@ try {
   await test('手机低档预算和底部抽屉', async page => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
+    const guideEntry = page.getByRole('button', { name: '城市新手引导' });
+    await guideEntry.waitFor();
+    await visible(page, '.city-weather-chip');
+    const overviewBrand = await page.locator('.city-brand').boundingBox();
+    const overviewBroadcast = await page.locator('.city-broadcast').boundingBox();
+    assert.ok(overviewBrand.y + overviewBrand.height <= overviewBroadcast.y, '总览品牌与广播分离');
+    await guideEntry.click();
+    const guide = page.locator('#city-guide');
+    await guide.waitFor();
+    const guideRect = await guide.boundingBox();
+    assert.ok(guideRect.x >= 0 && guideRect.x + guideRect.width <= phone.width);
+    await guide.getByRole('button', { name: '知道了' }).click();
     const { render } = await place(page);
     budget(render, 'low', 150, 150000, '390×844 低档总览');
     assert.ok(render.lod.far >= 15);
@@ -1976,22 +1992,92 @@ try {
     assert.equal(await panel.isVisible(), false);
   }, { reducedMotion: 'reduce', respond: entryCouncil.respond });
 
+  await test('城市新手引导', async page => {
+    await page.addInitScript(() => localStorage.setItem('arc-city-hints', 'seen'));
+    const imageRequests = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/og-image.jpg') imageRequests.push(request.url());
+    });
+    await open(page, '?place=map&lang=zh&capture');
+    await settled(page, 'map');
+    const guide = page.locator('#city-guide');
+    const entry = page.locator('.city-guide-entry');
+    await guide.getByRole('heading', { name: '你可以这样玩' }).waitFor();
+    assert.equal(await page.locator('#city-boot').getAttribute('data-phase'), 'ready');
+    assert.equal(await entry.getAttribute('aria-expanded'), 'true');
+    if (guideShots) await page.screenshot({ path: guideShots + '/guide-zh.png', animations: 'disabled' });
+    await guide.getByRole('button', { name: '知道了' }).click();
+    await guide.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-guide-seen')), 'seen');
+    await page.reload();
+    await settled(page, 'map');
+    await entry.waitFor();
+    assert.equal(await guide.isVisible(), false);
+    assert.equal(await entry.textContent(), '?');
+    await entry.click();
+    await guide.waitFor();
+    await escape(page);
+    await guide.waitFor({ state: 'hidden' });
+    assert.equal(await entry.getAttribute('aria-expanded'), 'false');
+
+    const resetGuide = async () => {
+      await page.evaluate(() => localStorage.removeItem('arc-city-guide-seen'));
+      await page.reload();
+      await guide.waitFor();
+    };
+    const checkRead = async () => {
+      await guide.waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-guide-seen')), 'seen');
+    };
+
+    await resetGuide();
+    await page.evaluate(() => window.__debug.rewindSeed(60));
+    await page.waitForFunction(() => !document.getElementById('city-rewind-entry').disabled);
+    await page.keyboard.press('t');
+    const rewind = page.locator('.city-rewind-panel');
+    await rewind.waitFor();
+    await checkRead();
+    await escape(page);
+    await rewind.waitFor({ state: 'detached' });
+
+    await resetGuide();
+    await page.getByRole('button', { name: '漫游', exact: true }).click();
+    const roam = page.locator('.roam-hud');
+    await roam.waitFor();
+    await checkRead();
+    await escape(page);
+    await roam.waitFor({ state: 'detached' });
+
+    await resetGuide();
+    await page.locator('.city-pin[data-place=cinema]').click();
+    const enter = page.locator('.city-panel .city-primary');
+    await enter.waitFor();
+    await guide.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-guide-seen')), null);
+    await enter.click();
+    await settled(page, 'cinema');
+    await checkRead();
+    assert.deepEqual(imageRequests, [], '正常浏览总览不加载链接预览图');
+  }, { skipCityHints: false, reducedMotion: 'reduce' });
+
   await test('查地址入口：双语地图新手提示只出现一次', async page => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
-    const hint = page.locator('.city-onboard');
-    await hint.getByText('灯越亮越热', { exact: true }).waitFor();
-    for (let step = 0; step < 3; step++) await hint.getByRole('button', { name: '下一步' }).click();
-    await hint.getByText(/点右上角查地址，或直接粘贴地址/).waitFor();
+    const hint = page.locator('#city-guide');
+    await hint.getByText(/右上角查地址，或直接粘贴地址/).waitFor();
     await lookupEntryShot(page, 'map-lookup-hint');
     await page.locator('#langBtn').click();
     await hint.getByText(/look up an address in the top right/i).waitFor();
+    const guideRect = await hint.boundingBox();
+    const pulse = await page.locator('.city-pulse').boundingBox();
+    assert.ok(guideRect.y + guideRect.height <= pulse.y, '英文引导卡应避开底部活动统计');
+    if (guideShots) await page.screenshot({ path: guideShots + '/guide-en.png', animations: 'disabled' });
     const broadcast = await page.locator('.city-broadcast').boundingBox();
     const tools = await page.locator('#tools').boundingBox();
     assert.ok(broadcast.x + broadcast.width <= tools.x, `英文工具栏左边界 ${tools.x} 应在广播右边界 ${broadcast.x + broadcast.width} 之外`);
     await hint.getByRole('button').click();
     await hint.waitFor({ state: 'hidden' });
-    assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-hints')), 'seen');
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-guide-seen')), 'seen');
     await page.reload();
     await settled(page, 'map');
     await hint.waitFor({ state: 'hidden' });

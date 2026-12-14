@@ -1,8 +1,8 @@
 <div align="center">
 
-# Night Match — built on Arc
+# Night City · built on Arc
 
-**Live USDC transfers on Arc, played out as a 3D night football match that never stops.**
+**Live USDC transfers on Arc, played out as a 3D night city with a football stadium at its heart.**
 
 *Every pass, steal and shot on the pitch is a real USDC transfer on Arc mainnet.*
 
@@ -15,7 +15,7 @@
 
 **English** · [中文](README.zh-CN.md)
 
-<img src="docs/screenshots/01-match.jpg" alt="Night Match: the live pitch" width="100%" />
+<img src="docs/screenshots/01-match.jpg" alt="The live pitch at Central Stadium" width="100%" />
 
 </div>
 
@@ -23,7 +23,14 @@
 
 ## What it is
 
-Arc produces a block about every half second, and USDC moves in almost every one of them. Night Match reads those transfers from the public RPC every 6 seconds and turns them into a match:
+Arc produces a block about every half second, and USDC moves in almost every one of them. Night City reads those transfers from the public RPC every 6 seconds and turns them into activity across the city.
+
+- The **city guide** appears on your first visit to the overview. Open it again with **?** on the brand card.
+- Choose **Roam** on desktop. Drive with **W/A/S/D**, boost with **Shift**, fly with **Space**, roll with **R**, and honk with **H**. Press **N** to jump to the next stop or **G** to toggle **Chase the Light** and follow transaction beacons.
+- Press **T** to open the **Time Machine** and replay up to the last hour of activity.
+- **Mood weather** follows on-chain activity. Click the weather badge on the brand card to toggle effects.
+
+In the stadium, transfers become plays in a continuous football match:
 
 - **On the pitch:** the 6 largest transfers of each round become passes, steals, shots, throw-ins and balls out of play.
 - **In the stands:** every other transfer lights up a seat. Click a light to see that transfer.
@@ -103,9 +110,12 @@ npm run build      # static frontend in dist/, serverless function in api/transf
 
 The address lookup can use an Alchemy index. Put `ALCHEMY_API_KEY` in `.env.local` (never with a `VITE_` prefix, and never commit it). Without it, lookups fall back to the public RPC. On Vercel, set the same variable in the project's server-side environment.
 
+When deploying on a different domain, set `VITE_SITE_URL` to the public origin (for example, `https://night-city.example`) in the build environment and rebuild. Its default is `https://arc-football.vercel.app`. The homepage's Open Graph and Twitter tags use this origin for `/og-image.jpg`. To refresh the image, build, run `perl -e 'alarm shift; exec @ARGV' 300 node --max-old-space-size=4096 tools/og-image.mjs` with Playwright Chromium installed, then rebuild to copy the new image into `dist/`. You can point the script at a running preview with `OG_IMAGE_BASE_URL`.
+
 ## Tech stack
 
 - **Rendering:** three.js 0.180 with a half-float render target, 4× MSAA, bloom, ACES tone mapping and a procedural environment map. 22 instanced, jointed players in about 80 draw calls; quality drops automatically below 40 fps.
+- Roam loads a car model and road textures on demand. See the [asset credits](CREDITS.md).
 - **Graph:** d3-force for the pass network.
 - **Chain:** plain JSON-RPC with timeouts; parsing and match rules are pure functions with unit tests.
 - **Backend:** one Vercel function (`api/transfers.js`) that proxies read-only index queries with daily quotas.

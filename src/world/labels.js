@@ -10,6 +10,7 @@ import { count, name, placeSummary, pulseKeys, pulseLabel, pulseValues } from '.
 import { createBroadcast } from './broadcast.js';
 import { broadcastText, broadcastTime } from './broadcast-text.js';
 import { createBrandReadout } from './brand-readout.js';
+import { createCityGuide } from './city-guide.js';
 import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import { cinemaSchedule, cinemaVisit, releaseDateLabel } from '../cinema/releases.js';
 
@@ -42,11 +43,13 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
+  const guide = createCityGuide();
   const brand = element('header', 'city-brand city-sign ' + glass);
   const nameplate = document.querySelector('.city-boot-brand .city-nameplate').cloneNode(true);
   const art = document.getElementById('city-brand-art').content;
   const brandArt = selector => art.querySelector(selector).cloneNode(true);
   const brandReadout = createBrandReadout();
+  brandReadout.root.append(guide.entry);
   const brandActions = element('div', 'city-brand-actions');
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
@@ -61,7 +64,6 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   });
   const tour = document.querySelector('#tools .city-tour');
   tour.onclick = () => actions.tour();
-  const lookupButton = document.getElementById('lookupBtn');
   const hint = element('p', 'city-controls-hint');
   const broadcast = createBroadcast({ element, button, select: id => actions.select(id), reduced });
   const notice = element('div', 'city-notice ' + glass);
@@ -82,16 +84,12 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     cell.append(val, text); pulse.append(cell);
     return { key, val, text };
   });
-  const labelObstacles = [panel, card, tour, brand, pulse];
-  const eventObstacles = [broadcast.root, notice, tour.parentElement];
-  const onboarding = element('aside', 'city-onboard ' + glass);
-  const stepText = element('p'), stepNext = button('', advanceHint);
-  onboarding.append(stepText, stepNext);
+  const labelObstacles = [panel, card, tour, brand, pulse, guide.root];
   // 选中场所时，它的名字已隐藏，悬停建筑只在指针旁提示“再点一下进入”。
   const enterTip = element('div', 'city-enter-tip');
   enterTip.hidden = true;
-  eventObstacles.push(onboarding, enterTip);
-  root.append(brand, broadcast.root, notice, tags, hint, panel, card, pulse, onboarding, enterTip);
+  const eventObstacles = [broadcast.root, notice, tour.parentElement, enterTip];
+  root.append(brand, broadcast.root, notice, tags, hint, panel, card, pulse, guide.root, enterTip);
   document.body.append(root);
 
   const labels = createMapLabels(places);
@@ -114,7 +112,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let inspection;
   let meterSummary, meterBody;
-  let step = 0, hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes;
+  let hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
   card.onpointerenter = cancelHoverClose;
   card.onpointerleave = deferHoverClose;
@@ -157,24 +155,8 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     recentLabel.el.classList.add('city-pin-recent');
     recentTimer = setTimeout(() => recent(null), 3000);
   }
-  const lastHint = 3;
-  try { if (localStorage.getItem('arc-city-hints') === 'seen') step = lastHint + 1; } catch { /* 界面提示仍可关闭 */ }
   const isTv = () => document.body.classList.contains('tv');
   const projected = new Vector3();
-  function advanceHint() {
-    step++;
-    if (step > lastHint) {
-      try { localStorage.setItem('arc-city-hints', 'seen'); } catch { /* 界面提示仍可关闭 */ }
-    }
-    hints();
-  }
-
-  function hints() {
-    onboarding.hidden = step > lastHint;
-    if (!onboarding.hidden) stepText.textContent = t('cityHint' + (step + 1));
-    stepNext.textContent = t(step === lastHint ? 'cityHintDone' : 'cityHintNext');
-    lookupButton.classList.toggle('lookup-guided', !root.hidden && step === lastHint);
-  }
 
   function paintPanel(p, preserve = false) {
     const expanded = preserve && panel.querySelector('details')?.open;
@@ -327,7 +309,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     }
     if (noticeKey) notice.textContent = t('cityUnknown');
     if (focused) paintPanel(focused, true);
-    hints();
+    guide.localize();
     if (hovering) paintHover(hovering, hoverPointer, true);
     broadcast.localize();
     updateData(data);
@@ -380,7 +362,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   localize();
   return {
     tv: isTv,
-    attachWeather(node) { brandReadout.root.append(node); },
+    attachWeather(node) { brandReadout.root.insertBefore(node, guide.entry); },
     attachRoamEntry(button) {
       button.prepend(brandArt('.city-roam-icon'));
       brandActions.insertBefore(button, overview);
@@ -395,8 +377,11 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         badge.remove();
       };
     },
-    attachAmbientHint(hint) { onboarding.after(hint); },
-    get hintsDone() { return onboarding.hidden; },
+    attachAmbientHint(hint) { guide.root.after(hint); },
+    get guideComplete() { return guide.complete; },
+    syncGuide: guide.sync,
+    dismissGuide: guide.dismiss,
+    escapeGuide: guide.escape,
     interact(value) { actions = value; },
     show(value) {
       root.hidden = !value;
@@ -404,8 +389,8 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         brandShown = true;
         if (!quietBrand && !reduced) brand.classList.add('city-brand-ignite');
       }
-      hints();
       if (!value) {
+        guide.sync(false);
         brand.classList.remove('city-brand-ignite');
         recent(null);
         cancelHoverClose();

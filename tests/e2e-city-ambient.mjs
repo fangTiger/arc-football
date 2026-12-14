@@ -12,14 +12,13 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
   await test('夜景模式：首次提示在查地址提示结束后出现，点击即进入且只显示一次', async page => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
-    const guide = page.locator('.city-onboard');
+    const guide = page.locator('#city-guide');
     const hint = page.locator('.city-ambient-hint');
     const toggle = page.getByRole('button', { name: '夜景', exact: true });
     assert.equal(await toggle.getAttribute('title'), '夜景（N）');
     assert.equal(await toggle.locator('.city-ambient-icon').count(), 1);
     assert.match(await page.locator('.city-controls-hint').textContent(), /夜景（N）/);
     await guide.waitFor();
-    for (let step = 0; step < 3; step++) await guide.getByRole('button', { name: '下一步' }).click();
     await guide.getByText(/点右上角查地址/).waitFor();
     assert.equal(await hint.isVisible(), false);
     await guide.getByRole('button', { name: '知道了' }).click();
@@ -41,7 +40,7 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
   await test('夜景模式：提示可关闭或在八秒后消失，使用快捷键后本机记住', async page => {
     await page.clock.install();
     await page.addInitScript(() => {
-      if (!sessionStorage.getItem('show-guide')) localStorage.setItem('arc-city-hints', 'seen');
+      if (!sessionStorage.getItem('show-guide')) localStorage.setItem('arc-city-guide-seen', 'seen');
     });
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
@@ -69,15 +68,14 @@ export async function testAmbientMode(test, open, settled, lighthouseMock) {
     await reset();
     await page.evaluate(() => {
       sessionStorage.setItem('show-guide', '1');
-      localStorage.removeItem('arc-city-hints');
+      localStorage.removeItem('arc-city-guide-seen');
     });
     await reload();
-    const guide = page.locator('.city-onboard');
+    const guide = page.locator('#city-guide');
     await guide.waitFor();
     await page.keyboard.press('n');
     await overlay.waitFor();
     await page.keyboard.press('Escape');
-    for (let step = 0; step < 3; step++) await guide.getByRole('button', { name: 'Next' }).click();
     await guide.getByRole('button', { name: 'Got it' }).click();
     await guide.waitFor({ state: 'hidden' });
     assert.equal(await hint.isVisible(), false);

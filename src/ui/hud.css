@@ -136,7 +136,6 @@ body.tv #brand,body.tv #feed,body.tv #bar .cells,body.tv #tools .opt,body.tv .he
 body.city-active:not(.tv) #tools .city-tour{display:block}
 #tools #lookupBtn{gap:8px;border-radius:999px;white-space:nowrap}
 #lookupBtn kbd{display:grid;place-items:center;width:18px;height:18px;margin-left:5px;border:1px solid var(--line-2);border-radius:4px;color:var(--dim);font:11px var(--mono)}
-#tools #lookupBtn.lookup-guided{color:var(--cy);border-color:var(--cy);box-shadow:0 0 14px #7fe3ff65}
 /* 城市和室内继续共用全局工具栏，TV 保持净画面。 */
 body[data-audio-place]:not(.tv,.city-transition)>#tools{display:flex!important;z-index:9}
 body[data-audio-place]>#tools>:not(.city-tour,#soundBtn,#musicBtn,#langBtn,#aboutBtn,#lookupBtn),body[data-audio-place].tv>#tools{display:none!important}

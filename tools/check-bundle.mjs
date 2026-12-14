@@ -114,8 +114,10 @@ const roamingRoadBudget = 4_200;
 const chaseCityBudget = 700;
 // 第二轮把海面涟漪、低空雾带和云内闪光并入现有材质，城市静态代码实测增加约 1.5 kB。
 const weatherMaterialBudget = 1_550;
+// 新手引导的双语文案、交互和模式接线随城市加载，实测城市分块增加约 1.26 kB gzip。
+const cityGuideBudget = 1_500;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
 const weather = 'src/world/city-weather.js';
@@ -510,7 +512,7 @@ const weatherCityBudget = 1_450;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');
@@ -519,3 +521,16 @@ const bootPoster = readFileSync(new URL('city-boot.webp', dist));
 assert.ok(bootPlaceholder && bootPlaceholder.length <= 1_200, '首页内联占位缺失或超过 1200 B base64');
 assert.ok(bootPoster.length <= 120_000 && bootPoster.toString('ascii', 8, 12) === 'WEBP', '首屏海报须为不超过 120 kB 的 WebP');
 log('首屏海报 ' + bootPoster.length + ' B，内联占位 ' + bootPlaceholder.length + ' B base64');
+
+const ogFile = 'og-image.jpg';
+const ogImage = readFileSync(new URL(ogFile, dist));
+assert.ok(ogImage.equals(readFileSync(new URL('public/' + ogFile, root))), '链接预览图应原样复制到 dist');
+assert.ok(ogImage.length <= 250_000 && ogImage.readUInt16BE(0) === 0xffd8, '链接预览图须为不超过 250 kB 的 JPEG');
+const ogUrl = new URL(/<meta property="og:image" content="([^"]+)">/.exec(bootHtml)?.[1]);
+assert.ok(['http:', 'https:'].includes(ogUrl.protocol) && ogUrl.pathname === '/' + ogFile, '链接预览图须使用站点绝对地址');
+assert.ok(bootHtml.includes('<meta name="twitter:image" content="' + ogUrl.href + '">'), 'Twitter 预览图地址须与 Open Graph 一致');
+assert.ok(bootHtml.includes('<meta property="og:image:width" content="1200">') &&
+  bootHtml.includes('<meta property="og:image:height" content="630">'), '链接预览图元数据须为 1200×630');
+assert.ok([...initial, ...mapFiles].every(file => !/\bog-image[.-]/.test(file)) &&
+  !bootHtml.replace(/<meta\b[^>]*>/g, '').includes(ogFile), '正常浏览首屏不应加载链接预览图');
+log('链接预览图 ' + ogImage.length + ' B，由链接元数据引用');

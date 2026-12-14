@@ -66,7 +66,7 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
     document.querySelector('dialog[open]') || document.body.classList.contains('lookup-open');
 
   function offerHint() {
-    if (seen || session || !hud.hintsDone || hud.tv() || document.hidden || unavailable() ||
+    if (seen || session || !hud.guideComplete || hud.tv() || document.hidden || unavailable() ||
         document.querySelector('#city-boot:not([data-phase="ready"])') || !button.offsetWidth) return;
     remember();
     hint.hidden = false;

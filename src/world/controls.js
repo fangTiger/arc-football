@@ -340,6 +340,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     route, pose, select, enterPlace,
     canEnter: id => canEnter(places[id]),
     get canRoam() { return !locked && !flight && !tour && !hud.tv(); },
+    get atOverview() { return !focus && !district && !flight && !tour && !locked; },
     target: controls.target,
     get touring() { return Boolean(tour); },
     pauseForAmbient() {
@@ -416,6 +417,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       on(window, 'keydown', e => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         if (closeLookup?.()) { e.preventDefault(); return; }
+        if (hud.escapeGuide()) { e.preventDefault(); return; }
         if (!(focus || flight || tour || district)) return;
         if (locked) pendingEscape = true;
         else select(null);

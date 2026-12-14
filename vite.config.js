@@ -21,13 +21,26 @@ export function recentSnapshotPlugin(handle) {
   }
   return { name: 'recent-snapshot', configureServer: mount, configurePreviewServer: mount };
 }
+
+function cityPreviewImage(mode) {
+  const { VITE_SITE_URL } = loadEnv(mode, process.cwd(), 'VITE_SITE_URL');
+  const site = new URL(VITE_SITE_URL || 'https://arc-football.vercel.app');
+  if (site.protocol !== 'https:' && site.protocol !== 'http:') {
+    throw new Error('VITE_SITE_URL 须为 HTTP 或 HTTPS 站点地址');
+  }
+  return {
+    name: 'city-preview-image',
+    transformIndexHtml(html) { return html.replaceAll('%CITY_OG_IMAGE%', site.origin + '/og-image.jpg'); },
+  };
+}
+
 const build = { target: 'es2022', chunkSizeWarningLimit: 1200 };
 // 独立入口单独构建，保留城市首包的分块和预算。
 export default defineConfig(({ mode }) => mode === 'arcade-play' ? {
   base: './',
   build: { ...build, emptyOutDir: false, manifest: '.vite/play-manifest.json', rollupOptions: { input: 'play.html' } },
 } : ({ base: './', build: { ...build, manifest: true },
-  plugins: [recentSnapshotPlugin(), transferIndexPlugin(() => {
+  plugins: [cityPreviewImage(mode), recentSnapshotPlugin(), transferIndexPlugin(() => {
     const loaded = loadEnv(mode, process.cwd(), '');
     const env = Object.fromEntries(Object.entries(loaded).filter(([key]) => key === 'ALCHEMY_API_KEY' || key.startsWith('INDEX_')));
     return { env };
