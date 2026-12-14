@@ -348,6 +348,9 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     cameraFov += (Math.min(111, baseFov + 11 * amount + 27 * (frame?.rush ?? 0)) - cameraFov)
       * (immediate ? 1 : 1 - Math.exp(-dt * (frame ? 22 : 10)));
     camera.fov = cameraFov;
+    // 近裁剪面随飞行高度后移：铺装、草地与路面只差几厘米，固定 0.35 米时高空深度精度不够会闪烁。
+    // 镜头离车身至少约 8 米，2.4 米以内不会切到车。
+    camera.near = air ? Math.min(2.4, .35 + air.alt * .012) : .35;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }

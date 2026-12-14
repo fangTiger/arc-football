@@ -360,7 +360,7 @@ export function createRoamShops({ scene, roads, lots = [], clearance = () => Inf
       const { x, z, green, width, depth, yaw } = p;
       const varied = Math.abs((x * 7.3 + z * 5.7) % 4);
       const grass = green && varied > .72;
-      place(batches.paving, x, ROAD_SURFACE_Y + (green ? .010 : p.infill ? .002 : .005), z,
+      place(batches.paving, x, ROAD_SURFACE_Y + (green ? .022 : p.infill ? .004 : .012), z,
         width, 1, depth, yaw, grass ? '#465840' : '#8a816e');
       if (grass && i % 3 === 0 && width >= 6) {
         place(batches.props, x, ROAD_SURFACE_Y + .16, z, Math.min(width * .52, 5.3),
