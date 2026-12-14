@@ -7,6 +7,7 @@ import { createAvRecorder, createCdpRecorder } from './recorders.mjs';
 import { eventSignal, lookupContract, projectedEventPoint, shots, venues } from './shots.js';
 
 import { activityOrder, discoverContracts, production } from './live-data.mjs';
+import { bootFinished, frameSettleMs, requireCleanTake } from './boot-check.mjs';
 
 const local = 'http://127.0.0.1:8960';
 const [requested, ...args] = process.argv.slice(2);
@@ -99,6 +100,7 @@ async function configureContext(context, info) {
     } catch { return fallback() || route.continue(); }
   });
   await context.routeWebSocket('**/*', route => route.close());
+  if (info.id === 'S4') await context.addInitScript(() => { window.__cityE2E = {}; });
   await context.addInitScript(() => {
     try {
       for (const key of ['arc-city-hints', 'arc-venue-hints', 'arc-city-guide-seen', 'arc-city-ambient-seen', 'arc-venue-ambient-hint']) {
@@ -142,9 +144,12 @@ async function verifyLookup(page, info) {
 
 async function record(id) {
   const shot = shots[id];
+  const shotUrl = new URL(url);
+  if (shot.focus) shotUrl.searchParams.set('focus', shot.focus);
+  else shotUrl.searchParams.delete('focus');
   const seconds = secondsOf(id);
   const name = takeName(id, take);
-  const info = { id, take, lang: 'en', method, url: url.href, seconds, startedAt: new Date().toISOString(),
+  const info = { id, take, lang: 'en', method, url: shotUrl.href, seconds, startedAt: new Date().toISOString(),
     ...(activity && { activity }), actions: [], events: [], liveEventCaptured: false, blockedWrites: 0, errors: [] };
   let venueWaitStarted;
   const work = mkdtempSync(join(dir, '.frames-'));
@@ -196,6 +201,20 @@ async function record(id) {
               { signal: controller.signal }).then(release, () => {}).catch(error => info.errors.push(String(error))) });
           }
         }
+      } else if (step.ringStart) {
+        entry.pose = await page.evaluate(({ point, heading }) => {
+          const debug = window.__debug;
+          if (!debug.roamChaseMove('stadium', { heading, offset: [0, 0] })) return null;
+          const { point: parked } = debug.roam();
+          if (!debug.roamChaseMove('stadium', { heading, offset: point.map((value, axis) => value - parked[axis]) })) return null;
+          return debug.roam().point;
+        }, step.ringStart);
+        if (!entry.pose) throw new Error('无法预定位体育场环道');
+      } else if (step.driveSample) {
+        entry.pose = await page.evaluate(() => {
+          const { point, speed, heading, warping } = window.__debug.roam();
+          return { point, speed, heading, warping };
+        });
       } else if (step.click) await locate(step.click).click(options);
       else if (step.hover) await locate(step.hover).hover(options);
       else if (step.fill) await locate(step.fill).fill(step.value ?? info.lookupContract.address, options);
@@ -346,7 +365,7 @@ async function record(id) {
   }
 
   async function load(waitUntil) {
-    const response = await page.goto(url.href, { waitUntil, timeout: 40_000 });
+    const response = await page.goto(shotUrl.href, { waitUntil, timeout: 40_000 });
     if (!response?.ok()) throw new Error('站点 HTTP 状态：' + response?.status());
   }
 
@@ -362,6 +381,11 @@ async function record(id) {
     stageOffset = offset;
     phase = label;
     clock = undefined;
+    if (!boot) {
+      if (!await page.evaluate(bootFinished)) throw new Error('开录前加载页仍未完成淡出');
+      info.recordingStartedAt ??= Date.now();
+      requireCleanTake(id, info);
+    }
     if (method === 'avfoundation') {
       await page.bringToFront();
       if (!await page.evaluate(() => document.hasFocus())) throw new Error('屏幕录制窗口不在前台');
@@ -402,10 +426,15 @@ async function record(id) {
     if (!shot.boot) {
       if (id === 'S7') await prepareRewind();
       await load('domcontentloaded');
-      await page.locator('#city-boot[data-phase=ready]').waitFor({ state: 'attached', timeout: 45_000 });
+      await page.waitForFunction(bootFinished, undefined, { timeout: 45_000 });
+      info.bootHiddenAt = Date.now();
       info.captureUi = await page.locator('html[data-promo-capture]').count() > 0;
+      if (!info.captureUi) throw new Error('页面未开启宣传录制模式');
       if (shot.verifyContract) await verifyLookup(page, info);
       for (const step of shot.setup ?? []) await action(step);
+      // 页面元素隐藏后，合成器可能仍持有上一张完整画面。
+      info.startViewReadyAt = Date.now();
+      await delay(frameSettleMs);
     }
     if (shot.entry) {
       const intro = 2 * barSeconds;
@@ -416,7 +445,9 @@ async function record(id) {
       await captureStage('室内', shot.actions, seconds - intro, intro);
     } else {
       const steps = shot.actions.map(step => alternate && shot.alternate?.[step.key]
-        ? { ...step, ...shot.alternate[step.key] } : step).sort((a, b) => a.at - b.at);
+        ? { ...step, ...shot.alternate[step.key] } : step);
+      if (alternate && shot.alternateActions) steps.push(...shot.alternateActions);
+      steps.sort((a, b) => a.at - b.at);
       await captureStage('镜头', steps, seconds, 0, shot.boot);
     }
     info.captureUi ??= await page.locator('html[data-promo-capture]').count() > 0;

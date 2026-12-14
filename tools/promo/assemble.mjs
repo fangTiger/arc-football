@@ -5,6 +5,7 @@ import { barSeconds, duration, encodeVideo, ffmpeg, fps, height, output, parseFl
   probe, readJson, root, segments, takeId, takeName, width } from './common.mjs';
 import { captionFade, mixAudio, muxWithPeakCheck, narrationTimeline } from './narration.mjs';
 import { labelLayout, subtitleY } from './overlay-layout.mjs';
+import { requireCleanTake } from './boot-check.mjs';
 
 const options = parseFlags(process.argv.slice(2), ['music']);
 const selected = options.music ?? 'v2';
@@ -46,7 +47,11 @@ const timeline = segments.map(segment => {
   const candidate = entry?.take == null ? null : join(output, 'takes', takeName(segment.id, entry.take) + '.mov');
   const video = candidate && existsSync(candidate) ? probe(candidate).streams.find(stream => stream.codec_type === 'video') : null;
   const sourceDuration = Number(video?.duration);
-  return { ...segment, offset, speed, source: sourceDuration > offset ? candidate : null, sourceDuration };
+  const source = sourceDuration > offset ? candidate : null;
+  const metadata = source?.replace(/\.mov$/, '.json');
+  const take = metadata && existsSync(metadata) ? readJson(metadata) : null;
+  if (source) requireCleanTake(segment.id, take?.take === entry.take ? take : null);
+  return { ...segment, offset, speed, source, sourceDuration, take };
 });
 const art = readFileSync(join(root, 'public/city-boot-2560.webp')).toString('base64');
 const html = readFileSync(new URL('./overlay.html', import.meta.url), 'utf8');
@@ -130,9 +135,7 @@ function checkFrames(movie) {
   };
   const marked = segments.find(cut => cut.id === 'S2').start + .5;
   const stageTime = (cut, actions) => {
-    const path = cut.source?.replace(/\.mov$/, '.json');
-    const take = path && existsSync(path) ? readJson(path) : null;
-    const action = take?.actions.find(actions);
+    const action = cut.take?.actions.find(actions);
     const sourceTime = Number.isFinite(action?.finishedAt) ? action.finishedAt + .65 : cut.offset + 5;
     return cut.start + Math.max(0, Math.min(cut.duration - .4, (sourceTime - cut.offset) / cut.speed));
   };
@@ -147,6 +150,26 @@ function checkFrames(movie) {
     ffmpeg(['-ss', String(time), '-i', movie, '-frames:v', '1', '-threads', '2', pathInWork('final-check-' + key + '.png')]);
   }
   return Object.keys(checks).map(key => 'final-check-' + key + '.png');
+}
+
+async function makeGrid(movie) {
+  const tiles = timeline.flatMap(cut => [cut.start, cut.start + cut.duration / 2].map((time, index) => {
+    const file = pathInWork(`${cut.id.replace(':', '-')}-grid-${index}.jpg`);
+    ffmpeg(['-ss', time.toFixed(3), '-i', movie, '-frames:v', '1', '-vf', 'scale=480:270', '-threads', '2', file]);
+    const position = index === 0 ? '段首' : cut.id === 'S9' ? '段中（结束卡）' : '段中';
+    return { title: `${cut.id} · ${position} · ${time.toFixed(2)}s`, image: readFileSync(file).toString('base64') };
+  }));
+  const browser = await chromium.launch({ headless: true, args: ['--js-flags=--max-old-space-size=768'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 2000, height: 2150 }, deviceScaleFactor: 1 });
+    await page.setContent(`<meta charset="utf-8"><style>
+      body{margin:12px;background:#0b111c;color:#ecf1fa;font:16px system-ui,sans-serif}
+      main{display:grid;grid-template-columns:repeat(4,480px);gap:12px;justify-content:center}
+      figure{margin:0} img{display:block;width:480px;height:270px} figcaption{padding:5px 6px}
+    </style><main>${tiles.map(tile => `<figure><img src="data:image/jpeg;base64,${tile.image}"><figcaption>${tile.title}</figcaption></figure>`).join('')}</main>`);
+    await page.locator('main').screenshot({ path: pathInWork('final-grid.jpg'), type: 'jpeg', quality: 93, timeout: 20_000 });
+  } finally { await browser.close(); }
+  return 'final-grid.jpg';
 }
 
 function makeCover() {
@@ -181,7 +204,8 @@ try {
   }
   const checks = checkFrames(movie);
   const cover = makeCover();
-  for (const name of ['night-city.mp4', cover, ...checks]) renameSync(pathInWork(name), join(output, name));
+  const grid = await makeGrid(movie);
+  for (const name of ['night-city.mp4', cover, grid, ...checks]) renameSync(pathInWork(name), join(output, name));
   for (const lang of ['en', 'zh']) {
     for (const suffix of ['.mp4', '-preview.jpg']) rmSync(join(output, 'night-city-' + lang + suffix), { force: true });
   }

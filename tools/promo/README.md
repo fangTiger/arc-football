@@ -17,7 +17,8 @@ perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo
 ```
 
 - 默认目标为 `http://127.0.0.1:8960`，可用 `--base URL` 覆盖。站点始终以 `capture=1&lang=en` 打开主网。试录的 `take` 名含 `trial` 时每镜头限制在 20 秒，已有同名文件不会覆盖。
-- S6 可指定单一场所，如 `S6:mint`。单独传 `S6` 时先在页面读取近十分钟场所活动，按可得计数排序。覆盖不完整的计数会标注。每段记录一个小节城市外景，随后进场，实况等待最多 60 秒，等待不会写入视频。室内用场景投影光圈打开详情，无法命中时退回场所列表或空态，原因写入同名 JSON。
+- 只有 S1 录制加载页。其他段落等 `#city-boot` 淡出结束并确认不可见。起始机位就绪后再留 1.5 秒给浏览器提交画面。拍次 JSON 保存 `bootHiddenAt`、`startViewReadyAt` 和 `recordingStartedAt`，均为毫秒时间戳。S8 合成时也核验查地址预检面板关闭后的等待时间。
+- S6 可指定单一场所，如 `S6:mint`。单独传 `S6` 时先在页面读取近十分钟场所活动，按可得计数排序。覆盖不完整的计数会标注。外景通过 `focus` 深链提前对准场所，录一个小节后进场。实况等待最多 60 秒，等待不会写入视频。室内用场景投影光圈打开详情，无法命中时退回场所列表或空态，原因写入同名 JSON。
 - S7 先读取官方回放曲线。官方不可用时，使用原生 USDC 真实转账日志构建近一小时计数与最大转账的回放输入。可显示灯塔光束时直接录制光束，其余情况记录最大金额场景，并在 JSON 留下金额、时间和来源。
 - S8 对最近一小时转账计数排名，以 `eth_getCode` 确认可用合约并排除外部钱包的 EIP-7702 委派标记。导演在录制前确认场所足迹，素材中再走一遍查地址和点击足迹的交互。
 
@@ -44,7 +45,7 @@ perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo
 
 ## 正式交付
 
-S4 可为第二条拍次加 `--variant alternate`，飞行也支持同一选项。用 `edit.json` 指定选中拍次和 `cover` 的段内帧时间。合成会输出母版、1920×1080 封面和 `final-check-*.png`。发布版 `output/promo/night-city-x.mp4` 从母版转码，使用 H.264 High、60 fps、CRF 20、AAC 192 kb/s 及 `+faststart`。导出时核验体积在 120 MB 内，解码真峰值不超过 −1 dBTP。
+S4 可为第二条拍次加 `--variant alternate`，飞行也支持同一选项。用 `edit.json` 指定选中拍次和 `cover` 的段内帧时间。合成会在编码前校验所有非 S1 素材的加载页时间戳，无记录或稳定时间不足会报错。产物包括母版、1920×1080 封面、`final-check-*.png` 和每段各取段首与段中一帧的 `final-grid.jpg`。发布版 `output/promo/night-city-x.mp4` 从母版转码，使用 H.264 High、60 fps、CRF 20、AAC 192 kb/s 及 `+faststart`。导出时核验体积在 120 MB 内，解码真峰值不超过 −1 dBTP。
 
 ```sh
 perl -e 'alarm shift; exec @ARGV' 600 node --max-old-space-size=4096 tools/promo/assemble.mjs --music v2

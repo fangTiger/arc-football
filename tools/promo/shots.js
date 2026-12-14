@@ -1,11 +1,10 @@
+import { RING } from '../../src/world/world.js';
+
 const pin = venue => '.city-pin[data-place=' + venue + ']';
 export const venues = ['stadium', 'mint', 'vending', 'bridge', 'agents'];
 export const lookupContract = '0x934412cf3a409f009e8c4cc546a4bc03c300e51f';
 const roam = [{ click: '.city-roam-entry' }, { waitFor: 'visible', selector: '.roam-hud', timeout: 18, required: true }];
-const enter = (venue, barSeconds) => [
-  { at: .05, click: pin(venue) },
-  { at: barSeconds, click: '.city-panel .city-primary' },
-];
+const enter = barSeconds => [{ at: barSeconds, click: '.city-panel .city-primary' }];
 const interior = venue => [
   { waitFor: 'scene', venue, timeout: 20 },
   { waitFor: 'event', venue, timeout: 60 },
@@ -38,16 +37,17 @@ export const shots = {
     ],
   },
   S4: {
-    setup: roam,
+    setup: [...roam, { ringStart: { point: [0, RING.rz], heading: Math.PI / 2 } }],
     actions: [
       { at: 0.2, key: 'w', hold: 11.3 },
-      { at: 2.9, key: 'Shift', hold: 4.6 },
-      { at: 4.4, waitFor: 'visible', selector: '.roam-hud[data-boost]', timeout: 2.5 },
-      { at: 7.5, key: 'd', hold: 2.5 },
+      { at: 2, key: 'Shift', hold: 8.6 },
+      { at: 2.5, waitFor: 'visible', selector: '.roam-hud[data-boost]', timeout: 2.5 },
+      ...[1, 3, 5, 7, 9, 11].map(at => ({ at, driveSample: true })),
       { at: 12, key: 'n' },
       { at: 12.1, waitFor: 'text', selector: '.roam-mode', pattern: 'In transit|穿梭', timeout: 2.5 },
     ],
-    alternate: { d: { at: 7.15, hold: 2.8 }, Shift: { at: 2.6, hold: 4.0 } },
+    // 快速绕过东侧弯道后，短时反向修正，比较车尾和道路的相对角度。
+    alternateActions: [{ at: 7.2, key: 'd', hold: .38 }, { at: 7.6, driveSample: true }, { at: 8.1, driveSample: true }],
   },
   S5: {
     setup: [...roam, { key: 'w', hold: 1.5 }],
@@ -61,17 +61,18 @@ export const shots = {
     alternate: { a: { at: 4.25, hold: 1.05 }, Shift: { at: 7.1, hold: 2.8 } },
   },
   ...Object.fromEntries(venues.map(venue => ['S6:' + venue, {
-    entry: barSeconds => enter(venue, barSeconds),
+    focus: venue,
+    setup: [{ waitFor: 'visible', selector: '.city-panel .city-primary', timeout: 12, required: true }],
+    entry: enter,
     interior: interior(venue),
     actions: [
       { at: .35, pickEvent: venue, timeout: 4 },
     ],
   }])),
   S7: {
-    setup: [{ waitFor: 'visible', selector: '#city-rewind-entry:enabled', timeout: 7 }],
+    setup: [{ waitFor: 'visible', selector: '#city-rewind-entry:enabled', timeout: 12, required: true },
+      { key: 't' }, { waitFor: 'visible', selector: '.city-rewind-panel', timeout: 8, required: true }],
     actions: [
-      { at: .2, key: 't' },
-      { at: .6, waitFor: 'visible', selector: '.city-rewind-panel', timeout: 3 },
       { at: 2.1, drag: { selector: '.city-rewind-scrub', from: [.94, .5], to: [.06, .5], seconds: 2.6 } },
       { at: 5.35, jumpLargest: true, timeout: 2.5 },
     ],
@@ -90,7 +91,7 @@ export const shots = {
     ],
   },
   S9: {
-    setup: [{ click: pin('stadium') }, { waitFor: 'hidden', selector: '.city-flying', timeout: 8 }],
+    focus: 'stadium',
     actions: [{ at: 0, key: 'Escape' }],
   },
 };
