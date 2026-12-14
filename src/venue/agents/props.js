@@ -12,7 +12,6 @@ export function dressAgency(scene, windows, { drawerX, drawerY, drawerLimit }) {
     const green = surface('#415a50');
     const cushion = surface('#846256');
     const lamp = lit('#eccca0');
-    const ceilingLight = lit('#c3a181');
     const pool = graphic(128, 128, lightPool, { transparent: true });
     const night = graphic(1152, 216, skyline('civic'));
 
@@ -52,36 +51,6 @@ export function dressAgency(scene, windows, { drawerX, drawerY, drawerLimit }) {
     for (const [x, z] of [[-8.8, -1.3], [-1.8, 2.25], [3.1, .05], [9.55, .15]]) {
       pendant(brass, lamp, x, x === -1.8 ? 6.70 : 6.30, z, 7.99, 1.1);
       ground(pool, x, .013, z, 7.3, 8.4);
-    }
-    for (const z of [-6.2, -1.7, 2.8, 7.3, 11.8, 16.3, 20.8, 25.3]) {
-      box(darkWood, 0, 8.13, z, 29.75, .22, .26);
-      box(walnut, 0, 8.01, z, 29.6, .13, .37);
-      box(ceilingLight, 0, 7.932, z, 28.40, .03, .061);
-    }
-    for (const x of [-13.6, -7, -.4, 6.2, 12.8]) {
-      box(walnut, x, 8.03, 9.03, .26, .19, 32.42);
-      box(brass, x, 7.92, 9.03, .063, .027, 32.42);
-    }
-    // 从近端看得到浅色凹格、双道木边和回风格栅。
-    const ceilingPanels = [
-      surface('#6e6050', { emissive: '#342719', emissiveIntensity: .54 }),
-      surface('#655a51', { emissive: '#302522', emissiveIntensity: .51 }),
-    ];
-    for (const [row, z] of [.55, 5.05, 9.55, 14.05, 18.55, 23.05].entries()) {
-      for (const [column, x] of [-10.30, -3.70, 2.90, 9.50].entries()) {
-        box(ceilingPanels[(row + column) % ceilingPanels.length], x, 8.093, z, 5.97, .088, 3.99);
-        for (const side of [-1, 1]) {
-          box(walnut, x, 8.025, z + side * 1.89, 5.96, .096, .11);
-          box(walnut, x + side * 2.932, 8.025, z, .10, .096, 3.78);
-          box(brass, x, 8.045, z + side * 1.76, 5.67, .034, .044);
-          box(brass, x + side * 2.815, 8.045, z, .044, .034, 3.52);
-        }
-        if (column !== 2) continue;
-        box(darkWood, x, 8.009, z, 1.58, .079, .47);
-        for (let slat = 0; slat < 9; slat++) {
-          box(brass, x - .68 + slat * .17, 7.967, z, .060, .027, .33);
-        }
-      }
     }
 
     const carpet = graphic(512, 768, (ctx, w, h) => {

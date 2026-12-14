@@ -3,7 +3,7 @@ import { bake } from '../world/static-batch.js';
 import { batch, cube, instance, lit, mesh, surface } from './market-scene.js';
 
 // 上层结构独立于原有工作区，柜台、数据牌和拾取代理沿用各场所的锚点。
-export function furnishGalleryHall(scene, { width, back, front, height, gallery, trim, walls, wood, warm, lampZ }) {
+export function furnishGalleryHall(scene, { width, back, front, height, gallery, trim, walls, wood, warm, lampZ, lampX = 0 }) {
   const half = width / 2, length = front - back, middle = (front + back) / 2;
   const stone = surface('#aa9280', { roughness: .56, emissive: '#735640', emissiveIntensity: .31 });
   const night = surface('#233136', { roughness: .44, emissive: '#52696b', emissiveIntensity: .36 });
@@ -103,15 +103,15 @@ export function furnishGalleryHall(scene, { width, back, front, height, gallery,
   const shining = batch(scene, faceted, lit('#fbd8a1'), lampZ.length * 32);
   for (const z of lampZ) {
     const y = height - 2.5, radius = Math.min(2.55, width * .083);
-    mesh(scene, stem, trim, 0, height - .93, z, .075, 1.85, .075);
-    mesh(scene, stem, stone, 0, height - .14, z, .62, .24, .62);
-    mesh(scene, stem, trim, 0, y - .20, z, .077, 3.12, .077);
+    mesh(scene, stem, trim, lampX, height - .93, z, .075, 1.85, .075);
+    mesh(scene, stem, stone, lampX, height - .14, z, .62, .24, .62);
+    mesh(scene, stem, trim, lampX, y - .20, z, .077, 3.12, .077);
     tierShapes.forEach((geometry, tier) => {
       const r = radius * [1, .72, .43][tier], altitude = y - tier * .76;
-      mesh(scene, geometry, trim, 0, altitude, z, radius, 1.7, radius);
+      mesh(scene, geometry, trim, lampX, altitude, z, radius, 1.7, radius);
       const count = 32 - tier * 8;
       for (let i = 0; i < count; i++) {
-        const angle = i * Math.PI * 2 / count, x = Math.cos(angle) * r, dz = Math.sin(angle) * r;
+        const angle = i * Math.PI * 2 / count, x = lampX + Math.cos(angle) * r, dz = Math.sin(angle) * r;
         instance(jewel, jewel.count, x, altitude - .32, z + dz, .11, .27 + .12 * (i % 2), .11);
         if (i % 3 === 0) instance(shining, shining.count, x, altitude + .17, z + dz, .064, .15, .064);
       }

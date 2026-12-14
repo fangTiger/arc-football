@@ -11,7 +11,7 @@ import { SCALE_PAN, SCALE_TRAVEL } from './props.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const sound = kind => bus.emit('post:sound', kind);
-const grade = { ...VENUE_GRADE, exposure: 1.09, bloom: [.49, .28, .83], vig: .79, contrast: 1.03 };
+const grade = { ...VENUE_GRADE, exposure: 1.03, bloom: [.32, .43, .88], vig: .54, contrast: 1.03 };
 const weighUntil = .55;
 const scaleDelay = .82;
 const stampAt = scaleDelay + .78;
@@ -32,9 +32,14 @@ function flightPosition(position, bag, progress) {
 export function createInterior({ engine, runtime, showDetail, showTab, markTransaction }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#1c2b32');
-  const camera = new THREE.PerspectiveCamera(43, 1, .1, 60);
-  const home = new THREE.Vector3(.25, 4.76, 13.05);
-  const focus = new THREE.Vector3(.59, 2.49, -2.9);
+  const camera = new THREE.PerspectiveCamera(46, 1, .1, 82);
+  const home = new THREE.Vector3(3.6, 6.75, 23.5);
+  const focus = new THREE.Vector3(3.6, 5.75, -3.3);
+  const incomingHome = new THREE.Vector3(-2.85, 4.09, 9.4);
+  const outgoingHome = new THREE.Vector3(.25, 4.64, 12);
+  const incomingFocus = new THREE.Vector3(.69, 2.59, -2.9);
+  const outgoingFocus = new THREE.Vector3(1.25, 2.20, -2);
+  const look = new THREE.Vector3();
   camera.position.copy(home);
   camera.lookAt(focus);
   scene.add(new THREE.HemisphereLight('#fff0da', '#78736c', 1.39));
@@ -216,10 +221,10 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
       const outgoingPush = cameraFollow === 'out' ? smoothstep(age, .12, .98) * (1 - smoothstep(age, scaleDelay + 2.45, scaleDelay + 3.26)) : 0;
       const incomingPush = cameraFollow === 'in' ? smoothstep(age, .20, 1.2) * (1 - smoothstep(age, 2.86, 3.65)) : 0;
       if (!outgoingPush && !incomingPush) cameraFollow = null;
-      camera.position.set(home.x - 3.1 * incomingPush, home.y - .67 * incomingPush - .12 * outgoingPush,
-        home.z - 3.65 * incomingPush - 1.05 * outgoingPush);
-      camera.lookAt(focus.x + .10 * incomingPush + .66 * outgoingPush, focus.y + .10 * incomingPush - .29 * outgoingPush,
-        focus.z + .90 * outgoingPush);
+      camera.position.copy(home);
+      if (cameraFollow === 'in') camera.position.lerp(incomingHome, incomingPush);
+      if (cameraFollow === 'out') camera.position.lerp(outgoingHome, outgoingPush);
+      camera.lookAt(look.copy(focus).lerp(incomingFocus, incomingPush).lerp(outgoingFocus, outgoingPush));
       if (current?.kind === 'out' && letter.root.visible) {
         markTransaction(current, letter.root.position, 79 * letter.root.scale.x);
       }

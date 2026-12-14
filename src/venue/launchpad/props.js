@@ -15,26 +15,18 @@ export function dressHangar(scene, { beam, dark, amber, rail }, [px, , pz]) {
     const night = graphic(1024, 640, skyline('hangar'));
 
     // 门洞从内框退到夜景，贴地的门槛保留通行空间。
-    for (const x of [-9.25, 9.25]) {
+    {
+      const x = 9.25;
       box(dark, x, 3.8, -5.94, 4, 6.6, .32);
-      panel(night, x, 3.65, -5.775, 3.56, 5.95, x < 0 ? [0, .38] : [.61, .99]);
+      panel(night, x, 3.65, -5.775, 3.56, 5.95, [.61, .99]);
       for (const side of [-1, 1]) box(beam, x + side * 1.83, 3.65, -5.59, .19, 6.3, .42);
       box(steel, x, 6.71, -5.59, 4.02, .36, .42);
       box(steel, x, .57, -5.59, 4.02, .26, .42);
       box(amber, x, 6.45, -5.34, 3.65, .071, .12);
     }
     label(2.50, .36, 9.25, 6.70, -5.35, '东侧机库门', 'EAST HANGAR');
-    for (const z of [-4.8, -.5, 3.2]) {
-      box(steel, 0, 8.37, z, 24, .16, .27);
-      for (let i = 0; i < 12; i++) {
-        const x = -11 + i * 2;
-        box(beam, x, 7.82, z, 2.22, .114, .15).rotation.z = (i % 2 ? 1 : -1) * .46;
-        box(steel, x - 1, 7.83, z, .10, 1.04, .21);
-        box(bolt, x - 1, 7.41, z + .22, .16, .19, .032);
-      }
-    }
     for (const [x, z, size] of [[-7.3, -.45, 1.32], [-2.1, -1.65, 1.16], [4.9, -2.1, 1.26], [5.25, 3.3, 1.12]]) {
-      pendant(steel, glow, x, 6.08, z, 7.37, size);
+      pendant(steel, glow, x, 6.08, z, 11.4, size);
       ground(pool, x, .028, z, 6.4, 7.5);
     }
 
@@ -51,7 +43,7 @@ export function dressHangar(scene, { beam, dark, amber, rail }, [px, , pz]) {
         ctx.fillRect(random() * w, random() * h, 1 + random() * 4, 1);
       }
     }, { floor: true });
-    ground(field, 0, -.007, 2, 26.9, 22.8);
+    ground(field, 0, -.007, 8.8, 33.35, 37.74);
     const stripe = graphic(192, 40, (ctx, w, h) => {
       ctx.fillStyle = '#b2884b';
       ctx.fillRect(0, 0, w, h);
@@ -141,6 +133,17 @@ export function dressHangar(scene, { beam, dark, amber, rail }, [px, , pz]) {
       box(cushion, x, base + .35, z, .81, .14, .53);
       box(cushion, x, base + .60, z + .24, .81, .48, .115).rotation.x = -.14;
       for (const dx of [-.42, .42]) box(beam, x + dx, base + .42, z + .02, .05, .07, .54);
+    }
+    // 三排新台阶与原有两层连成看台，中部保留横向通道。
+    for (let i = 0; i < 3; i++) {
+      const z = 7.89 + i * 1.57, h = .82 + i * .31;
+      box(steel, 1.5, h / 2, z, 9.50, h, 1.54);
+      box(amber, 1.5, h - .055, z + .783, 9.27, .053, .043);
+      for (const x of [-2.67, -1.57, -.47, 1.72, 2.82, 3.92, 5.02]) {
+        box(beam, x, h + .18, z, .15, .34, .42);
+        box(cushion, x, h + .35, z, .81, .14, .53);
+        box(cushion, x, h + .59, z + .24, .81, .48, .115).rotation.x = -.14;
+      }
     }
     for (const x of [-3.25, -1, 1.25, 3.5, 6.25]) box(amber, x, .93, 3.95, .10, .19, .11);
   });

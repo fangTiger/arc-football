@@ -13,7 +13,7 @@ export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, li
 const FRAME = { stadium: [30, 500], clock: [40, 560] };
 const APPROACH = {
   lending: [[28, 62, 120], [14, 17, 9], 43],
-  council: [[-28, 61, 115], [14, 14, 16], 43],
+  council: [[-30, 55, 118], [15, 22, 13], 43],
   // 从左前方略抬高机位，绕开右侧沿街楼，露出门厅、台阶和屋顶信标。
   agents: [[-33, 75, 126], [14, 25, 0], 43],
   cinema: [[32, 59, 150], [11, 19, 12], 45],

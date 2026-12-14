@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { rng } from '../../render/textures.js';
+import { bake } from '../../world/static-batch.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { canvasTexture } from '../scene-kit.js';
 import { batch, cube, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { postIntentCards } from './hud.js';
 import { addPostProps } from './props.js';
+import { dressCentralPost, POST_CLOCK, POST_HALL } from './architecture.js';
 
 import { BAG_Z, brass, metal, racks, sortingDesk, stampPress, woodGrain } from './station.js';
 
@@ -50,7 +52,7 @@ function tiledFloor() {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(9, 10);
   texture.anisotropy = 8;
-  return surface('#c2b7a4', { map: texture, roughness: .63 });
+  return surface('#a99a88', { map: texture, roughness: .47 });
 }
 
 function nightStreet(ctx, w, h) {
@@ -85,11 +87,11 @@ function nightStreet(ctx, w, h) {
 }
 
 function buildClock(scene, frame, faceMaterial) {
-  const x = -.34, y = 5.11, z = -5.48;
+  const [x, y, z] = POST_CLOCK;
   const disc = new THREE.CylinderGeometry(.5, .5, 1, 48).rotateX(Math.PI / 2);
-  mesh(scene, disc, frame, x, y, z, 1.04, 1.04, .14);
-  mesh(scene, disc, faceMaterial, x, y, z + .067, .974, .974, .044);
-  const clock = artwork(scene, x, y, z + .095, .932, .932, 384);
+  mesh(scene, disc, frame, x, y, z, 2.66, 2.66, .21);
+  mesh(scene, disc, faceMaterial, x, y, z + .102, 2.51, 2.51, .078);
+  const clock = artwork(scene, x, y, z + .149, 2.39, 2.39, 512);
   clock.face.material.transparent = true;
   let shown;
   return now => {
@@ -101,6 +103,7 @@ function buildClock(scene, frame, faceMaterial) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, w);
       ctx.translate(center, center);
+      ctx.scale(w / 384, w / 384);
       ctx.fillStyle = '#e6d5ae'; ctx.beginPath(); ctx.arc(0, 0, 191, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#8d744f'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(0, 0, 174, 0, Math.PI * 2); ctx.stroke();
@@ -120,7 +123,7 @@ function buildClock(scene, frame, faceMaterial) {
 }
 
 function bulletin(scene, wood, green) {
-  const x = 3.12, y = 3.64, z = -4.73;
+  const x = 3.12, y = 3.80, z = -4.73;
   box(scene, wood, x, y, z, 4.17, 2.72, .15);
   box(scene, green, x, y, z + .09, 4.01, 2.57, .08);
   const board = artwork(scene, x, y, z + .144, 3.88, 2.45);
@@ -223,77 +226,68 @@ function postSlots(scene, wood, frame, gold, green) {
 }
 
 export function buildHall(scene) {
-  const green = surface('#426259'), plaster = surface('#a49678'), dark = surface('#26382f');
+  const green = surface('#426259'), plaster = surface('#92836d', { emissive: '#40392c', emissiveIntensity: .25 }), dark = surface('#26382f');
   const iron = metal(), gold = brass(), wood = woodGrain(), lamp = lit('#ffdda5');
-  const floor = mesh(scene, plane, tiledFloor(), 0, 0, 1.7, 21, 24);
+  const { width, back, front } = POST_HALL;
+  const floor = mesh(scene, plane, tiledFloor(), 0, 0, (back + front) / 2, width, front - back);
   floor.rotation.x = -Math.PI / 2;
+  const fixtures = new THREE.Group();
+  scene.add(fixtures);
   const wallZ = -6.26;
-  box(scene, plaster, 1.7, 3, wallZ, 14.55, 6, .37);
-  box(scene, plaster, -8.24, 3, wallZ, 1.63, 6, .37);
-  box(scene, plaster, DOOR[0], 4.6, wallZ, 1.98, 2.8, .37);
-  box(scene, dark, DOOR[0], 1.58, -7.67, 2.24, 3.25, .24);
-  box(scene, plaster, -9.1, 3, 1.15, .4, 6, 15);
-  box(scene, plaster, 9.1, 3, 1.15, .4, 6, 15);
-  box(scene, green, 0, 6.02, 4.6, 18.5, .24, 22);
+  box(fixtures, plaster, 1.7, 3, wallZ, 14.55, 6, .37);
+  box(fixtures, plaster, -8.24, 3, wallZ, 1.63, 6, .37);
+  box(fixtures, plaster, DOOR[0], 4.6, wallZ, 1.98, 2.8, .37);
+  box(fixtures, dark, DOOR[0], 1.58, -7.67, 2.24, 3.25, .24);
+  box(fixtures, plaster, 9.95, 3, wallZ, 3.47, 6, .37);
+  box(fixtures, plaster, -10.2, 3, wallZ, 3.0, 6, .37);
   for (const x of [-1, 1]) {
-    box(scene, green, x * 8.86, .79, 1.14, .16, 1.57, 15.1);
-    box(scene, wood, x * 8.78, .12, 1.14, .16, .21, 15.1);
-    box(scene, gold, x * 8.79, 1.58, 1.14, .15, .08, 15.1);
+    box(fixtures, green, x * 11.23, .79, (back + front) / 2, .16, 1.57, front - back);
+    box(fixtures, wood, x * 11.13, .12, (back + front) / 2, .16, .21, front - back);
+    box(fixtures, gold, x * 11.15, 1.58, (back + front) / 2, .15, .08, front - back);
   }
   for (const [x, width] of [[1.69, 14.45], [-8.24, 1.63]]) {
-    box(scene, green, x, .83, -6.01, width, 1.66, .17);
-    box(scene, wood, x, .13, -5.88, width, .24, .19);
-    box(scene, gold, x, 1.66, -5.88, width, .075, .18);
+    box(fixtures, green, x, .83, -6.01, width, 1.66, .17);
+    box(fixtures, wood, x, .13, -5.88, width, .24, .19);
+    box(fixtures, gold, x, 1.66, -5.88, width, .075, .18);
   }
-  for (const x of [-7.53, -5.56]) box(scene, wood, x, 1.64, -5.96, .16, 3.28, .44);
-  box(scene, wood, DOOR[0], 3.29, -5.96, 2.17, .17, .44);
-  box(scene, lamp, DOOR[0], 3.44, -6.11, .76, .072, .13);
+  for (const x of [-7.53, -5.56]) box(fixtures, wood, x, 1.64, -5.96, .16, 3.28, .44);
+  box(fixtures, wood, DOOR[0], 3.29, -5.96, 2.17, .17, .44);
+  box(fixtures, lamp, DOOR[0], 3.44, -6.11, .76, .072, .13);
+
+  dressCentralPost(scene, { plaster, green, dark, gold, wood });
 
   const night = artwork(scene, .36, 3.70, -5.96, 8.80, 2.62, 1024);
   night.paint(nightStreet);
   for (const x of [-4.05, -2.56, -1.10, .37, 1.83, 3.29, 4.76]) {
-    box(scene, wood, x, 3.70, -5.79, .105, 2.72, .29);
+    box(fixtures, wood, x, 3.70, -5.79, .105, 2.72, .29);
   }
-  for (const y of [2.37, 3.16, 5.06]) box(scene, wood, .36, y, -5.77, 9.05, y === 3.16 ? .067 : .14, .35);
-  const header = sign(scene, 4.30, .88, -.34, 4.04, -5.56, { fill: '#223a33', size: 94 });
-  header.paint(() => t('cityPlace_post'));
+  for (const y of [2.37, 3.16, 5.06]) box(fixtures, wood, .36, y, -5.77, 9.05, y === 3.16 ? .067 : .14, .35);
+  const header = sign(scene, 6.6, .83, -.34, 6.60, -4.37, { fill: '#223a33', size: 92, aspectCorrect: true });
+  header.paint(() => t('postCentralHall'));
   const paintClock = buildClock(scene, wood, gold);
 
-  const beams = batch(scene, cube, green, 18);
-  const trims = batch(scene, cube, wood, 18);
-  for (let i = 0; i < 7; i++) {
-    const x = (i - 3) * 2.66 + .92, z = -5.8 + i * 1.85;
-    instance(beams, i, x, 5.85, 4.6, .11, .15, 22);
-    instance(beams, i + 7, 0, 5.77, z, 18.2, .35, .16);
-    instance(trims, i, x, 5.76, 4.6, .13, .035, 22);
-    instance(trims, i + 7, 0, 5.60, z, 18.2, .065, .27);
-  }
-  for (let i = 0; i < 4; i++) {
-    instance(beams, 14 + i, 0, 5.77, 7.15 + i * 1.85, 18.2, .35, .16);
-    instance(trims, 14 + i, 0, 5.60, 7.15 + i * 1.85, 18.2, .065, .27);
-  }
   const wainscot = batch(scene, cube, dark, 18);
   for (let i = 0; i < 9; i++) {
-    instance(wainscot, i, 8.76, .78, -5.36 + i * 1.62, .045, 1.08, 1.39);
-    instance(wainscot, i + 9, -8.76, .78, -5.36 + i * 1.62, .045, 1.08, 1.39);
+    instance(wainscot, i, 11.13, .78, -5.36 + i * 1.62, .045, 1.08, 1.39);
+    instance(wainscot, i + 9, -11.13, .78, -5.36 + i * 1.62, .045, 1.08, 1.39);
   }
   const rod = new THREE.CylinderGeometry(.5, .5, 1, 18);
   const shade = new THREE.CylinderGeometry(.19, .46, .31, 44, 4, true);
   const diffuser = new THREE.SphereGeometry(.5, 36, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
   for (const x of [-4.05, -1.38, 1.36, 5.68]) {
-    mesh(scene, rod, gold, x, 5.54, -2.8, .29, .075, .29);
-    mesh(scene, rod, iron, x, 5.27, -2.8, .038, .56, .038);
-    mesh(scene, shade, gold, x, 4.92, -2.8);
-    mesh(scene, diffuser, lamp, x, 4.77, -2.8, .85, .20, .85);
+    mesh(fixtures, rod, gold, x, 6.04, -2.8, .29, .075, .29);
+    mesh(fixtures, rod, iron, x, 5.54, -2.8, .045, 1.14, .045);
+    mesh(fixtures, shade, gold, x, 4.92, -2.8);
+    mesh(fixtures, diffuser, lamp, x, 4.77, -2.8, .85, .20, .85);
   }
   for (const x of [-5.16, 5.1]) {
-    box(scene, wood, x, 4.32, -5.97, .40, .86, .14);
-    mesh(scene, rod, gold, x, 4.13, -5.73, .28, .19, .28);
-    mesh(scene, rod, lamp, x, 4.39, -5.72, .24, .41, .24);
-    mesh(scene, rod, gold, x, 4.63, -5.72, .35, .09, .35);
+    box(fixtures, wood, x, 4.32, -5.97, .40, .86, .14);
+    mesh(fixtures, rod, gold, x, 4.13, -5.73, .28, .19, .28);
+    mesh(fixtures, rod, lamp, x, 4.39, -5.72, .24, .41, .24);
+    mesh(fixtures, rod, gold, x, 4.63, -5.72, .35, .09, .35);
   }
   const poster = artwork(scene, -6.66, 4.58, -5.55, .93, 1.12, 360);
-  box(scene, wood, -6.66, 4.58, -5.67, 1.02, 1.23, .21);
+  box(fixtures, wood, -6.66, 4.58, -5.67, 1.02, 1.23, .21);
   function paintPoster() {
     poster.paint((ctx, w, h) => {
       ctx.fillStyle = '#dbba8d'; ctx.fillRect(0, 0, w, h);
@@ -311,22 +305,22 @@ export function buildHall(scene) {
 
   const deskX = -1.63, deskZ = 2.08;
   const desk = sortingDesk(scene, wood, green, dark, gold, deskX, deskZ);
-  box(scene, dark, PRESS[0] - .22, 1.245, PRESS[2] + .045, 1.91, .02, 1.13);
+  box(fixtures, dark, PRESS[0] - .22, 1.245, PRESS[2] + .045, 1.91, .02, 1.13);
   for (const x of [-3.47, -.24]) {
-    box(scene, gold, x, 1.275, 1.71, .94, .06, .55);
-    for (const side of [-1, 1]) box(scene, wood, x + side * .46, 1.33, 1.71, .047, .16, .57);
+    box(fixtures, gold, x, 1.275, 1.71, .94, .06, .55);
+    for (const side of [-1, 1]) box(fixtures, wood, x + side * .46, 1.33, 1.71, .047, .16, .57);
   }
   for (const [x, z, w] of [[-3.57, -.21, 1.78], [2.36, .89, 1.65]]) {
-    box(scene, green, x, .71, z, w, 1.36, .65);
-    box(scene, wood, x, 1.42, z, w + .14, .12, .81);
-    box(scene, gold, x, .96, z + .34, w, .047, .055);
+    box(fixtures, green, x, .71, z, w, 1.36, .65);
+    box(fixtures, wood, x, 1.42, z, w + .14, .12, .81);
+    box(fixtures, gold, x, .96, z + .34, w, .047, .055);
   }
   // 分拣员身前有两组投信格，桌上带有下一批等待处理的封套。
   const cubbies = batch(scene, cube, dark, 6);
   const papers = batch(scene, cube, surface('#dcc5a0'), 15);
   for (let i = 0; i < 6; i++) {
     const x = -3.81 + i * .382;
-    box(scene, wood, x, 1.59, 1.22, .37, .45, .33);
+    box(fixtures, wood, x, 1.59, 1.22, .37, .45, .33);
     instance(cubbies, i, x, 1.62, 1.053, .30, .27, .025);
     instance(papers, i, x + .023, 1.53, 1.03, .228, .031, .19, '#fff0cb', (i - 3) * .06);
   }
@@ -334,6 +328,10 @@ export function buildHall(scene) {
     instance(papers, i + 6, i < 6 ? -3.44 : -.20, 1.309 + (i % 3) * .017,
       1.58 + Math.floor(i / 3) * .17, .54, .013, .30, '#f4d5a4', (i % 3 - 1) * .13);
   }
+  bake(fixtures);
+  rod.dispose();
+  shade.dispose();
+  diffuser.dispose();
   const board = bulletin(scene, wood, green);
   const slots = postSlots(scene, wood, dark, gold, green);
   const bags = racks(scene, iron, gold, wood, { otherLabel: () => t('postOther') });

@@ -5044,7 +5044,10 @@ async function verifyPostScene(page, rpc) {
   assert.equal(idleLater.events, 0);
   assert.ok(idleLater.ambient.moving >= 4, '十秒后仍须有背景活动');
   // 取右侧排队区的人物，避开会挡住后台邮差的信袋。
-  const target = await page.waitForFunction(() => window.__debug.ambientPoint('post', { minX: 1100 }));
+  const target = await page.waitForFunction(() => {
+    const { boardRight } = window.__debug.venue('post');
+    return window.__debug.ambientPoint('post', { minX: boardRight });
+  });
   await page.mouse.click(...await target.jsonValue());
   await target.dispose();
   assert.equal(await shell.locator('.venue-detail:visible').count(), 0);

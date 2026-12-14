@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-venue-post. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: 邮局事件与动作
 系统 SHALL 从 FundsManagement 的 OutgoingTransactionProcessed / IncomingTransactionProcessed 和 Accounts 的 UserAccountCreated 日志产出邮局动作：
 - 出账为“寄出”：一封信盖上币种邮戳、贴上类型邮票，投进对应币种的邮袋（EUR、USD、GBP、SGD、其他）；
@@ -94,3 +92,12 @@ TBD - created by archiving change add-venue-post. Update Purpose after archive.
 - **AND** 塔亭为深色石墙，四面以暖金细竖梃分隔暖色光板，居中光板略亮，顶部为金色压顶和细灯线，前侧信封徽灯带暖金描边与柔光
 - **AND** 信封徽灯在近景缓慢呼吸，减少动态效果时定格
 - **AND** 车道及相邻标注可正常通行和点击，原有进场方式继续可用
+
+### Requirement: 中央邮政大厅
+
+邮局 MUST 提供高约两层的中央大厅、带暖金灯带的藻井、二层回廊及原创邮政旗帜。高耸的信格墙 MUST 标识现有邮袋币种，纵深柜台和中央分拣台 MUST 与悬挂大钟共同入镜。
+
+#### Scenario: 默认机位与数据道具
+- **WHEN** 进入邮局
+- **THEN** 拉远抬高的镜头展示大厅纵深，保留新开户、信格、各币种邮袋、分拣路径与后台告示板，现有拾取和跟随继续可用。
+

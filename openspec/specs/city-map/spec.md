@@ -946,3 +946,11 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 从金融区总览分别聚焦金库、造币厂和借贷行
 - **THEN** 主建筑及入口入镜，介绍卡和既有点击进入行为正常。
 
+### Requirement: 市政区夜间议事厅外观
+
+地图 MUST 保持议事厅场地边界和相邻建筑的视廊，议事厅 MUST 沿用场所远景简化机制。
+
+#### Scenario: 市政区总览与聚焦切换
+- **WHEN** 从市政区总览移向议事厅再拉远
+- **THEN** 近景可读穹顶和门廊灯光，远景保留圆形建筑和屋顶轮廓，场所标注与入口可用。
+

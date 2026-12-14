@@ -6,6 +6,7 @@ import { pickPoint, pickTarget } from '../interact.js';
 import { cube, disposeMarket, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { addInteriorLights, canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { shortAddress } from '../log-fields.js';
+import { buildLaunchTower, HANGAR } from './architecture.js';
 import { dressHangar } from './props.js';
 import { PAGE_SIZE } from './hud.js';
 import { boardTitle } from './names.js';
@@ -21,9 +22,9 @@ const cone = new THREE.ConeGeometry(.5, 1, 12);
 const torus = new THREE.TorusGeometry(.5, .035, 6, 32).rotateX(Math.PI / 2);
 
 function buildLeaderboard(scene) {
-  const { texture, redraw } = canvasTexture(1200, 260);
+  const { texture, redraw } = canvasTexture(1380, 376);
   mesh(scene, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
-    .18, 5.75, -5.31, 10.32, 2.24);
+    2.06, 8.95, -5.31, 14.0, 3.82);
   let previous;
   return (title, empty, rows) => {
     const key = JSON.stringify([title, empty, rows]);
@@ -38,49 +39,38 @@ function buildLeaderboard(scene) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#c3f1e9';
-      ctx.font = '700 46px system-ui, "PingFang SC", sans-serif';
-      ctx.fillText(title, width / 2, 51, width - 48);
+      ctx.font = '700 58px system-ui, "PingFang SC", sans-serif';
+      ctx.fillText(title, width / 2, 69, width - 48);
       if (!rows.length) {
-        ctx.fillText(empty, width / 2, 168, width - 48);
+        ctx.fillText(empty, width / 2, 231, width - 48);
         return;
       }
       const column = width / PAGE_SIZE;
       rows.forEach((name, i) => {
         const x = (i + .5) * column;
         ctx.fillStyle = '#193542';
-        ctx.fillRect(i * column + 10, 94, column - 20, 148);
+        ctx.fillRect(i * column + 13, 123, column - 26, 231);
         ctx.fillStyle = '#96bdbb';
         ctx.font = '600 28px system-ui, sans-serif';
-        ctx.fillText(String(i + 1).padStart(2, '0'), x, 120);
+        ctx.fillText(String(i + 1).padStart(2, '0'), x, 167);
         ctx.fillStyle = '#ecfff5';
-        ctx.font = '700 42px system-ui, "PingFang SC", sans-serif';
-        ctx.fillText(name, x, 184, column - 46);
+        ctx.font = '700 52px system-ui, "PingFang SC", sans-serif';
+        ctx.fillText(name, x, 254, column - 46);
       });
     });
   };
 }
 
 function buildHangar(scene, palette) {
-  const { floor, wall, beam, dark, amber, light, rail } = palette;
+  const { floor, wall, beam, dark, amber, rail } = palette;
   const room = new THREE.Group();
   const block = (...args) => mesh(room, cube, ...args);
-  block(floor, 0, -.21, 2, 27, .4, 23);
-  block(wall, 0, 4.53, -6.5, 26, 9.1, .5);
-  block(dark, -12.1, 4.4, -2.7, .5, 8.8, 7.55);
-  block(dark, 12.1, 4.4, -2.7, .5, 8.8, 7.55);
-  for (const x of [-11.4, -7.1, 0, 7.1, 11.4]) {
-    block(beam, x, 4.4, -6.17, .35, 8.8, .38);
-    block(beam, x, 7.25, -2.85, .38, .34, 6.8);
+  const { width, back, front } = HANGAR;
+  block(floor, 0, -.216, (front + back) / 2, width, .4, front - back);
+  block(wall, 1.47, 3.43, -6.05, 17.65, 6.86, .5);
+  for (const x of [-6.9, 0, 7.1, 11.4]) {
+    block(beam, x, 3.41, -5.76, .35, 6.82, .38);
     block(amber, x, .36, -6.0, .35, .09, .1);
-  }
-  for (const z of [-5.4, -1.4, 2.75]) {
-    block(beam, 0, 7.32, z, 24, .27, .48);
-    for (const x of [-8.2, -4.1, 0, 4.1, 8.2]) block(light, x, 7.13, z, 2.7, .06, .19);
-  }
-  for (const x of [-9.25, 9.25]) {
-    block(dark, x, 4.5, -6.19, 3.64, 5.76, .15);
-    for (const y of [2.44, 3.31, 4.18, 5.05, 5.92, 6.79]) block(beam, x, y, -6.02, 3.4, .14, .14);
-    block(rail, x, 1.13, -5.98, 3.4, .07, .17);
   }
   for (const z of [-4, -.85, 2.3, 5.45, 8.6]) block(beam, 0, .009, z, 25, .015, .029);
   for (const x of [-10.8, -7.7, -4.6, -1.5, 1.6, 4.7, 7.8, 10.9]) block(beam, x, .01, 3, .029, .016, 17);
@@ -90,7 +80,7 @@ function buildHangar(scene, palette) {
   }
 
   // 榜面和停放架是独立高度，火箭在两者之间升降。
-  block(dark, .18, 3.86, -5.73, 10.65, 5.4, .27);
+  block(dark, .18, 3.59, -5.73, 10.65, 4.85, .27);
   for (let i = 0; i < PAGE_SIZE; i++) {
     const x = slotX(i);
     block(beam, x, .57, -3.86, 1.83, .43, 2.1);
@@ -166,11 +156,14 @@ function rocket(scene, palette) {
 export function createInterior({ engine, runtime, showDetail, markTransaction }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#182b38');
-  scene.fog = new THREE.Fog('#223543', 21, 48);
-  const camera = new THREE.PerspectiveCamera(47, 1, .1, 65);
-  camera.position.set(.75, 7.55, 16.9);
-  camera.lookAt(-.56, 2.49, -2.7);
+  scene.fog = new THREE.Fog('#26353b', 30, 75);
+  const camera = new THREE.PerspectiveCamera(57, 1, .1, 97);
+  camera.position.set(1.05, 8.05, 26.25);
+  camera.lookAt(1.75, 8.57, -4.6);
   addInteriorLights(scene);
+  const key = new THREE.DirectionalLight('#ffe2b6', 1.28);
+  key.position.set(-5, 13, 6);
+  scene.add(key);
   for (const [color, intensity, x, y, z] of [
     ['#9ec7dc', 74, 4.9, 5.65, -2.1], ['#ffc18c', 83, -7.3, 5.65, -.45], ['#ffe2ba', 59, 5.25, 5.65, 3.3],
   ]) {
@@ -179,13 +172,14 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     scene.add(light);
   }
   const palette = {
-    floor: surface('#405260'), wall: surface('#3d5366'), beam: surface('#526f7b', { metalness: .25 }),
+    floor: surface('#394245'), wall: surface('#444e53'), beam: surface('#536266', { metalness: .25 }),
     dark: surface('#233442'), silver: surface('#cbded8', { metalness: .24, emissive: '#70ffde', emissiveIntensity: 0 }),
     amber: surface('#d98c50', { emissive: '#e07936', emissiveIntensity: .22 }),
-    rail: lit('#6cb6ac'), light: lit('#c3f1e9'),
+    rail: lit('#81aaa2'),
   };
   const board = buildHangar(scene, palette);
   dressHangar(scene, palette, platform);
+  buildLaunchTower(scene, palette);
   const paintLeaderboard = buildLeaderboard(scene);
   const racks = Array.from({ length: PAGE_SIZE }, () => rocket(scene, palette));
   let moving = rocket(scene, palette);

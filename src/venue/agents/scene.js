@@ -8,19 +8,20 @@ import { eventKey } from '../hourly.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { dressAgency, dressServiceWing } from './props.js';
+import { dressRegistry } from './architecture.js';
 import { DRAWER_LIMIT } from './rules.js';
 
 const WINDOWS = [-1.5, 4.4, 10.3];
 const CAPACITY = 8;
 const WINDOW_FOR = { agentRegistration: 0, agentMetadata: 1, agentFeedback: 2, agentValidation: 2 };
 const PALETTE = ['#f9aa66', '#79cbd4', '#db8d88', '#83c5a5', '#c9a7d5', '#e5c77e'];
-const GRADE = { ...VENUE_GRADE, exposure: 1.14, bloom: [.28, .39, .94], vig: .38 };
+const GRADE = { ...VENUE_GRADE, exposure: 1.04, bloom: [.28, .43, .94], vig: .38 };
 const QUEUE_AT = [-5.3, 2.8];
 const clamp = THREE.MathUtils.clamp;
 const ease = value => value * value * (3 - 2 * value);
 const drawerX = i => -12.2 + (i % 12) * .65;
 const drawerY = i => 5.38 - Math.floor(i / 12) * .47;
-const HALL = { left: -14.7, right: 20.9, back: -7.6, front: 25.7 };
+const HALL = { left: -14.7, right: 20.9, back: -7.6, front: 34, height: 19.8 };
 
 function floorTexture() {
   return canvasTexture(768, 512, (ctx, w, h) => {
@@ -60,9 +61,8 @@ function buildHall(scene) {
   const centerX = (HALL.right + HALL.left) / 2, centerZ = (HALL.front + HALL.back) / 2;
   const floor = mesh(scene, plane, new THREE.MeshBasicMaterial({ map: floorTexture() }), centerX, -.02, centerZ, width, depth);
   floor.rotation.x = -Math.PI / 2;
-  place(wall, centerX, 4.05, HALL.back, width, 8.1, .35);
-  place(wall, centerX, 4.05, HALL.front, width, 8.1, .35);
-  place(surface('#474640', { emissive: '#2b211b', emissiveIntensity: .46 }), centerX, 8.30, centerZ, width, .34, depth);
+  for (const z of [HALL.back, HALL.front]) place(wall, centerX, HALL.height / 2, z, width, HALL.height, .35);
+  place(dark, centerX, HALL.height, centerZ, width, .38, depth);
   place(metal, centerX, 8.07, -6.98, width, .15, .73);
   place(dark, centerX, .30, -7.35, width, .60, .28);
   place(dark, centerX, 7.41, -6.86, width, 1.2, 1.15);
@@ -71,7 +71,8 @@ function buildHall(scene) {
     place(metal, x, 3.8, -6.98, .30, 7.6, .80);
     place(pale, x, 3.8, -6.54, .041, 7.3, .043);
   }
-  place(wall, HALL.right, 4.07, centerZ, .35, 8.14, depth);
+  place(wall, HALL.right, HALL.height / 2, centerZ, .35, HALL.height, depth);
+  place(wall, HALL.left, (HALL.height + 8.1) / 2, centerZ, .35, HALL.height - 8.1, depth);
   place(wall, HALL.left, 4.07, -2.9, .35, 8.14, 9.4);
   place(wall, HALL.left, 4.07, (4.55 + HALL.front) / 2, .35, 8.14, HALL.front - 4.55);
   place(wall, HALL.left, 5.97, 3.16, .35, 4.35, 2.98);
@@ -80,11 +81,6 @@ function buildHall(scene) {
   place(metal, -14.7, 3.82, 3.16, .46, .21, 2.98);
   place(pale, -14.44, 3.68, 3.16, .055, .062, 2.56);
   place(metal, -14.7, .027, 3.16, .65, .051, 2.62);
-
-  for (const x of [-9.5, -.6, 8.4]) {
-    place(dark, x, 8.02, -2.9, 5.65, .21, 2.36);
-    for (const z of [-3.6, -2.4]) place(ice, x, 7.888, z, 5.22, .052, .31);
-  }
 
   place(dark, -8.62, 3.47, -7.12, 8.55, 4.60, .54);
   place(metal, -8.62, 1.31, -6.79, 8.42, .24, .52);
@@ -101,7 +97,8 @@ function buildHall(scene) {
   const header = sign(scene, 10.75, .76, 4.4, 7.46, -6.21,
     { aspectCorrect: true, fill: '#15212a', ink: '#dcefe6', border: '#688585', size: 101 });
   header.paint(() => t('cityPlace_agents'));
-  const board = sign(scene, 9.50, 1.27, 4.35, 5.98, -5.55,
+  place(dark, 4.35, 5.98, -5.69, 11.15, 1.63, .33);
+  const board = sign(scene, 10.95, 1.47, 4.35, 5.98, -5.50,
     { aspectCorrect: true, fill: '#102129', ink: '#ffcf8e', border: '#998166', size: 99 });
   const labels = ['agentRegistration', 'agentMetadata', 'agentFeedback'];
   for (const [i, x] of WINDOWS.entries()) {
@@ -241,10 +238,10 @@ function visitorPose(clock, index) {
 export function createInterior({ engine, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#262624');
-  // 将主体对准抽屉左侧的可用区域。
-  const camera = new THREE.PerspectiveCamera(52, 1, .1, 80);
-  camera.position.set(10.2, 6.65, 24.8);
-  camera.lookAt(5.5, 3.25, -4.2);
+  // 保留右侧流水抽屉的可用区域，同时收进上层档案和顶光。
+  const camera = new THREE.PerspectiveCamera(49, 1, .1, 90);
+  camera.position.set(10.6, 8.25, 31.7);
+  camera.lookAt(6.3, 8.8, -5.12);
   scene.add(new THREE.HemisphereLight('#ffead1', '#61554b', 1.73));
   const fill = new THREE.DirectionalLight('#ffe6cc', 1.36);
   fill.position.set(1, 7, 5);
@@ -262,6 +259,7 @@ export function createInterior({ engine, showDetail }) {
   const { board, drawers, indicators, stars } = buildHall(scene);
   dressAgency(scene, WINDOWS, { drawerX, drawerY, drawerLimit: DRAWER_LIMIT });
   dressServiceWing(scene, HALL.right);
+  dressRegistry(scene, HALL);
   // 档案墙、取号机以及三个窗口（含向前伸出的台面）的外角。
   const focusPoints = [
     [[-12.895, -4.345], [1.1, 6.415], [-7.39, -6.41]],

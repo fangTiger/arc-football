@@ -38,7 +38,7 @@ export default {
   ],
   agents: [
     facility('archive', 0, ['代理档案墙', 'Agent archive'], ['档案墙归集已观察到的代理注册记录。', 'The archive collects observed agent registrations.'], [-8.62, 6.08, -6.66, 7.8, .67, .12]),
-    facility('board', 0, ['事务所公告牌', 'Office board'], ['公告牌汇总事务所本时段的登记读数。', 'The board summarizes registrations for the current period.'], [4.35, 5.98, -5.55, 9.5, 1.27, .08]),
+    facility('board', 0, ['事务所公告牌', 'Office board'], ['公告牌汇总事务所本时段的登记读数。', 'The board summarizes registrations for the current period.'], [4.35, 5.98, -5.50, 10.95, 1.47, .08]),
     facility('windows', 0, ['登记窗口', 'Registration windows'], ['登记窗口将代理登记和评分事件演成柜台业务。', 'These windows stage agent registration and scoring as counter service.'], ...[-1.5, 4.4, 10.3].map(x => [x, 4.53, -5.32, 3.7, .56, .1])),
   ],
 };
