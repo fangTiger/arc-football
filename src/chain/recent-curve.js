@@ -16,21 +16,63 @@ function validMinute(minute, start, last) {
       && Number.isFinite(event.amount) && event.amount >= 0 && event.amount <= 1e15);
 }
 
-export async function loadRecentCurve(net, { fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = 250_000 } = {}) {
+function retryDelay(response, now, fallback) {
+  const header = response.headers.get('Retry-After')?.trim();
+  if (!header) return fallback;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now();
+  return Number.isFinite(ms) ? Math.max(1000, ms) : fallback;
+}
+
+function waitForRetry(ms, signal) {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+export async function loadRecentCurve(net, { fetch = globalThis.fetch, now = Date.now, signal,
+  timeoutMs = 15_000, totalTimeoutMs = 360_000, retryDelayMs = 35_000 } = {}) {
   if (net !== 'mainnet') return;
   try {
-    return await withDeadline(timeoutMs, async active => {
-      const response = await fetch('/api/recent?curve=', { signal: active });
-      if (!response.ok) return;
-      const data = await response.json();
-      active.throwIfAborted();
-      const at = now();
-      if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== 'curve'
-          || typeof data.sampled !== 'boolean' || !fresh(data.generatedAt, at) || !fresh(data.toMs, at)
-          || !timeValue(data.fromMs) || data.toMs - data.fromMs !== RECENT_CURVE_MINUTES * RECENT_MINUTE_MS
-          || !Array.isArray(data.minutes) || data.minutes.length !== RECENT_CURVE_MINUTES
-          || !data.minutes.every((minute, i) => validMinute(minute, data.fromMs + i * RECENT_MINUTE_MS, i === data.minutes.length - 1))) return;
-      return data;
+    return await withDeadline(totalTimeoutMs, async active => {
+      for (;;) {
+        const result = await withDeadline(timeoutMs, async requestSignal => {
+          const response = await fetch('/api/recent?curve=', { signal: requestSignal });
+          requestSignal.throwIfAborted();
+          if (response.status === 503) {
+            void response.body?.cancel().catch(() => {});
+            return { wait: retryDelay(response, now, retryDelayMs) };
+          }
+          const data = await response.json().catch(() => undefined);
+          requestSignal.throwIfAborted();
+          if (data?.warming === true) return { wait: retryDelay(response, now, retryDelayMs) };
+          if (response.ok) return { data };
+        }, active).catch(error => {
+          active.throwIfAborted();
+          if (error.name === 'TimeoutError') return { wait: retryDelayMs };
+          throw error;
+        });
+        if (result?.wait !== undefined) {
+          await waitForRetry(Math.min(result.wait, totalTimeoutMs), active);
+          continue;
+        }
+        const data = result?.data;
+        const at = now();
+        if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== 'curve'
+            || typeof data.sampled !== 'boolean' || !fresh(data.generatedAt, at) || !fresh(data.toMs, at)
+            || !timeValue(data.fromMs) || data.toMs - data.fromMs !== RECENT_CURVE_MINUTES * RECENT_MINUTE_MS
+            || !Array.isArray(data.minutes) || data.minutes.length !== RECENT_CURVE_MINUTES
+            || !data.minutes.every((minute, i) => validMinute(minute, data.fromMs + i * RECENT_MINUTE_MS, i === data.minutes.length - 1))) return;
+        return data;
+      }
     }, signal);
   } catch { return undefined; }
 }

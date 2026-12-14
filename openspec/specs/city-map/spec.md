@@ -829,6 +829,12 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **WHEN** 总览未能取得有效曲线
 - **THEN** 时光机继续使用页面内记录及可用的场所快照，覆盖达到两分钟时可用
 
+#### Scenario: 曲线正在后台准备
+
+- **WHEN** 曲线请求返回 HTTP 503 或响应标记为准备中
+- **THEN** 页面 SHALL 按 `Retry-After` 进行短请求重试，并将总等待限制在约六分钟
+- **AND** 页面 SHALL 响应外部中止信号，准备期间继续使用页面内记录及可用的场所快照，取得完整曲线后按现有方式合并
+
 ### Requirement: 城市总览时光机
 
 城市总览 MUST 提供双语时光机入口与 T 快捷键，回放代码和样式按需加载。漫游、场所内和 TV 模式均 MUST 隐藏入口。

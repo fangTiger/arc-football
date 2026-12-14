@@ -10,6 +10,8 @@ const FRESH_MS = 120_000;
 const BLOCK_BYTES = 16_000;
 const MAP_BACKGROUND_MS = 18_000;
 const MAP_RETRY_MS = 5_000;
+const CURVE_RETRY_SECONDS = 35;
+const CURVE_BACKOFF_MS = [2000, 4000, 8000];
 const hash = /^0x[\da-f]{64}$/i;
 const hex = block => '0x' + block.toString(16);
 const quantity = value => /^0x[\da-f]+$/i.test(value) ? Number(value) : NaN;
@@ -41,7 +43,8 @@ function pageLogs(result, from, to) {
     if (log?.removed) return false;
     const block = quantity(log?.blockNumber), index = quantity(log?.logIndex);
     if (!Number.isSafeInteger(block) || block < from || block > to || !Number.isSafeInteger(index)
-        || !hash.test(log?.transactionHash) || !Array.isArray(log.topics) || typeof log.data !== 'string'
+        || !hash.test(log?.transactionHash) || !Array.isArray(log.topics)
+        || log.topics.some(topic => typeof topic !== 'string') || typeof log.data !== 'string'
         || typeof log.address !== 'string') throw fail();
     const key = log.transactionHash.toLowerCase() + ':' + index;
     if (seen.has(key)) return false;
@@ -52,7 +55,7 @@ function pageLogs(result, from, to) {
 
 /** 实例内共享扫描结果、链头及上游并发额度。 */
 export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350,
-  curveIntervalMs = minIntervalMs ? 1050 : 0 } = {}) {
+  curveIntervalMs = minIntervalMs ? 1050 : 0, curveDeadlineMs = 245_000, curveSleep = delay } = {}) {
   const latest = new Map(), mapLatest = new Map(), flights = new Map(), starts = new Map();
   const waiting = [];
   let active = 0, blockedUntil = 0, id = 0, sendAfter = 0, rpcTimer;
@@ -83,10 +86,11 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     blockedUntil = Math.max(blockedUntil, now() + 1000 * Math.min(60, Math.max(30, Number.isFinite(seconds) ? seconds : 45)));
   }
 
-  function rpc(method, params, limit, signal, onBytes, priority = false) {
+  function rpc(method, params, limit, signal, { onBytes, priority = false, onStart } = {}) {
     return new Promise((resolve, reject) => {
       const request = { signal, resolve, reject, priority, async run() {
         return withDeadline(timeoutMs, async requestSignal => {
+          onStart?.();
           const response = await fetch(NETS.mainnet.rpc, { method: 'POST', redirect: 'error',
             headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
             body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
@@ -126,7 +130,9 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
 
   async function blockAt(tag, signal) {
     let bytes;
-    const result = await rpc('eth_getBlockByNumber', [tag, false], BLOCK_BYTES, signal, used => { bytes = used; }, true);
+    const result = await rpc('eth_getBlockByNumber', [tag, false], BLOCK_BYTES, signal, {
+      onBytes: used => { bytes = used; }, priority: true,
+    });
     const block = quantity(result?.number), time = quantity(result?.timestamp) * 1000;
     if (!Number.isSafeInteger(block) || !Number.isSafeInteger(time) || time <= 0
         || (tag !== 'latest' && block !== Number(tag))) throw fail();
@@ -155,23 +161,48 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
 
   const curve = createCurve({ headAt, startAt, now, async readLogs(filter, from, to, signal) {
     // 曲线冷回扫单独限速，保留场所明细原有的发送节奏。
-    const time = performance.now(), wait = Math.max(0, curveAfter - time);
-    curveAfter = time + wait + curveIntervalMs;
+    const wait = curveAfter - performance.now();
     if (wait > 0) await delay(Math.ceil(wait), undefined, { signal });
-    const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], 256_000, signal);
+    const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], 256_000, signal, {
+      onStart: () => { curveAfter = performance.now() + curveIntervalMs; },
+    });
     return pageLogs(result, from, to);
   } });
 
+  async function retryCurveRead(read, signal, deadline) {
+    let backoff = 0;
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      let wait = Math.max(backoff, blockedUntil - now());
+      while (wait > 0) {
+        if (performance.now() + wait + timeoutMs >= deadline) throw fail();
+        await curveSleep(wait, undefined, { signal });
+        signal.throwIfAborted();
+        wait = blockedUntil - now();
+      }
+      try {
+        const result = await read();
+        signal.throwIfAborted();
+        return result;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (attempt >= CURVE_BACKOFF_MS.length) throw error;
+        backoff = CURVE_BACKOFF_MS[attempt];
+      }
+    }
+  }
+
   const curveAvailable = body => body && now() - body.toMs <= RECENT_MAX_AGE && now() - body.generatedAt <= RECENT_MAX_AGE;
-  function getCurve(waitUntil) {
+  async function getCurve(waitUntil) {
     const previous = curve.cached;
     if (curveAvailable(previous) && now() - previous.generatedAt < FRESH_MS) return previous;
-    const task = single('curve', signal => curve.refresh(signal), 245_000);
-    waitUntil?.(task.catch(() => {}));
-    return task.catch(error => {
-      if (curveAvailable(previous)) return previous;
-      throw error;
-    });
+    const task = single('curve', signal => {
+      const deadline = performance.now() + curveDeadlineMs;
+      return curve.refresh(signal, read => retryCurveRead(read, signal, deadline));
+    }, curveDeadlineMs).catch(() => undefined);
+    waitUntil?.(task);
+    if (!curveAvailable(previous)) return;
+    return await task ?? (curveAvailable(previous) ? previous : undefined);
   }
 
   async function scan(scope, signal, { map = false, seed } = {}) {
@@ -198,7 +229,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
         const finishPage = !firstFilter;
         firstFilter = false;
         const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }],
-          logBudget - bytes, signal, used => { bytes += used; }, !map || finishPage);
+          logBudget - bytes, signal, { onBytes: used => { bytes += used; }, priority: !map || finishPage });
         if (!Array.isArray(result)) throw fail();
         for (const log of result) logs.push(log);
       }
@@ -337,9 +368,11 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     if (method !== 'GET') return reply(405, { error: 'method' }, { Allow: 'GET' });
     try {
       const scope = scopeOf(query);
-      if (scope === 'curve') return reply(200, {
-        version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...await getCurve(waitUntil),
-      });
+      if (scope === 'curve') {
+        const body = await getCurve(waitUntil);
+        return body ? reply(200, { version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...body })
+          : reply(503, { warming: true, progress: curve.progress }, { 'Retry-After': String(CURVE_RETRY_SECONDS) });
+      }
       const { generatedAt, venues, coverage, events, partial } = scope === 'map'
         ? await aggregate(waitUntil) : await getVenue(scope);
       const body = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt,
