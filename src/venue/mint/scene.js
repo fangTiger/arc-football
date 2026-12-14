@@ -20,7 +20,7 @@ import {
 const { Vector3, MathUtils } = THREE;
 const { clamp, damp, smoothstep } = MathUtils;
 const view = (position, target, fov) => ({ position: new Vector3(...position), target: new Vector3(...target), fov });
-const overview = view([-8, 8.5, 19.4], [-8.1, 4.25, -2.8], 63);
+const overview = view([-7.3, 11.1, 35.5], [-3.0, 8.9, -7.8], 60);
 const shots = {
   press: view([-9.8, 6.5, 11.6], [-12.3, 5.8, -3.8], 52),
   furnace: view([8.6, 8, 11], [12.8, 6.5, -7], 46),
@@ -436,6 +436,7 @@ export function createInterior({ markTransaction, engine, showReport, showDetail
       const action = queue.next(time);
       if (action) activate(action);
     }
+    hall.crane.position.z = motion.matches ? -13 : -13 + Math.sin(time * .14) * 5.3;
     cameraUpdate(dt, now);
     updateEffects(dt);
     updateCoins(dt);

@@ -66,7 +66,7 @@ test('借贷行两档外观都保留六根门廊立柱和低矮穹顶', t => {
       piece.geometry.parameters.height >= 8 && piece.position.z > 12);
     assert.equal(columns.length, 6);
     const dome = group.children.find(piece => piece.geometry?.type === 'SphereGeometry');
-    assert.ok(dome && dome.position.y + dome.scale.y < anchor.y);
+    assert.ok(dome && dome.position.y + dome.scale.y >= 33 && dome.position.y + dome.scale.y < anchor.y);
   }
 });
 

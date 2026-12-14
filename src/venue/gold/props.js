@@ -28,7 +28,7 @@ export function addStoneFloor(scene) {
   });
   texture.anisotropy = 4;
   const stone = surface('#d4d4dc', { map: texture, metalness: .14, roughness: .31 });
-  mesh(scene, new THREE.PlaneGeometry(26, 21).rotateX(-Math.PI / 2), stone, 0, -.01, 3.3);
+  mesh(scene, new THREE.PlaneGeometry(28, 32).rotateX(-Math.PI / 2), stone, 0, -.01, 9.1);
 }
 
 function certificates(scene, brass) {

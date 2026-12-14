@@ -2300,7 +2300,7 @@ async function verifyMint(page, rpc) {
   await page.waitForFunction(() => {
     const { queued, effects, coins } = window.__debug.venue('mint').animation;
     return queued === 0 && effects === 0 && coins === 0
-      && Math.abs(window.__debug.place().camera[2] - 19.4) < .04;
+      && Math.abs(window.__debug.place().camera[2] - 35.5) < .04;
   });
   await clickFacility(page, 'mint', 'bridge');
   await detail.getByRole('heading', { name: '跨链传送带 · 本期' }).waitFor();

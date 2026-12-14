@@ -4,6 +4,8 @@ import { Box3, Color, InstancedMesh, Matrix4, MeshBasicMaterial, PerspectiveCame
 import { setLang, lang } from '../src/i18n.js';
 import { createCityControls, OVERVIEW } from '../src/world/controls.js';
 import { LAYOUT } from '../src/world/catalog.js';
+import { BUILDERS, setPlaceQuality } from '../src/world/places.js';
+import { buildLending } from '../src/venue/lending/exterior.js';
 import * as exteriors from '../src/world/exteriors.js';
 import { portYard } from '../src/world/port-yard.js';
 import { t as cityText } from '../src/world/i18n-city-common.js';
@@ -24,7 +26,7 @@ function mockCanvas(t, arcs) {
     clearRect() {}, fillRect() {}, strokeRect() {}, putImageData() {},
     fillText(value) { strings.push(value); },
     save() {}, restore() {}, translate() {}, drawImage() {},
-    beginPath() {}, moveTo() {}, lineTo() {}, fill() {}, stroke() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, scale() {}, fill() {}, stroke() {},
     arc(...args) { arcs?.push(args); },
     getImageData() { return {}; },
     createLinearGradient: () => ({ addColorStop() {} }),
@@ -606,4 +608,69 @@ test('邮局保留原招牌并使用无字的原创信封徽灯', t => {
     assert.ok(levels.every(level => level > 0 && level < .25) &&
       levels[1] > levels[0] && levels[1] > levels[2], '光板保持低亮度，中央一格略亮');
   }
+});
+
+test('金融区三座地标在两档画质保留扩建体量和远景轮廓', t => {
+  mockCanvas(t);
+  t.after(() => setPlaceQuality('high'));
+  for (const quality of ['high', 'low']) {
+    setPlaceQuality(quality);
+    for (const [id, build, height, span] of [
+      ['vault', BUILDERS.vault, 35, 43],
+      ['mint', BUILDERS.mint, 39, 65],
+      ['lending', () => buildLending(quality), 30, 50],
+    ]) {
+      const { group } = build();
+      const bounds = new Box3();
+      group.traverse(object => {
+        if (object.isMesh && !object.userData.groundGlow) bounds.expandByObject(object, true);
+      });
+      assert.ok(bounds.max.y >= height, id + ' 冠顶达到约定高度');
+      assert.ok(bounds.max.x - bounds.min.x >= span, id + ' 主体与前庭形成足够宽度');
+      bake(group);
+      const { far, update } = createVenueLod(id, group);
+      update(new Vector3(1600, 0, 1600));
+      assert.ok(far.visible && far.children.length <= 2 && far.children.length > 0, id + ' 切到远景后保持合批外观');
+      assert.ok(new Box3().setFromObject(far).max.y >= height, id + ' 远景网格保留冠顶或烟囱');
+
+    }
+  }
+});
+
+test('造币厂两翼与锯齿天窗延伸厂区，同时保留地块及中央前庭', t => {
+  mockCanvas(t);
+  t.after(() => setPlaceQuality('high'));
+  const site = sites.find(land => land.id === 'mint');
+  for (const quality of ['high', 'low']) {
+    setPlaceQuality(quality);
+    const { group } = BUILDERS.mint();
+    group.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(group, true);
+    assert.ok(bounds.min.x < -49 && bounds.max.x > 49 && bounds.min.z < -31, '左右两翼及后场增加实体体量');
+    const point = new Vector3();
+    group.traverse(object => {
+      if (!object.isMesh || object.userData.groundGlow || object.userData.bigGlow) return;
+      const { position } = object.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position, i).applyMatrix4(object.matrixWorld);
+        const u = site.cos * point.x + site.sin * point.z, v = -site.sin * point.x + site.cos * point.z;
+        assert.ok(u > site.left + 3 && u < site.right - 3 && v > site.back + 3 && v < site.front - 3,
+          '厂房构件给地块边缘留出道路净空 ' + u.toFixed(2) + ', ' + v.toFixed(2));
+        assert.ok(point.z < 27 || Math.abs(point.x) > 10 || point.y < 4, '中央前庭保留开敞视线');
+      }
+    });
+    assert.ok(group.getObjectByName('造币厂锯齿天窗')?.children.some(mesh => mesh.material.isMeshBasicMaterial), '屋顶保留暖橙采光面');
+  }
+});
+
+test('金库铜穹顶有分片贴图，台阶和柱廊补光合批', t => {
+  mockCanvas(t);
+  setPlaceQuality('high');
+  const { group } = BUILDERS.vault();
+  const dome = group.getObjectByName('金库铜穹顶');
+  assert.ok(dome?.geometry.type === 'LatheGeometry', '穹顶有连续竖肋曲面');
+  assert.ok(dome.material.map?.isTexture && dome.material.emissiveMap?.isTexture);
+  exteriors.dressExterior('vault', group);
+  const wash = group.getObjectByName('金库入口暖光');
+  assert.ok(wash?.isInstancedMesh && wash.count >= 12 && wash.userData.groundGlow);
 });

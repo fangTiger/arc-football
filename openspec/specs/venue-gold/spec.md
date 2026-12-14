@@ -54,3 +54,10 @@ TBD - created by archiving change add-venue-gold-apartments. Update Purpose afte
 - **WHEN** 进场回填带来 60 笔成交
 - **THEN** 天平保持静止，成交动作次数为 0
 
+### Requirement: 金楼双层大厅
+金店室内 SHALL 展示两层挑空、红毯通道、沿纵深排列的发光长展柜和吊灯。成色检验区与现有 cirBTC 金价牌在后景可辨认，天平、熔炉和成交演出保留。
+
+#### Scenario: 查看金楼大堂
+- **WHEN** 从地图进入金店
+- **THEN** 默认画面可看到展柜、红毯与后景价格牌，原有称量和成交灯继续响应。
+

@@ -2,11 +2,13 @@ import { pickTarget } from '../interact.js';
 import { goldRow } from './hud.js';
 import { createAmbient, walk, work } from '../ambient.js';
 import { t } from '../../world/i18n-city.js';
+import { bake } from '../../world/kit.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bus } from '../../bus.js';
 import { batch, cube, disposeMarket, hash, instance, lit, mesh, sign, sparkField, surface } from '../market-scene.js';
 import { canvasTexture, createGlow, createWorker, VENUE_GRADE } from '../scene-kit.js';
+import { furnishGalleryHall } from '../gallery-hall.js';
 import { createGoldBoard } from './board.js';
 import { addGoldProps, addStoneFloor } from './props.js';
 import { goldSummary } from './rules.js';
@@ -31,10 +33,9 @@ function oak() {
 }
 
 function room(scene, wood, brass) {
-  const plaster = surface('#665143'), edge = surface('#201a16');
+  const plaster = surface('#5e473c', { emissive: '#473023', emissiveIntensity: .22 });
   addStoneFloor(scene);
   mesh(scene, cube, plaster, 0, 4.25, -6.3, 26, 8.5, .35);
-  for (const x of [-12.6, 12.6]) mesh(scene, cube, plaster, x, 4.25, 2.9, .4, 8.5, 18);
   const panels = batch(scene, cube, wood, 24);
   const trim = batch(scene, cube, brass, 100);
   let trimIndex = 0;
@@ -50,20 +51,14 @@ function room(scene, wood, brass) {
   }
   mesh(scene, cube, wood, 0, 3.04, -5.97, 25.5, .19, .42);
   mesh(scene, cube, brass, 0, 3.14, -5.72, 25.5, .037, .04);
-  // 连续的木格顶、灯盘和局部照明把视线引向数据牌与三个工作区。
-  mesh(scene, cube, edge, 0, 8.38, 1, 26, .3, 16);
-  const rafters = batch(scene, cube, wood, 27);
-  for (let i = 0; i < 19; i++) instance(rafters, i, (i - 9) * 1.28, 8.14, 1, .155, .22, 14.5);
-  for (let i = 0; i < 8; i++) instance(rafters, i + 19, 0, 8.1, i * 1.92 - 5.8, 25, .23, .16);
-  const dome = new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2);
-  const disk = new THREE.CylinderGeometry(1, 1, 1, 36);
-  const diffuser = lit('#ffdda1');
-  for (const [x, z] of [[-4.8, -1.9], [0, -2.5], [4.8, -1.9]]) {
-    mesh(scene, disk, brass, x, 8.01, z, .25, .1, .25);
-    mesh(scene, disk, brass, x, 7.64, z, .043, .74, .043);
-    mesh(scene, dome, brass, x, 7.24, z, .76, .54, .76);
-    mesh(scene, disk, brass, x, 7.23, z, .77, .06, .77);
-    mesh(scene, disk, diffuser, x, 7.19, z, .66, .05, .66);
+  furnishGalleryHall(scene, { width: 27.6, back: -6.52, front: 25.2, height: 16.6, gallery: 8.22,
+    trim: brass, walls: plaster, wood, warm: lit('#e5af70'), lampZ: [-1.9, 6.7] });
+  const carpet = surface('#581e29', { roughness: .9, emissive: '#922f37', emissiveIntensity: .21 });
+  const braid = surface('#b07d49', { roughness: .79, emissive: '#a35c3b', emissiveIntensity: .24 });
+  mesh(scene, cube, carpet, 0, .012, 9.25, 4.87, .036, 29.7);
+  for (const side of [-1, 1]) {
+    mesh(scene, cube, braid, side * 2.30, .035, 9.25, .045, .012, 29.3);
+    mesh(scene, cube, braid, side * 2.19, .035, 9.25, .024, .012, 29.3);
   }
 }
 
@@ -86,9 +81,9 @@ function counter(scene, x, z, width, wood, brass, velvet, glass) {
 
 function clock(scene, brass) {
   const plate = new THREE.CircleGeometry(.64, 48);
-  mesh(scene, plate, brass, -6.29, 6.06, -5.58, 1.12, 1.12);
+  mesh(scene, plate, brass, -6.9, 6.06, -5.58, 1.12, 1.12);
   const face = canvasTexture(256, 256);
-  mesh(scene, plate, new THREE.MeshBasicMaterial({ map: face.texture }), -6.29, 6.06, -5.55);
+  mesh(scene, plate, new THREE.MeshBasicMaterial({ map: face.texture }), -6.9, 6.06, -5.55);
   let minute;
   return () => {
     const time = new Date();
@@ -122,9 +117,9 @@ function clock(scene, brass) {
 export function createInterior({ markTransaction, engine, showDetail }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2e211a');
-  const camera = new THREE.PerspectiveCamera(41, 1, .1, 72);
-  camera.position.set(.15, 4.65, 15.7);
-  camera.lookAt(0, 2.9, .1);
+  const camera = new THREE.PerspectiveCamera(44, 1, .1, 72);
+  camera.position.set(.15, 6.85, 24.6);
+  camera.lookAt(0, 6.7, -.9);
   const wood = oak(), brass = surface('#b38544', { metalness: .74, roughness: .31 });
   const velvet = surface('#531c25', { roughness: .98 }), redInset = surface('#211719');
   const gold = surface('#efb841', { metalness: .86, roughness: .23 });
@@ -159,6 +154,20 @@ export function createInterior({ markTransaction, engine, showDetail }) {
 
   const board = createGoldBoard(scene, brass, wood);
   const updateClock = clock(scene, brass);
+  const sideCases = new THREE.Group();
+  scene.add(sideCases);
+  const displayedBars = batch(scene, new THREE.CylinderGeometry(.32, .38, .13, 4).rotateY(Math.PI / 4), gold, 216);
+  const lamp = lit('#ecb573');
+  const caseLights = batch(scene, cube, lamp, 6);
+  for (const x of [-8.25, 8.25]) for (const z of [6.9, 12.15, 17.4]) {
+    counter(sideCases, x, z, 5.35, wood, brass, velvet, glass);
+    instance(caseLights, caseLights.count, x, 2.315, z + .82, 5.2, .028, .045);
+    for (let i = 0; i < 36; i++) {
+      instance(displayedBars, displayedBars.count, x + (i % 9 - 4) * .48, 1.42 + (i % 3) * .021,
+        z + (Math.floor(i / 9) - 1.5) * .37, 1, 1, .72, i % 5 ? '#ffdc93' : '#daa75f', -.12);
+    }
+  }
+  bake(sideCases);
   for (const x of [-7.7, 7.7]) counter(scene, x, 1.9, 4.75, wood, brass, velvet, glass);
   const tradeCounter = new THREE.Group();
   tradeCounter.position.z = 1.7;
@@ -326,7 +335,7 @@ export function createInterior({ markTransaction, engine, showDetail }) {
       scale.update(now);
       sparks.update(now);
       camera.position.x = .15 + Math.sin(time * .00041) * .25;
-      camera.lookAt(0, 2.9, .1);
+      camera.lookAt(0, 6.7, -.9);
     },
     localize: board.localize,
     suspend() { animation = null; queue.length = 0; scale.suspend(); },

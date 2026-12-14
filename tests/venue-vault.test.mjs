@@ -112,10 +112,12 @@ test('金库在地图上开放', async () => {
   assert.equal(LAYOUT.find(place => place.id === 'vault').status, 'live');
 });
 
-test('默认机位下运钞车全程避开表盘，在中景完整入镜后驶离画面', () => {
+test('默认机位下运钞车全程避开表盘，在中景完整入镜后驶离画面', async () => {
+  const { VAULT_VIEW } = await import('../src/venue/vault/scene.js');
+  const { VAULT_DOOR_CENTER: [cx, cy, cz], VAULT_DOOR_SCALE: scale } = await import('../src/venue/vault/hall.js');
   const scene = new Scene();
   const van = createVehicleMeshes(scene, 1);
-  const camera = new PerspectiveCamera(48, 1440 / 900, .12, 66);
+  const camera = new PerspectiveCamera(VAULT_VIEW.fov, 1440 / 900, .12, 66);
   const matrix = new Matrix4();
   function vehicleBounds(progress, reverse) {
     const { x, y, z } = roadPath.getPointAt(progress);
@@ -133,11 +135,12 @@ test('默认机位下运钞车全程避开表盘，在中景完整入镜后驶�
     }
     return projected;
   }
-  for (const x of [-.18, .18]) for (const z of [14.71, 14.99]) {
-    camera.position.set(x, 4.27, z);
-    camera.lookAt(0, 3.85, -4.60);
+  const [ex, ey, ez] = VAULT_VIEW.eye;
+  for (const x of [ex - .18, ex + .18]) for (const z of [ez - .14, ez + .14]) {
+    camera.position.set(x, ey, z);
+    camera.lookAt(...VAULT_VIEW.target);
     camera.updateMatrixWorld();
-    const dialLeft = new Vector3(-1.49, 4.28, -4.94).project(camera).x;
+    const dialLeft = new Vector3(cx - 1.49 * scale, cy, cz + .67 * scale).project(camera).x;
     for (const reverse of [false, true]) {
       for (let i = 0; i <= 200; i++) assert.ok(vehicleBounds(i / 200, reverse).max.x < dialLeft);
       assert.ok(vehicleBounds(1, reverse).max.x < -1);
@@ -164,11 +167,11 @@ test('金库忽略另一接收人的等额铸造，晚到的 Gateway 原因可�
 });
 
 test('金库客户匀速进出并依次办理，换装点在默认机位画外', async () => {
-  const { createCustomerPose } = await import('../src/venue/vault/scene.js');
+  const { createCustomerPose, VAULT_VIEW } = await import('../src/venue/vault/scene.js');
   assert.equal(typeof createCustomerPose, 'function');
-  const camera = new PerspectiveCamera(48, 1440 / 900, .12, 66);
-  camera.position.set(0, 4.55, 14.05);
-  camera.lookAt(2.30, 2.85, -2.7);
+  const camera = new PerspectiveCamera(VAULT_VIEW.fov, 1440 / 900, .12, 66);
+  camera.position.set(...VAULT_VIEW.eye);
+  camera.lookAt(...VAULT_VIEW.target);
   camera.updateMatrixWorld();
   const sample = [createCustomerPose(0), createCustomerPose(10.5)];
   const writes = [0, 0], changes = [0, 0];

@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 import { dressing, lightPool, skyline } from '../interior-dressing.js';
-import { lit, surface } from '../market-scene.js';
+import { surface } from '../market-scene.js';
 
 export function dressLendingHall(scene, { bronze, stone, dark }, windows) {
-  dressing(scene, ({ box, cylinder, sphere, panel, graphic, label, ground }) => {
+  dressing(scene, ({ box, panel, graphic, label, ground }) => {
     const gilt = surface('#ba9862', { metalness: .38, roughness: .43 });
     const walnut = surface('#634b3b', { roughness: .52 });
     const cream = surface('#a7987e');
     const green = surface('#39524b');
     const reeded = surface('#2e433e');
-    const light = lit('#eac391');
     const glass = new THREE.MeshBasicMaterial({ color: '#bad4c9', transparent: true, opacity: .10, depthWrite: false });
     const night = graphic(1440, 320, skyline('finance'));
     const pool = graphic(128, 128, lightPool, { transparent: true });
@@ -60,30 +59,8 @@ export function dressLendingHall(scene, { bronze, stone, dark }, windows) {
       for (const y of [.48, 2.83]) box(gilt, side * 15.37, y, z, .04, .04, 1.36);
     }
 
-    // 两层内收的藻井框提供间接暖光，吊灯使用低面数切面玻璃。
-    for (const z of [-3.2, 4.4, 11.5]) for (const x of [-8, 0, 8]) {
-      box(reeded, x, 8.69, z, 7.5, .12, 6.6);
-      for (const side of [-1, 1]) {
-        box(walnut, x + side * 3.57, 8.51, z, .32, .26, 6.42);
-        box(walnut, x, 8.51, z + side * 3.04, 7.42, .26, .32);
-        box(gilt, x + side * 3.38, 8.54, z, .060, .039, 5.74);
-        box(gilt, x, 8.54, z + side * 2.86, 6.75, .039, .06);
-      }
-    }
     for (const x of [-10.8, -2.2, 6.25]) {
-      const z = 2.7, y = 7.11;
-      cylinder(bronze, x, 7.88, z, .082, 1.14, .082);
-      cylinder(gilt, x, 7.27, z, 1.00, .12, 1.00);
-      cylinder(bronze, x, y, z, 1.66, .13, 1.66);
-      cylinder(light, x, y - .078, z, 1.46, .056, 1.46);
-      sphere(light, x, y - .19, z, .46, .40, .46);
-      for (let i = 0; i < 12; i++) {
-        const angle = i * Math.PI / 6, dx = Math.cos(angle) * .71, dz = Math.sin(angle) * .71;
-        const length = i % 2 ? .32 : .44;
-        box(gilt, x + dx, y + .16, z + dz, .045, .30, .045);
-        sphere(light, x + dx, y - length * .5, z + dz, .12, length, .12);
-      }
-      ground(pool, x, .013, z, 7.1, 9.1);
+      ground(pool, x, .013, 2.7, 7.1, 9.1);
     }
 
     for (const [x, z, signX] of [[-13.75, 6.80, -13.75], [10.8, 7.10, 10.72]]) {

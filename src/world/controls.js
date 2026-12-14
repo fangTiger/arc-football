@@ -12,7 +12,7 @@ export const FLY = { minDur: 1.2, maxDur: 1.8, durPerM: 1 / 5000, liftK: .28, li
 
 const FRAME = { stadium: [30, 500], clock: [40, 560] };
 const APPROACH = {
-  lending: [[23, 51, 111], [10, 13, 16], 44],
+  lending: [[28, 62, 120], [14, 17, 9], 43],
   council: [[-28, 61, 115], [14, 14, 16], 43],
   // 从左前方略抬高机位，绕开右侧沿街楼，露出门厅、台阶和屋顶信标。
   agents: [[-33, 75, 126], [14, 25, 0], 43],
@@ -42,9 +42,9 @@ const APPROACH = {
   apartments: [[26, 78, 169], [9, 36, 9], 44],
   // 交易所：从左前方同时收进转角幕墙、入口广场与错层楼冠，右侧留给介绍卡。
   exchange: [[-206, 245, 318], [41, 110, 0], 51],
-  vault: [[12, 63, 111], [12, 10, 12], 44],
+  vault: [[12, 56, 123], [14, 20, 5], 43],
   // 抬高并后移厂区镜头，门卫岗与对街的人行道一并入画。
-  mint: [[23, 91, 134], [20, 17, 22], 47],
+  mint: [[24, 102, 145], [20, 20, 10], 43],
 };
 // 窄屏可用横幅较小，保留宽取景机位以收进前庭和建筑两翼。
 const NARROW_APPROACH = {
@@ -57,12 +57,15 @@ const NARROW_APPROACH = {
 };
 // 手机把介绍卡放在下方，镜头朝向前庭外缘，把地标留在画面上半部。
 const DRAWER_APPROACH = {
+  vault: [[4, 105, 151], [0, 1, 46], 68],
+  mint: [[8, 149, 193], [0, 4, 58], 76],
+  lending: [[9, 111, 156], [0, 1, 44], 72],
   fx: [[-24, 168, 218], [-5, 2, 84], 85],
   exchange: [[-190, 310, 430], [-46, 52, 105], 85],
 };
 const TOUR = [
   ['stadium', { pos: [420, 330, 560], target: [0, 15, 0], fov: 38 }],
-  ['finance', { pos: [-380, 300, 60], target: [-860, 110, -440], fov: 36 }],
+  ['finance', { pos: [-875, 745, -105], target: [-913, 37, -382], fov: 38 }],
   ['bridge', { pos: [260, 300, -640], target: [-260, 60, -1320], fov: 38 }],
   ['market', { pos: [1420, 430, 720], target: [900, 0, 120], fov: 38 }],
   ['arcade'],
@@ -246,8 +249,9 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     if (focus || flight?.id) go('map', { focus: null });
     district = id;
     const [x, z] = DISTRICTS[id].label;
+    const finance = TOUR[1][1];
     const view = id === 'harbor' ? { pos: [460, 1140, -120], target: [390, 20, -1100], fov: 53 }
-      : id === 'finance' ? TOUR[1][1] : id === 'market' ? TOUR[3][1]
+      : id === 'finance' ? { ...finance, fov: camera.aspect < .8 ? 69 : finance.fov } : id === 'market' ? TOUR[3][1]
       : { pos: [x + 380, 510, z + 540], target: [x, 35, z], fov: 38 };
     flyTo(view, null);
   }
@@ -261,7 +265,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     const enter = flight?.id === id && flight?.enter;
     flight = null;
     focus = places[id] ?? null;
-    controls.minDistance = ({ keys: 36, vending: 55, newsstand: 23, cinema: 35, lending: 39, workshop: 39, launchpad: 34, council: 58, agents: 34, gallery: 35, exchange: 48, vault: 32, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
+    controls.minDistance = ({ keys: 36, vending: 55, newsstand: 23, cinema: 35, lending: 48, workshop: 39, launchpad: 34, council: 58, agents: 34, gallery: 35, exchange: 48, vault: 48, mint: 55, gold: 38, apartments: 56, post: 48 })[id] ?? 120;
     controls.enabled = !locked && !hud.tv() && Boolean(listeners);
     engine.grade.uniforms.zoom.value = 0;
     engine.grade.uniforms.vig.value = .8;

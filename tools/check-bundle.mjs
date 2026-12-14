@@ -116,8 +116,10 @@ const chaseCityBudget = 700;
 const weatherMaterialBudget = 1_550;
 // 新手引导的双语文案、交互和模式接线随城市加载，实测城市分块增加约 1.26 kB gzip。
 const cityGuideBudget = 1_500;
+// 造币厂两翼、采光带和金库铜穹顶只随城市分块交付。
+const financeExteriorRoundTwoBudget = 1_650;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
 const weather = 'src/world/city-weather.js';
@@ -216,7 +218,9 @@ const vault = 'src/venue/vault/index.js';
 assert.ok(interiors.includes(vault), '金库应按需加载');
 assert.ok(!initial.includes(manifest[vault].file), '金库不能进入首包依赖');
 export const vaultGzip = budget('金库入口与样式', [manifest[vault].file, ...(manifest[vault].css ?? [])], 80_000);
-export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget);
+// 高厅、保险柜墙与延长的运钞通道只随金库入场加载。
+const vaultHallBudget = 350;
+export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget + vaultHallBudget);
 export const beforeVaultGzip = 206_248;
 log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
 
@@ -279,6 +283,8 @@ export const goldApartmentsGzip = {};
 const exchangeLanguageBudget = 512;
 // 三面屏墙、侧翼读数、倒影与中央舞台只随交易大厅加载。
 const exchangeHallBudget = 850;
+// 金店的挑空回廊和展柜在入场时加载，继续使用现有几何分块。
+const goldHallBudget = 1_450;
 for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['exchange', '交易所']]) {
   const entry = 'src/venue/' + id + '/index.js';
   assert.ok(interiors.includes(entry), label + '应按需加载');
@@ -288,7 +294,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const withDependenciesBytes = budget(label + '及所需分块',
     [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])],
     (id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget + exchangeHallBudget : 80_000) +
-      (id === 'apartments' ? 0 : facilityBudget));
+      (id === 'apartments' ? 0 : facilityBudget) + (id === 'gold' ? goldHallBudget : 0));
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -509,10 +515,12 @@ const cinemaCatalogBudget = 600;
 const rewindCityBudget = 6_000;
 // 天空、路面材质和场景接线随地图交付，其余天气逻辑保留独立分块。
 const weatherCityBudget = 1_450;
+// 金融区地标、聚焦机位和场地细节沿地图静态图加载。
+const financeLandmarkBudget = 850;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

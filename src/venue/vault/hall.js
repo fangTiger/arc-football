@@ -11,20 +11,24 @@ import { vaultCurve as path, vaultTube } from './curve.js';
 const { Vector3, BoxGeometry, CylinderGeometry, TorusGeometry } = THREE;
 const tau = Math.PI * 2;
 export const REFLECTION = 1;
-const center = [0, 4.28, -5.49];
+export const VAULT_DOOR_CENTER = [0, 5.91, -5.49];
+export const VAULT_DOOR_SCALE = 1.4;
+const center = VAULT_DOOR_CENTER, doorScale = VAULT_DOOR_SCALE;
+const doorPoint = (x, y, z) => [center[0] + x * doorScale, center[1] + y * doorScale, center[2] + z * doorScale];
 
-export const depositPath = path([[6.1, 1.26, -2.7], [4.7, 1.26, -2.7], [3.15, 1.38, -3.15], [2.2, 1.54, -4.24], [1.58, 1.65, -5.02]]);
-export const tubePath = path([[-1.95, 2, -4.75], [-4.65, 2, -4.95], [-5.6, 2.70, -5.17],
+export const depositPath = path([[6.1, 1.26, -2.7], [4.7, 1.26, -2.7], [3.15, 1.38, -3.15], [2.92, 1.83, -4.34], doorPoint(1.57, -2.63, .65)]);
+export const tubePath = path([doorPoint(-2.27, -2.28, .63), [-4.65, 2, -4.95], [-5.6, 2.70, -5.17],
   [-5.60, 4.3, -5.40], [-6.6, 4.95, -5.46], [-9.8, 4.95, -5.45], [-10.65, 4.15, -5.19], [-10.65, 2.6, -4.71]]);
 // 两条车道虚线和车辆共用弧线。车从卷帘门驶出，在大厅左侧转入侧墙通道。
 export const roadPath = path([[-8.35, .08, -10.2], [-8.35, .08, -6.1], [-8.37, .08, -3.5],
-  [-9.25, .08, -1.55], [-11.7, .08, -.10], [-16.7, .08, -.10]]);
-export const creditStop = .40;
+  [-9.25, .08, -1.55], [-11.7, .08, -.10], [-16.7, .08, -.10], [-21.5, .08, -.10]]);
+// 通道延长后，仍在原来的装卸点停车。
+export const creditStop = .311;
 const cargoAxis = roadPath.getTangentAt(creditStop);
 const cargoHatch = roadPath.getPointAt(creditStop).addScaledVector(cargoAxis, 3.30);
 export const creditCapsulePath = path([[cargoHatch.x, 1.62, cargoHatch.z],
   [cargoHatch.x + .65 * cargoAxis.x, 1.68, cargoHatch.z + .65 * cargoAxis.z], [-8.4, 1.70, .3],
-  [-5.55, 1.61, -.3], [-2.90, 1.47, -2.6], [-.75, 1.45, -5.14]]);
+  [-5.55, 1.61, -.3], [-2.90, 1.47, -2.6], doorPoint(-.74, -2.83, .53)]);
 
 const metal = (color, metalness = .58, roughness = .42, extras) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extras });
 const basic = (color, extras) => new THREE.MeshBasicMaterial({ color, ...extras });
@@ -108,6 +112,7 @@ function placard(root, w, h, position, { ink = '#e6e4ca', fill = '#172529', heav
 function buildDoor(scene, m) {
   const door = new THREE.Group();
   door.position.set(...center);
+  door.scale.setScalar(doorScale);
   scene.add(door);
   const cylinder = (radius, depth, z, material) =>
     mesh(door, new CylinderGeometry(radius, radius, depth, 96).rotateX(Math.PI / 2), material, 0, 0, z);
@@ -335,12 +340,96 @@ function buildFixtures(scene, m) {
   return { localize, facilities: [['deposit', counter, windowSign.face], ['dispatch', dispatchBay, dispatch.face]] };
 }
 
+function treasuryArchitecture(scene, m) {
+  const height = 18.9, wallX = 12.65, rear = -6.5, front = 24;
+  const structure = [];
+  const rails = [];
+  const panels = [];
+  const frames = [];
+  const locks = [];
+  const lamps = [];
+  const add = (items, x, y, z, w, h, d) => items.push({ position: [x, y, z], scale: [w, h, d] });
+  add(structure, 0, height, 9, 25.8, .52, 32);
+  add(structure, 0, 13.65, rear, 25.8, 10.5, .52);
+  add(structure, 0, 9.1, front, 25.8, 18.2, .49);
+  for (const side of [-1, 1]) {
+    const x = side * wallX;
+    // 左侧保留原运钞车通道，新增结构从其上缘开始连续跨过。
+    for (const [y, z, h, d] of side < 0
+      ? [[2.2, -4.95, 4.4, 3.1], [2.2, 13.35, 4.4, 20.9], [11.65, 8.65, 14.5, 30.7]]
+      : [[9.4, 8.65, 18.8, 30.7]]) add(structure, x, y, z, .6, h, d);
+    for (const y of [7.3, 12.65]) {
+      add(structure, x - side * 1.1, y, 8.35, 2.6, .51, 29.6);
+      add(rails, x - side * 2.37, y + 1.10, 8.35, .11, .11, 29.6);
+      add(rails, x - side * 2.37, y + .37, 8.35, .075, .068, 29.6);
+      add(lamps, x - side * 2.38, y - .22, 8.35, .08, .069, 29.5);
+      for (let i = 0; i <= 24; i++) add(rails, x - side * 2.37, y + .69, -6.2 + i * 1.22, .06, .9, .06);
+    }
+    for (const z of [-4, 1.4, 6.8, 12.2, 17.6, 23]) {
+      add(structure, x - side * .55, 11.55, z, .8, 14.6, .65);
+      add(lamps, x - side * 1.02, 15.1, z, .06, 2.18, .12);
+    }
+    for (const y of [5.1, 8.91, 10.79, 14.3, 16.18]) {
+      for (let i = 0; i < 17; i++) {
+        const z = -5.5 + i * 1.62;
+        if (side < 0 && y === 5.1 && z < 3.2) continue;
+        add(frames, x - side * .34, y, z, .17, 1.72, 1.47);
+        add(panels, x - side * .43, y, z, .09, 1.47, 1.26);
+        add(locks, x - side * .50, y - .13, z + .32, .09, .12, .28);
+      }
+    }
+  }
+  // 拱肩和顶环在反射通道各使用一批，细小保险柜面板只提交一次。
+  for (const x of [-6.26, 6.26]) {
+    add(structure, x, 6.15, -6.22, .94, 12.3, .93);
+    add(lamps, x, 10.05, -5.71, .11, 4.26, .07);
+  }
+  for (const x of [-10.4, -7.8, 7.8, 10.4]) {
+    add(frames, x, 12.8, -6.18, 1.92, 5.88, .29);
+    add(panels, x, 12.8, -6.0, 1.68, 5.60, .16);
+    add(lamps, x, 14.56, -5.90, .84, .074, .09);
+  }
+  for (const z of [-4.8, 1.7, 8.2, 14.7]) add(structure, 0, 17.7, z, 25.3, .63, .74);
+  const unit = new BoxGeometry(1, 1, 1);
+  for (const [items, material, reflected] of [
+    [structure, m.frame, true], [panels, m.panel], [frames, m.dark], [rails, m.brass], [locks, m.brass], [lamps, m.lampWarm, true],
+  ]) {
+    const object = instances(scene, unit, material, items);
+    if (reflected) object.layers.enable(REFLECTION);
+  }
+  const arch = new TorusGeometry(6.22, .33, 10, 64, Math.PI);
+  mesh(scene, arch, m.brass, 0, 7.27, -5.96).layers.enable(REFLECTION);
+  for (const [y, radius, z] of [[16.65, 5.7, -1.3], [17.25, 4.1, -1.3], [17.64, 2.2, -1.3],
+    [16.65, 5.7, 13.0], [17.25, 4.1, 13.0]]) {
+    const support = new TorusGeometry(radius, .16, 10, 64).rotateX(-Math.PI / 2);
+    const diffuser = new TorusGeometry(radius, .063, 8, 64).rotateX(-Math.PI / 2);
+    mesh(scene, support, m.brass, 0, y, z);
+    mesh(scene, diffuser, m.lampWarm, 0, y - .153, z).layers.enable(REFLECTION);
+  }
+  const x = .48, z = 3.65;
+  box(scene, m.dark, x, .47, z, 4.65, .92, 2.88).layers.enable(REFLECTION);
+  box(scene, m.brass, x, .96, z, 4.72, .10, 2.92);
+  box(scene, m.window, x, 1.92, z, 4.58, .036, 2.74);
+  for (const side of [-1, 1]) {
+    box(scene, m.window, x, 1.46, z + side * 1.36, 4.62, .9, .022);
+    box(scene, m.window, x + side * 2.30, 1.46, z, .022, .9, 2.72);
+    box(scene, m.lampWarm, x, 1.03, z + side * 1.31, 4.49, .049, .055);
+  }
+  const bars = [];
+  for (let row = 0; row < 4; row++) for (let column = 0; column < 10; column++) {
+    const levels = 2 + (row + column * 3) % 4;
+    for (let i = 0; i < levels; i++) bars.push({ position: [x - 1.94 + column * .43, 1.08 + i * .128, z - .92 + row * .62],
+      scale: [1, 1, 1.8], color: (row + i + column) % 3 ? '#d49f47' : '#edc178' });
+  }
+  instances(scene, new CylinderGeometry(.225, .272, .111, 4).rotateY(Math.PI / 4), metal('#ffffff', .68, .33), bars);
+}
+
 export function buildHall(scene) {
   const concrete = textureNoise(true), brushed = textureNoise(false);
   const m = {
-    wall: metal('#747d7b', .04, .88, { map: concrete, bumpMap: concrete, bumpScale: .14 }),
+    wall: metal('#77716b', .04, .88, { map: concrete, bumpMap: concrete, bumpScale: .14 }),
     panel: metal('#566567', .49, .65, { map: brushed }),
-    floor: metal('#7a8580', .24, .42, { map: concrete, bumpMap: concrete, bumpScale: .028, transparent: true, opacity: .83 }),
+    floor: metal('#696a62', .26, .34, { map: concrete, bumpMap: concrete, bumpScale: .028, transparent: true, opacity: .83 }),
     steel: metal('#b1c0c0', .60, .42, { map: brushed, bumpMap: brushed, bumpScale: .025 }),
     brass: metal('#c5ab73', .50, .42),
     frame: metal('#3b4a4c', .40, .52),
@@ -351,10 +440,10 @@ export function buildHall(scene) {
     window: metal('#91c7ca', .16, .15, { transparent: true, opacity: .18, depthWrite: false }),
   };
 
-  const floorGeometry = new THREE.PlaneGeometry(27, 25).rotateX(-Math.PI / 2);
-  mesh(scene, floorGeometry, m.floor, 0, .012, 1).receiveShadow = true;
+  const floorGeometry = new THREE.PlaneGeometry(30, 33).rotateX(-Math.PI / 2);
+  mesh(scene, floorGeometry, m.floor, 0, .012, 8).receiveShadow = true;
   const mirrorShader = Reflector.ReflectorShader;
-  const mirror = new Reflector(new THREE.PlaneGeometry(27, 25), {
+  const mirror = new Reflector(new THREE.PlaneGeometry(30, 33), {
     textureWidth: 768, textureHeight: 448, multisample: 0, clipBias: .003,
     // 轻微散射模拟粗糙地面，在线性空间采样，保留实物色调。
     shader: { ...mirrorShader, fragmentShader: mirrorShader.fragmentShader.replace(
@@ -370,19 +459,16 @@ export function buildHall(scene) {
   // 反射层保留门、灯、结构和移动物体。细部在主通道完整绘制。
   mirror.camera.layers.set(REFLECTION);
   mirror.rotation.x = -Math.PI / 2;
-  mirror.position.z = 1;
+  mirror.position.z = 8;
   scene.add(mirror);
   const endWall = box(scene, m.wall, 2.54, 4.25, -6.41, 17.45, 8.5, .48);
   endWall.receiveShadow = true;
   endWall.layers.enable(REFLECTION);
   box(scene, m.wall, -11.53, 4.25, -6.41, 1.80, 8.5, .48);
   box(scene, m.wall, -8.36, 6.36, -6.41, 4.76, 4.28, .48);
-  box(scene, m.wall, 11.85, 4.2, 2.4, .54, 8.4, 17.6).receiveShadow = true;
-  for (const [y, z, h, d] of [[4.2, -4.65, 8.4, 3.5], [4.2, 6.8, 8.4, 8.8], [5.95, -.25, 4.9, 5.3]]) {
-    box(scene, m.wall, -11.85, y, z, .54, h, d).receiveShadow = true;
-  }
-  for (const z of [-2.9, 2.4]) box(scene, m.frame, -14.25, 1.75, z, 4.5, 3.5, .18);
-  box(scene, m.wall, 0, 8.52, 2.2, 24, .36, 18);
+  treasuryArchitecture(scene, m);
+  for (const z of [-2.9, 2.4]) box(scene, m.frame, -17.0, 1.75, z, 10, 3.5, .18);
+  box(scene, m.dark, -17.2, -.072, -.25, 10, .135, 5.3);
   for (const x of [-11.28, 11.28, -4.52, 4.32]) box(scene, m.frame, x, 4.36, -5.98, .25, 8.16, .25);
   const panels = [], rivets = [], rails = [];
   for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
@@ -403,7 +489,7 @@ export function buildHall(scene) {
   instances(scene, new BoxGeometry(.017, .004, 1), m.dark, seams);
   const track = [];
   for (let i = 0; i < 18; i++) {
-    const f = .23 + i * .043;
+    const f = .18 + i * .041;
     const p = roadPath.getPointAt(f), dir = roadPath.getTangentAt(f);
     for (const sign of [-1, 1]) track.push({
       position: [p.x + sign * dir.z * 1.48, .018, p.z - sign * dir.x * 1.48],
@@ -412,12 +498,6 @@ export function buildHall(scene) {
   }
   instances(scene, new BoxGeometry(.065, .007, .54), basic('#ad8a51'), track);
 
-  const ribs = [-5.9, -2.6, .8, 4.2, 7.6].map(z => ({ position: [0, 8.03, z] }));
-  instances(scene, new BoxGeometry(24, .43, .24), m.frame, ribs);
-  const lights = [-2.6, .8, 4.2, 7.6].flatMap(z => [-7.35, 0, 7.35].map(x => ({ position: [x, 7.8, z] })));
-  instances(scene, new BoxGeometry(3.15, .15, .27), m.steel, lights);
-  instances(scene, new BoxGeometry(2.94, .085, .16), m.lampCool,
-    lights.map(({ position: [x, y, z] }) => ({ position: [x, y - .10, z] }))).layers.enable(REFLECTION);
   for (const x of [-10.3, 10.3]) {
     box(scene, m.dark, x, 6.41, -5.94, .51, .24, .25);
     box(scene, m.emergency, x, 6.42, -5.79, .36, .13, .085);
@@ -430,17 +510,17 @@ export function buildHall(scene) {
   guide(path(depositPath.points.map(({ x, y, z }) => [x, y - .23, z])), .064, m.brass);
   guide(path(depositPath.points.map(({ x, y, z }) => [x, y - .27, z + .17])), .034, m.steel);
 
-  const sky = new THREE.HemisphereLight('#b3d3ec', '#55605b', 2.6);
+  const sky = new THREE.HemisphereLight('#e7d9cc', '#535b61', 2.12);
   const task = new THREE.SpotLight('#ffd1a0', 181, 23, .60, .49, 1.3);
-  task.position.set(1.3, 7.5, -.7);
-  task.target.position.set(0, 3.7, -5.3);
+  task.position.set(1.3, 11.5, 1.6);
+  task.target.position.set(0, 5.7, -5.3);
   task.castShadow = true;
   task.shadow.mapSize.set(1024, 1024);
   task.shadow.camera.near = .5;
   task.shadow.camera.far = 20;
   task.shadow.normalBias = .045;
   task.shadow.bias = -.0003;
-  const fill = new THREE.DirectionalLight('#a7ccea', 1.55);
+  const fill = new THREE.DirectionalLight('#bad9ee', 1.19);
   fill.position.set(-5, 8, 3);
   for (const light of [sky, task, fill]) light.layers.enable(REFLECTION);
   scene.add(sky, task, task.target, fill);

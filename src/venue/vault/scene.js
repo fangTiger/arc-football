@@ -87,7 +87,7 @@ function disposeScene(scene) {
 const customerCycle = 21;
 const recastAt = 9.3;
 const queueFront = [5.55, -.55], queueTail = [5.55, 1.40], serviceWindow = [5.55, -2.19];
-const offscreen = [9.30, 6.50];
+const offscreen = [11.86, 10.6];
 const customerRoute = [
   [0, queueFront], [1, serviceWindow, 'walk'], [4, serviceWindow, 'write'],
   [5, [7.15, -2.19], 'walk'], [recastAt, offscreen, 'walk'],
@@ -117,10 +117,12 @@ export function createCustomerPose(phase) {
   };
 }
 
+export const VAULT_VIEW = { fov: 48, eye: [0, 6.55, 22.2], target: [2.12, 7.2, -4.4] };
+
 export function createInterior({ markTransaction, engine, net, showReport, showDetail, showTab, runtime }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#182226');
-  const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .12, 66);
+  const camera = new THREE.PerspectiveCamera(VAULT_VIEW.fov, innerWidth / innerHeight, .12, 66);
   const hall = buildHall(scene);
   const facilities = new Map(hall.facilities.map(([id, root, face]) => [root, { id, face }]));
   const fixedTargets = [...facilities.keys()];
@@ -129,7 +131,7 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
   const van = createVehicleMeshes(scene, 1, { detail: true });
   for (const object of scene.children.slice(index)) object.layers.enable(REFLECTION);
   const signs = vanSigns(scene);
-  const vanPoint = new Vector3(), lightPoint = new Vector3(), target = new Vector3(2.30, 2.85, -2.7);
+  const vanPoint = new Vector3(), lightPoint = new Vector3(), target = new Vector3(...VAULT_VIEW.target);
   const aim = new Vector3(), interest = new Vector3(), vehicleLift = new Vector3(0, 1.55, 0);
   const queue = [];
   let current, state, elapsed = 0, time = 0, played = 0, rotation = 0, frame = 0;
@@ -231,7 +233,10 @@ export function createInterior({ markTransaction, engine, net, showReport, showD
     aim.copy(target);
     if (tracking) aim.lerp(interest, .17);
     lightPoint.lerp(aim, 1 - Math.exp(-3 * dt));
-    camera.position.set(.18 * Math.sin(time * .45), 4.55 + .085 * Math.sin(time * .68), 14.05 + .14 * Math.sin(time * .54));
+    camera.position.set(...VAULT_VIEW.eye);
+    camera.position.x += .18 * Math.sin(time * .45);
+    camera.position.y += .085 * Math.sin(time * .68);
+    camera.position.z += .14 * Math.sin(time * .54);
     camera.lookAt(lightPoint);
   }
 

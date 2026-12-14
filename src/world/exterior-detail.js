@@ -132,23 +132,16 @@ const dressers = {
       block(5, .26, 5, x, 85.85, -.8, bronze);
     }
   },
-  vault({ block, drum, window, canopy, paving, sign }) {
-    drum(21.9, 22.65, .8, 0, 0, 0, stone, 48);
-    drum(20.65, 20.75, .36, 0, 14.85, 0, edge, 48);
-    drum(14, 14.7, .48, 0, 19, 0, bronze, 48);
-    drum(12.1, 13.4, 1.1, 0, 19.45, 0, iron);
-    drum(10.9, 12, .26, 0, 20.55, 0, stone);
-    for (let i = -5; i <= 5; i++) {
-      if (i === 0) continue;
-      const angle = i * TAU / 14;
-      const x = Math.sin(angle), z = Math.cos(angle);
-      block(.84, 13.7, .49, x * 20.9, .8, z * 20.9, stone, angle);
-      block(1.24, .26, .8, x * 20.9, 13.7, z * 20.9, edge, angle);
-      if (Math.abs(i) <= 2) window(x * 21.55, 5.7, z * 21.55, 4.55, 4.85, 'office', angle);
+  vault({ block, paving }) {
+    paving(0, .715, 31.6, 25.8, 4.8);
+    for (const x of [-14.8, 14.8]) {
+      for (const z of [27.9, 32]) {
+        block(1.5, .38, 1.5, x, .72, z, stone);
+        block(.31, 4.0, .31, x, 1.1, z, bronze);
+        block(.87, .77, .87, x, 5.05, z, tube);
+        block(1.02, .21, 1.02, x, 5.82, z, iron);
+      }
     }
-    canopy(0, 14.35, 22.45, 15.4, 5.5, .24);
-    sign(0, 17.35, 20.29, 23, 5);
-    paving(0, .405, 26.24, 17.1, 5.25);
   },
   lighthouse({ block, drum, annulus, window, paving }) {
     annulus(14.55, 15.8, 2.04, stone);
@@ -196,6 +189,43 @@ const dressers = {
   },
 };
 
+function vaultLighting(group) {
+  const pool = lightPool('#ffb773', 1, 1.15);
+  const transforms = [];
+  const pose = new THREE.Object3D();
+  // 贴在鼓座前的竖向补光对准柱间，左右台阶的光池沿石阶纵向拉长。
+  for (let i = 0; i < 22; i++) {
+    const a = i * TAU / 22, x = Math.sin(a), z = Math.cos(a);
+    if (z > .52 && Math.abs(x) < .64) continue;
+    pose.position.set(x * 18.9, 6.2, z * 18.9 - 1.5);
+    pose.rotation.set(0, a, 0);
+    pose.scale.set(2.25, 7.2, 1);
+    pose.updateMatrix();
+    transforms.push(pose.matrix.clone());
+  }
+  for (const a of [-1.39, -1.08, -.83, .83, 1.08, 1.39]) {
+    pose.position.set(20.0 * Math.sin(a), 2.925, -1.5 + 20.0 * Math.cos(a));
+    pose.rotation.set(-Math.PI / 2, 0, 0);
+    pose.scale.set(2.35, 2.65, 1);
+    pose.updateMatrix();
+    transforms.push(pose.matrix.clone());
+  }
+  for (const x of [-14.8, 14.8]) for (const z of [27.9, 32]) {
+    pose.position.set(x, .77, z);
+    pose.rotation.set(-Math.PI / 2, 0, 0);
+    pose.scale.set(4.35, 4.8, 1);
+    pose.updateMatrix();
+    transforms.push(pose.matrix.clone());
+  }
+  const lights = new THREE.InstancedMesh(pool.geometry, pool.material, transforms.length);
+  lights.name = '金库入口暖光';
+  lights.userData.groundGlow = true;
+  lights.raycast = noRaycast;
+  lights.renderOrder = pool.renderOrder;
+  transforms.forEach((matrix, i) => lights.setMatrixAt(i, matrix));
+  group.add(lights);
+}
+
 const extraPools = {
   bazaar: [22, .66, 54, .24],
 };
@@ -209,6 +239,7 @@ export function dressExterior(id, group) {
   const geometry = batch();
   dress(geometry);
   detail.add(geometry.finish());
+  if (id === 'vault') vaultLighting(detail);
   const pool = extraPools[id];
   if (pool) {
     const [z, y, radius, strength] = pool;

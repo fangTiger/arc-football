@@ -1,4 +1,4 @@
-// 厂房和机器布局沿用造币车间原型。纹理和灯光由场景自行生成。
+// 车间设备和运输路径使用同一组锚点。静态生产线与高跨屋架分批绘制。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../../render/textures.js';
@@ -6,8 +6,8 @@ import { canvasTexture, localizedCanvasTexture } from '../scene-kit.js';
 import { lang, t } from '../../world/i18n-city.js';
 import { formatSummaryAmount as fmt } from '../amount.js';
 
-// ---------- 尺寸（米）：厂房 60 × 46 × 17，原点在地面中心，后墙 z = -22 ----------
-const HW = 30, BACK = -22, FRONT = 24, ROOF = 17;
+// ---------- 尺寸（米）：厂房 60 × 61 × 26，原点在地面中心，后墙 z = -22 ----------
+const HW = 30, BACK = -22, FRONT = 39, ROOF = 26;
 const BELT_Y = 1.0, BELT_V = 2.4;                 // 传送带面高度、带速
 const PRESS = new THREE.Vector3(-13, 0, -4.5);    // 冲压机
 const FURN = new THREE.Vector3(13.2, 0, -8);      // 熔炉（坩埚式，炉口高 5.6 米）
@@ -235,9 +235,9 @@ export function buildHall(scene) {
   for (const [c, n, L] of [[BACK, '+z', HW], [-HW, '+x', null], [HW, '-x', null], [FRONT, '-z', HW]]) {
     const a0 = L ? -HW : BACK, a1 = L ? HW : FRONT, cc = n === '-z' ? FRONT : c;
     if (n !== '+z') walls.add(wallPlane(a0, a1, 0, 7, cc, n, brickM, 16, 8));
-    walls.add(wallPlane(a0, a1, 7, 11.4, cc, n, corrM, 2.5, 4.4));
-    walls.add(wallPlane(a0, a1, 11.4, 14, cc, n, winM, 8, 2.6));
-    walls.add(wallPlane(a0, a1, 14, ROOF, cc, n, corrM, 2.5, 3));
+    walls.add(wallPlane(a0, a1, 7, 16.2, cc, n, corrM, 3.5, 5));
+    walls.add(wallPlane(a0, a1, 16.2, 21.3, cc, n, winM, 8, 2.6));
+    walls.add(wallPlane(a0, a1, 21.3, ROOF, cc, n, corrM, 3.5, 3));
   }
   // 墙洞里：深色通道 + 透明门帘条
   const tunnelM = STD({ color: '#0a0a0b', roughness: 1 });
@@ -248,24 +248,29 @@ export function buildHall(scene) {
   // 钢柱 + 屋架（桁架实例化）
   const wornMetal = metalSurface();
   const steelPaint = STD({ ...wornMetal, color: '#2f3944', roughness: .55, metalness: .5 });
-  const cols = []; for (let z = BACK + .6; z <= FRONT; z += 7.5) { cols.push([-HW + .45, 8, z], [HW - .45, 8, z]); }
-  for (const x of [-22.5, -15, -4.85, 1.5, 9, 15, 22.5]) cols.push([x, 8, BACK + .45]); // 后墙立柱避开三个墙洞和标牌
-  scene.add(inst(BOX(.7, 16, .7), steelPaint, cols));
-  const tg = []; tg.push(BOX(60, .35, .3).translate(0, 14.6, 0), BOX(60, .35, .3).translate(0, 16.6, 0));
-  for (let x = -27; x <= 27; x += 3) { tg.push(BOX(.18, 2, .18).translate(x, 15.6, 0)); const d = BOX(.14, 3.6, .14); d.rotateZ((x / 3) % 2 ? .98 : -.98); d.translate(x + 1.5, 15.6, 0); tg.push(d); }
-  const truss = merge(tg); scene.add(inst(truss, steelPaint, [-18, -10.5, -3, 4.5, 12, 19.5].map((z) => [0, 0, z]), false));
+  const cols = []; for (let z = BACK + .6; z <= FRONT; z += 7.5) { cols.push([-HW + .45, 12.45, z], [HW - .45, 12.45, z]); }
+  for (const x of [-22.5, -15, -4.85, 1.5, 9, 15, 22.5]) cols.push([x, 12.45, BACK + .45]); // 后墙立柱避开三个墙洞和标牌
+  scene.add(inst(BOX(.83, 24.9, .83), steelPaint, cols));
+  const tg = []; tg.push(BOX(60, .35, .3).translate(0, 21.8, 0), BOX(60, .35, .3).translate(0, 25.6, 0));
+  for (let x = -27; x <= 27; x += 3) { tg.push(BOX(.23, 3.8, .23).translate(x, 23.7, 0)); const d = BOX(.19, 4.9, .19); d.rotateZ((x / 3) % 2 ? .67 : -.67); d.translate(x + 1.5, 23.7, 0); tg.push(d); }
+  const truss = merge(tg); scene.add(inst(truss, steelPaint, [-18, -10.5, -3, 4.5, 12, 19.5, 27, 34.5].map((z) => [0, 0, z]), false));
   // 天车（黄色桥架、小车、吊钩）
   const yellow = STD({ color: '#c99418', roughness: .5, metalness: .35 });
-  const crane = new THREE.Group(); crane.add(mesh(BOX(58.4, 1.1, .9), yellow, 0, 12.8, 2), mesh(BOX(1.4, .9, 3.2), yellow, -28.6, 12.8, 2), mesh(BOX(1.4, .9, 3.2), yellow, 28.6, 12.8, 2), mesh(BOX(2.4, 1.2, 2.2), steelPaint, -4, 13.9, 2));
-  crane.position.set(0, 1.2, -17); // 天车停在后跨（不挡总览镜头），吊钩挂在两台机器之间
+  const trolleyX = -6.15;
+  const crane = new THREE.Group(); crane.add(mesh(BOX(58.4, 1.1, .9), yellow, 0, 12.8, 2), mesh(BOX(1.4, .9, 3.2), yellow, -28.6, 12.8, 2), mesh(BOX(1.4, .9, 3.2), yellow, 28.6, 12.8, 2), mesh(BOX(2.4, 1.2, 2.2), steelPaint, trolleyX, 13.9, 2));
+  // 桥架行走范围覆盖后半线，吊钩留在设备间的净空内。
+  crane.position.set(0, 7.3, -13);
   const darkSteel = STD({ ...wornMetal, color: '#3b4146', roughness: .45, metalness: .8 });
-  for (const dz of [-.3, .3]) crane.add(mesh(new THREE.CylinderGeometry(.03, .03, 7.4), darkSteel, -4, 9.6, 2 + dz, false));
-  crane.add(mesh(BOX(.9, 1.1, .7), yellow, -4, 5.6, 2), mesh(new THREE.TorusGeometry(.42, .1, 8, 18, Math.PI * 1.4), darkSteel, -4, 4.6, 2));
-  scene.add(crane, mesh(BOX(.4, .5, 46), darkSteel, -28.8, 12.1, 1, false), mesh(BOX(.4, .5, 46), darkSteel, 28.8, 12.1, 1, false));
+  for (const dz of [-.3, .3]) crane.add(mesh(new THREE.CylinderGeometry(.03, .03, 7.4), darkSteel, trolleyX, 9.6, 2 + dz, false));
+  crane.add(mesh(BOX(.9, 1.1, .7), yellow, trolleyX, 5.6, 2), mesh(new THREE.TorusGeometry(.42, .1, 8, 18, Math.PI * 1.4), darkSteel, trolleyX, 4.6, 2));
+  scene.add(crane, mesh(BOX(.4, .5, 60), darkSteel, -28.8, 19.6, 8, false), mesh(BOX(.4, .5, 60), darkSteel, 28.8, 19.6, 8, false));
+  const beamMark = new THREE.MeshBasicMaterial({ color: '#6b4e27' });
+  crane.add(inst(BOX(.44, .64, .09), beamMark,
+    Array.from({ length: 22 }, (_, i) => [-25.5 + i * 2.4, 12.52, 2.48]), false));
   // 高天车灯及钠灯光源
-  const lamps = []; for (const z of [-12, -1, 10]) for (const x of [-22, -11, 0, 11, 22]) lamps.push([x, 13.9, z]);
+  const lamps = []; for (const z of [-14, -3, 8, 19, 30]) for (const x of [-22, -11, 0, 11, 22]) lamps.push([x, 21.5, z]);
   scene.add(inst(new THREE.CylinderGeometry(.32, .85, .8, 20, 1, true), darkSteel, lamps, false));
-  scene.add(inst(new THREE.CircleGeometry(.78, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc795').multiplyScalar(4.2) }), lamps.map((l) => [l[0], l[1] - .38, l[2]]), false));
+  scene.add(inst(new THREE.CircleGeometry(.78, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc795').multiplyScalar(2.35) }), lamps.map((l) => [l[0], l[1] - .38, l[2]]), false));
   const sod = '#ffa652';
   for (const [x, z] of [[-16, -8], [4, -14], [18, 4]]) { const L = new THREE.PointLight(sod, 135, 48, 2); L.position.set(x, 13.2, z); scene.add(L); }
   const key = new THREE.SpotLight('#ffe0bf', 410, 60, 1.05, .75, 2); key.position.set(-2, 16.4, 8); key.target.position.set(0, 0, -6); key.castShadow = true;
@@ -324,6 +329,7 @@ export function buildHall(scene) {
   }
   R.mats = { darkSteel, yellow, wornMetal };
   R.shadow = key;
+  R.crane = crane;
   return R;
 }
 
@@ -348,8 +354,8 @@ export function addWindowLight(scene) {
   });
   const beams = [-12, -5, 2].map(z => {
     const geometry = new THREE.PlaneGeometry();
-    geometry.attributes.position.setXYZ(0, -29.6, 13.9, z);
-    geometry.attributes.position.setXYZ(1, -29.6, 11.5, z);
+    geometry.attributes.position.setXYZ(0, -29.6, 20.6, z);
+    geometry.attributes.position.setXYZ(1, -29.6, 16.5, z);
     geometry.attributes.position.setXYZ(2, -11.5, 5.5, z + 2.8);
     geometry.attributes.position.setXYZ(3, -11.5, .3, z + 2.8);
     return geometry;
@@ -361,6 +367,33 @@ export function addWindowLight(scene) {
 export function buildMachines(scene, R) {
   const M = {}, { darkSteel, yellow, wornMetal } = R.mats;
   const paint = STD({ ...wornMetal, color: '#517268', roughness: .5, metalness: .45 }), steel = STD({ ...wornMetal, color: '#a2adb7', roughness: .32, metalness: .9 });
+  // 两道辅线使用同一套机架、热炉和有色滚筒，主线的收据动画仍走原有机器。
+  const beds = [], towers = [], crossbars = [], furnaceBeds = [], jaws = [];
+  const belt = [], edges = [], rollers = [], supports = [];
+  for (const z of [-19, -11, 1, 9]) {
+    if (z !== 1) {
+      beds.push([-22.7, .52, z, 0, 6.1, 1.05, 4.5]);
+      for (const x of [-24.85, -20.55]) towers.push([x, 4.18, z, 0, .92, 7.3, 2.1]);
+      crossbars.push([-22.7, 8.10, z, 0, 5.9, 1.55, 3.4]);
+      jaws.push([-22.7, 4.75, z, 0, 1.8, 2.45, 1.77]);
+    }
+    if (z !== -11) furnaceBeds.push([22.1, 1.25, z, 0, 1, 1, 1]);
+  }
+  for (const x of [-19.1, 17.55]) {
+    belt.push([x, .86, -4.3, 0, 1.85, .32, 34.2]);
+    for (const side of [-1, 1]) edges.push([x + side * .97, 1.05, -4.3, 0, .13, .12, 34.25]);
+    for (let i = 0; i < 53; i++) rollers.push([x, 1.035, -20.95 + i * .64]);
+    for (const z of [-19, -12, -5, 2, 9]) supports.push([x, .42, z, 0, 1.4, .88, .22]);
+  }
+  for (const [items, mat] of [[beds, darkSteel], [towers, paint], [crossbars, paint], [jaws, steel],
+    [belt, darkSteel], [edges, yellow], [supports, darkSteel]]) scene.add(inst(BOX(1, 1, 1), mat, items));
+  scene.add(inst(new THREE.CylinderGeometry(.12, .12, 1.8, 12).rotateZ(Math.PI / 2), yellow, rollers));
+  const ember = new THREE.MeshBasicMaterial({ color: '#e7964c' });
+  scene.add(inst(new THREE.CylinderGeometry(2.15, 1.67, 2.5, 24, 1, true), darkSteel, furnaceBeds),
+    inst(new THREE.TorusGeometry(2.18, .19, 8, 32).rotateX(-Math.PI / 2), yellow,
+      furnaceBeds.map(([x, y, z]) => [x, y + 1.3, z])),
+    inst(new THREE.CircleGeometry(2.04, 24).rotateX(-Math.PI / 2), ember,
+      furnaceBeds.map(([x, y, z]) => [x, y + 1.18, z])));
   // ---- 冲压机（正面朝 +z） ----
   const P = new THREE.Group(); P.position.copy(PRESS); scene.add(P);
   P.add(mesh(BOX(7.4, 1.4, 5.2), darkSteel, 0, .7, 0), mesh(BOX(4.6, .6, 3.4), steel, 0, 1.7, 0), mesh(BOX(1.7, .5, 1.7), steel, 0, 2.25, 0));

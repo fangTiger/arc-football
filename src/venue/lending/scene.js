@@ -8,6 +8,7 @@ import { createAmbient, patrol, work } from '../ambient.js';
 import { cube, disposeMarket, hash, lit, mesh, sign, surface } from '../market-scene.js';
 import { canvasTexture, VENUE_GRADE } from '../scene-kit.js';
 import { lendingApr, lendingDeposit, lendingLabel, lendingPercent, lendingQuote } from './hud.js';
+import { furnishGalleryHall } from '../gallery-hall.js';
 import { dressLendingHall } from './props.js';
 import { marketSupply, rankedMarkets, tankHeight, utilization } from './rules.js';
 
@@ -83,19 +84,11 @@ function hall(scene) {
   scene.add(staticSet);
   const place = (material, ...args) => mesh(staticSet, cube, material, ...args);
   const floor = mesh(staticSet, new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: marble() }),
-    0, -.02, 2.8, 34, 24);
+    0, -.02, 10.4, 34, 36.5);
   floor.rotation.x = -Math.PI / 2;
   place(walls, 0, 4.6, -7.8, 32, 9.2, .36);
   place(dark, 0, .28, -7.55, 32, .56, .38);
-  place(dark, 0, 8.96, 8.1, 32, .36, 32);
-  for (const x of [-15.4, -11.95, -4, 4, 11.95, 15.4]) {
-    place(timber, x, 8.66, 7.5, .41, .39, 30.6);
-    place(bronze, x, 8.44, 7.5, .22, .059, 30.6);
-  }
-  for (const z of [2.4, 8.15, 13.9]) {
-    place(timber, 0, 8.65, z, 31.85, .42, .46);
-    place(warm, 0, 8.42, z, 21.1, .046, .08);
-  }
+
   place(bronze, 0, 7.87, -7.42, 31.9, .18, .53);
   place(warm, 0, 7.72, -7.15, 31.8, .049, .071);
 
@@ -105,7 +98,6 @@ function hall(scene) {
     place(dark, x, .25, -6.89, .64, .50, .80);
   }
   for (const side of [-1, 1]) {
-    place(walls, side * 15.9, 4.3, -2.5, .46, 8.6, 11);
     place(timber, side * 15.62, 1.62, -2.5, .14, 3.24, 10.8);
     place(bronze, side * 15.52, 3.25, -2.5, .11, .08, 10.7);
     for (const z of [-4.7, -1.5, 1.7]) {
@@ -305,13 +297,16 @@ export function createInterior({ engine, showDetail }) {
   scene.background = new THREE.Color('#24302e');
   // 将主体对准抽屉左侧的可用区域。
   const camera = new THREE.PerspectiveCamera(45, 1, .1, 90);
-  camera.position.set(8.2, 6.4, 25.8);
-  camera.lookAt(5.55, 3.32, -3.45);
+  camera.position.set(6.5, 7.3, 28.15);
+  camera.lookAt(4.98, 7.35, -2.5);
   scene.add(new THREE.HemisphereLight('#e3eee5', '#776354', 1.75));
   const fill = new THREE.DirectionalLight('#ffe6c8', 1.38);
   fill.position.set(-3, 8, 7);
   scene.add(fill);
   const materials = hall(scene);
+  furnishGalleryHall(scene, { width: 32.6, back: -7.86, front: 28.85, height: 17.65, gallery: 8.91,
+    trim: materials.bronze, wood: surface('#44322a'), walls: surface('#383936', { emissive: '#34302a', emissiveIntensity: .29 }),
+    warm: materials.warm, lampZ: [-1.8, 7.3, 16.4] });
   dressLendingHall(scene, materials, WINDOWS);
   sign(scene, 10.28, 1.05, 0, 7.10, -7.01,
     { aspectCorrect: true, fill: '#202e2d', border: '#b5915a', ink: '#ffe6b4', size: 145 }).paint(() => t('cityPlace_lending'));

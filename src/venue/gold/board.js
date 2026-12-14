@@ -8,7 +8,8 @@ const labels = ['goldOpen', 'goldHigh', 'goldLow', 'goldClose'];
 
 export function createGoldBoard(scene, brass, wood) {
   const group = new THREE.Group();
-  group.position.set(0, 5.15, -5.55);
+  group.position.set(0, 5.53, -5.55);
+  group.scale.setScalar(1.24);
   scene.add(group);
   mesh(group, cube, brass, 0, 0, 0, 9.7, 3.28, .24);
   mesh(group, cube, wood, 0, 0, .14, 9.52, 3.08, .12);
