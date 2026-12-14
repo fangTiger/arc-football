@@ -139,3 +139,42 @@ test('地图悬停卡保留简介和双语放映入口，并在指针进入时�
   hud.hover(places.find(place => place.id === 'newsstand'), pointer);
   assert.equal(card.children[1].children.length, 2, '无节目场所只有简介');
 });
+
+test('地图脉搏条统一标签和数值行，回放与返回实时复用事件格', async () => {
+  const { installDom, Element, find } = await import('./helpers/dom.mjs');
+  const { createCityHud } = await import('../src/world/labels.js');
+  await import('../src/world/rewind-i18n.js');
+  const elements = installDom();
+  const cloneArt = { cloneNode: () => new Element('svg') };
+  elements.set('city-brand-art', { content: { querySelector: () => cloneArt } });
+  document.querySelector = () => Object.assign(new Element('div'), cloneArt);
+  document.createElement = tag => {
+    const el = new Element(tag);
+    el.style.setProperty = (key, value) => { el.style[key] = value; };
+    return el;
+  };
+  setLang('zh');
+  const hud = createCityHud({ places: {}, openedAt: Date.now() });
+  hud.localize();
+  const pulse = find(document.body, el => el.className?.startsWith('city-pulse'));
+  const [heading, ...cells] = pulse.children;
+  assert.deepEqual(heading.children.map(el => el.textContent), ['实时', '不足 1 分钟']);
+  assert.deepEqual(cells.map(el => el.children[0].textContent), ['流转', '全城事件', '最热城区', '出块间隔', '跨链']);
+  assert.deepEqual(cells.map(el => el.children[1].textContent), Array(5).fill('—'));
+
+  const live = { ...mock, status: { windowEvents: 22 }, heatMap: { districts: { market: 1.32 } } };
+  hud.data(live);
+  const hottest = cells[2].children[1];
+  assert.deepEqual(hottest.children.map(el => el.textContent), ['市集区', '1.32×']);
+  assert.equal(hottest.style['--district'], '#e0559b');
+  hud.data({ rewind: { total: 123, at: Date.now() } });
+  assert.equal(cells[1].children[0].textContent, '回放时刻活动量');
+  assert.equal(cells[1].children[1].textContent, '123');
+  hud.data(live);
+  setLang('en');
+  hud.localize();
+  assert.equal(heading.children[0].textContent, 'LIVE');
+  assert.equal(cells[1].children[0].textContent, 'City events');
+  assert.equal(cells[1].children[1].children[0].textContent, '22');
+  assert.equal(hottest.children[0].textContent, 'Market');
+});

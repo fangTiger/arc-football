@@ -68,14 +68,14 @@ body.city-rewinding.city-rewind-scan::after {
 .city-rewind-controls button:disabled {opacity:.46;pointer-events:none}
 .city-rewind-speeds {margin-left:auto;display:flex;gap:4px}
 .city-rewind-speeds button[aria-pressed=true] {color:#d7f8ff;background:#1b4053;border-color:#8fe3ff69}
-body.city-rewinding .city-pulse {bottom:204px;grid-template-columns:auto}
-body.city-rewinding .city-pulse>div:not(:nth-child(2)),
+body.city-rewinding .city-pulse {bottom:204px;right:auto;grid-template-columns:minmax(142px,max-content)}
+body.city-rewinding .city-pulse>:not([data-metric=cityEvents]),
 body.city-rewinding :is(.city-controls-hint,.city-brand-status>span,.city-ambient-hint,.city-guide,.city-guide-entry) {display:none}
 body.city-rewinding .city-brand-status {justify-content:flex-end}
-body.city-rewinding .city-pulse>div:nth-child(2) {border:0}
+body.city-rewinding .city-pulse>[data-metric=cityEvents]::before {display:none}
 @media(max-width:650px) {
   .city-hud .city-rewind-panel {bottom:max(10px, env(safe-area-inset-bottom));padding:9px 12px}
   .city-rewind-coverage {font-size:10px}
-  body.city-rewinding .city-pulse {bottom:171px;right:auto;padding:5px}
+  body.city-rewinding .city-pulse {bottom:171px;padding:5px}
   body.city-rewinding .city-panel {bottom:210px;max-height:calc(55% - 130px)}
 }

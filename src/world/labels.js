@@ -2,6 +2,7 @@ import { lookupAddress, renderHexChip } from '../ui/hex-chip.js';
 // 地图 HUD 的节点和定位都局限在自己的根节点内。
 import { Vector3 } from 'three';
 import { lang, t } from './i18n-city.js';
+import { DISTRICTS } from './catalog.js';
 import { layoutLabels } from './label-layout.js';
 import { createSpectacleLabels } from './spectacle-labels.js';
 import { createMapLabels, element, localizeMapLabel } from './map-labels.js';
@@ -32,6 +33,10 @@ function button(value, action, cls) {
   el.type = 'button';
   el.onclick = action;
   return el;
+}
+
+function updateText(node, value) {
+  if (node.textContent !== value) node.textContent = value;
 }
 
 function introRow(list, label, value, cls) {
@@ -79,11 +84,29 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   card.append(hoverName, hoverIntro, hoverRecent);
   const tags = element('div', 'city-labels');
   const pulse = element('section', 'city-pulse ' + glass);
+  const pulseHeading = element('div', 'city-pulse-heading');
+  const pulseLive = element('span', 'city-pulse-live');
+  const pulseWindow = element('span', 'city-pulse-window');
+  pulseHeading.append(pulseLive, pulseWindow);
+  pulse.append(pulseHeading);
+  // 读取数值行的固有宽度，让各格能独立过渡。
+  const pulseResize = globalThis.ResizeObserver && new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+      target.parentElement.style.setProperty('--pulse-reading', contentRect.width + 'px');
+    }
+  });
   const pulseCells = pulseKeys.map(key => {
-    const cell = element('div');
-    const val = element('b'), text = element('span');
-    cell.append(val, text); pulse.append(cell);
-    return { key, val, text };
+    const cell = element('div', 'city-pulse-cell');
+    cell.dataset.metric = key;
+    const label = element('span', 'city-pulse-label');
+    const row = element('div', 'city-pulse-reading');
+    const number = element('b');
+    const unit = element('small');
+    row.append(number, unit);
+    cell.append(label, row);
+    pulse.append(cell);
+    pulseResize?.observe(row);
+    return { key, label, row, number, unit };
   });
   const labelObstacles = [panel, card, tour, brand, pulse, guide.root];
   // 选中场所时，它的名字已隐藏，悬停建筑只在指针旁提示“再点一下进入”。
@@ -291,13 +314,20 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
 
   function updateData(value) {
     data = value;
-    brandReadout.network(value.feed, value.rewind);
-    const values = value.rewind
-      ? ['', count(value.rewind.total), '', '', '']
-      : pulseValues(value);
-    values.forEach((text, i) => { if (pulseCells[i].val.textContent !== text) pulseCells[i].val.textContent = text; });
-    pulseCells[2].text.hidden = values[2] === t('cityQuiet');
-    pulseCells.at(-1).text.hidden = values.at(-1) !== t('cityStats');
+    const { rewind } = value;
+    brandReadout.network(value.feed, rewind);
+    const values = rewind ? null : pulseValues(value);
+    pulseCells.forEach(({ key, label, row, number, unit }, i) => {
+      if (rewind && key !== 'cityEvents') return;
+      const labelText = t(rewind ? 'cityRewindActivity' : key);
+      const reading = rewind ? { value: count(rewind.total) } : values[i];
+      const { value: numberText, unit: unitText = '', muted = false, district } = reading;
+      updateText(label, labelText);
+      updateText(number, numberText);
+      updateText(unit, unitText);
+      row.dataset.tone = muted ? 'muted' : district ? 'district' : '';
+      if (district) row.style.setProperty('--district', DISTRICTS[district]?.color ?? 'var(--city-cyan)');
+    });
     updateClock();
     updateDetails();
   }
@@ -305,13 +335,12 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   function updateClock() {
     const now = data.rewind?.at ?? Date.now();
     brandReadout.clock(now);
-    for (const cell of pulseCells) {
-      const label = data.rewind ? t('cityRewindActivity') : pulseLabel(cell.key, openedAt, now);
-      if (cell.text.textContent !== label) cell.text.textContent = label;
-    }
+    if (data.rewind) return;
+    updateText(pulseWindow, pulseLabel(openedAt, now));
   }
 
   function localize() {
+    pulseLive.textContent = t('cityPulseLive');
     hint.textContent = low ? t('cityTouch') : t('cityControls') + ' · ' + t('cityAmbientTitle');
     overview.textContent = t('cityHome');
     watchLabel.textContent = t('cityWatch');
@@ -421,7 +450,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         for (const node of nodes) node.remove();
       };
     },
-    dispose() { recent(null); cancelHoverClose(); tour.onclick = null; root.remove(); },
+    dispose() { recent(null); cancelHoverClose(); pulseResize?.disconnect(); tour.onclick = null; root.remove(); },
     recent,
     spectacles(shows, now) {
       eventNow = now;

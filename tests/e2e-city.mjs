@@ -1203,6 +1203,76 @@ try {
     assert.equal((await marketDebug(page, 'exchange')).cells, 12);
   }, { reducedMotion: 'reduce' });
 
+  await test('城市脉搏条：双语紧凑列宽与减少动态效果', async page => {
+    await open(page, '?place=map&lang=en');
+    await settled(page, 'map');
+    const pulse = page.locator('.city-pulse');
+    const cells = pulse.locator('.city-pulse-cell');
+    const setReadings = readings => cells.evaluateAll(async (nodes, readings) => {
+      for (const [i, [value, unit]] of readings.entries()) {
+        const row = nodes[i].querySelector('.city-pulse-reading');
+        row.dataset.tone = i === 2 ? 'district' : '';
+        row.querySelector('b').textContent = value;
+        row.querySelector('small').textContent = unit;
+      }
+      // 等待布局和读数的尺寸通知送达。
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, readings);
+    const widths = () => pulse.evaluate(bar => [bar, ...bar.children].map(node => node.getBoundingClientRect().width));
+    const checkFit = () => cells.evaluateAll(nodes => nodes.every(cell =>
+      cell.querySelector('.city-pulse-reading').getBoundingClientRect().right <= cell.getBoundingClientRect().right,
+    ));
+    const typical = locale => [['123,456.78', 'USDC'], locale === 'zh' ? ['1,234', '笔'] : ['1,234', 'events'],
+      locale === 'zh' ? ['市集区', '1.32×'] : ['Market', '1.32×'], ['0.50', 's'],
+      locale === 'zh' ? ['12.3', '笔/分'] : ['12.3', '/min']];
+    const checkWidths = async locale => {
+      const readings = typical(locale);
+      await setReadings(readings);
+      const base = await widths();
+      assert.ok(base[0] >= 640 && base[0] <= 700, locale + ' 典型读数宽度为 ' + base[0]);
+      assert.ok(await checkFit(), '典型读数应完整显示');
+      await setReadings(readings.map(([value, unit], i) =>
+        [i === 2 ? value : value.replace(/\d/g, '8'), unit.replace('1.32×', '8.88×')]));
+      assert.deepEqual(await widths(), base, '位数相同的数值应保持列宽');
+      const overflow = [['12,345,678.90', 'USDC'], ['1,234,567', readings[1][1]],
+        [locale === 'zh' ? '市集区' : 'Financial District', '1234.56×'], ['123.45', 's'], ['12345.6', readings[4][1]]];
+      for (const [index, reading] of overflow.entries()) {
+        await setReadings(readings.map((entry, i) => i === index ? reading : entry));
+        const expanded = await widths();
+        assert.ok(expanded[index + 2] > base[index + 2], '超宽读数应撑宽所在格');
+        assert.deepEqual(expanded.slice(1).filter((_, i) => i !== index + 1),
+          base.slice(1).filter((_, i) => i !== index + 1));
+        assert.ok(await checkFit(), '超宽读数应完整显示');
+      }
+      await setReadings(readings);
+      log('脉搏条典型列宽', { locale, width: base[0] });
+    };
+
+    assert.deepEqual(await cells.locator('.city-pulse-label').allTextContents(),
+      ['Volume', 'City events', 'Hottest district', 'Block time', 'Cross-chain']);
+    assert.equal(await pulse.locator('.city-pulse-live').textContent(), 'LIVE');
+    await checkWidths('en');
+    await page.locator('#langBtn').click();
+    assert.equal(await pulse.locator('.city-pulse-live').textContent(), '实时');
+    assert.deepEqual(await cells.locator('.city-pulse-label').allTextContents(),
+      ['流转', '全城事件', '最热城区', '出块间隔', '跨链']);
+    await checkWidths('zh');
+
+    const live = pulse.locator('.city-pulse-live');
+    const animation = () => live.evaluate(el => getComputedStyle(el, '::before').animationName);
+    const volume = cells.first();
+    assert.equal(await animation(), 'none');
+    assert.equal(await volume.evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.notEqual(await animation(), 'none');
+    const duration = await volume.evaluate(el => new Promise(resolve => {
+      el.addEventListener('transitionend', event => resolve(event.elapsedTime), { once: true });
+      el.querySelector('b').textContent = '12,345,678.90';
+      setTimeout(() => resolve(0), 1000);
+    }));
+    assert.equal(duration, .2);
+  }, { reducedMotion: 'reduce' });
+
   await test('城市时光机：打开即可回放近 60 分钟', async page => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
@@ -1267,6 +1337,10 @@ try {
     assert.match(await panel.innerText(), /可回放最近 14 分钟/);
     assert.equal(await panel.getByRole('button', { name: '30×' }).getAttribute('aria-pressed'), 'true');
     await page.locator('.city-rewind-badge').getByText('回放中').waitFor();
+    const pulseCells = page.locator('.city-pulse > div:visible');
+    assert.equal(await pulseCells.count(), 1);
+    assert.equal(await pulseCells.locator('.city-pulse-label').textContent(), '回放时刻活动量');
+    assert.match(await pulseCells.locator('.city-pulse-reading > b').textContent(), /^[\d,]+$/);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await page.evaluate(() => getComputedStyle(document.body, '::after').backgroundImage), 'none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1308,6 +1382,7 @@ try {
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'detached' });
     assert.equal(await page.locator('.city-rewind-badge').count(), 0);
+    assert.equal(await pulseCells.count(), 6);
     await page.locator('.city-broadcast-message').filter({ hasText: /^造币厂/ }).waitFor();
     assert.equal((await place(page)).route.focus, 'bridge', 'Esc 只关闭时光机');
     await open(page, '?place=map&lang=en&tv=1');
@@ -1445,7 +1520,7 @@ try {
       });
       writeFileSync(uxShots + 'broadcast.png', Buffer.from(data, 'base64'));
     } finally { await cdp.detach(); }
-    assert.equal(await page.locator('.city-pulse b').nth(1).textContent(), '1');
+    assert.equal(await page.locator('.city-pulse [data-metric=cityEvents] .city-pulse-reading > b').textContent(), '1');
     await page.locator('.city-broadcast-age').filter({ hasText: '刚刚' }).waitFor({ timeout: 12000 });
     await fixShot(page, '06-broadcast-recent');
     await message.click();

@@ -81,7 +81,6 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-meter-chart{display:flex;align-items:flex-end;gap:1px;height:36px;margin-bottom:6px;padding-bottom:3px;border-bottom:1px solid var(--city-line)}
 .city-meter-chart>div{flex:1 1 0;background:var(--city-cyan)}
 .city-meter-chart>.city-meter-empty{min-height:1px;opacity:.2}
-.city-pulse>div:last-child b{font-family:inherit}
 .city-construction{color:#ffd166}
 .city-controls-hint{color:var(--city-dim);font-size:11px;position:absolute;bottom:15px;right:22px;margin:0;text-shadow:0 1px 4px #000}
 .city-ambient-hint{position:absolute;max-width:min(420px,calc(100% - 44px));padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:4}

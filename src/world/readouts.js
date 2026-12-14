@@ -1,6 +1,5 @@
 import { allEpisodes, isReleased } from '../cinema/catalog.js';
 import { arcadeCounts } from '../venue/arcade/catalog.js';
-import { formatSummaryAmount } from '../venue/amount.js';
 import { STATS_WINDOW_MS } from '../config.js';
 import { lang, newsTime, t } from './i18n-city-common.js';
 import { districtHeat, hoverNumbers } from './data.js';
@@ -8,7 +7,11 @@ import { districtHeat, hoverNumbers } from './data.js';
 export const stats = () => t('cityStats');
 export const name = id => t('cityPlace_' + (id === 'center' ? 'stadium' : id));
 export const count = value => value.toLocaleString(lang() === 'zh' ? 'zh-CN' : 'en-US', { maximumFractionDigits: 2 });
-export const blockSeconds = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) + ' s' : stats();
+const blockValue = feed => feed?.blockTime > 0 ? feed.blockTime.toFixed(2) : '';
+export const blockSeconds = feed => {
+  const value = blockValue(feed);
+  return value ? value + ' s' : stats();
+};
 
 export function placeSummary(place, data, now = Date.now()) {
   const { id, status } = place;
@@ -48,26 +51,39 @@ export function placeSummary(place, data, now = Date.now()) {
   return Number.isFinite(rate) ? t(key, { n: rate.toFixed(1) }) : stats();
 }
 
-export function pulseLabel(key, openedAt, now) {
-  if (key !== 'cityVolume' && key !== 'cityEvents') return t(key);
+export function pulseLabel(openedAt, now) {
   const elapsed = Math.max(0, now - openedAt);
-  if (elapsed >= STATS_WINDOW_MS) return t(key);
+  if (elapsed >= STATS_WINDOW_MS) return t('cityWindowFull');
   const n = Math.floor(elapsed / 60_000);
-  return t(key + 'Short', { window: t(n === 0 ? 'cityWindowNow' : n === 1 ? 'cityWindowOne' : 'cityWindowMinutes', { n }) });
+  return t(n === 0 ? 'cityWindowNow' : 'cityWindowMinutes', { n });
 }
 
-export const pulseKeys = ['cityVolume', 'cityEvents', 'cityHottest', 'cityBlockTime', 'cityBridgeTransfers'];
+export const pulseKeys = ['cityPulseVolume', 'cityEvents', 'cityHottest', 'cityBlockTime', 'cityBridgeTransfers'];
+
+const missing = { value: '—', muted: true };
+
+function pulseVolume(volume) {
+  const digits = volume && Math.abs(volume) < .01 ? { maximumSignificantDigits: 2 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return volume.toLocaleString(lang(), digits);
+}
 
 export function pulseValues({ feed, status, heatMap, heat = {} }) {
   const ranked = Object.entries((heatMap ?? districtHeat(heat)).districts).filter(([id]) => id !== 'civic')
     .sort((a, b) => b[1] - a[1]);
   const hottest = status?.windowEvents > 0 && ranked.find(([, ratio]) => ratio >= 1);
-  const quiet = feed?.lastBlock || status?.windowEvents ? t('cityQuiet') : stats();
+  const quiet = feed?.lastBlock || status?.windowEvents ? { value: t('cityQuiet'), muted: true } : missing;
+  const volume = feed?.window?.volume;
+  const events = status?.windowEvents;
+  const block = blockValue(feed);
+  const bridge = hoverNumbers('bridge', { heat, feed })?.bridge;
   return [
-    feed?.lastBlock ? formatSummaryAmount(feed.window.volume) + ' USDC' : stats(),
-    feed?.lastBlock && status ? count(status.windowEvents) : stats(),
-    hottest ? name(hottest[0]) + ' · ' + hottest[1].toFixed(2) + '×' : quiet,
-    blockSeconds(feed),
-    placeSummary({ id: 'bridge' }, { heat, feed }),
+    feed?.lastBlock && Number.isFinite(volume) ? { value: pulseVolume(volume), unit: 'USDC' } : missing,
+    feed?.lastBlock && Number.isFinite(events)
+      ? { value: count(events), unit: t('cityEventUnit', { plural: events === 1 ? '' : 's' }) } : missing,
+    hottest ? { value: hottest[0] === 'market' && lang() === 'en' ? 'Market' : name(hottest[0]),
+      unit: hottest[1].toFixed(2) + '×', district: hottest[0] } : quiet,
+    block ? { value: block, unit: 's' } : missing,
+    Number.isFinite(bridge) ? { value: bridge.toFixed(1), unit: t('cityBridgeUnit') } : missing,
   ];
 }
