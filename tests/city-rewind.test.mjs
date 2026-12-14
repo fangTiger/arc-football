@@ -170,3 +170,19 @@ test('分钟曲线覆盖完整一小时，在交界后续用实时记录', async
   assert.equal(record.entries().length, 1);
   assert.equal(record.entries()[0].entry.tier, 'major');
 });
+
+test('不连续的旧曲线以实际历史窗口回放，更新曲线不移动已经打开的窗口', async () => {
+  const { createCurvePlayback } = await import('../src/world/rewind-curve.js');
+  const record = recorder();
+  const toMs = start - 7200_000, fromMs = toMs - 3600_000;
+  const minutes = Array.from({ length: 60 }, () => ({ counts: { bridge: 60 }, events: [] }));
+  record.warmCurve(createCurvePlayback({ fromMs, toMs, minutes }));
+  assert.equal(record.available(), true);
+  const historical = record.playback();
+  assert.deepEqual(historical.bounds(), { from: fromMs, to: toMs });
+  assert.deepEqual(historical.counts(fromMs), { bridge: 1 });
+  assert.deepEqual(record.bounds(), { from: start, to: start });
+  record.warmCurve(createCurvePlayback({ fromMs: start - 3600_000, toMs: start, minutes }));
+  assert.deepEqual(historical.bounds(), { from: fromMs, to: toMs });
+  assert.deepEqual(record.playback().bounds(), { from: start - 3600_000, to: start });
+});

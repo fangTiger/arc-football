@@ -572,6 +572,44 @@ try {
     return from === 1003 ? [gap, gap] : [live, live].filter(log => Number(log.blockNumber) >= from && Number(log.blockNumber) <= to);
   } });
 
+  let stalePostRequests = 0;
+  const stalePostRanges = [];
+  const stalePostTime = recentNow - 180_000;
+  const firstLetter = parsePost(postIn(1002, stalePostTime));
+  const updatedLetter = parsePost(postIn(1998, recentNow - 1000));
+  await test('旧快照邮局先显示，复取合入新事件后只补最后两块', async page => {
+    await page.clock.install({ time: recentNow });
+    await open(page, '?place=post&lang=zh');
+    await page.waitForFunction(() => window.__debug?.venue?.('post')?.backfill?.snapshot?.toBlock === 1002);
+    const post = () => page.evaluate(() => window.__debug.venue('post'));
+    assert.equal((await post()).score.in, 1);
+    assert.equal(stalePostRequests, 1);
+    assert.deepEqual(stalePostRanges, []);
+    await page.clock.fastForward(5001);
+    await page.waitForFunction(() => window.__debug?.venue?.('post')?.liveQuery?.cursor === 2000);
+    assert.equal((await post()).backfill.snapshot.toBlock, 1998);
+    assert.equal((await post()).score.in, 2);
+    assert.deepEqual(stalePostRanges, [[1999, 2000]]);
+    assert.equal(stalePostRequests, 2);
+  }, {
+    reducedMotion: 'reduce',
+    respondRecent(params) {
+      if (params.get('venue') !== 'post') return;
+      const first = ++stalePostRequests === 1;
+      const coverage = first ? { fromBlock: 900, toBlock: 1002, fromMs: stalePostTime - 60_000, toMs: stalePostTime, minutes: 1 }
+        : { fromBlock: 1002, toBlock: 1998, fromMs: stalePostTime, toMs: recentNow, minutes: 3 };
+      return { ...recentBase, scope: 'post', coverage, generatedAt: first ? stalePostTime : recentNow,
+        events: JSON.parse(JSON.stringify(first ? [firstLetter] : [firstLetter, updatedLetter],
+          (_key, value) => typeof value === 'bigint' ? value.toString() : value)) };
+    },
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return exchangeHex(2000);
+      if (!isPostLog(method, params)) return;
+      stalePostRanges.push([Number(params[0].fromBlock), Number(params[0].toBlock)]);
+      return [];
+    },
+  });
+
   for (const { id, title, stat, events } of extendedRecentFixtures(recentCoverage.toBlock, recentNow)) {
     let hits = 0;
     await test('近期快照命中：' + title, async page => {
@@ -713,6 +751,111 @@ try {
   });
   await browser.close();
   browser = await chromium.launch({ executablePath, headless: true, args });
+
+  await test('场所预取：城市首帧、空闲下载和悬停优先', async (page, chunks) => {
+    const manifest = await (await page.request.get(base + '/venue-assets.json')).json();
+    const mint = '/' + manifest.mint.find(file => /\/mint-[^/]+\.js$/.test(file));
+    const vault = '/' + manifest.vault.find(file => /\/vault-[^/]+\.js$/.test(file));
+    const requests = [];
+    page.on('request', request => {
+      if (request.resourceType() === 'fetch') requests.push(new URL(request.url()).pathname);
+    });
+    await page.addInitScript(() => {
+      const fetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (init?.priority === 'low' && typeof input?.pathname === 'string' && input.pathname.endsWith('/venue-assets.json')) {
+          window.__venuePrefetchBoot = document.getElementById('city-boot').dataset.phase;
+        }
+        return fetch.call(this, input, init);
+      };
+    });
+    await open(page, '?place=map&focus=vault&lang=zh');
+    await settled(page, 'map');
+    assert.ok(!chunks.has(vault), '非默认场所尚未受到悬停');
+    await page.waitForRequest(request => new URL(request.url()).pathname === mint && request.resourceType() === 'fetch');
+    assert.equal(await page.evaluate(() => window.__venuePrefetchBoot), 'ready');
+    const entry = page.locator('.city-panel .city-primary');
+    const warm = page.waitForResponse(response => new URL(response.url()).pathname === vault && response.request().resourceType() === 'fetch');
+    await entry.hover();
+    await warm;
+    assert.ok(requests.includes(vault));
+    assert.equal((await place(page)).scenes.vault, undefined, '预取期间未挂载场所');
+    assert.equal(await page.locator('.venue-hud[data-venue=vault]').count(), 0);
+    await entry.click();
+    await settled(page, 'vault');
+  }, { reducedMotion: 'reduce' });
+
+  await test('场所预取：隐藏标签页取消进行中的下载', async page => {
+    await page.addInitScript(() => {
+      const fetch = window.fetch;
+      let hidden = false;
+      Object.defineProperty(document, 'hidden', { get: () => hidden });
+      window.__setPrefetchHidden = value => {
+        hidden = value;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      window.fetch = function (input, init) {
+        if (init?.priority === 'low' && /\/assets\/vault-[^/]+\.js$/.test(input?.pathname)) {
+          window.__vaultPrefetchPending = true;
+          return new Promise((_, reject) => init.signal.addEventListener('abort', () => {
+            window.__vaultPrefetchAborted = true;
+            reject(init.signal.reason);
+          }, { once: true }));
+        }
+        return fetch.call(this, input, init);
+      };
+    });
+    await open(page, '?place=map&focus=vault&lang=zh');
+    await page.waitForFunction(() => document.querySelector('#city-boot').dataset.phase === 'ready');
+    const entry = page.locator('.city-panel .city-primary');
+    await entry.hover();
+    await page.waitForFunction(() => window.__vaultPrefetchPending);
+    await page.evaluate(() => window.__setPrefetchHidden(true));
+    await page.waitForFunction(() => window.__vaultPrefetchAborted);
+    await page.evaluate(() => window.__setPrefetchHidden(false));
+    await entry.click();
+    await settled(page, 'vault');
+  }, { reducedMotion: 'reduce' });
+
+  await test('场所预取：放映厅下载默认放映画面', async page => {
+    const poster = '/cinema-fixture/ep01-arc-basics/ep01-arc-basics.jpg';
+    await page.route('**/cinema-fixture/**', async route => {
+      assert.equal(new URL(route.request().url()).pathname, poster);
+      await route.fulfill({ body: '离线纹理夹具', contentType: 'image/jpeg' });
+    });
+    await open(page, '?place=map&focus=cinema&lang=zh');
+    await page.waitForFunction(() => document.querySelector('#city-boot').dataset.phase === 'ready');
+    const done = page.waitForResponse(response => new URL(response.url()).pathname === poster && response.ok());
+    await page.locator('.city-panel .city-primary').hover();
+    const response = await done;
+    assert.equal(response.request().resourceType(), 'fetch');
+    assert.equal((await place(page)).current, 'map');
+  }, { cinema: { mediaBase: '/cinema-fixture', released: ['ep01-arc-basics'] }, reducedMotion: 'reduce' });
+
+  await test('场所预取：取消冷进场后仍能悬停预取', async page => {
+    const manifest = await (await page.request.get(base + '/venue-assets.json')).json();
+    const registry = manifest.vault.find(file => /\/registry-[^/]+\.js$/.test(file));
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route('**/' + registry, async route => {
+      if (route.request().resourceType() === 'script') await pending;
+      await route.continue();
+    });
+    try {
+      await open(page, '?place=map&focus=vault&lang=zh');
+      const entry = page.locator('.city-panel .city-primary');
+      const cold = page.waitForRequest(request => new URL(request.url()).pathname === '/' + registry && request.resourceType() === 'script');
+      await entry.click();
+      await cold;
+      await escape(page);
+      await page.waitForFunction(() => window.__debug.place().route.focus == null);
+      const workshop = manifest.workshop.find(file => /\/workshop-[^/]+\.js$/.test(file));
+      const warm = page.waitForRequest(request => new URL(request.url()).pathname === '/' + workshop && request.resourceType() === 'fetch');
+      await page.locator('.city-pin[data-place=workshop]').hover();
+      await warm;
+      assert.equal((await place(page)).current, 'map');
+    } finally { release(); }
+  }, { reducedMotion: 'reduce' });
 
   for (const [id, query, lang] of [['map', '', 'en'], ['mint', '?place=mint&lang=zh', 'zh']]) {
     const highDensity = id === 'map';
@@ -5930,7 +6073,7 @@ async function checkArcade(page, chunks) {
   assert.equal(await panel.locator('.city-metric').count(), 0);
   await page.screenshot({ path: mapShots + '03-map-intro-en.png', animations: 'disabled' });
   await page.locator('#langBtn').click();
-  assert.equal([...chunks].some(path => /\/arcade-[^/]+\.js$/.test(path)), false);
+  // 悬停场所会按设计预取室内分块（venue-asset-prefetch），这里不再断言分块尚未加载。
 
   await panel.locator('.city-primary').click();
   await settled(page, 'arcade');

@@ -133,8 +133,10 @@ const pulseBarLayoutBudget = 120;
 // 环绕的输入状态与悬停卡跟随随地图加载，gzip 实测增量约 0.42 kB。
 const idleOrbitMapBudget = 550;
 const promoCaptureHintBudget = 100;
+// 城市保留悬停和可见性接线，调度器与资源清单在首帧之后加载。
+const venuePrefetchWiringBudget = 550;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget + storyArtMapWiringBudget + pulseBarLayoutBudget + idleOrbitMapBudget + promoCaptureHintBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget + storyArtMapWiringBudget + pulseBarLayoutBudget + idleOrbitMapBudget + promoCaptureHintBudget + venuePrefetchWiringBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
 const weather = 'src/world/city-weather.js';
@@ -539,6 +541,20 @@ log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
 const mapInitial = [...new Set([...mapFiles, ...related('src/venue/newsstand/map-sample.js'), ...related(exteriors)])];
+const scheduler = manifest['src/place/venue-asset-prefetch.js'];
+const venueAssetFile = 'venue-assets.json';
+const prefetchAssets = JSON.parse(readFileSync(new URL(venueAssetFile, dist), 'utf8'));
+const mapLoaded = new Set([...initial, ...mapInitial]);
+assert.ok(scheduler?.isDynamicEntry && !mapLoaded.has(scheduler.file), '调度器应独立于首包和地图静态依赖');
+budget('场所预取调度器与清单', [scheduler.file, venueAssetFile], 3_000);
+for (const entry of interiors) {
+  const id = entry.match(/^src\/venue\/([^/]+)\/index\.js$/)?.[1];
+  if (!id) continue;
+  const files = prefetchAssets[id];
+  assert.ok(files?.includes(manifest[entry].file), '预取清单缺少 ' + id + ' 的入口分块');
+  const expected = venueFiles(entry).filter(file => !mapLoaded.has(file));
+  assert.deepEqual([...new Set(files)].sort(), expected.sort(), id + ' 只预取首次进场所需的静态依赖');
+}
 for (const key of ['src/ui/watch-city.js', 'src/ui/watch-lookup.js', 'src/city/watch-recap.js', 'src/chain/watch-native.js']) {
   assert.ok(manifest[key]?.isDynamicEntry && !mapInitial.includes(manifest[key].file), key + ' 应按需加载');
 }
@@ -561,7 +577,7 @@ const financeLandmarkBudget = 850;
 // 仅计入题图共用脚本及地图接线，图片字节单独核对。
 const storyArtMapBudget = 2_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
-  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
+  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget + venuePrefetchWiringBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
     + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget + storyArtMapBudget + idleOrbitMapBudget + promoCaptureShellBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');

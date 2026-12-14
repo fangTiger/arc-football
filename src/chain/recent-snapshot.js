@@ -1,12 +1,15 @@
+import { bus } from '../bus.js';
+import { latestCityQueryState } from '../city/query-state.js';
 import { rememberCityActivity } from './recent-city-activity.js';
-import { withDeadline } from './deadline.js';
-import { RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_MAX_MINUTES, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
+import { waitForDelay, withDeadline } from './deadline.js';
+import { RECENT_BLOCKS, RECENT_DISPLAY_MAX_AGE, RECENT_LIMITS, RECENT_MAX_MINUTES,
+  RECENT_REFRESH_AGE_MS, RECENT_REFRESH_DELAY_MS, RECENT_VENUES, RECENT_VERSION } from './recent-contract.js';
 
 const hash = /^0x[\da-f]{64}$/i;
 const address = /^0x[\da-f]{40}$/i;
 const pool = /^0x(?:[\da-f]{40}|[\da-f]{64})$/i;
 const uint = n => Number.isSafeInteger(n) && n >= 0;
-const age = (at, now) => uint(at) && now - at <= RECENT_MAX_AGE && at <= now + 10_000;
+const age = (at, now) => uint(at) && now - at <= RECENT_DISPLAY_MAX_AGE && at <= now + 10_000;
 const kinds = { launchpad: ['launch'], post: ['in', 'out', 'account'], bridge: ['bridge'], exchange: [undefined, 'listing'] };
 
 const cityKinds = {
@@ -28,10 +31,12 @@ const logKinds = {
 const validAddresses = (...values) => values.every(value => address.test(value));
 const decimal = value => typeof value === 'string' && /^\d{1,78}$/.test(value);
 const amountFields = ['amount0', 'amount1', 'sqrtPriceX96'];
-const PREFETCH_MAX_AGE = 180_000;
 const VENUE_TIMEOUT = 1800;
+const REFRESH_TIMEOUT = 5000;
+const ALL_TIMEOUT = 20_000;
 const prefetched = new Map();
-let prefetch;
+const viaAll = new WeakSet();
+let prefetch, allRefresh;
 
 function validCoverage(range, generatedAt, now) {
   if (!range) return false;
@@ -168,47 +173,90 @@ function decodeEvent(event, scope, range) {
   return { ...event, animate: false };
 }
 
-export function isRecentSnapshotFresh(snapshot, now = Date.now()) {
-  return age(snapshot?.generatedAt, now);
+export function needsRecentSnapshotRefresh(snapshot, now = Date.now()) {
+  return now - Math.min(snapshot.generatedAt, snapshot.coverage.toMs) > RECENT_REFRESH_AGE_MS;
+}
+
+export async function waitForSnapshotHead(net, block, signal) {
+  const current = latestCityQueryState(net);
+  if (current?.head >= block) return current;
+  try {
+    return await withDeadline(8000, active => new Promise(resolve => {
+      const stop = bus.on('feed:status', () => {
+        const next = latestCityQueryState(net);
+        if (next?.head >= block) {
+          active.removeEventListener('abort', stop);
+          stop();
+          resolve(next);
+        }
+      });
+      active.addEventListener('abort', stop, { once: true });
+    }), signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error.name !== 'TimeoutError') throw error;
+  }
 }
 
 function validSnapshot(data, net, scope, now) {
   return data?.version === RECENT_VERSION && data.net === net && data.scope === scope
-    && isRecentSnapshotFresh(data, now) && validCoverage(data.coverage, data.generatedAt, now)
+    && age(data.generatedAt, now) && validCoverage(data.coverage, data.generatedAt, now)
     && Array.isArray(data.events) && data.events.length <= RECENT_LIMITS[scope].events;
 }
 
-function decodeSnapshot(data) {
+function decodeSnapshot(data, combined = false) {
   const snapshot = { ...data, events: data.events.map(event => decodeEvent(event, data.scope, data.coverage)) };
+  if (combined) viaAll.add(snapshot);
   rememberCityActivity(snapshot);
   return snapshot;
 }
 
-function freshPrefetch(data, time) {
-  return data && time - Math.min(data.generatedAt, data.coverage.toMs, data.fetchedAt) <= PREFETCH_MAX_AGE;
+function storePrefetch(scope, data, fetchedAt, combined = false) {
+  if (!validSnapshot(data, 'mainnet', scope, fetchedAt)) return false;
+  const previous = prefetched.get(scope)?.data;
+  if (!validSnapshot(previous, 'mainnet', scope, fetchedAt) || data.coverage.toBlock > previous.coverage.toBlock
+      || data.coverage.toBlock === previous.coverage.toBlock && data.generatedAt >= previous.generatedAt) {
+    prefetched.set(scope, { data: { ...data, fetchedAt }, combined });
+  }
+  return true;
 }
 
-function storePrefetch(scope, data, fetchedAt) {
-  const entry = { ...data, fetchedAt };
-  if (!validSnapshot(entry, 'mainnet', scope, fetchedAt) || !freshPrefetch(entry, fetchedAt)) return;
-  const previous = prefetched.get(scope);
-  if (!freshPrefetch(previous, fetchedAt) || entry.coverage.toBlock >= previous.coverage.toBlock) prefetched.set(scope, entry);
+function readPrefetch(net, scope, time, afterBlock = -1) {
+  const entry = prefetched.get(scope);
+  if (!validSnapshot(entry?.data, net, scope, time) || entry.data.coverage.toBlock <= afterBlock) return;
+  try {
+    // 只解码当前场所，原始条目可供下次进场使用。
+    return decodeSnapshot(structuredClone(entry.data), entry.combined);
+  } catch {
+    prefetched.delete(scope);
+  }
 }
 
-export function prefetchRecentSnapshots(net, { fetch = globalThis.fetch, now = Date.now } = {}) {
+function scheduleAllRefresh(net, { fetch, now, retryDelayMs }) {
+  return allRefresh ??= waitForDelay(retryDelayMs).then(() => {
+    if (!globalThis.document?.hidden) return prefetchRecentSnapshots(net, { fetch, now, revalidate: false });
+  }).finally(() => { allRefresh = undefined; });
+}
+
+export function prefetchRecentSnapshots(net, {
+  fetch = globalThis.fetch, now = Date.now, retryDelayMs = RECENT_REFRESH_DELAY_MS, revalidate = true,
+} = {}) {
   if (net !== 'mainnet') return;
   if (prefetch) return prefetch.task;
   const startedAt = now();
-  const task = withDeadline(5000, async signal => {
+  const task = withDeadline(ALL_TIMEOUT, async signal => {
     const response = await fetch('/api/recent?venue=all', { signal, priority: 'low' });
     if (!response.ok) return;
     const data = await response.json();
     signal.throwIfAborted();
     if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== 'all') return;
     const fetchedAt = now();
+    let stale = false;
     for (const scope of RECENT_VENUES) {
-      storePrefetch(scope, data.venues?.[scope], fetchedAt);
+      const entry = data.venues?.[scope];
+      if (storePrefetch(scope, entry, fetchedAt, true) && needsRecentSnapshotRefresh(entry, fetchedAt)) stale = true;
     }
+    if (stale && revalidate) void scheduleAllRefresh(net, { fetch, now, retryDelayMs });
   }).catch(() => undefined).finally(() => { prefetch = undefined; });
   prefetch = { startedAt, task };
   return task;
@@ -218,22 +266,17 @@ export async function loadVenueSnapshot(net, scope, {
   waitForPrefetch = false, waitMs = 1500, now = Date.now, signal, fetch = globalThis.fetch, allowSingle = true,
 } = {}) {
   if (net !== 'mainnet' || !RECENT_VENUES.includes(scope)) return;
-  let cached = prefetched.get(scope);
   const startedAt = now();
+  if (signal?.aborted) return;
+  const cached = readPrefetch(net, scope, startedAt);
+  if (cached) return cached;
   const remaining = waitForPrefetch && prefetch ? waitMs - (startedAt - prefetch.startedAt) : 0;
-  if (!freshPrefetch(cached, now()) && remaining > 0) {
+  if (remaining > 0) {
     // 等待仅影响本次进场，离开场所或等候超时均不取消共享预取。
     await withDeadline(remaining, () => prefetch.task, signal).catch(() => undefined);
-    cached = prefetched.get(scope);
-  }
-  if (signal?.aborted) return;
-  if (freshPrefetch(cached, now()) && validSnapshot(cached, net, scope, now())) {
-    try {
-      // 只解析进场时需要的数据，保留原始条目供下一次回放。
-      return decodeSnapshot(structuredClone(cached));
-    } catch {
-      prefetched.delete(scope);
-    }
+    if (signal?.aborted) return;
+    const prefetched = readPrefetch(net, scope, now());
+    if (prefetched) return prefetched;
   }
   if (allowSingle) return loadRecentSnapshot(net, scope, {
     fetch, now, signal, timeoutMs: Math.max(VENUE_TIMEOUT - waitMs, VENUE_TIMEOUT - (now() - startedAt)),
@@ -241,9 +284,38 @@ export async function loadVenueSnapshot(net, scope, {
   });
 }
 
+export async function refreshVenueSnapshot(net, scope, previous, {
+  fetch = globalThis.fetch, now = Date.now, signal, retryDelayMs = RECENT_REFRESH_DELAY_MS,
+} = {}) {
+  try {
+    signal?.throwIfAborted();
+    const afterBlock = previous.coverage.toBlock;
+    const fromMemory = now() - previous.fetchedAt > retryDelayMs;
+    if (viaAll.has(previous)) {
+      if (fromMemory && !allRefresh) {
+        // 页面内旧数据可能早于 CDN 新鲜期，先用原地址触发一次边缘刷新。
+        await withDeadline(REFRESH_TIMEOUT, () => prefetchRecentSnapshots(net, { fetch, now, revalidate: false }), signal)
+          .catch(() => {});
+        signal?.throwIfAborted();
+        const next = readPrefetch(net, scope, now(), afterBlock);
+        if (next) return next;
+      }
+      await withDeadline(retryDelayMs + REFRESH_TIMEOUT, () => scheduleAllRefresh(net, { fetch, now, retryDelayMs }), signal);
+      return readPrefetch(net, scope, now(), afterBlock);
+    }
+    const read = () => loadRecentSnapshot(net, scope, { fetch, now, signal, timeoutMs: REFRESH_TIMEOUT, save: true, afterBlock });
+    if (fromMemory) {
+      const next = await read();
+      if (next) return next;
+    }
+    await waitForDelay(retryDelayMs, signal);
+    return read();
+  } catch { return undefined; }
+}
+
 /** 每次调用至多发出一个同源请求，取消或超时后不提交结果。 */
 export async function loadRecentSnapshot(net, scope, {
-  fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = VENUE_TIMEOUT, save = false,
+  fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = VENUE_TIMEOUT, save = false, afterBlock = -1,
 } = {}) {
   if (net !== 'mainnet' || !RECENT_VENUES.includes(scope)) return;
   try {
@@ -253,10 +325,10 @@ export async function loadRecentSnapshot(net, scope, {
       const data = await response.json();
       active.throwIfAborted();
       const fetchedAt = now();
-      if (!validSnapshot(data, net, scope, fetchedAt)) return;
-      const snapshot = decodeSnapshot(save ? structuredClone(data) : data);
+      if (!validSnapshot(data, net, scope, fetchedAt) || data.coverage.toBlock <= afterBlock) return;
+      const snapshot = decodeSnapshot(save ? { ...structuredClone(data), fetchedAt } : data);
       if (save) storePrefetch(scope, data, fetchedAt);
-      return save ? { ...snapshot, fetchedAt } : snapshot;
+      return snapshot;
     }, signal);
   } catch { return undefined; }
 }

@@ -1,3 +1,5 @@
+import { RECENT_REFRESH_AGE_MS } from '../chain/recent-contract.js';
+
 // 秒桶和条目均用定长数组，覆盖窗口端点可能落在 3601 个不同秒内。
 const windowMs = 3600_000, seconds = 3601, stride = 320;
 
@@ -16,11 +18,12 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
     .reduce((n, array) => n + array.byteLength, 0);
   let first = openedAt;
   const oldest = () => now() - windowMs;
+  const detached = () => curve?.toMs < Math.max(oldest() + 1, first - RECENT_REFRESH_AGE_MS);
   const bounds = () => {
     const to = now();
-    return { from: Math.max(first, to - windowMs), to };
+    const from = curve && !detached() ? Math.min(first, curve.fromMs) : first;
+    return { from: Math.max(from, to - windowMs), to };
   };
-
   // 同一引用后来有真实区块时间时，返回原观测时间以迁移计数。
   function remember(ref, at, precise) {
     if (!ref) return;
@@ -92,8 +95,12 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
 
   return {
     record, addEntry, counts, bounds,
+    playbackBounds: () => detached() ? { from: curve.fromMs, to: curve.toMs } : bounds(),
+    playback() {
+      return detached() ? curve.history() : this;
+    },
     get byteLength() { return byteLength + (curve?.byteLength ?? 0); },
-    available: () => now() - Math.max(first, oldest()) >= 120_000,
+    available: () => detached() || now() - bounds().from >= RECENT_REFRESH_AGE_MS,
     warm(from, rows) {
       if (Number.isFinite(from) && from <= now()) first = Math.min(first, from);
       for (const { at, place, count, entry, ref } of rows) {
@@ -104,7 +111,6 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
     warmCurve(next) {
       if (curve && curve.toMs >= next.toMs) return;
       curve = next;
-      first = Math.min(first, next.fromMs);
     },
     entries({ from = -Infinity, to = now() } = {}) {
       const since = Math.max(from, oldest());

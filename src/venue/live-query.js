@@ -46,7 +46,8 @@ export function createLiveQuery({
   const read = logReader(net, bucket, rpc, maxBytes);
   const initialWindow = Math.min(MAX_BLOCKS, Math.max(1, Math.floor(query.intervalMs / 500)));
   const timestamps = new Map();
-  let controller, timer, cursor, pending, error, catchUpEnd, catchUp = false, silentCatchUp = false, started = false;
+  let controller, timer, cursor, pending, error, catchUpEnd, maxCatchUpBlocks;
+  let catchUp = false, silentCatchUp = false, started = false;
   const interval = () => query.intervalMs * (!query.fixedInterval && level() >= 1 ? 2 : 1);
 
   async function timestamped(log, signal, reserve) {
@@ -84,9 +85,16 @@ export function createLiveQuery({
       const filling = catchUp;
       const forward = filling && silentCatchUp;
       const window = query.sampleBlocks ?? (cursor == null ? initialWindow : windowBlocks);
-      const first = query.sampleBlocks || cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
+      let first = query.sampleBlocks || cursor == null ? Math.max(0, to - window + 1) : cursor + 1;
       if (first > to) { catchUp = false; onReady?.(); return; }
       const end = forward ? (catchUpEnd ??= to) : filling ? to : Math.min(to, first + window - 1);
+      if (forward && maxCatchUpBlocks && end - first + 1 > maxCatchUpBlocks) {
+        const next = end - maxCatchUpBlocks + 1, skipped = next - first;
+        metrics.skippedBlocks += skipped;
+        onSkip?.(skipped, now(), { from: first, to: next - 1 });
+        first = next;
+        cursor = next - 1;
+      }
       metrics.rounds++;
       const initialBytes = metrics.bytes, initialRequests = metrics.requests;
       const budget = query.backfillBudget ?? { maxBytes: 120_000, maxRequests: 12 };
@@ -232,6 +240,7 @@ export function createLiveQuery({
         cursor = options.cursor;
         catchUp = !!options.catchUp;
         silentCatchUp = !!options.silentCatchUp;
+        maxCatchUpBlocks = options.maxCatchUpBlocks;
         catchUpEnd = undefined;
       }
       started = true;

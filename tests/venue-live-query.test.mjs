@@ -388,6 +388,20 @@ test('近期快照补读从末块向前连续分批，交接后恢复实时动�
   loop.stop();
 });
 
+test('旧快照补读只请求链头前的限额区块并记录断档', async () => {
+  const s = await setup(), gaps = [], applied = [];
+  const loop = s.live({
+    apply(_events, _now, range, animate) { applied.push({ ...range, animate }); },
+    onSkip(blocks, _now, range) { gaps.push({ ...range, blocks }); },
+  });
+  s.setHead(700);
+  await loop.start({ cursor: 100, catchUp: true, silentCatchUp: true, maxCatchUpBlocks: 24 });
+  assert.deepEqual(gaps, [{ from: 101, to: 676, blocks: 576 }]);
+  assert.deepEqual(applied, [{ from: 677, to: 700, animate: false }]);
+  assert.equal(loop.status().cursor, 700);
+  loop.stop();
+});
+
 test('地图首轮按地图已见块识别增量，相同住户与重叠窗口只计一次', async () => {
   const s = await setup(), samples = [];
   const sampler = s.createMapSampler({ ...s.options, baseline: () => 97,

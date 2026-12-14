@@ -91,3 +91,23 @@ test('客户端兼容带全量场所列表和不带列表的同版本曲线', as
     assert.deepEqual(await loadRecentCurve('mainnet', { now: () => now, fetch: async () => Response.json(data) }), data);
   }
 });
+
+test('城市先接受旧曲线，随后单次复取更新的真实窗口', async () => {
+  const { refreshRecentCurve } = await import('../src/chain/recent-curve.js');
+  const toMs = now - 7200_000;
+  const stale = { ...curve, generatedAt: toMs, fromMs: toMs - 3600_000, toMs };
+  let requests = 0;
+  const options = { now: () => now, refreshDelayMs: 5, fetch: async url => {
+    if (++requests === 1) {
+      assert.equal(url, '/api/recent?curve=');
+      return Response.json(stale);
+    }
+    assert.equal(url, '/api/recent?curve=latest');
+    return Response.json(curve);
+  } };
+  const first = await loadRecentCurve('mainnet', options);
+  assert.deepEqual(first, stale);
+  assert.equal(requests, 1);
+  assert.deepEqual(await refreshRecentCurve('mainnet', first, options), curve);
+  assert.equal(requests, 2);
+});

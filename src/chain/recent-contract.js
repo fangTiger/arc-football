@@ -4,6 +4,11 @@ export const RECENT_BLOCKS = 7200;
 export const RECENT_MAX_MINUTES = 65;
 export const RECENT_CURVE_MINUTES = 60;
 export const RECENT_MINUTE_MS = 60_000;
+export const RECENT_CDN_TTL_SECONDS = 60;
+export const RECENT_CDN_STALE_SECONDS = 86_400;
+export const RECENT_DISPLAY_MAX_AGE = (RECENT_CDN_TTL_SECONDS + RECENT_CDN_STALE_SECONDS) * 1000;
+export const RECENT_REFRESH_AGE_MS = 120_000;
+export const RECENT_REFRESH_DELAY_MS = 5000;
 // 每场所按画面需要封顶（条数 / 上游字节 / 日志请求次数，先到为止）：
 // 冷清场所 80 条足够；邮局、码头需要填满信格与堆场；交易所多交易对行情图需要更多点位。
 const limit = (events, bytes, requests) => Object.freeze({ events, bytes, requests });

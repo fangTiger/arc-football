@@ -105,10 +105,10 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
       apply(neutral);
     },
     major() { pending = true; nextSample = -Infinity; },
-    replay(at) {
+    replay(at, playback = recording) {
       if (at == null) { replayAt = replay = lookup = undefined; return; }
       replayAt = at;
-      lookup ??= createWeatherReplay(recording);
+      lookup ??= createWeatherReplay(playback);
       replay = lookup(at);
     },
     force(name) {

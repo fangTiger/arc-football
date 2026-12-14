@@ -219,7 +219,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function visibilityChanged() {
-    if (document.hidden && active) { rewind?.close(); clearSpectacles(); }
+    if (document.hidden && active) {
+      cancelVenuePrefetch();
+      if (idle != null) clearTimeout(idle);
+      idle = null;
+      rewind?.close();
+      clearSpectacles();
+    } else if (active) {
+      prefetchStarted = false;
+      warmSoon();
+    }
     syncFeeMeter();
   }
 
@@ -476,13 +485,51 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (stadium.mounted) return travel ??= createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
   }
 
-  let warming, warmed = false;
+  let warming, warmed = false, prefetchStarted = false, assetIdle, assetPrefetch, assetVisit, hintedVenue, resumePrefetch;
+
+  function startVenuePrefetch() {
+    const session = assetVisit = {};
+    void import('../place/venue-asset-prefetch.js').then(({ browserVenueAssetPrefetch }) => {
+      if (assetVisit !== session) return;
+      assetPrefetch ??= browserVenueAssetPrefetch();
+      assetPrefetch.start();
+      assetPrefetch.hint(hintedVenue === 'stadium' ? null : hintedVenue);
+      // 先让城市首屏和既有体育场预热完成，再加入常用场所队列。
+      assetIdle = setTimeout(() => assetPrefetch.enableDefaults(), 5000);
+    }).catch(() => {});
+  }
+
+  function cancelVenuePrefetch() {
+    assetVisit = hintedVenue = resumePrefetch = null;
+    clearTimeout(assetIdle);
+    assetPrefetch?.stop();
+  }
+
+  function pauseVenuePrefetch() {
+    cancelVenuePrefetch();
+    prefetchStarted = true;
+    // 等路由完成。如果仍留在城市（取消或失败），下一帧重新续上预取。
+    const resume = () => requestAnimationFrame(() => {
+      if (resumePrefetch !== resume) return;
+      resumePrefetch = null;
+      prefetchStarted = false;
+    });
+    resumePrefetch = resume;
+    return resume;
+  }
+
+  function hintVenue(id) {
+    if (hintedVenue === id) return;
+    hintedVenue = id;
+    if (id === 'stadium' && !warming && !warmed && boot.dataset.phase === 'ready') warmSoon(120);
+    assetPrefetch?.hint(id === 'stadium' ? null : id);
+  }
 
   function prewarm() {
     if (warming) return warming;
     const stadium = stadiumScene();
     const current = epoch;
-    const allowed = () => active && !switching && !roam && !roamLoading && current === epoch;
+    const allowed = () => active && !switching && !roam && !roamLoading && !document.hidden && current === epoch;
     warming = (async () => {
       if (!stadium.mounted && !warmed) warmed = await warmStadium(engine, stadium, allowed);
       if (allowed() && stadium.mounted) await stadiumTransition().prewarm();
@@ -490,12 +537,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     return warming;
   }
 
-  function warmSoon() {
+  function warmSoon(delay = 3000) {
     clearTimeout(idle);
     idle = setTimeout(() => {
       idle = null;
-      if (active && !switching && !roam && !roamLoading) void prewarm();
-    }, 3000);
+      if (active && !switching && !roam && !roamLoading && !document.hidden && boot.dataset.phase === 'ready') void prewarm();
+    }, delay);
   }
 
   let placeContext;
@@ -506,7 +553,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function syncRewindEntry() {
     if (!rewindEntry) return;
-    const range = recording.bounds();
+    const range = recording.playbackBounds();
     const ready = recording.available();
     rewindEntry.hidden = !canOpenRewind();
     rewindEntry.disabled = !ready || rewindLoading;
@@ -525,7 +572,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     spectacleRenderer.clear();
   }
 
-  function showRewindFrame(at, counts) {
+  function showRewindFrame(at, counts, playback) {
     const ratios = Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, Math.log2(1 + count)]));
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
     const districts = {};
@@ -533,7 +580,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       const district = places[id]?.district;
       districts[district] = Math.max(districts[district] ?? 0, ratio);
     }
-    weather?.replay(at);
+    weather?.replay(at, playback);
     rewindFrame = { at, counts, ratios, total,
       occupancy: Object.keys(DISTRICT_INDEX).map(key => occupancy(districts[key] ?? 0)) };
     if (!motion.matches) {
@@ -579,10 +626,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       const { createRewindPanel } = await import('../world/rewind-panel.js');
       if (current !== epoch || request !== navigation || roamLoading || !canOpenRewind()) return;
       rewindShows = createSpectacleSchedule(undefined, { replay: true });
-      rewind = createRewindPanel(recording, {
+      const playback = recording.playback();
+      rewind = createRewindPanel(playback, {
         attach: hud.attachRewind,
         focus: id => controls.select(id, { useSnapshot: true }),
-        frame: showRewindFrame,
+        frame: (at, counts) => showRewindFrame(at, counts, playback),
         show: ({ entry }) => {
           rewindShows.start({ ...entry, rewind: true }, performance.now());
           if (entry.tier === 'major') weather?.major();
@@ -737,13 +785,15 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     function go(id, opts) {
       const request = ++navigation;
       if (id !== 'stadium' || (warmed && !stadiumScene().mounted)) return ctx.go(id, opts);
+      const resume = pauseVenuePrefetch();
       void prewarm().then(() => {
         requestAnimationFrame(() => {
           if (active && request === navigation) ctx.go(id, opts);
+          resume();
         });
       });
     }
-    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion,
+    controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion, hintVenue,
       pickSpectacle: spectacleRenderer.pick,
       closeLookup: () => lookup?.escape(),
     });
@@ -842,6 +892,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function parkMap(preserve) {
+    cancelVenuePrefetch();
     rewind?.close();
     weather?.suspend();
     syncRewindEntry();
@@ -904,6 +955,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       };
     },
     resume({ route, go, from, place, useSnapshot }) {
+      prefetchStarted = false;
       if (place) placeContext = place;
       const restore = parked && from === 'lighthouse' && route.focus === visit?.focus;
       parked = false;
@@ -932,6 +984,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       bus.emit('watch:map');
     },
     onRoute(route, options) {
+      resumePrefetch?.();
       stopRoam();
       ambient?.stop();
       lookup?.close();
@@ -1042,7 +1095,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         feed, status, heat, openedAt, roam: Boolean(roam), low: low(), reduced: motion.matches,
       });
       stepWorld(dt, now, camera, true, shows);
+      if (!prefetchStarted && !switching && !document.hidden && boot.dataset.phase === 'ready') {
+        prefetchStarted = true;
+        if (!warming && !warmed && (idle == null || hintedVenue === 'stadium')) warmSoon(hintedVenue === 'stadium' ? 120 : 3000);
+        if (import.meta.env.PROD) startVenuePrefetch();
+      }
     },
+    pauseVenuePrefetch,
     get hover() { return controls?.hover; },
     watchView: () => active && !loan && hud && {
       attach: hud.attachWatch, focused: hud.panelFocus, scene, camera, places, reduced,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadRecentSnapshot } from '../src/chain/recent-snapshot.js';
+import { loadRecentSnapshot, loadVenueSnapshot, prefetchRecentSnapshots } from '../src/chain/recent-snapshot.js';
 import { parsePost, reducePost } from '../src/venue/post/rules.js';
 import { postIn } from './fixtures/recent.mjs';
 
@@ -12,7 +12,7 @@ const load = (scope, body, options) => loadRecentSnapshot('mainnet', scope, { no
 
 test('近期快照校验版本、网络、scope、年龄和覆盖窗口', async () => {
   assert.deepEqual(await load('post', base), base);
-  for (const patch of [{ version: 2 }, { net: 'testnet' }, { scope: 'map' }, { generatedAt: now - 300_001 },
+  for (const patch of [{ version: 2 }, { net: 'testnet' }, { scope: 'map' }, { generatedAt: now - 86_460_001 },
     { coverage: { ...coverage, minutes: 10 } }, { coverage: null }]) {
     assert.equal(await load('post', { ...base, ...patch }), undefined);
   }
@@ -104,12 +104,12 @@ test('已加载交易所快照只缓存真实新池摘要，到龄后隐藏', as
 test('场所快照接受一小时覆盖，保持快照年龄和覆盖容差各自独立', async () => {
   const hour = { fromBlock: 1, toBlock: 7200, fromMs: now - 3_600_000, toMs: now, minutes: 60 };
   assert.deepEqual((await load('post', { ...base, coverage: hour }))?.coverage, hour);
-  assert.equal(await load('post', { ...base, coverage: hour, generatedAt: now - 300_001 }), undefined);
+  assert.equal(await load('post', { ...base, coverage: hour, generatedAt: now - 86_460_001 }), undefined);
   const long = { ...hour, fromMs: now - 3_960_000, minutes: 66 };
   assert.equal(await load('post', { ...base, coverage: long }), undefined);
 });
 
-test('合并预取复用已加载场所，并为缺失和超过三分钟的快照回退', async () => {
+test('合并预取复用已加载场所，缺失时发单独请求', async () => {
   const { prefetchRecentSnapshots, loadVenueSnapshot } = await import('../src/chain/recent-snapshot.js');
   let time = now;
   const requests = [];
@@ -131,9 +131,69 @@ test('合并预取复用已加载场所，并为缺失和超过三分钟的快�
   assert.equal(await loadVenueSnapshot('mainnet', 'gallery', { ...options, allowSingle: false }), undefined);
   assert.equal((await loadVenueSnapshot('mainnet', 'dock', options))?.scope, 'dock');
   time += 180_001;
-  assert.equal((await loadVenueSnapshot('mainnet', 'post', options))?.generatedAt, time);
-  assert.deepEqual(requests, [['/api/recent?venue=all', 'low'], ['/api/recent?venue=dock', undefined],
-    ['/api/recent?venue=post', undefined]]);
+  assert.equal((await loadVenueSnapshot('mainnet', 'post', options))?.generatedAt, now);
+  assert.deepEqual(requests, [['/api/recent?venue=all', 'low'], ['/api/recent?venue=dock', undefined]]);
+});
+
+test('旧场所包立即可用，城市和进场共享同一轮复取', async () => {
+  const { refreshVenueSnapshot } = await import('../src/chain/recent-snapshot.js');
+  const older = now - 3600_000, requests = [];
+  const entry = { ...base, scope: 'bridge' };
+  const stale = { ...entry, generatedAt: older, coverage: { ...coverage, fromBlock: 1, toBlock: 120,
+    fromMs: older - 60_000, toMs: older } };
+  const fetch = async url => {
+    requests.push(url);
+    return Response.json({ version: 1, net: 'mainnet', scope: 'all', venues: { bridge: requests.length === 1 ? stale : entry } });
+  };
+  const options = { now: () => now, fetch, retryDelayMs: 20 };
+  await prefetchRecentSnapshots('mainnet', options);
+  const initial = await loadVenueSnapshot('mainnet', 'bridge', options);
+  assert.equal(initial?.generatedAt, older);
+  assert.equal(requests.length, 1);
+  const [next, shared] = await Promise.all([
+    refreshVenueSnapshot('mainnet', 'bridge', initial, options),
+    refreshVenueSnapshot('mainnet', 'bridge', initial, options),
+  ]);
+  assert.equal(next?.generatedAt, now);
+  assert.deepEqual(shared, next);
+  assert.deepEqual(requests, ['/api/recent?venue=all', '/api/recent?venue=all']);
+});
+
+test('旧单场所快照复取只接受链头向前的响应，取消时不发请求', async () => {
+  const { refreshVenueSnapshot } = await import('../src/chain/recent-snapshot.js');
+  const older = now - 600_000;
+  const stale = { ...base, scope: 'vault', generatedAt: older, coverage: { ...coverage, fromMs: older - 60_000, toMs: older } };
+  const requests = [];
+  const fetch = async url => {
+    requests.push(url);
+    return Response.json(requests.length === 1 ? stale : { ...stale, generatedAt: now });
+  };
+  const options = { now: () => now, fetch, retryDelayMs: 5 };
+  const initial = await loadVenueSnapshot('mainnet', 'vault', options);
+  assert.equal(initial?.generatedAt, older);
+  assert.equal(await refreshVenueSnapshot('mainnet', 'vault', initial, options), undefined);
+  const active = new AbortController();
+  const pending = refreshVenueSnapshot('mainnet', 'vault', initial, { ...options, signal: active.signal });
+  active.abort();
+  assert.equal(await pending, undefined);
+  assert.deepEqual(requests, ['/api/recent?venue=vault', '/api/recent?venue=vault']);
+});
+
+test('重进场所先显示页面内旧快照，触发 CDN 续读后再复取', async () => {
+  const { refreshVenueSnapshot } = await import('../src/chain/recent-snapshot.js');
+  let time = now, requests = 0;
+  const initial = { ...base, scope: 'workshop' };
+  const updated = { ...initial, generatedAt: now + 180_000,
+    coverage: { ...coverage, toBlock: 1300, fromMs: now + 120_000, toMs: now + 180_000 } };
+  const fetch = async () => Response.json(++requests < 3 ? initial : updated);
+  const options = { fetch, now: () => time, retryDelayMs: 5 };
+  await loadVenueSnapshot('mainnet', 'workshop', options);
+  time += 180_000;
+  const cached = await loadVenueSnapshot('mainnet', 'workshop', options);
+  assert.equal(cached.generatedAt, now);
+  assert.equal(requests, 1);
+  assert.equal((await refreshVenueSnapshot('mainnet', 'workshop', cached, options)).coverage.toBlock, 1300);
+  assert.equal(requests, 3);
 });
 
 test('深链等待预取超时后发单场所请求，预取仍可完成', async () => {

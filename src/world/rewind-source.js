@@ -1,7 +1,7 @@
 import { bus } from '../bus.js';
 import { watchPlace } from '../city/footprint.js';
 import { pickNet } from '../config.js';
-import { countsRecentEvent } from '../chain/recent-contract.js';
+import { countsRecentEvent, RECENT_CURVE_MINUTES, RECENT_MINUTE_MS } from '../chain/recent-contract.js';
 import { BRIDGE, LAYOUT } from './catalog.js';
 import { placeForKind } from './data.js';
 import { createRewindRecorder } from './rewind-recorder.js';
@@ -86,7 +86,9 @@ export function recordRewindSample(id, sample, logs, matched) {
 
 export function recordRewindSnapshot({ scope, coverage, events }) {
   if (!coverage || !places.includes(scope)) return;
-  const wall = Date.now(), record = cityRewind();
+  const wall = Date.now();
+  if (coverage.toMs < wall - RECENT_CURVE_MINUTES * RECENT_MINUTE_MS) return;
+  const record = cityRewind();
   function* rows() {
     for (const event of events) {
       const at = event.blockTime ?? event.at;

@@ -74,7 +74,7 @@ const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
 const ORBIT_AXIS = new Vector3(0, 1, 0);
 
-export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup, pickSpectacle }) {
+export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup, pickSpectacle, hintVenue }) {
   const dom = engine.renderer.domElement;
   const reduced = motion.matches;
   // 自动验收默认固定机位，专门的环绕用例可配置闲置阈值。
@@ -126,6 +126,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   }
 
   function showHover(place, at, grace, spectacle = false) {
+    hintVenue?.(!spectacle && canEnter(place) ? place.id : null);
     hovered = place;
     hoveredDistrict = null;
     ring.visible = Boolean(place);
@@ -333,7 +334,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     flyTo(stop[1] ?? pose(stop[0]), stop[0]);
   }
 
-  hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: enterPlace, tour() {
+  hud.interact({ select, pickPlace, flyToDistrict, hoverLabel, hoverDistrict, enter: enterPlace, hintVenue, tour() {
     if (tour) {
       stopTour();
       const id = routeFocus();

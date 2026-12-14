@@ -89,7 +89,13 @@ function preload() {
   });
 }
 
-async function loadScene(id) {
+function loadScene(id) {
+  const restore = id === 'map' ? null : map?.pauseVenuePrefetch();
+  const loading = resolveScene(id);
+  return restore ? loading.finally(restore) : loading;
+}
+
+async function resolveScene(id) {
   if (id === 'stadium') return getStadium();
   if (!engine.webgl && id !== 'cinema') {
     if (id !== 'map') await import('./world/i18n-city-common.js');

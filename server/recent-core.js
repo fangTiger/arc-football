@@ -3,11 +3,13 @@ import { gzipSync } from 'node:zlib';
 import { NETS } from '../src/config.js';
 import { readBoundedBody, RPC_RESPONSE_LIMIT } from '../src/chain/bounded-body.js';
 import { withDeadline } from '../src/chain/deadline.js';
-import { countsRecentEvent, RECENT_BLOCKS, RECENT_LIMITS, RECENT_MAX_AGE, RECENT_MAX_MINUTES, RECENT_MINUTE_MS, RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
+import { countsRecentEvent, RECENT_BLOCKS, RECENT_CDN_STALE_SECONDS, RECENT_CDN_TTL_SECONDS, RECENT_DISPLAY_MAX_AGE,
+  RECENT_LIMITS, RECENT_MAX_AGE, RECENT_MAX_MINUTES, RECENT_MINUTE_MS, RECENT_REFRESH_AGE_MS,
+  RECENT_VENUES, RECENT_VERSION } from '../src/chain/recent-contract.js';
 import { createCurve } from './recent-curve.js';
 import { recentSources } from './recent-sources.js';
 
-const FRESH_MS = 120_000;
+const FRESH_MS = RECENT_CDN_TTL_SECONDS * 1000;
 const ALL_MAX_GZIP = 300_000;
 const BLOCK_BYTES = 16_000;
 const MAP_BACKGROUND_MS = 18_000;
@@ -26,7 +28,8 @@ function reply(status, body, extra) {
   return { status, body, headers: {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': status === 200 ? 'public, max-age=0, must-revalidate' : 'no-store',
-    'Vercel-CDN-Cache-Control': status === 200 ? 'public, s-maxage=120, stale-while-revalidate=180' : 'no-store',
+    'Vercel-CDN-Cache-Control': status === 200
+      ? `public, s-maxage=${RECENT_CDN_TTL_SECONDS}, stale-while-revalidate=${RECENT_CDN_STALE_SECONDS}` : 'no-store',
     ...extra,
   } };
 }
@@ -36,6 +39,7 @@ function scopeOf(query) {
   if (entries.length !== 1) throw fail(400);
   const [[key, value]] = entries;
   if ((key === 'map' || key === 'curve') && value === '') return key;
+  if (key === 'curve' && value === 'latest') return 'curve:latest';
   if (key !== 'venue' || !value) throw fail(400);
   if (value !== 'all' && !RECENT_VENUES.includes(value)) throw fail(404);
   return value;
@@ -50,7 +54,9 @@ function packVenues(venues) {
   while (Object.keys(venues).length) {
     entries.generatedAt = Math.min(...Object.values(venues).map(entry => entry.generatedAt));
     if (gzipSync(JSON.stringify(entries)).length <= ALL_MAX_GZIP) return entries;
-    const largest = Object.values(venues).reduce((a, b) => a.events.length >= b.events.length ? a : b);
+    const candidates = Object.values(venues);
+    const shrinkable = candidates.length > 1 ? candidates.filter(entry => entry.scope !== 'launchpad') : candidates;
+    const largest = shrinkable.reduce((a, b) => a.events.length >= b.events.length ? a : b);
     // 同一个区块整体保留或整体移除，避免增量补读遗漏同区块的日志。
     const blocks = largest.events.map(event => event.block).sort((a, b) => a - b);
     const cutoff = blocks[Math.floor(blocks.length / 2)];
@@ -119,7 +125,7 @@ function rpcQueue(interval, available) {
 }
 
 /** 实例内共享扫描结果、链头及上游并发额度。 */
-export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350,
+export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350, curveCache,
   curveIntervalMs = minIntervalMs ? 1050 : 0, curveDeadlineMs = 245_000, curveSleep = delay, exactVenues,
   alchemyKey, alchemyIntervalMs = minIntervalMs ? 250 : 0, alchemyHourlyLimit = ALCHEMY_HOURLY_LIMIT } = {}) {
   const latest = new Map(), mapLatest = new Map(), flights = new Map(), starts = new Map();
@@ -287,19 +293,30 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     }
   }
 
-  const curveAvailable = body => body && now() - body.toMs <= RECENT_MAX_AGE && now() - body.generatedAt <= RECENT_MAX_AGE;
+  const curveAvailable = body => Number.isSafeInteger(body?.toMs) && Number.isSafeInteger(body?.generatedAt)
+    && now() - Math.min(body.toMs, body.generatedAt) <= RECENT_DISPLAY_MAX_AGE;
   async function getCurve(waitUntil) {
-    const previous = curve.cached;
-    if (curveAvailable(previous) && now() - previous.generatedAt < FRESH_MS) return previous;
-    const task = single('curve', signal => {
+    const local = curve.cached;
+    const shared = (!local || now() - local.generatedAt >= FRESH_MS) && curveCache
+      ? await single('curve-cache', () => curveCache.get(), 400).catch(() => undefined) : undefined;
+    const candidate = curveAvailable(shared) && shared.toMs > (local?.toMs ?? -1) ? shared : local;
+    const previous = curveAvailable(candidate) ? candidate : undefined;
+    if (previous && now() - previous.generatedAt < FRESH_MS) return previous;
+    const task = single('curve', async signal => {
       const deadline = performance.now() + curveDeadlineMs;
-      const cold = !curveAvailable(previous);
-      return curve.refresh(signal, (read, splittable) => routeCurveRead(read, signal, deadline, cold, splittable),
+      const cold = !local || now() - local.toMs >= RECENT_MAX_AGE;
+      const body = await curve.refresh(signal, (read, splittable) => routeCurveRead(read, signal, deadline, cold, splittable),
         cold && alchemyAvailable());
+      if (curveCache && (!previous || body.toMs >= previous.toMs)) {
+        await withDeadline(400, () => curveCache.set(body), signal).catch(() => {});
+      }
+      return body;
     }, curveDeadlineMs).catch(() => undefined);
     waitUntil?.(task);
-    if (!curveAvailable(previous)) return;
-    return await task ?? (curveAvailable(previous) ? previous : undefined);
+    if (!previous || previous === shared) return previous;
+    // 命中旧 CDN 响应时，边缘仍可先交付旧数据，回源留一点时间完成短增量。
+    const updated = waitUntil ? await withDeadline(4000, () => task).catch(() => undefined) : await task;
+    return updated && updated.toMs >= previous.toMs ? updated : previous;
   }
 
   async function scan(scope, signal, { map = false, seed } = {}) {
@@ -365,10 +382,23 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
 
     async function finish(complete) {
       if (fromBlock > head.block) throw fail();
-      const start = await startAt(fromBlock, head);
+      let start = await startAt(fromBlock, head);
+      const maxDuration = RECENT_MAX_MINUTES * RECENT_MINUTE_MS;
+      if (head.time - start.time > maxDuration) {
+        // 出块变慢时，按两端的真实时间估算起点。预留一分钟，减少边界复读。
+        const keep = (maxDuration - RECENT_MINUTE_MS) / (head.time - start.time);
+        start = await startAt(head.block - Math.floor((head.block - fromBlock) * keep), head);
+        while (head.time - start.time > maxDuration) {
+          signal.throwIfAborted();
+          start = await startAt(start.block + Math.ceil((head.block - start.block) / 2), head);
+        }
+        fromBlock = start.block;
+        events = events.filter(event => event.block >= fromBlock);
+        complete = true;
+      }
       signal.throwIfAborted();
       const duration = head.time - start.time;
-      if (duration < 0 || duration > RECENT_MAX_MINUTES * RECENT_MINUTE_MS) throw fail();
+      if (duration < 0) throw fail();
       const coverage = { fromBlock, toBlock: head.block, fromMs: start.time, toMs: head.time, minutes: duration / 60_000 };
       return { generatedAt: now(), coverage, events, count: events.filter(event => countsRecentEvent(scope, event)).length,
         complete, head, requests, bytes };
@@ -395,6 +425,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
       const { generatedAt, coverage, events } = entry;
       venues[scope] = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt, coverage, events: jsonEvents(events) };
     }
+    if (!venues.launchpad) throw fail();
     return packVenues(venues);
   }
 
@@ -434,7 +465,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     });
   }
 
-  async function aggregate(waitUntil) {
+  async function aggregate(waitUntil, deadlineMs = mapDeadlineMs) {
     if (!mapRound) {
       const results = new Map();
       const errors = [];
@@ -454,22 +485,19 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     }
     const { results, errors, done } = mapRound;
     waitUntil?.(done);
-    let pending = false;
-    try { await withDeadline(mapDeadlineMs, () => done); }
+    try { await withDeadline(deadlineMs, () => done); }
     catch (error) {
       if (error.name !== 'TimeoutError') throw error;
-      pending = true;
     }
     const valid = [...results.values()].filter(available);
-    if (!valid.length && !pending) throw errors[0] ?? fail();
+    if (!valid.length) throw errors[0] ?? fail();
     const venues = Object.fromEntries(RECENT_VENUES.map(scope => {
       const entry = results.get(scope);
       if (!available(entry)) return [scope, { status: 'unavailable' }];
       const { coverage, count } = entry;
       return [scope, { ...coverage, ...(coverage.minutes >= 1 && { count }) }];
     }));
-    return { venues, partial: valid.length < RECENT_VENUES.length,
-      generatedAt: valid.length ? Math.min(...valid.map(entry => entry.generatedAt)) : now() };
+    return { venues, generatedAt: Math.min(...valid.map(entry => entry.generatedAt)) };
   }
 
   return async ({ query = new URLSearchParams(), method = 'GET', waitUntil } = {}) => {
@@ -477,28 +505,27 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     try {
       const scope = scopeOf(query);
       if (scope === 'all') {
-        // 与地图快照共用同一轮单飞填充；实例冷启动时也能拿到全部场所，而不是空结果。
-        await aggregate(waitUntil);
-        const body = allVenues();
-        // 填充轮次还没跑完时缩短 CDN 缓存，让后续请求尽快补齐；轮次已结束仍缺的场所（上游失败）按常规缓存，由前端单独回退。
-        const pending = Boolean(mapRound) && Object.keys(body.venues).length < RECENT_VENUES.length;
-        return reply(200, body, pending ? { 'Vercel-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' } : undefined);
+        // 合包仍共用地图扫描，但给 18 个场所的限速队列留出完整一轮。
+        await aggregate(waitUntil, MAP_BACKGROUND_MS);
+        return reply(200, allVenues());
       }
-      if (scope === 'curve') {
+      if (scope === 'curve' || scope === 'curve:latest') {
         const body = await getCurve(waitUntil);
-        const payload = body && { version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...body };
-        if (payload && (!alchemyKey || !JSON.stringify(payload).includes(alchemyKey))) return reply(200, payload);
+        // 复取使用固定的单独缓存键，避免旧曲线刚回源又被视为新鲜 60 秒。
+        const display = body && (scope === 'curve' || now() - Math.min(body.generatedAt, body.toMs) <= RECENT_REFRESH_AGE_MS);
+        const payload = display && { version: RECENT_VERSION, net: NETS.mainnet.key, scope: 'curve', ...body };
+        if (payload && (!alchemyKey || !JSON.stringify(payload).includes(alchemyKey))) {
+          return reply(200, payload);
+        }
         return reply(503, { warming: true, progress: curve.progress }, { 'Retry-After': String(CURVE_RETRY_SECONDS) });
       }
-      const { generatedAt, venues, coverage, events, partial } = scope === 'map'
+      const { generatedAt, venues, coverage, events } = scope === 'map'
         ? await aggregate(waitUntil) : await getVenue(scope);
       const body = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt,
         ...(scope === 'map' ? { venues } : {
           coverage, events: jsonEvents(events),
         }) };
-      return reply(200, body, partial && {
-        'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'no-store',
-      });
+      return reply(200, body);
     } catch (error) {
       const status = error.status ?? (error.name === 'TimeoutError' ? 504 : 503);
       return reply(status, { error: status < 500 ? 'params' : 'upstream_unavailable' });

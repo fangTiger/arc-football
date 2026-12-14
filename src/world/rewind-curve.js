@@ -1,4 +1,4 @@
-import { loadRecentCurve } from '../chain/recent-curve.js';
+import { loadRecentCurve, refreshRecentCurve } from '../chain/recent-curve.js';
 import { RECENT_CURVE_VENUES, RECENT_MINUTE_MS } from '../chain/recent-contract.js';
 
 function replayEntry({ place, kind: type, tier, amount, at }) {
@@ -26,6 +26,19 @@ export function createCurvePlayback({ fromMs, toMs, minutes }) {
 
   return {
     fromMs, toMs, byteLength: values.byteLength,
+    history() {
+      // 冻结已打开的旧时间轴，后台更新仅影响下一次打开。
+      const { counts, entries } = this;
+      return {
+        bounds: () => ({ from: fromMs, to: toMs }),
+        counts: at => counts(at, {}),
+        entries({ from, to }) {
+          const rows = [];
+          entries(rows, from, to);
+          return rows;
+        },
+      };
+    },
     counts(at, result) {
       if (at < fromMs || at >= toMs) return result;
       const minute = Math.floor((at - fromMs) / RECENT_MINUTE_MS);
@@ -60,5 +73,9 @@ export function createCurvePlayback({ fromMs, toMs, minutes }) {
 
 export async function warmRewindCurve(recording, net, signal) {
   const curve = await loadRecentCurve(net, { signal });
-  if (curve) recording.warmCurve(createCurvePlayback(curve));
+  if (!curve || signal?.aborted) return;
+  recording.warmCurve(createCurvePlayback(curve));
+  void refreshRecentCurve(net, curve, { signal }).then(updated => {
+    if (updated && !signal?.aborted) recording.warmCurve(createCurvePlayback(updated));
+  });
 }

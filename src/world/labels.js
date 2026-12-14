@@ -68,6 +68,12 @@ function introRow(list, label, value, cls) {
 }
 
 export function createCityHud({ recentActivity, places, contracts, low, reduced, quietBrand, openedAt, onPanelChange, openCinema }) {
+  function entryButton(text, id, style) {
+    const entry = button(text, () => actions.enter(id), style);
+    entry.onpointerenter = event => { if (event.pointerType === 'mouse') actions.hintVenue?.(id); };
+    entry.onpointerleave = () => actions.hintVenue?.(null);
+    return entry;
+  }
   const root = element('section', 'city-hud');
   root.hidden = true;
   const glass = 'city-glass';
@@ -81,7 +87,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   const brandActions = element('div', 'city-brand-actions');
   const overview = button('', () => actions.select(null));
   overview.hidden = true;
-  const watch = button('', () => actions.enter('stadium'), 'city-watch city-primary');
+  const watch = entryButton('', 'stadium', 'city-watch city-primary');
   const watchLabel = element('span');
   watch.append(brandArt('.city-watch-icon'), watchLabel);
   brandActions.append(watch, overview);
@@ -256,8 +262,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         content.push(details);
       } else {
         const buttons = element('div', 'city-actions');
-        buttons.append(button(t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'),
-          () => actions.enter(p.id), 'city-primary'));
+        buttons.append(entryButton(t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), p.id, 'city-primary'));
         if (!low) buttons.append(element('small', '', t('cityEnterOr')));
         content.push(buttons);
       }

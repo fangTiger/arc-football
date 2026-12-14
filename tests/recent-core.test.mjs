@@ -22,6 +22,7 @@ const launch = (block, index = 0) => ({
 });
 const query = scope => new URLSearchParams(scope);
 const isLaunchFilter = arg => JSON.stringify(arg?.topics) === JSON.stringify(LAUNCH_FILTER.topics);
+const edgeCache = 'public, s-maxage=60, stale-while-revalidate=86400';
 
 function fixture(logs = () => [], shift = () => 0, upstream) {
   const calls = [];
@@ -69,7 +70,8 @@ test('近期快照按完整区块剪裁事件，地图与单场所共享扫描�
     search => recent({ query: query(search) })));
   assert.equal(venue.status, 200);
   assert.equal(venue.headers['Cache-Control'], 'public, max-age=0, must-revalidate');
-  assert.equal(venue.headers['Vercel-CDN-Cache-Control'], 'public, s-maxage=120, stale-while-revalidate=180');
+  assert.equal(venue.headers['Vercel-CDN-Cache-Control'], edgeCache);
+  assert.equal(map.headers['Vercel-CDN-Cache-Control'], edgeCache);
   assert.equal(venue.body.events.length, 79);
   assert.equal(venue.body.coverage.fromBlock, head - 78);
   assert.equal(venue.body.coverage.toBlock, head);
@@ -105,6 +107,27 @@ test('冷清场所一次查询覆盖约一小时，以链上时间为准', async
   assert.equal(result.status, 200);
   assert.equal(result.body.coverage.fromBlock, head - 7199);
   assert.equal(result.body.coverage.minutes, 60);
+  assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
+});
+
+test('发射台慢出块时裁剪实际时间窗口，单场所和场所合包均保留新区块', async () => {
+  const timestampAt = block => hex(Math.floor(at / 1000 - (head - block) * .585));
+  const candidates = [head - 7199, head - 40, head].map(block => ({ ...launch(block), blockTimestamp: timestampAt(block) }));
+  const rpc = fixture(arg => isLaunchFilter(arg) ? candidates : [], undefined, ({ method, arg }) => {
+    if (method !== 'eth_getBlockByNumber') return;
+    const block = arg === 'latest' ? head : Number(arg);
+    return Response.json({ result: { number: hex(block), timestamp: timestampAt(block) } });
+  });
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const all = await recent({ query: query('venue=all') });
+  const single = await recent({ query: query('venue=launchpad') });
+  assert.equal(single.status, 200);
+  assert.equal(all.headers['Vercel-CDN-Cache-Control'], edgeCache);
+  assert.deepEqual(all.body.venues.launchpad, single.body);
+  const { coverage, events } = single.body;
+  assert.equal(coverage.fromMs, Number(timestampAt(coverage.fromBlock)) * 1000);
+  assert.ok(coverage.minutes > 63 && coverage.minutes <= 65);
+  assert.deepEqual(events.map(event => event.block), [head - 40, head]);
   assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
 });
 
@@ -152,7 +175,7 @@ test('近期快照由 Vite 开发和预览共享适配，保留白名单和缓�
     await middleware({ method: 'GET', url: '/api/recent?venue=dock' }, res, () => assert.fail());
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.scope, 'dock');
-    assert.match(res.headers['Vercel-CDN-Cache-Control'], /s-maxage=120/);
+    assert.equal(res.headers['Vercel-CDN-Cache-Control'], edgeCache);
     await middleware({ method: 'GET', url: '/api/recent?venue=dock&venue=dock' }, res, () => assert.fail());
     assert.equal(res.statusCode, 400);
     assert.equal(res.headers['Cache-Control'], 'no-store');
@@ -200,7 +223,7 @@ test('近期快照地图截止时返回已完成项，场所复用后台扫描�
     assert.equal(cold.status, 200);
     assert.deepEqual(cold.body.venues.launchpad, { status: 'unavailable' });
     assert.equal(cold.body.venues.exchange.count, 0);
-    assert.match(cold.headers['Vercel-CDN-Cache-Control'], /no-store/);
+    assert.equal(cold.headers['Vercel-CDN-Cache-Control'], edgeCache);
     assert.ok(background instanceof Promise);
     const pending = request('venue=launchpad');
     release();
@@ -212,6 +235,21 @@ test('近期快照地图截止时返回已完成项，场所复用后台扫描�
     assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
     assert.equal(rpc.calls.length, calls);
   } finally { release(); }
+});
+
+test('场所合包截止时等待同轮发射台，避免把缺失发射台的结果缓存一天', async () => {
+  const gate = Promise.withResolvers();
+  const rpc = fixture(arg => isLaunchFilter(arg) ? gate.promise : []);
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at, mapDeadlineMs: 60 });
+  const combined = recent({ query: query('venue=all') });
+  try {
+    const map = await recent({ query: query('map') });
+    assert.equal(map.body.venues.launchpad.status, 'unavailable');
+  } finally { gate.resolve([launch(head)]); }
+  const all = await combined;
+  assert.equal(all.status, 200);
+  assert.equal(all.body.venues.launchpad.events.length, 1);
+  assert.equal(rpc.calls.filter(call => isLaunchFilter(call.arg)).length, 1);
 });
 
 test('近期快照扩展白名单，冷地图每场所最多两次日志请求', async () => {
@@ -470,7 +508,7 @@ test('城市曲线冷启动、按新区块续写并淘汰一小时前的样本',
   await Promise.all(warming);
   const first = await request();
   assert.equal(first.status, 200);
-  assert.equal(first.headers['Vercel-CDN-Cache-Control'], 'public, s-maxage=120, stale-while-revalidate=180');
+  assert.equal(first.headers['Vercel-CDN-Cache-Control'], edgeCache);
   assert.equal(first.body.sampled, true);
   assert.equal(first.body.fromMs, at - 3_600_000);
   assert.equal(first.body.minutes.length, 60);
@@ -659,7 +697,11 @@ test('Alchemy 一小时预算用尽后只走公共节点，一小时后恢复预
   assert.ok(rpc.calls.slice(3).every(call => call.url === NETS.mainnet.rpc));
   rpc.calls.length = 0;
   shift = 7202;
-  assert.equal((await warmCurve(recent)).status, 200);
+  let background;
+  const recovered = await curveRequest(recent, task => { background = task; });
+  assert.equal(recovered.status, 200);
+  await background;
+  assert.equal((await curveRequest(recent)).body.toMs, at + shift * 500);
   assert.equal(rpc.calls.filter(call => call.url === alchemyUrl).length, 3);
 });
 
@@ -685,7 +727,7 @@ test('全量读取涵盖恰好位于窗口起点的全部同秒区块', async ()
   assert.equal(body.minutes[0].counts.launchpad, 1);
 });
 
-test('合并场所快照与地图共用填充轮次，冷实例也能返回，缺场所时缩短缓存', async () => {
+test('合并场所快照与地图共用填充轮次，冷实例和热实例均遵守缓存契约', async () => {
   const rpc = fixture(arg => isLaunchFilter(arg) ? [launch(head)] : []);
   const recent = createRecent({ fetch: rpc.fetch, now: () => at });
   const request = scope => recent({ query: query('venue=' + scope) });
@@ -700,6 +742,28 @@ test('合并场所快照与地图共用填充轮次，冷实例也能返回，�
   assert.equal(again.status, 200);
   assert.equal(rpc.calls.length, calls, '缓存有效期内不应再次查链');
   const full = Object.keys(again.body.venues).length;
-  const header = again.headers['Vercel-CDN-Cache-Control'];
-  assert.ok(full <= RECENT_VENUES.length && !header.includes('s-maxage=15'), '填充轮次结束后应使用常规 CDN 缓存');
+  assert.equal(full, RECENT_VENUES.length);
+  assert.equal(again.headers['Vercel-CDN-Cache-Control'], edgeCache);
+});
+
+test('曲线冷实例先返回同区域旧曲线，再写入后台完成的新曲线', async () => {
+  let cached;
+  const curveCache = { async get() { return cached; }, async set(value) { cached = value; } };
+  const original = createRecent({ fetch: fixture().fetch, now: () => at, curveCache });
+  const previous = await warmCurve(original);
+  const shift = 7200;
+  const rpc = fixture(() => [], () => shift);
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at + shift * 500, curveCache });
+  let background;
+  const initial = await curveRequest(recent, task => { background = task; });
+  assert.equal(initial.status, 200);
+  assert.deepEqual(initial.body, previous.body);
+  assert.equal(initial.headers['Vercel-CDN-Cache-Control'], edgeCache);
+  const refreshing = await recent({ query: query('curve=latest') });
+  assert.equal(refreshing.status, 503);
+  assert.equal(refreshing.headers['Vercel-CDN-Cache-Control'], 'no-store');
+  assert.ok(background);
+  await background;
+  assert.equal(cached.toMs, at + shift * 500);
+  assert.equal((await recent({ query: query('curve=latest') })).body.toMs, cached.toMs);
 });

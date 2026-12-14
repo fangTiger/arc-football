@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite';
 import { serveRecent } from './api/recent.js';
 import { createRecent } from './server/recent-core.js';
 import { serveTransfers } from './api/transfers.js';
+import { venueAssetManifest } from './tools/venue-asset-manifest.mjs';
 export function transferIndexPlugin(getOptions) {
   function mount(server) {
     const options = getOptions();
@@ -41,7 +42,7 @@ export default defineConfig(({ mode }) => mode === 'arcade-play' ? {
   base: './',
   build: { ...build, emptyOutDir: false, manifest: '.vite/play-manifest.json', rollupOptions: { input: 'play.html' } },
 } : ({ base: './', build: { ...build, manifest: true },
-  plugins: [cityPreviewImage(mode), recentSnapshotPlugin(createRecent({
+  plugins: [cityPreviewImage(mode), venueAssetManifest(), recentSnapshotPlugin(createRecent({
     alchemyKey: loadEnv(mode, process.cwd(), 'ALCHEMY_API_KEY').ALCHEMY_API_KEY,
   })), transferIndexPlugin(() => {
     const loaded = loadEnv(mode, process.cwd(), '');

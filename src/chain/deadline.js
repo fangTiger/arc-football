@@ -18,3 +18,18 @@ export async function withDeadline(ms, work, parent) {
     signal.removeEventListener('abort', cancel);
   }
 }
+
+export async function waitForDelay(ms, signal) {
+  signal?.throwIfAborted();
+  let timer, abort;
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(resolve, ms);
+      abort = () => reject(signal.reason);
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}

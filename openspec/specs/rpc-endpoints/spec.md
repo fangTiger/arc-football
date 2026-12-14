@@ -40,12 +40,12 @@ TBD - created by archiving change rpc-failover. Update Purpose after archive.
 
 ### Requirement: 近期快照只读代理
 
-代理 SHALL 仅接受 `GET /api/recent?map` 、`GET /api/recent?curve=` 或单一 `venue` 参数。白名单包括发射台、跨链桥、邮局、码头、交易所、造币厂、金库、汇兑所、灯塔、售货机巷、夜市、钥匙铺、金店、公寓楼、开发者工坊、借贷行、代理人事务所和链上画廊。代理 SHALL 使用官方主网公共 RPC 的服务端固定规则查询日志，目标约 60 分钟（7,200 块），明细按场所设置条数、字节与日志请求额度，先到为止。任何单场所 MUST NOT 超过 320 KB 上游响应字节和 4 次日志请求。场所扫描 SHALL 按日志密度选用页宽，响应 SHALL 给出完整连续覆盖的实际起止区块、时间和分钟数。服务端继续支持 map scope，页面无需调用。map scope MAY 用更少的日志请求计算该场所的短窗口，邮局计收寄件，交易所计成交，覆盖不足一分钟 MUST NOT 返回笔数。地图响应的 gzip 大小 MUST NOT 超过 10 KB。map scope SHALL 并行扫描各场所，实例上游最多同时处理 2 个请求，发送间隔至少 350 毫秒。
+代理 SHALL 仅接受 `GET /api/recent?map` 、`GET /api/recent?curve=` 、`GET /api/recent?curve=latest` 或单一 `venue` 参数。白名单包括发射台、跨链桥、邮局、码头、交易所、造币厂、金库、汇兑所、灯塔、售货机巷、夜市、钥匙铺、金店、公寓楼、开发者工坊、借贷行、代理人事务所和链上画廊。代理 SHALL 使用官方主网公共 RPC 的服务端固定规则查询日志，目标约 60 分钟（7,200 块），明细按场所设置条数、字节与日志请求额度，先到为止。任何单场所 MUST NOT 超过 320 KB 上游响应字节和 4 次日志请求。场所扫描 SHALL 按日志密度选用页宽，响应 SHALL 给出完整连续覆盖的实际起止区块、时间和分钟数。超过 65 分钟时按真实链上时间裁剪最早区块。服务端继续支持 map scope，页面无需调用。map scope MAY 用更少的日志请求计算该场所的短窗口，邮局计收寄件，交易所计成交，覆盖不足一分钟 MUST NOT 返回笔数。地图响应的 gzip 大小 MUST NOT 超过 10 KB。map scope SHALL 并行扫描各场所，实例上游最多同时处理 2 个请求，发送间隔至少 350 毫秒。
 
 #### Scenario: 地图聚合达到内部截止时间
 - **WHEN** 地图请求达到约 4 秒且仍有场所正在扫描
 - **THEN** 响应 SHALL 返回已完成场所的覆盖和计数，未完成场所标为 `unavailable`
-- **AND** 此次部分响应 SHALL 使用 `no-store`，扫描 SHALL 在后台继续，并让同实例地图和场所请求复用结果
+- **AND** 至少有一个有效项时 SHALL 返回缓存成功响应，扫描 SHALL 在后台继续，并让同实例地图和场所请求复用结果。没有任何有效项时响应 MUST NOT 缓存
 
 #### Scenario: 半页与事件封顶
 - **WHEN** 交易所只完成同页的一组过滤器，或完整页的事件总数超过上限
@@ -58,7 +58,7 @@ TBD - created by archiving change rpc-failover. Update Purpose after archive.
 #### Scenario: 上游限流或错误
 - **WHEN** 上游返回 429
 - **THEN** 实例 SHALL 熔断 30–60 秒，优先返回最多 5 分钟的最后成功快照
-- **AND** 错误响应 SHALL 设置 `Cache-Control: no-store`，单场所成功响应或无不可用项的地图响应 SHALL 设置 `Cache-Control: public, max-age=0, must-revalidate` 和 `Vercel-CDN-Cache-Control: public, s-maxage=120, stale-while-revalidate=180`
+- **AND** 错误响应 SHALL 在浏览器与 CDN 缓存头设置 `no-store`。有效 HTTP 200 SHALL 设置 `Cache-Control: public, max-age=0, must-revalidate` 和 `Vercel-CDN-Cache-Control: public, s-maxage=60, stale-while-revalidate=86400`
 
 ### Requirement: 城市分钟活动曲线
 
@@ -66,14 +66,14 @@ TBD - created by archiving change rpc-failover. Update Purpose after archive.
 
 #### Scenario: 首次请求和增量更新
 
-- **WHEN** 函数实例首次处理曲线，或缓存达到约两分钟需要更新
+- **WHEN** 函数实例首次处理曲线，或实例缓存达到约 60 秒需要更新
 - **THEN** 首次按链上时间扫描一小时，后续仅扫描新区块并裁剪过期数据
 - **AND** 并行请求复用同一次刷新，成功响应使用与 map 相同的缓存头，失败响应使用 `no-store`
 
 #### Scenario: 首次曲线仍在准备
 
-- **WHEN** 曲线请求到达且当前实例没有可用的完整曲线
-- **THEN** 服务 SHALL 在后台启动或继续扫描，并立即响应 HTTP 503
+- **WHEN** 曲线请求到达且当前实例及区域缓存均没有可用的完整曲线，或 `curve=latest` 暂无足够新鲜的曲线
+- **THEN** 服务 SHALL 在后台启动或继续扫描，并响应 HTTP 503
 - **AND** 响应 MUST 同时提供 `Retry-After`、两级 `no-store`、`warming: true` 和近似进度百分比，不包含部分分钟桶
 
 #### Scenario: 稀疏场所全量读取
@@ -110,7 +110,8 @@ TBD - created by archiving change rpc-failover. Update Purpose after archive.
 #### Scenario: 可用的旧曲线刷新失败
 
 - **WHEN** 现有曲线需要刷新且本轮刷新失败
-- **THEN** 服务 SHALL 在旧曲线仍符合新鲜度上限时返回该曲线
+- **THEN** 普通曲线请求 SHALL 在旧曲线仍符合旧读上限时返回该曲线。实例首次收到请求也可从同区域缓存读取上一份有效曲线，并继续后台扫描
+- **AND** 复取地址 `curve=latest` SHALL 只接受链头和生成时间均在约两分钟内的完整曲线，在普通 CDN 缓存键重新写入旧曲线时仍可读取已完成更新
 
 ### Requirement: 合并读取场所近期快照
 
@@ -120,9 +121,7 @@ TBD - created by archiving change rpc-failover. Update Purpose after archive.
 - 实例缓存为空时，代理先完成或等待这一轮填充，再组装响应；
 - 有效期内的重复请求 MUST NOT 再发起上游 RPC。
 
-CDN 缓存策略：
-- 全部场所齐全时，SHALL 使用单场所的 CDN 缓存策略；
-- 填充轮次仍在进行且缺少场所时，SHALL 缩短 CDN 缓存（约 15 秒），以便尽快补齐；轮次结束后仍缺的场所（上游失败）按常规缓存，由前端回退单场所请求。
+合并请求 SHALL 给同轮扫描最多约 18 秒，并使用单场所的 CDN 缓存策略。成功响应 MUST 包含发射台。其他场所仍缺时，前端可回退单场所请求。
 
 压缩体积：大于 300 KB gzip 时，SHALL 优先保留最近的完整区块。
 
@@ -134,12 +133,12 @@ CDN 缓存策略：
 
 #### Scenario: 部分场所暂不可用
 
-- **WHEN** 填充轮次截止时仍在进行，且有场所尚不可用
-- **THEN** 代理返回可用快照，并省略其他场所
-- **AND** 响应的 CDN 缓存缩短到约 15 秒
+- **WHEN** 填充轮次截止时仍在进行，且有非发射台场所尚不可用
+- **THEN** 代理返回含发射台的可用快照，并省略其他缺失场所
+- **AND** 若发射台没有可用快照，响应 MUST NOT 缓存
 
 #### Scenario: 合并响应超过压缩预算
 
 - **WHEN** 可用快照合并后 gzip 超过 300 KB
-- **THEN** 代理移除较早的完整区块，并收窄对应的覆盖区间
+- **THEN** 代理移除较早的完整区块，并收窄对应的覆盖区间，优先保留发射台
 
