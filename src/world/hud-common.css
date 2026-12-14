@@ -56,6 +56,24 @@ body.city-transition > .ui,body.city-transition > .tagl,body.city-transition > #
   [data-metric=cityBlockTime]{--pulse-min:52px}
   [data-metric=cityBridgeTransfers]{--pulse-min:74px}
 }
+@media(min-width:1024px){
+  .city-pulse{padding:6px 3px;--pulse-inset:8px}
+  .city-pulse>:is(.city-pulse-heading,.city-pulse-cell){grid-template-rows:12px 18px}
+  :is(.city-pulse-label,.city-pulse-live){font-size:10px;line-height:12px}
+  .city-pulse-live::before{width:5px;height:5px;margin-right:5px;box-shadow:0 0 5px #82edac7a}
+  .city-pulse-window{font-size:10px;line-height:18px}
+  .city-pulse-reading{gap:4px}
+  .city-pulse-reading>b{font-size:14px;line-height:18px}
+  .city-pulse-reading>small{font-size:10px}
+  .city-pulse-reading[data-tone=district]::before{flex-basis:5px;height:5px}
+  .city-pulse-heading{width:64px}
+  [data-metric=cityPulseVolume]{--pulse-min:116px}
+  [data-metric=cityEvents]{--pulse-min:74px}
+  [data-metric=cityHottest]{--pulse-min:90px}
+  [data-metric=cityBlockTime]{--pulse-min:44px}
+  [data-metric=cityBlockTime] .city-pulse-label{letter-spacing:0}
+  [data-metric=cityBridgeTransfers]{--pulse-min:62px}
+}
 @media(max-width:940px){
   .city-pulse{right:22px;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:4px}
   .city-pulse>:nth-child(3n+1)::before{display:none}

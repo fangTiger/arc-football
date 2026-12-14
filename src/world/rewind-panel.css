@@ -73,6 +73,9 @@ body.city-rewinding .city-pulse>:not([data-metric=cityEvents]),
 body.city-rewinding :is(.city-controls-hint,.city-brand-status>span,.city-ambient-hint,.city-guide,.city-guide-entry) {display:none}
 body.city-rewinding .city-brand-status {justify-content:flex-end}
 body.city-rewinding .city-pulse>[data-metric=cityEvents]::before {display:none}
+@media(min-width:1024px) {
+  body.city-rewinding .city-pulse {grid-template-columns:minmax(116px,max-content)}
+}
 @media(max-width:650px) {
   .city-hud .city-rewind-panel {bottom:max(10px, env(safe-area-inset-bottom));padding:9px 12px}
   .city-rewind-coverage {font-size:10px}

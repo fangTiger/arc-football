@@ -1208,20 +1208,44 @@ try {
     await settled(page, 'map');
     const pulse = page.locator('.city-pulse');
     const cells = pulse.locator('.city-pulse-cell');
-    const setReadings = readings => cells.evaluateAll(async (nodes, readings) => {
-      for (const [i, [value, unit]] of readings.entries()) {
-        const row = nodes[i].querySelector('.city-pulse-reading');
-        row.dataset.tone = i === 2 ? 'district' : '';
-        row.querySelector('b').textContent = value;
-        row.querySelector('small').textContent = unit;
-      }
-      // 等待布局和读数的尺寸通知送达。
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    }, readings);
+    const fixture = await pulse.evaluateHandle(bar => {
+      const rows = [...bar.querySelectorAll('.city-pulse-reading')];
+      let readings = [];
+      const sync = () => readings.forEach(([value, unit], i) => {
+        const row = rows[i];
+        const number = row.querySelector('b');
+        const suffix = row.querySelector('small');
+        const tone = i === 2 ? 'district' : '';
+        if (row.dataset.tone !== tone) row.dataset.tone = tone;
+        if (number.textContent !== value) number.textContent = value;
+        if (suffix.textContent !== unit) suffix.textContent = unit;
+      });
+      // 测量期间保留测试读数，避免被实时更新覆盖。
+      const observer = new MutationObserver(sync);
+      observer.observe(bar, { childList: true, subtree: true, attributeFilter: ['data-tone'] });
+      return {
+        show(next) { readings = next; sync(); },
+        close() { observer.disconnect(); },
+      };
+    });
+    const setReadings = async readings => {
+      await fixture.evaluate((fixture, readings) => fixture.show(readings), readings);
+      // 等待每格接收当前读数的固有宽度。
+      await page.waitForFunction(() => [...document.querySelectorAll('.city-pulse-cell')].every(cell => {
+        const width = cell.querySelector('.city-pulse-reading').getBoundingClientRect().width;
+        return Math.abs(parseFloat(cell.style.getPropertyValue('--pulse-reading')) - width) < .1;
+      }));
+    };
     const widths = () => pulse.evaluate(bar => [bar, ...bar.children].map(node => node.getBoundingClientRect().width));
-    const checkFit = () => cells.evaluateAll(nodes => nodes.every(cell =>
-      cell.querySelector('.city-pulse-reading').getBoundingClientRect().right <= cell.getBoundingClientRect().right,
-    ));
+    const checkFit = () => cells.evaluateAll(nodes => nodes.every(cell => {
+      const row = cell.querySelector('.city-pulse-reading');
+      const value = row.querySelector('b');
+      const label = document.createRange();
+      label.selectNodeContents(cell.querySelector('.city-pulse-label'));
+      const right = cell.getBoundingClientRect().right;
+      return row.getBoundingClientRect().right <= right && value.scrollWidth <= value.clientWidth
+        && label.getBoundingClientRect().right < right;
+    }));
     const typical = locale => [['123,456.78', 'USDC'], locale === 'zh' ? ['1,234', '笔'] : ['1,234', 'events'],
       locale === 'zh' ? ['市集区', '1.32×'] : ['Market', '1.32×'], ['0.50', 's'],
       locale === 'zh' ? ['12.3', '笔/分'] : ['12.3', '/min']];
@@ -1229,7 +1253,8 @@ try {
       const readings = typical(locale);
       await setReadings(readings);
       const base = await widths();
-      assert.ok(base[0] >= 640 && base[0] <= 700, locale + ' 典型读数宽度为 ' + base[0]);
+      assert.ok(base[0] >= 540 && base[0] <= 565, locale + ' 典型读数宽度为 ' + base[0]);
+      assert.equal((await pulse.boundingBox()).height, 46);
       assert.ok(await checkFit(), '典型读数应完整显示');
       await setReadings(readings.map(([value, unit], i) =>
         [i === 2 ? value : value.replace(/\d/g, '8'), unit.replace('1.32×', '8.88×')]));
@@ -1257,6 +1282,8 @@ try {
     assert.deepEqual(await cells.locator('.city-pulse-label').allTextContents(),
       ['流转', '全城事件', '最热城区', '出块间隔', '跨链']);
     await checkWidths('zh');
+    await fixture.evaluate(fixture => fixture.close());
+    await fixture.dispose();
 
     const live = pulse.locator('.city-pulse-live');
     const animation = () => live.evaluate(el => getComputedStyle(el, '::before').animationName);
