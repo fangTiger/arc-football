@@ -875,6 +875,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: spectacles.update(performance.now()).some(({ entry }) => entry.place === 'stadium' && entry.tier === 'major') ? 'gold' : null };
     },
     get retained() { return Boolean(loan); },
+    parkedFocus() { return parked ? visit?.focus : null; },
     borrowScene({ camera: borrowerCamera = camera, go = changeScene } = {}) {
       if (loan) throw new Error('城市场景已经借出');
       prepare({ go });
@@ -902,7 +903,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     },
     resume({ route, go, from, place, useSnapshot }) {
       if (place) placeContext = place;
-      const restore = parked && from === 'lighthouse' && route.focus && route.focus === visit?.focus;
+      const restore = parked && from === 'lighthouse' && route.focus === visit?.focus;
       parked = false;
       visit = route;
       changeScene = go;

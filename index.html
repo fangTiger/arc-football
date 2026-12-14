@@ -47,7 +47,6 @@
   #city-boot[data-phase=ready]{--boot-progress:1;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .6s ease,visibility 0s .6s}
   #city-boot[data-phase=failed] :is(.city-boot-track,[role="status"]),#city-boot[data-phase=unavailable] .city-boot-copy{display:none}
   #city-boot[data-phase=unavailable]{z-index:0;pointer-events:none}
-  body.city-webgl-required > #city-boot[data-phase=unavailable]{display:block!important}
   body:has(> #city-boot:not([data-phase=ready],[data-phase=unavailable])) > :not(#city-boot,#gl){visibility:hidden}
   @media(prefers-reduced-motion:reduce){#city-boot[data-phase=ready],.city-boot-track::before{transition:none}}
 </style>

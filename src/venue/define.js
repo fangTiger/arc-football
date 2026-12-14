@@ -466,7 +466,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         const unsubscribeLookup = bus.on('lookup:open', addr => { void openLookup(addr, ctx); });
         handlers.signal.addEventListener('abort', unsubscribeLookup, { once: true });
         activity?.observe(Date.now());
-        const exit = () => ctx.go('map');
+        const exit = () => ctx.go('map', { focus: interior.returnFocus?.() });
         overlay.querySelector('button').onclick = exit;
         addEventListener('keydown', e => {
           if (e.key !== 'Escape' || e.defaultPrevented) return;

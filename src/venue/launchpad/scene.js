@@ -193,7 +193,8 @@ export function createInterior({ engine, runtime, showDetail, markTransaction })
     { uniform: true, scale: 1.43, loop: [{ path: [[5.41, 0, -1.9], [5.34, 0, 1.3]] },
       { at: [5.34, 0, 1.3], yaw: -1.4, action: 'inspect' }, { path: [[5.34, 0, 1.3], [5.41, 0, -1.9]] }] },
     { scale: 1.35, loop: [{ at: [-2.95, .2, 4.83], yaw: -2.7, action: 'inspect' }] },
-    { scale: 1.34, loop: [{ at: [3.22, .51, 6.73], yaw: -2.5, action: 'inspect' }] },
+    // 观众站在看台右侧，给默认机位下第四个火箭牌让出视线。
+    { scale: 1.34, loop: [{ at: [5.6, .51, 6.73], yaw: -2.5, action: 'inspect' }] },
     { scale: 1.33, loop: [{ path: [[2.55, .2, 4.75], [5.57, .2, 4.75]] },
       { at: [5.57, .2, 4.75], yaw: -2.42, action: 'inspect' }, { path: [[5.57, .2, 4.75], [2.55, .2, 4.75]] }] },
   ] });

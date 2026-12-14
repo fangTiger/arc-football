@@ -632,9 +632,11 @@ try {
     assert.match(await page.locator('#city-boot [role=alert]').innerText(), /加载失败/);
   });
 
-  await test('首屏过渡：无 WebGL 时保留海报与原提示', async page => {
+  await test('首屏过渡：无 WebGL 时隐藏海报并显示原提示', async page => {
     await open(page, '?place=map&lang=zh');
-    await visible(page, '#city-boot[data-phase=unavailable]');
+    const poster = page.locator('#city-boot[data-phase=unavailable]');
+    assert.equal(await poster.count(), 1);
+    assert.equal(await poster.isVisible(), false);
     assert.equal(await page.locator('#webgl-notice').innerText(), '需要支持 WebGL2 的浏览器');
   }, { webgl2: false });
 
@@ -2786,7 +2788,7 @@ async function verifyLighthouseTravel(page) {
   // 镜头解除转场锁定后一帧，地图控件会把俯仰角约束到可操作范围。
   const camera = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
     resolve(window.__debug.place().camera))));
-  const before = [1150, 1550, 1800];
+  const beforeLighthouse = await camera();
   await page.evaluate(() => { window.__cityE2E.mapHud = document.querySelector('.city-hud'); });
   await enterLighthouse(page);
   assert.equal(await page.locator('.city-pulse').isVisible(), false);
@@ -2796,24 +2798,29 @@ async function verifyLighthouseTravel(page) {
   log('灯塔调试接口', { watch: debug.watch, totals: debug.totals, whales: debug.whales, replayed: debug.replayed });
   budget(debug.render, 'high', 300, 350_000, '灯室借用城市的高档默认机位');
 
-  async function returnToMap() {
+  async function returnToMap(before, focus) {
     await settled(page, 'map');
     await visible(page, '.city-pulse');
     assert.ok(await page.evaluate(() => window.__cityE2E.mapHud === document.querySelector('.city-hud')));
     const after = await camera();
     const error = Math.hypot(...after.map((value, index) => value - before[index]));
-    assert.ok(error < 1, '地图相机位置偏差 ' + error + ' 米');
+    assert.ok(error < 1, `${focus} 返回地图后机位偏差 ${error} 米`);
+    assert.equal((await place(page)).route.focus, focus);
     return error;
   }
 
   await escape(page);
-  const afterLighthouse = await returnToMap();
-  await enterStadium(page);
+  const afterLighthouse = await returnToMap(beforeLighthouse, 'lighthouse');
+  await visible(page, '.city-panel .city-primary');
+  await escape(page);
+  await focusStadium(page);
+  const beforeStadium = await camera();
+  await page.locator('.city-panel .city-primary').click();
   await settled(page, 'stadium');
   assert.equal(await page.locator('.city-pulse').isVisible(), false);
   await visible(page, '#board');
   await page.goBack();
-  const afterStadium = await returnToMap();
+  const afterStadium = await returnToMap(beforeStadium, 'stadium');
 
   // 首次进场和体育场往返会预热资源；远景简化后飞行途中的远景版和完整外观只在首次出现时上传，
   // 因此再完整进出灯塔一次，随后以返回地图时的资源数为基线。
@@ -6498,10 +6505,10 @@ async function checkExchange(page, chunks, rpc) {
   assert.equal(await page.locator('.city-pin').count(), LAYOUT.length + 1);
   assert.ok(![...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)), '地图不预载大厅');
   await page.getByRole('button', { name: '金融区', exact: true }).click();
-  await page.waitForFunction(() => {
-    const camera = window.__debug.place().camera;
-    return Math.hypot(camera[0] + 380, camera[1] - 300, camera[2] - 60) < 1;
-  });
+  await page.locator('.city-flying').waitFor({ state: 'hidden' });
+  const districts = page.locator('.city-district:visible');
+  await districts.and(page.getByRole('button', { name: '金融区', exact: true })).waitFor();
+  assert.equal(await districts.count(), 1);
   const pin = page.locator('.city-pin[data-place=exchange]');
   await pin.waitFor();
   const labelBoxes = await page.locator('.city-pin:visible').evaluateAll(labels =>
@@ -7259,6 +7266,7 @@ async function checkWorkshop(page, chunks, rpc) {
   await page.clock.install({ time: rpc.start });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
+  await page.locator('#city-boot[data-phase=ready]').waitFor({ state: 'attached' });
   const map = (await place(page)).render;
   budget(map, 'high', 280, 300_000, '工坊加入后地图高档');
   assert.ok(map.lod.far > 0 && !map.lod.nearIds.includes('workshop'));
