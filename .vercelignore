@@ -9,3 +9,8 @@ openspec
 .claude
 media
 .env*
+output
+dist
+video
+HANDOFF-PROMPT.md
+.superpowers
