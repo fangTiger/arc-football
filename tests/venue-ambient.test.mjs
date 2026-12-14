@@ -54,18 +54,17 @@ test('热度使用最近五分钟事件并夹在 0.6 到 1.4', () => {
   assert.equal(ambientIntensity(count(30), 10, 400_000), 1.4);
 });
 
-test('背景只产生渲染实例，不改动交易数据或注册拾取目标', () => {
+test('背景路人注册遮挡实例且不改动交易数据', () => {
   const rows = Object.freeze([{ at: 399_999, ref: 'sale' }].map(Object.freeze));
-  const { scene, layer } = ambient(17, () => rows);
+  const { layer } = ambient(17, () => rows);
   layer.update(.05, 400_000);
   assert.deepEqual(rows, [{ at: 399_999, ref: 'sale' }]);
   assert.deepEqual(Object.keys(layer.stats()).sort(), ['actors', 'moving']);
-  scene.traverse(object => {
-    if (!object.isInstancedMesh) return;
-    const hits = [];
-    object.raycast({}, hits);
-    assert.deepEqual(hits, []);
-  });
+  assert.ok(layer.pickBlockers.size > 0);
+  for (const [mesh, count] of layer.pickBlockers) {
+    assert.equal(mesh.isInstancedMesh, true);
+    assert.equal(count, mesh.count);
+  }
 });
 
 test('低模工人每人不超过 1500 三角面', () => {

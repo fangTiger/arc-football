@@ -120,13 +120,14 @@ const primitive = {
   ball: () => new THREE.SphereGeometry(.5, 8, 5),
 };
 
-export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked, occlusion, blockPicking = false }) {
+export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = () => [], baseline = 10, seed = 1, minimum = 0, minimumTraffic = 0, blocked, occlusion }) {
   const group = new THREE.Group();
   group.name = 'venue-ambient';
   scene?.add(group);
   const random = rng(seed);
   const compiled = new Map();
   const batches = new Map(), faded = new Map();
+  const pickBlockers = new Map();
   const fadedActors = [];
   const material = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .86 });
   const lights = actors.some(actor => vehicle(actor.prop)) ? new THREE.MeshBasicMaterial({ color: '#fff' }) : null;
@@ -202,6 +203,12 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   });
   const props = people.filter(person => person.car);
   const humans = people.filter(person => !person.car);
+  const pedestrians = [], seated = [];
+  for (let i = 0; i < humans.length; i++) {
+    const person = humans[i];
+    person.humanIndex = i;
+    (person.actor.seat ? seated : pedestrians).push(person);
+  }
 
   const capacity = new Map();
   for (const { slots } of people) for (const { shape } of slots) capacity.set(shape, (capacity.get(shape) ?? 0) + 1);
@@ -217,8 +224,9 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    if (!blockPicking) mesh.raycast = noPick;
     collection.set(shape, mesh);
+    if (pedestrians.length) pickBlockers.set(mesh, 0);
+    else mesh.raycast = noPick;
     group.add(mesh);
   }
   for (const [shape, count] of capacity) {
@@ -346,7 +354,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     function render(list, limit) {
       for (let i = 0; i < list.length; i++) {
         const person = list[i];
-        person.visible = i < limit && (person.actor.visible?.() ?? true);
+        person.visible = (person.humanIndex ?? i) < limit && (person.actor.visible?.() ?? true);
         if (!person.visible) continue;
         moving += Number(advance(person, dt));
         if (person.yielding) continue;
@@ -365,7 +373,10 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         }
       }
     }
-    render(humans, humanLimit);
+    render(pedestrians, humanLimit);
+    // 席位角色有自己的交互。只将前面写入的可见、未避让路人计为遮挡。
+    for (const mesh of pickBlockers.keys()) pickBlockers.set(mesh, mesh.count);
+    render(seated, humanLimit);
     render(props, traffic);
     for (const collection of [batches, faded]) for (const mesh of collection.values()) {
       if (!mesh.count) continue;
@@ -375,8 +386,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
   }
 
   return {
-    group, update,
-    ...(blockPicking && { pickBlockers: [...batches.values(), ...faded.values()] }),
+    group, update, pickBlockers,
     stats: () => ({ actors: visible, moving: suspended ? 0 : moving }),
     ...(occlusion && { occlusion: () => ({
       actors: [...fadedActors], opacities: fadedActors.map(() => translucent.opacity),

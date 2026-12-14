@@ -511,7 +511,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
               (lang() === 'zh' ? '点击查看详情' : 'Click for details'),
             dragCamera: Boolean(interior.interaction) && !handlesDrag,
             ...options,
-            facilityBlockers: options.blockers ? [] : interior.ambient?.pickBlockers,
+            ambientBlockers: interior.ambient?.pickBlockers,
             targets: () => [...(targets?.() ?? []), ...(facilityHits?.targets ?? [])],
             resolve: facilityHits ? hit => facilityHits.resolve(hit) ?? resolve?.(hit) : resolve,
             onHover: target => onHover?.(target?.facility ? undefined : target),

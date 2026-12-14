@@ -344,7 +344,7 @@ export function createInterior({ engine, showDetail }) {
   ]);
   actors.push({ loop: patrol([-11.5, 0, 7.5], [-12.2, 0, 3.2], [-12, 0, .30]), phase: .68 },
     { loop: patrol([7.2, 0, 7.8], [4.03, 0, 9.45], [-3.6, 0, 9.45]), phase: .38 });
-  const ambient = createAmbient({ scene, actors, seed: 836, minimum: actors.length, blockPicking: true });
+  const ambient = createAmbient({ scene, actors, seed: 836, minimum: actors.length });
 
   function localize() {
     if (notice) notice.textContent = t('lendingNotice');
@@ -355,7 +355,6 @@ export function createInterior({ engine, showDetail }) {
   return {
     scene, camera, grade: GRADE, ambient,
     interaction: {
-      blockers: ambient.pickBlockers,
       targets: () => counters.flatMap(counter => displayed[counter.index]
         ? [counter.front, counter.glass, counter.rate.face, counter.door] : []),
       resolve(hit) {

@@ -3,7 +3,7 @@ import { same } from './helpers/same.mjs';
 import test from 'node:test';
 import * as THREE from 'three';
 
-async function setup({ reduced = false, resolve, dragCamera, occludeFacility = false } = {}) {
+async function setup({ reduced = false, resolve, dragCamera, occludeFacility = false, ambient } = {}) {
   const { createPicker } = await import('../src/venue/interact.js');
   const frames = new Map(), tips = new Set(), selected = [];
   let nextFrame = 0, time = 0, active = true;
@@ -34,9 +34,11 @@ async function setup({ reduced = false, resolve, dragCamera, occludeFacility = f
   background.position.z = 2;
   if (!occludeFacility) background.raycast = () => {};
   scene.add(background);
+  if (ambient) scene.add(ambient.group);
   const picker = createPicker({ canvas, camera, targets: () => scene.children.filter(item =>
-    !item.userData.target && (!occludeFacility || item !== background)), resolve, dragCamera,
+    item !== ambient?.group && !item.userData.target && (!occludeFacility || item !== background)), resolve, dragCamera,
     facilityBlockers: occludeFacility ? [background] : [],
+    ambientBlockers: ambient?.pickBlockers,
     isActive: () => active, onSelect: item => { selected.push(item); picker.setSelected(item); } });
   const event = (type, x = 50, y = 50) => canvas.dispatchEvent(Object.assign(new Event(type), {
     clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse', isPrimary: true,
@@ -216,4 +218,50 @@ test('补充设施不覆盖原有固定入口，且背景人物只遮挡补充�
   assert.equal(selected.at(-1)?.value.key, 'note');
   picker.dispose();
   hits.dispose();
+});
+
+test('可见且未避让的路人只遮挡身后的设施', async () => {
+  const { createAmbient, walk, work } = await import('../src/venue/ambient.js');
+  const { pickTarget } = await import('../src/venue/interact.js');
+  let visible = true, yields = false, x = 2;
+  const model = add => [add('box', 0, 0, 0, 1, 1, 1, '#ffffff')];
+  const ambient = createAmbient({ minimum: 3, minimumTraffic: 1,
+    blocked: () => yields ? 'yield' : false,
+    actors: [
+      { seat: true, model, loop: [work('wait', [0, 0, 2.6], 0)] },
+      { model, pose: () => ({ at: [x, 0, 2], yaw: 0 }), visible: () => visible },
+      { model, loop: [walk([0, 0, 2], [0, 0, 2.5])], phase: 0, visible: () => !visible },
+      { prop: 'car', loop: [work('wait', [0, -.58, 3], 0)] },
+    ],
+  });
+  const { canvas, root, event, frame, selected, picker } = await setup({
+    ambient, reduced: true,
+    resolve: hit => ({ ...pickTarget(hit, 'facility', hit.object.parent), fallback: true }),
+  });
+  const hover = () => { event('pointermove'); frame(); };
+  const click = () => { event('pointerdown'); event('pointerup'); };
+  ambient.update(0, 1000);
+  hover(); click();
+  assert.equal(canvas.style.cursor, 'pointer');
+  assert.equal(selected.length, 1, '车辆和由场所单独拾取的席位角色不应遮挡');
+
+  x = 0;
+  ambient.update(0, 1016);
+  hover(); click();
+  assert.equal(canvas.style.cursor, 'crosshair', '路人移动后应挡住后方设施的悬停');
+  assert.equal(selected.length, 1, '点击路人不应选中其身后的设施');
+
+  root.position.z = 3;
+  hover(); click();
+  assert.equal(selected.length, 2, '路人前方的设施仍可点击');
+
+  root.position.z = 0;
+  visible = false;
+  yields = true;
+  ambient.update(0, 1032);
+  hover(); click();
+  assert.equal(canvas.style.cursor, 'pointer');
+  assert.equal(selected.length, 3, '隐藏或避让的路人不挡住设施');
+  picker.dispose();
+  ambient.dispose();
 });

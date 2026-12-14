@@ -85,7 +85,17 @@ async function open(url, viewport, { emptyFeed = false, emptyIndex = false, onRe
   const page = await browser.newPage({ viewport, ...(LOOKUP_ONLY ? { serviceWorkers: 'block' } : {}) });
   const errs = [];
   page.on('pageerror', (e) => { errs.push(e.message); log('  [页面错误]', e.message); });
-  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  page.on('console', message => {
+    if (message.type() !== 'error') return;
+    const { url } = message.location();
+    const error = message.text();
+    if (url.startsWith(BASE + 'api/recent?') && /status of 503\b/.test(error)) {
+      const params = new URL(url).searchParams;
+      // 曲线冷启动会重试，场所快照不可用时由对应的回填断言验证 RPC 回退。
+      if (params.has('curve') || params.has('venue')) return;
+    }
+    errs.push(error);
+  });
   if (LOOKUP_ONLY) await page.addInitScript(() => {
     window.__cityE2E = { cinema: { mediaBase: '' } };
   });
@@ -554,7 +564,7 @@ try {
     await page.waitForFunction(n => Number(document.querySelector('#lookup .lookup-summary dd').textContent.match(/[\d,]+/)[0].replaceAll(',', '')) === n + 1, sentBefore, { timeout: 2500 });
     check(await sentCount() === sentBefore + 1, '实时追加汇总转出笔数 +1');
     check(await page.locator('#lookup .lookup-recent li').first().getAttribute('class') === 'lookup-new'
-      && await page.locator('#lookup .lookup-recent li').first().locator('button').getAttribute('data-hash') === injectedHash, '追加条目位于列表顶部并高亮');
+      && await page.locator('#lookup .lookup-recent li').first().locator('.ledger-row').getAttribute('data-hash') === injectedHash, '追加条目位于列表顶部并高亮');
     check(scanReqs === requestsBeforeAppend, '实时追加没有新的查询网络请求');
     await page.waitForTimeout(3100); check(await page.locator('#lookup .lookup-new').count() === 0, '追加高亮三秒后清除');
     // 新地址首页返回 429，验证真实公共 RPC 后备读系统日志并推进。
@@ -821,7 +831,7 @@ try {
         const body = request.postDataJSON();
         for (const { method, params } of Array.isArray(body) ? body : [body]) {
           if (method === 'eth_getLogs' && JSON.stringify(params?.[0]?.topics ?? []).toLowerCase().includes(addressTopic)) {
-            historyReads.push(method);
+            historyReads.push(params[0]);
           }
         }
       },
@@ -832,10 +842,16 @@ try {
       await address.page.waitForTimeout(30_000);
       const lookup = await address.page.evaluate(() => window.__debug.lookup?.());
       check(lookup?.expanded && new URL(address.page.url()).searchParams.get('view') === 'full', '旧地址深链默认展开并同步 view=full');
+      const [gap] = historyReads, head = lookup?.scan?.head;
+      // 实时轮询可以补一次链头之后的空档，双向读取同一段原生转账日志。
+      const gapTopics = [[TRANSFER_TOPIC, addressTopic], [TRANSFER_TOPIC, null, addressTopic]];
+      const liveGap = gap && Number.isSafeInteger(head) && Number(gap.fromBlock) > head && Number(gap.toBlock) >= Number(gap.fromBlock)
+        && historyReads.length <= gapTopics.length && historyReads.every((filter, index) => filter.address === USDC_NATIVE_LOG
+          && filter.fromBlock === gap.fromBlock && filter.toBlock === gap.toBlock && JSON.stringify(filter.topics) === JSON.stringify(gapTopics[index]));
       check(lookup?.scan?.source === 'index' && indexPages.length === 2 &&
         indexPages.some(page => page.dir === 'out') && indexPages.some(page => page.dir === 'in') &&
-        indexPages.every(page => !page.cursor && page.limit === '500') && !historyReads.length,
-        `地址深链 30 秒内只查询两个索引首页，无历史扫描：${JSON.stringify({ indexPages, historyReads })}`);
+        indexPages.every(page => !page.cursor && page.limit === '500') && (!historyReads.length || liveGap),
+        `地址深链 30 秒内读取两方向索引首页且无历史扫描：${JSON.stringify({ indexPages, head, historyReads })}`);
       check(address.errs.length === 0, '旧地址深链无页面错误 ' + address.errs.join(' | '));
     } finally {
       await address.page.close();
@@ -923,9 +939,12 @@ try {
       const rows = await page.locator('[data-venue=vending] .venue-feed-row').count();
       const emptyReason = rows ? '' : await page.locator('[data-venue=vending] .venue-feed-notice').allTextContents();
       log('售货机巷主网 30 秒', { backfill, rows, emptyReason, detailReads });
-      check(backfill.status === 'ready' && Number.isInteger(backfill.requests) &&
-        backfill.requests > 0 && backfill.requests <= 6, '售货机巷回填完成且请求 ≤6 次');
-      check(Number.isFinite(backfill.bytes) && backfill.bytes >= 0 && backfill.bytes <= 80_000,
+      // 快照已覆盖链头时无需补读，调试状态只记录快照覆盖范围。
+      const snapshotAtHead = backfill.snapshot && backfill.snapshot.toBlock === backfill.head;
+      const { requests = snapshotAtHead ? 0 : undefined, bytes = snapshotAtHead ? 0 : undefined } = backfill;
+      check(backfill.status === 'ready' && Number.isInteger(requests) && requests >= (snapshotAtHead ? 0 : 1)
+        && requests <= 6, '售货机巷回填完成且请求 ≤6 次');
+      check(Number.isFinite(bytes) && bytes >= 0 && bytes <= 80_000,
         '售货机巷回填响应 ≤80 KB');
       check(rows > 0 || (backfill.events === 0 && Boolean(backfill.emptyReason) && emptyReason.some(text => text.trim())),
         '售货机巷流水非空，或页面显示零条的原因');
@@ -1160,7 +1179,7 @@ try {
       },
     });
     try {
-      await page.waitForFunction(() => window.__debug.place().current === 'map');
+      await page.waitForFunction(() => window.__debug?.place?.()?.current === 'map');
       await page.waitForTimeout(240_000);
       log('主网地图四分钟抽样', { samples });
       check(samples > 0 && samples <= 2, '地图四分钟抽样 1–2 次');

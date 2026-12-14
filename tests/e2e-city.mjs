@@ -375,20 +375,22 @@ try {
   const recentBase = { version: 1, net: 'mainnet', generatedAt: recentNow };
   const recentShots = process.env.CITY_RECENT_SHOTS;
   let mapRequests = 0;
-  await test('近期快照地图显示实际分钟和笔数', async page => {
+  await test('近期快照地图介绍卡不显示快照读数', async page => {
     await open(page, '?place=map&focus=post&lang=zh');
     const panel = page.locator('.city-panel');
     await panel.getByRole('heading', { name: '邮局', exact: true }).waitFor();
     assert.equal(await panel.locator('.city-metric').count(), 0);
     assert.equal(mapRequests, 0);
     if (recentShots) await page.screenshot({ path: recentShots + '/map.png', animations: 'disabled' });
-  }, { reducedMotion: 'reduce', respondRecent: () => {
-    mapRequests++;
-    return { ...recentBase, scope: 'map', venues: { post: { ...recentCoverage, count: 7 } } };
+  }, { reducedMotion: 'reduce', respondRecent: params => {
+    if (!params.has('curve')) {
+      mapRequests++;
+      return { ...recentBase, scope: 'map', venues: { post: { ...recentCoverage, count: 7 } } };
+    }
   } });
 
   let retryMapRequests = 0;
-  await test('近期快照地图超时后静默重取一次', async page => {
+  await test('近期快照地图停留超过 20 秒仍不请求地图快照', async page => {
     await page.clock.install({ time: recentNow });
     await open(page, '?place=map&focus=post&lang=zh');
     const panel = page.locator('.city-panel');
@@ -396,7 +398,9 @@ try {
     await page.clock.fastForward(23_000);
     assert.equal(await panel.locator('.city-metric').count(), 0);
     assert.equal(retryMapRequests, 0);
-  }, { reducedMotion: 'reduce', respondRecent() { retryMapRequests++; } });
+  }, { reducedMotion: 'reduce', respondRecent(params) {
+    if (!params.has('curve')) retryMapRequests++;
+  } });
 
   const recentLog = (block, index) => postIn(block, recentNow, index);
   let recentHead = 1004, venueRequests = 0;
@@ -6444,11 +6448,13 @@ async function verifyVenuePicking(page, cases, useFixture) {
     const detail = page.locator('[data-venue=' + id + '] .venue-drawer .venue-detail');
     if (id === 'lending') {
       // 第三柜台前排队人物的躯干在默认机位下挡住柜台。
-      await page.mouse.move(816, 530);
+      const queuePoint = [848, 697];
+      assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, queuePoint), 'gl');
+      await page.mouse.move(...queuePoint);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.notEqual(await page.locator('#gl').evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
       assert.equal(await tip.isVisible(), false);
-      await page.mouse.click(816, 530);
+      await page.mouse.click(...queuePoint);
       assert.equal(await detail.count(), 0);
       if (screenshotDir) await page.screenshot({ path: screenshotDir + '/lending-hover.png' });
     }

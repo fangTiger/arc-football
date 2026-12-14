@@ -58,7 +58,7 @@ export function createFacilityHits(root, facilities, anchors = {}) {
   };
 }
 
-export function createPicker({ canvas, camera, targets, blockers = [], facilityBlockers = [], onSelect, resolve = markedRoot,
+export function createPicker({ canvas, camera, targets, blockers = [], facilityBlockers = [], ambientBlockers = new Map(), onSelect, resolve = markedRoot,
   isActive = () => true, onHover, dragCamera = false, label = () => 'Click for details' }) {
   const document = canvas.ownerDocument;
   const view = document.defaultView;
@@ -94,6 +94,7 @@ export function createPicker({ canvas, camera, targets, blockers = [], facilityB
     camera.updateWorldMatrix(true, false);
     ray.setFromCamera(ndc, camera);
     const candidates = [...targets(), ...blockers, ...facilityBlockers].filter(visible);
+    for (const [object, count] of ambientBlockers) if (count && visible(object)) candidates.push(object);
     for (const object of candidates) {
       object.updateWorldMatrix(true, true);
       if (object.isInstancedMesh && object.instanceMatrix.usage === THREE.DynamicDrawUsage) object.computeBoundingSphere();
@@ -101,6 +102,11 @@ export function createPicker({ canvas, camera, targets, blockers = [], facilityB
     let fallback, facility, facilityOccluded = false;
     for (const hit of ray.intersectObjects(candidates, true)) {
       if (!visible(hit.object)) continue;
+      const humanCount = ambientBlockers.get(hit.object);
+      if (humanCount !== undefined) {
+        if (hit.instanceId < humanCount) return fallback ?? facility ?? blockedHit;
+        continue;
+      }
       // 场所原有遮挡会终止搜索。专用遮挡只影响身后的补充设施。
       if (facilityOccluders.has(hit.object)) {
         facilityOccluded = true;
