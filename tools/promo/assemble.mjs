@@ -79,7 +79,8 @@ const videoSettings = [...encodeVideo, '-crf', '16', '-g', '120', '-r', String(f
   '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
 const grade = 'eq=contrast=1.038:saturation=1.025:gamma=.99,' +
   'colorbalance=rs=-.017:gs=.005:bs=.023:rm=.009:bm=.008:rh=.021:gh=.005:bh=-.013,' +
-  'vignette=PI/10,noise=alls=2:allf=t+u';
+  // PROMO_GRAIN=0 时去掉胶片颗粒：颗粒会吃掉平台二次压缩的码率，让 HUD 小字发糊。
+  'vignette=PI/10' + (process.env.PROMO_GRAIN === '0' ? '' : ',noise=alls=2:allf=t+u');
 
 async function renderOverlays() {
   const browser = await chromium.launch({ headless: true, args: ['--js-flags=--max-old-space-size=768'] });
@@ -280,7 +281,7 @@ try {
   const parts = timeline.map(compose);
   const list = pathInWork('parts.ffconcat');
   writeFileSync(list, parts.map((_, i) => `file part-${i}.mp4`).join('\n') + '\n');
-  const master = 'night-city-v2.mp4';
+  const master = process.env.PROMO_MASTER || 'night-city-v2.mp4';
   const movie = pathInWork(master);
   muxWithPeakCheck(['-f', 'concat', '-safe', '0', '-i', list], mixed, movie);
   const verification = probe(movie);
