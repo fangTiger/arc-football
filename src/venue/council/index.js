@@ -41,8 +41,9 @@ export async function loadCouncil(net) {
           recordActivity(blocks.map(({ height, at }) => ({ key: 'block:' + height, block: height, at })));
           const block = state.recent[0];
           scene.paint(state);
-          scene.move(previous, block, state.seats, live);
-          if (live && previous && previous.proposer !== block.proposer) bus.emit('market:sound', { place: 'council', kind: 'councilGavel' });
+          const animate = live && block.at >= period.current.start;
+          scene.move(previous, block, state.seats, animate);
+          if (animate && previous && previous.proposer !== block.proposer) bus.emit('market:sound', { place: 'council', kind: 'councilGavel' });
         },
         onStatus: refreshHud,
       });

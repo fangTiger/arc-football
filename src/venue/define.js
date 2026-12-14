@@ -11,12 +11,15 @@ import { runRules } from './rules.js';
 import { createAmbientCues } from './hud/ambient-cues.js';
 import { elapsedMinutes, quietLine, venueIdle } from './hud/quiet.js';
 import { createVenueHud } from './hud/index.js';
+import { feedActionKey } from './hud/feed-list.js';
 import { blockRangeTimes, getVenueSession } from './session.js';
 import { loadFixedFacilities } from './fixed-facilities.js';
 import { createFacilityHits, createPicker } from './interact.js';
 import './venue.css';
 
 const backfillRetryDelays = [5, 15, 30];
+const PREVIOUS_FEED_LIMIT = 30;
+const eventTime = event => event.at ?? event.blockTime ?? event.seenAt ?? event.event?.at;
 
 function waitForCityHead(net, block, signal) {
   const current = latestCityQueryState(net.key);
@@ -38,13 +41,16 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
   liveQuery, mapSample, snapshot, desktopSnapshot, snapshotGap }) {
   return async function createVenue() {
     const [{ createInterior }, facilities] = await Promise.all([load(), loadFixedFacilities(id)]);
-    const replaySnapshot = snapshot ?? (!globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches && desktopSnapshot);
+    const replaySnapshot = snapshot ?? desktopSnapshot;
+    // 移动端也可消费预取快照，原本只在桌面单独请求的场所仍走既有移动回填。
+    const allowSingleSnapshot = !!snapshot || !globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches;
     const backfill = defaultBackfill ?? (replaySnapshot && snapshotGap);
     const live = liveQuery && await import('./live-query.js');
     let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
     let facilityNote, facilityInfo;
     let lookup, releaseLookupRender;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController, backfillRetryTimer;
+    let previousPeriods = new Map();
     const reportCoverage = new Map();
     let activity, quietPeriod, quietOverride, refreshQuietAt = -Infinity;
     let state = rules?.initialState;
@@ -96,8 +102,67 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
       state = result.state;
       if (events.length) activity?.record(result.activity ?? result.actions, now, animate);
       if (retainedCycle) retainedCycle.state = state;
-      actions = animate ? result.actions : result.actions.map(action => ({ ...action, animate: false }));
+      const current = cycle ? result.actions.filter(action => !(action.at < cycle.current.start)) : result.actions;
+      actions = animate ? current : current.map(action => ({ ...action, animate: false }));
       interior?.apply?.(actions, state, { active: !!handlers });
+    }
+
+    function archivedRows(data) {
+      return (hud(data).actions ?? data.actions).filter(action => action.at >= data.period.start && action.at < data.period.end);
+    }
+
+    function archivePeriod(bounds, archivedState, archivedActions) {
+      if (!hud) return;
+      const data = { state: archivedState, actions: archivedActions, period: bounds, backfill: { status: 'ready' } };
+      const rows = archivedRows(data);
+      if (!rows.length) return;
+      previousPeriods.set(bounds.start, { data, rows, language: lang() });
+      if (previousPeriods.size > 6) previousPeriods.delete(Math.min(...previousPeriods.keys()));
+    }
+
+    function archiveSnapshot(batch, fromMs) {
+      if (!hud || !cycle) return;
+      const periods = new Map();
+      for (const event of batch) {
+        const at = eventTime(event);
+        if (!(at >= fromMs && at < cycle.current.start)) continue;
+        const start = Math.floor(at / period.lengthMs) * period.lengthMs;
+        if (!periods.has(start)) periods.set(start, []);
+        periods.get(start).push(event);
+      }
+      for (const [start, events] of periods) {
+        if (previousPeriods.has(start)) continue;
+        const end = start + period.lengthMs;
+        const replay = runRules(rules.reduce, rules.initialState, { events, now: end - 1, ...rules.context?.() });
+        archivePeriod({ start, end }, replay.state, replay.actions);
+      }
+    }
+
+    function feedRows(model) {
+      const rows = model.actions ?? actions;
+      if (!cycle || model.feedGroups) return { actions: rows };
+      const { start } = cycle.current;
+      const earlier = new Map();
+      const add = row => {
+        const key = feedActionKey(row);
+        if (key && row.at < start) earlier.set(key, row);
+      };
+      const language = lang();
+      for (const entry of previousPeriods.values()) {
+        if (language !== entry.language) {
+          entry.rows = archivedRows(entry.data);
+          entry.language = language;
+        }
+        entry.rows.forEach(add);
+      }
+      const current = rows.filter(row => !(row.at < start));
+      rows.forEach(add);
+      for (const row of current) earlier.delete(feedActionKey(row));
+      return {
+        actions: current,
+        previousActions: [...earlier.values()].sort((a, b) => b.at - a.at || b.block - a.block
+          || (b.ref?.logIndex ?? 0) - (a.ref?.logIndex ?? 0)).slice(0, PREVIOUS_FEED_LIMIT),
+      };
     }
 
     function quietState(now) {
@@ -130,7 +195,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         : backfillStatus.retrySeconds == null ? t('venueBackfillFailed')
           : t('venueBackfillRetry', { n: backfillStatus.retrySeconds }));
       const quiet = quietState(Date.now());
-      display.update({ title: t('cityPlace_' + id), actions, ...model, quiet: failed || loading ? '' : (model.quiet ?? quiet), loading,
+      display.update({ title: t('cityPlace_' + id), ...model, ...feedRows(model), quiet: failed || loading ? '' : (model.quiet ?? quiet), loading,
         ...(failed && {
           metrics: model.metrics?.filter(metric => metric.value !== '').map(metric => ({ ...metric, value: '—' })),
           feedEmpty: failure,
@@ -159,8 +224,10 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
     }
 
     function roll(now) {
+      const bounds = cycle?.current;
       const snapshot = cycle?.roll(now);
       if (snapshot) {
+        if (rules) archivePeriod(bounds, state, actions);
         if (session) {
           const since = retainedCycle?.partialSince ?? (retainedCycle?.since == null ? enteredAt : undefined);
           if (since != null) reportCoverage.set(snapshot.start, Math.max(since, snapshot.start));
@@ -270,14 +337,18 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         });
       const task = pendingBackfill = Promise.resolve().then(async () => {
         if (trySnapshot) {
-          const value = await withDeadline(1800, async signal => {
-            const { loadRecentSnapshot } = await import('../chain/recent-snapshot.js');
-            return loadRecentSnapshot(net.key, id, { signal });
-          }, active.signal).catch(() => undefined);
+          const { loadVenueSnapshot } = await import('../chain/recent-snapshot.js');
+          const boot = document.getElementById?.('city-boot');
+          const value = await loadVenueSnapshot(net.key, id, {
+            signal: active.signal, allowSingle: allowSingleSnapshot,
+            waitForPrefetch: allowSingleSnapshot && !!boot && boot.dataset.phase !== 'ready',
+          });
           active.signal.throwIfAborted();
           if (value) {
             const { coverage, events, generatedAt } = value;
             const batch = typeof replaySnapshot === 'function' ? replaySnapshot(events, { coverage, defer }) : events;
+            roll(Date.now());
+            archiveSnapshot(batch, coverage.fromMs);
             initialSnapshot = true;
             readCursor = coverage.toBlock;
             commit({ events: batch, head: readCursor, coveredFromBlock: coverage.fromBlock,
@@ -381,7 +452,10 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         if (net && (cycle || hud)) {
           const venueSession = getVenueSession(net.key, id);
           if (cycle && (backfill || liveQuery?.filters.length)) session = venueSession;
-          if (hud) activity = venueSession.activity;
+          if (hud) {
+            activity = venueSession.activity;
+            previousPeriods = venueSession.previousPeriods;
+          }
         }
         if (live && rules) query = live.createLiveQuery({
           net, query: liveQuery,

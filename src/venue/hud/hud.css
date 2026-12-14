@@ -22,6 +22,9 @@
 .venue-drawer button{padding:7px 10px;color:inherit;border:1px solid #ffffff24;border-radius:8px;background:#121c2b;cursor:pointer;white-space:normal}
 .venue-drawer :is(button,a):focus-visible{outline:2px solid #8fe3ff;outline-offset:2px}
 .venue-feed ol,.venue-detail ul{padding-left:20px;margin:6px 0;overflow-wrap:anywhere}
+.venue-feed-previous-label{list-style:none;border-top:1px solid #90b5bf45;margin-top:10px;padding-top:7px;color:#a3b4bf;font-size:12px}
+.venue-feed-previous{opacity:.76}
+.venue-feed-previous:focus-within,.venue-feed-previous:hover{opacity:1}
 .venue-feed li+li{margin-top:5px}
 .venue-detail dl{grid-template-columns:fit-content(min(10em,36%)) minmax(0,1fr)}
 /* 只有显示详情卡时放宽，流水列表保持原宽，避免挤占场景主体取景 */

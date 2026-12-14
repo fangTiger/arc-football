@@ -33,8 +33,17 @@ initTvControls(initial.params.has('tv'));
 initLookupControls();
 const report = createReport();
 let stadium, mapModule, map, notice, feed, feedReady;
+let snapshotRefresh;
 const getFeed = () => feed;
 const feedStatus = () => feed?.status();
+const SNAPSHOT_REFRESH_MS = 150_000;
+
+function prefetchVenueSnapshots() {
+  if (!engine.webgl || net.key !== 'mainnet' || document.hidden) return;
+  void import('./chain/recent-snapshot.js').then(({ prefetchRecentSnapshots }) => {
+    if (!document.hidden) return prefetchRecentSnapshots(net.key);
+  }).catch(() => {});
+}
 
 const debug = window.__debug ??= {};
 Object.assign(debug, {
@@ -89,7 +98,9 @@ async function loadScene(id) {
     return { id, mount: show, resume: show, suspend: () => showWebglNotice(false), update() {}, dispose() {} };
   }
   if (id === 'map') {
-    const [{ createCityScene }, { createNewsMapSample }, exteriors] = await preload();
+    const loading = preload();
+    if (bootScreen.dataset.phase === 'ready') setTimeout(prefetchVenueSnapshots, 0);
+    const [{ createCityScene }, { createNewsMapSample }, exteriors] = await loading;
     return map ??= createCityScene(engine, {
       openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, exteriors, createNewsMapSample,
     });
@@ -138,6 +149,10 @@ function start(scene) {
     // 初始场所先挂载路由机位，再更新和绘制。下一次刷新时实时画面已可用于淡入。
     onFirstFrame: engine.webgl ? () => requestAnimationFrame(() => bootPhase('ready')) : undefined,
     onActivate(id) {
+      clearInterval(snapshotRefresh);
+      if (id === 'map' && engine.webgl && net.key === 'mainnet') {
+        snapshotRefresh = setInterval(prefetchVenueSnapshots, SNAPSHOT_REFRESH_MS);
+      }
       document.title = placeTitle(id);
       if (id === 'stadium') delete document.body.dataset.audioPlace;
       else if (engine.webgl || id === 'cinema') document.body.dataset.audioPlace = id;
@@ -197,7 +212,10 @@ function start(scene) {
 
 async function startInitialPlace() {
   if (initial.capture) await import('./ui/promo-capture.js');
-  const scene = initial.place === 'stadium' ? undefined : await loadScene(initial.place);
+  const loading = initial.place === 'stadium' ? undefined : loadScene(initial.place);
+  // 先让首屏分块进入加载队列。任何快照请求或解码都独立于首帧。
+  if (loading) setTimeout(prefetchVenueSnapshots, 0);
+  const scene = await loading;
   if (engine.webgl) {
     bootPhase('build');
     // 先给进度条一次绘制机会，再同步挂载城市场景。

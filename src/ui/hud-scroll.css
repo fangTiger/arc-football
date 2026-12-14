@@ -1,0 +1,8 @@
+/* HUD 面板共享深色滚动条，平台使用常驻滚动条时为正文预留空间。 */
+:where(.venue-drawer, .market-list, .venue-feed ol, .vd-prices, .venue-ticker,
+  .city-panel, .city-hover, .city-tour, .city-guide, .watch-recap-list,
+  #lookup, .lookup-details, .lookup-watch ul, .lookup-tx .venue-detail, #rows, #card, #report, .help) {
+  scrollbar-width: thin;
+  scrollbar-color: #4b676c transparent;
+  scrollbar-gutter: stable;
+}

@@ -6,6 +6,7 @@ import { createRecent as createService } from '../server/recent-core.js';
 import { recentSources } from '../server/recent-sources.js';
 import { NETS } from '../src/config.js';
 import { LAUNCH_FILTER } from '../src/venue/launchpad/filters.js';
+import { RECENT_VENUES } from '../src/chain/recent-contract.js';
 
 const createRecent = options => createService({ minIntervalMs: 0, ...options });
 const at = 1_800_000_000_000;
@@ -682,4 +683,23 @@ test('全量读取涵盖恰好位于窗口起点的全部同秒区块', async ()
   const recent = createRecent({ fetch: rpc.fetch, now: () => at });
   const { body } = await warmCurve(recent);
   assert.equal(body.minutes[0].counts.launchpad, 1);
+});
+
+test('合并场所快照与地图共用填充轮次，冷实例也能返回，缺场所时缩短缓存', async () => {
+  const rpc = fixture(arg => isLaunchFilter(arg) ? [launch(head)] : []);
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const request = scope => recent({ query: query('venue=' + scope) });
+  const combined = await request('all');
+  assert.equal(combined.status, 200);
+  assert.ok(rpc.calls.length > 0, '冷实例应触发一轮填充');
+  assert.equal(combined.body.venues.launchpad.events.length, 1);
+  const calls = rpc.calls.length;
+  const single = await request('launchpad');
+  assert.deepEqual(combined.body.venues.launchpad.events, single.body.events);
+  const again = await request('all');
+  assert.equal(again.status, 200);
+  assert.equal(rpc.calls.length, calls, '缓存有效期内不应再次查链');
+  const full = Object.keys(again.body.venues).length;
+  const header = again.headers['Vercel-CDN-Cache-Control'];
+  assert.ok(full <= RECENT_VENUES.length && !header.includes('s-maxage=15'), '填充轮次结束后应使用常规 CDN 缓存');
 });

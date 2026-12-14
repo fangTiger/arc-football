@@ -32,6 +32,7 @@ import { CITY_FOG_SCALE } from '../world/look.js';
 import { FOG_A, fogDensity } from '../world/atmos.js';
 import { createLighthouseRules } from '../venue/lighthouse/rules.js';
 import '../world/hud-common.css';
+import '../ui/hud-scroll.css';
 import '../world/hud.css';
 import '../world/story-art.css';
 import '../world/rewind-i18n.js';

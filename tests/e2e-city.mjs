@@ -472,7 +472,7 @@ try {
     assert.equal(mapRequests, 0);
     if (recentShots) await page.screenshot({ path: recentShots + '/map.png', animations: 'disabled' });
   }, { reducedMotion: 'reduce', respondRecent: params => {
-    if (!params.has('curve')) {
+    if (params.has('map')) {
       mapRequests++;
       return { ...recentBase, scope: 'map', venues: { post: { ...recentCoverage, count: 7 } } };
     }
@@ -488,8 +488,46 @@ try {
     assert.equal(await panel.locator('.city-metric').count(), 0);
     assert.equal(retryMapRequests, 0);
   }, { reducedMotion: 'reduce', respondRecent(params) {
-    if (!params.has('curve')) retryMapRequests++;
+    if (params.has('map')) retryMapRequests++;
   } });
+
+  let combinedRequests = 0, singleRequests = 0;
+  const prefetchedMint = extendedRecentFixtures(recentCoverage.toBlock, recentNow).find(item => item.id === 'mint');
+  await test('合并快照在城市预取，造币厂进场复用，隐藏标签页跳过刷新', async page => {
+    await page.clock.install({ time: recentNow });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/api/recent?venue=all') && response.ok()),
+      open(page, '?place=map&focus=mint&lang=zh'),
+    ]);
+    await settled(page, 'map');
+    assert.equal(combinedRequests, 1);
+    await mintEntry(page);
+    await settled(page, 'mint');
+    await page.waitForFunction(() => window.__debug?.venue?.('mint')?.backfill?.snapshot);
+    assert.equal(singleRequests, 0);
+    await escape(page);
+    await settled(page, 'map');
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, value: true }));
+    await page.clock.fastForward(150_001);
+    assert.equal(combinedRequests, 1);
+    await page.evaluate(() => { delete document.hidden; });
+    const refresh = page.waitForRequest(request => request.url().endsWith('/api/recent?venue=all'));
+    await page.clock.fastForward(150_001);
+    await refresh;
+  }, {
+    reducedMotion: 'reduce',
+    respondRecent(params) {
+      if (params.get('venue') === 'mint') singleRequests++;
+      if (params.get('venue') !== 'all') return;
+      combinedRequests++;
+      return { ...recentBase, scope: 'all', venues: {
+        mint: { ...recentBase, scope: 'mint', coverage: recentCoverage, events: prefetchedMint.events },
+      } };
+    },
+    respond(method) {
+      if (method === 'eth_blockNumber') return exchangeHex(recentCoverage.toBlock);
+    },
+  });
 
   const recentLog = (block, index) => postIn(block, recentNow, index);
   let recentHead = 1004, venueRequests = 0;
@@ -519,6 +557,7 @@ try {
     assert.equal((await post()).score.in, 3);
     assert.equal(venueRequests, 1);
   }, { reducedMotion: 'reduce', respondRecent: params => {
+    if (params.get('venue') === 'all') return;
     assert.equal(params.get('venue'), 'post');
     venueRequests++;
     const event = parsePost(recentLog(1002));
@@ -575,7 +614,8 @@ try {
     assert.equal(post.score.in, 1);
     assert.equal(delayedRequests, 1);
     assert.ok(fallbackReads > 0);
-  }, { reducedMotion: 'reduce', async respondRecent() {
+  }, { reducedMotion: 'reduce', async respondRecent(params) {
+    if (params.get('venue') !== 'post') return;
     delayedRequests++;
     await new Promise(resolve => setTimeout(resolve, 2300));
     return { ...recentBase, scope: 'post', coverage: recentCoverage, events: [] };

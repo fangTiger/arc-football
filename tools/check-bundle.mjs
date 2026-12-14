@@ -108,8 +108,8 @@ const dockYardBudget = 1_900;
 // 全局查地址入口增加少量控制逻辑、按钮和引导文案，查询面板仍按需加载。
 const lookupEntryCityBudget = 450;
 const lookupEntryShellBudget = 200;
-// 地图近期快照请求入口与标签显示约占 0.4 kB gzip。
-const recentCityBudget = 500;
+// 地图近期快照入口、标签与共用滚动样式的分块链接。
+const recentCityBudget = 560;
 // 街道相交裁切、端点诊断、场地铺装与街具同随地图加载。
 const venueSitesBudget = 9_300; // 场地共用路缘、前庭视廊和窄屏取景随地图分块加载。
 // 两座金融地标的取景和汇兑所程序化立面随城市分块交付。
@@ -215,17 +215,19 @@ const facilityBudget = 4_000;
 const recentVenueBudget = 1200;
 // 二期增加桌面接续、造币厂原因补查和共用的静默回放处理。
 const extendedRecentVenueBudget = 450;
+// 跨时段回放和流水分组共用约 1 kB gzip，滚动样式随场所一起加载。
+const carryoverVenueBudget = 1_200;
 // 关注回顾复用请求超时工具，公共分块重排使造币厂依赖增加约 0.21 kB gzip。
 const watchSharedChunkBudget = 250;
 const mintFacilityBudget = 2_000;
 // 详情卡的录制事件元数据为共用代码，场所内仍按录制参数启用。
 const promoCaptureDetailBudget = 75;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget + promoCaptureHintBudget + promoCaptureDetailBudget);
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + carryoverVenueBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget + promoCaptureHintBudget + promoCaptureDetailBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
 budget('跨链桥入口与样式', [manifest[bridge].file, ...(manifest[bridge].css ?? [])], 80_000);
-budget('跨链桥及所需分块', venueFiles(bridge), 80_000);
+budget('跨链桥及所需分块', venueFiles(bridge), 80_000 + carryoverVenueBudget);
 const lighthouse = 'src/venue/lighthouse/index.js';
 assert.ok(interiors.includes(lighthouse), '灯塔应按需加载');
 assert.ok(!initial.includes(manifest[lighthouse].file), '灯塔不能进入首包依赖');
@@ -234,7 +236,7 @@ assert.ok(manifest[lighthouse].dynamicImports?.includes(flow), '落点流向图�
 // 注册入口的动态分支属于各个场所。这里只递归跟随灯塔自身和它的依赖。
 const lighthouseFiles = related(lighthouse, initial, { followDynamic: key => key !== registry });
 // 每新增一个场所，共享注册表与城市文案都会略增；12-09 加入发射台后由 80 kB 调到 82 kB。
-budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles, ...facilityFiles('lighthouse')])], 82_000 + facilityBudget);
+budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles, ...facilityFiles('lighthouse')])], 82_000 + facilityBudget + carryoverVenueBudget);
 const vending = 'src/venue/vending/index.js';
 assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
@@ -256,7 +258,7 @@ assert.ok(!initial.includes(manifest[vault].file), '金库不能进入首包依�
 export const vaultGzip = budget('金库入口与样式', [manifest[vault].file, ...(manifest[vault].css ?? [])], 80_000);
 // 高厅、保险柜墙与延长的运钞通道只随金库入场加载。
 const vaultHallBudget = 350;
-export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget + vaultHallBudget);
+export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget + vaultHallBudget + carryoverVenueBudget);
 export const beforeVaultGzip = 206_248;
 log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
 
@@ -268,7 +270,7 @@ for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
   assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   const files = [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])];
-  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000 + facilityBudget);
+  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000 + facilityBudget + carryoverVenueBudget);
   marketGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -330,7 +332,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const withDependenciesBytes = budget(label + '及所需分块',
     [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])],
     (id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget + exchangeHallBudget : 80_000) +
-      (id === 'apartments' ? 0 : facilityBudget) + (id === 'gold' ? goldHallBudget : 0));
+      (id === 'apartments' ? 0 : facilityBudget) + (id === 'gold' ? goldHallBudget : 0) + carryoverVenueBudget);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -521,7 +523,8 @@ budget('放映厅入场新增分块', cinemaFiles, 28_000);
 budget('播放层及其按需依赖', playerFiles, 16_000);
 // 查地址双语图例常驻首包，同一工具链复测首包增加约 110 B gzip。
 const lookupLegendBudget = 125;
-const recentInitialBudget = 75;
+// 首屏只含预取的启动和刷新调度，请求与解码仍按需加载。
+const recentInitialBudget = 275;
 // 球场共享详情卡的关闭与点击穿透，首包实测增加约 50 B gzip。
 const lookupDetailJsBudget = 100;
 // 公共地址和哈希组件首次实测增加约 0.5 kB gzip，沿用现有余量并补 180 B。

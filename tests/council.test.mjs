@@ -3,6 +3,7 @@ import test from 'node:test';
 import { NETS } from '../src/config.js';
 import { createCouncilSource, parseHeader } from '../src/venue/council/source.js';
 import { createCouncilState, proposerLabel } from '../src/venue/council/rules.js';
+import { councilHud } from '../src/venue/council/hud.js';
 
 const hex = value => '0x' + value.toString(16);
 const address = n => '0x1234' + n.toString(16).padStart(36, '0');
@@ -93,6 +94,19 @@ test('出块占比、间隔、连续性与时段报告', () => {
   state.resetPeriod();
   assert.equal(state.summary().observed, 0);
   assert.equal(state.seats.size, 2);
+});
+
+test('议事厅换时段后把旧区块留在上一时段流水', () => {
+  const state = createCouncilState();
+  const current = { start: 3_600_000, end: 7_200_000 };
+  const source = { backfill: { status: 'ready' } };
+  state.add([parseHeader(header(100, 1, 3599))]);
+  state.resetPeriod();
+  state.add([parseHeader(header(101, 2, 3600))], current.start);
+  const hud = councilHud(state, source, current);
+  assert.deepEqual(hud.actions.map(row => row.block), [101]);
+  assert.deepEqual(hud.previousActions.map(row => row.block), [100]);
+  assert.equal(state.summary().observed, 1);
 });
 
 test('提议者只使用校验过的地址与缩写', () => {

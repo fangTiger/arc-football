@@ -40,7 +40,10 @@ export function councilHud(state, source, period, report, open) {
   const score = state.summary();
   return {
     quietPeriod: period,
-    metrics: metrics(score), actions: state.recent.map(blockRow), describeAction: blockRow,
+    metrics: metrics(score),
+    actions: state.recent.filter(block => block.at >= period.start).map(blockRow),
+    previousActions: state.recent.filter(block => block.at < period.start).map(blockRow),
+    describeAction: blockRow,
     feedTitle: t('councilFeed'), ticker: false, preserveDrawerScroll: true,
     feedNotice: source.error ? t('councilRetry') : ['idle', 'loading', undefined].includes(source.backfill.status)
       ? t('councilLoading') : undefined,

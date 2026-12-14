@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { gzipSync } from 'node:zlib';
 import { NETS } from '../src/config.js';
 import { readBoundedBody, RPC_RESPONSE_LIMIT } from '../src/chain/bounded-body.js';
 import { withDeadline } from '../src/chain/deadline.js';
@@ -7,6 +8,7 @@ import { createCurve } from './recent-curve.js';
 import { recentSources } from './recent-sources.js';
 
 const FRESH_MS = 120_000;
+const ALL_MAX_GZIP = 300_000;
 const BLOCK_BYTES = 16_000;
 const MAP_BACKGROUND_MS = 18_000;
 const MAP_RETRY_MS = 5_000;
@@ -35,8 +37,35 @@ function scopeOf(query) {
   const [[key, value]] = entries;
   if ((key === 'map' || key === 'curve') && value === '') return key;
   if (key !== 'venue' || !value) throw fail(400);
-  if (!RECENT_VENUES.includes(value)) throw fail(404);
+  if (value !== 'all' && !RECENT_VENUES.includes(value)) throw fail(404);
   return value;
+}
+
+function jsonEvents(events) {
+  return JSON.parse(JSON.stringify(events, (_key, value) => typeof value === 'bigint' ? value.toString() : value));
+}
+
+function packVenues(venues) {
+  const entries = { version: RECENT_VERSION, net: NETS.mainnet.key, scope: 'all', venues };
+  while (Object.keys(venues).length) {
+    entries.generatedAt = Math.min(...Object.values(venues).map(entry => entry.generatedAt));
+    if (gzipSync(JSON.stringify(entries)).length <= ALL_MAX_GZIP) return entries;
+    const largest = Object.values(venues).reduce((a, b) => a.events.length >= b.events.length ? a : b);
+    // 同一个区块整体保留或整体移除，避免增量补读遗漏同区块的日志。
+    const blocks = largest.events.map(event => event.block).sort((a, b) => a - b);
+    const cutoff = blocks[Math.floor(blocks.length / 2)];
+    const events = largest.events.filter(event => event.block > cutoff);
+    const fromBlock = Math.min(...events.map(event => event.block));
+    const fromMs = Math.min(...events.filter(event => event.block === fromBlock)
+      .map(event => event.at ?? event.blockTime ?? event.seenAt).filter(Number.isFinite));
+    if (!Number.isFinite(fromMs) || fromMs < largest.coverage.fromMs || fromMs > largest.coverage.toMs) {
+      delete venues[largest.scope];
+      continue;
+    }
+    largest.events = events;
+    largest.coverage = { ...largest.coverage, fromBlock, fromMs, minutes: (largest.coverage.toMs - fromMs) / 60_000 };
+  }
+  throw fail();
 }
 
 function pageLogs(result, from, to) {
@@ -358,6 +387,17 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     return detail && detail.generatedAt >= (sampled?.generatedAt ?? 0) ? detail : sampled;
   }
 
+  function allVenues() {
+    const venues = {};
+    for (const scope of RECENT_VENUES) {
+      const entry = cachedForMap(scope);
+      if (!available(entry)) continue;
+      const { generatedAt, coverage, events } = entry;
+      venues[scope] = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt, coverage, events: jsonEvents(events) };
+    }
+    return packVenues(venues);
+  }
+
   function getVenue(scope) {
     const previous = latest.get(scope);
     if (fresh(previous)) return previous;
@@ -436,6 +476,14 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     if (method !== 'GET') return reply(405, { error: 'method' }, { Allow: 'GET' });
     try {
       const scope = scopeOf(query);
+      if (scope === 'all') {
+        // 与地图快照共用同一轮单飞填充；实例冷启动时也能拿到全部场所，而不是空结果。
+        await aggregate(waitUntil);
+        const body = allVenues();
+        // 填充轮次还没跑完时缩短 CDN 缓存，让后续请求尽快补齐；轮次已结束仍缺的场所（上游失败）按常规缓存，由前端单独回退。
+        const pending = Boolean(mapRound) && Object.keys(body.venues).length < RECENT_VENUES.length;
+        return reply(200, body, pending ? { 'Vercel-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' } : undefined);
+      }
       if (scope === 'curve') {
         const body = await getCurve(waitUntil);
         const payload = body && { version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...body };
@@ -446,7 +494,7 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
         ? await aggregate(waitUntil) : await getVenue(scope);
       const body = { version: RECENT_VERSION, net: NETS.mainnet.key, scope, generatedAt,
         ...(scope === 'map' ? { venues } : {
-          coverage, events: JSON.parse(JSON.stringify(events, (_key, value) => typeof value === 'bigint' ? value.toString() : value)),
+          coverage, events: jsonEvents(events),
         }) };
       return reply(200, body, partial && {
         'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'no-store',

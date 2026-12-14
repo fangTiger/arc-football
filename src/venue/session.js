@@ -55,6 +55,7 @@ export function createVenueSession() {
   let cycle, latestRange;
   return {
     activity: createVenueActivity(),
+    previousPeriods: new Map(),
     get coverage() { return latestRange?.to === cycle?.cursor ? latestRange : undefined; },
     recent() {
       if (!Array.isArray(cycle?.state?.recent)) return;

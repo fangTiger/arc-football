@@ -28,6 +28,10 @@ const logKinds = {
 const validAddresses = (...values) => values.every(value => address.test(value));
 const decimal = value => typeof value === 'string' && /^\d{1,78}$/.test(value);
 const amountFields = ['amount0', 'amount1', 'sqrtPriceX96'];
+const PREFETCH_MAX_AGE = 180_000;
+const VENUE_TIMEOUT = 1800;
+const prefetched = new Map();
+let prefetch;
 
 function validCoverage(range, generatedAt, now) {
   if (!range) return false;
@@ -168,8 +172,79 @@ export function isRecentSnapshotFresh(snapshot, now = Date.now()) {
   return age(snapshot?.generatedAt, now);
 }
 
+function validSnapshot(data, net, scope, now) {
+  return data?.version === RECENT_VERSION && data.net === net && data.scope === scope
+    && isRecentSnapshotFresh(data, now) && validCoverage(data.coverage, data.generatedAt, now)
+    && Array.isArray(data.events) && data.events.length <= RECENT_LIMITS[scope].events;
+}
+
+function decodeSnapshot(data) {
+  const snapshot = { ...data, events: data.events.map(event => decodeEvent(event, data.scope, data.coverage)) };
+  rememberCityActivity(snapshot);
+  return snapshot;
+}
+
+function freshPrefetch(data, time) {
+  return data && time - Math.min(data.generatedAt, data.coverage.toMs, data.fetchedAt) <= PREFETCH_MAX_AGE;
+}
+
+function storePrefetch(scope, data, fetchedAt) {
+  const entry = { ...data, fetchedAt };
+  if (!validSnapshot(entry, 'mainnet', scope, fetchedAt) || !freshPrefetch(entry, fetchedAt)) return;
+  const previous = prefetched.get(scope);
+  if (!freshPrefetch(previous, fetchedAt) || entry.coverage.toBlock >= previous.coverage.toBlock) prefetched.set(scope, entry);
+}
+
+export function prefetchRecentSnapshots(net, { fetch = globalThis.fetch, now = Date.now } = {}) {
+  if (net !== 'mainnet') return;
+  if (prefetch) return prefetch.task;
+  const startedAt = now();
+  const task = withDeadline(5000, async signal => {
+    const response = await fetch('/api/recent?venue=all', { signal, priority: 'low' });
+    if (!response.ok) return;
+    const data = await response.json();
+    signal.throwIfAborted();
+    if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== 'all') return;
+    const fetchedAt = now();
+    for (const scope of RECENT_VENUES) {
+      storePrefetch(scope, data.venues?.[scope], fetchedAt);
+    }
+  }).catch(() => undefined).finally(() => { prefetch = undefined; });
+  prefetch = { startedAt, task };
+  return task;
+}
+
+export async function loadVenueSnapshot(net, scope, {
+  waitForPrefetch = false, waitMs = 1500, now = Date.now, signal, fetch = globalThis.fetch, allowSingle = true,
+} = {}) {
+  if (net !== 'mainnet' || !RECENT_VENUES.includes(scope)) return;
+  let cached = prefetched.get(scope);
+  const startedAt = now();
+  const remaining = waitForPrefetch && prefetch ? waitMs - (startedAt - prefetch.startedAt) : 0;
+  if (!freshPrefetch(cached, now()) && remaining > 0) {
+    // 等待仅影响本次进场，离开场所或等候超时均不取消共享预取。
+    await withDeadline(remaining, () => prefetch.task, signal).catch(() => undefined);
+    cached = prefetched.get(scope);
+  }
+  if (signal?.aborted) return;
+  if (freshPrefetch(cached, now()) && validSnapshot(cached, net, scope, now())) {
+    try {
+      // 只解析进场时需要的数据，保留原始条目供下一次回放。
+      return decodeSnapshot(structuredClone(cached));
+    } catch {
+      prefetched.delete(scope);
+    }
+  }
+  if (allowSingle) return loadRecentSnapshot(net, scope, {
+    fetch, now, signal, timeoutMs: Math.max(VENUE_TIMEOUT - waitMs, VENUE_TIMEOUT - (now() - startedAt)),
+    save: true,
+  });
+}
+
 /** 每次调用至多发出一个同源请求，取消或超时后不提交结果。 */
-export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = 1800 } = {}) {
+export async function loadRecentSnapshot(net, scope, {
+  fetch = globalThis.fetch, now = Date.now, signal, timeoutMs = VENUE_TIMEOUT, save = false,
+} = {}) {
   if (net !== 'mainnet' || !RECENT_VENUES.includes(scope)) return;
   try {
     return await withDeadline(timeoutMs, async active => {
@@ -177,13 +252,11 @@ export async function loadRecentSnapshot(net, scope, { fetch = globalThis.fetch,
       if (!response.ok) return;
       const data = await response.json();
       active.throwIfAborted();
-      const time = now();
-      if (data?.version !== RECENT_VERSION || data.net !== net || data.scope !== scope || !isRecentSnapshotFresh(data, time)) return;
-      const valid = range => validCoverage(range, data.generatedAt, time);
-      if (!valid(data.coverage) || !Array.isArray(data.events) || data.events.length > RECENT_LIMITS[scope].events) return;
-      const snapshot = { ...data, events: data.events.map(event => decodeEvent(event, scope, data.coverage)) };
-      rememberCityActivity(snapshot);
-      return snapshot;
+      const fetchedAt = now();
+      if (!validSnapshot(data, net, scope, fetchedAt)) return;
+      const snapshot = decodeSnapshot(save ? structuredClone(data) : data);
+      if (save) storePrefetch(scope, data, fetchedAt);
+      return save ? { ...snapshot, fetchedAt } : snapshot;
     }, signal);
   } catch { return undefined; }
 }

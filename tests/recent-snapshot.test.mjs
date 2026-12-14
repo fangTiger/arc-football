@@ -108,3 +108,42 @@ test('场所快照接受一小时覆盖，保持快照年龄和覆盖容差各�
   const long = { ...hour, fromMs: now - 3_960_000, minutes: 66 };
   assert.equal(await load('post', { ...base, coverage: long }), undefined);
 });
+
+test('合并预取复用已加载场所，并为缺失和超过三分钟的快照回退', async () => {
+  const { prefetchRecentSnapshots, loadVenueSnapshot } = await import('../src/chain/recent-snapshot.js');
+  let time = now;
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push([url, options.priority]);
+    if (url.endsWith('all')) return Response.json({
+      version: 1, net: 'mainnet', scope: 'all', venues: { post: base, dock: { ...base, scope: 'mint' } },
+    });
+    return Response.json({ ...base, scope: url.split('=').at(-1), generatedAt: time,
+      coverage: { ...coverage, fromMs: time - 60_000, toMs: time } });
+  };
+  const options = { fetch, now: () => time };
+  const pending = prefetchRecentSnapshots('mainnet', options);
+  const value = await loadVenueSnapshot('mainnet', 'post', { ...options, waitForPrefetch: true });
+  await pending;
+  assert.equal(value?.fetchedAt, now);
+  assert.equal(value?.coverage.toBlock, coverage.toBlock);
+  assert.equal((await loadVenueSnapshot('mainnet', 'post', { ...options, allowSingle: false }))?.fetchedAt, now);
+  assert.equal(await loadVenueSnapshot('mainnet', 'gallery', { ...options, allowSingle: false }), undefined);
+  assert.equal((await loadVenueSnapshot('mainnet', 'dock', options))?.scope, 'dock');
+  time += 180_001;
+  assert.equal((await loadVenueSnapshot('mainnet', 'post', options))?.generatedAt, time);
+  assert.deepEqual(requests, [['/api/recent?venue=all', 'low'], ['/api/recent?venue=dock', undefined],
+    ['/api/recent?venue=post', undefined]]);
+});
+
+test('深链等待预取超时后发单场所请求，预取仍可完成', async () => {
+  const { prefetchRecentSnapshots, loadVenueSnapshot } = await import('../src/chain/recent-snapshot.js');
+  let finish;
+  const prefetched = { ...base, scope: 'mint' };
+  const pending = prefetchRecentSnapshots('mainnet', { now: () => now, fetch: () => new Promise(resolve => { finish = resolve; }) });
+  const value = await loadVenueSnapshot('mainnet', 'mint', { now: () => now, waitForPrefetch: true, waitMs: 15,
+    fetch: async url => { assert.equal(url, '/api/recent?venue=mint'); return Response.json(prefetched); } });
+  assert.equal(value?.scope, 'mint');
+  finish(Response.json({ version: 1, net: 'mainnet', scope: 'all', venues: { mint: prefetched } }));
+  await pending;
+});

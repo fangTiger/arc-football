@@ -1,7 +1,7 @@
 import { createHudCollapse } from './collapse.js';
 import { createFollowToggle } from './follow.js';
 import { describeDetailCard } from './detail-card.js';
-import { describeFeedList } from './feed-list.js';
+import { describeFeedList, feedActionKey as actionKey } from './feed-list.js';
 import { node, renderNode } from './nodes.js';
 import { describeScoreboard } from './scoreboard.js';
 import { describeTicker } from './ticker.js';
@@ -9,9 +9,9 @@ import { createLazyTxAnatomy as createTxAnatomy } from './tx-anatomy-lazy.js';
 import { isTxHash } from '../rules.js';
 import { t } from '../../world/i18n-city.js';
 import './hud.css';
+import '../../ui/hud-scroll.css';
 import './collapse.css';
 
-const actionKey = ({ ref, key }) => ref ? ref.tx + ':' + ref.logIndex : key;
 const controlsSelector = 'button, a[href], summary, input, select, textarea';
 
 function focusKey(element, drawer) {
@@ -65,7 +65,8 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
     cleanupChart = quietFeed = null;
     const charts = state.tabs ?? (state.drawChart ? [{ label: state.chartTitle, draw: state.drawChart }] : []);
     const selectedKey = selected && actionKey(selected);
-    const resolved = selected && ((!selected.member && selectedKey && state.actions?.find(action => actionKey(action) === selectedKey)) ||
+    const resolved = selected && ((!selected.member && selectedKey && (state.actions?.find(action => actionKey(action) === selectedKey)
+      ?? state.previousActions?.find(action => actionKey(action) === selectedKey))) ||
       state.describeAction?.(selected) || selected);
     const focus = drawerContent.contains(document.activeElement) ? focusKey(document.activeElement, drawerContent) : null;
     const tx = resolved?.ref?.tx;
@@ -92,8 +93,9 @@ export function createVenueHud({ net, goToPlace, openLookup, onSelectionChange, 
     } else {
       content = state.feedGroups
         ? render(node('div', null, state.feedGroups.map(({ title, actions }) => describeFeedList(actions, select, title))))
-        : render(describeFeedList(state.actions ?? [], select, state.feedTitle, state.quietEmpty && state.quiet ? state.quiet : state.loading ? t('venueLoadingRecent') : state.feedEmpty));
-      if (state.quietEmpty && !state.actions?.length) quietFeed = content.lastElementChild;
+        : render(describeFeedList(state.actions ?? [], select, state.feedTitle,
+          state.quietEmpty && state.quiet ? state.quiet : state.loading ? t('venueLoadingRecent') : state.feedEmpty, state.previousActions));
+      if (state.quietEmpty && !state.actions?.length) quietFeed = content.querySelector('p');
       if (state.feedNotice) {
         const notice = render({ ...node('p', state.feedNotice), className: 'venue-feed-notice', live: 'polite' });
         const heading = content.querySelector('h3');

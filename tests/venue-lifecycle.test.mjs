@@ -265,3 +265,91 @@ test('场所回填失败后按 5、15、30 秒重试，离场取消等待', asyn
   assert.equal(attempts, 5);
   venue.dispose();
 });
+
+test('跨整点的港口快照将较早记录放入流水，本时段仍只统计新事件', async t => {
+  const { venue, overlay, applied, start, events, wait } = await mountDockFeed(t, true);
+  await wait();
+  assert.equal(venue.stats().state.add, 1);
+  assert.deepEqual(applied.map(({ at }) => at), [events[1].at]);
+  assert.ok(applied.every(action => action.animate === false));
+  assert.equal(venue.stats().period.start, start);
+  assert.equal(overlay.querySelector('.venue-feed-previous-label')?.textContent, '上一时段');
+  assert.equal(overlay.querySelector('.venue-feed-previous')?.dataset.action, events[0].ref.tx + ':0');
+});
+
+test('停留在港口换时段时保留流水，随后新记录显示在分隔线前', async t => {
+  const { venue, overlay, start, events, clock, send } = await mountDockFeed(t);
+  clock(start - 1000);
+  send(events[0]);
+  assert.equal(venue.stats().state.add, 1);
+
+  clock(start + 1000);
+  venue.tick();
+  assert.equal(venue.stats().state.add, 0);
+  assert.equal(venue.stats().history.at(-1).data.add, 1);
+  assert.equal(overlay.querySelector('.venue-feed-previous')?.dataset.action, events[0].ref.tx + ':0');
+  send(events[1]);
+  assert.equal(venue.stats().state.add, 1);
+  const list = overlay.querySelector('ol');
+  assert.deepEqual(list.children.map(row => row.dataset.action), [events[1].ref.tx + ':0', undefined, events[0].ref.tx + ':0']);
+});
+
+async function mountDockFeed(t, snapshot = false) {
+  const { find, installDom } = await import('./helpers/dom.mjs');
+  const { NETS } = await import('../src/config.js');
+  const { setLang } = await import('../src/i18n.js');
+  const { dockInitial, dockSummary, reduceDock } = await import('../src/venue/dock/rules.js');
+  await import('../src/venue/dock/copy.js');
+  const { dockHud } = await import('../src/venue/dock/hud.js');
+  const { setCityQueryState } = await import('../src/city/query-state.js');
+  const start = Date.UTC(2026, 11, 14, 23);
+  let now = start + (snapshot ? 60_000 : -60_000);
+  t.mock.method(Date, 'now', () => now);
+  installDom();
+  setLang('zh');
+  globalThis.addEventListener = () => {};
+  const create = document.createElement;
+  document.createElement = tag => {
+    const el = create(tag);
+    Object.defineProperties(el, {
+      firstElementChild: { get: () => el.children[0] },
+      lastElementChild: { get: () => el.children.at(-1) },
+    });
+    el.querySelector = selector => find(el, child => child !== el && (selector.startsWith('.')
+      ? child.className === selector.slice(1) : child.tagName === selector));
+    el.after = next => el.parentNode.children.splice(el.parentNode.children.indexOf(el) + 1, 0, next);
+    el.remove = () => { if (el.parentNode) el.parentNode.children = el.parentNode.children.filter(child => child !== el); };
+    return el;
+  };
+  const end = 100;
+  setCityQueryState(NETS.mainnet.key, { head: end, blockSeconds: .55 });
+  const events = [start - 30_000, start + 100].map((at, i) => ({
+    type: 'add', version: 'v3', block: end - 1 + i, at,
+    ref: { tx: '0x' + String(i + 1).repeat(64), logIndex: 0 }, pool: '0x' + 'a'.repeat(40),
+    liquidityDelta: 5n, amount0: 10n, amount1: 12n,
+  }));
+  if (snapshot) t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    version: 1, net: NETS.mainnet.key, scope: 'dock', generatedAt: now, events,
+    coverage: { fromBlock: 1, toBlock: end, fromMs: now - 120_000, toMs: now, minutes: 2 },
+  }, (_, value) => typeof value === 'bigint' ? String(value) : value)));
+  const applied = [];
+  const venue = await defineVenue({
+    id: 'dock', snapshot, load: async () => ({ createInterior: () => ({
+      apply(actions) { applied.push(...actions); }, dispose() {},
+    }) }),
+    period: { lengthMs: 3_600_000, snapshot: (_, state) => dockSummary(state) },
+    rules: { initialState: dockInitial, reduce: reduceDock }, hud: dockHud,
+  })();
+  venue.mount({ engine: {}, go() {} });
+  t.after(() => {
+    venue.dispose();
+    for (const key of ['document', 'addEventListener', 'location', 'history', 'matchMedia']) delete globalThis[key];
+    setCityQueryState(NETS.mainnet.key, undefined);
+  });
+  return {
+    venue, overlay: document.body.children.at(-1), applied, start, events,
+    clock: value => { now = value; },
+    send: (...raw) => bus.emit('city:events', { raw, compound: [] }),
+    wait: () => new Promise(resolve => setImmediate(resolve)),
+  };
+}
