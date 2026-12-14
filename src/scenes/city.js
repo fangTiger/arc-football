@@ -33,6 +33,7 @@ import { FOG_A, fogDensity } from '../world/atmos.js';
 import { createLighthouseRules } from '../venue/lighthouse/rules.js';
 import '../world/hud-common.css';
 import '../world/hud.css';
+import '../world/story-art.css';
 import '../world/rewind-i18n.js';
 
 const fogFactors = [1, 1.9, 3.3];

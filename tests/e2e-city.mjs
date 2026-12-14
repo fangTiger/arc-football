@@ -60,6 +60,7 @@ const batchBShot = (page, id) => page.screenshot({ path: batchBShots + id + '.pn
 mkdirSync(fixShots, { recursive: true });
 const interactionShots = process.env.CITY_INTERACTION_SHOTS;
 const guideShots = process.env.CITY_GUIDE_SHOTS;
+const storyShots = process.env.CITY_STORY_SHOTS;
 const rewindShots = process.env.CITY_REWIND_SHOTS;
 const interactionShot = (page, name) => interactionShots && page.screenshot({ path: interactionShots + '/' + name + '.png' });
 const uxShots = root + 'output/ux/';
@@ -232,6 +233,18 @@ const place = page => page.evaluate(() => window.__debug.place());
 const state = page => page.evaluate(() => window.__debug.state());
 const counters = page => page.evaluate(() => window.__cityE2E);
 const screenshot = (page, name) => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
+async function storyShot(page, name) {
+  if (!storyShots) return;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.screenshot({ path: storyShots + '/' + name + '.png' });
+}
+async function storyImage(page, image, width = 720) {
+  const path = '/stories/' + image + '-' + width + '.webp';
+  await page.waitForFunction(({ path, width }) =>
+    Array.from(document.images).some(node => node.currentSrc.endsWith(path) && node.naturalWidth === width &&
+      (width !== 720 || node.closest('.story-art[data-loaded]'))), { path, width });
+  await page.locator('img[src$="' + path + '"]').evaluate(node => node.decode());
+}
 async function lookupEntryShot(page, name) {
   const dir = process.env.CITY_LOOKUP_ENTRY_SHOTS;
   if (dir) await page.screenshot({ path: dir + '/' + name + '.png', animations: 'disabled' });
@@ -776,6 +789,75 @@ try {
     assert.deepEqual(shaderErrors, [], '天气着色器应正常编译');
   });
 
+  await test('场所介绍卡题图：桌面按需加载、放大和返回焦点', async page => {
+    const requests = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/stories/')) requests.push(path);
+    });
+    // 即使指针停在欢迎卡出现的位置，也应等到真实交互才请求插画。
+    await page.mouse.move(1290, 620);
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await page.locator('#city-guide').waitFor();
+    await page.waitForFunction(() => document.querySelector('#city-boot')?.dataset.phase === 'ready');
+    assert.deepEqual(requests, [], '带自动欢迎卡的地图首屏也不请求插画');
+
+    const panel = page.locator('.city-panel');
+    const panelShot = async name => {
+      if (!storyShots) return;
+      await panel.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+      await storyShot(page, name);
+    };
+    const thumbnail = panel.getByRole('button', { name: '查看大图：Match Day' });
+    const lightbox = page.getByRole('dialog', { name: '03 · Match Day · Arc City Stories' });
+    await page.locator('.city-pin[data-place=stadium]').click();
+    await thumbnail.waitFor();
+    await storyImage(page, '03-Match-Day');
+    assert.deepEqual(requests, ['/stories/03-Match-Day-720.webp']);
+    assert.equal(await thumbnail.locator('img').getAttribute('loading'), 'lazy');
+    assert.equal(await thumbnail.locator('img').getAttribute('decoding'), 'async');
+    assert.deepEqual(await thumbnail.locator('img').evaluate(image => {
+      const animation = image.getAnimations()[0];
+      return [animation?.effect.getTiming().duration, animation?.effect.getTiming().iterations];
+    }), [10000, 1]);
+    await panelShot('stadium');
+    await thumbnail.focus();
+    await page.keyboard.press('Enter');
+    await lightbox.waitFor();
+    await storyImage(page, '03-Match-Day', 1800);
+    assert.deepEqual(requests, ['/stories/03-Match-Day-720.webp', '/stories/03-Match-Day-1800.webp']);
+    await storyShot(page, 'lightbox');
+    await escape(page);
+    await lightbox.waitFor({ state: 'hidden' });
+    await panel.getByRole('heading', { name: '中央体育场', exact: true }).waitFor();
+    assert.ok(await thumbnail.evaluate(button => button === document.activeElement));
+    assert.equal((await place(page)).current, 'map');
+
+    await page.locator('#langBtn').click();
+    const english = panel.getByRole('button', { name: 'View full illustration: Match Day' });
+    await english.click();
+    await lightbox.waitFor();
+    await page.mouse.click(15, 15);
+    await lightbox.waitFor({ state: 'hidden' });
+    assert.ok(await english.evaluate(button => button === document.activeElement));
+    await page.locator('#langBtn').click();
+    await escape(page);
+    await panel.waitFor({ state: 'hidden' });
+    // 关闭引导后，回到总览可以逐个检查不同场所的卡片。
+    await page.locator('#city-guide .city-guide-done').click();
+    for (const [id, file] of [['arcade', '04-Arcade'], ['dock', '06-Harbour']]) {
+      await page.locator('.city-pin[data-place=' + id + ']').click();
+      await storyImage(page, file);
+      await panelShot(id);
+      await escape(page);
+      await panel.waitFor({ state: 'hidden' });
+    }
+    await page.locator('.city-pin[data-place=mint]').click();
+    await panel.getByRole('heading', { name: '造币厂', exact: true }).waitFor();
+    assert.equal(await panel.locator('.story-art').count(), 0);
+  }, { skipCityHints: false });
+
   await test('城市漫游：桌面入口、驾驶、穿梭到站和返回总览', async (page, chunks) => {
     const requests = new Set();
     const warnings = [];
@@ -804,6 +886,15 @@ try {
     for (const filename of ['roadster-2020.glb', 'asphalt_02_diff.webp', 'asphalt_02_nor.webp', 'asphalt_02_rough.webp']) {
       assert.ok(requests.has('/assets/roam/' + filename), '点击漫游后加载 ' + filename);
     }
+    const departureArt = page.locator('.roam-hud').getByRole('button', { name: '查看大图：After Dark' });
+    await storyImage(page, '07-After-Dark');
+    await storyShot(page, 'roam');
+    await departureArt.click();
+    const lightbox = page.getByRole('dialog', { name: '07 · After Dark · Arc City Stories' });
+    await lightbox.waitFor();
+    await escape(page);
+    await lightbox.waitFor({ state: 'hidden' });
+    await departureArt.waitFor();
 
     await page.keyboard.down('w');
     try {
@@ -815,6 +906,7 @@ try {
     } finally {
       await page.keyboard.up('w');
     }
+    await departureArt.waitFor({ state: 'hidden' });
 
     const next = await page.getByRole('button', { name: /^下一站：/ }).textContent();
     const { stop: previous } = await roamState();
@@ -1262,6 +1354,16 @@ try {
     const about = page.getByRole('dialog', { name: '关于' });
     await about.getByText('Captain@mycndota', { exact: true }).waitFor();
     assert.ok([...chunks].some(path => /\/assets\/about-/.test(path)), 'About 内容按需加载');
+    const aboutArt = about.getByRole('button', { name: '查看大图：Night City' });
+    await storyImage(page, '08-Night-City');
+    await storyShot(page, 'about');
+    await aboutArt.click();
+    const aboutLightbox = page.getByRole('dialog', { name: '08 · Night City · Arc City Stories' });
+    await aboutLightbox.waitFor();
+    await escape(page);
+    await aboutLightbox.waitFor({ state: 'hidden' });
+    await about.waitFor();
+    assert.ok(await aboutArt.evaluate(button => button === document.activeElement));
     await shot('about');
     await escape(page);
     await about.waitFor({ state: 'hidden' });
@@ -2011,6 +2113,12 @@ try {
     await guide.getByRole('heading', { name: '你可以这样玩' }).waitFor();
     assert.equal(await page.locator('#city-boot').getAttribute('data-phase'), 'ready');
     assert.equal(await entry.getAttribute('aria-expanded'), 'true');
+    await guide.getByRole('heading', { name: 'Arc Express' }).waitFor();
+    const guideArt = guide.getByRole('button', { name: '查看大图：Hong Kong' });
+    await guideArt.hover();
+    await storyImage(page, '01-Hong-Kong');
+    assert.equal(await guideArt.locator('img').evaluate(image => getComputedStyle(image).animationName), 'none');
+    await storyShot(page, 'guide');
     if (guideShots) await page.screenshot({ path: guideShots + '/guide-zh.png', animations: 'disabled' });
     await guide.getByRole('button', { name: '知道了' }).click();
     await guide.waitFor({ state: 'hidden' });
@@ -2081,7 +2189,7 @@ try {
     const broadcast = await page.locator('.city-broadcast').boundingBox();
     const tools = await page.locator('#tools').boundingBox();
     assert.ok(broadcast.x + broadcast.width <= tools.x, `英文工具栏左边界 ${tools.x} 应在广播右边界 ${broadcast.x + broadcast.width} 之外`);
-    await hint.getByRole('button').click();
+    await hint.getByRole('button', { name: 'Got it' }).click();
     await hint.waitFor({ state: 'hidden' });
     assert.equal(await page.evaluate(() => localStorage.getItem('arc-city-guide-seen')), 'seen');
     await page.reload();

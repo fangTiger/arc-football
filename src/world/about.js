@@ -2,7 +2,9 @@ import { lang, t } from '../i18n.js';
 import { bus } from '../bus.js';
 import { postSource } from '../venue/post/copy.js';
 import { serialize } from '../place/router.js';
+import { createStoryArt } from './story-art.js';
 import './about.css';
+import './story-art.css';
 
 const AUTHOR = 'Captain@mycndota';
 const copy = {
@@ -24,7 +26,7 @@ const credits = {
   en: ['Credits: the roaming car is ', ' by ', ', ', ', with modified materials; road textures are Asphalt 02 from Poly Haven (CC0).'],
 };
 
-let dialog, heading, intro, source, disclaimer, authorLabel, closeButton, netSwitch, logoNote, assets;
+let dialog, heading, intro, source, disclaimer, authorLabel, closeButton, netSwitch, logoNote, assets, art;
 
 function paint() {
   const language = lang();
@@ -33,6 +35,7 @@ function paint() {
   source.textContent += ' ' + postSource[language];
   authorLabel.textContent = language === 'zh' ? '作者' : 'Author';
   closeButton.textContent = t('close');
+  art?.localize();
   const params = new URLSearchParams(location.search);
   const otherNet = params.get('net') === 'testnet' ? 'mainnet' : 'testnet';
   params.delete('net');
@@ -62,7 +65,10 @@ export function openAbout() {
     [intro, source, disclaimer] = copy.en.map(() => document.createElement('p'));
     closeButton = document.createElement('button');
     closeButton.type = 'button';
+    closeButton.autofocus = true;
     closeButton.onclick = () => dialog.close();
+    const header = document.createElement('header');
+    header.append(heading, closeButton);
     const credit = document.createElement('footer');
     authorLabel = document.createElement('span');
     const author = document.createElement('strong');
@@ -74,7 +80,7 @@ export function openAbout() {
     logoNote.id = 'discPartner';
     assets = document.createElement('p');
     assets.className = 'project-about-assets';
-    dialog.append(heading, intro, source, disclaimer, assets, logoNote, netSwitch, credit, closeButton);
+    dialog.append(header, intro, source, disclaimer, assets, logoNote, netSwitch, credit);
     document.body.append(dialog);
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
@@ -94,5 +100,9 @@ export function openAbout() {
     bus.on('lang', paint);
   }
   paint();
-  if (!dialog.open) dialog.showModal();
+  if (dialog.open) return;
+  art?.button.remove();
+  art = createStoryArt('about', { seriesCaption: true });
+  if (art) dialog.prepend(art.button);
+  dialog.showModal();
 }

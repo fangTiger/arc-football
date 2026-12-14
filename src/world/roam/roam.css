@@ -55,6 +55,18 @@ body.city-roaming > #tools > #soundBtn { width: 36px; height: 36px; }
   font-weight: 650;
 }
 
+.roam-hud .story-art.roam-departure {
+  --story-height: 112px;
+  position: absolute;
+  top: 74px;
+  left: 24px;
+  width: 286px;
+  border: 1px solid #dcb48742;
+  border-radius: 8px;
+  background: #111015e8;
+  box-shadow: 0 9px 32px #08060985;
+}
+
 .roam-station {
   position: absolute;
   left: 24px;

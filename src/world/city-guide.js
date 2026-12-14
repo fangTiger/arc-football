@@ -1,5 +1,6 @@
 import { registerTranslations, t } from '../i18n.js';
 import { element } from './map-labels.js';
+import { createStoryArt } from './story-art.js';
 
 registerTranslations({
   en: {
@@ -59,14 +60,17 @@ export function createCityGuide() {
   const root = element('aside', 'city-guide city-glass');
   root.id = 'city-guide';
   root.hidden = true;
-  const heading = element('h2');
+  const welcome = element('h2', 'city-guide-welcome', 'Arc Express');
+  const heading = element('h3');
   heading.id = 'city-guide-title';
   root.setAttribute('aria-labelledby', heading.id);
   const done = element('button', 'city-guide-done');
   done.type = 'button';
   done.onclick = () => dismiss(true);
   const header = element('header');
-  header.append(heading, done);
+  const titles = element('div');
+  titles.append(welcome, heading);
+  header.append(titles, done);
   const list = element('ul');
   const copy = rows.map(([badge, label]) => {
     const row = element('li');
@@ -85,8 +89,19 @@ export function createCityGuide() {
   entry.setAttribute('aria-controls', root.id);
   entry.setAttribute('aria-expanded', 'false');
   let available = false, seen = seenInPage || readSeen();
+  let art;
+  const loadArt = () => art?.load();
+  root.addEventListener('pointermove', loadArt);
+  root.addEventListener('focusin', loadArt);
 
-  function show(value) {
+  function show(value, deferArt = false) {
+    if (value && !art) {
+      art = createStoryArt('guide', { seriesCaption: true, defer: deferArt });
+      if (art) root.prepend(art.button);
+    } else if (!value && art) {
+      art.button.remove();
+      art = null;
+    }
     root.hidden = !value;
     entry.setAttribute('aria-expanded', String(value));
   }
@@ -112,7 +127,7 @@ export function createCityGuide() {
       if (available === value) return;
       available = value;
       entry.hidden = !value;
-      show(value && !seen);
+      show(value && !seen, true);
     },
     escape() {
       if (root.hidden) return false;
@@ -125,6 +140,7 @@ export function createCityGuide() {
       entry.title = t('cityGuideEntry');
       entry.setAttribute('aria-label', entry.title);
       for (const { text, label } of copy) text.textContent = t(label);
+      art?.localize();
     },
   };
 }

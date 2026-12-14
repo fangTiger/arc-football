@@ -4,6 +4,7 @@ import { t } from '../../i18n.js';
 import { soundControls } from '../../ui/sound.js';
 import { portRoamSurfaces } from '../port-yard.js';
 import { name, placeSummary, stats } from '../readouts.js';
+import { createStoryArt } from '../story-art.js';
 import { ZONES } from '../world.js';
 import { arrivalDiagnostics, createArrivalFraming, flightArchitecture } from './arrival.js';
 import { loadRoamAsphalt } from './asphalt.js';
@@ -23,6 +24,7 @@ import { makeWarp, sampleWarp, WARP_MS } from './warp.js';
 import './i18n.js';
 import './roam.css';
 import './chase.css';
+import '../story-art.css';
 
 const FOV = 54;
 const ZERO_RCS = [0, 0, 0, 0];
@@ -116,6 +118,11 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   const hunt = createRoamChase({ root, net, session: chaseSession, stops, camera, audio, quiet, openDetail });
   const header = element('header', 'roam-header', root);
   const mode = element('span', 'roam-mode roam-glass', header);
+  const departureArt = createStoryArt('roam');
+  if (departureArt) {
+    departureArt.button.classList.add('roam-departure');
+    root.append(departureArt.button);
+  }
   const station = element('aside', 'roam-station roam-glass', root);
   station.setAttribute('aria-live', 'polite');
   const stationName = element('strong', '', station);
@@ -236,6 +243,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     creditBy.nodeValue = ' ' + t('roamCreditBy') + ' ';
     creditNote.nodeValue = t('roamCreditNote');
     for (const item of [back, enterButton]) item.localize();
+    departureArt?.localize();
     localizeNext();
     nextHud = 0;
   }
@@ -246,6 +254,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
 
   function nextStop(event) {
     if (warp) return;
+    departureArt?.button.remove();
     warp = { start: performance.now(), destination: nextIndex(), arrived: false, reduced: motion.matches };
     hunt.beginWarp(stops[warp.destination].id, warp.start);
     liftBlocked = keys.has('Space');
@@ -280,6 +289,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
         if (code === 'Space') liftBlocked = false;
         if (!pressed('back')) diveBlocked = false;
       } else {
+        departureArt?.button.remove();
         keys.add(code);
         if (code === 'Space' && warp) liftBlocked = true;
         if (!repeat && !warp) {

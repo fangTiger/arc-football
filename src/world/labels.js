@@ -11,6 +11,7 @@ import { createBroadcast } from './broadcast.js';
 import { broadcastText, broadcastTime } from './broadcast-text.js';
 import { createBrandReadout } from './brand-readout.js';
 import { createCityGuide } from './city-guide.js';
+import { createStoryArt } from './story-art.js';
 import { episodesForVenue, isReleased, seriesFor } from '../cinema/catalog.js';
 import { cinemaSchedule, cinemaVisit, releaseDateLabel } from '../cinema/releases.js';
 
@@ -111,7 +112,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   let eventNow = 0, showEventNotes = false;
   let actions, data = {}, focused, hovering, aboutStatus, clockStatus, clockUpdated, touring, noticeKey;
   let inspection;
-  let meterSummary, meterBody;
+  let meterSummary, meterBody, panelArt;
   let hoverPointer, hoverTimer, recentLabel, recentTimer, hoverActivity, hoverMinutes;
   const placeLabels = new Map(labels.filter(label => !label.district).map(label => [label.id, label]));
   card.onpointerenter = cancelHoverClose;
@@ -159,6 +160,11 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   const projected = new Vector3();
 
   function paintPanel(p, preserve = false) {
+    if (focused?.id !== p?.id) {
+      panelArt?.button.remove();
+      panelArt = p && createStoryArt(p.id);
+      panel.scrollTop = 0;
+    }
     const expanded = preserve && panel.querySelector('details')?.open;
     focused = p;
     panel.hidden = !p;
@@ -228,7 +234,15 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         paintPanel(p, true);
       }));
     }
-    panel.replaceChildren(...content);
+    if (panelArt?.button.parentNode === panel) {
+      // 文案刷新保留题图节点、播放进度和焦点。
+      while (panel.lastChild !== panelArt.button) panel.lastChild.remove();
+      panel.append(...content);
+      panelArt.localize();
+    } else {
+      if (panelArt) content.unshift(panelArt.button);
+      panel.replaceChildren(...content);
+    }
     updateDetails();
     onPanelChange?.();
   }

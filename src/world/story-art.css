@@ -1,0 +1,109 @@
+:is(.city-hud,.project-about,.roam-hud) .story-art {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--story-height, 150px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 15px 15px 0 0;
+  background: linear-gradient(#0b101c 34%, transparent);
+  color: #f2f5fb;
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.story-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--story-focus) center;
+  mask-image: linear-gradient(#000 48%, transparent 100%);
+  opacity: 0;
+}
+
+.story-art[data-loaded] img { opacity: 1; }
+.story-art > span {
+  position: absolute;
+  bottom: 10px;
+  left: 14px;
+  color: #f2f5fbd1;
+  font: 550 10px/1.3 ui-monospace, monospace;
+  letter-spacing: .04em;
+  text-shadow: 0 1px 5px #000;
+}
+
+:is(.city-hud,.project-about,.roam-hud) .story-art:focus-visible {
+  outline: 2px solid #8fe3ff;
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-art[data-loaded] img { animation: story-art-pan 10s ease-in-out both; }
+}
+
+@keyframes story-art-pan {
+  to { object-position: var(--story-pan) center; }
+}
+
+.story-lightbox {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  background: #050913eb;
+  color: #f2f5fb;
+  cursor: zoom-out;
+}
+
+.story-lightbox[open] { display: grid; place-items: center; }
+.story-lightbox::backdrop { backdrop-filter: blur(9px); }
+.story-lightbox figure {
+  width: min(1800px, calc(100vw - 96px), calc((100dvh - 120px) * 3));
+  margin: 0;
+  cursor: auto;
+}
+.story-lightbox-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #0b101c;
+  box-shadow: 0 0 0 1px #8fe3ff42, 0 14px 55px #000a;
+}
+.story-lightbox img { display: block; width: 100%; height: auto; }
+.story-lightbox figcaption {
+  margin-top: 16px;
+  color: #c0cbdc;
+  font: 600 13px/1.4 ui-monospace, monospace;
+  letter-spacing: .05em;
+  text-align: center;
+}
+.story-lightbox button {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  color: inherit;
+  border: 1px solid #8fe3ff66;
+  border-radius: 50%;
+  background: #0b101c;
+  font: 24px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.story-lightbox button:is(:hover,:focus-visible) { outline: 2px solid #8fe3ff; }
+
+@media (max-width: 767px), (pointer: coarse) {
+  :is(.city-hud,.project-about,.roam-hud) .story-art { display: none; }
+}

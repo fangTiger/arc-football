@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from
 import { gzipSync } from 'node:zlib';
 import { transformWithEsbuild } from 'vite';
 import { fixedFacilityGroup } from '../src/venue/fixed-facilities.js';
+import { storyArt } from '../src/world/story-art-data.js';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -70,7 +71,9 @@ const onchainShellTotalBudget = 2_200;
 // 首包 JS 仍用现行上限，只有包含样式的上限需另补约 0.6 kB。
 const roamSharedThreeBudget = 10_900;
 const roamShellTotalBudget = 650;
-budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget);
+// 首包的动态依赖表记录题图分块路径，正文及样式仍留在共享分块。
+const storyArtImportTableBudget = 80;
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget + storyArtImportTableBudget);
 const about = manifest['src/world/about.js'];
 assert.ok(about?.isDynamicEntry && !initial.includes(about.file), '简介文案应按需加载');
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
@@ -118,8 +121,10 @@ const weatherMaterialBudget = 1_550;
 const cityGuideBudget = 1_500;
 // 造币厂两翼、采光带和金库铜穹顶只随城市分块交付。
 const financeExteriorRoundTwoBudget = 1_650;
+// 介绍卡与引导接线随 3D 城市加载，实测增加约 0.27 kB gzip。
+const storyArtMapWiringBudget = 400;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget + storyArtMapWiringBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
 const weather = 'src/world/city-weather.js';
@@ -158,6 +163,25 @@ for (const file of [manifest[roaming].file, ...(manifest[roaming].css ?? [])]) {
 // 追光状态、导航与双语故事随漫游加载，并复用交易详情卡分块。
 const chaseRoamBudget = 6_900;
 budget('城市漫游及专用分块', related(roaming, [...initial, ...mapFiles]), 58_000 + chaseRoamBudget);
+
+// 题图界面由地图、关于和漫游共享，WebP 作为独立静态文件在交互后请求。
+const storyChunk = Object.values(manifest).find(asset => asset.name === 'story-art' && asset.file.endsWith('.js'));
+assert.ok(storyChunk?.css?.length, '题图应包含共享脚本与样式分块');
+const storyFiles = [storyChunk.file, ...storyChunk.css];
+assert.ok(storyFiles.every(file => !initial.includes(file)), '应用首包不得预载题图界面');
+for (const files of [mapFiles, related('src/world/about.js'), related(roaming)]) {
+  assert.ok(storyFiles.every(file => files.includes(file)), '题图界面应共享同一份分块');
+}
+assert.ok(Object.values(manifest).every(asset =>
+  [asset.file, ...(asset.assets ?? [])].every(file => !file.startsWith('stories/'))), '题图资源应独立于分块依赖');
+budget('题图共享脚本与样式', storyFiles, 3_500);
+for (const { file } of Object.values(storyArt)) {
+  for (const width of [720, 1800]) {
+    const path = 'stories/' + file + '-' + width + '.webp';
+    assert.ok(readFileSync(new URL(path, dist)).equals(readFileSync(new URL('public/' + path, root))),
+      '构建应原样复制 ' + path);
+  }
+}
 const registry = manifest['index.html'].dynamicImports.find(key => manifest[key]?.name === 'registry');
 assert.ok(registry, '构建清单缺少场所注册入口');
 budget('场所注册与共享组件', related(registry, initial), 60000);
@@ -519,13 +543,16 @@ const rewindCityBudget = 6_000;
 const weatherCityBudget = 1_450;
 // 金融区地标、聚焦机位和场地细节沿地图静态图加载。
 const financeLandmarkBudget = 850;
+// 仅计入题图共用脚本及地图接线，图片字节单独核对。
+const storyArtMapBudget = 2_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget + storyArtMapBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');
+assert.ok(!bootHtml.includes('stories/') && !bootHtml.includes(storyChunk.file), '地图首屏 HTML 不得引用题图资源');
 const bootPlaceholder = /data:image\/webp;base64,([\w+/=]+)/.exec(bootHtml)?.[1];
 const bootPoster = readFileSync(new URL('city-boot.webp', dist));
 assert.ok(bootPlaceholder && bootPlaceholder.length <= 1_200, '首页内联占位缺失或超过 1200 B base64');
