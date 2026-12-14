@@ -7,6 +7,7 @@ import { abiName as launchpadAbiName, fixtures as launchpadLogs, hex as launchpa
 import { WORKSHOP_FILTER } from '../src/venue/workshop/filters.js';
 import { LENDING_CONTRACT, MARKET_PARAMS, MARKET_STATE, parseLending } from '../src/venue/lending/filters.js';
 import { BRIDGE as BRIDGE_PLACE, LAYOUT } from '../src/world/catalog.js';
+import { storyArt } from '../src/world/story-art-data.js';
 import { loadFixedFacilities } from '../src/venue/fixed-facilities.js';
 import { AGENT_FILTERS, AGENT_REGISTRIES, AGENT_TOPICS } from '../src/venue/agents/filters.js';
 import { collection as gallerySeries, mintLog as galleryLog, word as galleryWord } from './fixtures/gallery/logs.mjs';
@@ -880,8 +881,44 @@ try {
     }
     await page.locator('.city-pin[data-place=mint]').click();
     await panel.getByRole('heading', { name: '造币厂', exact: true }).waitFor();
-    assert.equal(await panel.locator('.story-art').count(), 0);
+    await panel.getByRole('button', { name: '查看大图：The Mint' }).waitFor();
+    await storyImage(page, '10-The-Mint');
   }, { skipCityHints: false });
+
+  await test('场所介绍卡题图：核对新增场所与跨链桥', async page => {
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const panel = page.locator('.city-panel');
+    for (const [id, { file, title }] of Object.entries(storyArt).filter(([, art]) => art.file >= '09-')) {
+      await focusVenue(page, id);
+      const button = panel.getByRole('button', { name: '查看大图：' + title, exact: true });
+      await button.waitFor();
+      await storyImage(page, file);
+      const image = button.locator('img');
+      if (id === 'exchange') {
+        const rightEdge = await image.evaluate(node => {
+          const style = getComputedStyle(node.closest('.story-art'));
+          const visible = node.clientWidth / (3 * node.clientHeight);
+          return Math.max(...['--story-focus', '--story-pan'].map(key =>
+            visible + (1 - visible) * parseFloat(style.getPropertyValue(key)) / 100));
+        });
+        assert.ok(rightEdge <= 0.85, '交易所题图应裁掉右侧行情屏');
+      }
+      if (storyShots) {
+        await page.locator('.city-flying').waitFor({ state: 'hidden' });
+        await panel.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+        // 固定动画在两个端点，检查同一机位的起始和结束构图。
+        await image.evaluate(node => {
+          const [pan] = node.getAnimations();
+          pan.pause();
+          pan.currentTime = 0;
+        });
+        await storyShot(page, file);
+        await image.evaluate(node => node.getAnimations()[0].finish());
+        await storyShot(page, 'pan/' + file);
+      }
+    }
+  });
 
   await test('城市漫游：桌面入口、驾驶、穿梭到站和返回总览', async (page, chunks) => {
     const requests = new Set();

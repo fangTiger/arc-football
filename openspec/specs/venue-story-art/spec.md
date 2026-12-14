@@ -5,17 +5,17 @@ TBD - created by archiving change venue-story-art. Update Purpose after archive.
 ## Requirements
 ### Requirement: 桌面入口与插画一对一对应
 
-桌面网页 SHALL 在中央体育场、夜市、游戏厅、开发者工坊和流动性码头的地图介绍卡分别显示 Match Day、Night Market、Arcade、Builders 和 Harbour。关于页顶部 SHALL 显示 Night City。新手引导欢迎卡 SHALL 以 Arc Express 为题显示 Hong Kong，并保留已有指引。漫游出发界面 SHALL 显示 After Dark，开始驾驶或切换站点时收起。无匹配的场所 SHALL 保持原卡片布局。插画只用于界面，不进入场所的 3D 内景。
+桌面网页 SHALL 在 24 个城市地图场所的介绍卡中显示对应的题图，包括独立定义的跨链桥。关于页顶部 SHALL 显示 Night City。新手引导欢迎卡 SHALL 以 Arc Express 为题显示 Hong Kong，并保留已有指引。漫游出发界面 SHALL 显示 After Dark，开始驾驶或切换站点时收起。无匹配的场所 SHALL 保持原卡片布局。插画只用于界面，不进入场所的 3D 内景。
 
 #### Scenario: 有题图的场所
 
 - **WHEN** 在桌面城市地图点选中央体育场
 - **THEN** 介绍卡最上方显示 Match Day，场所标题和文案位于图下
 
-#### Scenario: 无题图的场所
+#### Scenario: 跨链桥介绍卡
 
-- **WHEN** 在地图点选造币厂
-- **THEN** 介绍卡正常显示，顶部没有题图及预留空间
+- **WHEN** 在桌面城市地图点选跨链桥
+- **THEN** 介绍卡最上方显示 Cross-Chain Bridge
 
 ### Requirement: 题图版式和动态效果
 

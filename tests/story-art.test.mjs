@@ -12,9 +12,28 @@ const expected = {
   dock: ['06-Harbour', 'Harbour'],
   roam: ['07-After-Dark', 'After Dark'],
   about: ['08-Night-City', 'Night City'],
+  fx: ['09-Night-FX', 'Night FX'],
+  mint: ['10-The-Mint', 'The Mint'],
+  vault: ['11-The-Vault', 'The Vault'],
+  exchange: ['12-Exchange-Floor', 'Exchange Floor'],
+  lending: ['13-Lending-Hall', 'Lending Hall'],
+  gold: ['14-Gold-Shop', 'Gold Shop'],
+  lighthouse: ['15-Lighthouse', 'Lighthouse'],
+  bridge: ['16-Cross-Chain-Bridge', 'Cross-Chain Bridge'],
+  launchpad: ['17-Meme-Launchpad', 'Meme Launchpad'],
+  vending: ['18-Vending-Alley', 'Vending Alley'],
+  keys: ['19-Key-Shop', 'Key Shop'],
+  gallery: ['20-Gallery', 'Gallery'],
+  clock: ['21-Clock-Tower', 'Clock Tower'],
+  post: ['22-Post-Office', 'Post Office'],
+  apartments: ['23-Apartments', 'Apartments'],
+  council: ['24-Council-Hall', 'Council Hall'],
+  agents: ['25-Agents-Bureau', 'Agents Bureau'],
+  cinema: ['26-Cinema', 'Cinema'],
+  newsstand: ['27-Newsstand', 'Newsstand'],
 };
 
-test('八张插画对应各自的入口，无匹配场所没有题图', () => {
+test('二十七张插画对应各自的入口', () => {
   assert.deepEqual(Object.keys(stories.storyArt).sort(), Object.keys(expected).sort());
   for (const [key, [file, title]] of Object.entries(expected)) {
     const art = stories.storyArt[key];
@@ -23,7 +42,6 @@ test('八张插画对应各自的入口，无匹配场所没有题图', () => {
     assert.ok(art.focus >= 0 && art.focus <= 100, key + ' 裁切焦点');
     assert.ok(art.pan >= 0 && art.pan <= 100 && art.pan !== art.focus, key + ' 平移终点');
   }
-  assert.equal(stories.storyArt.mint, undefined);
 });
 
 test('两档题图均为 3:1 WebP，并符合像素及字节预算', () => {

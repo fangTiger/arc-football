@@ -1,14 +1,18 @@
-// 用法：传入包含八张源 PNG 的目录。需要 macOS 的 sips 和 Playwright Chromium。
+// 用法：传入包含编号源 PNG 的目录。需要 macOS 的 sips 和 Playwright Chromium。
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { storyArt } from '../src/world/story-art-data.js';
 
 if (!process.argv[2]) throw new Error('请传入 Arc City Stories 原始 PNG 所在目录');
 const source = resolve(process.argv[2]);
+const images = (await readdir(source, { withFileTypes: true }))
+  .filter(entry => entry.isFile() && /^\d{2}-.+\.png$/.test(entry.name))
+  .map(entry => entry.name)
+  .sort();
+if (!images.length) throw new Error('目录中没有编号的源 PNG：' + source);
 const output = fileURLToPath(new URL('../public/stories/', import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), 'arc-story-art-'));
 const sizes = [[720, 60_000], [1800, 250_000]];
@@ -17,10 +21,11 @@ let browser;
 try {
   browser = await chromium.launch();
   const page = await browser.newPage();
-  for (const { file } of Object.values(storyArt)) {
+  for (const image of images) {
+    const file = image.slice(0, -4);
     for (const [width, limit] of sizes) {
       const resized = join(temporary, 'resized.png');
-      execFileSync('sips', ['--resampleWidth', String(width), join(source, file + '.png'), '--out', resized]);
+      execFileSync('sips', ['--resampleWidth', String(width), join(source, image), '--out', resized]);
       const png = (await readFile(resized)).toString('base64');
       const { data, bytes, quality } = await page.evaluate(async ({ png, width, limit }) => {
         const image = new Image();
