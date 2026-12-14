@@ -835,6 +835,12 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **THEN** 页面 SHALL 按 `Retry-After` 进行短请求重试，并将总等待限制在约六分钟
 - **AND** 页面 SHALL 响应外部中止信号，准备期间继续使用页面内记录及可用的场所快照，取得完整曲线后按现有方式合并
 
+#### Scenario: 混合全量与抽样的曲线
+
+- **WHEN** 总览收到带可选 `exact` 场所列表的曲线
+- **THEN** 回放 SHALL 使用响应给出的分钟计数及摘要，继续沿用当前合并规则
+- **AND** 缺少 `exact` 的旧版曲线 SHALL 继续通过现有校验并用于回放
+
 ### Requirement: 城市总览时光机
 
 城市总览 MUST 提供双语时光机入口与 T 快捷键，回放代码和样式按需加载。漫游、场所内和 TV 模式均 MUST 隐藏入口。

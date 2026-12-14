@@ -84,3 +84,10 @@ test('客户端单次请求超时后取消该请求并在总预算内重试', as
   assert.equal(requests, 2);
   assert.deepEqual(data, curve);
 });
+
+
+test('客户端兼容带全量场所列表和不带列表的同版本曲线', async () => {
+  for (const data of [curve, { ...curve, exact: ['bridge', 'mint'] }]) {
+    assert.deepEqual(await loadRecentCurve('mainnet', { now: () => now, fetch: async () => Response.json(data) }), data);
+  }
+});

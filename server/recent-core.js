@@ -12,6 +12,9 @@ const MAP_BACKGROUND_MS = 18_000;
 const MAP_RETRY_MS = 5_000;
 const CURVE_RETRY_SECONDS = 35;
 const CURVE_BACKOFF_MS = [2000, 4000, 8000];
+const ALCHEMY_HOUR_MS = 60 * RECENT_MINUTE_MS;
+const ALCHEMY_HOURLY_LIMIT = 400;
+const CURVE_LOG_BYTES = 256_000;
 const hash = /^0x[\da-f]{64}$/i;
 const hex = block => '0x' + block.toString(16);
 const quantity = value => /^0x[\da-f]+$/i.test(value) ? Number(value) : NaN;
@@ -53,71 +56,94 @@ function pageLogs(result, from, to) {
   }).sort((a, b) => Number(a.blockNumber) - Number(b.blockNumber) || Number(a.logIndex) - Number(b.logIndex));
 }
 
-/** 实例内共享扫描结果、链头及上游并发额度。 */
-export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350,
-  curveIntervalMs = minIntervalMs ? 1050 : 0, curveDeadlineMs = 245_000, curveSleep = delay } = {}) {
-  const latest = new Map(), mapLatest = new Map(), flights = new Map(), starts = new Map();
+function rpcQueue(interval, available) {
   const waiting = [];
-  let active = 0, blockedUntil = 0, id = 0, sendAfter = 0, rpcTimer;
-  let cachedHead, mapRound, mapFinishedAt = -Infinity, curveAfter = 0;
+  let active = 0, sendAfter = 0, timer;
 
   function pump() {
     while (active < 2 && waiting.length) {
       const { run, signal, resolve, reject } = waiting[0];
-      if (signal.aborted || now() < blockedUntil) {
+      if (signal.aborted || !available()) {
         waiting.shift();
         reject(signal.reason ?? fail());
         continue;
       }
       const time = performance.now();
       if (time < sendAfter) {
-        rpcTimer ??= setTimeout(() => { rpcTimer = undefined; pump(); }, Math.ceil(sendAfter - time));
+        timer ??= setTimeout(() => { timer = undefined; pump(); }, Math.ceil(sendAfter - time));
         return;
       }
       waiting.shift();
-      sendAfter = time + minIntervalMs;
+      sendAfter = time + interval;
       active++;
       void run().then(resolve, reject).finally(() => { active--; pump(); });
     }
   }
 
-  function coolDown(value) {
-    const seconds = /^\d+$/.test(value) ? Number(value) : value ? (Date.parse(value) - now()) / 1000 : 45;
-    blockedUntil = Math.max(blockedUntil, now() + 1000 * Math.min(60, Math.max(30, Number.isFinite(seconds) ? seconds : 45)));
+  return (run, signal, priority) => new Promise((resolve, reject) => {
+    const request = { run, signal, resolve, reject, priority };
+    const next = priority ? waiting.findIndex(item => !item.priority) : -1;
+    if (next < 0) waiting.push(request);
+    else waiting.splice(next, 0, request);
+    pump();
+  });
+}
+
+/** 实例内共享扫描结果、链头及上游并发额度。 */
+export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeoutMs = 8000, mapDeadlineMs = 4000, minIntervalMs = 350,
+  curveIntervalMs = minIntervalMs ? 1050 : 0, curveDeadlineMs = 245_000, curveSleep = delay, exactVenues,
+  alchemyKey, alchemyIntervalMs = minIntervalMs ? 250 : 0, alchemyHourlyLimit = ALCHEMY_HOURLY_LIMIT } = {}) {
+  const latest = new Map(), mapLatest = new Map(), flights = new Map(), starts = new Map();
+  let blockedUntil = 0, alchemyBlockedUntil = 0, id = 0;
+  let cachedHead, mapRound, mapFinishedAt = -Infinity, curveAfter = 0;
+  let publicCurveTail = Promise.resolve();
+  const alchemyUrl = alchemyKey && 'https://arc-mainnet.g.alchemy.com/v2/' + encodeURIComponent(alchemyKey);
+  const alchemySent = [];
+
+  function alchemyAvailable() {
+    if (!alchemyUrl || now() < alchemyBlockedUntil) return false;
+    const cutoff = now() - ALCHEMY_HOUR_MS;
+    while (alchemySent.length && alchemySent[0] <= cutoff) alchemySent.shift();
+    return alchemySent.length < Math.min(alchemyHourlyLimit, ALCHEMY_HOURLY_LIMIT);
   }
 
-  function rpc(method, params, limit, signal, { onBytes, priority = false, onStart } = {}) {
-    return new Promise((resolve, reject) => {
-      const request = { signal, resolve, reject, priority, async run() {
-        return withDeadline(timeoutMs, async requestSignal => {
-          onStart?.();
-          const response = await fetch(NETS.mainnet.rpc, { method: 'POST', redirect: 'error',
-            headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
-            body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
-          requestSignal.throwIfAborted();
-          if (response.status === 429) coolDown(response.headers.get('Retry-After'));
-          if (!response.ok) {
-            void response.body?.cancel().catch(() => {});
-            throw fail();
-          }
-          let body;
-          try { body = await readBoundedBody(response, limit); }
-          catch (error) {
-            if (error.code === RPC_RESPONSE_LIMIT) onBytes?.(limit);
-            throw error;
-          }
-          onBytes?.(body.bytes);
-          const data = JSON.parse(body.text);
-          if (data.error?.code === -32005) coolDown(response.headers.get('Retry-After'));
-          if (data.error || !Object.hasOwn(data, 'result')) throw fail();
-          return data.result;
-        }, signal);
-      } };
-      const next = priority ? waiting.findIndex(item => !item.priority) : -1;
-      if (next < 0) waiting.push(request);
-      else waiting.splice(next, 0, request);
-      pump();
-    });
+  const publicQueue = rpcQueue(minIntervalMs, () => now() >= blockedUntil);
+  const alchemyQueue = rpcQueue(alchemyIntervalMs, alchemyAvailable);
+
+  function coolDown(value, alchemy) {
+    const seconds = /^\d+$/.test(value) ? Number(value) : value ? (Date.parse(value) - now()) / 1000 : 45;
+    const until = now() + 1000 * Math.min(60, Math.max(30, Number.isFinite(seconds) ? seconds : 45));
+    if (alchemy) alchemyBlockedUntil = Math.max(alchemyBlockedUntil, until);
+    else blockedUntil = Math.max(blockedUntil, until);
+  }
+
+  function rpc(method, params, limit, signal, { onBytes, priority = false, onStart, alchemy = false, curveLog = false } = {}) {
+    const queue = alchemy ? alchemyQueue : publicQueue;
+    return queue(() => withDeadline(timeoutMs, async requestSignal => {
+      onStart?.();
+      if (alchemy) alchemySent.push(now());
+      const response = await fetch(alchemy ? alchemyUrl : NETS.mainnet.rpc, { method: 'POST', redirect: 'error',
+        headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
+      requestSignal.throwIfAborted();
+      if (response.status === 429) coolDown(response.headers.get('Retry-After'), alchemy);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        if (curveLog && response.status === 413) throw Object.assign(fail(), { code: RPC_RESPONSE_LIMIT });
+        throw fail();
+      }
+      let body;
+      try { body = await readBoundedBody(response, limit); }
+      catch (error) {
+        if (error.code === RPC_RESPONSE_LIMIT) onBytes?.(limit);
+        throw error;
+      }
+      onBytes?.(body.bytes);
+      const data = JSON.parse(body.text);
+      if (data.error?.code === -32005) coolDown(response.headers.get('Retry-After'), alchemy);
+      if (data.error || !Object.hasOwn(data, 'result')) throw fail();
+      return data.result;
+    }, signal), signal, priority);
   }
 
   function single(key, work, deadline = timeoutMs) {
@@ -128,14 +154,15 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     return flights.get(key);
   }
 
-  async function blockAt(tag, signal) {
+  async function blockAt(tag, signal, alchemy = false) {
     let bytes;
     const result = await rpc('eth_getBlockByNumber', [tag, false], BLOCK_BYTES, signal, {
-      onBytes: used => { bytes = used; }, priority: true,
+      onBytes: used => { bytes = used; }, priority: true, alchemy,
     });
     const block = quantity(result?.number), time = quantity(result?.timestamp) * 1000;
     if (!Number.isSafeInteger(block) || !Number.isSafeInteger(time) || time <= 0
         || (tag !== 'latest' && block !== Number(tag))) throw fail();
+    if (tag === 'latest' && (now() - time > RECENT_MAX_AGE || time > now() + 10_000)) throw fail();
     return { block, time, bytes };
   }
 
@@ -143,7 +170,6 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     if (cachedHead && now() - cachedHead.readAt < 5000) return cachedHead;
     return single('head', async signal => {
       const head = await blockAt('latest', signal);
-      if (now() - head.time > RECENT_MAX_AGE || head.time > now() + 10_000) throw fail();
       return (cachedHead = { ...head, readAt: now() });
     });
   }
@@ -159,36 +185,76 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     });
   }
 
-  const curve = createCurve({ headAt, startAt, now, async readLogs(filter, from, to, signal) {
-    // 曲线冷回扫单独限速，保留场所明细原有的发送节奏。
-    const wait = curveAfter - performance.now();
-    if (wait > 0) await delay(Math.ceil(wait), undefined, { signal });
-    const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], 256_000, signal, {
-      onStart: () => { curveAfter = performance.now() + curveIntervalMs; },
-    });
-    return pageLogs(result, from, to);
-  } });
+  const curve = createCurve({
+    now, exactVenues,
+    headAt: (alchemy, signal) => alchemy ? blockAt('latest', signal, true) : headAt(),
+    startAt: (block, head, alchemy, signal) => {
+      if (block === head.block) return head;
+      return alchemy ? blockAt(hex(block), signal, true) : startAt(block, head);
+    },
+    async readLogs(filter, from, to, signal, alchemy) {
+      const wait = curveAfter - performance.now();
+      if (!alchemy && wait > 0) await delay(Math.ceil(wait), undefined, { signal });
+      const result = await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }], CURVE_LOG_BYTES, signal, {
+        alchemy, curveLog: true,
+        onStart: alchemy ? undefined : () => { curveAfter = performance.now() + curveIntervalMs; },
+      });
+      return pageLogs(result, from, to);
+    },
+  });
 
-  async function retryCurveRead(read, signal, deadline) {
+  async function retryCurveRead(read, signal, deadline, splittable) {
     let backoff = 0;
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
       let wait = Math.max(backoff, blockedUntil - now());
       while (wait > 0) {
-        if (performance.now() + wait + timeoutMs >= deadline) throw fail();
+        if (performance.now() + wait + timeoutMs >= deadline) throw Object.assign(fail(), { code: 'CURVE_TIME_BUDGET' });
         await curveSleep(wait, undefined, { signal });
         signal.throwIfAborted();
         wait = blockedUntil - now();
       }
       try {
-        const result = await read();
+        const result = await read(false);
         signal.throwIfAborted();
         return result;
       } catch (error) {
         signal.throwIfAborted();
-        if (attempt >= CURVE_BACKOFF_MS.length) throw error;
+        if ((splittable && error.code === RPC_RESPONSE_LIMIT) || attempt >= CURVE_BACKOFF_MS.length) throw error;
         backoff = CURVE_BACKOFF_MS[attempt];
       }
+    }
+  }
+
+  async function routeCurveRead(read, signal, deadline, cold, splittable) {
+    async function tryAlchemy() {
+      signal.throwIfAborted();
+      if (!alchemyAvailable()) return;
+      try {
+        const result = await read(true);
+        signal.throwIfAborted();
+        return result;
+      } catch (error) {
+        // 密钥所在 URL、响应错误及 fetch 抛出的异常均不透传。
+        signal.throwIfAborted();
+        if (splittable && error.code === RPC_RESPONSE_LIMIT) throw Object.assign(fail(), { code: RPC_RESPONSE_LIMIT });
+      }
+    }
+
+    if (cold) {
+      const fast = await tryAlchemy();
+      if (fast !== undefined) return fast;
+    }
+    // 冷扫描并行读取时，回退请求仍按公共节点原有顺序和节奏执行。
+    const task = publicCurveTail.then(() => retryCurveRead(read, signal, deadline, splittable));
+    publicCurveTail = task.catch(() => {});
+    try { return await task; }
+    catch (error) {
+      if (!cold && !(splittable && error.code === RPC_RESPONSE_LIMIT)) {
+        const fallback = await tryAlchemy();
+        if (fallback !== undefined) return fallback;
+      }
+      throw error;
     }
   }
 
@@ -198,7 +264,9 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     if (curveAvailable(previous) && now() - previous.generatedAt < FRESH_MS) return previous;
     const task = single('curve', signal => {
       const deadline = performance.now() + curveDeadlineMs;
-      return curve.refresh(signal, read => retryCurveRead(read, signal, deadline));
+      const cold = !curveAvailable(previous);
+      return curve.refresh(signal, (read, splittable) => routeCurveRead(read, signal, deadline, cold, splittable),
+        cold && alchemyAvailable());
     }, curveDeadlineMs).catch(() => undefined);
     waitUntil?.(task);
     if (!curveAvailable(previous)) return;
@@ -370,8 +438,9 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
       const scope = scopeOf(query);
       if (scope === 'curve') {
         const body = await getCurve(waitUntil);
-        return body ? reply(200, { version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...body })
-          : reply(503, { warming: true, progress: curve.progress }, { 'Retry-After': String(CURVE_RETRY_SECONDS) });
+        const payload = body && { version: RECENT_VERSION, net: NETS.mainnet.key, scope, ...body };
+        if (payload && (!alchemyKey || !JSON.stringify(payload).includes(alchemyKey))) return reply(200, payload);
+        return reply(503, { warming: true, progress: curve.progress }, { 'Retry-After': String(CURVE_RETRY_SECONDS) });
       }
       const { generatedAt, venues, coverage, events, partial } = scope === 'map'
         ? await aggregate(waitUntil) : await getVenue(scope);
@@ -388,5 +457,3 @@ export function createRecent({ fetch = globalThis.fetch, now = Date.now, timeout
     }
   };
 }
-
-export const handleRecent = createRecent();

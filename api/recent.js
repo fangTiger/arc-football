@@ -1,5 +1,7 @@
 import { waitUntil } from '@vercel/functions';
-import { handleRecent } from '../server/recent-core.js';
+import { createRecent } from '../server/recent-core.js';
+
+const handleRecent = createRecent({ alchemyKey: process.env.ALCHEMY_API_KEY });
 
 export async function serveRecent(req, res, handle = handleRecent, background) {
   const { searchParams } = new URL(req.url ?? '/', 'http://localhost');

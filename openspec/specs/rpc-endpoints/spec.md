@@ -76,9 +76,28 @@ TBD - created by archiving change rpc-failover. Update Purpose after archive.
 - **THEN** 服务 SHALL 在后台启动或继续扫描，并立即响应 HTTP 503
 - **AND** 响应 MUST 同时提供 `Retry-After`、两级 `no-store`、`warming: true` 和近似进度百分比，不包含部分分钟桶
 
+#### Scenario: 稀疏场所全量读取
+
+- **WHEN** 扫描窗口内的可配置全量场所，或刷新时扫描新增区块
+- **THEN** 服务 SHALL 用该场所自身的近期过滤器读完整区间，超过响应字节上限或读取失败时二分可拆分范围
+- **AND** 全量计数 MUST 使用权重 1 并排除同场所的抽样计数，符合既有规则的事件 SHALL 从全量日志参与每分钟摘要排序
+- **AND** 响应 SHALL 通过可选的 `exact` 列表标识全量场所，繁忙场所 SHALL 继续抽样
+
+#### Scenario: 冷启动和稳态的节点选择
+
+- **WHEN** 服务端有 Alchemy 密钥且当前无可用曲线
+- **THEN** 冷启动及其断点续扫 SHALL 优先使用 Alchemy，曲线请求间隔约 250 毫秒，最多同时发出两条
+- **AND** 稳态增量 SHALL 优先使用公共节点并沿用原节奏，公共节点重试用尽后可用 Alchemy 兜底
+- **AND** 没有密钥时以及地图和场所快照的读取 SHALL 使用公共节点，密钥 MUST 仅在服务端使用并且不得出现在响应、错误或日志
+
+#### Scenario: Alchemy 冷却与预算
+
+- **WHEN** Alchemy 返回限流，或实例在过去一小时已经向 Alchemy 发出 400 次曲线请求
+- **THEN** 服务 SHALL 在冷却期或预算用尽时转入公共节点队列，不再向 Alchemy 发出曲线请求
+
 #### Scenario: 读取失败或上游限流
 
-- **WHEN** 曲线扫描中的一次 RPC 读取失败
+- **WHEN** 曲线扫描中的一次 RPC 读取失败并适用重试策略
 - **THEN** 服务 SHALL 通过原队列限速退避重试，并在收到 429 或 -32005 时遵守共享冷却期
 - **AND** 本轮时间预算不足时结束扫描，保留已读取进度
 

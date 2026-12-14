@@ -1,6 +1,7 @@
 // 相对路径输出；开发和预览复用线上只读代理。
 import { defineConfig, loadEnv } from 'vite';
 import { serveRecent } from './api/recent.js';
+import { createRecent } from './server/recent-core.js';
 import { serveTransfers } from './api/transfers.js';
 export function transferIndexPlugin(getOptions) {
   function mount(server) {
@@ -40,7 +41,9 @@ export default defineConfig(({ mode }) => mode === 'arcade-play' ? {
   base: './',
   build: { ...build, emptyOutDir: false, manifest: '.vite/play-manifest.json', rollupOptions: { input: 'play.html' } },
 } : ({ base: './', build: { ...build, manifest: true },
-  plugins: [cityPreviewImage(mode), recentSnapshotPlugin(), transferIndexPlugin(() => {
+  plugins: [cityPreviewImage(mode), recentSnapshotPlugin(createRecent({
+    alchemyKey: loadEnv(mode, process.cwd(), 'ALCHEMY_API_KEY').ALCHEMY_API_KEY,
+  })), transferIndexPlugin(() => {
     const loaded = loadEnv(mode, process.cwd(), '');
     const env = Object.fromEntries(Object.entries(loaded).filter(([key]) => key === 'ALCHEMY_API_KEY' || key.startsWith('INDEX_')));
     return { env };

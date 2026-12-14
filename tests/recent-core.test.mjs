@@ -3,12 +3,15 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { serveRecent } from '../api/recent.js';
 import { createRecent as createService } from '../server/recent-core.js';
+import { recentSources } from '../server/recent-sources.js';
 import { NETS } from '../src/config.js';
 import { LAUNCH_FILTER } from '../src/venue/launchpad/filters.js';
 
 const createRecent = options => createService({ minIntervalMs: 0, ...options });
 const at = 1_800_000_000_000;
 const head = 10_000;
+const exactVenues = ['bridge', 'mint', 'vault', 'fx', 'lending', 'agents', 'workshop', 'launchpad'];
+const coldLogReads = 180 + exactVenues.length;
 const hex = n => '0x' + n.toString(16);
 const timestamp = block => hex(at / 1000 - Math.ceil((head - block) / 2));
 const hash = n => '0x' + n.toString(16).padStart(64, '0');
@@ -19,17 +22,19 @@ const launch = (block, index = 0) => ({
 const query = scope => new URLSearchParams(scope);
 const isLaunchFilter = arg => JSON.stringify(arg?.topics) === JSON.stringify(LAUNCH_FILTER.topics);
 
-function fixture(logs = () => [], shift = () => 0) {
+function fixture(logs = () => [], shift = () => 0, upstream) {
   const calls = [];
   let active = 0, peak = 0;
   return { calls, peak: () => peak, fetch: async (url, request) => {
-    assert.equal(url, NETS.mainnet.rpc);
+    if (!upstream) assert.equal(url, NETS.mainnet.rpc);
     const { method, params: [arg] } = JSON.parse(request.body);
-    calls.push({ method, arg });
+    calls.push({ method, arg, url });
     peak = Math.max(peak, ++active);
     try {
       await new Promise(resolve => setImmediate(resolve));
       request.signal.throwIfAborted();
+      const response = await upstream?.({ url, method, arg });
+      if (response) return response;
       if (method === 'eth_getBlockByNumber') {
         const block = arg === 'latest' ? head + shift() : Number(arg);
         return Response.json({ result: { number: hex(block), timestamp: timestamp(block) } });
@@ -310,7 +315,7 @@ test('城市曲线单页失败后退避重试相同过滤器', async () => {
   const recent = createRecent({ fetch: rpc.fetch, now: () => at, curveSleep: async ms => { waits.push(ms); } });
   assert.equal((await warmCurve(recent)).status, 200);
   const logs = rpc.calls.filter(call => call.method === 'eth_getLogs');
-  assert.equal(logs.length, 181);
+  assert.equal(logs.length, coldLogReads + 1);
   assert.deepEqual(logs[11].arg, logs[12].arg);
   assert.deepEqual(waits, [2000]);
 });
@@ -321,7 +326,7 @@ test('城市曲线在保存过滤器页前重试格式错误的日志', async ()
   const rpc = fixture(arg => ++count === 12 ? [{ ...launch(Number(arg.fromBlock)), topics: [null] }] : []);
   const recent = createRecent({ fetch: rpc.fetch, now: () => at, curveSleep: async ms => { waits.push(ms); } });
   assert.equal((await warmCurve(recent)).status, 200);
-  assert.equal(count, 181);
+  assert.equal(count, coldLogReads + 1);
   assert.deepEqual(waits, [2000]);
 });
 
@@ -339,7 +344,7 @@ for (const [limit, response] of [
     } });
     assert.equal((await warmCurve(recent)).status, 200);
     const logs = rpc.calls.filter(call => call.method === 'eth_getLogs');
-    assert.equal(logs.length, 181);
+    assert.equal(logs.length, coldLogReads + 1);
     assert.deepEqual(logs[16].arg, logs[17].arg);
     assert.deepEqual(waits, [limit === '429' ? 30_000 : 45_000]);
   });
@@ -363,7 +368,7 @@ test('城市曲线整轮超时后从中断的过滤器继续扫描', async () =>
   await background;
   const full = await request();
   assert.equal(full.body.minutes.length, 60);
-  assert.equal(count, 181);
+  assert.equal(count, coldLogReads + 1);
   const logs = rpc.calls.filter(call => call.method === 'eth_getLogs');
   assert.deepEqual(logs[31].arg, logs[32].arg);
 });
@@ -387,7 +392,7 @@ test('城市曲线冷却时间超出预算时保留断点，超过冷却期后�
   assert.equal((await request()).status, 503);
   await background;
   assert.equal((await request()).status, 200);
-  assert.equal(count, 181);
+  assert.equal(count, coldLogReads + 1);
 });
 
 test('城市曲线刷新遇到限流时仍返回可用的旧曲线', async () => {
@@ -415,7 +420,7 @@ test('城市曲线丢弃超过十分钟的断点', async () => {
   const logs = rpc.calls.slice(firstRoundCalls).filter(call => call.method === 'eth_getLogs');
   const start = head + shift - 7200;
   assert.ok(Number(logs[0].arg.fromBlock) >= start && Number(logs[0].arg.fromBlock) < start + 120);
-  assert.equal(logs.length, 180);
+  assert.equal(logs.length, coldLogReads);
 });
 
 test('城市曲线续扫时补上新增长的区块并裁剪前移窗口', async () => {
@@ -474,7 +479,7 @@ test('城市曲线冷启动、按新区块续写并淘汰一小时前的样本',
   assert.ok(events.every(event => Object.keys(event).sort().join(',') === 'amount,at,kind,place,tier'));
   assert.doesNotMatch(JSON.stringify(first.body), /0x[\da-f]{40}/i);
   assert.ok(gzipSync(JSON.stringify(first.body)).length <= 15_000);
-  assert.ok(rpc.calls.filter(call => call.method === 'eth_getLogs').length <= 186);
+  assert.equal(rpc.calls.filter(call => call.method === 'eth_getLogs').length, coldLogReads);
   assert.deepEqual(await request(), first);
   rpc.calls.length = 0;
 
@@ -485,8 +490,11 @@ test('城市曲线冷启动、按新区块续写并淘汰一小时前的样本',
   assert.equal(next.body.minutes[0].counts.stadium, undefined);
   assert.ok(next.body.minutes.at(-1).counts.stadium > 0 || next.body.minutes.at(-2).counts.stadium > 0);
   const logs = rpc.calls.filter(call => call.method === 'eth_getLogs');
-  assert.ok(logs.length > 0 && logs.length <= 12);
-  assert.ok(logs.every(({ arg }) => Number(arg.fromBlock) > head && Number(arg.toBlock) - Number(arg.fromBlock) < 5));
+  assert.ok(logs.length > exactVenues.length && logs.length <= 12 + exactVenues.length);
+  assert.ok(logs.every(({ arg }) => Number(arg.fromBlock) > head));
+  const exact = logs.filter(({ arg }) => Number(arg.toBlock) - Number(arg.fromBlock) >= 5);
+  assert.equal(exact.length, exactVenues.length);
+  assert.ok(exact.every(({ arg }) => Number(arg.fromBlock) === head + 1 && Number(arg.toBlock) === head + shift));
 });
 
 test('城市曲线的画廊活动只计入 NFT 铸造', async () => {
@@ -502,4 +510,176 @@ test('城市曲线的画廊活动只计入 NFT 铸造', async () => {
   const result = await warmCurve(recent);
   assert.equal(result.status, 200);
   assert.equal(result.body.minutes.filter(minute => minute.counts.gallery === 24).length, 60);
+});
+
+
+const alchemyKey = 'recent-curve-private-key';
+const alchemyUrl = 'https://arc-mainnet.g.alchemy.com/v2/' + alchemyKey;
+
+test('稀疏场所整段精确计数，抽样命中同一铸造也不重复', async () => {
+  const { USDC } = await import('../src/config.js');
+  const { topics } = recentSources.mint.filters[0];
+  const sampled = 2880, outsideSample = 3005;
+  const mint = (block, amount) => ({
+    ...launch(block), address: USDC, topics: [topics[0][0], hash(1), hash(2)], data: hash(amount),
+  });
+  const rpc = fixture(arg => [mint(sampled, 2_000_000_000), mint(outsideSample, 3_000_000_000)]
+    .filter(log => [arg.address].flat().includes(USDC)
+      && Number(arg.fromBlock) <= Number(log.blockNumber) && Number(log.blockNumber) <= Number(arg.toBlock)));
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const { body } = await warmCurve(recent);
+  assert.deepEqual(body.exact, exactVenues);
+  assert.equal(body.minutes.reduce((sum, row) => sum + (row.counts.mint ?? 0), 0), 2);
+  assert.deepEqual(body.minutes.flatMap(row => row.events).filter(event => event.place === 'mint').map(event => event.amount), [2000, 3000]);
+  const wide = rpc.calls.filter(({ method, arg }) => method === 'eth_getLogs' && Number(arg.toBlock) - Number(arg.fromBlock) > 5);
+  assert.equal(wide.length, exactVenues.length);
+  assert.ok(wide.every(({ arg }) => Number(arg.fromBlock) === head - 7200 && Number(arg.toBlock) === head));
+});
+
+for (const [failure, response] of [
+  ['响应过大', () => Response.json({ result: 'a'.repeat(256_001) })],
+  ['上游报错', () => Response.json({ error: { code: -32602, message: 'block range too wide' } })],
+]) {
+  test(`稀疏场所${failure}时二分查询并覆盖相邻区块`, async () => {
+    const rpc = fixture(arg => {
+      if (!isLaunchFilter(arg)) return [];
+      if (Number(arg.toBlock) - Number(arg.fromBlock) > 3600) return response();
+      return [launch(Number(arg.fromBlock)), launch(Number(arg.toBlock))];
+    });
+    const recent = createRecent({ fetch: rpc.fetch, now: () => at, curveSleep: async () => {} });
+    const { body } = await warmCurve(recent);
+    assert.equal(body.minutes.reduce((sum, row) => sum + (row.counts.launchpad ?? 0), 0), 4);
+    const ranges = rpc.calls.filter(({ arg }) => isLaunchFilter(arg))
+      .map(({ arg }) => [Number(arg.fromBlock), Number(arg.toBlock)]);
+    assert.deepEqual(ranges.slice(-2), [[2800, 6400], [6401, 10_000]]);
+  });
+}
+
+test('稀疏场所续扫只读取尚未完成的拆分页', async () => {
+  let now = at, limited = false, background;
+  const rpc = fixture(arg => {
+    if (!isLaunchFilter(arg)) return [];
+    const from = Number(arg.fromBlock), to = Number(arg.toBlock);
+    if (to - from > 3600) return Response.json({ result: 'a'.repeat(256_001) });
+    if (from > 6400 && !limited) {
+      limited = true;
+      return new Response(null, { status: 429 });
+    }
+    return [launch(from)];
+  });
+  const recent = createRecent({ fetch: rpc.fetch, now: () => now, curveDeadlineMs: 2000, timeoutMs: 1000 });
+  const request = () => curveRequest(recent, task => { background = task; });
+  assert.equal((await request()).status, 503);
+  await background;
+  now += 45_000;
+  assert.equal((await request()).status, 503);
+  await background;
+  const { body } = await request();
+  assert.equal(body.minutes.reduce((sum, row) => sum + (row.counts.launchpad ?? 0), 0), 2);
+  const ranges = rpc.calls.filter(({ arg }) => isLaunchFilter(arg)).map(({ arg }) => Number(arg.fromBlock));
+  assert.deepEqual(ranges, [2800, 2800, 6401, 6401]);
+});
+
+test('有密钥时冷启动只走 Alchemy，稳态增量和场所快照走公共节点', async () => {
+  let shift = 0;
+  const rpc = fixture(undefined, () => shift, () => {});
+  const recent = createRecent({ alchemyKey, fetch: rpc.fetch, now: () => at + shift * 500 });
+  const cold = await warmCurve(recent);
+  assert.equal(cold.status, 200);
+  assert.deepEqual([...new Set(rpc.calls.map(call => call.url))], [alchemyUrl]);
+  assert.equal(rpc.peak(), 2);
+  rpc.calls.length = 0;
+  shift = 260;
+  assert.equal((await curveRequest(recent)).status, 200);
+  assert.equal((await recent({ query: query('venue=launchpad') })).status, 200);
+  assert.deepEqual([...new Set(rpc.calls.map(call => call.url))], [NETS.mainnet.rpc]);
+});
+
+test('稳态公共节点重试用尽后由 Alchemy 兜底同一次读取', async () => {
+  let shift = 0, failures = 0;
+  const waits = [];
+  const rpc = fixture(undefined, () => shift, ({ url, method }) => {
+    if (shift && url === NETS.mainnet.rpc && method === 'eth_getLogs' && failures++ < 4) {
+      return new Response(alchemyKey, { status: 502 });
+    }
+  });
+  const recent = createRecent({ alchemyKey, fetch: rpc.fetch, now: () => at + shift * 500,
+    curveSleep: async ms => { waits.push(ms); },
+  });
+  assert.equal((await warmCurve(recent)).status, 200);
+  rpc.calls.length = 0;
+  shift = 260;
+  const result = await curveRequest(recent);
+  assert.equal(result.body.toMs, at + 130_000);
+  assert.deepEqual(waits, [2000, 4000, 8000]);
+  const [first, ...next] = rpc.calls.filter(call => call.method === 'eth_getLogs');
+  assert.ok(next.slice(0, 4).every(call => JSON.stringify(call.arg) === JSON.stringify(first.arg)));
+  assert.deepEqual(next.slice(0, 4).map(call => call.url), [...Array(3).fill(NETS.mainnet.rpc), alchemyUrl]);
+});
+
+test('Alchemy 收到 429 后进入冷却，公共节点接手且密钥不会泄露', async () => {
+  const rpc = fixture(undefined, undefined, ({ url }) => url === alchemyUrl
+    ? new Response(alchemyKey, { status: 429, headers: { 'Retry-After': '30' } }) : undefined);
+  const recent = createRecent({ alchemyKey, fetch: rpc.fetch, now: () => at });
+  const warming = [];
+  const first = await curveRequest(recent, task => { warming.push(task); });
+  assert.equal(first.status, 503);
+  assert.equal(JSON.stringify(first).includes(alchemyKey), false);
+  await warming[0];
+  const full = await curveRequest(recent);
+  assert.equal(full.status, 200);
+  assert.equal(JSON.stringify(full).includes(alchemyKey), false);
+  assert.deepEqual(rpc.calls.slice(0, 2).map(call => call.url), [alchemyUrl, NETS.mainnet.rpc]);
+  assert.equal(rpc.calls.filter(call => call.url === alchemyUrl).length, 1);
+});
+
+test('Alchemy 异常及公共节点失败时响应和后台错误均不包含密钥', async () => {
+  const rpc = fixture(undefined, undefined, ({ url }) => {
+    if (url === alchemyUrl) throw new Error(alchemyUrl);
+    return Response.json({ error: { message: alchemyKey } });
+  });
+  const recent = createRecent({ alchemyKey, fetch: rpc.fetch, now: () => at, curveSleep: async () => {} });
+  const warming = [];
+  const first = await curveRequest(recent, task => { warming.push(task); });
+  assert.equal(first.status, 503);
+  assert.equal(await warming[0], undefined);
+  assert.equal(JSON.stringify(first).includes(alchemyKey), false);
+  assert.ok(rpc.calls.some(call => call.url === alchemyUrl));
+  await curveRequest(recent, task => { warming.push(task); });
+  await warming[1];
+});
+
+test('Alchemy 一小时预算用尽后只走公共节点，一小时后恢复预算', async () => {
+  let shift = 0;
+  const rpc = fixture(undefined, () => shift, () => {});
+  const recent = createRecent({ alchemyKey, alchemyHourlyLimit: 3, fetch: rpc.fetch, now: () => at + shift * 500 });
+  assert.equal((await warmCurve(recent)).status, 200);
+  assert.deepEqual(rpc.calls.slice(0, 3).map(call => call.url), Array(3).fill(alchemyUrl));
+  assert.ok(rpc.calls.slice(3).every(call => call.url === NETS.mainnet.rpc));
+  rpc.calls.length = 0;
+  shift = 7202;
+  assert.equal((await warmCurve(recent)).status, 200);
+  assert.equal(rpc.calls.filter(call => call.url === alchemyUrl).length, 3);
+});
+
+test('未配置密钥时曲线 RPC 始终使用公共节点', async () => {
+  const rpc = fixture();
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  assert.equal((await warmCurve(recent)).status, 200);
+  assert.deepEqual([...new Set(rpc.calls.map(call => call.url))], [NETS.mainnet.rpc]);
+});
+
+test('全量读取涵盖恰好位于窗口起点的全部同秒区块', async () => {
+  const from = head - 7201;
+  const rpc = fixture(arg => {
+    if (!isLaunchFilter(arg) || Number(arg.fromBlock) > from || Number(arg.toBlock) < from) return [];
+    return [{ ...launch(from), blockTimestamp: timestamp(from + 1) }];
+  }, undefined, ({ method, arg }) => {
+    if (method === 'eth_getBlockByNumber' && Number(arg) === from) {
+      return Response.json({ result: { number: arg, timestamp: timestamp(from + 1) } });
+    }
+  });
+  const recent = createRecent({ fetch: rpc.fetch, now: () => at });
+  const { body } = await warmCurve(recent);
+  assert.equal(body.minutes[0].counts.launchpad, 1);
 });
