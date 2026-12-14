@@ -10,6 +10,7 @@ const afterClassEp3 = 'after-class-ep03-stamp';
 const afterClassEp4 = 'after-class-ep04-rename';
 const media = `/cinema-fixture/${episode}/${episode}`;
 const shots = process.env.CITY_CINEMA_SHOTS;
+const screeningShots = process.env.CITY_SCREENING_SHOTS;
 async function shot(page, name) {
   if (!shots) return;
   await page.evaluate(() => new Promise(resolve => {
@@ -51,9 +52,11 @@ export async function testCinema(test, open, settled) {
     assert.notEqual(await art.getAttribute('src'), zhPoster);
     await open(page, '?place=map&focus=mint&lang=en');
     await settled(page, 'map');
-    const row = page.getByRole('button', { name: /Episode 3.*Where does USDC/ });
+    const fullLabel = 'Night School · Episode 3 · Where does USDC come from? · Coming soon';
+    const row = page.getByRole('button', { name: fullLabel, exact: true });
     await row.waitFor();
-    assert.ok(!(await row.textContent()).includes('USDC 从哪来、到哪去'));
+    assert.equal(await row.getAttribute('title'), fullLabel);
+    assert.deepEqual(await row.locator(':scope > *').allTextContents(), ['○', 'Night School E3', 'Soon']);
   }, { reducedMotion: 'reduce' });
 
   await run('放映厅：地图入口、节目单和造币厂介绍', async (page, chunks) => {
@@ -118,6 +121,7 @@ export async function testCinema(test, open, settled) {
     await settled(page, 'map');
     const row = intro.getByRole('button', { name: /夜校 · 第 3 集.*即将上映/ });
     await row.waitFor();
+    assert.deepEqual(await row.locator(':scope > *').allTextContents(), ['○', '夜校 E3', '即将上映']);
     await page.locator('.city-flying').waitFor({ state: 'hidden' });
     await row.click();
     await settled(page, 'cinema');
@@ -155,6 +159,48 @@ export async function testCinema(test, open, settled) {
   }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture', released: [afterClass] } });
 
   const cinema = { mediaBase: '/cinema-fixture', released: ['ep02-transaction', episode] };
+  await run('放映：场所介绍卡与悬停卡的双语单行胶囊', async page => {
+    if (screeningShots) mkdirSync(screeningShots, { recursive: true });
+    const checkCapsules = async (card, name, count) => {
+      const buttons = card.locator('.city-cinema-episode');
+      await buttons.first().waitFor();
+      assert.equal(await buttons.count(), count, name);
+      const rows = await buttons.evaluateAll(items => items.map(button => {
+        const bounds = button.getBoundingClientRect();
+        const parts = [...button.children];
+        return {
+          height: bounds.height,
+          singleLine: parts.length === 3 && parts.every(part => {
+            const rect = part.getBoundingClientRect();
+            return Math.abs((rect.top + rect.bottom) / 2 - (bounds.top + bounds.bottom) / 2) < 1;
+          }),
+          statusFits: [...button.querySelectorAll('.city-cinema-soon')].every(status =>
+            status.scrollWidth === status.clientWidth && status.getBoundingClientRect().right <= bounds.right),
+        };
+      }));
+      for (const row of rows) assert.ok(row.height >= 26 && row.height <= 28 && row.singleLine && row.statusFits, name + ' ' + JSON.stringify(row));
+      if (screeningShots) await page.screenshot({ path: `${screeningShots}/${name}.png`, animations: 'disabled' });
+    };
+    assert.deepEqual(page.viewportSize(), { width: 1440, height: 900 });
+    for (const language of ['zh', 'en']) {
+      for (const [id, number] of [['stadium', 2], ['arcade', 6], ['council', 1]]) {
+        await open(page, `?place=map&focus=${id}&lang=${language}`);
+        await settled(page, 'map');
+        const panel = page.locator('.city-panel');
+        await panel.locator('.city-cinema-name').getByText(`${language === 'zh' ? '夜校' : 'Night School'} E${number}`, { exact: true }).waitFor();
+        const art = panel.locator('.story-art img');
+        if (await art.count()) await art.evaluate(img => img.decode());
+        await checkCapsules(panel, `${language}-${id}`, 1);
+      }
+    }
+    await open(page, '?place=map&lang=en');
+    await settled(page, 'map');
+    await page.locator('.city-pin[data-place=vending]').hover();
+    const hover = page.locator('.city-hover');
+    assert.equal(await hover.getByRole('button', { name: /Coming soon/, disabled: true }).count(), 1);
+    await checkCapsules(hover, 'en-hover-vending', 2);
+  }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture', released: ['ep01-arc-basics', 'ep02-transaction', afterClass] } });
+
   await run('放映厅：地图悬停播放与未上映状态', async page => {
     await serveMedia(page);
     await open(page, '?place=map&lang=zh');

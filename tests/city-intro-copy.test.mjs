@@ -108,7 +108,7 @@ test('地图悬停卡保留简介和双语放映入口，并在指针进入时�
   const opened = [];
   setLang('zh');
   const hud = createCityHud({ places: Object.fromEntries(places.map(place => [place.id, place])),
-    reduced: true, openedAt: 0, openCinema: ep => opened.push(ep.slug) });
+    reduced: true, openedAt: 0, openCinema: (ep, fromHover) => opened.push([ep.slug, fromHover]) });
   const card = find(document.body, el => el.className?.startsWith('city-hover'));
   const pointer = { clientX: 600, clientY: 500 };
   const vending = places.find(place => place.id === 'vending');
@@ -118,6 +118,14 @@ test('地图悬停卡保留简介和双语放映入口，并在指针进入时�
   assert.deepEqual(card.style, position, '沿同一建筑接近卡片时卡片不会跟着指针移动');
   const released = find(card, el => el.tagName === 'button' && el.textContent.startsWith('▶'));
   const pending = find(card, el => el.tagName === 'button' && el.textContent.includes('即将上映'));
+  const checkCapsule = (button, parts, fullLabel) => {
+    assert.deepEqual(button.children.map(child => child.textContent), parts);
+    assert.equal(button.children[0].getAttribute('aria-hidden'), 'true');
+    assert.equal(button.getAttribute('aria-label'), fullLabel);
+    assert.equal(button.title, fullLabel);
+  };
+  checkCapsule(released, ['▶', '夜校 E6', '机器之间怎么付钱：x402'], '▶ 夜校 · 第 6 集 · 机器之间怎么付钱：x402');
+  checkCapsule(pending, ['○', '下课以后 E1', '即将上映'], '下课以后 · 到！ · 即将上映');
   assert.match(card.textContent, /这是什么.*放映/);
   assert.doesNotMatch(card.textContent, /此刻/);
   assert.ok(pending?.disabled);
@@ -128,16 +136,24 @@ test('地图悬停卡保留简介和双语放映入口，并在指针进入时�
   t.mock.timers.tick(500);
   assert.equal(card.hidden, false);
   released.onclick();
-  assert.deepEqual(opened, ['ep06-x402']);
+  assert.deepEqual(opened, [['ep06-x402', true]]);
   setLang('en');
   hud.localize();
-  assert.match(card.textContent, /Screenings.*Coming soon/);
+  assert.match(card.textContent, /Screenings.*Soon/);
+  const pendingEn = find(card, el => el.tagName === 'button' && el.textContent.includes('Soon'));
+  checkCapsule(pendingEn, ['○', 'After Class E1', 'Soon'], 'After Class · "Here!" · Coming soon');
   assert.doesNotMatch(card.textContent, /Now/);
   card.onpointerleave();
   t.mock.timers.tick(250);
   assert.equal(card.hidden, true);
   hud.hover(places.find(place => place.id === 'newsstand'), pointer);
   assert.equal(card.children[1].children.length, 2, '无节目场所只有简介');
+  hud.panel(vending);
+  const panel = find(document.body, el => el.className?.startsWith('city-panel'));
+  const pendingIntro = find(panel, el => el.tagName === 'button' && el.textContent.includes('Soon'));
+  assert.equal(pendingIntro.disabled, false);
+  pendingIntro.onclick();
+  assert.deepEqual(opened, [['ep06-x402', true], ['after-class-ep01-here', false]]);
 });
 
 test('地图脉搏条统一标签和数值行，回放与返回实时复用事件格', async () => {

@@ -13,7 +13,7 @@ const nightSchoolRelease = { status: 'released', releasedAt: '2026-12-10' };
 
 export const series = [
   {
-    id: 'night-school', title: copy('Arc 夜校', 'Arc Night School'),
+    id: 'night-school', title: copy('Arc 夜校', 'Arc Night School'), shortTitle: copy('夜校', 'Night School'),
     description: copy('跟 U 老师和小 402 一起，从底层原理看到链上应用。', 'Explore Arc with Prof. U and 402, from fundamentals to on-chain applications.'),
     seasons: [
       {

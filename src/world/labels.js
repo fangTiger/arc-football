@@ -35,6 +35,28 @@ function button(value, action, cls) {
   return el;
 }
 
+function screeningButton(ep, openCinema, fromHover = false) {
+  const language = lang();
+  const released = isReleased(ep);
+  const show = seriesFor(ep);
+  const title = ep.title[language];
+  const showTitle = show.title[language];
+  const label = show.id === 'night-school' ? t('cinemaEpisode', { n: ep.number, title }) : showTitle + ' · ' + title;
+  const enabled = released || !fromHover;
+  const screening = button(undefined, enabled ? () => openCinema(ep, fromHover) : null, 'city-cinema-episode');
+  screening.title = released ? '▶ ' + label : label + ' · ' + t('cinemaComing');
+  screening.setAttribute('aria-label', screening.title);
+  screening.disabled = !enabled;
+
+  const icon = element('span', 'city-cinema-icon', released ? '▶' : '○');
+  icon.setAttribute('aria-hidden', 'true');
+  const shortTitle = show.shortTitle?.[language] ?? showTitle.replace(/^(.{12}).+/u, '$1…');
+  screening.append(icon, element('b', 'city-cinema-name', `${shortTitle} E${ep.number}`), released
+    ? element('span', 'city-cinema-title', title)
+    : element('small', 'city-cinema-soon', t('cinemaSoon')));
+  return screening;
+}
+
 function updateText(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -157,18 +179,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   function addScreenings(intro, episodes, fromHover = false) {
     if (!episodes.length) return;
     const row = introRow(intro, 'Cinema', undefined, 'city-cinema');
-    for (const ep of episodes) {
-      const released = isReleased(ep);
-      const show = seriesFor(ep);
-      const title = ep.title[lang()];
-      const label = show.id === 'night-school' ? t('cinemaEpisode', { n: ep.number, title })
-        : show.title[lang()] + ' · ' + title;
-      const enabled = released || !fromHover;
-      const screening = button(released ? '▶ ' + label : label + ' · ' + t('cinemaComing'),
-        enabled ? () => openCinema(ep, fromHover) : null, 'city-cinema-episode');
-      screening.disabled = !enabled;
-      row.append(screening);
-    }
+    for (const ep of episodes) row.append(screeningButton(ep, openCinema, fromHover));
   }
 
   function recent(id) {
