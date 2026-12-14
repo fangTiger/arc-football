@@ -150,3 +150,16 @@ body.city-roaming > #tools > #soundBtn { width: 36px; height: 36px; }
   .roam-hud :is(.roam-keys,.roam-junction) { order: 1; flex-basis: 100%; text-align: center; }
   .roam-station { left: 12px; bottom: 104px; }
 }
+
+/* 车模署名：右下角小字，不挡驾驶视野，链接可点。 */
+.roam-credit {
+  position: absolute;
+  right: 24px;
+  bottom: 6px;
+  font-size: 10.5px;
+  letter-spacing: .02em;
+  color: rgba(233, 214, 197, .46);
+  pointer-events: auto;
+}
+.roam-credit a { color: inherit; text-decoration: underline; text-decoration-color: rgba(233, 214, 197, .28); }
+.roam-credit a:hover { color: #f3dcc2; }

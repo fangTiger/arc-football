@@ -18,7 +18,13 @@ const copy = {
   ],
 };
 
-let dialog, heading, intro, source, disclaimer, authorLabel, closeButton, netSwitch, logoNote;
+// 第三方素材署名（CC BY 要求注明作品、作者、许可与改动），完整清单见仓库 CREDITS.md。
+const credits = {
+  zh: ['素材致谢：漫游车模 ', '，作者 ', '，', '，已调整材质；路面贴图 Asphalt 02 来自 Poly Haven（CC0）。'],
+  en: ['Credits: the roaming car is ', ' by ', ', ', ', with modified materials; road textures are Asphalt 02 from Poly Haven (CC0).'],
+};
+
+let dialog, heading, intro, source, disclaimer, authorLabel, closeButton, netSwitch, logoNote, assets;
 
 function paint() {
   const language = lang();
@@ -34,6 +40,13 @@ function paint() {
   netSwitch.href = serialize({ place: 'stadium' }, params) || './';
   netSwitch.textContent = t('switchTo', { net: t(otherNet === 'testnet' ? 'netTest' : 'netMain') });
   netSwitch.hidden = document.body.classList.contains('city-active');
+  const [lead, by, comma, tail] = credits[language];
+  const link = (href, text) => Object.assign(document.createElement('a'), {
+    href, textContent: text, target: '_blank', rel: 'noopener noreferrer' });
+  assets.replaceChildren(lead,
+    link('https://sketchfab.com/3d-models/tesla-roadster-2020-1fbf29e297bd4a17ac39a00a378441d8', 'Tesla Roadster 2020'),
+    by, link('https://sketchfab.com/metarex.4d', 'metarex.4d'), comma,
+    link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), tail);
   logoNote.hidden = document.querySelector('#partnerImg').hidden;
   logoNote.textContent = t('discPartner');
 }
@@ -59,7 +72,9 @@ export function openAbout() {
     netSwitch.id = 'netSwitch';
     logoNote = document.createElement('p');
     logoNote.id = 'discPartner';
-    dialog.append(heading, intro, source, disclaimer, logoNote, netSwitch, credit, closeButton);
+    assets = document.createElement('p');
+    assets.className = 'project-about-assets';
+    dialog.append(heading, intro, source, disclaimer, assets, logoNote, netSwitch, credit, closeButton);
     document.body.append(dialog);
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;

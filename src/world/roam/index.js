@@ -136,6 +136,23 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   junction.hidden = true;
   junction.setAttribute('role', 'status');
   const hint = element('p', 'roam-keys roam-glass', footer);
+  // 车模按 CC BY 4.0 署名：作品名、作者、许可链接，并注明已修改。
+  const credit = element('small', 'roam-credit', root);
+  const creditLead = document.createTextNode('');
+  const creditLink = (href, text) => {
+    const link = element('a', '', credit);
+    Object.assign(link, { href, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+    return link;
+  };
+  credit.append(creditLead);
+  creditLink('https://sketchfab.com/3d-models/tesla-roadster-2020-1fbf29e297bd4a17ac39a00a378441d8', 'Tesla Roadster 2020');
+  const creditBy = document.createTextNode('');
+  credit.append(creditBy);
+  creditLink('https://sketchfab.com/metarex.4d', 'metarex.4d');
+  credit.append(document.createTextNode(' · '));
+  creditLink('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0');
+  const creditNote = document.createTextNode('');
+  credit.append(creditNote);
   const driveLabel = document.createTextNode('');
   const boostLabel = document.createTextNode('');
   const liftLabel = document.createTextNode('');
@@ -215,6 +232,9 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     diveLabel.nodeValue = ' ' + t('roamDive');
     flightDriveLabel.nodeValue = ' ' + t('roamSteer');
     altLabel.textContent = t('roamAltitude');
+    creditLead.nodeValue = t('roamCreditLead');
+    creditBy.nodeValue = ' ' + t('roamCreditBy') + ' ';
+    creditNote.nodeValue = t('roamCreditNote');
     for (const item of [back, enterButton]) item.localize();
     localizeNext();
     nextHud = 0;
