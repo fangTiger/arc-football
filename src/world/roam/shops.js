@@ -360,7 +360,9 @@ export function createRoamShops({ scene, roads, lots = [], clearance = () => Inf
       const { x, z, green, width, depth, yaw } = p;
       const varied = Math.abs((x * 7.3 + z * 5.7) % 4);
       const grass = green && varied > .72;
-      place(batches.paving, x, ROAD_SURFACE_Y + (green ? .022 : p.infill ? .004 : .012), z,
+      // 高度按最终颜色分层：草色总在上；绿化带里涂成铺装色的块与普通铺装同层。
+      // 否则相邻绿化块重叠处同高异色，会随视角在绿、黄之间来回闪。
+      place(batches.paving, x, ROAD_SURFACE_Y + (grass ? .022 : p.infill ? .004 : .012), z,
         width, 1, depth, yaw, grass ? '#465840' : '#8a816e');
       if (grass && i % 3 === 0 && width >= 6) {
         place(batches.props, x, ROAD_SURFACE_Y + .16, z, Math.min(width * .52, 5.3),
