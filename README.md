@@ -6,12 +6,12 @@
 
 *Every pass, steal and shot on the pitch is a real USDC transfer on Arc mainnet.*
 
-[![Live on Arc Mainnet](https://img.shields.io/badge/Arc-Mainnet%20·%205042-5ee7ff?style=for-the-badge)](https://arc-football.vercel.app)
-[![USDC](https://img.shields.io/badge/Data-real%20USDC%20transfers-2775ca?style=for-the-badge)](https://arc-football.vercel.app)
+[![Live on Arc Mainnet](https://img.shields.io/badge/Arc-Mainnet%20·%205042-5ee7ff?style=for-the-badge)](https://nightcity.captain-dock.xyz)
+[![USDC](https://img.shields.io/badge/Data-real%20USDC%20transfers-2775ca?style=for-the-badge)](https://nightcity.captain-dock.xyz)
 [![three.js](https://img.shields.io/badge/three.js-0.180-000000?style=for-the-badge&logo=threedotjs)](#tech-stack)
-[![Vercel](https://img.shields.io/badge/Deployed-Vercel-000000?style=for-the-badge&logo=vercel)](https://arc-football.vercel.app)
+[![Vercel](https://img.shields.io/badge/Deployed-Vercel-000000?style=for-the-badge&logo=vercel)](https://nightcity.captain-dock.xyz)
 
-### [▶ Watch it live: arc-football.vercel.app](https://arc-football.vercel.app)
+### [▶ Watch it live: nightcity.captain-dock.xyz](https://nightcity.captain-dock.xyz)
 
 **English** · [中文](README.zh-CN.md)
 
@@ -110,7 +110,7 @@ npm run build      # static frontend in dist/, serverless function in api/transf
 
 The address lookup can use an Alchemy index. Put `ALCHEMY_API_KEY` in `.env.local` (never with a `VITE_` prefix, and never commit it). Without it, lookups fall back to the public RPC. On Vercel, set the same variable in the project's server-side environment.
 
-When deploying on a different domain, set `VITE_SITE_URL` to the public origin (for example, `https://night-city.example`) in the build environment and rebuild. Its default is `https://arc-football.vercel.app`. The homepage's Open Graph and Twitter tags use this origin for `/og-image.jpg`. To refresh the image, build, run `perl -e 'alarm shift; exec @ARGV' 300 node --max-old-space-size=4096 tools/og-image.mjs` with Playwright Chromium installed, then rebuild to copy the new image into `dist/`. You can point the script at a running preview with `OG_IMAGE_BASE_URL`.
+When deploying on a different domain, set `VITE_SITE_URL` to the public origin (for example, `https://night-city.example`) in the build environment and rebuild. Its default is `https://nightcity.captain-dock.xyz`. The homepage's Open Graph and Twitter tags use this origin for `/og-image.jpg`. To refresh the image, build, run `perl -e 'alarm shift; exec @ARGV' 300 node --max-old-space-size=4096 tools/og-image.mjs` with Playwright Chromium installed, then rebuild to copy the new image into `dist/`. You can point the script at a running preview with `OG_IMAGE_BASE_URL`.
 
 ## Tech stack
 

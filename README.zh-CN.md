@@ -4,7 +4,7 @@
 
 **把 Arc 链上实时发生的 USDC 转账，演成一座以足球场为中心的 3D 不夜城。**
 
-### [▶ 在线观看：arc-football.vercel.app](https://arc-football.vercel.app/?lang=zh)
+### [▶ 在线观看：nightcity.captain-dock.xyz](https://nightcity.captain-dock.xyz/?lang=zh)
 
 [English](README.md) · **中文**
 
@@ -116,7 +116,7 @@ npm run build      # 输出 dist/（静态前端，相对路径；后端为 api/
 
 本地在 `.env.local` 配置 `ALCHEMY_API_KEY`（不要使用 `VITE_` 前缀，不要提交或打印密钥），`npm run dev` 与 `npm run preview` 都挂载 `/api/transfers`。未配置时自动降级 RPC。部署到 Vercel 时，在项目服务端环境变量中配置同名 `ALCHEMY_API_KEY`，函数入口为 `api/transfers.js`；单独发布 `dist/` 不会包含后端。
 
-更换上线域名时，在构建环境中设置 `VITE_SITE_URL` 为公开站点地址（如 `https://night-city.example`），然后重新构建。默认值是 `https://arc-football.vercel.app`，首页的 Open Graph 和 Twitter 标签用它生成 `/og-image.jpg` 的绝对地址。重拍时先构建并安装 Playwright Chromium，运行 `perl -e 'alarm shift; exec @ARGV' 300 node --max-old-space-size=4096 tools/og-image.mjs`，再构建一次将新图复制到 `dist/`。也可通过 `OG_IMAGE_BASE_URL` 指向已经运行的预览。
+更换上线域名时，在构建环境中设置 `VITE_SITE_URL` 为公开站点地址（如 `https://night-city.example`），然后重新构建。默认值是 `https://nightcity.captain-dock.xyz`，首页的 Open Graph 和 Twitter 标签用它生成 `/og-image.jpg` 的绝对地址。重拍时先构建并安装 Playwright Chromium，运行 `perl -e 'alarm shift; exec @ARGV' 300 node --max-old-space-size=4096 tools/og-image.mjs`，再构建一次将新图复制到 `dist/`。也可通过 `OG_IMAGE_BASE_URL` 指向已经运行的预览。
 
 可用 `INDEX_DAILY_CALLS`（默认 7,000）和 `INDEX_IP_DAILY_CALLS`（默认 300）调整每日额度，UTC 日清零。计数保存在函数实例内存中，不是跨实例精确限额；不引入数据库。短期 CDN 缓存：首页 15 秒、游标页 300 秒。密钥仅在服务端使用；e2e 的构建检查仅用密钥做 `includes` 断言，不打印其内容。
 

@@ -7,7 +7,7 @@ const out = new URL('../docs/screenshots/', import.meta.url).pathname;
 const chrome = homedir() + '/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-const SITE = 'https://arc-football.vercel.app';
+const SITE = 'https://nightcity.captain-dock.xyz';
 
 // 1. 比赛画面：等到有动画在演
 await page.goto(`${SITE}/?lang=en`, { waitUntil: 'load' });

@@ -58,6 +58,6 @@ Night City 的品牌标识：城心光轮 LOGO 在标签页图标、触屏图标
 #### Scenario: 切换站点域名
 
 - **WHEN** 使用 `VITE_SITE_URL` 构建
-- **THEN** 两组标签使用所配置站点上的 `/og-image.jpg`，默认站点为 `https://arc-football.vercel.app`
+- **THEN** 两组标签使用所配置站点上的 `/og-image.jpg`，默认站点为 `https://nightcity.captain-dock.xyz`
 - **AND** 图片随构建复制，正常浏览首页时不请求它
 
