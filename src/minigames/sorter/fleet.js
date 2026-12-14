@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_COLORS } from './palette.js';
-import { batch, instance } from '../../venue/market-scene.js';
+import { batch } from '../../venue/market-scene.js';
 
 // 车头沿 +X。每款车的车轮、车身、骑手烘进一份带顶点色的几何体。
 function vehicleGeometry(model, id) {
@@ -63,7 +63,7 @@ function vehicleGeometry(model, id) {
 }
 
 export function createFleet(scene) {
-  const batches = new Map();
+  const batches = new Map(), pose = new T.Object3D();
   return {
     begin() {
       for (const body of batches.values()) {
@@ -71,29 +71,27 @@ export function createFleet(scene) {
         body.visible = false;
       }
     },
-    draw(car, x, z, heading, time = 0, reduced = false) {
-      const opacity = car.eliminated ? T.MathUtils.clamp(1 - (time - car.eliminatedAt) / 1.5, 0, 1) : 1;
-      if (opacity === 0) return null;
-      const key = car.vehicle * CAR_COLORS.length + car.id;
+    draw(car, x, z, heading, time = 0, reduced = false, model = car.vehicle) {
+      const key = model * CAR_COLORS.length + car.id;
       let body = batches.get(key);
       if (!body) {
         const finish = new T.MeshLambertMaterial({ vertexColors: true });
-        body = batch(scene, vehicleGeometry(car.vehicle, car.id), finish, 1);
+        body = batch(scene, vehicleGeometry(model, car.id), finish, 1);
         batches.set(key, body);
       }
-      const material = body.material;
-      if (material.transparent !== car.eliminated) {
-        material.transparent = car.eliminated;
-        material.depthWrite = material.vertexColors = !car.eliminated;
-        material.color.set(car.eliminated ? '#87939a' : '#ffffff');
-        material.needsUpdate = true;
-      }
-      material.opacity = opacity;
-      const flash = car.stun > 0 ? reduced ? .22 : .48 + .32 * Math.cos(time * 26) : 0;
-      material.emissive.setRGB(flash, flash * .88, flash * .5);
-      body.visible = true;
+      const flash = car.invulnerable ? reduced ? .34 : .35 + .32 * Math.cos(time * 19) : car.stun ? .36 : 0;
+      body.material.emissive.setRGB(flash, flash * .88, flash * .6);
       const scale = (car.id ? .88 : 1.13) * 1.3;
-      instance(body, 0, x, .03, z, scale, scale, scale, null, -heading);
+      const tumble = car.crashed && !reduced ? Math.min(1, (2 - car.crashed) / .62) : 0;
+      const slide = !reduced && car.drift.seconds ? Math.sin(heading - Math.atan2(car.vz, car.vx)) : 0;
+      pose.position.set(x, .03 + Math.sin(tumble * Math.PI) * 1.9 + tumble * .48, z);
+      pose.rotation.set(tumble * Math.PI * 2.54 + Math.sign(slide) * Math.min(.42, Math.abs(slide) * 3), -heading - slide, 0, 'YXZ');
+      pose.scale.setScalar(scale);
+      pose.updateMatrix();
+      body.setMatrixAt(0, pose.matrix);
+      body.instanceMatrix.needsUpdate = true;
+      body.count = 1;
+      body.visible = true;
       return body;
     },
   };

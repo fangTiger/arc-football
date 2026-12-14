@@ -1,542 +1,562 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STEP, createRun, addPool, advance, goal, summary, MAILBOXES, VEHICLES, PERKS } from '../src/minigames/sorter/rules.js';
-import { fitToStreet, waypoint } from '../src/minigames/sorter/world.js';
+import { STEP, createRun, addPool, advance, goal, summary, MAILBOXES, VEHICLES } from '../src/minigames/sorter/rules.js';
 import { pilot } from '../src/minigames/sorter/ai.js';
-import { updateTail, tonnage } from '../src/minigames/sorter/vehicles.js';
+import { updateTail } from '../src/minigames/sorter/vehicles.js';
+import { distance2, STARTS, street, waypoint } from '../src/minigames/sorter/world.js';
 
 const letter = (bag = 'EUR', at = 1, tier = 'small') => ({ bag, at, tier, kind: 'out', category: 'pos', live: false });
 const pool = Array.from({ length: 120 }, (_, i) => {
   const p = i * 37 % 120;
   return letter(p < 42 ? 'EUR' : p < 78 ? 'USD' : p < 96 ? 'GBP' : p < 108 ? 'SGD' : 'other', i, i % 13 === 0 ? 'large' : 'small');
 });
-const box = bag => MAILBOXES.find(b => b.bag === bag);
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const step = (s, input) => advance(s, input).state;
-function ticks(s, n, input) {
-  for (let i = 0; i < n; i++) s = step(s, input);
-  return s;
-}
-function emptyStreet() {
-  return { ...createRun({ pool: [letter()] }), letters: [], rivals: [], spawnIn: Infinity };
-}
-function load(s, items, where = s.player) {
-  // 通过正常车头拾取建立长龙及轨迹，不直接构造长龙格。
-  s = { ...s, player: { ...s.player, x: where.x, z: where.z }, letters: items.map((item, i) => ({
-    ...item, x: where.x, z: where.z, gold: !!item.live, id: 1000 + i, remaining: Infinity,
-  })) };
-  return step(s);
-}
-const copies = (n, bag = 'EUR') => Array.from({ length: n }, () => letter(bag));
-function post(s, bag = 'EUR') {
-  const b = box(bag);
-  const result = advance({ ...s, player: { ...s.player, x: b.x, z: b.z } });
-  return { ...result, delivery: result.events.find(e => e.type === 'deliver') };
-}
-
-test('开局六车同场，五班长度与依次淘汰后剩余车数正确', () => {
-  let s = createRun({ pool });
-  assert.equal(s.rivals.length, 5);
-  assert.deepEqual([s.player, ...s.rivals].map(c => c.name), ['player', 'grinder', 'hunter', 'camper', 'racer', 'uncle']);
-  for (const c of [s.player, ...s.rivals]) {
-    for (const key of ['traits', 'vehicle', 'heading', 'speed', 'dashLeft', 'cooldown', 'stun', 'eliminated', 'eliminatedAt',
-      'shiftScore', 'totalScore', 'target', 'mode', 'grudge']) assert.ok(key in c, key);
-  }
-  assert.deepEqual(s.ranking, [0, 1, 2, 3, 4, 5]);
-  for (const [i, length] of [45, 40, 40, 40, 45].entries()) {
-    assert.equal(s.shiftLength, length);
-    const end = advance({ ...s, shiftLeft: STEP });
-    assert.equal(end.events.find(e => e.type === 'eliminate').id, 5 - i);
-    assert.equal(end.state.ranking.length, 5 - i);
-    s = end.state;
-  }
-  assert.equal(s.result, 'champion');
-});
-
-test('逐步确定且不写回输入，30/60 帧累积推进得到同一结果', () => {
-  const initial = () => createRun({ seed: 715, pool });
-  const inputAt = i => ({
-    steer: { x: Math.cos(i / 25), z: .3 }, dash: i % 90 === 0,
-    arrivals: i === 60 ? [{ ...letter('SGD', 600), live: true }] : [],
-  });
-  let a = initial(), b = initial();
-  for (let i = 0; i < 180; i++) {
-    const input = inputAt(i);
-    const previous = structuredClone(a);
-    const left = advance(a, input), right = advance(b, input);
-    assert.deepEqual(a, previous);
-    assert.deepEqual(left, right);
-    a = left.state;
-    b = right.state;
-  }
-  function render(fps) {
-    let s = initial(), bank = 0;
-    for (let i = 0; i < fps * 3; i++) {
-      bank += 1 / fps;
-      while (bank >= STEP) { s = step(s, inputAt(s.tick)); bank -= STEP; }
-    }
-    return s;
-  }
-  assert.deepEqual(render(30), render(60));
-});
-
-test('冲刺横跨同一封信时，后一个子步才接触的低编号车也优先', () => {
-  const s = emptyStreet();
-  const mail = { ...letter(), id: 55, gold: false, remaining: Infinity, x: VEHICLES[0].headRadius + 1.25 + .15, z: 0 };
-  const rival = { ...createRun().rivals[0], x: 2.6, z: 0, decisionIn: 10 };
-  const r = advance({ ...s, rivals: [rival], letters: [mail] }, { steer: { x: 1, z: 0 }, dash: true });
-  assert.equal(r.events.find(e => e.type === 'pickup').id, s.player.id);
-});
-
-test('追加回放样本保持顺序，只在实际再次上场时标记重复', () => {
-  const s = createRun({ pool: [letter(), letter('GBP', 3)] });
-  assert.deepEqual(s.letters.map(l => l.at), [1, 3]);
-  assert.equal(summary(s).data.looped, false);
-  const extended = addPool(s, [letter('USD', 4)]);
-  const third = step({ ...extended, spawnIn: 0 });
-  assert.deepEqual(third.letters.map(l => l.at), [1, 3, 4]);
-  const fourth = step({ ...third, spawnIn: 0 });
-  assert.deepEqual(fourth.letters.map(l => l.at), [1, 3, 4, 1]);
-  assert.deepEqual(summary(fourth).data, { real: 3, sinceMs: 1, untilMs: 4, looped: true, sample: 3 });
-});
-
-test('导航绕过同一街区的两角，抵达第一角后继续前进', () => {
-  const b = { x: 26, z: -14 };
-  let p = { x: 14, z: -14 };
-  for (let i = 0; i < 4 && dist(p, b) > .01; i++) {
-    const next = waypoint(p, b, 1);
-    assert.ok(dist(p, next) > .01);
-    p = next;
-  }
-  assert.equal(dist(p, b), 0);
-});
-
-
-function nearest(car, points) {
-  return points.reduce((best, p) => !best || dist(p, car) < dist(best, car) ? p : best, null);
-}
-
-// 三种驾驶员共用同一套取送路线，仅在遇到各自的对抗条件时改道。
-function robot(s, strategy, route) {
-  const car = s.player;
-  const rivals = s.rivals.filter(c => !c.eliminated);
-  const g = goal(s);
-  const boxes = MAILBOXES.filter(b => car.cargo.some(l => l.bag === b.bag));
-  const stock = [...s.letters, ...s.scattered];
-  if (!boxes.includes(route.post)) route.post = null;
-  if (!route.post && car.cargo.length >= 5) route.post = box(g.bag);
-  let target = route.post ?? nearest(car, stock);
-  let dash = false;
-  if (strategy === 'evade') {
-    const threat = nearest(car, rivals.filter(c => c.target === 0 && dist(c, car) <= 15));
-    if (threat) {
-      const post = nearest(car, boxes);
-      const radius = VEHICLES[car.vehicle].radius;
-      const next = post && waypoint(car, post, radius + .4);
-      // 邮筒在追兵身后时，冲去交信会直接穿过对方车头。
-      const dx = next ? next.x - car.x : 0, dz = next ? next.z - car.z : 0;
-      const along = Math.max(0, Math.min(1, ((threat.x - car.x) * dx + (threat.z - car.z) * dz) / (dx * dx + dz * dz || 1)));
-      const blocked = along > 0 && dist(threat, { x: car.x + along * dx, z: car.z + along * dz }) <= 2.5;
-      route.post = post && !blocked ? post : null;
-      target = route.post ?? fitToStreet({ x: 2 * car.x - threat.x, z: 2 * car.z - threat.z }, radius);
-      dash = true;
-    }
-  }
-  if (strategy === 'attack') {
-    let gain = 0, nearestCut = Infinity;
-    for (const rival of rivals) {
-      if (rival.tail.length < 4) continue;
-      for (const [i, slot] of rival.tail.entries()) {
-        const dx = slot.x - car.x, dz = slot.z - car.z, d = Math.hypot(dx, dz);
-        if (d > 8 || Math.cos(car.heading) * dx + Math.sin(car.heading) * dz < d * Math.cos(Math.PI / 6)) continue;
-        // 同时能切到多格时选可截下最多格的切点，平手取最近。
-        const count = rival.tail.length - i;
-        if (count > gain || (count === gain && d < nearestCut)) {
-          gain = count;
-          nearestCut = d;
-          target = slot;
-          dash = true;
-        }
-      }
-    }
-  }
-  const p = target && waypoint(car, target, VEHICLES[car.vehicle].radius + .4);
-  return { steer: p && { x: p.x - car.x, z: p.z - car.z }, dash };
-}
-
-test('三种驾驶策略、20 个固定种子的完整对抗校准', t => {
-  const standings = {}, totals = { seconds: 0, targets: 0, maxTargeting: 0, fights: 0, ai: 0, first: 0, shifts: 0, saves: 0 };
-  for (const strategy of ['passive', 'evade', 'attack']) {
-    const places = [], times = [];
-    for (let seed = 1; seed <= 20; seed++) {
-      const route = {};
-      let s = createRun({ pool, seed }), bottom;
-      while (!s.over && s.tick < 210 / STEP) {
-        const next = advance(s, robot(s, strategy, route));
-        s = next.state;
-        const targeting = s.rivals.filter(c => !c.eliminated && c.target === 0).length;
-        totals.maxTargeting = Math.max(totals.maxTargeting, targeting);
-        assert.ok(targeting <= 2);
-        for (const e of next.events) {
-          if (e.type === 'targeted' && ['hunt', 'ram', 'ambush'].includes(e.mode)) totals.targets++;
-          // 撞车造成的散落属于同一次交战。
-          if (e.type === 'bump' || (e.type === 'scatter' && e.cause === 'tail')) {
-            totals.fights++;
-            if (e.attacker && e.victim) totals.ai++;
-          }
-          if (e.type === 'bell') bottom = s.ranking.at(-1);
-          if (e.type === 'eliminate') {
-            totals.shifts++;
-            if (e.id !== bottom) totals.saves++;
-            if (e.place === 6 && s.rivals.find(c => c.id === e.id)?.name === 'uncle') totals.first++;
-          }
-        }
-      }
-      assert.ok(s.over);
-      assert.equal(s.tick * STEP, [45, 85, 125, 165, 210][s.shift - 1]);
-      places.push(summary(s).place);
-      times.push(s.tick * STEP);
-      totals.seconds += s.tick * STEP;
-    }
-    const count = f => places.filter(f).length;
-    times.sort((a, b) => a - b);
-    standings[strategy] = { survived: count(p => p < 6), early: count(p => p >= 4),
-      wins: count(p => p === 1), finals: count(p => p <= 2), median: (times[9] + times[10]) / 2 };
-    t.diagnostic(strategy + ' ' + JSON.stringify(standings[strategy]));
-  }
-  const { passive: p, evade: e, attack: a } = standings;
-  const targetRate = 60 * totals.targets / totals.seconds, fightRate = 60 * totals.fights / totals.seconds;
-  t.diagnostic(JSON.stringify({ ...totals, targetRate, fightRate, aiShare: totals.ai / totals.fights,
-    firstShare: totals.first / 60, saveShare: totals.saves / totals.shifts }));
-  assert.ok(p.survived >= 12, '被动首班保级至少 12/20');
-  assert.ok(p.early >= 12 && p.wins <= 1, '被动前三班下岗至少 12/20，冠军至多 1/20');
-  assert.ok(e.wins >= 2 && e.wins <= 6, '躲避夺冠 2～6/20');
-  assert.ok(a.wins >= 6 && a.wins <= 12 && a.finals >= 12, '进攻夺冠 6～12/20，进决赛至少 12/20');
-  assert.ok(a.wins > e.wins && e.wins > p.wins, '胜率严格按进攻、躲避、被动递减');
-  assert.ok(targetRate >= 3, '每分钟至少三次开始盯玩家');
-  assert.ok(fightRate >= 8 && fightRate <= 20, '每分钟全场交战 8～20 次');
-  assert.ok(totals.ai / totals.fights >= .4, '交战中 AI 互打至少四成');
-  assert.ok(totals.first / 60 >= .4 && totals.first / 60 <= .75, '大叔首班下岗 40%～75%');
-  assert.ok(totals.saves / totals.shifts >= .2, '铃响时的末位保级至少占两成班次');
-  assert.ok(a.median >= 170 && a.median <= 210, '进攻局长中位数 170～210 秒');
-});
-
-function quiet(seed = 1) {
-  const s = createRun({ pool: [letter()], seed });
+const forward = { steer: { x: 1, z: 0 } };
+function quiet() {
+  const s = createRun({ pool: [letter()] });
   s.letters = [];
   s.spawnIn = Infinity;
-  for (const car of s.rivals) car.decisionIn = Infinity;
+  for (const c of s.rivals) c.decisionIn = Infinity;
   return s;
 }
-function stockCar(car, count) {
-  car.cargo = copies(count).map((l, i) => ({ ...l, id: car.id * 100 + i + 50, remaining: Infinity }));
-  updateTail(car);
+function run(s, steps, input, events = []) {
+  for (let i = 0; i < steps; i++) {
+    const r = advance(s, typeof input === 'function' ? input(s) : input);
+    s = r.state;
+    events.push(...r.events);
+  }
+  return s;
+}
+function stock(s, n) {
+  s.letters = Array.from({ length: n }, (_, i) => ({ ...letter(), id: 500 + i, x: s.player.x, z: s.player.z }));
+  return run(s, 1);
+}
+function atSecond(s, second) {
+  return { ...s, tick: second * 60 - 1, time: second - STEP, timeLeft: 180 - second + STEP };
+}
+const almost = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, a + ' ≠ ' + b);
+test('八车开局和渲染字段，配发信不计入数据，完整轮次追加后才重复', () => {
+  const s = createRun({ pool: pool.slice(0, 2) });
+  assert.equal(s.rivals.length, 7);
+  assert.equal(new Set([s.player, ...s.rivals].map(c => c.name)).size, 8);
+  for (const car of [s.player, ...s.rivals]) {
+    for (const key of 'traits x z heading speed vehicle boost boosting drift driftBoostLeft stun crashed invulnerable banked delivering target mode kills crashes longest'.split(' ')) assert.ok(key in car, key);
+    assert.equal(car.tail.length, 3);
+  }
+  assert.equal(s.timeLeft, 180);
+  assert.equal(createRun({ pool }).letters.length, 40);
+  const idle = createRun();
+  assert.ok(advance(idle).state === idle);
+  const extended = addPool(s, [letter('USD', 123)]);
+  const third = run({ ...extended, spawnIn: 0 }, 1);
+  assert.equal(third.letters.at(-1).at, 123);
+  const fourth = run({ ...third, spawnIn: 0 }, 1);
+  assert.deepEqual(summary(fourth).data, { real: 3, sinceMs: 0, untilMs: 123, looped: true, sample: 3 });
+});
+test('撞龙沿原轨迹散落、计分、最远处重生，双方长龙在无敌期可穿行', () => {
+  let s = quiet();
+  const owner = s.rivals[0];
+  owner.tail = owner.tail.map(p => ({ ...p, x: .46, z: 0 }));
+  const old = s.player.tail;
+  const r = advance(s);
+  const e = r.events.find(e => e.type === 'crash');
+  assert.deepEqual([e.victim, e.by, e.letters], [0, 1, 3]);
+  s = r.state;
+  assert.deepEqual([s.player.crashed, s.rivals[0].banked, s.rivals[0].kills, s.player.crashes], [2, 30, 1, 1]);
+  assert.deepEqual(s.scattered.map(p => [p.x, p.z, p.remaining]), old.map(p => [p.x, p.z, 10]));
+  assert.equal(summary(s).nemesis, owner.name);
+  assert.deepEqual(summary(s).worstCrash, { time: STEP, letters: 3 });
+  s = run(s, 119);
+  assert.ok(s.player.crashed > 0);
+  const revived = advance(s);
+  s = revived.state;
+  assert.ok(revived.events.some(e => e.type === 'respawn'));
+  assert.deepEqual([s.player.tail.length, s.player.invulnerable, s.player.crashed], [3, 1.5, 0]);
+  assert.ok(s.player.trail.every(p => distance2(p, s.player) <= 2.5 ** 2));
+  assert.ok(s.player.tail.every(p => p.x < s.player.x && p.z === s.player.z));
+  const clearance = p => Math.min(...s.rivals.map(c => distance2(c, p)));
+  almost(clearance(s.player), Math.max(...STARTS.map(([x, z]) => clearance({ x, z }))));
+  const enemy = s.rivals[0];
+  enemy.tail = enemy.tail.map(p => ({ ...p, x: s.player.x + .46, z: s.player.z }));
+  s.player.tail = s.player.tail.map(p => ({ ...p, x: enemy.x + .46, z: enemy.z }));
+  assert.ok(!advance(s).events.some(e => e.type === 'crash'));
+});
+test('车头相撞只弹开眩晕，自己的长龙可穿过，碰墙保留切向位移', () => {
+  let s = quiet();
+  Object.assign(s.rivals[0], { x: 1, z: 0, heading: Math.PI });
+  const r = advance(s, forward);
+  assert.ok(r.events.some(e => e.type === 'bump'));
+  assert.deepEqual([r.state.player.stun, r.state.rivals[0].stun, r.state.player.crashes], [.25, .25, 0]);
+  s = quiet();
+  s.player.tail = s.player.tail.map(p => ({ ...p, x: .46, z: 0 }));
+  assert.equal(run(s, 1).player.crashes, 0);
+  Object.assign(s.player, { x: 35.54, heading: Math.PI / 4, speed: 6.8 });
+  const c = run(s, 1, { steer: { x: 1, z: 1 }, drift: true }).player;
+  assert.ok(c.z > 0 && c.x <= 35.54 && c.speed < 6.8 && !c.crashes);
+});
+test('满条三秒，耗尽后每十五帧烧末封、禁捡与回充', () => {
+  let s = quiet();
+  s.rivals = [];
+  const input = { dash: true };
+  const events = [];
+  s = run(s, 7, input, events);
+  almost(s.player.speed, 6.8 * 1.65);
+  assert.equal(events.filter(e => e.type === 'boostStart').length, 1);
+  // 在测试直道中段重新定位，避开邮筒和墙。
+  const lane = state => ({ ...state, player: { ...state.player, x: 0, z: -5 } });
+  s = run(lane(s), 173, input);
+  almost(s.player.boost, 0);
+  assert.equal(s.player.tail.length, 3);
+  s = run(lane(s), 14, input);
+  assert.equal(s.player.tail.length, 3);
+  s = run(s, 1, input, events);
+  const burnt = s.scattered.at(-1);
+  assert.ok(events.some(e => e.type === 'burn'));
+  assert.equal(burnt.remaining, 6);
+  const camp = { ...s, player: { ...s.player, x: burnt.x, z: burnt.z, speed: 0 } };
+  assert.equal(run(camp, 47).player.tail.length, 2);
+  assert.equal(run(camp, 48).player.tail.length, 3);
+  s = run(lane(s), 30, input);
+  assert.equal(s.player.tail.length, 0);
+  assert.equal(run(s, 1, input).player.boosting, false);
+  s = run(s, 30);
+  almost(s.player.boost, 0);
+  almost(run(s, 240).player.boost, 1);
+});
+test('漂移三档、释放倍率和时长、撞击清零', () => {
+  for (const [frames, tier, duration, refund] of [[30, 1, .5, .2], [66, 2, .9, .35], [108, 3, 1.4, .5]]) {
+    let s = quiet();
+    s.rivals = [];
+    Object.assign(s.player, { speed: 6.8, boost: .05 });
+    const turn = s => ({ steer: { x: -Math.sin(s.player.heading), z: Math.cos(s.player.heading) }, drift: true });
+    const events = [];
+    s = run(s, frames, turn, events);
+    assert.equal(s.player.drift.tier, tier);
+    assert.equal(events.filter(e => e.type === 'driftTier').length, tier);
+    const previous = s.player.boost;
+    s = run(s, 1, forward, events);
+    assert.ok(events.some(e => e.type === 'driftRelease'));
+    almost(s.player.driftBoostLeft, duration - STEP);
+    assert.ok(s.player.boost >= Math.min(1, previous + refund) - 1e-8);
+    s = run(s, Math.round(duration / STEP) - 1, forward);
+    almost(s.player.speed, 1.5 * 6.8);
+    almost(s.player.driftBoostLeft, 0);
+  }
+  const s = quiet();
+  Object.assign(s.player, { drift: { tier: 3, seconds: 1.9 }, speed: 6.8 });
+  Object.assign(s.rivals[0], { x: 1, z: 0, heading: Math.PI });
+  const c = run(s, 1, { steer: { x: 0, z: 1 }, drift: true }).player;
+  assert.equal(c.drift.tier, 0);
+});
+test('按封数换车，金信一次五封，最长八十，地面金信六秒消失', () => {
+  for (const [n, v] of [[9, 0], [10, 1], [24, 1], [25, 2], [44, 2], [45, 3], [85, 3]]) {
+    const c = stock(quiet(), n - 3).player;
+    assert.deepEqual([c.vehicle, c.longest, c.tail.length], [v, Math.min(n, 80), Math.min(n, 80)]);
+  }
+  const r = advance(quiet(), { arrivals: [{ ...letter(), live: true }] });
+  const g = r.events.find(e => e.type === 'gold');
+  Object.assign(r.state.player, { x: g.x, z: g.z });
+  assert.equal(run(r.state, 1).player.tail.length, 8);
+  r.state.player.x = 0;
+  r.state.player.z = 0;
+  assert.ok(!run(r.state, 360).letters.some(l => l.id === g.id));
+});
+test('光圈内每秒二十五封，跨档补分，离圈、吸空分别结单', () => {
+  let s = stock(quiet(), 39);
+  const box = MAILBOXES[s.hotBox];
+  Object.assign(s.player, { x: box.x, z: box.z });
+  const events = [];
+  s = run(s, 60, {}, events);
+  assert.deepEqual([s.player.delivering.count, s.player.banked], [25, 25 * 10 * 2 * 2]);
+  const away = run({ ...s, player: { ...s.player, x: 0, z: 0 } }, 1, {}, events);
+  assert.equal(away.player.delivering, null);
+  assert.equal(events.at(-1).type, 'deliver');
+  assert.equal(away.player.tail.length, 17);
+  s = run(s, 41, {}, events);
+  assert.equal(s.player.delivering, null);
+  assert.equal(s.player.banked, 2520);
+  assert.deepEqual(summary(s).biggest, { count: 42, score: 2520 });
+  assert.deepEqual([...new Set(events.filter(e => e.type === 'vacuum').map(e => e.multiplier))], [1, 1.5, 2, 3]);
+});
+test('热门轮换及预告、两次查岗、真实爆单、冲刺双倍出信与存分', () => {
+  let s = stock(quiet(), 5);
+  const events = [];
+  s = run(atSecond(s, 25), 1, {}, events);
+  assert.ok(events.some(e => e.type === 'hot' && e.preview));
+  const next = s.nextHotBox;
+  s = run(atSecond(s, 30), 1, {}, events);
+  assert.equal(s.hotBox, next);
+  s.player.banked = 0;
+  for (const c of s.rivals) c.banked = 1;
+  s = run(atSecond(s, 60), 1, {}, events);
+  assert.equal(s.player.tail.length, 4);
+  assert.equal(s.scattered.length, 4);
+  assert.ok(s.burst && events.some(e => e.type === 'burst'));
+  const cursor = s.cursor;
+  s = run(s, 719);
+  assert.ok(s.letters.length > 0);
+  assert.ok(s.letters.every(l => l.at === 1 && l.bag === 'EUR'));
+  assert.equal(s.cursor, cursor);
+  s = run(s, 1);
+  assert.equal(s.burst, null);
+  s = run(atSecond(s, 120), 1, {}, events);
+  assert.equal(events.filter(e => e.type === 'audit').length, 2);
+  s = run(atSecond(s, 160), 1, {}, events);
+  assert.ok(s.rush && events.some(e => e.type === 'rush'));
+  const b = MAILBOXES[(s.hotBox + 1) % 5];
+  Object.assign(s.player, { x: b.x, z: b.z });
+  const before = s.player.banked;
+  s = run(s, 3);
+  assert.equal(s.player.banked - before, 15);
+  const count = state => run(state, 60).nextId - state.nextId;
+  const base = { ...quiet(), spawnIn: createRun().spawnIn };
+  assert.equal(count({ ...base, spawnIn: base.spawnIn / 2, rush: true }), 2 * count(base));
+});
+test('每个名次的称号、星数、差分与复盘，只用已存分排名', () => {
+  for (let place = 1; place <= 8; place++) {
+    const s = quiet();
+    s.player.banked = 85 - place * 10;
+    s.rivals.forEach((c, i) => c.banked = 70 - i * 10);
+    const r = advance(atSecond(s, 180));
+    const report = summary(r.state);
+    assert.equal(report.place, place);
+    assert.equal(report.nearMiss, 5);
+    assert.equal(report.neighbor, s.rivals[Math.max(0, place - 2)].name);
+    assert.equal(report.title, place === 1 ? 'chainLegend' : place <= 3 ? 'goldCourier' : place <= 5 ? 'rider' : 'intern');
+    assert.equal(report.stars, place === 1 ? 3 : place <= 3 ? 1 : 0);
+    assert.ok(report.recap.key && report.recap.params && r.events.some(e => e.type === 'over'));
+    assert.deepEqual([report.kills, report.crashes, report.longest, report.nemesis, report.worstCrash], [0, 0, 3, null, null]);
+    assert.ok(advance(r.state).state === r.state);
+  }
+  const s = quiet();
+  s.player.crashes = 1;
+  assert.deepEqual([summary(s).title, summary(s).stars], ['postalKing', 2]);
+});
+test('固定种子同输入逐步一致，下一步不写回上一帧', () => {
+  let a = createRun({ pool, seed: 715 }), b = createRun({ pool, seed: 715 });
+  for (let i = 0; i < 10800; i++) {
+    const input = {
+      steer: { x: Math.cos(i / 15), z: .3 }, boost: i % 30 < 10, drift: i % 70 < 40,
+      arrivals: i === 60 ? [{ ...letter('SGD', 600), live: true }] : []
+    };
+    const original = i < 180 || i % 300 === 0 ? structuredClone(a) : null;
+    const l = advance(a, input), r = advance(b, input);
+    if (original) assert.deepEqual(a, original);
+    assert.deepEqual(l, r);
+    a = l.state;
+    b = r.state;
+  }
+});
+
+// 比较两车到交点的时间。提前量过大时猎物能绕开，过小时会迎头相撞。
+function interception(s, destination) {
+  const car = s.player;
+  if (!destination || car.speed < 3) return;
+  const speed = VEHICLES[car.vehicle].speed * 1.65;
+  const r = VEHICLES[car.vehicle].radius;
+  let cut, best = 0;
+  for (const prey of s.rivals) {
+    if (prey.crashed || prey.invulnerable || prey.tail.length < 10 || prey.speed < 3 || distance2(car, prey) > 144) continue;
+    for (const eta of [.4, .6, .8, 1]) {
+      const cross = { x: prey.x + eta * prey.vx, z: prey.z + eta * prey.vz };
+      const dx = cross.x - car.x, dz = cross.z - car.z, reach = Math.hypot(dx, dz);
+      if (reach < .5) continue;
+      const nx = dx / reach, nz = dz / reach;
+      if (Math.abs(nx * prey.vz - nz * prey.vx) < prey.speed * .55) continue;
+      const point = { x: cross.x + nx * 2, z: cross.z + nz * 2 };
+      if (!street(point.x, point.z, r) || waypoint(car, point, r + .3) !== point) continue;
+      const turn = Math.acos(Math.min(1, Math.max(-1, nx * Math.cos(car.heading) + nz * Math.sin(car.heading))));
+      const arrival = turn / VEHICLES[car.vehicle].turn + reach / speed;
+      const margin = eta - arrival;
+      if (margin < .12 || margin > .4) continue;
+      const detour = reach + 2 + Math.sqrt(distance2(point, destination)) - Math.sqrt(distance2(car, destination));
+      if (detour > 5) continue;
+      const value = prey.tail.length * (prey.id === s.ranking[0] ? 1.5 : 1) / (1 + detour + turn);
+      if (value > best) {
+        best = value;
+        cut = { id: prey.id, point, until: s.tick + Math.ceil((arrival + 2 / speed) * 60) };
+      }
+    }
+  }
+  return cut;
 }
 
-test('积分先于车尾格数，平分再比编号，未投递的货原样跨班', () => {
-  const s = quiet();
-  for (const c of s.rivals) c.shiftScore = c.totalScore = 10;
-  const [short, longer] = s.rivals;
-  short.shiftScore = longer.shiftScore = s.player.shiftScore = 0;
-  stockCar(s.player, 8);
-  stockCar(longer, 2);
-  const r = advance({ ...s, shiftLeft: STEP });
-  assert.equal(r.events.find(e => e.type === 'eliminate').id, short.id);
-  assert.deepEqual(r.state.history, [4]);
-  assert.equal(r.state.player.cargo.length, 8);
-  assert.equal(r.state.player.totalScore, 0);
-  assert.ok(r.state.rivals.every(c => c.shiftScore === 0));
-  assert.equal(r.state.rivals.at(-1).totalScore, 10);
-  assert.deepEqual(r.state.ranking, [0, 2, 3, 4, 5]);
+// 三种机器人共享取送、绕楼及避龙路线；普通车开启动力控制，进攻车多一次截路判断。
+function robot(s, strategy, route) {
+  const car = s.player, active = strategy !== 'passive';
+  if (car.crashed) { route.post = route.cut = null; return {}; }
+  if (s.tick % 6 && route.command) return route.command;
+  if (!car.tail.length) route.post = null;
+  if (car.tail.length >= (active ? 20 : 10) && !route.post) {
+    route.post = MAILBOXES.reduce((a, b) => {
+      const cost = p => distance2(p, car) * (p === MAILBOXES[s.hotBox] ? .36 : 1);
+      return cost(b) < cost(a) ? b : a;
+    });
+  }
+  let target = route.post, cutting = false;
+  if (!target) {
+    let best = 0;
+    for (const l of [...s.letters, ...s.scattered]) {
+      const value = (l.gold ? 5 : 1) / (1 + distance2(car, l));
+      if (value > best) { best = value; target = l; }
+    }
+  }
+  // 截路后折回吃掉被截长龙的散信，完成这一次横切再恢复取送路线。
+  if (strategy === 'attack' && s.tick < route.lootUntil && !car.delivering) {
+    const pieces = s.scattered.filter(l => l.owner === route.victim && l.dropped === route.crashTick && distance2(car, l) < 81);
+    if (pieces.length) target = pieces.reduce((a, b) => distance2(car, a) < distance2(car, b) ? a : b);
+  } else if (strategy === 'attack' && !car.delivering && car.tail.length >= 4) {
+    if (!route.cut || s.tick >= route.cut.until || s.rivals[route.cut.id - 1].crashed || distance2(car, route.cut.point) < 1)
+      route.cut = interception(s, target);
+    if (route.cut) {
+      target = route.cut.point;
+      cutting = true;
+    }
+  }
+  if (!target) return route.command = {};
+  const parking = target === route.post && distance2(car, target) < 2;
+  const p = waypoint(car, target, VEHICLES[car.vehicle].radius + .35);
+  const angle = Math.atan2(p.z - car.z, p.x - car.x);
+  let safest = angle, best = -Infinity;
+  const nearby = [];
+  for (const c of s.rivals) {
+    if (c.crashed || c.invulnerable) continue;
+    if (distance2(c, car) < 110) {
+      nearby.push(c);
+      if (!cutting || c.id !== route.cut.id)
+        nearby.push({ x: c.x + .24 * c.vx, z: c.z + .24 * c.vz }, { x: c.x + .5 * c.vx, z: c.z + .5 * c.vz });
+    }
+    for (const l of c.tail) if (distance2(l, car) < 64) nearby.push(l);
+  }
+  if (parking && !nearby.some(l => distance2(l, car) < 6)) return route.command = {};
+  let clearance = 0;
+  for (const offset of [0, .4, -.4, .85, -.85, 1.4, -1.4, 2, -2, 2.6, -2.6, Math.PI]) {
+    const nx = Math.cos(angle + offset), nz = Math.sin(angle + offset);
+    let clear = 6;
+    for (const l of nearby) {
+      const dx = l.x - car.x, dz = l.z - car.z;
+      const along = dx * nx + dz * nz;
+      if (along > -.15 && Math.abs(dx * nz - dz * nx) < 1.4) clear = Math.min(clear, Math.max(0, along));
+    }
+    if (!street(car.x + 3 * nx, car.z + 3 * nz, .65)) clear = Math.min(1, clear);
+    const score = clear - .7 * Math.abs(offset) - .25 * (1 - Math.cos(angle + offset - car.heading));
+    if (score > best) { best = score; safest = angle + offset; clearance = clear; }
+  }
+  const turn = Math.acos(Math.min(1, Math.cos(safest - car.heading)));
+  return route.command = {
+    steer: { x: Math.cos(safest), z: Math.sin(safest) },
+    boost: active && (cutting || car.boost > .1) && turn < .55 && clearance > 3, drift: active && turn > .3
+  };
+}
+const median = v => {
+  const a = [...v].sort((a, b) => a - b);
+  return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2;
+};
+test('三种驾驶策略、20 个固定种子的完整对抗校准', t => {
+  const metrics = {};
+  let total = 0, tail = 0, large = 0, targets = 0, maxTargets = 0, recoveries = 0, candidates = 0;
+  let minLeads = Infinity, leads = 0, minLarge = Infinity;
+  for (const strategy of ['passive', 'normal', 'attack']) {
+    const places = [], crashes = [], kills = [];
+    for (let seed = 1; seed <= 20; seed++) {
+      let s = createRun({ pool, seed }), changes = 0, spills = 0;
+      const route = {}, fallen = new Set();
+      for (let tick = 0; tick < 10800; tick++) {
+        const r = advance(s, robot(s, strategy, route));
+        s = r.state;
+        let chasing = 0;
+        for (const c of s.rivals) if (c.target === 0) chasing++;
+        maxTargets = Math.max(maxTargets, chasing);
+        for (const e of r.events) {
+          if (e.type === 'crash') {
+            total++;
+            if (strategy === 'attack' && e.by === 0 && route.cut?.id === e.victim) {
+              route.victim = e.victim;
+              route.crashTick = s.tick;
+              route.lootUntil = s.tick + 120;
+            }
+            if (e.by !== e.victim && e.cause === 'tail') tail++;
+            if (e.letters >= 20) { fallen.add(e.victim); spills++; }
+          }
+          if (e.type === 'targeted' && e.target === 0) targets++;
+          if (e.type === 'lead') changes++;
+        }
+      }
+      assert.ok(s.over && s.time === 180);
+      places.push(summary(s).place);
+      crashes.push(s.player.crashes);
+      kills.push(s.player.kills);
+      candidates += fallen.size;
+      for (const id of fallen) if (s.ranking.indexOf(id) < 3) recoveries++;
+      minLeads = Math.min(minLeads, changes);
+      minLarge = Math.min(minLarge, spills);
+      leads += changes;
+      large += spills;
+    }
+    const sum = places.reduce((a, b) => a + b, 0);
+    metrics[strategy] = {
+      medianKills: median(kills), medianPlace: median(places), meanPlace: sum / 20, medianCrashes: median(crashes),
+      top3: places.filter(p => p <= 3).length / 20, first: places.filter(p => p === 1).length / 20
+    };
+    t.diagnostic(strategy + ' ' + JSON.stringify(metrics[strategy]));
+  }
+  t.diagnostic(JSON.stringify({
+    total, perMinute: total / 180, tailShare: tail / total, large, largePerGame: large / 60,
+    minLarge, tail, targets, targetsPerMinute: targets / 180, maxTargets, leads, minLeads, recoveries, candidates, comeback: recoveries / candidates
+  }));
+  assert.ok(total / 180 >= 6 && total / 180 <= 14 && tail / total >= .7, '全场翻车与撞龙占比');
+  assert.ok(minLarge >= 2, '每局至少两次大龙翻车');
+  assert.ok(targets / 180 >= 3 && maxTargets <= 2, '截路频率与上限');
+  assert.ok(minLeads >= 3, '每局至少三次领先易主');
+  assert.ok(recoveries / candidates >= .1, '大龙翻车后仍进前三');
+  for (const m of Object.values(metrics)) assert.ok(m.medianCrashes >= 1 && m.medianCrashes <= 5);
+  const { passive: p, normal: n, attack: a } = metrics;
+  assert.ok(p.medianPlace >= 4 && p.medianPlace <= 7);
+  assert.ok(a.top3 >= .45 && a.first >= .15 && a.first <= .45);
+  assert.ok(a.meanPlace < n.meanPlace && n.meanPlace < p.meanPlace);
+  assert.ok(a.medianPlace < n.medianPlace && n.medianPlace < p.medianPlace);
 });
 
-test('下岗整尾散落，八秒后消失，玩家下岗记录距保级线的分差', () => {
-  let s = quiet();
-  const loser = s.rivals.at(-1);
-  stockCar(loser, 5);
-  for (const c of [s.player, ...s.rivals.slice(0, -1)]) c.shiftScore = 10;
-  s = advance({ ...s, shiftLeft: STEP }).state;
-  assert.equal(s.scattered.length, 5);
-  assert.ok(s.scattered.every(l => l.remaining === 8));
-  assert.deepEqual([s.rivals.at(-1).eliminated, s.rivals.at(-1).eliminatedAt, s.rivals.at(-1).tail.length], [true, STEP, 0]);
+test('第三辆截路车必须改选目标，持续截路不重复预警', () => {
+  let s = stock(quiet(), 17);
+  for (const [i, c] of s.rivals.entries()) {
+    Object.assign(c, { x: 4 + i * 2, z: -8, heading: -Math.PI / 2, decisionIn: 0 });
+    c.cargo = c.cargo.concat(c.cargo);
+    c.tail = c.tail.concat(c.tail);
+    c.traits = { ...c.traits, deliverAt: 80, aggression: 1, huntRange: 30, minPrey: 15, blunder: 1 };
+  }
+  const r = advance(s);
+  assert.equal(r.state.rivals.filter(c => c.target === 0).length, 2);
+  assert.equal(r.events.filter(e => e.type === 'targeted').length, 2);
+  assert.ok(!advance(r.state).events.some(e => e.type === 'targeted'));
+});
+test('吸信中断后从第一封重新计数，普通信原币种和金额档均不改变计分', () => {
+  let s = stock(quiet(), 25);
+  Object.assign(s.player, { x: MAILBOXES[(s.hotBox + 1) % 5].x, z: MAILBOXES[(s.hotBox + 1) % 5].z });
+  s = run(s, 24);
+  assert.equal(s.player.delivering.count, 10);
+  const score = s.player.banked;
+  Object.assign(s.player, { x: 0, z: 0 });
+  s = run(s, 1);
+  Object.assign(s.player, { x: MAILBOXES[(s.hotBox + 1) % 5].x, z: MAILBOXES[(s.hotBox + 1) % 5].z });
+  s = run(s, 3);
+  assert.equal(s.player.delivering.count, 1);
+  assert.equal(s.player.banked - score, 10);
+  assert.equal(goal(s).count, s.player.tail.length);
+});
+test('爆单固定街口，只回放该币种原样本，结束后从普通队列原位置续播', () => {
+  let s = createRun({ pool });
   s.rivals = [];
-  s = ticks(s, 479);
-  assert.equal(s.scattered.length, 5);
-  assert.equal(step(s).scattered.length, 0);
-  const down = quiet();
-  down.rivals.forEach(c => { c.shiftScore = 35; });
-  stockCar(down.player, 7);
-  const end = advance({ ...down, shiftLeft: STEP });
-  assert.deepEqual(end.events.at(-1), { type: 'over', result: 'eliminated' });
-  assert.equal(summary(end.state).nearMiss, 35);
-  assert.equal(summary(end.state).place, 6);
-  assert.equal(step(end.state), end.state);
-});
-
-test('最后十秒全车投递乘 1.5，铃响一次，最大订单和绝地保级有据可查', () => {
-  const s = quiet();
-  Object.assign(s.player, box('EUR'));
-  Object.assign(s.rivals[0], box('USD'));
-  stockCar(s.player, 3);
-  stockCar(s.rivals[0], 1);
-  s.rivals[0].cargo[0].bag = 'USD';
-  const r = advance({ ...s, shiftLeft: 10 + STEP });
-  assert.deepEqual(r.events.filter(e => e.type === 'deliver').map(e => [e.id, e.score, e.multiplier, e.bell]),
-    [[0, 90, 3, true], [1, 15, 1.5, true]]);
-  assert.equal(r.events.filter(e => e.type === 'bell').length, 1);
-  assert.deepEqual(summary(r.state).biggest, { count: 3, score: 90 });
-  const last = quiet();
-  last.rivals.forEach(c => { c.shiftScore = 1; });
-  const risk = step({ ...last, shiftLeft: 10 });
-  assert.equal(risk.ranking.at(-1), 0);
-  stockCar(risk.player, 1);
-  Object.assign(risk.player, box('EUR'));
-  const end = advance({ ...risk, shiftLeft: STEP });
-  assert.ok(end.events.some(e => e.type === 'clutch'));
-  assert.ok(!end.events.some(e => e.type === 'bell'));
-});
-
-test('按吨位弹开或击退，连续接触只结算一次，眩晕期间屏蔽方向和冲刺', () => {
-  const s = quiet(), rival = s.rivals[0];
-  Object.assign(rival, { x: .8, z: 0, speed: 3 });
-  s.player.speed = 3;
-  stockCar(rival, 2);
-  const light = advance(s, { steer: { x: 1, z: 0 } });
-  const e = light.events.find(e => e.type === 'bump');
-  assert.deepEqual([e.gap, e.stunned, light.state.player.stun], [2, false, 0]);
-  assert.ok(light.state.player.vx < 0 && light.state.rivals[0].vx > 0);
-  assert.ok(Math.abs(light.state.player.speed - (3 + 24 * STEP) * .3) < 1e-8);
-  assert.ok(!advance(light.state).events.some(e => e.type === 'bump'));
-  stockCar(s.player, 5);
-  const heavy = advance(s);
-  const stunned = heavy.state.rivals[0];
-  assert.deepEqual([stunned.stun, stunned.speed, stunned.tail.length, heavy.state.player.shiftScore], [.6, 4, 1, 15]);
-  assert.equal(heavy.events.find(e => e.type === 'scatter').cause, 'bump');
-  stockCar(s.player, 2);
-  stockCar(rival, 5);
-  const loss = step(s);
-  const frozen = ticks(loss, 36, { dash: true, steer: { x: 0, z: 1 } });
-  assert.deepEqual([frozen.player.stun, frozen.player.heading, frozen.player.dashLeft, frozen.player.cooldown], [0, loss.player.heading, 0, 0]);
-  assert.ok(frozen.player.x < loss.player.x - 2.3);
-  assert.ok(advance(frozen, { dash: true }).events.some(e => e.type === 'dash'));
-});
-
-test('车头切尾按格计分，复仇和连截在各自时间窗内独立叠加', () => {
-  const s = quiet();
-  const rival = s.rivals[0];
-  stockCar(s.player, 4);
-  s.player.tail = s.player.tail.map((p, i) => ({ ...p, x: rival.x + .46 + i * 1.6, z: rival.z }));
-  const cut = advance(s);
-  assert.deepEqual([cut.state.stats.stolen, cut.state.stats.stolenBy[rival.name], summary(cut.state).nemesis], [1, 1, rival.name]);
-  const hit = cut.events.find(e => e.type === 'scatter');
-  assert.deepEqual([hit.attacker, hit.victim, hit.cause, hit.count, hit.score], [1, 0, 'tail', 4, 60]);
-  assert.ok(cut.state.scattered.every(l => l.remaining === 6));
-  function returnCut(after, last) {
-    const run = structuredClone(cut.state);
-    run.tick += after / STEP - 1;
-    const owner = run.rivals[0];
-    // 两车已经脱离首次接触，再从相反方向切到第三格。
-    run.player.contacts = owner.contacts = 0;
-    stockCar(owner, 6);
-    owner.tail = owner.tail.map((p, i) => ({ ...p, x: .46 + (i - 2) * 1.6, z: 0 }));
-    run.player.lastSteal = (run.tick + 1) * STEP - last;
-    run.player.streak = 1;
-    return advance(run);
-  }
-  const counter = returnCut(15, 8);
-  assert.equal(counter.state.player.shiftScore, 4 * 15 + 50 + 25);
-  assert.ok(counter.events.some(e => e.type === 'revenge') && counter.events.some(e => e.type === 'streak'));
-  assert.deepEqual([counter.state.stats.revenges, counter.state.stats.bestStreak, counter.state.stats.steals], [1, 2, 1]);
-  assert.equal(returnCut(15 + STEP, 8 + STEP).state.player.shiftScore, 60);
-});
-
-test('吨位门只接受玩家，等级每级加三，冲刺再加四', () => {
-  const s = quiet();
-  assert.deepEqual(PERKS.tonnage, [0, 3, 6, 9]);
-  s.perks = Object.fromEntries(Object.keys(PERKS).map(k => [k, k === 'tonnage' ? 0 : 3]));
-  let run = advance({ ...s, shiftLeft: STEP }).state;
-  for (let level = 1; level <= 3; level++) {
-    const gate = run.gates[0];
-    assert.equal(gate.perk, 'tonnage');
-    Object.assign(run.rivals[0], { x: gate.x, z: gate.z, decisionIn: Infinity });
-    run = step(run);
-    assert.equal(run.perks.tonnage, level - 1);
-    Object.assign(run.player, { x: gate.x, z: gate.z });
-    const r = advance(run);
-    assert.equal(r.events.find(e => e.type === 'perk').level, level);
-    assert.equal(tonnage(r.state.player, r.state.perks), level * 3);
-    assert.equal(tonnage({ ...r.state.player, dashLeft: .4 }, r.state.perks), level * 3 + 4);
-    assert.equal(tonnage(r.state.rivals[0], r.state.perks), 0);
-    run = step({ ...r.state, shiftLeft: STEP });
-  }
-});
-
-test('第三班爆单独占十二秒，决赛普通回放按 1.3 倍发信', () => {
-  const samples = [letter('SGD', 8), letter('USD', 11), letter('SGD', 14)];
-  let s = createRun({ pool: samples });
-  s = step({ ...s, shiftLeft: STEP });
-  assert.equal(s.rush, null);
-  const start = advance({ ...s, shiftLeft: STEP });
-  s = start.state;
-  assert.deepEqual([s.shift, s.rush.bag, s.rush.remaining], [3, 'SGD', 12]);
-  assert.ok(start.events.some(e => e.type === 'rush'));
-  const seen = new Set(), cursor = s.cursor;
+  s.player.crashed = 20;
+  s = run(atSecond(s, 60), 1);
+  const { point, bag } = s.burst, cursor = s.cursor;
+  const original = new Set(pool.filter(l => l.bag === bag).map(l => l.at));
   for (let i = 0; i < 719; i++) {
-    s = step({ ...s, letters: [] });
-    for (const l of s.letters) seen.add(l.at);
+    const last = s.nextId;
+    s = run(s, 1);
+    for (const l of s.letters) if (l.id > last) {
+      assert.ok(original.has(l.at) && l.bag === bag && distance2(l, point) <= 8);
+    }
   }
-  assert.deepEqual(seen, new Set([8, 14]));
   assert.equal(s.cursor, cursor);
-  s = step(s);
-  assert.equal(s.rush, null);
-  const fourth = step({ ...s, shiftLeft: STEP });
-  const fifth = advance({ ...fourth, shiftLeft: STEP });
-  assert.equal(fifth.events.find(e => e.type === 'shift').final, true);
-  const count = state => {
-    const start = { ...state, spawnIn: 0, tick: 0 };
-    return ticks(start, 600).nextId - start.nextId;
-  };
-  assert.ok(Math.abs(count(fifth.state) / count(fourth) - 1.3) < .06);
+  s = run({ ...s, spawnIn: 0 }, 1);
+  assert.equal(s.burst, null);
+  assert.equal(s.letters.at(-1).at, pool[cursor].at);
 });
-
-test('各名次结算称号、星级、轨迹、真实数据和复盘字段', () => {
-  for (const [history, title, stars] of [
-    [[6], 'intern', 0], [[3, 5], 'rider', 0], [[3, 2, 4], 'rider', 0],
-    [[4, 2, 3, 3], 'goldCourier', 1], [[3, 3, 2, 2, 2], 'goldCourier', 1],
-    [[3, 2, 2, 1, 1], 'postalKing', 2], [[2, 2, 1, 2, 1], 'chainLegend', 3],
-  ]) {
-    const s = quiet(), place = history.at(-1), result = place === 1 ? 'champion' : 'eliminated';
-    const report = summary({ ...s, history, over: true, result, shift: history.length, nearMiss: place === 1 ? null : 30 });
-    assert.deepEqual([report.result, report.place, report.title, report.stars, report.history, report.shift, report.score,
-      report.nearMiss], [result, place, title, stars, history, history.length, 0, place === 1 ? null : 30]);
-    assert.deepEqual([report.steals, report.stolen, report.nemesis, report.revenges, report.bestStreak, report.biggest],
-      [0, 0, null, 0, 0, { count: 0, score: 0 }]);
-    assert.ok(report.recap.key && report.recap.params);
-    assert.deepEqual(report.data, { real: 1, sinceMs: 1, untilMs: 1, looped: false, sample: 1 });
-  }
-});
-
-test('空池等待真实信，实时金信保持六秒寿命，包裹整件占三格', () => {
-  const idle = createRun();
-  assert.equal(step(idle), idle);
-  const fresh = advance(idle, { arrivals: [{ ...letter('USD', 101), live: true }] });
-  assert.equal(fresh.events.find(e => e.type === 'gold').remaining, 6);
-  const street = ticks({ ...fresh.state, rivals: [], spawnIn: Infinity }, 350);
-  const live = street.letters[0];
-  assert.ok(live.gold);
-  const held = step({ ...street, player: { ...street.player, x: live.x, z: live.z } });
-  assert.equal(held.player.cargo[0].gold, true);
-  assert.equal(ticks(held, 9).player.cargo.length, 0);
-  assert.deepEqual(summary(held).data, { real: 1, sinceMs: 101, untilMs: 101, looped: false, sample: 0 });
-  const loaded = load(emptyStreet(), [letter('EUR', 7, 'large')]);
-  assert.equal(loaded.player.tail.length, 3);
-  assert.equal(post(loaded).delivery.score, 240);
-  for (const [count, multiplier] of [[1, 1], [3, 2], [6, 3], [10, 5]])
-    assert.equal(post(load(emptyStreet(), copies(count))).delivery.multiplier, multiplier);
-  assert.equal(post(load(emptyStreet(), [{ ...letter(), live: true }])).delivery.score, 30);
-});
-
-test('收班优先于交单，交单优先于复仇；升班提高攻击性、精度并缩短冷却', () => {
-  const s = quiet();
-  const car = s.rivals[1];
-  Object.assign(car, { x: 8, z: 0, decisionIn: 0, grudge: { by: 0, until: 15 } });
-  stockCar(s.player, 4);
-  stockCar(car, car.traits.deliverAt);
-  const decide = state => advance(state).state.rivals[1];
-  assert.equal(decide(s).mode, 'deliver');
-  assert.equal(decide({ ...s, shiftLeft: car.traits.bellRush }).mode, 'bell');
-  stockCar(car, 1);
-  assert.deepEqual([decide(s).mode, decide(s).target], ['revenge', 0]);
-  const next = step({ ...s, shiftLeft: STEP });
-  const rival = next.rivals[1];
-  assert.equal(rival.traits.aggression, Math.min(.9, car.traits.aggression * 1.15));
-  assert.equal(rival.traits.aimError, car.traits.aimError * .85);
-  assert.equal(rival.traits.cooldown, car.traits.cooldown * .92);
-});
-
-test('第三辆攻击者改选其他车，持续追击只发一次盯人事件', () => {
-  const s = quiet();
-  stockCar(s.player, 5);
-  stockCar(s.rivals[4], 4);
-  const events = [], cars = [s.player, ...s.rivals];
-  for (const [i, car] of s.rivals.slice(0, 3).entries()) {
-    Object.assign(car, { x: 4 + i, z: 0, decisionIn: 0, traits: { ...car.traits, minPrey: 3, huntRange: 30, aggression: 1 } });
-    pilot(s, car, cars, events);
-    assert.equal(car.target, i === 2 ? 5 : 0);
-    car.decisionIn = 0;
-    pilot(s, car, cars, events);
-  }
-  assert.deepEqual(events.filter(e => e.type === 'targeted').map(e => e.id), [1, 2]);
-});
-
-test('逃跑、冲撞、埋伏、捡散件和优先取金信各自瞄准对应路点', () => {
-  const s = quiet();
-  const [grinder, hunter, camper, racer] = s.rivals;
-  const cars = [s.player, ...s.rivals];
-  const decide = car => {
-    car.decisionIn = 0;
-    return pilot(s, car, cars, []);
-  };
-  Object.assign(grinder, { x: 0, z: 0 });
-  Object.assign(hunter, { x: 2, z: 0, mode: 'hunt', target: grinder.id });
-  stockCar(grinder, 5);
-  assert.equal(decide(grinder).dash, true);
-  assert.equal(grinder.mode, 'flee');
-  Object.assign(racer, { x: 4, z: 0 });
-  stockCar(racer, 4);
-  assert.equal(decide(racer).dash, true);
-  assert.deepEqual([racer.mode, racer.target], ['ram', 0]);
-  const post = box('EUR');
-  Object.assign(s.player, { x: post.x + 10, z: post.z });
-  stockCar(s.player, 5);
-  Object.assign(camper, { x: post.x, z: post.z, traits: { ...camper.traits, aggression: 0 } });
-  decide(camper);
-  assert.deepEqual([camper.mode, camper.target], ['ambush', 0]);
-  const scout = s.rivals.at(-1);
-  s.scattered = [{ ...letter(), x: scout.x + 1, z: scout.z }];
-  decide(scout);
-  assert.equal(scout.mode, 'scavenge');
-  s.scattered = [];
-  s.letters = [ { ...letter(), x: scout.x + 2, z: scout.z }, { ...letter(), x: scout.x + 3, z: scout.z, gold: true } ];
-  decide(scout);
-  assert.equal(scout.mode, 'collect');
-  assert.equal(scout.aim.x, scout.x + 3);
-});
-
-test('两车分离后再次接触可以重新结算', () => {
+test('碰到他车后半车身会翻车，未捡的整条散信恰好十秒到期', () => {
   let s = quiet();
-  Object.assign(s.rivals[0], { x: .9, z: 0 });
-  const first = advance(s);
-  assert.equal(first.events.filter(e => e.type === 'bump').length, 1);
-  s = first.state;
-  assert.ok(!advance(s).events.some(e => e.type === 'bump'));
-  s = step({ ...s, player: { ...s.player, x: 12, z: 0 } });
-  const again = advance({ ...s, player: { ...s.player, x: 0, z: 0 } });
-  assert.equal(again.events.filter(e => e.type === 'bump').length, 1);
+  Object.assign(s.rivals[0], { x: .8, z: 0 });
+  const r = advance(s);
+  assert.ok(r.events.some(e => e.type === 'crash' && e.victim === 0 && e.cause === 'body'));
+  s = { ...r.state, rivals: [], player: { ...r.state.player, crashed: 20 } };
+  s = run(s, 599);
+  assert.equal(s.scattered.length, 3);
+  assert.equal(run(s, 1).scattered.length, 0);
+});
+test('八辆满载车同一步推进 640 格，记录整步耗时', t => {
+  const s = createRun({ pool });
+  for (const c of [s.player, ...s.rivals]) {
+    c.cargo = Array.from({ length: 80 }, (_, i) => ({ id: 1000 + c.id * 80 + i, bag: 'EUR', gold: false }));
+    updateTail(c);
+    c.speed = VEHICLES[c.vehicle].speed;
+  }
+  // 固定起点采样，避免撞车、卸货后负载下降。包含每辆 AI 做决策的帧。
+  const timings = [];
+  for (let i = 0; i < 500; i++) {
+    const start = performance.now();
+    const r = advance(s, forward);
+    timings.push(performance.now() - start);
+    assert.equal(r.state.tick, 1);
+  }
+  timings.sort((a, b) => a - b);
+  t.diagnostic('8 × 80 规则整步 ' + JSON.stringify({ medianMs: timings[250], p95Ms: timings[474] }));
 });
 
-test('目标接口指向主色邮筒，同批只交该色并保留下一档提示', () => {
-  const s = load(emptyStreet(), [...copies(3, 'GBP'), ...copies(2, 'USD')]);
-  assert.deepEqual(goal(s), { kind: 'deliver', bag: 'GBP', count: 3, next: { need: 3, multiplier: 3 } });
-  const delivered = post(s, 'GBP');
-  assert.deepEqual(goal(delivered.state), { kind: 'deliver', bag: 'USD', count: 2, next: { need: 1, multiplier: 2 } });
-  assert.equal(delivered.state.score, 60);
+test('避让实际延迟按帧生效，能避则优先于送信；夜猫子会捡三十米内散件', () => {
+  const s = quiet();
+  const car = s.rivals[0], other = s.rivals[1];
+  Object.assign(car, {
+    x: 0, z: 0, speed: 6.8, heading: 0, decisionIn: 0,
+    traits: { ...car.traits, reactLag: .09, blunder: 0, deliverAt: 3 }
+  });
+  Object.assign(other, { x: 2.5, z: .2 });
+  const cars = [car, other];
+  for (s.tick = 0; s.tick < 6; s.tick++) {
+    pilot(s, car, cars, []);
+    assert.equal(car.mode, 'deliver');
+  }
+  pilot(s, car, cars, []);
+  assert.equal(car.mode, 'avoid');
+  const owl = s.rivals.find(c => c.name === 'nightOwl');
+  Object.assign(owl, { x: 0, z: 0, decisionIn: 0 });
+  s.scattered = Array.from({ length: 10 }, (_, i) => ({ x: 20 + i / 10, z: 0 }));
+  const command = pilot(s, owl, [owl], []);
+  assert.equal(owl.mode, 'scavenge');
+  assert.ok(command.boost);
+});
+test('零封禁用付费加速，满载时金信只补到八十，烧落信可被其他车立即拾取', () => {
+  let s = quiet();
+  s.player.cargo = [];
+  updateTail(s.player);
+  assert.ok(!run(s, 1, { boost: true }).player.boosting);
+  s = stock(s, 78);
+  s.letters = [{ ...letter(), id: 900, gold: true, x: s.player.x, z: s.player.z, remaining: 6 }];
+  s = run(s, 1);
+  assert.equal(s.player.tail.length, 80);
+  s = quiet();
+  s.player.boost = 0;
+  s.player.burnTime = .25 - STEP;
+  s = run(s, 1, { boost: true });
+  const dropped = s.scattered[0];
+  s.player.crashed = 20;
+  Object.assign(s.rivals[0], { x: dropped.x, z: dropped.z });
+  const r = advance(s);
+  assert.ok(r.events.some(e => e.type === 'pickup' && e.id === 1 && e.letterId === dropped.id));
+  assert.equal(r.state.scattered.length, 0);
+});
+test('车头对撞的眩晕期间仍会撞上第三辆车的长龙', () => {
+  let s = quiet();
+  Object.assign(s.rivals[0], { x: 1, z: 0, heading: Math.PI });
+  s = run(s, 1);
+  assert.equal(s.player.stun, .25);
+  const third = s.rivals[1];
+  third.tail = third.tail.map(p => ({ ...p, x: s.player.x - .46, z: s.player.z }));
+  const r = advance(s);
+  assert.ok(r.events.some(e => e.type === 'crash' && e.victim === 0 && e.by === third.id));
 });
 
-test('下岗金信的散件留满八秒，金色奖励保持原到期时间', () => {
-  const s = quiet(), loser = s.rivals.at(-1);
-  for (const c of [s.player, ...s.rivals.slice(0, -1)]) c.shiftScore = 10;
-  stockCar(loser, 1);
-  Object.assign(loser.cargo[0], { gold: true, remaining: .5 });
-  const sale = step({ ...s, shiftLeft: STEP });
-  const [mail] = sale.scattered;
-  assert.equal(mail.remaining, 8);
-  assert.ok(mail.gold);
-  const street = { ...sale, rivals: [] };
-  const picked = step({ ...street, player: { ...street.player, x: mail.x, z: mail.z } });
-  assert.ok(picked.player.cargo[0].gold && picked.player.cargo[0].remaining <= .5);
-  assert.equal(ticks(picked, 30).player.cargo.length, 0);
-  const faded = ticks(street, 30);
-  assert.equal(faded.scattered[0].gold, false);
-  assert.equal(ticks(faded, 450).scattered.length, 0);
+test('开局信件在街面散开，同一街口的信封留出间距', () => {
+  const { letters } = createRun({ seed: 1, pool });
+  for (const [i, letter] of letters.entries()) {
+    assert.ok(street(letter.x, letter.z, .7));
+    assert.ok(letters.slice(0, i).every(other => distance2(letter, other) >= .9 ** 2));
+  }
+  // 开局按八个街口轮流发信，同一街口的最远两封可以铺开整段街面。
+  const groups = STARTS.map((_, index) => letters.filter((_, i) => i % STARTS.length === index));
+  for (const axis of ['x', 'z']) {
+    const spans = groups.map(group => {
+      const values = group.map(p => p[axis]);
+      return Math.max(...values) - Math.min(...values);
+    });
+    assert.ok(Math.max(...spans) > 4.5 && Math.max(...spans) <= 7.5);
+  }
 });

@@ -2,7 +2,7 @@ import { createSorterAudio } from './audio.js';
 import { sorterCopy, sorterName } from './copy.js';
 import { createSorterFeed } from './feed.js';
 import { createAutopilot, createStepper } from './driver.js';
-import { advance, createRun, goal, MAILBOXES, summary } from './rules.js';
+import { advance, createRun, MAILBOXES, VEHICLES, summary } from './rules.js';
 import { createSorterScene } from './scene.js';
 import { createSorterUI } from './ui.js';
 import { distance2 } from './world.js';
@@ -26,10 +26,20 @@ export function mount(container, ctx) {
   const seed = params.get('seed');
   const capture = params.has('capture') || window.__cityE2E;
   const keys = new Set();
-  let state, previous, objective, pointer, audio, scene, feed, observer, ui, debugTools;
+  let state, previous, pointer, audio, scene, feed, observer, ui, debugTools;
   let phase = 'loading', pool = [], arrivals = [], auto = null, frame = 0, frozen = false;
-  let startedAt, lastDelivery, trainBounds, dash = false, shownScore = -1, focusLost = document.hidden;
+  let startedAt, lastDelivery, trainBounds, crashTick, buttons = 0, shownScore = -1, focusLost = document.hidden;
   const loop = createStepper(step);
+
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedPreference = false;
+  try { reducedPreference = localStorage.getItem('arc-sorter-reduced') === 'true'; } catch { /* 可在会话内切换。 */ }
+  const reduced = () => motion.matches || reducedPreference;
+  function syncMotion() {
+    ui.root.dataset.reduced = String(reduced());
+    if (reduced()) loop.clearEffects();
+    draw(1);
+  }
 
   function dispose() {
     if (signal.aborted) return;
@@ -50,7 +60,7 @@ export function mount(container, ctx) {
   function clearControls() {
     keys.clear();
     pointer = null;
-    dash = false;
+    buttons = 0;
     loop.reset();
   }
 
@@ -60,10 +70,11 @@ export function mount(container, ctx) {
     frozen = false;
     auto = null;
     startedAt = Date.now();
-    lastDelivery = null;
+    lastDelivery = crashTick = null;
+    arrivals = [];
+    ui.reset();
     const roundSeed = seed !== null && seed.trim() && Number.isFinite(Number(seed)) ? Number(seed) : Math.random() * 2 ** 32;
     previous = state = createRun({ seed: roundSeed, best: ctx.score.best(), pool });
-    objective = goal(state);
     audio.reset();
     scene.reset();
     draw(1);
@@ -100,24 +111,25 @@ export function mount(container, ctx) {
     if (keys.size) {
       const x = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
       const z = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
-      return { x, z };
+      if (x || z) return { x, z };
     }
     return pointer && scene.direction(pointer.x, pointer.y, state.player);
   }
 
   function step(command) {
     if (phase !== 'playing') return;
-    const input = command ?? (auto ? auto(state) : { steer: steer(), dash });
-    input.arrivals = arrivals;
-    dash = false;
-    const result = advance(state, input);
+    const input = command ?? (auto ? auto(state) : { steer: steer(),
+      boost: keys.has(' ') || !!(buttons & 1), drift: keys.has('shift') || !!(buttons & 2) });
+    const result = advance(state, { ...input, arrivals });
     if (arrivals.length) arrivals = [];
     previous = state;
     state = result.state;
-    if (state.player.cargo !== previous.player.cargo) objective = goal(state);
     for (const e of result.events) {
       scene.event(e, previous, state);
-      ui.event(e, state.tick);
+      ui.event(e, state.tick, state);
+      auto?.event(e, state.tick);
+      loop.impact(e, reduced());
+      if (e.type === 'crash' && e.victim === 0) crashTick = state.tick;
       audio.event(e);
       if (e.type === 'deliver' && e.id === 0) {
         lastDelivery = { count: e.count, score: e.score, multiplier: e.multiplier, tick: state.tick };
@@ -137,17 +149,18 @@ export function mount(container, ctx) {
     }
   }
 
-  function arrow(kind, target, label, carPoint) {
+  function arrow(kind, target, label, carPoint, offscreenOnly = false) {
     if (!target) { ui.arrow(kind, null); return; }
     const p = scene.project(target.x, target.z, kind === 'gold' ? .6 : 1.4);
+    if (offscreenOnly && p.left > 5 && p.left < 95 && p.top > 8 && p.top < 93) { ui.arrow(kind, null); return; }
     ui.arrow(kind, placeArrow(kind, p, carPoint, ui.stage.clientWidth, ui.stage.clientHeight), label);
   }
 
-  function draw(alpha) {
+  function draw(alpha, holdScene = false) {
     if (!state) return;
-    ui.update(phase, state, objective);
+    ui.update(phase, state);
     const playing = phase === 'playing', feedback = ui.hasFeedback();
-    trainBounds = scene.draw(previous, state, alpha, playing, feedback);
+    if (!holdScene || !trainBounds) trainBounds = scene.draw(previous, state, alpha, playing, feedback);
     if (trainBounds && playing) {
       ui.placePanels(trainBounds);
       if (feedback) ui.placeFeedback(trainBounds);
@@ -155,24 +168,37 @@ export function mount(container, ctx) {
     if (shownScore !== state.score) ctx.setScore(shownScore = state.score);
     if (phase !== 'playing') return;
     const p = scene.project(state.player.x, state.player.z);
-    const box = objective.kind === 'deliver' && MAILBOXES.find(b => b.bag === objective.bag);
-    arrow('mailbox', box, box && copy.bags[box.bag], p);
-    const gold = state.letters.find(l => l.gold) ?? state.scattered.find(l => l.gold);
+    arrow('mailbox', MAILBOXES[state.hotBox], copy.hotLabel, p, true);
+    arrow('preview', state.hotIn <= 5 && state.timeLeft > state.hotIn && MAILBOXES[state.nextHotBox], copy.previewLabel, p, true);
+    const gold = state.letters.find(l => l.gold);
     arrow('gold', gold, gold && copy.liveLabel(copy.bags[gold.bag], true), p);
-    let threat, nearest = 15 ** 2;
+    let threat, nearest = 144;
     for (const car of state.rivals) {
-      if (car.eliminated || car.target !== 0) continue;
-      const distance = distance2(car, state.player);
-      if (distance <= nearest) { nearest = distance; threat = car; }
+      if (car.crashed || car.target !== 0 || car.mode !== 'cutoff' || state.player.crashed) continue;
+      const dx = car.x - state.player.x, dz = car.z - state.player.z;
+      const forward = dx * Math.cos(state.player.heading) + dz * Math.sin(state.player.heading);
+      const distance = dx * dx + dz * dz;
+      if (forward > 0 && distance <= nearest) { nearest = distance; threat = car; }
     }
     arrow('threat', threat, threat && copy.targeted(threat.name), p);
+    let recovery;
+    if (crashTick != null && !state.player.crashed) {
+      for (const l of state.scattered) {
+        if (l.owner === 0 && l.dropped === crashTick && (!recovery || distance2(l, state.player) < distance2(recovery, state.player))) recovery = l;
+      }
+      if (!recovery) crashTick = null;
+    }
+    arrow('recovery', recovery, copy.recoveryLabel, p);
     ui.liveTags(scene.liveMail(), scene.project);
   }
 
   function animate(now) {
     if (signal.aborted) return;
     frame = requestAnimationFrame(animate);
-    if (phase === 'playing' && !frozen) draw(loop.frame(now));
+    if (phase === 'playing' && !frozen) {
+      const alpha = loop.frame(now);
+      draw(alpha, loop.visual.hitstopLeft > 0 && loop.visual.dt === 0);
+    }
   }
 
   function keyDown(event) {
@@ -189,46 +215,50 @@ export function mount(container, ctx) {
       if (!event.repeat) restart();
       return;
     }
-    if (phase !== 'playing' || (!directions.has(key) && key !== ' ')) return;
+    if (phase !== 'playing' || (!directions.has(key) && key !== ' ' && key !== 'shift')) return;
     if (key === ' ' && event.target.closest?.('button')) return;
     event.preventDefault();
     if (event.isTrusted && !event.repeat) audio.wake();
-    if (key === ' ') { if (!event.repeat) dash = true; }
-    else { pointer = null; keys.add(key); }
+    if (directions.has(key)) pointer = null;
+    keys.add(key);
   }
 
   function point(event) {
     if (phase !== 'playing' || event.isPrimary === false || (event.pointerType === 'touch' && !event.buttons)) return;
     if (event.type === 'pointerdown') {
-      if (event.button !== 0) return;
+      if (event.button !== 0 && event.button !== 2) return;
       ui.stage.focus({ preventScroll: true });
       ui.stage.setPointerCapture(event.pointerId);
     }
+    buttons = event.buttons;
     pointer = { x: event.clientX, y: event.clientY };
   }
 
   function debug() {
-    const view = state && {
-      trainBounds,
-      player: scene.project(state.player.x, state.player.z, .75),
+    if (!state) return { ...feed.stats(), render: scene.stats(), state: { phase } };
+    const cars = [state.player, ...state.rivals];
+    const carInfo = c => ({
+      id: c.id, name: copy.courierName(c.name), rank: state.ranking.indexOf(c.id) + 1,
+      banked: c.banked, target: c.target, crashed: c.crashed, invulnerable: c.invulnerable,
+      mode: c.mode, x: c.x, z: c.z, heading: c.heading, tail: c.tail.length, boost: c.boost, boosting: c.boosting,
+      drift: { ...c.drift }, driftBoostLeft: c.driftBoostLeft, kills: c.kills, crashes: c.crashes,
+      topSpeed: VEHICLES[c.vehicle].speed * c.traits.speed, speed: c.speed,
+      delivering: c.delivering && { ...c.delivering },
+    });
+    const view = {
+      trainBounds, player: scene.project(state.player.x, state.player.z, .75),
+      cars: cars.map(c => scene.project(c.x, c.z, .75)),
       mailboxes: MAILBOXES.map(b => scene.project(b.x, b.z, 1.4)),
       letters: state.letters.map(l => scene.project(l.x, l.z, .45)),
       tail: state.player.tail.map(l => scene.project(l.x, l.z, .45)),
     };
-    const retired = state?.rivals.concat(state.player).filter(c => c.eliminated)
-      .sort((a, b) => b.eliminatedAt - a.eliminatedAt) ?? [];
-    const standings = state && [...state.ranking, ...retired.map(c => c.id)];
-    return { ...feed.stats(), render: scene.stats(), state: !state ? { phase } : {
-      phase, shiftLeft: state.shiftLeft, tick: state.tick, shift: state.shift, score: state.score,
-      tail: state.player.tail.length, cargo: state.player.cargo.length, rivals: state.rivals.length,
-      letters: state.letters.length, gold: state.letters.filter(l => l.gold).length, gates: state.gates.length,
-      player: { x: state.player.x, z: state.player.z }, over: state.over,
-      ranking: [...state.ranking], result: state.result, report: state.over ? summary(state) : null,
-      cars: [state.player, ...state.rivals].map(c => ({ id: c.id, name: copy.courierName(c.name),
-        rank: standings.indexOf(c.id) + 1, target: c.target, stun: c.stun, eliminated: c.eliminated,
-        mode: c.mode, x: c.x, z: c.z, tail: c.tail.length, shiftScore: c.shiftScore })),
-      stats: { steals: state.stats.steals, stolen: state.stats.stolen }, scattered: state.scattered.length,
-      delivered: state.delivered, lastDelivery, view,
+    return { ...feed.stats(), render: scene.stats(), state: {
+      phase, time: state.time, timeLeft: state.timeLeft, tick: state.tick, score: state.score, rush: state.rush,
+      tail: state.player.tail.length, hotBox: state.hotBox, letters: state.letters.length,
+      gold: state.letters.filter(l => l.gold).length, over: state.over,
+      ranking: [...state.ranking], report: state.over ? summary(state) : null,
+      cars: cars.map(carInfo), player: carInfo(state.player), scattered: state.scattered.length,
+      stats: { crashes: cars.reduce((n, c) => n + c.crashes, 0) }, lastDelivery, visual: { ...loop.visual }, view,
     } };
   }
 
@@ -238,21 +268,29 @@ export function mount(container, ctx) {
       sorterStep(steps, until) {
         if (phase !== 'playing') return;
         frozen = steps > 0;
-        loop.reset();
-        const delivered = state.delivered, steals = state.stats.steals;
+        if (!frozen) loop.reset();
+        const delivered = lastDelivery, kills = state.player.kills;
         for (let i = 0; i < Math.min(600, steps) && phase === 'playing'; i++) {
           step();
-          if (until === 'tail' && state.player.cargo.length >= 6 || until === 'delivery' && delivered < state.delivered
-              || until === 'steal' && state.stats.steals > steals || until === 'gate' && state.gates.length) break;
+          if (until === 'tail' && state.player.tail.length >= 6 || until === 'delivery' && delivered !== lastDelivery
+              || until === 'kill' && state.player.kills > kills) break;
         }
         draw(1);
+      },
+      sorterFrame(milliseconds) {
+        if (phase !== 'playing') return;
+        frozen = true;
+        const alpha = loop.elapse(Math.max(0, Math.min(1000, milliseconds)) / 1000);
+        draw(alpha, loop.visual.hitstopLeft > 0 && loop.visual.dt === 0);
       },
       sorterLoadTest() {
         if (phase !== 'playing') return;
         frozen = false;
         previous = state = loadTestRun(state);
         auto = null;
-        objective = goal(state);
+        clearControls();
+        scene.reset();
+        ui.reset();
         draw(1);
       },
     };
@@ -261,29 +299,25 @@ export function mount(container, ctx) {
   }
 
   function jump(target) {
-    if (phase !== 'playing') return;
-    const staged = ['threat', 'bump', 'scramble'].includes(target);
-    const end = target === 'champion' || target === 'eliminated';
-    if (!staged && !end && !(Number.isInteger(target) && target >= state.shift && target <= 5)) return;
+    if (phase !== 'playing' || !['drive', 'drift', 'threat', 'kill', 'crash', 'delivery', 'sprint', 'result'].includes(target)) return;
     frozen = true;
     auto = null;
     clearControls();
     scene.reset();
-    if (staged) {
-      previous = state = prepareCapture(state, target);
-      objective = goal(state);
-      ui.update(phase, state, objective);
-      step({});
-      // 撞车保留半秒眩晕，收班给附近车辆一次重新选择散信的机会。
-      const frames = target === 'scramble' ? 20 : target === 'bump' ? 5 : 0;
-      for (let i = 0; i < frames; i++) step({});
-    } else {
-      while (!state.over && (end || state.shift < target)) {
-        previous = state = prepareCapture(state, target);
-        step({});
+    ui.reset();
+    previous = state = prepareCapture(state, target);
+    draw(1);
+    if (target === 'drift') {
+      // 沿街过一个宽弯，让长车尾跟随真实的漂移轨迹。
+      for (let i = 1; i <= 120; i++) {
+        const angle = i * .03;
+        step({ steer: { x: Math.cos(angle), z: Math.sin(angle) }, boost: true, drift: true });
       }
+    } else if (target === 'delivery') {
+      for (let i = 0; i < 92; i++) step({});
+    } else if (target !== 'drive' && target !== 'threat') {
+      step({});
     }
-    objective = goal(state);
     draw(1);
   }
 
@@ -301,7 +335,12 @@ export function mount(container, ctx) {
   try {
     ctx.signal.addEventListener('abort', dispose, { once: true });
     ui = createSorterUI(container, copy, {
-      pause, resume, restart,
+      pause, resume, restart, reduced,
+      toggleReduced() {
+        reducedPreference = !reducedPreference;
+        try { localStorage.setItem('arc-sorter-reduced', String(reducedPreference)); } catch { /* 本局仍然生效。 */ }
+        syncMotion();
+      },
       exit() {
         const back = container.closest('dialog.minigame')?.querySelector(':scope > header > button');
         if (back) back.click();
@@ -311,12 +350,14 @@ export function mount(container, ctx) {
       mute() { container.closest('dialog.minigame')?.querySelector('.minigame-mute')?.click(); },
     });
     audio = createSorterAudio(ctx, signal);
-    const offMute = ctx.onMute(() => { if (phase === 'paused') ui.update(phase, state, objective); });
+    const offMute = ctx.onMute(() => { if (phase === 'paused') ui.update(phase, state); });
     signal.addEventListener('abort', offMute, { once: true });
-    scene = createSorterScene(ui.stage, copy);
+    scene = createSorterScene(ui.stage, copy, reduced);
     if (!scene) throw new Error('无法创建邮局街区场景');
     feed = createSorterFeed({ ...ctx, signal }, { readCache: () => ctx.readVenueRecent('post') });
     if (capture) installCapture();
+    listen(motion, 'change', syncMotion);
+    syncMotion();
     observer = new ResizeObserver(() => draw(1));
     observer.observe(ui.stage);
     listen(window, 'blur', () => { focusLost = true; pause(); });
@@ -327,8 +368,9 @@ export function mount(container, ctx) {
     listen(ui.root, 'pointerdown', () => audio.wake(), { capture: true });
     listen(ui.stage, 'pointerdown', point);
     listen(ui.stage, 'pointermove', point);
-    for (const type of ['pointerleave', 'pointercancel', 'pointerup']) {
-      listen(ui.stage, type, () => { pointer = null; });
+    listen(ui.stage, 'contextmenu', e => e.preventDefault());
+    for (const type of ['pointerleave', 'pointercancel', 'lostpointercapture', 'pointerup']) {
+      listen(ui.stage, type, () => { pointer = null; buttons = 0; });
     }
     frame = requestAnimationFrame(animate);
     void feed.load().then(replay => {

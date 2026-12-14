@@ -1,100 +1,132 @@
 import { VEHICLES, street, fitToStreet } from './world.js';
 
 export const STEP = 1 / 60;
-export const SPACING = 1.6;
-// 半格采一个轨迹点，保留满级长龙所需的整段路。
-const SAMPLE = SPACING / 2;
-const RING = 88;
-export function vehicle(id, x, z, model = 0, name = 'player', traits = { speed: 1, turn: 1, acceleration: 1, cooldown: 1.2 }) {
-  return {
-    id, x, z, vehicle: model, heading: 0, vx: 0, vz: 0, speed: 0,
-    dashLeft: 0, cooldown: 0, capacity: 24, cargo: [], tail: [],
-    trail: Array.from({ length: RING }, () => ({ x, z })), head: 0, remainder: 0,
-    name, traits, stun: 0, eliminated: false, eliminatedAt: null, shiftScore: 0, totalScore: 0,
-    target: null, grudge: { by: null, until: -Infinity }, streak: 0, lastSteal: -Infinity,
-    mode: id ? 'collect' : 'player', decisionIn: 0, aim: null, contacts: 0,
+export const CAPACITY = 80;
+export const TRAIL_STEP = .35;
+const RING = 165;
+const EPS = 1e-9;
+const noDrift = { tier: 0, seconds: 0 };
+
+export function vehicle(id, x, z, name = 'player', traits = { speed: 1, turn: 1 }) {
+  const car = {
+    id, name, traits, x, z, vehicle: 0, heading: 0, speed: 0, vx: 0, vz: 0,
+    trail: Array.from({ length: RING }, (_, i) => ({ x: x - Math.min(7, RING - 1 - i) * TRAIL_STEP, z })),
+    head: RING - 1, remainder: 0, cargo: [], tail: [], boost: 1, boosting: false,
+    rest: 0, burnTime: 0, drift: noDrift, driftBoostLeft: 0,
+    stun: 0, bumpPartner: null, crashed: 0, invulnerable: 0, banked: 0, delivering: null,
+    target: null, mode: id ? 'collect' : 'player', decisionIn: 0, aim: null, avoidAt: null, evasion: null,
+    wantsBoost: false, wantsDrift: false, kills: 0, crashes: 0, longest: 3,
   };
+  // 配发信只作为游戏货物，用负编号与真实回放的信件区分。
+  car.cargo = Array.from({ length: 3 }, (_, i) => ({ id: -(id * 3 + i + 1), bag: 'other', gold: false }));
+  updateTail(car);
+  return car;
 }
 
-export const size = l => l.tier === 'large' ? 3 : 1;
 export function updateTail(car) {
-  let i = 0;
-  // 在第一格之前预留半格或一格牵引距离，避免信封钻入放大的车身。
-  const hitch = car.vehicle >= 2 ? 2 : 1;
-  const tail = [];
-  for (const mail of car.cargo) {
-    for (let n = 0; n < size(mail); n++) {
-      const index = (car.head - (++i * 2 + hitch) + RING) % RING;
-      const a = car.trail[index], b = car.trail[(index + 1) % RING];
-      const t = car.remainder / SAMPLE;
-      tail.push({ id: mail.id, bag: mail.bag, tier: mail.tier, gold: mail.gold,
-        x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
-    }
+  const n = car.cargo.length;
+  const model = n >= 45 ? 3 : n >= 25 ? 2 : n >= 10 ? 1 : 0;
+  if (car.vehicle !== model) {
+    car.vehicle = model;
+    Object.assign(car, fitToStreet(car, VEHICLES[model].radius));
   }
-  car.tail = tail;
+  car.longest = Math.max(car.longest, n);
+  const { spacing, radius } = VEHICLES[model];
+  car.tail = car.cargo.map((mail, i) => {
+    const behind = (radius + (i + 1) * spacing - car.remainder) / TRAIL_STEP;
+    const steps = Math.ceil(behind);
+    const index = (car.head - steps + RING) % RING;
+    const a = car.trail[index], b = car.trail[(index + 1) % RING], t = steps - behind;
+    return { id: mail.id, bag: mail.bag, gold: mail.gold, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+  });
 }
 
-function trace(car, x, z) {
+export function cancelDrift(car) {
+  car.drift = noDrift;
+  car.driftBoostLeft = 0;
+}
+
+export function drive(car, input, events) {
+  if (car.stun > 0) {
+    cancelDrift(car);
+    car.boosting = false;
+    return false;
+  }
+  const model = VEHICLES[car.vehicle], top = model.speed * car.traits.speed;
+  const moving = input.steer && (input.steer.x || input.steer.z);
+  const diff = moving ? Math.atan2(input.steer.z, input.steer.x) - car.heading : 0;
+  const angle = Math.atan2(Math.sin(diff), Math.cos(diff));
+  const drifting = input.drift && Math.abs(angle) > .025 && car.speed >= .6 * top;
+  if (drifting) {
+    const seconds = car.drift.seconds + STEP;
+    const tier = seconds + EPS >= 1.8 ? 3 : seconds + EPS >= 1.1 ? 2 : seconds + EPS >= .5 ? 1 : 0;
+    if (tier > car.drift.tier) events.push({ type: 'driftTier', id: car.id, tier });
+    car.drift = { seconds, tier };
+  } else if (input.drift) {
+    car.drift = noDrift;
+  } else if (car.drift.seconds) {
+    const { tier } = car.drift;
+    if (tier) {
+      car.driftBoostLeft = [0, .5, .9, 1.4][tier];
+      car.boost = Math.min(1, car.boost + [0, .2, .35, .5][tier]);
+      events.push({ type: 'driftRelease', id: car.id, tier, duration: car.driftBoostLeft });
+    }
+    car.drift = noDrift;
+  }
+
+  const free = car.driftBoostLeft > EPS;
+  const boost = !free && !!(input.boost || input.dash) && car.cargo.length > 0;
+  if ((boost || free) && !car.boosting) events.push({ type: 'boostStart', id: car.id, x: car.x, z: car.z });
+  car.boosting = boost || free;
+  let burn = false;
+  if (boost) {
+    car.rest = 0;
+    if (car.boost > EPS) car.boost = Math.max(0, car.boost - STEP / 3);
+    else {
+      car.burnTime += STEP;
+      if (car.burnTime + EPS >= .25) { car.burnTime = 0; burn = true; }
+    }
+  } else if (free) {
+    car.rest = car.burnTime = 0;
+  } else {
+    car.burnTime = 0;
+    car.rest += STEP;
+    if (car.rest > .5 + EPS) car.boost = Math.min(1, car.boost + STEP / 4);
+  }
+  const turn = model.turn * car.traits.turn * STEP / (drifting ? .65 : 1);
+  car.heading += Math.max(-turn, Math.min(turn, angle));
+  const desired = top * (free ? 1.5 : boost ? 1.65 : moving ? 1 : 0);
+  const increment = boost ? top * 1.65 / 7 : model.acceleration * STEP;
+  car.speed = free ? desired : car.speed + Math.max(-increment, Math.min(increment, desired - car.speed));
+  const direction = Math.atan2(car.vz, car.vx);
+  const slip = car.heading - direction;
+  const travel = car.heading - Math.atan2(Math.sin(slip), Math.cos(slip)) * (drifting ? .35 : .12);
+  car.vx = Math.cos(travel) * car.speed;
+  car.vz = Math.sin(travel) * car.speed;
+  car.driftBoostLeft = Math.max(0, car.driftBoostLeft - STEP);
+  return burn;
+}
+
+export function move(car) {
+  const { x, z } = car, r = VEHICLES[car.vehicle].radius;
+  const nx = x + car.vx * STEP, nz = z + car.vz * STEP;
+  if (street(nx, z, r)) car.x = nx;
+  if (street(car.x, nz, r)) car.z = nz;
+  if (car.x !== nx || car.z !== nz) {
+    if (car.x !== nx) car.vx = 0;
+    if (car.z !== nz) car.vz = 0;
+    car.speed = Math.hypot(car.vx, car.vz);
+    cancelDrift(car);
+  }
   const dx = car.x - x, dz = car.z - z, length = Math.hypot(dx, dz);
   if (!length) return;
-  if (car.remainder + length >= SAMPLE) {
+  if (car.remainder + length >= TRAIL_STEP) {
     car.trail = car.trail.slice();
-    for (let d = SAMPLE - car.remainder; d <= length; d += SAMPLE) {
+    for (let d = TRAIL_STEP - car.remainder; d <= length; d += TRAIL_STEP) {
       car.head = (car.head + 1) % RING;
       car.trail[car.head] = { x: x + dx * d / length, z: z + dz * d / length };
     }
   }
-  car.remainder = (car.remainder + length) % SAMPLE;
+  car.remainder = (car.remainder + length) % TRAIL_STEP;
   updateTail(car);
-}
-
-export function changeVehicle(car, model) {
-  if (car.vehicle === model) return;
-  car.vehicle = model;
-  const { x, z } = car;
-  const radius = VEHICLES[model].radius;
-  if (!street(x, z, radius)) {
-    Object.assign(car, fitToStreet(car, radius));
-    trace(car, x, z);
-  }
-}
-
-export function drive(car, steer, dash, cooldown, events) {
-  const model = VEHICLES[car.vehicle];
-  if (car.stun > 0) return;
-  if (dash && car.cooldown <= 0) {
-    car.dashLeft = .4;
-    car.cooldown = cooldown;
-    events.push({ type: 'dash', id: car.id, x: car.x, z: car.z });
-  }
-  const moving = steer && (steer.x || steer.z);
-  if (moving) {
-    const diff = Math.atan2(steer.z, steer.x) - car.heading;
-    const angle = Math.atan2(Math.sin(diff), Math.cos(diff));
-    const turn = model.turn * STEP * car.traits.turn;
-    car.heading += Math.max(-turn, Math.min(turn, angle));
-  }
-  const heavy = car.cargo.some(l => l.tier === 'large');
-  const maximum = model.speed * (heavy ? .85 : 1) * car.traits.speed;
-  const acceleration = model.acceleration * STEP * car.traits.acceleration;
-  const desired = car.dashLeft > 0 ? maximum * 2 : moving ? maximum : 0;
-  car.speed += Math.max(-acceleration, Math.min(car.dashLeft > 0 ? desired : acceleration, desired - car.speed));
-  // 速度方向略滞后于车头，松手后保留惯性。
-  const direction = Math.atan2(car.vz, car.vx);
-  const diff = car.heading - direction;
-  const slip = car.speed ? Math.atan2(Math.sin(diff), Math.cos(diff)) * .25 : 0;
-  car.vx = Math.cos(car.heading - slip) * car.speed;
-  car.vz = Math.sin(car.heading - slip) * car.speed;
-}
-
-export function move(car, dt) {
-  const { x, z } = car, r = VEHICLES[car.vehicle].radius;
-  const nx = x + car.vx * dt, nz = z + car.vz * dt;
-  if (street(nx, z, r)) car.x = nx;
-  if (street(car.x, nz, r)) car.z = nz;
-  trace(car, x, z);
-}
-
-export function tonnage(car, perks) {
-  return car.tail.length + (car.dashLeft > 0 ? 4 : 0) + (car.id === 0 ? 3 * perks.tonnage : 0);
 }

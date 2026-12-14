@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEP, createRun, advance } from '../src/minigames/sorter/rules.js';
-import { loadTestRun } from '../src/minigames/sorter/capture.js';
+
 import * as driver from '../src/minigames/sorter/driver.js';
 
 test('120 Hz 每半步更新插值，长帧最多八步，暂停后不补时间', () => {
@@ -21,49 +21,76 @@ test('120 Hz 每半步更新插值，长帧最多八步，暂停后不补时间'
 
 const pool = Array.from({ length: 30 }, (_, at) => ({ bag: 'EUR', tier: 'small', at }));
 
-test('自动驾驶只向前方八米内能切最多货物的位置冲刺', () => {
-  const state = createRun({ pool });
-  const car = state.player;
-  car.x = car.z = car.heading = 0;
-  state.letters = [{ x: 0, z: 3 }];
-  const bot = driver.createAutopilot();
-  const rival = state.rivals[0];
-  rival.tail = Array.from({ length: 5 }, (_, i) => ({ x: 7 - i, z: 0 }));
-  assert.deepEqual(bot(state), { dash: true, steer: { x: 7, z: 0 } });
-  rival.eliminated = true;
-  assert.deepEqual(bot(state), { dash: false, steer: { x: 0, z: 3 } });
+test('击翻只冻结画面七十毫秒，大龙与自身翻车按墙钟减速', () => {
+  const loop = driver.createStepper(() => steps++);
+  let steps = 0;
+  loop.frame(0);
+  loop.impact({ type: 'crash', victim: 1, by: 0, letters: 24 });
+  for (let i = 1; i <= 4; i++) {
+    loop.frame(i * 1000 / 60);
+    assert.equal(loop.visual.dt, 0);
+  }
+  assert.equal(steps, 1);
+  loop.frame(500);
+  assert.ok(loop.visual.dt > 0 && loop.visual.slowLeft === 0);
+  loop.impact({ type: 'crash', victim: 0, by: 1, letters: 3 });
+  assert.equal(loop.visual.slowLeft, .4);
+  assert.equal(loop.visual.hitstopLeft, 0);
+  loop.reset();
+  loop.impact({ type: 'crash', victim: 0, by: 1, letters: 3 }, true);
+  assert.equal(loop.visual.slowLeft, 0);
 });
 
-test('进攻机器人实际完成投递与截胡', () => {
+test('进攻自动驾驶用本局信件存分，并参与真实翻车', () => {
   let state = createRun({ seed: 1, pool });
   const drive = driver.createAutopilot();
-  while (!state.over && !(state.delivered && state.stats.steals)) {
-    state = advance(state, drive(state)).state;
+  let delivered = false, crashed = false;
+  while (!state.over && !(delivered && crashed)) {
+    const result = advance(state, drive(state));
+    state = result.state;
+    for (const event of result.events) {
+      drive.event?.(event, state.tick);
+      delivered ||= event.type === 'deliver' && event.id === 0;
+      crashed ||= event.type === 'crash' && (event.by === 0 || event.victim === 0);
+    }
   }
-  assert.ok(state.delivered > 0 && state.stats.steals > 0);
+  assert.ok(delivered && crashed);
 });
 
-test('满载拍摄保留六种驾驶身份，每辆车二十四格，街上三十封', () => {
-  const state = createRun({ seed: 1, pool });
-  const full = loadTestRun(state);
-  assert.equal(full.letters.length, 30);
-  assert.deepEqual(full.rivals.map(c => c.name), state.rivals.map(c => c.name));
-  assert.ok([full.player, ...full.rivals].every(c => c.tail.length === 24 && !c.eliminated));
-  assert.ok(advance(full).state.tick > 0);
-});
-
-test('拍摄夹具让碰撞和下岗散信由下一步规则判定', async () => {
-  const { prepareCapture } = await import('../src/minigames/sorter/capture.js');
-  assert.equal(typeof prepareCapture, 'function');
+test('满载实景八车各四十封、地面六十封，击翻与翻车由真实碰撞产生', async () => {
+  const { loadTestRun, prepareCapture } = await import('../src/minigames/sorter/capture.js');
   const start = createRun({ seed: 1, pool });
-  const threat = advance(prepareCapture(start, 'threat'));
-  assert.ok(threat.events.some(e => e.type === 'scatter' && e.victim === 0 && e.attacker === 2));
-  assert.equal(threat.state.rivals[1].target, 0);
-  const bump = advance(prepareCapture(start, 'bump'));
-  assert.ok(bump.events.some(e => e.type === 'bump' && e.stunned));
-  const scramble = advance(prepareCapture(start, 'scramble'));
-  assert.ok(scramble.events.some(e => e.type === 'eliminate' && e.id === 5));
-  assert.ok(scramble.state.scattered.length > 0);
-  assert.equal(start.shift, 1);
-  assert.ok(start.rivals.every(c => c.cargo.length === 0));
+  const load = loadTestRun(start);
+  assert.equal(load.letters.length, 60);
+  assert.ok([load.player, ...load.rivals].every(c => c.tail.length === 40));
+  let frame = load;
+  for (let i = 0; i < 31; i++) {
+    frame = advance(frame).state;
+    assert.equal(frame.letters.length, 60, '满载采样的前半秒应持续有六十封地面信');
+  }
+  for (const kind of ['kill', 'crash']) {
+    const { events, state } = advance(prepareCapture(start, kind));
+    const hit = events.find(e => e.type === 'crash' && (kind === 'kill' ? e.by === 0 : e.victim === 0));
+    assert.ok(hit?.letters >= 20);
+    assert.ok(state.scattered.length >= 20);
+  }
+  assert.equal(start.player.tail.length, 3);
+});
+
+test('跳转后长龙在街面沿车后方展开', async () => {
+  const { prepareCapture } = await import('../src/minigames/sorter/capture.js');
+  const { street, distance2, MAILBOXES } = await import('../src/minigames/sorter/world.js');
+  const start = createRun({ seed: 1, pool });
+  for (const kind of ['drive', 'drift', 'threat', 'kill', 'crash', 'delivery']) {
+    for (const box of MAILBOXES) {
+      const s = prepareCapture({ ...start, hotBox: box.id }, kind);
+      for (const car of [s.player, ...s.rivals]) {
+        for (const [i, p] of car.tail.entries()) {
+          assert.ok(street(p.x, p.z, .35), kind + ' 长龙应位于街面');
+          assert.ok(car.tail.slice(0, i).every(q => distance2(p, q) > .4 ** 2), kind + ' 长龙不能折叠');
+          assert.ok(distance2(car, p) > 1, kind + ' 长龙不能盘回车身');
+        }
+      }
+    }
+  }
 });

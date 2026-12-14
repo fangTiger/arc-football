@@ -24,59 +24,44 @@ test('结算时间范围只重复跨日的日期（中英）', () => {
   }
 });
 
-test('中英文使用新游戏名、驾驶说明和投递目标', () => {
-  for (const [lang, name, pickup, destination, next] of [
-    ['zh', '极速邮差', '去捡信', '去 EUR 邮筒', '再捡 2 封到 ×3'],
-    ['en', 'Mail Rush', 'Pick up mail', 'Head to the EUR mailbox', '2 more letters for ×3'],
-  ]) {
+test('双语开局交代长龙对撞、加速和漂移，七位对手姓名完整', () => {
+  for (const lang of ['zh', 'en']) {
     const copy = sorterCopy(lang);
-    assert.equal(copy.name, name);
+    assert.equal(copy.name, lang === 'zh' ? '极速邮差' : 'Mail Rush');
     assert.match(copy.controls, /WASD/);
-    assert.match(copy.controls, lang === 'zh' ? /空格冲刺/ : /Space to dash/);
-    assert.equal(copy.pickup, pickup);
-    assert.equal(copy.destination('EUR'), destination);
-    assert.equal(copy.next(2, 3), next);
+    assert.match(copy.controls, /Shift/);
     assert.match(copy.controls, /Esc/);
-  }
-});
-
-test('每个连送档只报本次得分，收班冲刺标明投递倍率', () => {
-  for (const [lang, labels] of [['zh', ['三连送！', '六连送！', '十连送！']], ['en', ['Triple delivery!', 'Six in one!', 'Ten in one!']]]) {
-    const copy = sorterCopy(lang);
-    for (const [i, count] of [3, 7, 12].entries()) {
-      assert.equal(copy.delivery({ count, score: 180 }), labels[i] + ' +180');
-    }
+    assert.match(copy.controls, /左键|left/i);
+    assert.match(copy.controls, /右键|right/i);
+    assert.match(copy.rules, /捡信变长 · 别撞别人车尾 · 引别人撞你 · 进邮筒存分|tail.*mailbox/i);
+    assert.match(copy.courierName('nightOwl'), /夜猫子|Night Owl/);
+    assert.match(copy.courierName('hothead'), /愣头青|Hothead/);
+    assert.match(copy.targeted('hunter'), /截胡王在截你|Interceptor is cutting you off/);
     assert.match(copy.bellRush, /×1\.5/);
   }
 });
 
-test('五个对手、决赛与警示用玩家选定的语言显示', () => {
-  const keys = ['grinder', 'hunter', 'camper', 'racer', 'uncle'];
-  for (const [lang, names, final, warning] of [
-    ['zh', ['卷王', '截胡王', '老油条', '飙车仔', '佛系大叔'], '第 5 班 · 决赛 1v1', '截胡王盯上你了'],
-    ['en', ['Grinder', 'Interceptor', 'Old Fox', 'Speed Kid', 'Chill Uncle'], 'Shift 5 · Final 1v1', 'Interceptor is after you!'],
-  ]) {
-    const copy = sorterCopy(lang);
-    assert.deepEqual(keys.map(key => copy.courierName(key)), names);
-    assert.equal(copy.shift(5), final);
-    assert.equal(copy.targeted('hunter'), warning);
-    assert.ok(copy.perks.tonnage);
-    assert.equal(copy.eliminated('uncle').includes(names.at(-1)), true);
-  }
-});
-
-test('结算复盘对应实际成因，同分淘汰也有解释', () => {
-  const params = { place: 4, nemesis: 'hunter', stolen: 3, revenges: 2, biggest: 7 };
+test('击翻、翻车和差一点的文案包含实际人名、封数与分差', () => {
   for (const lang of ['zh', 'en']) {
     const copy = sorterCopy(lang);
-    const keys = ['chainLegend', 'postalKing', 'revenge', 'scatter', 'biggest', 'empty'];
+    assert.ok(copy.kill('grinder').includes(copy.courierName('grinder')));
+    assert.ok(copy.crash('hunter', 37).includes(copy.courierName('hunter')));
+    assert.match(copy.crash('hunter', 37), /37/);
+    const gap = (place, nearMiss, worstCrash) => copy.nearMiss({ place, nearMiss, worstCrash, neighbor: 'grinder' });
+    const crash = { time: 94.4, letters: 3 };
+    assert.equal(gap(1, 35, crash), lang === 'zh' ? '领先第 2 名 35 分' : 'Won by 35 points');
+    assert.equal(gap(4, 30, crash), lang === 'zh' ? '差一点 · 第 94 秒那次翻车掉了 3 封，不然能超过卷王'
+      : 'Photo finish · You lost 3 letters in the wipeout at 94s. You could have passed Grinder.');
+    for (const [n, loss] of [[31, crash], [15, null], [0, null]]) {
+      assert.equal(gap(4, n, loss), lang === 'zh' ? '离第 3 名还差 ' + n + ' 分' : n + ' points behind 3rd');
+    }
+    const params = { place: 4, nemesis: 'hunter', biggest: 42 };
+    const keys = ['chainLegend', 'postalKing', 'scatter', 'biggest', 'empty'];
     const lines = keys.map(key => copy.recap({ key, params }));
     assert.equal(new Set(lines).size, keys.length);
     assert.ok(lines.every(line => line && !line.includes('undefined')));
-    assert.ok(lines[3].includes(copy.courierName('hunter')));
-    assert.match(copy.nearMiss(3, 35), /3.*35|35.*3/);
-    assert.match(copy.nearMiss(1, 0), /同分|tie/i);
-    assert.equal(copy.place(1), lang === 'zh' ? '第 1 名' : '1st');
+    assert.ok(lines[2].includes(copy.courierName('hunter')));
+    assert.ok(lines[3].includes('42'));
   }
 });
 
@@ -85,16 +70,4 @@ test('重复时按开局样本数量说明真实回放，实时新增不改变�
   const data = { real: 31, sinceMs: 1000, untilMs: 60000, looped: true };
   assert.match(copy.data({ ...data, sample: 29 }, 60000).at(-1), /不足 30 封/);
   assert.match(copy.data({ ...data, sample: 30 }, 60000).at(-1), /已全部用完/);
-});
-
-test('每班名次以当班下岗名次或夺冠收尾（中英）', () => {
-  for (const [lang, out, first, win] of [
-    ['zh', '1 → 1 → 第 4 名下岗', '第 6 名下岗', '1 → 1 → 1 → 1 → 夺冠'],
-    ['en', '1 → 1 → out in 4th', 'out in 6th', '1 → 1 → 1 → 1 → Champion'],
-  ]) {
-    const copy = sorterCopy(lang);
-    assert.equal(copy.historyText([1, 1, 4], 'eliminated'), out);
-    assert.equal(copy.historyText([6], 'eliminated'), first);
-    assert.equal(copy.historyText([1, 1, 1, 1, 1], 'champion'), win);
-  }
 });

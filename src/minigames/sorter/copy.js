@@ -1,8 +1,8 @@
 export const sorterName = { zh: '极速邮差', en: 'Mail Rush' };
 
 const names = {
-  zh: { player: '你', grinder: '卷王', hunter: '截胡王', camper: '老油条', racer: '飙车仔', uncle: '佛系大叔' },
-  en: { player: 'You', grinder: 'Grinder', hunter: 'Interceptor', camper: 'Old Fox', racer: 'Speed Kid', uncle: 'Chill Uncle' },
+  zh: { player: '你', grinder: '卷王', hunter: '截胡王', camper: '老油条', racer: '飙车仔', uncle: '佛系大叔', nightOwl: '夜猫子', hothead: '愣头青' },
+  en: { player: 'You', grinder: 'Grinder', hunter: 'Interceptor', camper: 'Old Fox', racer: 'Speed Kid', uncle: 'Chill Uncle', nightOwl: 'Night Owl', hothead: 'Hothead' },
 };
 
 export function courierName(name, lang) {
@@ -10,39 +10,38 @@ export function courierName(name, lang) {
 }
 
 const zh = {
-  name: sorterName.zh, best: '本会话最好名次', countdown: n => '收班倒计时 ' + n + ' 秒', tail: '车尾', dash: '冲刺',
+  name: sorterName.zh, time: '剩余时间', banked: '已存分', tail: '车尾', boost: '加速', burning: '烧信中', drift: '漂移',
+  tiers: ['待蓄力', '蓝 · I', '橙 · II', '紫 · III'], charging: '蓄力中', boostSeconds: n => n + ' 秒',
   pause: '暂停', paused: '已暂停', resume: '继续', restart: '重新开始', retry: '再来一局（R）', exit: '回到游戏厅',
-  loading: '正在读取邮局信件…', mute: '静音', unmute: '打开声音',
-  controls: 'WASD / 方向键 / 鼠标开车 · 空格冲刺 · 同色信送进同色邮筒 · Esc 暂停',
-  rules: '切别人车尾能抢分。收班铃一响，本班分最低的邮差下岗。',
-  pickup: '去捡信', destination: bag => '去 ' + bag + ' 邮筒', next: (n, m) => '再捡 ' + n + ' 封到 ×' + m,
-  gold: '金色信', rush: bag => '爆单！' + bag, final: '决赛 1v1', bellRush: '收班冲刺 ×1.5',
+  loading: '正在读取邮局信件…', mute: '静音', unmute: '打开声音', lessMotion: '减少动态效果',
+  controls: 'WASD / 方向键 / 鼠标指向开车 · 按住空格 / 左键加速 · 按住 Shift / 右键转弯漂移 · Esc 暂停',
+  rules: '捡信变长 · 别撞别人车尾 · 引别人撞你 · 进邮筒存分',
+  help: '加速条能撑 3 秒，用完再踩，每 0.25 秒烧一封信。转弯时按住漂移，看到火花就能松手提速，紫火的免费加速能持续 1.4 秒。停在任意邮筒圈内连续送信，40 封一单可达 ×3，热门邮筒再翻倍。',
+  gold: '金色信', hotLabel: '热门邮筒 ×2', previewLabel: '下个热门邮筒', recoveryLabel: '你的散落信',
+  hotChange: spot => spot + ' 号邮筒翻倍！', hotSoon: spot => '5 秒后 · ' + spot + ' 号邮筒翻倍',
+  bellRush: '收工冲刺 ×1.5', burst: bag => '爆单！' + bag + ' 来信', audit: (key, n) => '查岗！' + names.zh[key] + ' 掉了 ' + n + ' 封',
   liveLabel: (bag, edge = false) => (edge ? '实时 ' : '实时 · ') + bag,
-  shift: n => '第 ' + n + ' 班 · ' + ['早班', '午市', '晚高峰', '通宵', '决赛 1v1'][n - 1],
-  delivery({ count, score }) {
-    const label = count >= 10 ? '十连送！' : count >= 6 ? '六连送！' : count >= 3 ? '三连送！' : '送到了！';
-    return label + ' +' + score;
-  },
-  ranking: '本班排名', active: n => n + ' 车在场', driver: '邮差', points: '本班分', cutoff: '淘汰线',
-  margin: '距保级', danger: '危', grudge: '仇人', out: '下岗', fired: '下岗！', win: '夺冠！',
-  targeted: key => names.zh[key] + '盯上你了', eliminated: key => names.zh[key] + '下岗了',
-  steal: score => '截胡 +' + score, revenge: '复仇！+50', clutch: '绝地保级',
-  streak: n => n === 2 ? '双截' : n === 3 ? '三连截' : n + ' 连截',
-  nearMiss: (shift, points) => '第 ' + shift + ' 班' + (points ? '只差 ' + points + ' 分保级。' : '同分，最后拼车尾和车号惜败。'),
-  history: '每班名次', steals: '截胡', stolen: '被截', nemesis: '头号仇人', none: '没人截过你',
+  kill: key => '击翻 ' + names.zh[key] + '！', crash: (key, n) => '被 ' + names.zh[key] + ' 截了 · 掉了 ' + n + ' 封',
+  respawn: (seconds, n) => seconds + ' 秒后重生 · 地上还剩你的 ' + n + ' 封',
+  targeted: key => names.zh[key] + '在截你', rankUp: n => '↑ 第 ' + n + ' 名',
+  ranking: '实时排名', active: n => n + ' 车同场', driver: '邮差', points: '已存分',
+  receiving: '正在送信', delivered: '已送达', letters: n => n + ' 封', hotOrder: '热门 ×2',
+  settlement: '收工结算', kills: '击翻', crashes: '翻车', longest: '最长长龙', biggest: '最大一单',
+  nemesis: '头号仇人', none: '没人截过你', best: '本会话最好名次', pointsUnit: n => n + ' 分',
+  lead: n => '领先第 2 名 ' + n + ' 分',
+  behind: (rank, n) => '离第 ' + rank + ' 名还差 ' + n + ' 分',
+  close: (seconds, lost, rival) => '差一点 · 第 ' + seconds + ' 秒那次翻车掉了 ' + lost + ' 封，不然能超过' + rival,
   place: n => '第 ' + n + ' 名',
   recap({ key, params: p }) {
     switch (key) {
-      case 'chainLegend': return '每班都在前二，邮筒比你的闹钟还准。';
-      case 'postalKing': return '最后整条街只剩你一个，邮路可以用你的名字了。';
-      case 'revenge': return '反截了 ' + p.revenges + ' 次，你这车尾可不白借。';
-      case 'scatter': return names.zh[p.nemesis] + '盯上了你的尾货。这趟车被同行截了 ' + p.stolen + ' 次。';
-      case 'biggest': return '一趟塞进 ' + p.biggest + ' 封，邮筒今天也算吃饱了。';
-      default: return '路认熟了，下趟先给邮筒开个张。';
+      case 'chainLegend': return '三分钟车轮朝下，收工还坐头把交椅。';
+      case 'postalKing': return '信撒过，车翻过，头名还是你拿走。';
+      case 'scatter': return names.zh[p.nemesis] + '一打方向，你就给全街发了回快递。';
+      case 'biggest': return '一口气投了 ' + p.biggest + ' 封，邮筒都要松裤腰带了。';
+      default: return '街口都认熟了，下回记得带邮筒一起发财。';
     }
   },
-  titles: { intern: '实习邮差', rider: '骑手', goldCourier: '金牌邮差', postalKing: '邮政之王', chainLegend: '链上邮神' },
-  perks: { magnet: '扩大磁吸', tail: '加长车尾', dash: '冲刺快充', tonnage: '吨位 +3', keep: '撞散保信', parcel: '包裹加分' },
+  titles: { intern: '实习邮差', rider: '熟路骑手', goldCourier: '金牌邮差', postalKing: '邮政之王', chainLegend: '长龙邮神' },
   stars: n => n + ' 星',
   empty: '没有真实信件。',
   source: (n, m) => '本局信件来自 Arc 主网最近 ' + n + ' 分钟的真实刷卡记录（' + m + ' 封）。',
@@ -52,41 +51,38 @@ const zh = {
   bags: { EUR: 'EUR', USD: 'USD', GBP: 'GBP', SGD: 'SGD', other: '其他' },
 };
 const en = {
-  name: sorterName.en, best: 'Session best place', countdown: n => 'Shift ends in ' + n + 's', tail: 'Slots', dash: 'Dash',
+  name: sorterName.en, time: 'Time left', banked: 'Banked', tail: 'Tail', boost: 'Boost', burning: 'Burning mail', drift: 'Drift',
+  tiers: ['Ready', 'Blue · I', 'Amber · II', 'Violet · III'], charging: 'Charging', boostSeconds: n => n + ' s',
   pause: 'Pause', paused: 'Paused', resume: 'Resume', restart: 'Restart', retry: 'Play again (R)', exit: 'Back to the arcade',
-  loading: 'Reading mail from the post office…', mute: 'Mute', unmute: 'Turn sound on',
-  controls: 'WASD / arrows / mouse to drive · Space to dash · Match the mailbox color · Esc to pause',
-  rules: 'Cut a rival’s tail to score. When the bell rings, the lowest scorer is out.',
-  pickup: 'Pick up mail', destination: bag => 'Head to the ' + bag + ' mailbox',
-  next: (n, m) => n + ' more ' + (n === 1 ? 'letter' : 'letters') + ' for ×' + m,
-  gold: 'Gold mail', rush: bag => bag + ' mail rush!', final: 'Final 1v1', bellRush: 'Last call ×1.5',
+  loading: 'Reading mail from the post office…', mute: 'Mute', unmute: 'Turn sound on', lessMotion: 'Reduce motion',
+  controls: 'WASD / arrows / point mouse to steer · Hold Space / left click to boost · Hold Shift / right click while turning to drift · Esc to pause',
+  rules: 'Collect mail to grow your tail · Dodge rival tails · Lure rivals into yours · Bank mail at a mailbox',
+  help: 'Boost lasts 3 seconds. Keep holding with an empty gauge to burn one letter every 0.25 seconds. Drift through a turn and release on sparks for a free boost. Violet lasts longest. Stay in any mailbox circle to deliver. A batch of 40 earns ×3, doubled again at the hot mailbox.',
+  gold: 'Gold mail', hotLabel: 'Hot mailbox ×2', previewLabel: 'Next hot mailbox', recoveryLabel: 'Your dropped mail',
+  hotChange: spot => 'Mailbox ' + spot + ' pays double!', hotSoon: spot => 'In 5s · Mailbox ' + spot + ' pays double',
+  bellRush: 'Closing rush ×1.5', burst: bag => bag + ' mail rush!', audit: (key, n) => 'Spot check! ' + names.en[key] + ' lost ' + n,
   liveLabel: (bag, edge = false) => (edge ? 'Live ' : 'Live · ') + bag,
-  shift: n => 'Shift ' + n + ' · ' + ['Morning', 'Lunch rush', 'Rush hour', 'Night shift', 'Final 1v1'][n - 1],
-  delivery({ count, score }) {
-    const label = count >= 10 ? 'Ten in one!' : count >= 6 ? 'Six in one!' : count >= 3 ? 'Triple delivery!' : 'Delivered!';
-    return label + ' +' + score;
-  },
-  ranking: 'Shift standings', active: n => n + ' racing', driver: 'Courier', points: 'Pts', cutoff: 'Cut line',
-  margin: 'Safety margin', danger: 'AT RISK', grudge: 'Rival', out: 'Out', fired: 'Clocked out!', win: 'Champion!',
-  targeted: key => names.en[key] + ' is after you!', eliminated: key => names.en[key] + ' is out!',
-  steal: score => 'Intercept +' + score, revenge: 'Payback! +50', clutch: 'Last-second save!',
-  streak: n => n === 2 ? 'Double steal!' : n === 3 ? 'Triple steal!' : n + ' steals in a row!',
-  nearMiss: (shift, points) => points ? 'Just ' + points + ' points short of safety in shift ' + shift + '.'
-    : 'A tie in shift ' + shift + '. Tail length and car number broke it.',
-  history: 'Place by shift', steals: 'Steals', stolen: 'Times robbed', nemesis: 'Top rival', none: 'Nobody got you',
+  kill: key => names.en[key] + ' wiped out!', crash: (key, n) => names.en[key] + ' cut you off · ' + n + ' lost',
+  respawn: (seconds, n) => 'Respawn in ' + seconds + 's · ' + n + ' of yours on the road',
+  targeted: key => names.en[key] + ' is cutting you off', rankUp: n => '↑ #' + n,
+  ranking: 'Live standings', active: n => n + ' racing', driver: 'Courier', points: 'Banked',
+  receiving: 'Delivering', delivered: 'Delivered', letters: n => n + (n === 1 ? ' letter' : ' letters'), hotOrder: 'Hot ×2',
+  settlement: 'End of run', kills: 'Knockouts', crashes: 'Wipeouts', longest: 'Longest tail', biggest: 'Biggest delivery',
+  nemesis: 'Top rival', none: 'Nobody got you', best: 'Session best place', pointsUnit: n => n + ' pts',
+  lead: n => 'Won by ' + n + (n === 1 ? ' point' : ' points'),
+  behind: (rank, n) => n + (n === 1 ? ' point' : ' points') + ' behind ' + en.place(rank),
+  close: (seconds, lost, rival) => 'Photo finish · You lost ' + en.letters(lost) + ' in the wipeout at ' + seconds + 's. You could have passed ' + rival + '.',
   place: n => n + (['st', 'nd', 'rd'][n - 1] ?? 'th'),
   recap({ key, params: p }) {
     switch (key) {
-      case 'chainLegend': return 'Top two every shift. Even the mailboxes could set their clocks by you.';
-      case 'postalKing': return 'Last courier standing. They might as well name the route after you.';
-      case 'revenge': return 'You got your own back ' + p.revenges + (p.revenges === 1 ? ' time.' : ' times.') + ' That tail charges late fees.';
-      case 'scatter': return names.en[p.nemesis] + ' had an eye on your mail. Your tail got raided ' + p.stolen + (p.stolen === 1 ? ' time.' : ' times.');
-      case 'biggest': return p.biggest + ' letters through the slot in one go. That mailbox ate well.';
-      default: return 'Call it a scouting trip. Next shift, give a mailbox some business.';
+      case 'chainLegend': return 'First place, three minutes, all wheels still pointing down.';
+      case 'postalKing': return 'You left letters all over town and still took first. That’s service.';
+      case 'scatter': return names.en[p.nemesis] + ' took a turn. Suddenly the whole block had mail.';
+      case 'biggest': return p.biggest + ' letters in one gulp. That mailbox skipped dinner.';
+      default: return 'Scenic route today. Next time, take the mailboxes some business.';
     }
   },
-  titles: { intern: 'Trainee Courier', rider: 'Rider', goldCourier: 'Gold Courier', postalKing: 'Postal Royalty', chainLegend: 'Onchain Mail Legend' },
-  perks: { magnet: 'Mail magnet', tail: 'Longer tail', dash: 'Quick recharge', tonnage: 'Tonnage +3', keep: 'Keep more mail', parcel: 'Parcel bonus' },
+  titles: { intern: 'Trainee Courier', rider: 'Street Rider', goldCourier: 'Gold Courier', postalKing: 'Postal Royalty', chainLegend: 'Tail Legend' },
   stars: n => n + (n === 1 ? ' star' : ' stars'),
   empty: 'No real letters.',
   source: (n, m) => 'Letters in this round come from real card payment records on Arc Mainnet from the past ' + n + ' min (' + m + ' letters).',
@@ -105,11 +101,12 @@ export function sorterCopy(lang) {
   const copy = chinese ? zh : en;
   return {
     ...copy, courierName: name => courierName(name, lang), number: value => number.format(value),
-    historyText(history, result) {
-      const place = copy.place(history.at(-1));
-      const last = result === 'champion' ? (chinese ? '夺冠' : 'Champion')
-        : (chinese ? place + '下岗' : 'out in ' + place);
-      return [...history.slice(0, -1), last].join(' → ');
+    nearMiss({ place, nearMiss, worstCrash, neighbor }) {
+      if (place === 1) return copy.lead(nearMiss);
+      if (worstCrash?.letters > 0 && nearMiss <= worstCrash.letters * 10) {
+        return copy.close(Math.round(worstCrash.time), worstCrash.letters, courierName(neighbor, lang));
+      }
+      return copy.behind(place - 1, nearMiss);
     },
     data({ real, sinceMs, untilMs, looped, replayCount = real, sample = replayCount }, startedAt) {
       if (!real) return [copy.empty];

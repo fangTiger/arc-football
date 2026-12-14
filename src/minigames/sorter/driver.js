@@ -1,47 +1,46 @@
-import { STEP, goal } from './rules.js';
-import { MAILBOXES, VEHICLES, distance2, waypoint } from './world.js';
+import { STEP } from './rules.js';
+export { createAutopilot } from './autopilot.js';
 
+// 墙钟管理反馈时长，规则时钟始终只接受完整的 1/60 秒。
 export function createStepper(step) {
+  const visual = { time: 0, dt: 0, slowLeft: 0, hitstopLeft: 0 };
   let last = null, remainder = 0;
+  function clearEffects() {
+    visual.slowLeft = visual.hitstopLeft = 0;
+  }
+  function elapse(seconds) {
+    const dt = Math.max(0, seconds);
+    const slow = Math.min(dt, visual.slowLeft);
+    const held = Math.min(dt, visual.hitstopLeft);
+    visual.dt = dt - held;
+    visual.time += visual.dt;
+    visual.slowLeft = Math.max(0, visual.slowLeft - dt);
+    visual.hitstopLeft = Math.max(0, visual.hitstopLeft - dt);
+    remainder = Math.min(8 * STEP, remainder + dt - .65 * slow);
+    const steps = Math.floor((remainder + 1e-10) / STEP);
+    remainder = Math.max(0, remainder - steps * STEP);
+    for (let i = 0; i < steps; i++) step();
+    return remainder / STEP;
+  }
   return {
-    reset() { last = null; remainder = 0; },
-    frame(now) {
-      const dt = last === null ? 0 : Math.max(0, (now - last) / 1000);
-      last = now;
-      remainder = Math.min(8 * STEP, remainder + dt);
-      const steps = Math.floor(remainder / STEP);
-      remainder -= steps * STEP;
-      for (let i = 0; i < steps; i++) step();
-      return remainder / STEP;
+    visual, clearEffects, elapse,
+    reset() {
+      last = null;
+      remainder = visual.time = visual.dt = 0;
+      clearEffects();
     },
-  };
-}
-
-// 与规则校准的进攻驾驶员相同，切下的格数优先，收益相同时选最近的切点。
-export function createAutopilot() {
-  let post;
-  return state => {
-    const car = state.player;
-    if (post && !car.cargo.some(l => l.bag === post.bag)) post = null;
-    if (!post && car.cargo.length >= 5) post = MAILBOXES.find(b => b.bag === goal(state).bag);
-    let target = post ?? [...state.letters, ...state.scattered].reduce((best, l) =>
-      !best || distance2(car, l) < distance2(car, best) ? l : best, null);
-    let gain = 0, closest = Infinity;
-    const forwardX = Math.cos(car.heading), forwardZ = Math.sin(car.heading);
-    for (const rival of state.rivals) {
-      if (rival.eliminated || rival.tail.length < 4) continue;
-      for (const [i, slot] of rival.tail.entries()) {
-        const dx = slot.x - car.x, dz = slot.z - car.z, distance = Math.hypot(dx, dz);
-        if (distance > 8 || dx * forwardX + dz * forwardZ < distance * Math.cos(Math.PI / 6)) continue;
-        const count = rival.tail.length - i;
-        if (count > gain || (count === gain && distance < closest)) {
-          target = slot;
-          gain = count;
-          closest = distance;
-        }
+    impact(e, reduced) {
+      if (reduced || e.type !== 'crash') return;
+      if (e.by === 0) {
+        visual.hitstopLeft = .07;
+        if (e.letters >= 20) visual.slowLeft = Math.max(.35, visual.slowLeft);
       }
-    }
-    const aim = target && waypoint(car, target, VEHICLES[car.vehicle].radius + .4);
-    return { steer: aim && { x: aim.x - car.x, z: aim.z - car.z }, dash: gain > 0 };
+      if (e.victim === 0) visual.slowLeft = .4;
+    },
+    frame(now) {
+      const dt = last === null ? 0 : (now - last) / 1000;
+      last = now;
+      return elapse(dt);
+    },
   };
 }

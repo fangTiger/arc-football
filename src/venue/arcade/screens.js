@@ -212,26 +212,33 @@ function sorter(ctx, t, language, title) {
   }
   rect(ctx, '#647a80', 0, 112, 480, 4);
   rect(ctx, '#647a80', 0, 222, 480, 4);
-  // 黄车横切头车车尾，两封信飞出，后车赶到时重新开始追逐。
-  const lead = Math.round(42 + progress * 448);
-  const lane = x => 158 + Math.round(14 * Math.sin(x / 70));
-  const cut = Math.max(0, progress - .5);
-  function van(x, y, color) {
-    rect(ctx, '#111b28', x - 12, y - 12, 23, 24);
-    rect(ctx, color, x - 17, y - 9, 35, 18);
-    rect(ctx, '#2a4961', x + 4, y - 6, 7, 12);
-    rect(ctx, '#fff1be', x + 15, y - 7, 3, 4);
+  // 青车先横穿车道，红车头撞到它身后的信，翻滚时自己的整串信向两侧散开。
+  function van(x, y, angle, color) {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.rotate(angle);
+    rect(ctx, '#101a28', -12, -12, 23, 24);
+    rect(ctx, color, -17, -9, 35, 18);
+    rect(ctx, '#294662', 4, -6, 7, 12);
+    rect(ctx, '#fff1be', 15, -7, 3, 4);
+    ctx.restore();
   }
-  for (let i = 4; i > 0; i--) {
-    const x = lead - i * 23 - (i > 2 ? Math.round(cut * 145) : 0);
-    const y = lane(x) + (i > 2 ? Math.round(cut * (i === 3 ? -75 : 72)) : 0);
-    rect(ctx, '#ffdfaf', x - 8, y - 5, 16, 10);
-    rect(ctx, '#af704e', x - 4, y - 3, 8, 2);
+  function letter(x, y, color) {
+    rect(ctx, color, Math.round(x) - 7, Math.round(y) - 4, 14, 9);
+    rect(ctx, '#634c59', Math.round(x) - 3, Math.round(y) - 2, 6, 2);
   }
-  van(lead, lane(lead), '#8dfbe6');
-  const rival = lead - 78;
-  van(rival, lane(rival) + Math.round(46 * Math.cos(progress * Math.PI)), '#ffb74b');
-  van(lead - 149, lane(lead - 149) + Math.round(29 * Math.cos(progress * 7)), '#ea80be');
+  const crossing = Math.min(1, progress / .55);
+  const after = Math.max(0, (progress - .55) / .45);
+  const front = 123 + 165 * crossing + after * 95;
+  const lane = x => 191 - 65 * Math.max(0, Math.min(1, (x - 170) / 95));
+  for (let i = 8; i > 0; i--) letter(front - i * 16, lane(front - i * 16), '#88f1e1');
+  van(front, lane(front), -.19, '#67e4d5');
+  const rival = 48 + 158 * crossing;
+  for (let i = 1; i <= 7; i++) {
+    const spread = Math.sin(i * 6.9) * after;
+    letter(rival - i * 17 + after * 22 * Math.cos(i), 171 + spread * 49, '#ffd6ad');
+  }
+  van(rival + Math.sin(after * Math.PI) * 21, 171 - Math.sin(after * Math.PI) * 27, after * Math.PI, '#ff976f');
   type(ctx, title, 240, 37, 36, '#fff1cf');
 }
 

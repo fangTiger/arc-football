@@ -43,7 +43,7 @@ test('1280 与 1440 开局能看清车辆、两个邮筒，指针投影与地面
   }
 });
 
-test('班次横幅置于 HUD 下方的上部空位，避让转弯后延伸到上方的车尾', () => {
+test('轮换横幅置于 HUD 下方的上部空位，避让转弯后延伸到上方的车尾', () => {
   const width = 1280, height = 630, hudBottom = 83;
   const banner = { width: 248, height: 46 };
   const train = { left: 660, right: 970, top: 10, bottom: 450 };
@@ -54,7 +54,7 @@ test('班次横幅置于 HUD 下方的上部空位，避让转弯后延伸到上
   assert.ok(placed.left >= 0 && placed.right <= width);
 });
 
-test('两条投递弹字作为一组向上避让车身，并避开同时出现的升班横幅', () => {
+test('两条投递弹字作为一组向上避让车身，并避开同时出现的击翻横幅', () => {
   const width = 1440, height = 810, hudBottom = 92;
   const train = { left: 610, right: 850, top: 267, bottom: 503 };
   const delivery = { width: 288, height: 85 };
@@ -110,7 +110,7 @@ test('威胁箭头即使对手在画面内也贴边，左侧留出文字宽度',
   assert.ok(Math.abs(left.angle - Math.PI) < .001);
 });
 
-test('开局全景容得下六车，并为右侧排名榜留出空间', () => {
+test('开局全景容得下八车，并为右侧排名榜留出空间', () => {
   const s = createRun();
   for (const [w, h] of [[1280, 650], [1440, 820]]) {
     const view = createStreetView();
@@ -158,8 +158,8 @@ test('横幅避开画面上部的对手车身和名牌', () => {
 
 
 test('横幅按事件先后各显示 1.4 秒，跳过多帧仍能准时切换', () => {
-  const out = { type: 'eliminate', text: '截胡王下岗了' };
-  const final = { type: 'final', text: '决赛 1v1' };
+  const out = { type: 'kill', text: '击翻 截胡王！' };
+  const final = { type: 'rush', text: '收工冲刺' };
   const first = ui.updateBannerQueue([], 100, out);
   const queue = ui.updateBannerQueue(first, 100, final);
   assert.equal(first.length, 1);
@@ -178,4 +178,13 @@ test('第四条横幅入队时丢弃最早一条，其余按序各显示完整�
   assert.equal(ui.updateBannerQueue(queue, 87)[0].text, '丙');
   assert.equal(ui.updateBannerQueue(queue, 171)[0].text, '丁');
   assert.equal(ui.updateBannerQueue(queue, 255).length, 0);
+});
+
+test('热门与预告邮筒在屏内由邮筒标识，屏外才显示边缘箭头', () => {
+  const player = { left: 50, top: 50 };
+  for (const kind of ['mailbox', 'preview']) {
+    assert.equal(placeArrow(kind, { left: 10, top: 40 }, player, 1280, 650), null);
+    const point = placeArrow(kind, { left: -20, top: 41 }, player, 1280, 650);
+    assert.ok(point.x > 0 && point.x < .11);
+  }
 });

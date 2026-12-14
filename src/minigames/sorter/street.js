@@ -3,7 +3,7 @@ import { rng } from '../../render/textures.js';
 import { batch, cube, instance, mesh } from '../../venue/market-scene.js';
 import { canvasTexture } from '../../venue/scene-kit.js';
 import { BAG_COLORS } from '../../venue/post/station.js';
-import { BLOCKS, MAILBOXES, WORLD } from './world.js';
+import { BLOCKS, MAILBOXES, STREET_AXES, WORLD } from './world.js';
 
 // 保留原邮袋的筒身颜色，五种亮色用于封口、灯牌与投递圈。
 export const INKS = Object.fromEntries(MAILBOXES.map(({ bag }, i) =>
@@ -11,7 +11,7 @@ export const INKS = Object.fromEntries(MAILBOXES.map(({ bag }, i) =>
 
 const sight = new T.Ray(), footprint = new T.Box3();
 export function blockHidesTrain(box, player, towardCamera) {
-  // 正交相机各点视线平行。将楼体横向扩到车身或信封边缘，避免只露出半封。
+  // 用朝向镜头的视线近似检测遮挡，给车身和信封留出横向余量。
   sight.direction.copy(towardCamera);
   function pad(radius) {
     footprint.copy(box);
@@ -41,7 +41,7 @@ function roadMap(low) {
     }
     g.translate(w / 2, h / 2);
     g.scale(scale, scale);
-    const xs = [-28, 1, 28], zs = [-20, 1, 20];
+    const { x: xs, z: zs } = STREET_AXES;
     const rect = (x, z, length, thick, color) => { g.fillStyle = color; g.fillRect(x, z, length, thick); };
     for (const x of xs) {
       for (let z = -23; z < 24; z += 3) {
@@ -201,7 +201,32 @@ export function buildMailboxes(scene, labels) {
   const metal = new T.MeshLambertMaterial({ color: '#293e47' });
   const barrel = new T.CylinderGeometry(.79, .83, 1.6, 16);
   const lid = new T.SphereGeometry(.86, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-  return MAILBOXES.map(({ x, z, bag, radius }, i) => {
+  const hot = new T.Group();
+  scene.add(hot);
+  const lightMap = canvasTexture(256, 128, (g, w, h) => {
+    const grad = g.createLinearGradient(0, h, 0, 0);
+    grad.addColorStop(0, '#ffb82ad9'); grad.addColorStop(.36, '#ffd94f80');
+    grad.addColorStop(.72, '#ffda4d40'); grad.addColorStop(1, '#ffe25d00');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    const edge = g.createLinearGradient(0, h, 0, 0);
+    edge.addColorStop(0, '#fff5acff'); edge.addColorStop(.55, '#ffef94bd'); edge.addColorStop(1, '#ffde7200');
+    g.fillStyle = edge;
+    for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 2, h);
+  }).texture;
+  mesh(hot, new T.CylinderGeometry(1.72, 1.08, 7.2, 24, 1, true),
+    new T.MeshBasicMaterial({ map: lightMap, transparent: true, depthWrite: false }), 0, 3.6, 0);
+  mesh(hot, new T.RingGeometry(4.32, 4.5, 64).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: '#ffd358' }), 0, .077, 0);
+  const ticks = batch(hot, cube, new T.MeshBasicMaterial({ color: '#ffe9a0' }), 24);
+  for (let i = 0; i < 24; i++) {
+    const angle = i * Math.PI / 12;
+    instance(ticks, i, Math.cos(angle) * 4.17, .081, Math.sin(angle) * 4.17, .23, .025, .075, null, -angle);
+  }
+  const bonus = plaque(hot, 2.6, 1.15, '×2', '#ffce54');
+  bonus.face.position.set(0, 3.18, 0); bonus.face.rotation.x = -.64;
+  const preview = mesh(scene, new T.RingGeometry(4.18, 4.5, 56).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: '#ffe27a', transparent: true, depthWrite: false }), 0, .05, 0);
+  const boxes = MAILBOXES.map(({ x, z, bag, radius }, i) => {
     const ink = INKS[bag], body = new T.MeshLambertMaterial({ color: BAG_COLORS[i] });
     const glow = new T.MeshBasicMaterial({ color: ink });
     const root = new T.Group(); scene.add(root); root.position.set(x, 0, z);
@@ -210,11 +235,25 @@ export function buildMailboxes(scene, labels) {
     mesh(root, lid, body, 0, 1.87, 0, 1, .51, 1);
     mesh(root, cube, metal, 0, 1.56, .68, 1.22, .32, .37);
     mesh(root, cube, glow, 0, 1.75, .83, 1.32, .085, .3);
-    const { face } = plaque(root, 2.34, .72, labels.bags[bag], ink);
+    const { face } = plaque(root, 1.6, .64, String(i + 1).padStart(2, '0'), ink);
     face.position.set(0, 2.68, 0); face.rotation.x = -.52;
     mesh(scene, new T.RingGeometry(radius - .10, radius, 64).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({ color: ink, transparent: true, opacity: .60, depthWrite: false }), x, .011, z);
     mesh(scene, new T.RingGeometry(1.25, 1.46, 48).rotateX(-Math.PI / 2), glow, x, .016, z);
-    return root;
+    return { root, face };
   });
+  function update(s, time, pulses, reduced) {
+    const active = MAILBOXES[s.hotBox], next = MAILBOXES[s.nextHotBox];
+    hot.position.set(active.x, 0, active.z);
+    preview.position.set(next.x, .06, next.z);
+    preview.visible = s.hotIn <= 5 && s.timeLeft > 5;
+    preview.material.opacity = reduced ? .95 : .57 + .42 * Math.cos(time * 9);
+    for (const [i, { root, face }] of boxes.entries()) {
+      face.visible = i !== s.hotBox;
+      const age = time - pulses[i];
+      const bump = !reduced && age >= 0 && age < .26 ? Math.exp(-age * 10) : 0;
+      root.scale.set(1 + bump * .24, 1 + bump * .16, 1 + bump * .24);
+    }
+  }
+  return { update };
 }

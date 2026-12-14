@@ -39,3 +39,13 @@ test('右侧没有横向余量时保持右侧向下避让，左上 HUD 也能避
   assert.ok(hud.bottom + cleared.y < leftTail.top || hud.top + cleared.y > leftTail.bottom ||
     hud.left + cleared.x > leftTail.right);
 });
+
+test('榜单盖到玩家或对手车尾时淡化，车队离开后恢复', () => {
+  const board = { left: 980, right: 1240, top: 60, bottom: 230 };
+  const player = { left: 500, right: 580, top: 280, bottom: 365 };
+  const rival = { left: 962, right: 984, top: 172, bottom: 200 };
+  assert.equal(typeof ui.boardObscuresFleet, 'function');
+  assert.ok(ui.boardObscuresFleet(board, { ...player, obstacles: [rival] }));
+  assert.ok(ui.boardObscuresFleet(board, { ...rival, obstacles: [] }));
+  assert.ok(!ui.boardObscuresFleet(board, { ...player, obstacles: [{ ...rival, right: 979 }] }));
+});

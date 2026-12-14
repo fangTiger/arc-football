@@ -136,21 +136,33 @@ test('信号已中止时既不订阅也不建音频', async t => {
   assert.equal(state.setHostMute, undefined);
 });
 
-test('邮差收班铃、碰撞与玩家复仇各有声音，静音后不发声', async t => {
+test('邮差连续捡信音高递增，烧信、漂移、释放、翻车、击翻、吸信与加速有声音', async t => {
   const { createSorterAudio } = await import('../src/minigames/sorter/audio.js');
   const { state, ctx, controller } = mockAudio(t);
   const audio = createSorterAudio(ctx, controller.signal);
   audio.wake();
-  audio.event({ type: 'pickup', id: 0, length: 3 });
-  for (const type of ['bell', 'bump', 'revenge', 'eliminate']) {
+  function hear(e) {
     const before = state.sources.length;
-    audio.event({ type, id: 0, attacker: 0, victim: 1 });
-    assert.ok(state.sources.length > before, type);
-    for (const source of state.sources.slice(before)) source.onended();
-    state.audio.currentTime++;
+    audio.event(e);
+    const notes = state.sources.slice(before);
+    assert.ok(notes.length, e.type);
+    for (const source of notes) source.onended();
+    state.audio.currentTime += .2;
+    return notes[0].frequency.value;
   }
+  const pickup = { type: 'pickup', id: 0, count: 1 };
+  const first = hear(pickup);
+  audio.update({ tick: 12, player: { boosting: false } });
+  assert.ok(hear(pickup) > first);
+  audio.update({ tick: 90, player: { boosting: false } });
+  assert.equal(hear(pickup), first);
+  for (const type of ['boostStart', 'burn', 'driftTier', 'driftRelease', 'vacuum']) {
+    hear({ type, id: 0, tier: 3, count: 40, multiplier: 3 });
+  }
+  hear({ type: 'crash', by: 0, victim: 1 });
+  hear({ type: 'crash', by: 1, victim: 0 });
   state.setHostMute(true);
   const before = state.sources.length;
-  audio.event({ type: 'bell' });
+  audio.event({ type: 'burn', id: 0 });
   assert.equal(state.sources.length, before);
 });

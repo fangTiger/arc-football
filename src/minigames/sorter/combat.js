@@ -1,122 +1,114 @@
-import { fitToStreet, distance2, VEHICLES } from './world.js';
-import { size, STEP, tonnage, updateTail } from './vehicles.js';
+import { VEHICLES, STARTS, distance2, fitToStreet } from './world.js';
+import { STEP, cancelDrift, updateTail, vehicle } from './vehicles.js';
+import { finishOrder } from './delivery.js';
 
-export function award(car, score) {
-  car.shiftScore += score;
-  car.totalScore += score;
+export function drop(s, car, from, burn = false) {
+  const pieces = car.tail.slice(from).map(p => ({
+    ...p, id: ++s.nextId, gold: false, owner: car.id, dropped: s.tick,
+    remaining: burn ? 6 : 10, unlock: s.tick + (burn ? 48 : 0),
+  }));
+  s.scattered = s.scattered.concat(pieces);
+  car.cargo = car.cargo.slice(0, from);
+  updateTail(car);
 }
 
-// 包裹不拆格。切中包裹时整件掉落，保留加成覆盖的包裹则整件留下。
-export function drop(s, owner, hit, keep, seconds, landing) {
-  let slot = 0, cut = 0;
-  while (cut < owner.cargo.length && (slot + size(owner.cargo[cut]) <= hit || slot < keep))
-    slot += size(owner.cargo[cut++]);
-  const kept = slot;
-  if (cut === owner.cargo.length) return 0;
-  s.scattered = s.scattered.slice();
-  for (const mail of owner.cargo.slice(cut)) {
-    const point = landing(s, owner.tail[slot]);
-    const remaining = owner.eliminated ? seconds : Math.min(seconds, mail.remaining);
-    const piece = { ...mail, ...point, dropped: s.tick, remaining, gray: 0, vx: owner.vx * .75, vz: owner.vz * .75 };
-    // 下岗散件在街面保留八秒，实时金信的三倍奖励仍按首次出场时间到期。
-    if (owner.eliminated && mail.gold) piece.goldUntil = s.tick * STEP + mail.remaining;
-    s.scattered.push(piece);
-    slot += size(mail);
+function crash(s, victim, owner, cause, events) {
+  const letters = victim.tail.length;
+  events.push({ type: 'crash', victim: victim.id, by: owner.id, letters, x: victim.x, z: victim.z, cause });
+  finishOrder(s, victim, events);
+  drop(s, victim, 0);
+  owner.banked += 30;
+  owner.kills++;
+  victim.crashes++;
+  Object.assign(victim, { crashed: 2, stun: 0, speed: 0, vx: 0, vz: 0, mode: 'crashed', target: null, boosting: false });
+  cancelDrift(victim);
+  if (victim.id === 0) {
+    const { by, worstCrash } = s.stats;
+    s.stats = {
+      ...s.stats, by: { ...by, [owner.name]: (by[owner.name] ?? 0) + 1 },
+      worstCrash: !worstCrash || letters > worstCrash.letters ? { time: s.time, letters } : worstCrash
+    };
   }
-  owner.cargo = owner.cargo.slice(0, cut);
-  updateTail(owner);
-  return slot - kept;
 }
 
-function steal(s, attacker, victim, hit, cause, events, landing) {
-  const count = drop(s, victim, hit, victim.id ? 0 : s.perks.keep, 6, landing);
-  if (!count) return;
-  const now = s.tick * STEP;
-  const revenge = attacker.grudge.by === victim.id && now <= attacker.grudge.until;
-  attacker.streak = now <= attacker.lastSteal + 8 ? attacker.streak + 1 : 1;
-  attacker.lastSteal = now;
-  const score = count * 15;
-  award(attacker, score + (revenge ? 50 : 0) + (attacker.streak > 1 ? 25 : 0));
-  victim.grudge = { by: attacker.id, until: now + 15 };
-  events.push({ type: 'scatter', id: victim.id, victim: victim.id, attacker: attacker.id,
-    x: attacker.x, z: attacker.z, count, score, cause });
-  if (revenge) {
-    attacker.grudge = { by: null, until: -Infinity };
-    events.push({ type: 'revenge', id: attacker.id, victim: victim.id, score: 50 });
+export function revive(car, cars, events) {
+  car.crashed = Math.max(0, car.crashed - STEP);
+  if (car.crashed > 1e-9) return;
+  let best = -1, start = STARTS[0];
+  for (const point of STARTS) {
+    const [x, z] = point;
+    let nearest = Infinity;
+    for (const c of cars) if (c !== car && !c.crashed) nearest = Math.min(nearest, (c.x - x) ** 2 + (c.z - z) ** 2);
+    if (nearest > best) { best = nearest; start = point; }
   }
-  if (attacker.streak > 1) events.push({ type: 'streak', id: attacker.id, count: attacker.streak, score: 25 });
-  if (!attacker.id) s.stats = { ...s.stats, steals: s.stats.steals + 1,
-    revenges: s.stats.revenges + Number(revenge), bestStreak: Math.max(s.stats.bestStreak, attacker.streak) };
-  if (!victim.id) s.stats = { ...s.stats, stolen: s.stats.stolen + 1,
-    stolenBy: { ...s.stats.stolenBy, [attacker.name]: s.stats.stolenBy[attacker.name] + 1 } };
+  const { banked, kills, crashes, longest } = car;
+  Object.assign(car, vehicle(car.id, ...start, car.name, car.traits), { banked, kills, crashes, longest, invulnerable: 1.5 });
+  events.push({ type: 'respawn', id: car.id, x: car.x, z: car.z });
 }
 
-function scatter(s, car, owner, events, landing) {
-  const model = VEHICLES[car.vehicle], lead = model.radius;
-  const head = { x: car.x + Math.cos(car.heading) * lead, z: car.z + Math.sin(car.heading) * lead };
-  let closest = (model.headRadius + (car.dashLeft > 0 ? .75 : .14)) ** 2, hit = -1;
-  for (let i = 0; i < owner.tail.length; i++) {
-    const d = distance2(owner.tail[i], head);
-    if (d < closest) { closest = d; hit = i; }
+function push(car, nx, nz, partner) {
+  car.speed *= .3;
+  car.heading = Math.atan2(nz, nx);
+  car.vx = nx * car.speed;
+  car.vz = nz * car.speed;
+  Object.assign(car, fitToStreet({ x: car.x + nx * .3, z: car.z + nz * .3 }, VEHICLES[car.vehicle].radius));
+  car.stun = .25;
+  car.bumpPartner = partner;
+  car.boosting = false;
+  car.target = null;
+  cancelDrift(car);
+}
+
+// 只为本步构建索引；两米一格，车头只查半径覆盖的几个格子。
+const cell = n => Math.floor(n / 2);
+const key = (x, z) => x + 64 * z;
+export function collisions(s, cars, events) {
+  const heads = [], grid = new Map();
+  function insert(x, z, owner, cause) {
+    const k = key(cell(x), cell(z));
+    let bucket = grid.get(k);
+    if (!bucket) grid.set(k, bucket = []);
+    bucket.push({ x, z, owner, cause });
   }
-  if (hit < 0 || car.stun > 0) return false;
-  steal(s, car, owner, hit, 'tail', events, landing);
-  return true;
-}
-
-function push(car, nx, nz, speed, separation) {
-  car.speed = speed;
-  car.vx = nx * speed;
-  car.vz = nz * speed;
-  Object.assign(car, fitToStreet({ x: car.x + nx * separation, z: car.z + nz * separation }, VEHICLES[car.vehicle].radius));
-}
-
-function bump(s, a, b, events, landing) {
-  const limit = VEHICLES[a.vehicle].radius + VEHICLES[b.vehicle].radius + .3;
-  const dx = b.x - a.x, dz = b.z - a.z, distance = Math.hypot(dx, dz);
-  if (distance >= limit) return false;
-  const diff = tonnage(a, s.perks) - tonnage(b, s.perks), gap = Math.abs(diff);
-  const winner = diff >= 0 ? a : b, loser = diff >= 0 ? b : a;
-  const nx = distance ? dx / distance : 1, nz = distance ? dz / distance : 0;
-  const separation = (limit - distance) / 2;
-  events.push({ type: 'bump', attacker: winner.id, victim: loser.id, gap, stunned: gap >= 3, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
-  if (gap <= 2) {
-    push(a, -nx, -nz, a.speed * .3, separation);
-    push(b, nx, nz, b.speed * .3, separation);
-    a.heading = Math.atan2(-nz, -nx);
-    b.heading = Math.atan2(nz, nx);
-    return true;
+  for (const car of cars) {
+    if (car.crashed || car.invulnerable) continue;
+    const r = VEHICLES[car.vehicle].radius;
+    const dx = Math.cos(car.heading) * r, dz = Math.sin(car.heading) * r;
+    heads.push({ x: car.x + dx, z: car.z + dz, car });
+    insert(car.x - .55 * dx, car.z - .55 * dz, car, 'body');
+    for (const p of car.tail) insert(p.x, p.z, car, 'tail');
   }
-  const sign = loser === b ? 1 : -1;
-  push(loser, sign * nx, sign * nz, 4, separation * 2);
-  loser.stun = .6;
-  loser.dashLeft = 0;
-  loser.mode = 'stunned';
-  loser.target = null;
-  loser.decisionIn = 0;
-  steal(s, winner, loser, Math.floor(loser.tail.length / 2), 'bump', events, landing);
-  return true;
-}
-
-// 同一对长龙共享接触锁；两车及所有拖件都拉开八米后，才允许下一次独立交锋。
-function touching(a, b) {
-  const clearance = 8 ** 2;
-  if (distance2(a, b) < clearance) return true;
-  for (const slot of a.tail) {
-    if (distance2(slot, b) < clearance) return true;
-    for (const other of b.tail) if (distance2(slot, other) < clearance) return true;
+  for (let i = 0; i < heads.length; i++) {
+    const a = heads[i];
+    for (let j = i + 1; j < heads.length; j++) {
+      const b = heads[j];
+      if (a.car.stun || b.car.stun || distance2(a, b) > .68 ** 2) continue;
+      const dx = a.car.x - b.car.x, dz = a.car.z - b.car.z, d = Math.hypot(dx, dz);
+      const nx = d ? dx / d : 1, nz = d ? dz / d : 0;
+      a.bumped = b.bumped = true;
+      push(a.car, nx, nz, b.car.id);
+      push(b.car, -nx, -nz, a.car.id);
+      events.push({ type: 'bump', id: a.car.id, other: b.car.id, x: a.x, z: a.z });
+    }
   }
-  return b.tail.some(slot => distance2(a, slot) < clearance);
-}
-
-export function collide(s, a, b, events, landing) {
-  const mask = 1 << b.id;
-  if (a.contacts & mask) {
-    if (touching(a, b)) return;
-    a.contacts &= ~mask;
-    b.contacts &= ~(1 << a.id);
+  // 先固定同一步所有命中，再结算，交叉撞龙时双方都能得分。
+  const hits = [];
+  for (const h of heads) {
+    if (h.bumped) continue;
+    const reach = VEHICLES[h.car.vehicle].headRadius + .27;
+    let hit, nearest = reach ** 2;
+    for (let x = cell(h.x - reach); x <= cell(h.x + reach); x++) {
+      for (let z = cell(h.z - reach); z <= cell(h.z + reach); z++) {
+        const bucket = grid.get(key(x, z));
+        if (!bucket) continue;
+        for (const p of bucket) {
+          if (p.owner === h.car || h.car.stun && h.car.bumpPartner === p.owner.id) continue;
+          const d = distance2(h, p);
+          if (d < nearest) { nearest = d; hit = p; }
+        }
+      }
+    }
+    if (hit) hits.push([h.car, hit]);
   }
-  if (!bump(s, a, b, events, landing) && !scatter(s, a, b, events, landing) && !scatter(s, b, a, events, landing)) return;
-  a.contacts |= mask;
-  b.contacts |= 1 << a.id;
+  for (const [victim, hit] of hits) crash(s, victim, hit.owner, hit.cause, events);
 }

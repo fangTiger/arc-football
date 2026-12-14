@@ -1721,7 +1721,7 @@ try {
     { respond: sorterCompactRpc.respond, timezoneId: 'UTC', viewport: { width: 1280, height: 720 } });
   const sorterRenderRpc = postMock({ at: Date.now() - 30_000 });
   await test('分拣邮差 1440×900 高档帧率观测', checkSorterFrameRate,
-    { respond: sorterRenderRpc.respond, reducedMotion: 'reduce' });
+    { respond: sorterRenderRpc.respond, reducedMotion: 'no-preference' });
   await test('分拣邮差挂载失败时恢复游戏厅', checkSorterMountFailure, { reducedMotion: 'reduce' });
   const sorterCacheRpc = postMock();
   await test('分拣邮差复用邮局缓存并立即追链', page => checkSorterCache(page, sorterCacheRpc),
@@ -5759,28 +5759,21 @@ function overlapsSorterTrain(box, canvas, train) {
 
 async function checkSorterBoard(game, state) {
   const rows = await game.locator('.sorter-ranking .sorter-rank-row').evaluateAll(nodes => nodes.map(node => ({
-    id: Number(node.dataset.id), danger: node.dataset.danger === 'true', out: node.dataset.out === 'true',
-    text: node.innerText, y: node.getBoundingClientRect().top, place: Number(node.querySelector('.sorter-position').textContent),
-    score: Number(node.querySelector('b').textContent), tail: node.querySelector('.sorter-rank-tail').textContent,
-    cutoff: !!node.querySelector('.sorter-cutoff').getClientRects().length,
+    id: Number(node.dataset.id), text: node.innerText, y: node.getBoundingClientRect().top,
+    place: Number(node.querySelector('.sorter-position').textContent),
+    score: Number(node.querySelector('b').textContent.replaceAll(',', '')),
+    tail: Number(node.querySelector('.sorter-rank-tail').textContent),
   })).sort((a, b) => a.y - b.y));
-  assert.equal(rows.length, 6);
-  const player = state.cars.find(c => !c.id);
-  const risk = state.ranking.at(-1) === 0;
-  const cut = state.cars.find(c => c.id === state.ranking.at(risk ? -2 : -1));
-  const gap = await game.locator('.sorter-margin strong').innerText();
-  assert.equal(gap, (risk ? '−' : '+') + Math.abs(player.shiftScore - cut.shiftScore).toLocaleString('en'));
-  assert.deepEqual(rows.filter(row => !row.out).map(row => row.id), state.ranking);
-  assert.deepEqual(rows.filter(row => row.danger).map(row => row.id), [state.ranking.at(-1)]);
-  assert.ok(rows.slice(state.ranking.length).every(row => row.out), '已下岗车辆须移至淘汰线下方');
-  for (const row of rows) {
+  assert.equal(rows.length, 8);
+  assert.deepEqual(rows.map(row => row.id), state.ranking);
+  for (const [i, row] of rows.entries()) {
     const car = state.cars.find(c => c.id === row.id);
-    assert.equal(row.out, car.eliminated);
-    assert.equal(row.cutoff, row.danger);
-    assert.equal(row.score, car.shiftScore);
+    assert.equal(row.place, i + 1);
     assert.equal(row.place, car.rank);
-    if (!row.out) assert.equal(row.tail, String(car.tail));
+    assert.equal(row.score, car.banked);
+    assert.equal(row.tail, car.tail);
     assert.ok(row.text.includes(car.name), '排名榜遗漏车名 ' + car.name);
+    if (i) assert.ok(rows[i - 1].score >= row.score, '排名应按已存分数降序');
   }
 }
 
@@ -5801,7 +5794,7 @@ async function checkSorter(page, chunks, rpc, lang) {
   await sorterWait(page, () => window.__debug.venue('arcade').framed === 'sorter');
   const sorterChunk = /\/sorter-[^/]+\.js$/;
   assert.equal([...chunks].some(path => sorterChunk.test(path)), false);
-  assert.match(await detail.innerText(), zh ? /下岗|淘汰/ : /eliminat|last place|knockout|clock out/i);
+  assert.match(await detail.innerText(), zh ? /长龙/ : /tail/i);
 
   const dialog = page.getByRole('dialog', { name, exact: true });
   const game = dialog.locator('.sorter');
@@ -5828,12 +5821,12 @@ async function checkSorter(page, chunks, rpc, lang) {
   assert.equal(start.open, true);
   assert.equal(start.id, 'sorter');
   assert.equal(start.state.phase, 'playing');
-  assert.equal(start.state.shift, 1);
-  assert.equal(start.state.cars.length, 6);
-  assert.ok(start.state.shiftLeft > 40 && start.state.shiftLeft <= 45);
+  assert.equal(start.state.cars.length, 8);
+  assert.ok(start.state.timeLeft > 175 && start.state.timeLeft <= 180);
+  assert.ok(Math.abs(start.state.timeLeft + start.state.time - 180) < 1e-5);
   assert.deepEqual(start.state.cars.filter(c => c.id).map(c => c.name), zh
-    ? ['卷王', '截胡王', '老油条', '飙车仔', '佛系大叔']
-    : ['Grinder', 'Interceptor', 'Old Fox', 'Speed Kid', 'Chill Uncle']);
+    ? ['卷王', '截胡王', '老油条', '飙车仔', '佛系大叔', '夜猫子', '愣头青']
+    : ['Grinder', 'Interceptor', 'Old Fox', 'Speed Kid', 'Chill Uncle', 'Night Owl', 'Hothead']);
   assert.ok(start.state.letters > 0);
   assert.ok([...chunks].some(path => sorterChunk.test(path)));
   assert.ok(start.requests >= 1 && start.requests <= 4);
@@ -5845,59 +5838,95 @@ async function checkSorter(page, chunks, rpc, lang) {
   assert.match(controls, /WASD/i);
   assert.match(controls, zh ? /空格/ : /space/i);
   assert.match(controls, zh ? /鼠标/ : /mouse/i);
-  assert.doesNotMatch(await game.innerText(), /末班车|续时|Last run|extra time/i);
-  assert.equal(await game.locator('.sorter-hud').getByText(zh ? '分数' : 'Score', { exact: true }).count(), 0);
-  await game.locator('.sorter-goal').waitFor();
-  await page.evaluate(() => window.__debug.sorterStep(1));
-  await checkSorterBoard(game, (await sorterDebug(page)).state);
-  await shot('02-start');
-  await page.evaluate(() => window.__debug.sorterStep(0));
+  assert.match(controls, /shift/i);
+  assert.doesNotMatch(await game.innerText(), /保级差|淘汰线|Relegation|Elimination line/i);
+  const stage = await game.locator('canvas').first().boundingBox();
+  const board = game.locator('.sorter-ranking');
+  const anchor = await board.boundingBox();
+  assert.ok(anchor.x > stage.x + stage.width * .65 && anchor.y < stage.y + stage.height * .22);
+  assert.equal(await board.evaluate(node => getComputedStyle(node).pointerEvents), 'none');
+
+  const step = (frames, until) => page.evaluate(([frames, until]) => {
+    window.__debug.sorterStep(frames, until);
+    return window.__debug.minigame().state;
+  }, [frames, until]);
+  const jump = moment => page.evaluate(moment => {
+    window.__debug.sorterJump(moment);
+    return window.__debug.minigame().state;
+  }, moment);
+  const startFrame = await step(1);
+  await checkSorterBoard(game, startFrame);
+  const onScreen = point => point.left > 0 && point.left < 100 && point.top > 0 && point.top < 100;
+  assert.equal(startFrame.view.cars.filter(onScreen).length, 8, '开局俯视应看见全部车队');
+  await shot('01-start');
   const frame = await page.evaluate(() => window.__debug.venue('arcade').screenFrame);
 
-  await game.focus();
+  // 键盘事件通过实际输入处理器进入固定步循环，逐步读取速度，排除浏览器调度抖动。
+  const drive = await jump('drive');
   await page.keyboard.down('d');
-  try {
-    await sorterWait(page, x => window.__debug.minigame().state.player.x > x + .5, start.state.player.x);
-  } finally {
-    await page.keyboard.up('d');
+  await page.keyboard.down('Space');
+  const accelerated = await page.evaluate(() => Array.from({ length: 9 }, () => {
+    window.__debug.sorterStep(1);
+    const { player } = window.__debug.minigame().state;
+    return player.speed / player.topSpeed;
+  }));
+  await page.keyboard.up('d');
+  const firstFast = accelerated.findIndex(ratio => ratio >= 1.5);
+  assert.ok(firstFast >= 0, '加速 0.15 秒内应达到普通最高速 1.5 倍');
+  assert.ok((await sorterDebug(page)).state.player.x > drive.player.x + .5, '键盘驾驶应移动车辆');
+
+  // 保持加速，用四个实际方向键绕圈。快线每八个物理步换向，保证漂移转向持续蓄力。
+  await page.keyboard.down('Shift');
+  const turns = ['s', 'a', 'w', 'd'];
+  let drifting;
+  for (let i = 0; i < 15; i++) {
+    const key = turns[i % 4];
+    await page.keyboard.down(key);
+    drifting = await step(8);
+    await page.keyboard.up(key);
   }
-  const stage = await game.locator('canvas').first().boundingBox();
-  async function checkFeedback(clearBanner = false) {
-    const { trainBounds } = (await sorterDebug(page)).state.view;
-    assert.ok(trainBounds, '显示横幅或弹字时须有车身与长龙的投影');
-    const notices = game.locator('.sorter-delivery:visible');
-    assert.ok(await notices.count() <= 2);
-    const overlays = await notices.all();
-    if (clearBanner) {
-      const banner = game.locator('.sorter-banner');
-      const b = await banner.boundingBox();
-      const hud = await game.locator('.sorter-hud').boundingBox();
-      assert.ok(b && b.y >= hud.y + hud.height);
-      const center = (b.y + b.height / 2 - stage.y) / stage.height;
-      assert.ok(center >= .16 && center <= .24, '升班横幅须在画面上部');
-      overlays.push(banner);
-    } else {
-      assert.ok(overlays.length > 0, '投递反馈须可见');
-    }
-    for (const item of overlays) {
-      const b = await item.boundingBox();
-      assert.ok(!overlapsSorterTrain(b, stage, trainBounds), '提示遮住了玩家车或长龙');
-    }
-  }
-  const beforePointer = (await sorterDebug(page)).state;
-  const projected = beforePointer.view.player;
-  await page.mouse.move(stage.x + stage.width * projected.left / 100,
-    stage.y + stage.height * (projected.top / 100 - .22));
-  await sorterWait(page, z => window.__debug.minigame().state.player.z < z - .7, beforePointer.player.z);
-  await page.keyboard.press('Space');
-  await sorterWait(page, () => parseFloat(document.querySelector('.sorter-dash').style.getPropertyValue('--charge')) < 180);
+  assert.equal(drifting.cars[0].drift.tier, 3);
+  assert.ok(drifting.cars[0].boosting);
+  await game.locator('.sorter-drift[data-tier="3"]').waitFor();
+  await game.locator('.sorter-speed-lines').waitFor();
+  await page.keyboard.up('Space');
+  await page.keyboard.up('Shift');
+  const release = await page.evaluate(() => Array.from({ length: 84 }, () => {
+    window.__debug.sorterStep(1);
+    const { player } = window.__debug.minigame().state;
+    return player.speed / player.topSpeed;
+  }));
+  const minDrift = Math.min(...release);
+  assert.ok(minDrift >= 1.45, '松开紫档后 1.4 秒内的最低实速为 ' + minDrift);
+  const bend = await jump('drift');
+  assert.equal(bend.cars[0].drift.tier, 3);
+  await shot('02-purple-drift');
+  log(name + ' 键盘手感', { boostMs: Math.round((firstFast + 1) * 1000 / 60), boostAt150ms: accelerated.at(-1),
+    driftSeconds: release.length / 60, minDrift });
+  await jump('drive');
+  await page.mouse.move(stage.x + stage.width * .69, stage.y + stage.height * .60);
+  await page.mouse.down({ button: 'left' });
+  const mouseBoost = await step(9);
+  assert.ok(mouseBoost.player.boosting && mouseBoost.player.speed >= mouseBoost.player.topSpeed * 1.5);
+  await page.mouse.up({ button: 'left' });
+  assert.equal((await step(1)).player.boosting, false, '松开左键应退出手动加速');
+  await page.mouse.move(stage.x + stage.width * .45, stage.y + stage.height * .28);
+  await page.mouse.down({ button: 'right' });
+  assert.ok((await step(1)).player.drift.seconds > 0, '按住右键转向应开始漂移计时');
+  await page.mouse.up({ button: 'right' });
+  assert.equal((await step(1)).player.drift.seconds, 0);
+  // 回到全场开局视角，使随后真实注入的金信同时具有可验证的场内标签和边缘箭头。
+  await escape(page);
+  await game.getByRole('button', { name: zh ? '重新开始' : 'Restart', exact: true }).click();
+  await step(1);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await sorterWait(page, () => window.__debug.minigame().state.phase === 'paused');
   await game.getByRole('button', { name: zh ? '继续' : 'Resume', exact: true }).click();
   await sorterWait(page, () => window.__debug.minigame().state.phase === 'playing');
   await escape(page);
   const pauseCard = game.locator('.sorter-card[data-phase=paused]');
-  await pauseCard.getByText(controls, { exact: true }).waitFor();
+  assert.match(await pauseCard.innerText(), /WASD/i);
+  assert.match(await pauseCard.innerText(), /Shift/i);
   const paused = (await sorterDebug(page)).state;
   assert.equal(paused.phase, 'paused');
   assert.equal(await game.locator('.sorter-feedback').isVisible(), false);
@@ -5915,7 +5944,7 @@ async function checkSorter(page, chunks, rpc, lang) {
   await page.clock.fastForward(12_100);
   const polled = await sorterDebug(page);
   assert.equal(polled.state.tick, paused.tick);
-  assert.equal(polled.state.shiftLeft, paused.shiftLeft);
+  assert.equal(polled.state.time, paused.time);
   assert.ok(polled.requests > start.requests && polled.requests <= start.requests + 2);
   assert.ok(polled.bytes - start.bytes <= (polled.requests - start.requests) * 36_000);
   await escape(page);
@@ -5936,169 +5965,147 @@ async function checkSorter(page, chunks, rpc, lang) {
     '金信标签须显示六秒剩余时间和对应的倒计时环');
   await assertPrivacy();
 
-  // 从同一份真实回放样本重新开车，用规则层实际投递与截胡的物理帧验证自动驾驶。
-  await escape(page);
+  // 先跑完整进攻策略，记录自然发生的送信和翻车，再用构图夹具采样瞬间。
   const backfills = () => rpc.requests.filter(request => request.kind === 'backfill').length;
   const initialBackfills = backfills();
-  const restart = () => pauseCard.getByRole('button', { name: zh ? '重新开始' : 'Restart', exact: true }).click();
-  await restart();
-  await page.evaluate(() => window.__debug.sorterAutopilot(true));
-  async function driveUntil(until, reached) {
-    for (let i = 0; i < 22; i++) {
-      const state = await page.evaluate(until => {
-        window.__debug.sorterStep(600, until);
-        return window.__debug.minigame().state;
-      }, until);
-      if (reached(state)) return state;
-      assert.equal(state.over, false, '达到 ' + until + ' 前结束，本局步数 ' + state.tick);
-    }
-    assert.fail('本局未达到 ' + until);
-  }
-  const delivered = await driveUntil('delivery', state => state.delivered > 0);
-  assert.ok(delivered.lastDelivery.score > 0 && delivered.lastDelivery.count > 0);
-  assert.equal(delivered.tick, delivered.lastDelivery.tick);
-  assert.equal(await dialog.locator('.minigame-score').innerText(),
-    (zh ? '分数 ' : 'Score ') + new Intl.NumberFormat(lang).format(delivered.score));
-  await checkFeedback();
-  const stolen = delivered.stats.steals ? delivered : await driveUntil('steal', state => state.stats.steals > 0);
-  assert.ok(stolen.stats.steals > 0);
-
-  const bell = await page.evaluate(() => {
-    const debug = window.__debug;
-    let remaining = Math.max(0, Math.ceil((debug.minigame().state.shiftLeft - 9.5) * 60));
-    while (remaining > 0) {
-      const steps = Math.min(600, remaining);
-      debug.sorterStep(steps);
-      remaining -= steps;
-    }
-    return debug.minigame().state;
-  });
-  assert.ok(bell.shiftLeft > 0 && bell.shiftLeft <= 10);
-  assert.match(await game.locator('.sorter-hud').innerText(), /×1\.5/);
-  const nextShift = await driveUntil('gate', state => state.shift > bell.shift);
-  assert.equal(nextShift.ranking.length, bell.ranking.length - 1);
-  assert.equal(nextShift.gates, 3);
-  await checkSorterBoard(game, nextShift);
-
-  // 拍摄夹具仅安排车位、货物与收班剩余时间，截图使用同一个渲染器和比赛事件。
   await escape(page);
-  await restart();
-  const jump = moment => page.evaluate(moment => {
-    window.__debug.sorterJump(moment);
-    return window.__debug.minigame().state;
-  }, moment);
+  await pauseCard.getByRole('button', { name: zh ? '重新开始' : 'Restart', exact: true }).click();
+  await page.evaluate(() => window.__debug.sorterAutopilot(true));
+  let natural;
+  for (let i = 0; i < 18; i++) {
+    natural = await step(600);
+    if (natural.lastDelivery && natural.stats.crashes > 0 || natural.over) break;
+  }
+  assert.ok(natural.lastDelivery?.score > 0 && natural.lastDelivery.count > 0, '自动驾驶须在真实回放局中完成一单');
+  assert.ok(natural.stats.crashes > 0, '自动驾驶局中须有车撞翻');
+  if (natural.over) await page.keyboard.press('r');
+
   const threat = await jump('threat');
   const hunter = threat.cars.find(car => car.id === 2);
+  const dx = hunter.x - threat.player.x, dz = hunter.z - threat.player.z;
   assert.equal(hunter.target, 0);
-  assert.ok(Math.hypot(hunter.x - threat.player.x, hunter.z - threat.player.z) <= 15);
+  assert.ok(Math.hypot(dx, dz) <= 12 && dx * Math.cos(threat.player.heading) + dz * Math.sin(threat.player.heading) > 0);
   const arrow = game.locator('.sorter-arrow[data-kind=threat]');
-  assert.match(await arrow.innerText(), zh ? /截胡王盯上你了/ : /Interceptor is after you/i);
-  const edgeBox = await arrow.boundingBox();
-  assert.ok(edgeBox && (edgeBox.x - stage.x < stage.width * .12 ||
-    stage.x + stage.width - edgeBox.x - edgeBox.width < stage.width * .12 ||
-    edgeBox.y - stage.y < stage.height * .12 ||
-    stage.y + stage.height - edgeBox.y - edgeBox.height < stage.height * .12), '追兵警示应在屏幕边缘');
+  assert.match(await arrow.innerText(), zh ? /截胡王在截你/ : /Interceptor is cutting you off/i);
+  const threatEdge = await arrow.boundingBox();
+  assert.ok(threatEdge && (threatEdge.x - stage.x < stage.width * .12 ||
+    stage.x + stage.width - threatEdge.x - threatEdge.width < stage.width * .12 ||
+    threatEdge.y - stage.y < stage.height * .12 ||
+    stage.y + stage.height - threatEdge.y - threatEdge.height < stage.height * .12), '截路箭头应贴边');
   for (const panel of ['.sorter-hud', '.sorter-pause', '.sorter-ranking']) {
-    const box = await game.locator(panel).boundingBox();
-    assert.ok(edgeBox.x + edgeBox.width <= box.x || edgeBox.x >= box.x + box.width ||
-      edgeBox.y + edgeBox.height <= box.y || edgeBox.y >= box.y + box.height,
-    '盯人箭头遮挡了 ' + panel);
+    const obstacle = await game.locator(panel).boundingBox();
+    assert.ok(threatEdge.x + threatEdge.width <= obstacle.x || threatEdge.x >= obstacle.x + obstacle.width ||
+      threatEdge.y + threatEdge.height <= obstacle.y || threatEdge.y >= obstacle.y + obstacle.height,
+    '截路箭头应避开 ' + panel);
   }
-  await shot('03-threat');
+  await shot('03-cutoff');
 
-  const ranking = game.locator('.sorter-ranking');
-  const anchor = await ranking.boundingBox();
-  await page.emulateMedia({ reducedMotion: zh ? 'no-preference' : 'reduce' });
-  const bump = await jump('bump');
-  assert.ok(bump.cars.some(c => c.stun > 0), '撞赢后应有车进入眩晕');
-  const hudBox = await game.locator('.sorter-hud').boundingBox();
-  assert.ok(!overlapsSorterTrain(hudBox, stage, bump.view.trainBounds), '碰撞时 HUD 应避开长龙');
-  assert.deepEqual(await ranking.boundingBox(), anchor, '碰撞时排名榜应固定在右上角');
-  assert.ok(overlapsSorterTrain(anchor, stage, bump.view.trainBounds), '撞车夹具应覆盖榜单淡化场景');
-  const boardStyle = await ranking.evaluate(node => {
-    const css = getComputedStyle(node);
-    return [css.pointerEvents, css.transitionDuration];
-  });
-  assert.deepEqual(boardStyle, ['none', zh ? '0.15s' : '0s']);
-  await sorterWait(page, () => getComputedStyle(document.querySelector('.sorter-ranking')).opacity === '0.35');
-  await checkFeedback();
-  await shot('04-bump');
+  const kill = await jump('kill');
+  assert.ok(kill.scattered >= 20 && kill.player.kills > 0);
+  const banner = game.locator('.sorter-banner[data-event=kill]');
+  const heading = await banner.boundingBox();
+  assert.ok(heading && !overlapsSorterTrain(heading, stage, kill.view.trainBounds), '击翻大字须避开车和长龙');
+  assert.ok((heading.y + heading.height / 2 - stage.y) / stage.height >= .16 &&
+    (heading.y + heading.height / 2 - stage.y) / stage.height <= .24);
+  assert.match(await banner.innerText(), zh ? /击翻/ : /wiped out/i);
+  const renderAtImpact = (await sorterDebug(page)).render.time;
+  assert.ok(Number.isFinite(renderAtImpact), '实景必须报告最近绘制帧的时间');
+  const clocks = await page.evaluate(() => Array.from({ length: 6 }, () => {
+    window.__debug.sorterFrame(1000 / 60);
+    const { state: { tick, visual }, render } = window.__debug.minigame();
+    return { tick, time: visual.time, dt: visual.dt, slow: visual.slowLeft, rendered: render.time };
+  }));
+  const frozenFrames = clocks.filter(c => c.dt === 0 && c.time === kill.visual.time);
+  assert.equal(frozenFrames.length, 4, '60Hz 下 70ms 顿帧应完整冻结连续四帧');
+  assert.ok(clocks.slice(0, 4).every(c => c.rendered === renderAtImpact), '四帧间三维场景的绘制时间应保持不变');
+  assert.ok(clocks.at(-1).rendered > renderAtImpact, '顿帧后实景应恢复绘制');
+  assert.ok(frozenFrames.at(-1).tick > kill.tick, '顿帧期间规则仍按慢动作推进');
+  assert.ok(clocks.at(-1).dt > 0 && clocks.at(-1).slow > 0);
+  await page.evaluate(() => { for (let i = 0; i < 7; i++) window.__debug.sorterFrame(1000 / 60); });
+  await shot('04-knockout');
 
-  const scramble = await jump('scramble');
-  assert.deepEqual(await ranking.boundingBox(), anchor);
-  assert.ok(!overlapsSorterTrain(anchor, stage, scramble.view.trainBounds));
-  await sorterWait(page, () => getComputedStyle(document.querySelector('.sorter-ranking')).opacity === '1');
-  assert.equal(scramble.shift, 2);
-  assert.equal(scramble.cars.filter(c => c.eliminated).length, 1);
-  assert.equal(scramble.ranking.length, 5);
-  assert.ok(scramble.scattered > 0);
-  await checkSorterBoard(game, scramble);
-  const fired = scramble.cars.find(c => c.eliminated);
-  assert.ok((await game.locator('.sorter-banner[data-event=eliminate]').innerText()).includes(fired.name));
-  await checkFeedback(true);
-  await shot('05-scramble');
+  const crashed = await jump('crash');
+  assert.ok(crashed.cars[0].crashed > 0 && crashed.scattered >= 20);
+  const notice = game.locator('.sorter-crash');
+  await notice.waitFor();
+  assert.match(await notice.innerText(), zh ? /掉了.*封/ : /lost|dropped/i);
+  assert.match(await notice.innerText(), /2/);
+  await page.evaluate(() => { for (let i = 0; i < 12; i++) window.__debug.sorterFrame(1000 / 60); });
+  await shot('05-respawn');
 
-  const final = await jump(5);
-  assert.equal(final.shift, 5);
-  assert.equal(final.ranking.length, 2);
-  await checkSorterBoard(game, final);
-  const headline = game.locator('.sorter-banner:visible');
-  assert.equal(await headline.count(), 1);
-  assert.equal(await headline.innerText(), zh ? '截胡王下岗了' : 'Interceptor is out!');
-  assert.equal(await game.locator('.sorter-delivery[data-event=eliminate]:visible').count(), 0);
-  await checkFeedback(true);
-  await page.evaluate(() => window.__debug.sorterStep(92));
-  assert.equal(await headline.count(), 1);
-  assert.match(await headline.innerText(), /1\s*v\s*1/i);
-  assert.equal(await game.locator('.sorter-delivery[data-event=eliminate]:visible').count(), 0);
-  await checkFeedback(true);
-  await shot('06-final');
+  // 小动态保留档位、翻车文字；视觉与规则时钟无需慢放。
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await jump('drift');
+  assert.equal(await game.locator('.sorter-speed-lines').isVisible(), false);
+  await game.locator('.sorter-drift[data-tier="3"]').waitFor();
+  const reducedCrash = await jump('crash');
+  assert.equal(reducedCrash.visual.slowLeft, 0);
+  await notice.waitFor();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-  for (const outcome of ['champion', 'eliminated']) {
-    if (outcome === 'eliminated') {
-      // 让下岗卡留下真实交手与送信记录，也覆盖跨班后保级差和会话最好名次。
-      await page.evaluate(() => window.__debug.sorterAutopilot(true));
-      const run = await driveUntil('delivery', state => state.delivered > 0);
-      if (!run.stats.steals) await driveUntil('steal', state => state.stats.steals > 0);
-      await jump(3);
-    }
-    const result = await jump(outcome);
-    assert.equal(result.phase, 'over');
-    assert.equal(result.result, outcome);
-    const report = result.report;
-    assert.ok(report.stars >= 0 && report.stars <= 3);
-    const card = game.locator('.sorter-card[data-result=' + outcome + ']');
+  const motionToggle = pauseCard.getByRole('button', { name: zh ? '减少动态效果' : 'Reduce motion', exact: true });
+  for (const enabled of [true, false]) {
+    await escape(page);
+    await motionToggle.click();
+    assert.equal(await motionToggle.getAttribute('aria-pressed'), String(enabled));
+    await escape(page);
+    await jump('drift');
+    assert.equal(await game.locator('.sorter-speed-lines').isVisible(), !enabled);
+    await game.locator('.sorter-drift[data-tier="3"]').waitFor();
+  }
+
+  const delivery = await jump('delivery');
+  assert.ok(delivery.player.delivering.hot);
+  const counts = [delivery.player.delivering.count];
+  for (let i = 0; i < 4; i++) {
+    const state = await step(3);
+    const order = state.player.delivering;
+    assert.equal(Number((await game.locator('.sorter-order-count').innerText()).match(/\d+/)?.[0]), order.count);
+    counts.push(order.count);
+  }
+  assert.ok(counts.every((count, i) => !i || count > counts[i - 1]), '吸入邮筒时计数器应逐次上涨');
+  assert.ok(counts.at(-1) >= 40);
+  assert.equal(await game.locator('.sorter-order[data-tier="3"] .sorter-order-multiplier').innerText(), '×3');
+  await shot('06-hot-mailbox');
+  const finalRush = await jump('sprint');
+  assert.ok(finalRush.timeLeft > 0 && finalRush.timeLeft <= 20);
+  assert.match(await game.innerText(), zh ? /收工冲刺/ : /closing rush/i);
+
+  for (const retryKey of ['r', 'Space']) {
+    const result = await jump('result');
+    assert.equal(result.over, true);
+    const card = game.locator('.sorter-card[data-phase=over]');
     await card.waitFor();
     assert.equal(await game.locator('.sorter-feedback').isVisible(), false);
-    assert.equal(await card.locator('.sorter-history strong').innerText(),
-      outcome === 'champion' ? (zh ? '1 → 1 → 1 → 1 → 夺冠' : '1 → 1 → 1 → 1 → Champion')
-        : (zh ? '1 → 1 → 第 4 名下岗' : '1 → 1 → out in 4th'));
-    for (const [label, value] of [[zh ? '截胡' : 'Steals', report.steals], [zh ? '被截' : 'Times robbed', report.stolen]]) {
-      const stat = card.locator('.sorter-stats div').filter({ has: page.getByText(label, { exact: true }) });
-      assert.equal(await stat.locator('dd').innerText(), String(value));
+    assert.ok((await card.locator('.sorter-final-place').innerText()).includes(String(result.report.place)));
+    assert.equal((await card.locator('.sorter-stars').innerText()).split('★').length - 1, result.report.stars);
+    const metric = (label) => card.locator('.sorter-stats div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText();
+    const { report } = result;
+    for (const [key, expected] of [
+      [zh ? '已存分' : 'Banked', report.score], [zh ? '击翻' : 'Knockouts', report.kills],
+      [zh ? '翻车' : 'Wipeouts', report.crashes], [zh ? '最长长龙' : 'Longest tail', report.longest],
+      [zh ? '最大一单' : 'Biggest delivery', report.biggest.count],
+    ]) {
+      assert.equal(parseInt((await metric(key)).replaceAll(',', ''), 10), expected, key);
     }
-    assert.equal((await card.locator('.sorter-stars').innerText()).split('★').length - 1, report.stars);
-    assert.match(await card.locator('.sorter-best-place').innerText(), /1/);
+    assert.ok((await metric(zh ? '头号仇人' : 'Top rival')).trim());
+    const gapText = (await card.locator('.sorter-gap').innerText()).trim();
+    assert.ok(gapText);
+    if (report.place === 1) assert.equal(gapText, zh ? '领先第 2 名 ' + report.nearMiss + ' 分'
+      : 'Won by ' + report.nearMiss + (report.nearMiss === 1 ? ' point' : ' points'));
     assert.ok((await card.locator('.sorter-recap').innerText()).trim());
-    assert.match(await card.locator('.sorter-data').innerText(), zh ? /真实.*封/ : /real.*letters/is);
-    if (outcome === 'champion') assert.equal(report.place, 1);
-    else {
-      assert.ok(report.place > 1);
-      assert.ok((await card.locator('.sorter-gap').innerText()).includes(String(report.nearMiss)));
-    }
+    assert.match(await card.locator('.sorter-data').innerText(), zh ? /真实.*封/s : /real.*letters/is);
     await assertPrivacy();
-    await shot(outcome === 'champion' ? '07-champion' : '08-eliminated');
-
+    if (retryKey === 'r') await shot('07-results');
     const beforeReplay = await sorterDebug(page);
-    await page.keyboard.press(outcome === 'champion' ? 'r' : 'Space');
+    await page.keyboard.press(retryKey);
     await sorterWait(page, () => window.__debug.minigame().state?.phase === 'playing');
     const retry = await sorterDebug(page);
     assert.equal(retry.state.score, 0);
-    assert.equal(retry.state.shift, 1);
-    assert.equal(retry.state.ranking.length, 6);
+    assert.equal(retry.state.ranking.length, 8);
+    assert.ok(retry.state.timeLeft > 178);
     assert.equal(retry.requests, beforeReplay.requests);
     assert.equal(retry.bytes, beforeReplay.bytes);
-    assert.ok(retry.state.letters > 0);
     assert.equal(backfills(), initialBackfills);
   }
   assert.equal(await page.evaluate(() => window.__debug.venue('arcade').screenFrame), frame);
@@ -6113,7 +6120,8 @@ async function checkSorter(page, chunks, rpc, lang) {
   await page.clock.fastForward(24_300);
   assert.equal(rpc.requests.filter(entry => entry.kind !== 'map').length, stopped, '退出后邮局查询应停止');
   log(name + ' 离线验收', { render: start.render, backfill: { requests: start.requests, bytes: start.bytes },
-    delivery: delivered.lastDelivery, steals: stolen.stats.steals, eliminated: fired.name });
+    delivery: natural.lastDelivery, crashes: natural.stats.crashes, frozenFrames: frozenFrames.length,
+    observedHoldMs: frozenFrames.length * 1000 / 60, hitstopMs: kill.visual.hitstopLeft * 1000, vacuumCounts: counts });
 }
 
 async function checkSorterCache(page, rpc) {
@@ -6141,7 +6149,7 @@ async function checkSorterCache(page, rpc) {
   assert.deepEqual(rpc.requests.slice(before).filter(entry => entry.kind !== 'map'), [{ kind: 'live', size: 30 }]);
   assert.ok(first.bytes <= 36_000);
   assert.equal(first.state.phase, 'playing');
-  assert.equal(first.state.ranking.length, 6);
+  assert.equal(first.state.ranking.length, 8);
   assert.equal(await page.evaluate(() => typeof window.__debug.sorterJump), 'undefined',
     '没有 capture 参数时不能摆拍赛况');
   assert.ok(first.state.tick < 120, '缓存命中后应在开局两秒内追链');
@@ -6172,29 +6180,37 @@ async function checkSorterCompact(page) {
   await shell.locator('.venue-detail').getByRole('button', { name: '开始玩 →', exact: true }).click();
   await sorterWait(page, () => window.__debug.minigame().state?.tick > 0);
   const game = page.locator('dialog.minigame .sorter');
-  await game.locator('.sorter-goal').waitFor();
+  await game.locator('.sorter-hud').waitFor();
   const visible = p => p.left > 0 && p.left < 100 && p.top > 0 && p.top < 100;
   const { view } = (await sorterDebug(page)).state;
   assert.ok(visible(view.player), '开局车须在镜头内');
   assert.ok(view.letters.some(p => visible(p) && Math.hypot(p.left - view.player.left, p.top - view.player.top) <= 26),
     '开局须能看到玩家附近的信件');
   assert.ok(view.mailboxes.filter(visible).length >= 2, '开局须能看到至少两个邮筒');
-  await page.screenshot({ path: (interactionShots ?? root + 'output') + '/arcade-sorter/zh-06-1280.png', animations: 'disabled' });
 
   const canvas = await game.locator('canvas').first().boundingBox();
   const hud = await game.locator('.sorter-hud').boundingBox();
   const board = await game.locator('.sorter-ranking').boundingBox();
   assert.ok(!overlapsSorterTrain(hud, canvas, view.trainBounds), '开局 HUD 应避开玩家与长龙');
   assert.ok(!overlapsSorterTrain(board, canvas, view.trainBounds), '开局排名榜应能看清');
+  await page.screenshot({ path: (interactionShots ?? root + 'output') + '/arcade-sorter/zh-compact-1280.png', animations: 'disabled' });
   const trail = await page.evaluate(() => {
     window.__debug.sorterLoadTest();
     window.__debug.sorterStep(1);
     return window.__debug.minigame().state;
   });
-  assert.equal(trail.view.tail.length, 24);
+  assert.equal(trail.view.tail.length, 40);
   const loadedHud = await game.locator('.sorter-hud').boundingBox();
   assert.ok(!overlapsSorterTrain(loadedHud, canvas, trail.view.trainBounds));
   assert.deepEqual(await game.locator('.sorter-ranking').boundingBox(), board);
+  // 前半秒真实街面不断用新信替换旧信。观察正在淡出的实例，覆盖实际 WebGL 绘制路径。
+  const fade = await page.evaluate(() => Array.from({ length: 30 }, () => {
+    window.__debug.sorterStep(1);
+    const { state, render } = window.__debug.minigame();
+    return { count: state.letters, fading: render.fading };
+  }));
+  assert.ok(fade.every(frame => frame.count === 60));
+  assert.ok(fade.at(-1).fading >= 4 && fade.every(frame => frame.fading <= 6), '地面信应逐封交叠淡出');
   await escape(page);
   await game.getByRole('button', { name: '回到游戏厅', exact: true }).click();
 }
@@ -6216,7 +6232,7 @@ async function checkSorterFrameRate(page) {
     await new Promise(resolve => {
       function measure(now) {
         const { state, render } = window.__debug.minigame();
-        if (state.letters === 30 && state.cars.length === 6 && state.cars.every(c => !c.eliminated && c.tail === 24)) {
+        if (state.letters === 60 && state.cars.length === 8 && state.cars.every(c => !c.crashed && c.tail === 40)) {
           if (last !== undefined) gaps.push(now - last);
           last = now;
           driving ||= state.tick > loadedTick;
@@ -6233,19 +6249,21 @@ async function checkSorterFrameRate(page) {
       requestAnimationFrame(measure);
     });
     gaps.sort((a, b) => a - b);
-    return { frames: gaps.length, medianMs: Math.round((gaps[59] + gaps[60]) * 50) / 100,
-      p95Ms: Math.round(gaps[113] * 100) / 100, driving, render: peak,
+    const mid = (gaps.length - 1) / 2;
+    return { frames: gaps.length,
+      medianMs: gaps.length ? (gaps[Math.floor(mid)] + gaps[Math.ceil(mid)]) / 2 : null,
+      p95Ms: gaps.length ? gaps[Math.ceil(gaps.length * .95) - 1] : null, driving, render: peak,
       load: { tails: load.cars.map(c => c.tail), letters: load.letters, cars: load.ranking.length } };
   });
   log('极速邮差高档帧率观测', observation);
   assert.equal((await place(page)).render.quality, 'high');
   assert.deepEqual(page.viewportSize(), { width: 1440, height: 900 });
-  assert.deepEqual(observation.load, { tails: [24, 24, 24, 24, 24, 24], letters: 30, cars: 6 });
+  assert.deepEqual(observation.load, { tails: Array(8).fill(40), letters: 60, cars: 8 });
   assert.equal(observation.frames, 120, '须采足 120 个满载帧间隔');
   assert.equal(observation.driving, true, '满载时游戏须保持运行');
   assert.ok(observation.render.calls > 0 && observation.render.calls <= 200);
   assert.ok(observation.render.triangles > 0 && observation.render.triangles <= 200_000);
-  assert.ok(observation.medianMs <= 16.7, '高档帧时间中位数超过 16.7 ms');
+  assert.ok(observation.medianMs <= 16.7 + 1e-9, '高档帧时间中位数超过 16.7 ms');
   await escape(page);
   await page.locator('.sorter-card').getByRole('button', { name: '回到游戏厅', exact: true }).click();
 }

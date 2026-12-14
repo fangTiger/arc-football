@@ -1,4 +1,4 @@
-import { LIVE_SECONDS, PERKS, STEP } from './rules.js';
+import { LIVE_SECONDS, STEP } from './rules.js';
 import { CAR_COLORS } from './palette.js';
 import { layoutFeedback } from './view.js';
 
@@ -35,6 +35,10 @@ function offsetBox(box, shift) {
 export function boxesOverlap(a, b, padding = 0) {
   return a.left < b.right + padding && a.right > b.left - padding &&
     a.top < b.bottom + padding && a.bottom > b.top - padding;
+}
+
+export function boardObscuresFleet(board, train) {
+  return boxesOverlap(board, train) || train.obstacles.some(bounds => boxesOverlap(board, bounds));
 }
 
 const bannerTicks = Math.round(1.4 / STEP);
@@ -99,18 +103,28 @@ export function createSorterUI(container, copy, actions) {
   stage.tabIndex = 0;
   stage.setAttribute('aria-label', copy.controls);
   const play = element(root, 'div', 'sorter-play');
+  const speedLines = element(play, 'div', 'sorter-speed-lines');
+  speedLines.setAttribute('aria-hidden', 'true');
   const hud = element(play, 'div', 'sorter-hud');
-  const route = element(hud, 'div', 'sorter-route');
-  const shift = element(route, 'strong', 'sorter-shift');
-  const countdown = element(route, 'span', 'sorter-countdown');
-  const bellRush = element(route, 'span', 'sorter-bell-rush', copy.bellRush);
-  bellRush.hidden = true;
-  const margin = element(hud, 'div', 'sorter-margin');
-  element(margin, 'span', 'sorter-label', copy.margin);
-  const gap = element(margin, 'strong');
-  const dash = element(hud, 'div', 'sorter-dash');
-  dash.setAttribute('aria-label', copy.dash);
-  element(dash, 'span', '', copy.dash);
+  function metric(section, label, field) {
+    const group = element(hud, 'div', section);
+    element(group, 'span', 'sorter-label', label);
+    return element(group, 'strong', field);
+  }
+  const countdown = metric('sorter-route', copy.time, 'sorter-countdown');
+  const rush = element(countdown.parentNode, 'small', 'sorter-bell-rush', copy.bellRush);
+  const banked = metric('sorter-score', copy.banked, 'sorter-banked');
+  const tail = metric('sorter-tail', copy.tail, 'sorter-length');
+  const gear = element(hud, 'div', 'sorter-gears');
+  const boost = element(gear, 'div', 'sorter-boost');
+  const boostLabel = element(boost, 'span');
+  const fuel = element(boost, 'strong');
+  const meter = element(boost, 'meter', 'sorter-meter');
+  meter.setAttribute('aria-label', copy.boost);
+  meter.min = 0; meter.max = 3;
+  const drift = element(gear, 'div', 'sorter-drift');
+  element(drift, 'span', '', copy.drift);
+  const driftTier = element(drift, 'strong');
 
   const ranking = element(play, 'section', 'sorter-ranking');
   ranking.setAttribute('aria-label', copy.ranking);
@@ -133,20 +147,29 @@ export function createSorterUI(container, copy, actions) {
   function placePanels(train) {
     const frame = { width: play.clientWidth, height: play.clientHeight };
     const board = panelBounds(ranking);
-    ranking.classList.toggle('sorter-obscured', boxesOverlap(board, train));
+    ranking.classList.toggle('sorter-obscured', boardObscuresFleet(board, train));
     const pos = panelPosition(panelBounds(hud, false), train, frame, [panelBounds(pause), board], hudOffset);
     if (pos.x === hudOffset.x && pos.y === hudOffset.y) return;
     hudOffset = pos;
     hud.style.transform = pos.x || pos.y ? 'translate(' + pos.x + 'px,' + pos.y + 'px)' : '';
   }
 
-  const goal = element(play, 'div', 'sorter-goal');
-  const destination = element(goal, 'strong');
-  const next = element(goal, 'small');
   const pause = button(play, copy.pause, actions.pause);
   pause.className = 'sorter-pause';
   pause.setAttribute('aria-keyshortcuts', 'Escape');
-  const instructions = element(play, 'p', 'sorter-controls', copy.controls);
+  const instructions = element(play, 'div', 'sorter-controls');
+  element(instructions, 'strong', '', copy.rules);
+  element(instructions, 'span', '', copy.controls);
+  const crash = element(play, 'div', 'sorter-crash');
+  const crashText = element(crash, 'strong');
+  const countdownText = element(crash, 'span');
+  const order = element(play, 'div', 'sorter-order');
+  const orderHeader = element(order, 'div', 'sorter-order-header');
+  const orderLabel = element(orderHeader, 'span');
+  const hotMark = element(orderHeader, 'b', '', copy.hotOrder);
+  const orderBody = element(order, 'div', 'sorter-order-body');
+  const orderCount = element(orderBody, 'strong', 'sorter-order-count');
+  const orderMultiplier = element(orderBody, 'span', 'sorter-order-multiplier');
   const banner = element(play, 'strong', 'sorter-banner');
   banner.setAttribute('role', 'status');
   banner.hidden = true;
@@ -154,7 +177,8 @@ export function createSorterUI(container, copy, actions) {
   const tags = new Map();
   feedback.setAttribute('role', 'status');
   const arrows = {};
-  for (const kind of ['mailbox', 'gold', 'threat']) {
+  const arrowBounds = [];
+  for (const kind of ['mailbox', 'gold', 'threat', 'preview', 'recovery']) {
     const marker = element(play, 'div', 'sorter-arrow');
     marker.dataset.kind = kind;
     const icon = element(marker, 'i');
@@ -163,7 +187,9 @@ export function createSorterUI(container, copy, actions) {
     marker.hidden = true;
   }
   const scrim = element(root, 'div', 'sorter-scrim');
-  let phase, tick = 0, mute;
+  let phase, tick = 0, mute, motion;
+  let lastCrash, lastOrder, lastShownCount, pickupTotal = 0, pickupTick = -Infinity;
+  let releaseTier = 0;
   let bannerQueue = [];
   const notices = [];
 
@@ -187,11 +213,10 @@ export function createSorterUI(container, copy, actions) {
     if (phase === value) return;
     phase = value;
     root.dataset.phase = value;
-    clearFeedback();
     play.hidden = phase !== 'playing';
     scrim.hidden = phase === 'playing';
     scrim.replaceChildren();
-    mute = null;
+    mute = motion = null;
     if (phase === 'playing') {
       stage.focus({ preventScroll: true });
     } else if (phase === 'loading') {
@@ -207,6 +232,7 @@ export function createSorterUI(container, copy, actions) {
       element(panel, 'h2', '', copy.paused);
       element(panel, 'p', 'sorter-pause-help', copy.rules);
       element(panel, 'p', 'sorter-pause-help', copy.controls);
+      element(panel, 'p', 'sorter-pause-help', copy.help);
       const buttons = element(panel, 'div', 'sorter-buttons');
       const first = button(buttons, copy.resume, actions.resume, true);
       button(buttons, copy.restart, actions.restart);
@@ -214,6 +240,11 @@ export function createSorterUI(container, copy, actions) {
         actions.mute();
         setText(mute, actions.muted() ? copy.unmute : copy.mute);
       });
+      motion = button(buttons, copy.lessMotion, () => {
+        actions.toggleReduced();
+        motion.setAttribute('aria-pressed', String(actions.reduced()));
+      });
+      motion.setAttribute('aria-pressed', String(actions.reduced()));
       button(buttons, copy.exit, actions.exit);
       first.focus({ preventScroll: true });
     }
@@ -223,16 +254,8 @@ export function createSorterUI(container, copy, actions) {
     if (state === lastBoardState) return;
     const reset = !lastBoardState || state.tick <= lastBoardState.tick;
     const cars = [state.player, ...state.rivals];
-    const out = cars.filter(car => car.eliminated).sort((a, b) => b.eliminatedAt - a.eliminatedAt);
-    const order = [...state.ranking, ...out.map(car => car.id)];
-    const last = state.ranking.at(-1);
-    const atRisk = last === 0;
-    const cutScore = cars[atRisk ? state.ranking.at(-2) : last].shiftScore;
-    const difference = state.player.shiftScore - cutScore;
-    setText(gap, (atRisk ? '−' : '+') + copy.number(Math.abs(difference)));
-    margin.classList.toggle('sorter-at-risk', atRisk);
-    setText(active, copy.active(state.ranking.length));
-    for (const [i, id] of order.entries()) {
+    setText(active, copy.active(cars.length));
+    for (const [i, id] of state.ranking.entries()) {
       const car = cars[id], place = i + 1;
       let row = rows.get(id);
       if (!row) {
@@ -244,49 +267,78 @@ export function createSorterUI(container, copy, actions) {
         const change = element(name, 'i', 'sorter-change');
         const points = element(node, 'b');
         const tail = element(node, 'span', 'sorter-rank-tail');
-        const line = element(node, 'span', 'sorter-cutoff', copy.cutoff);
-        row = { node, pos, change, points, tail, line, key: car.name, place, changedUntil: 0 };
+        row = { node, pos, change, points, tail, key: car.name, place, changedUntil: 0 };
         rows.set(id, row);
       }
       if (reset) row.changedUntil = 0;
-      else if (place !== row.place && !car.eliminated) {
+      else if (place !== row.place) {
+        if (id === 0 && place < row.place) notice(copy.rankUp(place), state.tick, 'rank');
         row.change.dataset.direction = place < row.place ? 'up' : 'down';
         setText(row.change, place < row.place ? '▲' : '▼');
         row.changedUntil = state.tick + Math.round(.85 / STEP);
       }
-      hide(row.change, car.eliminated || state.tick >= row.changedUntil);
-      hide(row.line, id !== last);
-      if (row.node.dataset.danger !== String(id === last)) row.node.dataset.danger = String(id === last);
-      if (row.node.dataset.out !== String(car.eliminated)) row.node.dataset.out = String(car.eliminated);
+      hide(row.change, state.tick >= row.changedUntil);
       if (list.children[i] !== row.node) list.insertBefore(row.node, list.children[i] ?? null);
       setText(row.pos, String(place));
-      setText(row.points, String(car.shiftScore));
-      setText(row.tail, car.eliminated ? copy.out : String(car.tail.length));
+      setText(row.points, String(car.banked));
+      setText(row.tail, String(car.tail.length));
       row.place = place;
     }
     lastBoardState = state;
   }
 
-  function update(value, state, objective) {
+  function reset() {
+    clearFeedback();
+    lastBoardState = lastCrash = lastOrder = lastShownCount = null;
+    pickupTick = -Infinity;
+    pickupTotal = releaseTier = tick = 0;
+  }
+
+  function update(value, state) {
     setPhase(value);
     if (mute) setText(mute, actions.muted() ? copy.unmute : copy.mute);
+    if (motion) motion.setAttribute('aria-pressed', String(actions.reduced()));
     if (phase !== 'playing' || !state) return;
-    if (state.tick < tick) clearFeedback();
+    if (state.tick < tick) reset();
     tick = state.tick;
-    const car = state.player;
-    const closing = state.shiftLeft <= 10;
-    setText(shift, copy.shift(state.shift));
-    setText(countdown, copy.countdown(Math.ceil(state.shiftLeft)));
-    hide(bellRush, !closing);
-    route.classList.toggle('sorter-closing', closing);
+    arrowBounds.length = 0;
+    const car = state.player, seconds = Math.ceil(state.timeLeft);
+    setText(countdown, Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
+    hide(rush, !state.rush);
+    countdown.parentNode.classList.toggle('sorter-closing', state.rush);
+    setText(banked, copy.number(car.banked));
+    setText(tail, String(car.tail.length));
+    const burning = car.boost <= 1e-8 && car.boosting && !car.driftBoostLeft;
+    if (boost.dataset.burning !== String(burning)) boost.dataset.burning = String(burning);
+    setText(boostLabel, burning ? copy.burning : copy.boost);
+    setText(fuel, copy.boostSeconds((car.boost * 3).toFixed(1)));
+    if (meter.value !== car.boost * 3) meter.value = car.boost * 3;
+    const tier = car.driftBoostLeft ? releaseTier : car.drift.tier;
+    if (drift.dataset.tier !== String(tier)) drift.dataset.tier = String(tier);
+    setText(driftTier, !tier && car.drift.seconds ? copy.charging : copy.tiers[tier]);
+    hide(speedLines, !car.boosting || actions.reduced());
     updateBoard(state);
-    const recharge = 1.2 * (1 - PERKS.dash[state.perks.dash]);
-    const degrees = Math.round(360 * Math.max(0, 1 - car.cooldown / recharge)) + 'deg';
-    if (dash.style.getPropertyValue('--charge') !== degrees) dash.style.setProperty('--charge', degrees);
-    setText(destination, objective.kind === 'deliver' ? copy.destination(copy.bags[objective.bag]) : copy.pickup);
-    hide(next, !objective.next);
-    if (objective.next) setText(next, copy.next(objective.next.need, objective.next.multiplier));
-    hide(instructions, tick * STEP >= 6);
+    hide(instructions, tick * STEP >= 6 || !!car.crashed);
+    hide(crash, !car.crashed || !lastCrash);
+    if (!crash.hidden) {
+      setText(crashText, copy.crash(lastCrash.key, lastCrash.letters));
+      const remaining = state.scattered.filter(l => l.owner === 0 && l.dropped === lastCrash.tick).length;
+      setText(countdownText, copy.respawn(Math.ceil(car.crashed), remaining));
+    }
+    const delivering = car.delivering?.count ? car.delivering : null;
+    const receipt = delivering || (tick < lastOrder?.until && lastOrder);
+    hide(order, !receipt || !!car.crashed);
+    if (!order.hidden) {
+      setText(orderLabel, delivering ? copy.receiving : copy.delivered);
+      hide(hotMark, !receipt.hot);
+      setText(orderCount, copy.letters(receipt.count));
+      setText(orderMultiplier, '×' + receipt.multiplier);
+      if (order.dataset.tier !== String(receipt.multiplier)) order.dataset.tier = String(receipt.multiplier);
+      if (lastShownCount !== receipt.count) {
+        pulse(orderCount);
+        lastShownCount = receipt.count;
+      }
+    } else lastShownCount = null;
     bannerQueue = updateBannerQueue(bannerQueue, tick);
     const current = bannerQueue[0];
     hide(banner, !current);
@@ -294,7 +346,9 @@ export function createSorterUI(container, copy, actions) {
       setText(banner, current.text);
       if (banner.dataset.event !== current.type) banner.dataset.event = current.type;
     }
-    while (notices.length && tick >= notices[0].until) notices.shift().node.remove();
+    for (let i = notices.length - 1; i >= 0; i--) {
+      if (tick >= notices[i].until) notices.splice(i, 1)[0].node.remove();
+    }
   }
 
   function hasFeedback() {
@@ -317,32 +371,57 @@ export function createSorterUI(container, copy, actions) {
     position(feedback, layout.delivery);
   }
 
+  function pulse(node) {
+    if (actions.reduced()) return;
+    for (const anim of node.getAnimations()) anim.cancel();
+    node.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 150, easing: 'ease-out' });
+  }
+
   function notice(text, eventTick, type) {
-    if (notices.length >= 2) notices.shift().node.remove();
-    const node = element(feedback, 'strong', 'sorter-delivery', text);
-    node.dataset.event = type;
-    notices.push({ node, until: eventTick + Math.round(1.6 / STEP) });
+    let item = notices.find(n => n.type === type);
+    if (!item) {
+      if (notices.length >= 2) notices.shift().node.remove();
+      item = { type, node: element(feedback, 'strong', 'sorter-delivery') };
+      item.node.dataset.event = type;
+      notices.push(item);
+    }
+    item.until = eventTick + Math.round(1.1 / STEP);
+    setText(item.node, text);
+    pulse(item.node);
   }
 
-  function headline(text, type, eventTick) {
-    bannerQueue = updateBannerQueue(bannerQueue, eventTick, { text, type });
-  }
-
-  function event(e, eventTick = tick) {
+  function event(e, eventTick = tick, state) {
     if (phase !== 'playing') return;
-    if (e.type === 'deliver' && !e.id) notice(copy.delivery(e), eventTick, e.type);
-    if (e.type === 'scatter' && !e.attacker) notice(copy.steal(e.score), eventTick, e.type);
-    if (e.type === 'revenge' && !e.id) notice(copy.revenge, eventTick, e.type);
-    if (e.type === 'streak' && !e.id) notice(copy.streak(e.count), eventTick, e.type);
-    if (e.type === 'clutch') notice(copy.clutch, eventTick, e.type);
-    if (e.type === 'eliminate') {
-      if (e.player) notice(copy.fired, eventTick, e.type);
-      else headline(copy.eliminated(rows.get(e.id).key), e.type, eventTick);
+    const key = id => (id === 0 ? 'player' : state?.rivals[id - 1]?.name) ?? rows.get(id)?.key;
+    let text, type = e.type;
+    switch (type) {
+      case 'pickup':
+        if (!e.id) {
+          pickupTotal = (eventTick - pickupTick <= .7 / STEP ? pickupTotal : 0) + e.count;
+          pickupTick = eventTick;
+          notice('+' + pickupTotal, eventTick, 'pickup');
+        }
+        break;
+      case 'driftRelease':
+        if (!e.id) releaseTier = e.tier;
+        break;
+      case 'deliver':
+        if (!e.id) lastOrder = { ...e, until: eventTick + Math.round(1.1 / STEP) };
+        break;
+      case 'crash':
+        if (e.by === 0) { type = 'kill'; text = copy.kill(key(e.victim)); }
+        if (e.victim === 0) lastCrash = { key: key(e.by), letters: e.letters, tick: eventTick };
+        break;
+      case 'audit': text = copy.audit(key(e.id), e.count); break;
+      case 'rush': text = copy.bellRush; break;
+      case 'burst': text = copy.burst(copy.bags[e.bag]); break;
+      case 'hot': {
+        const box = String(e.box + 1).padStart(2, '0');
+        text = e.preview ? copy.hotSoon(box) : copy.hotChange(box);
+        break;
+      }
     }
-    if ((e.type === 'shift' && e.final) || e.type === 'rush') {
-      if (e.final) headline(copy.final, 'final', eventTick);
-      else headline(copy.rush(copy.bags[e.bag]), e.type, eventTick);
-    }
+    if (text) bannerQueue = updateBannerQueue(bannerQueue, eventTick, { text, type });
   }
 
   function arrow(kind, point, label) {
@@ -351,16 +430,19 @@ export function createSorterUI(container, copy, actions) {
     if (marker.hidden) return;
     setText(name, label ?? (kind === 'gold' ? copy.gold : ''));
     icon.style.transform = 'rotate(' + point.angle.toFixed(3) + 'rad)';
-    if (kind !== 'threat') {
-      marker.style.left = (point.x * 100).toFixed(2) + '%';
-      marker.style.top = (point.y * 100).toFixed(2) + '%';
-      return;
-    }
     const width = play.clientWidth, height = play.clientHeight;
-    const panels = [hud, ranking, pause].map(node => panelBounds(node));
+    const panels = [hud, ranking, pause].map(node => panelBounds(node)).concat(arrowBounds);
+    if (!instructions.hidden) {
+      const rect = panelBounds(instructions);
+      panels.push(offsetBox(rect, { x: -instructions.offsetWidth / 2, y: 0 }));
+    }
+    if (!order.hidden) panels.push(panelBounds(order));
+    const labelWidth = marker.offsetWidth, labelHeight = marker.offsetHeight;
     const center = placeThreatLabel({ x: point.x * width, y: point.y * height, width, height },
-      marker.offsetWidth, marker.offsetHeight, panels);
+      labelWidth, labelHeight, panels);
     if (!center) { marker.hidden = true; return; }
+    arrowBounds.push({ left: center.x - labelWidth / 2, right: center.x + labelWidth / 2,
+      top: center.y - labelHeight / 2, bottom: center.y + labelHeight / 2 });
     marker.style.left = center.x + 'px';
     marker.style.top = center.y + 'px';
   }
@@ -398,22 +480,19 @@ export function createSorterUI(container, copy, actions) {
     setPhase('over');
     scrim.replaceChildren();
     const panel = card();
-    const champion = report.result === 'champion';
-    panel.dataset.result = report.result;
+    panel.dataset.result = report.place === 1 ? 'champion' : 'finished';
     const headline = element(panel, 'div', 'sorter-headline');
-    element(headline, 'p', 'sorter-label', copy.name + ' / ' + (champion ? copy.win : copy.fired));
+    element(headline, 'p', 'sorter-label', copy.name + ' / ' + copy.settlement);
     const stars = element(headline, 'span', 'sorter-stars', '★'.repeat(report.stars) + '☆'.repeat(3 - report.stars));
     stars.setAttribute('aria-label', copy.stars(report.stars));
     const hero = element(panel, 'div', 'sorter-result-hero');
     element(hero, 'strong', 'sorter-final-place', copy.place(report.place));
     element(hero, 'h2', '', copy.titles[report.title]);
-    const trace = element(panel, 'div', 'sorter-history');
-    element(trace, 'span', 'sorter-label', copy.history);
-    element(trace, 'strong', '', copy.historyText(report.history, report.result));
-    if (!champion) element(panel, 'p', 'sorter-gap', copy.nearMiss(report.shift, report.nearMiss));
     const stats = element(panel, 'dl', 'sorter-stats');
     for (const [key, value, className] of [
-      [copy.steals, copy.number(report.steals)], [copy.stolen, copy.number(report.stolen)],
+      [copy.banked, copy.number(report.score)], [copy.kills, copy.number(report.kills)],
+      [copy.crashes, copy.number(report.crashes)], [copy.longest, copy.letters(report.longest)],
+      [copy.biggest, copy.letters(report.biggest.count) + ' · ' + copy.pointsUnit(copy.number(report.biggest.score))],
       [copy.nemesis, report.nemesis ? copy.courierName(report.nemesis) : copy.none],
       [copy.best, copy.place(best), 'sorter-best sorter-best-place'],
     ]) {
@@ -421,6 +500,7 @@ export function createSorterUI(container, copy, actions) {
       element(group, 'dt', '', key);
       element(group, 'dd', '', value);
     }
+    element(panel, 'p', 'sorter-gap', copy.nearMiss(report));
     element(panel, 'p', 'sorter-recap', copy.recap(report.recap));
     const data = element(panel, 'div', 'sorter-data');
     for (const line of copy.data(report.data, startedAt)) element(data, 'p', '', line);
@@ -431,5 +511,5 @@ export function createSorterUI(container, copy, actions) {
   }
 
   setPhase('loading');
-  return { root, stage, update, hasFeedback, placePanels, placeFeedback, event, arrow, liveTags, result, empty: () => setPhase('empty') };
+  return { root, stage, update, reset, hasFeedback, placePanels, placeFeedback, event, arrow, liveTags, result, empty: () => setPhase('empty') };
 }
