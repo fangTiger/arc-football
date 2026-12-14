@@ -64,13 +64,35 @@ export function createRewindPanel(record, { attach, focus, ...effects }) {
   root.append(header, chart, scale, controls);
 
   const fraction = at => (at - range.from) / span;
+  const showRow = row => { player.seek(row.at, row); focus(row.entry.place); };
   const majorMarkers = rows.filter(row => row.entry.tier === 'major').map(row => {
-    const el = button('', '', () => { player.seek(row.at, row); focus(row.entry.place); }, 'city-rewind-major');
+    const el = button('', '', () => showRow(row), 'city-rewind-major');
     el.style.left = 100 * fraction(row.at) + '%';
     markers.append(el);
     return { el, row };
   });
   const buckets = timelineBuckets(record, range);
+  let promoLargest;
+  if (document.documentElement.dataset.promoCapture === '') {
+    let largest, amount = 0;
+    for (const row of rows) {
+      const { kind, payload } = row.entry;
+      if (kind === 'record.volume' || kind === 'goal') continue;
+      const value = payload?.amountUsd ?? payload?.usdcOut ?? payload?.amount ??
+        (payload?.usdc ? Number(payload.value) / 1e6 : 0);
+      if (Number.isFinite(value) && value > amount) { largest = row; amount = value; }
+    }
+    if (largest) {
+      const marker = majorMarkers.find(({ row }) => row === largest)?.el;
+      if (marker) marker.dataset.promoLargest = '';
+      promoLargest = jump => {
+        if (jump) { showRow(largest); paint(); }
+        const { kind, place, tier } = largest.entry;
+        return { at: largest.at, kind, place, tier, amount, marker: Boolean(marker) };
+      };
+      window.__debug.promoRewindLargest = promoLargest;
+    }
+  }
   const peak = Math.max(1, ...buckets);
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -184,6 +206,7 @@ export function createRewindPanel(record, { attach, focus, ...effects }) {
       return true;
     },
     close(returnFocus) {
+      if (promoLargest) delete window.__debug.promoRewindLargest;
       resize.disconnect();
       detach();
       effects.returnFocus?.(returnFocus);

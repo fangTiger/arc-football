@@ -202,6 +202,22 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   // ---------- 点击与悬停：看台闪光 / 球 ----------
   const v = new THREE.Vector3();
   function screenOf(p, y = 0) { v.set(p.x, y, p.z).project(camera); if (v.z > 1) return null; return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
+  let promoMarker;
+  if (document.documentElement.dataset.promoCapture === '') {
+    promoMarker = document.createElement('span');
+    promoMarker.className = 'promo-stadium-marker';
+    promoMarker.hidden = true;
+    promoMarker.setAttribute('aria-hidden', 'true');
+    document.body.append(promoMarker);
+  }
+  function promoStadiumPoint() {
+    if (!active || !lastAction || gfx.transitioning) return null;
+    const point = screenOf(match.ball, match.ball.y);
+    if (!point || document.elementFromPoint(point.x, point.y) !== renderer.domElement) return null;
+    // 看台拾取优先，避免给导演返回一个会选中邻近看台交易的位置。
+    if (lights.pick(point.x, point.y, camera, elapsed)) return null;
+    return { ...point, hash: lastAction.hash, event: window.__debug?.promoDescribe?.(lastAction) };
+  }
   renderer.domElement.addEventListener('click', (e) => {
     if (!active) return;
     const hit = lights.pick(e.clientX, e.clientY, camera, elapsed);
@@ -260,6 +276,11 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     active = true;
     stadium.sky.position.copy(camera.position);
     hud.placeLabels((tm, i) => screenOf(players.pos(tm, i), 3.4));
+    if (promoMarker) {
+      const point = promoStadiumPoint();
+      promoMarker.hidden = !point;
+      if (point) promoMarker.style.transform = `translate(${point.x}px,${point.y}px) translate(-50%,-50%)`;
+    }
     if ((hoverT -= dt) <= 0) { hoverT = 0.08; updateHover(); }
     gfx.grade.uniforms.flash.value = flash; gfx.grade.uniforms.flashColor.value.set(flashColor);
     if (!gfx.transitioning && !document.hidden) gfx.watch(raw);
@@ -267,6 +288,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
 
   // ---------- 调试接口（自动化测试用） ----------
   Object.assign(window.__debug ??= {}, {
+    ...(promoMarker && { promoStadiumPoint }),
     endMatch: () => match.endMatch(),
     reports: () => report.list(),
     openReport: i => report.open(i),
@@ -291,6 +313,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     update, tick: advance,
     suspend() {
       active = false;
+      if (promoMarker) promoMarker.hidden = true;
       visit++;
       lookup?.close();
       lookup = undefined;

@@ -189,7 +189,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const show = spectacles.take(now, hud.broadcast.canHighlight);
     if (!show) return;
     const { entry } = show;
-    hud.broadcast.highlight(entry, now);
+    hud.broadcast.highlight(entry, now, show);
     rememberWeatherShow(show);
     recentSpectacles.set(entry.place, { entry, at: Date.now() });
   }

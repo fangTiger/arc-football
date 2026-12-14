@@ -2,7 +2,7 @@ import { CITY_ENABLED, HOME_PLACE } from '../config.js';
 
 const PLACES = new Set('stadium fx mint vault gold exchange lending workshop launchpad dock lighthouse bazaar vending keys gallery agents council clock post apartments newsstand bridge arcade cinema'.split(' '));
 
-const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv', 'capture'];
+const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv'];
 const HOME_KEY = 'arc.home';
 const localStorage = () => globalThis.localStorage;
 
@@ -21,18 +21,19 @@ export function writeHomePreference(place, storage = localStorage) {
 export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, preference, narrow } = {}) {
   const params = new URLSearchParams(search);
   const requested = params.get('place');
+  const capture = params.get('capture') === '1';
   const legacy = requested === null;
   let id = 'stadium';
   if (cityEnabled) {
     if (!legacy) id = requested;
-    else if (!STADIUM_PARAMS.some(key => params.has(key))
+    else if (!(params.has('capture') && !capture) && !STADIUM_PARAMS.some(key => params.has(key))
       && home !== 'stadium' && !narrow && preference !== 'stadium') id = 'map';
   }
   const unknown = id !== 'map' && !PLACES.has(id);
   const place = unknown ? 'map' : id;
   const focus = params.get('focus');
   return {
-    place, legacy, params, focus: place === 'map' && PLACES.has(focus) ? focus : null,
+    place, legacy, params, capture, focus: place === 'map' && PLACES.has(focus) ? focus : null,
     ...((unknown || (place === 'map' && focus && !PLACES.has(focus))) && { notice: 'unknown-place' }),
   };
 }
@@ -42,7 +43,7 @@ export function serialize(state, search, options = {}) {
   const route = parse(search, options);
   const { params } = route;
   const place = cityEnabled ? state.place : 'stadium';
-  if (place === (cityEnabled ? home : 'stadium')) params.delete('place');
+  if (place === (cityEnabled ? home : 'stadium') && !(place === 'map' && route.capture)) params.delete('place');
   else params.set('place', place);
   params.delete('lesson');
   if (place === 'cinema' && state.lesson) params.set('ep', state.lesson);

@@ -46,12 +46,16 @@ export function createBroadcast({ element, button, select, reduced }) {
       heartbeat.animate([{ boxShadow: '0 0 26px #7fe3ff' }, { boxShadow: '0 0 0 #0000' }], { duration: 420 });
     },
     canHighlight: queue.canHighlight,
-    highlight: queue.highlight,
+    highlight(entry, now, show) {
+      queue.highlight(window.__debug?.promoBroadcast && show?.hash
+        ? { ...entry, promoHash: show.hash, promoTime: show.eventAt } : entry, now);
+    },
     clearHighlight: queue.clearHighlight,
     events(compound, now) {
       for (const event of compound) {
         const entry = broadcastEvent(event);
-        if (entry) queue.push(entry, now);
+        if (entry) queue.push(window.__debug?.promoBroadcast
+          ? { ...entry, promoHash: event.hash, promoTime: event.blockTime ?? event.seenAt } : entry, now);
       }
     },
     sample(place, sample) { queue.push({ place, sample }, performance.now()); },
@@ -66,6 +70,7 @@ export function createBroadcast({ element, button, select, reduced }) {
       shown = next;
       elapsed = nextAge;
       paint();
+      if (changed && live) window.__debug?.promoBroadcast?.(shown);
       if (changed && live && !reduced) {
         message.getAnimations().forEach(animation => animation.cancel());
         message.animate([{ opacity: 0, transform: 'translateY(60%)' }, { opacity: 1 }], { duration: 260 });

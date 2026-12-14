@@ -73,7 +73,12 @@ const roamSharedThreeBudget = 10_900;
 const roamShellTotalBudget = 650;
 // 首包的动态依赖表记录题图分块路径，正文及样式仍留在共享分块。
 const storyArtImportTableBudget = 80;
-budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget + storyArtImportTableBudget);
+// 录制模式的路由匹配与动态加载入口随首包交付，波纹和录制样式按需加载。
+const promoCaptureShellBudget = 440;
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget + storyArtImportTableBudget + promoCaptureShellBudget);
+const promoCapture = manifest['src/ui/promo-capture.js'];
+assert.ok(promoCapture?.isDynamicEntry && [promoCapture.file, ...(promoCapture.css ?? [])].every(file => !initial.includes(file)),
+  '录制脚本与样式应按需加载');
 const about = manifest['src/world/about.js'];
 assert.ok(about?.isDynamicEntry && !initial.includes(about.file), '简介文案应按需加载');
 // 第八期阶段 A 构建的首包为 206.30 kB gzip。
@@ -127,8 +132,9 @@ const storyArtMapWiringBudget = 400;
 const pulseBarLayoutBudget = 120;
 // 环绕的输入状态与悬停卡跟随随地图加载，gzip 实测增量约 0.42 kB。
 const idleOrbitMapBudget = 550;
+const promoCaptureHintBudget = 100;
 budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
-  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget + storyArtMapWiringBudget + pulseBarLayoutBudget + idleOrbitMapBudget);
+  + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget + storyArtMapWiringBudget + pulseBarLayoutBudget + idleOrbitMapBudget + promoCaptureHintBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
 const weather = 'src/world/city-weather.js';
@@ -212,7 +218,9 @@ const extendedRecentVenueBudget = 450;
 // 关注回顾复用请求超时工具，公共分块重排使造币厂依赖增加约 0.21 kB gzip。
 const watchSharedChunkBudget = 250;
 const mintFacilityBudget = 2_000;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget);
+// 详情卡的录制事件元数据为共用代码，场所内仍按录制参数启用。
+const promoCaptureDetailBudget = 75;
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget + promoCaptureHintBudget + promoCaptureDetailBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
@@ -552,7 +560,7 @@ const storyArtMapBudget = 2_500;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget + storyArtMapBudget + idleOrbitMapBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget + storyArtMapBudget + idleOrbitMapBudget + promoCaptureShellBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

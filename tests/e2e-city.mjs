@@ -367,6 +367,71 @@ try {
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   const frameArgs = [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'];
   browser = await chromium.launch({ executablePath, headless: true, args: rewindShots ? args : frameArgs });
+  await test('宣传录制模式隐藏提示、保留互动且隔离普通访问', async page => {
+    await open(page, '?capture=1&lang=en');
+    await settled(page, 'map');
+    await visible(page, '.city-brand');
+    await visible(page, '.city-pulse');
+    await visible(page, '.city-broadcast');
+    for (const selector of ['.city-controls-hint', '.city-guide-entry', '#city-guide', '.city-ambient-hint']) {
+      assert.equal(await page.locator(selector).isVisible(), false, selector);
+    }
+    await page.clock.install();
+    const pin = page.locator('.city-pin[data-place=stadium]');
+    const box = await pin.boundingBox();
+    assert.ok(box, '体育场标签可见');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await visible(page, '.city-panel');
+    const ring = page.locator('.promo-click-ring');
+    assert.equal(await ring.count(), 1);
+    const point = await ring.evaluate(el => [parseFloat(el.style.left), parseFloat(el.style.top)]);
+    assert.ok(Math.abs(point[0] - box.x - box.width / 2) < 2);
+    assert.ok(Math.abs(point[1] - box.y - box.height / 2) < 2);
+    await page.clock.fastForward(450);
+    await ring.waitFor({ state: 'detached' });
+
+    await escape(page);
+    await page.locator('.city-roam-entry').click();
+    await visible(page, '.roam-hud');
+    for (const selector of ['.roam-keys', '.roam-credit']) {
+      assert.equal(await page.locator(selector).isVisible(), false, selector);
+    }
+    await escape(page);
+    await page.locator('.city-pin[data-place=mint]').click();
+    await page.locator('.city-panel .city-primary').click();
+    await settled(page, 'mint');
+    await visible(page, '.venue-hud');
+    assert.equal(await page.locator('.venue-ambient-hint').count(), 0);
+    assert.deepEqual(await page.evaluate(() => [
+      localStorage.getItem('arc-city-guide-seen'), localStorage.getItem('arc-city-ambient-seen'),
+      localStorage.getItem('arc-venue-ambient-hint'),
+    ]), [null, null, null]);
+    await escape(page);
+    await settled(page, 'map');
+    assert.equal(new URL(page.url()).searchParams.get('capture'), '1');
+    await open(page, '?place=stadium&capture=1&lang=en');
+    await settled(page, 'stadium');
+    assert.equal(await page.evaluate(() => typeof window.__debug.promoStadiumPoint), 'function');
+    const expected = '0x' + 'a'.repeat(64);
+    await page.evaluate(hash => window.__debug.inject([{
+      from: '0x' + '7'.repeat(39) + '1', to: '0x' + '7'.repeat(39) + '3', amount: 25, hash,
+    }]), expected);
+    await visible(page, '.promo-stadium-marker');
+    const ballPoint = await page.evaluate(() => window.__debug.promoStadiumPoint());
+    assert.equal(ballPoint?.hash, expected);
+    await page.mouse.click(ballPoint.x, ballPoint.y);
+    await visible(page, '#card a[href*="' + expected + '"]');
+    const recorded = await page.evaluate(hash => window.__debug.promoTransaction(hash), expected);
+    assert.equal(recorded.amount, 25);
+    assert.equal(recorded.symbol, 'USDC');
+    assert.ok(Number.isFinite(Date.parse(recorded.observedAt)));
+    await open(page, '?place=map&lang=en');
+    await visible(page, '#city-guide');
+    assert.equal(await page.locator('html[data-promo-capture]').count(), 0);
+    assert.equal(await page.evaluate(() => typeof window.__debug.promoStadiumPoint), 'undefined');
+    await page.mouse.click(950, 100);
+    assert.equal(await ring.count(), 0);
+  }, { skipCityHints: false, reducedMotion: 'reduce' });
   for (const [id, people, cars, calls, triangles] of [
     ['mint', 5, 0, 280, 300_000], ['bridge', 1, 6, 280, 300_000], ['fx', 9, 0, 280, 300_000],
     ['vending', 4, 0, 220, 250_000], ['lighthouse', 1, 0, 300, 350_000], ['vault', 4, 0, 250, 250_000],

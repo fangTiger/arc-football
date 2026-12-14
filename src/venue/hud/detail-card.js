@@ -74,5 +74,8 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
       ...(txAnatomy ? [txAnatomy.describe()] : []),
     ]),
     className: 'venue-detail',
+    ...(globalThis.window?.__debug?.promoDescribe && {
+      attrs: { 'data-promo-event': JSON.stringify(globalThis.window.__debug.promoDescribe(action)) },
+    }),
   };
 }

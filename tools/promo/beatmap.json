@@ -1,0 +1,17 @@
+{"bpm": 120, "beatsPerBar": 4,
+  "segments": [
+    {"id":"S1","bars":[0,3],"name":"开场","picture":"加载页插画推近，原生淡出进城","music":"氛围铺底，低频渐入","label":"NIGHT CITY · Built on Arc"},
+    {"id":"S2","bars":[3,8],"name":"全城","picture":"环绕总览、真实转账广播，约第 12 秒悬停标签","music":"鼓点进入","label":"LIVE CITY · Arc mainnet"},
+    {"id":"S3","bars":[8,14],"name":"介绍卡","picture":"体育场题图、大图、静音放映夜校第 2 集","music":"滤波收窄，保留脉冲","label":"STORIES · Arc Night School"},
+    {"id":"S4","bars":[14,22],"name":"开车","picture":"直行、加速、转弯漂移、下一站","music":"贝斯推进，琶音","label":"DRIVE · Street level"},
+    {"id":"S5","bars":[22,28],"name":"起飞","picture":"重拍起飞，拉升转向海港、大桥与灯塔","music":"前一小节上升，首拍全频高潮","label":"FLY · City from above"},
+    {"id":"S6:stadium","bars":[28,32],"name":"体育场","picture":"进场、转账、点击角色、查看详情","music":"场所切换冲击音","label":"STADIUM · USDC transfers"},
+    {"id":"S6:mint","bars":[32,36],"name":"造币厂","picture":"进场、铸造或销毁、点击设施、查看详情","music":"场所切换冲击音","label":"MINT · USDC & EURC"},
+    {"id":"S6:vending","bars":[36,40],"name":"售货机巷","picture":"进场、x402 付款、点击设施、查看详情","music":"场所切换冲击音","label":"VENDING ALLEY · x402 payments"},
+    {"id":"S6:bridge","bars":[40,44],"name":"跨链桥","picture":"进场、跨链转账、点击设施、查看详情","music":"场所切换冲击音","label":"CROSS-CHAIN BRIDGE · Transfers"},
+    {"id":"S6:agents","bars":[44,48],"name":"代理人事务所","picture":"进场、代理登记、点击角色、查看详情","music":"场所切换冲击音","label":"AGENTS BUREAU · ERC-8004"},
+    {"id":"S7","bars":[48,53],"name":"时光机","picture":"拖动近 60 分钟，跳到大事回放灯塔光束","music":"磁带倒放，渐强","label":"REWIND · The last hour"},
+    {"id":"S8","bars":[53,56],"name":"查地址","picture":"公开 USDC 合约地址与城市足迹","music":"节奏收紧","label":"ADDRESS LOOKUP · City footprints"},
+    {"id":"S9","bars":[56,62],"name":"结尾","picture":"总览，结束卡淡入","music":"收束，最后一拍硬停并留下尾音","label":"EXPLORE · Night City"}
+  ]
+}

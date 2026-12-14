@@ -11,6 +11,7 @@ export function createAmbientCues(overlay, select, hintDetail) {
   overlay.querySelector('.venue-hud').before(layer);
   const projected = new Vector3();
   const desktop = matchMedia('(min-width: 900px) and (min-height: 600px)');
+  const capture = document.documentElement.dataset.promoCapture === '';
   let hint, timeout, used = 0, painted = 0, active = false, checked = false;
 
   function stopHint() {
@@ -36,7 +37,7 @@ export function createAmbientCues(overlay, select, hintDetail) {
   }
 
   function showHint() {
-    if (!desktop.matches || seen || checked) return;
+    if (capture || !desktop.matches || seen || checked) return;
     checked = true;
     try { if (localStorage.getItem(seenKey) === 'seen') return; } catch { /* 禁用存储时用本页状态 */ }
     hint = document.createElement('p');
@@ -55,6 +56,10 @@ export function createAmbientCues(overlay, select, hintDetail) {
       if (!active || !desktop.matches || !action?.ref) return;
       const marker = markers[used] ??= createMarker();
       used++;
+      if (capture && marker.action !== action) {
+        marker.button.dataset.promoTx = action.ref.tx ?? '';
+        marker.button.dataset.promoEvent = JSON.stringify(window.__debug?.promoDescribe?.(action) ?? null);
+      }
       marker.action = action;
       if (marker.diameter !== diameter) {
         marker.diameter = diameter;

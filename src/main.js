@@ -168,7 +168,7 @@ function start(scene) {
 
   // 等首帧提交后再加载总线，避免着色器编译阻塞首个 RPC。
   if (first.id !== 'stadium' && first.id !== 'council' && engine.webgl) requestAnimationFrame(() => setTimeout(startFeed, 0));
-  if (!CITY_ENABLED || HOME_PLACE === 'stadium' || initial.params.has('capture')) return;
+  if (!CITY_ENABLED || HOME_PLACE === 'stadium' || initial.params.has('capture') && !initial.capture) return;
   const entry = document.createElement('button');
   entry.type = 'button';
   entry.id = 'city-entry';
@@ -196,6 +196,7 @@ function start(scene) {
 }
 
 async function startInitialPlace() {
+  if (initial.capture) await import('./ui/promo-capture.js');
   const scene = initial.place === 'stadium' ? undefined : await loadScene(initial.place);
   if (engine.webgl) {
     bootPhase('build');

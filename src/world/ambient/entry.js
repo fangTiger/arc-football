@@ -40,8 +40,9 @@ export function createAmbientEntry({ camera, controls, motion, canStart, placeFo
   const listeners = new AbortController();
   const { signal } = listeners;
   const desktop = matchMedia('(pointer: coarse), (max-width: 650px)');
-  let session, fullscreenPending, fullscreenOwned = false, hintTimer, seen = false;
-  try { seen = localStorage.getItem(seenKey) === 'seen'; } catch { /* 仍可在当前页面记住。 */ }
+  let session, fullscreenPending, fullscreenOwned = false, hintTimer;
+  let seen = document.documentElement.dataset.promoCapture === '';
+  try { seen ||= localStorage.getItem(seenKey) === 'seen'; } catch { /* 仍可在当前页面记住。 */ }
 
   function remember() {
     if (seen) return;

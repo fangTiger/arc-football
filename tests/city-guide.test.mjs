@@ -67,3 +67,18 @@ test('两种浏览器存储都不可用时，重建 HUD 仍记住本页已读', 
   rebuilt.sync(true);
   assert.equal(rebuilt.root.hidden, true);
 });
+
+test('宣传录制模式跳过引导且不写入已读状态', async () => {
+  installDom();
+  document.documentElement.dataset.promoCapture = '';
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage() });
+  globalThis.sessionStorage = storage();
+  const { createCityGuide } = await import('../src/world/city-guide.js?promo-capture');
+  const guide = createCityGuide();
+  guide.sync(true);
+  assert.equal(guide.root.hidden, true);
+  assert.equal(guide.entry.hidden, true);
+  guide.dismiss();
+  assert.equal(localStorage.getItem(key), null);
+  assert.equal(sessionStorage.getItem(key), null);
+});

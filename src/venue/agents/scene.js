@@ -235,7 +235,9 @@ function visitorPose(clock, index) {
   return move(aisle, EXIT, (age - 46) / (LOBBY_CYCLE - 46), 2.6);
 }
 
-export function createInterior({ engine, showDetail }) {
+export function createInterior({ engine, showDetail, markTransaction }) {
+  const observeRegistration = globalThis.window?.__debug?.promoObserveEvent;
+  const registrationMarker = observeRegistration && new THREE.Vector3();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#262624');
   // 保留右侧流水抽屉的可用区域，同时收进上层档案和顶光。
@@ -333,6 +335,10 @@ export function createInterior({ engine, showDetail }) {
   }
 
   function update(dt, now) {
+    if (registrationMarker) {
+      const job = [current, ...jobs].find(value => value?.event.kind === 'agentRegistration');
+      if (job) markTransaction(job.event, job.robot.root.getWorldPosition(registrationMarker), 70, 1.3);
+    }
     lobbyClock += Math.min(.1, dt);
     const nextCall = Math.floor((lobbyClock + 5.5) / CALL_INTERVAL);
     if (lobbyCall !== nextCall) {
@@ -411,7 +417,10 @@ export function createInterior({ engine, showDetail }) {
         robot.root.rotation.y = Math.PI / 2;
         robot.enamel.color.set(PALETTE[hash(event.agentId) % PALETTE.length]);
         jobs.push({ event, robot, window: WINDOW_FOR[event.kind], frame: now, queuedAt: now });
-        if (event.kind === 'agentRegistration') waiting.set(eventKey(event), event);
+        if (event.kind === 'agentRegistration') {
+          waiting.set(eventKey(event), event);
+          observeRegistration?.(event);
+        }
       }
       paintWall();
     },

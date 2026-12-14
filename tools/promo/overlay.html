@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0; width: 100%; height: 100% }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: white }
+  body[data-view="label"] { display: flex; align-items: center; padding: 5px 12px; }
+  #label { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: .065em;
+    padding: 5px 14px; border: 1px solid rgba(211,227,255,.26); border-radius: 999px;
+    background: rgba(8,12,24,.62); text-transform: uppercase; text-shadow: 0 1px 4px #000; }
+  body[data-view="caption"] { display: grid; place-items: center; }
+  #caption { margin: 0; padding: 5px 14px; border-radius: 4px; max-width: 1200px;
+    font: 400 26px/1.28 "PingFang SC", "Microsoft YaHei", sans-serif; text-align: center;
+    color: white; background: rgba(0,0,0,.45); text-shadow: 0 1px 2px #000; }
+  body[data-view="slate"] { display: grid; place-items: center; background: #101725; }
+  #slate { color: #b7c3d7; font-size: 42px; font-weight: 600; letter-spacing: .035em }
+  body[data-view="cover"] { display: flex; align-items: center; padding: 5px 12px; }
+  #cover { margin: 0; padding: 6px 16px; border: 1px solid rgba(211,227,255,.26); border-radius: 999px;
+    background: rgba(8,12,24,.62); font-size: 30px; line-height: 1.25; font-weight: 600;
+    letter-spacing: .045em; text-shadow: 0 1px 4px #000; }
+  body[data-view="end"] { background: #090e19; }
+  #end { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; overflow: hidden; isolation: isolate; }
+  #end::before { content: ''; position: absolute; inset: -18px; z-index: -1;
+    background: var(--art) center 45% / cover no-repeat; filter: brightness(.35) blur(6px); }
+  #end h1 { font-size: 78px; margin: 0 0 22px; font-weight: 750; letter-spacing: -.035em; }
+  #features { font-size: 31px; color: #d4e3ef; margin: 0 0 44px; }
+  #url { font-size: 70px; letter-spacing: -.035em; font-weight: 760; color: #deefff;
+    border-top: 1px solid #a7daff70; padding: 23px 24px 0; }
+  #invitation { font: 400 24px/1.4 "PingFang SC", "Microsoft YaHei", sans-serif; color: #d4e3ef; margin: 20px 0 0; }
+  #credits { position: absolute; inset: auto 40px 36px; font-size: 20px; color: #d5dbe6; line-height: 1.45; }
+  #credits p { margin: 4px 0 0 }
+  [hidden] { display: none !important }
+</style>
+<p id="label" hidden></p>
+<p id="caption" lang="zh" hidden></p>
+<p id="slate" hidden></p>
+<p id="cover" hidden></p>
+<section id="end" hidden>
+  <div>
+    <h1>Explore it yourself</h1>
+    <p id="features">Drive · Fly · Rewind · Look up any address</p>
+    <div id="url">nightcity.captain-dock.xyz</div>
+    <p id="invitation" lang="zh">不夜城 · 来城里逛逛</p>
+  </div>
+  <footer id="credits">
+    <p>Personal project by an Arc Architect · built on Arc</p>
+    <p>Car model: Tesla Roadster 2020 by metarex.4d, CC BY 4.0 · Illustrations generated with Codex</p>
+  </footer>
+</section>
+</html>

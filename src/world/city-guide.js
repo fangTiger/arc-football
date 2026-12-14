@@ -88,7 +88,8 @@ export function createCityGuide() {
   entry.hidden = true;
   entry.setAttribute('aria-controls', root.id);
   entry.setAttribute('aria-expanded', 'false');
-  let available = false, seen = seenInPage || readSeen();
+  const capture = document.documentElement.dataset.promoCapture === '';
+  let available = false, seen = capture || seenInPage || readSeen();
   let art;
   const loadArt = () => art?.load();
   root.addEventListener('pointermove', loadArt);
@@ -124,6 +125,7 @@ export function createCityGuide() {
     root, entry, dismiss,
     get complete() { return seen && root.hidden; },
     sync(value) {
+      if (capture) return;
       if (available === value) return;
       available = value;
       entry.hidden = !value;

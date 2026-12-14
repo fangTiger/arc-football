@@ -1,0 +1,15 @@
+[
+  {"id":"n1","segment":"S1","bar":1,"say":"This is Night City.","zh":"这里是不夜城。"},
+  {"id":"n2","segment":"S2","bar":3.5,"say":"Every building here reads live data from Arc mainnet — real USDC, moving right now.","zh":"每栋建筑都在读 Arc 主网的实时数据，真实的 USDC，此刻正在流动。"},
+  {"id":"n3","segment":"S3","bar":8.5,"say":"Each venue has its own story card, an illustration, and a short Night School lesson.","zh":"每个场所都有一张介绍卡、一幅插画，还有一节夜校短课。"},
+  {"id":"n4","segment":"S4","bar":14.5,"say":"Want a closer look? Take the wheel and drive through the streets.","zh":"想近一点看？握住方向盘，开车穿过街道。"},
+  {"id":"n5","segment":"S5","bar":24.5,"say":"Or take off, and watch the whole city light up from above.","zh":"或者直接起飞，从高处看整座城亮起来。"},
+  {"id":"n6","segment":"S6:stadium","bar":28.5,"say":"At the stadium, every USDC transfer becomes a pass or a shot.","zh":"在体育场，每笔 USDC 转账都是一次传球或射门。"},
+  {"id":"n7","segment":"S6:mint","bar":32.5,"say":"At the Mint, USDC and EURC are minted and burned.","zh":"在造币厂，USDC 和 EURC 在这里铸造与销毁。"},
+  {"id":"n8","segment":"S6:vending","bar":36.5,"say":"In Vending Alley, machines pay machines with x402, one request at a time.","zh":"在售货机巷，机器用 x402 给机器付钱，按次结算。"},
+  {"id":"n9","segment":"S6:bridge","bar":40.5,"say":"Trucks crossing the bridge are crosschain transfers.","zh":"驶过大桥的货车，就是一笔笔跨链转账。"},
+  {"id":"n10","segment":"S6:agents","bar":44.5,"say":"And at the Agents Bureau, AI agents register their onchain IDs with ERC-8004.","zh":"在代理人事务所，AI 代理用 ERC-8004 登记链上身份。"},
+  {"id":"n11","segment":"S7","bar":48.5,"say":"Missed something? Rewind the last hour and replay the big moments.","zh":"错过了？回放最近一小时，重看大事件。"},
+  {"id":"n12","segment":"S8","bar":53,"say":"Look up any address and see where it shows up in the city.","zh":"查任意地址，看它在城里出现在哪儿。"},
+  {"id":"n13","segment":"S9","bar":57,"say":"Night City is live. Come explore it yourself.","zh":"不夜城已经上线，来亲自逛逛吧。"}
+]
