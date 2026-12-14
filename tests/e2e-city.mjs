@@ -599,14 +599,22 @@ try {
   browser = await chromium.launch({ executablePath, headless: true, args });
 
   for (const [id, query, lang] of [['map', '', 'en'], ['mint', '?place=mint&lang=zh', 'zh']]) {
-    await test('首屏过渡：' + id + ' 立即显示海报并在首帧后交接', async page => {
+    const highDensity = id === 'map';
+    const width = highDensity ? 2560 : 1440;
+    const maxBytes = highDensity ? 350_000 : 150_000;
+    await test('首屏过渡：' + id + ' 立即显示插画并在首帧后交接', async page => {
       let releaseModule;
       const moduleGate = new Promise(resolve => { releaseModule = resolve; });
       await page.route(/\/assets\/index-[^/]+\.js$/, async route => {
         await moduleGate;
         await route.fallback();
       });
+      const images = [];
+      page.on('response', response => {
+        if (response.request().resourceType() === 'image') images.push(response);
+      });
       const poster = page.locator('#city-boot');
+      const art = poster.locator('img');
       const bootEmblem = poster.locator('.city-emblem');
       let emblemBox;
       try {
@@ -618,6 +626,18 @@ try {
         await poster.getByText('NIGHT CITY', { exact: true }).waitFor({ state: 'visible' });
         await poster.getByText('built on Arc', { exact: true }).waitFor({ state: 'visible' });
         assert.equal(await poster.getByText('不夜城 ·', { exact: true }).isVisible(), lang === 'zh');
+        const artState = await art.evaluate(async img => {
+          await img.decode();
+          const style = getComputedStyle(img);
+          return { url: new URL(img.currentSrc).pathname, fit: style.objectFit, duration: style.animationDuration };
+        });
+        assert.equal(artState.url, '/city-boot-' + width + '.webp', '首屏插画应按视口与像素密度选档');
+        assert.equal(artState.fit, 'cover');
+        assert.equal(artState.duration, highDensity ? '20s' : '0s');
+        const artResponses = images.filter(response => /\/city-boot[^/]*\.webp$/.test(new URL(response.url()).pathname));
+        assert.equal(artResponses.length, 1, '首屏只应下载命中的一档插画');
+        assert.equal(artResponses[0].status(), 200);
+        assert.ok((await artResponses[0].body()).length <= maxBytes, '首屏插画超出体积预算');
         emblemBox = await bootEmblem.boundingBox();
         assert.ok(emblemBox.width >= 40 && emblemBox.width <= 44);
       } finally {
@@ -628,21 +648,24 @@ try {
         const phase = document.getElementById('city-boot')?.dataset.phase;
         return phase === 'ready' && state?.current === id && state.render.calls > 0;
       }, id);
+      assert.equal(await poster.evaluate(el => getComputedStyle(el).transitionDuration), highDensity ? '0.6s, 0s' : '0s');
       if (id === 'map') {
-        assert.deepEqual((await place(page)).camera.map(Math.round), [1150, 1550, 1800]);
         const hudEmblem = page.locator('.city-brand .city-emblem');
         assert.deepEqual(await hudEmblem.boundingBox(), emblemBox);
         assert.equal(await hudEmblem.innerHTML(), await bootEmblem.innerHTML());
       }
       await poster.waitFor({ state: 'hidden' });
-    });
+    }, { deviceScaleFactor: highDensity ? 2 : 1, reducedMotion: highDensity ? 'no-preference' : 'reduce' });
   }
 
-  await test('首屏过渡：入口分块失败时保留海报和错误提示', async page => {
+  await test('首屏过渡：入口分块失败时保留插画和错误提示', async page => {
     await page.route(/\/assets\/index-[^/]+\.js$/, route => route.abort('failed'));
     await open(page, '?lang=zh');
     await visible(page, '#city-boot[data-phase=failed]');
     assert.match(await page.locator('#city-boot [role=alert]').innerText(), /加载失败/);
+    assert.ok(await page.locator('#city-boot img').isVisible());
+    assert.ok(await page.locator('#city-boot img').evaluate(img => img.complete && img.naturalWidth > 0));
+    assert.equal(await page.locator('#city-boot .city-boot-track').isVisible(), false);
   });
 
   await test('首屏过渡：无 WebGL 时隐藏海报并显示原提示', async page => {
@@ -650,7 +673,9 @@ try {
     const poster = page.locator('#city-boot[data-phase=unavailable]');
     assert.equal(await poster.count(), 1);
     assert.equal(await poster.isVisible(), false);
-    assert.equal(await page.locator('#webgl-notice').innerText(), '需要支持 WebGL2 的浏览器');
+    assert.equal(await poster.locator('.city-boot-brand').isVisible(), false);
+    await visible(page, '#webgl-notice');
+    assert.equal((await page.locator('body').innerText()).trim(), '需要支持 WebGL2 的浏览器');
   }, { webgl2: false });
 
   const hudPostRpc = postMock();

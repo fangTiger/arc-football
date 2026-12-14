@@ -554,10 +554,16 @@ log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');
 assert.ok(!bootHtml.includes('stories/') && !bootHtml.includes(storyChunk.file), '地图首屏 HTML 不得引用题图资源');
 const bootPlaceholder = /data:image\/webp;base64,([\w+/=]+)/.exec(bootHtml)?.[1];
-const bootPoster = readFileSync(new URL('city-boot.webp', dist));
-assert.ok(bootPlaceholder && bootPlaceholder.length <= 1_200, '首页内联占位缺失或超过 1200 B base64');
-assert.ok(bootPoster.length <= 120_000 && bootPoster.toString('ascii', 8, 12) === 'WEBP', '首屏海报须为不超过 120 kB 的 WebP');
-log('首屏海报 ' + bootPoster.length + ' B，内联占位 ' + bootPlaceholder.length + ' B base64');
+assert.ok(bootPlaceholder && bootPlaceholder.length <= 984, '首页内联占位缺失或超过旧占位的 984 B base64');
+for (const [width, budget] of [[1440, 150_000], [2560, 350_000]]) {
+  const name = 'city-boot-' + width + '.webp';
+  const poster = readFileSync(new URL(name, dist));
+  assert.ok(bootHtml.includes(name + ' ' + width + 'w'), '首页须引用 ' + name);
+  assert.ok(poster.length <= budget && poster.toString('ascii', 8, 12) === 'WEBP',
+    name + ' 须为不超过 ' + budget + ' B 的 WebP');
+  log('首屏插画 ' + name + ' ' + poster.length + ' B');
+}
+log('首屏内联占位 ' + bootPlaceholder.length + ' B base64');
 
 const ogFile = 'og-image.jpg';
 const ogImage = readFileSync(new URL(ogFile, dist));

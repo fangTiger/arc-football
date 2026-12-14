@@ -17,13 +17,16 @@
 <meta name="twitter:description" content="Explore live USDC transfers on Arc as a 3D night city with a football stadium at its heart. A personal project powered by public data.">
 <meta name="twitter:image" content="%CITY_OG_IMAGE%">
 <meta name="theme-color" content="#050913">
-<link rel="preload" as="image" type="image/webp" href="/city-boot.webp" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" imagesrcset="/city-boot-1440.webp 1440w, /city-boot-2560.webp 2560w" imagesizes="100vw" fetchpriority="high">
 <style>
-  #city-boot{position:fixed;inset:0;z-index:100;overflow:hidden;isolation:isolate;background:#050913;color:#f2f5fb;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-  #city-boot::before{content:"";position:absolute;inset:-24px;z-index:-2;background:center/cover no-repeat url("data:image/webp;base64,UklGRtgCAABXRUJQVlA4WAoAAAAgAAAAHwAAEQAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg6gAAAPAFAJ0BKiAAEgA+3VikTKilIyIwCAEQG4lnAAZoGkyZhGCjvfCY9FsvAUB7vqpAz0i3PTX50qYgAP7kaUgikbRlEH2qKMXul0zTF7mGOil0RmbbsP8Mkyfn/d2EPvpHmi7Zk4hF4A535qqEOHOetddOQg9m8ZHn5dqPbAqeHOYXsPrInNQHEL3xYzJoeAB2Dz1goNvg/wMpdPscxGbMd7ABcFzUcjn1oaVYA0nA1H1eou/5TfqLaaTmhikVtvUTj93wZw/kH+JHvqLBz07FRm5yY7onoZtmlgSwwQM6BxTtegojCDkUClWAAA==");filter:blur(18px)}
-  #city-boot > img{position:absolute;top:0;left:50%;width:auto;height:100%;transform:translateX(-50%);z-index:-1}
-  @media(aspect-ratio > 16/9){#city-boot > img{mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}}
-  .city-boot-copy{position:absolute;inset:auto 0 0;padding:88px max(6vw,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(6vw,env(safe-area-inset-left));background:linear-gradient(transparent,rgba(5,9,19,.93))}
+  #city-boot{--boot-art-position:center 45%;position:fixed;inset:0;z-index:100;overflow:hidden;isolation:isolate;background:#050913;color:#f2f5fb;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  #city-boot::before{content:"";position:absolute;inset:-24px;z-index:-2;background:var(--boot-art-position)/cover no-repeat url("data:image/webp;base64,UklGRsoCAABXRUJQVlA4WAoAAAAgAAAAHwAAEQAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg3AAAAJAFAJ0BKiAAEgA+xU6gSqekIyGwCADwGIlsALEe1T9R0XkFhjQktCDtdwZO4A8xB7eHqq5AAP71blU3MbEAm6vSrJiCJUwdilLOyYw1gMPUErz13+v/WZbgSD0X2RWs54np5zEpeRc9SdJSZCED+psJmmMiCIBtT58xBeMaj8agu09Yih2Q8yN4gi4TPgmYsQKaYHVRz1BQJNUiYHFwn+eysbWXrMkjkVpdxnl8vjiIrZxOUIF5zTsK1o4ABiUe0qIV+vbqG1xNaTF/o7DUvxkb0tD+7beWAaW0AAA=");filter:blur(18px)}
+  #city-boot > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--boot-art-position);z-index:-1;transform-origin:center 78%;animation:city-boot-zoom 20s linear forwards}
+  @keyframes city-boot-zoom{to{transform:scale(1.04)}}
+  /* 超宽屏把裁切窗口下移，保留体育场和天台边的人群。 */
+  @media(min-aspect-ratio:2/1){#city-boot{--boot-art-position:center 78%}}
+  #city-boot:is([data-phase=ready],[data-phase=failed]) > img{animation-play-state:paused}
+  .city-boot-copy{position:absolute;inset:auto 0 0;padding:88px max(6vw,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(6vw,env(safe-area-inset-left));background:radial-gradient(ellipse 420px 145px at max(9vw,72px) 100%,#050913a6,transparent)}
   /* 开屏与总览共用字标、内边距和屏幕锚点。 */
   .city-sign{--sign-surface:linear-gradient(152deg,#111b29f2,#090e19ed 67%) padding-box,linear-gradient(128deg,#8fe3ff60,#8fe3ff14 51%,#ffd19a43) border-box;position:absolute;top:22px;left:22px;padding:10px 14px;border:1px solid transparent;border-radius:16px}
   .city-boot-brand{background:var(--sign-surface)}
@@ -45,10 +48,12 @@
   #city-boot[data-phase=build]{--boot-progress:.52}
   #city-boot[data-phase=frame]{--boot-progress:.85}
   #city-boot[data-phase=ready]{--boot-progress:1;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .6s ease,visibility 0s .6s}
-  #city-boot[data-phase=failed] :is(.city-boot-track,[role="status"]),#city-boot[data-phase=unavailable] .city-boot-copy{display:none}
-  #city-boot[data-phase=unavailable]{z-index:0;pointer-events:none}
+  #city-boot[data-phase=failed] :is(.city-boot-track,[role="status"]),#city-boot[data-phase=unavailable]{display:none}
   body:has(> #city-boot:not([data-phase=ready],[data-phase=unavailable])) > :not(#city-boot,#gl){visibility:hidden}
-  @media(prefers-reduced-motion:reduce){#city-boot[data-phase=ready],.city-boot-track::before{transition:none}}
+  @media(prefers-reduced-motion:reduce){
+    #city-boot > img{animation:none}
+    #city-boot[data-phase=ready],.city-boot-track::before{transition:none}
+  }
 </style>
 <script>
   (() => {
@@ -72,7 +77,7 @@
 </head>
 <body>
 <div id="city-boot" data-phase="download">
-  <img src="/city-boot.webp" fetchpriority="high" alt="" decoding="async" width="1440" height="810">
+  <img src="/city-boot-1440.webp" srcset="/city-boot-1440.webp 1440w, /city-boot-2560.webp 2560w" sizes="100vw" fetchpriority="high" alt="" decoding="async" width="1440" height="810">
   <header class="city-boot-brand city-sign">
     <div class="city-nameplate">
       <svg class="city-emblem" viewBox="0 0 64 64" aria-hidden="true">
