@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { access } from 'node:fs/promises';
+import { Group } from 'three';
+import { hearth } from '../src/season/xmas/house/room-hearth.js';
+import { parts } from '../src/season/xmas/house/room-parts.js';
 
 test('旧壁炉及其状态和样式已移除', async () => {
   for (const path of ['yule.js', 'yule-state.js', 'yule.css']) {
@@ -63,6 +66,34 @@ test('减少动态效果时不飞火星，仍能看见新柴和火势变化', as
   assert.ok(lines() - initial > initial, '新添的柴应当可见');
   fire.update(.1, 2500, true);
   assert.ok(fire.heat < .2, '封炉后只剩余烬');
+  fire.dispose();
+});
+
+test('客厅与炉边共用三面火焰和二十四粒火星，封炉后降为余烬', () => {
+  const root = new Group();
+  const update = hearth(root, parts(root));
+  const flame = root.getObjectByName('hearth-flame');
+  const sparks = root.getObjectByName('hearth-sparks');
+  assert.ok(flame.children.filter(mesh => mesh.isMesh && mesh.material.isShaderMaterial).length === 3);
+  assert.ok(sparks?.geometry.getAttribute('position').count === 24);
+  update(.64, false, 0);
+  const hot = flame.children[0].material.uniforms.heat.value;
+  update(.64, false, 1000, { banked: true });
+  assert.ok(flame.children[0].material.uniforms.heat.value < hot / 2);
+  assert.ok(!sparks.visible);
+  root.traverse(node => { node.geometry?.dispose(); node.material?.dispose(); if (node.isInstancedMesh) node.dispose(); });
+});
+
+test('三维炉火只计算热度与操作脉冲，跳过独立画布', async () => {
+  const { createFire } = await import('../src/season/xmas/house/hearth/fireside.js');
+  const doc = new EventTarget();
+  doc.createElement = () => { throw new Error('三维炉火无需创建画布'); };
+  const fire = createFire({ doc, canvasPreview: false });
+  fire.update(.1, 100);
+  const base = fire.heat;
+  fire.poke();
+  fire.update(.1, 200);
+  assert.ok(fire.pulse > 0 && fire.heat > base);
   fire.dispose();
 });
 

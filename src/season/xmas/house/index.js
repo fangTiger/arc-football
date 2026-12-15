@@ -1,12 +1,13 @@
 import './house.css';
 import { drawHeirloom } from './tree/ornaments.js';
-import { PerspectiveCamera, Scene, WebGLRenderTarget } from 'three';
+import { PerspectiveCamera, Scene, Vector3, WebGLRenderTarget } from 'three';
 import { soundControls } from '../../../ui/sound.js';
 import { bus } from '../../../bus.js';
 import { lang, setLang } from '../../../i18n.js';
 import { getSeasonState } from '../../state.js';
 import { localDay, seasonWindow } from '../../calendar.js';
 import { createRoom } from './scene.js';
+import { installHousePost } from './post-focus.js';
 import { createHouseAudio } from './audio.js';
 import { createRadioControl } from './radio.js';
 import { createFire } from './hearth/fireside.js';
@@ -30,7 +31,8 @@ import { lessons, paint, progress, radioLabel } from './guide.js';
 import { heirlooms } from './data/heirlooms.js';
 
 function captureWindow(renderer, city, target) {
-  const photo = new WebGLRenderTarget(1024, 576);
+  const photo = new WebGLRenderTarget(256, 256);
+  const data = new Uint8Array(photo.width * photo.height * 4);
   const shot = new PerspectiveCamera(39, 16 / 9, 1, city.camera.far);
   shot.position.set(target.x + 82, 62, target.z + 152);
   shot.lookAt(target.x - 28, 47, target.z);
@@ -39,11 +41,12 @@ function captureWindow(renderer, city, target) {
     renderer.setRenderTarget(photo);
     city.aimCamera(shot);
     renderer.render(city.scene, shot);
+    renderer.readRenderTargetPixels(photo, 0, 0, photo.width, photo.height, data);
   } finally {
     renderer.setRenderTarget(previous);
     city.aimCamera(city.camera);
   }
-  return photo;
+  return { photo, paintingPixels: { data, width: photo.width, height: photo.height } };
 }
 
 const ndc = e => ({ x: e.clientX * 2 / innerWidth - 1, y: 1 - e.clientY * 2 / innerHeight });
@@ -54,10 +57,13 @@ function position(node, point) {
 
 function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   const { storage, target, focus, radio } = city.houseContext();
-  const photo = captureWindow(engine.renderer, city, target);
-  const fire = createFire(), audio = createHouseAudio(soundControls, radio);
-  const room = createRoom({ scene, camera, windowTexture: photo.texture, fireTexture: fire.texture,
+  const { photo, paintingPixels } = captureWindow(engine.renderer, city, target);
+  const fire = createFire({ canvasPreview: false }), audio = createHouseAudio(soundControls, radio);
+  const room = createRoom({ scene, camera, renderer: engine.renderer, windowTexture: photo.texture, paintingPixels,
     radioEnabled: !!radio && getSeasonState().enabled });
+  const profiling = route.params.has('house-profile');
+  const post = installHousePost(engine, scene, camera, profiling);
+  if (profiling) window.__debug.houseVisual = () => ({ ...room.materials.stats(), ...post.stats() });
   const radioControl = room.radioModel ? createRadioControl(room.radioModel, camera, radio) : null;
   const tick = houseClock();
   let date = tick(getSeasonState().date, performance.now());
@@ -68,7 +74,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   }
   enter();
   const today = () => date;
-  const fir = createFir(room.treeRoot, camera, s);
+  const fir = createFir(room.treeRoot, camera, s, room.materials);
   const view = { station: 0, task: '', count: 3, day: 0, style: s.topper?.style || 'straw' };
   const ui = document.createElement('div');
   ui.className = 'house-ui';
@@ -82,11 +88,13 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   const size = () => s.lights.path.length;
   const nextTask = () => checklist(s, date).find(row => !row.done)?.id || (view.morning ? 'gifts' : 'power');
   let flight, sleeping, midnightSince, nextBar = 0;
+  let shadowKey, exposure, night;
   const ctx = { ui, s, view, scene, camera, room, save, refresh, audio, task, fire, date: today, signal, fly, fir, storage, exit, station };
   const activities = [createCraft, createMantel, createLetter, createChestnuts, createStory, createGifts, createCards, createCrackers, createTakedown].map(create => create(ctx));
   function land() {
     flight?.dispose();
     flight = undefined;
+    exposure = undefined;
   }
   function fly() {
     if (flight || !s.letter.sentAt) return;
@@ -105,8 +113,9 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     const sheet = document.createElement('div');
     sheet.className = dawn ? 'house-night dawn' : 'house-night';
     if (!dawn) sheet.textContent = lang() === 'zh' ? '晚安，小屋。' : 'Good night, little house.';
-    if (dawn) sheet.onanimationend = () => sheet.remove();
     ui.append(sheet);
+    // 系统减少动态效果时没有动画结束事件，清晨遮罩也应正常退场。
+    if (dawn) void Promise.allSettled(sheet.getAnimations().map(animation => animation.finished)).then(() => sheet.remove());
   }
   function refresh() {
     audio.readStory(view.task === 'story' && !view.help && !view.midnight && !sleeping && !flight);
@@ -133,7 +142,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     progress(ui, size());
     fir.localize();
     for (const activity of activities) activity.render();
-    if (radioControl && view.station === 0 && !view.help && !view.midnight && !sleeping) {
+    if (radioControl && [0, 5].includes(view.station) && !view.help && !view.task && !view.midnight && !sleeping) {
       radioControl.localize();
       ui.append(radioControl.element);
       radioControl.update();
@@ -292,10 +301,12 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     }
   }
   function move(e) {
+    const pointer = ndc(e);
+    room.pointer(pointer.x, pointer.y);
     lastMove = performance.now();
     ui.classList.remove('idle');
     if (!drag) return;
-    const p = ndc(e);
+    const p = pointer;
     if (drag.kind === 'wind') {
       drag.offset = (p.y - drag.start - (size() % 60) / 60) * .13;
     } else if (drag.kind === 'lift') drag.pointer = p;
@@ -464,12 +475,31 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     }
     fire.update(dt, now, !!(s.bankedAt || view.morning || view.midnight || sleeping));
     audio.update(dt, now);
-    room.update(dt, now, { heat: fire.heat, lit: powered > 0, dim: !!(sleeping || view.midnight || view.task === 'power' || view.station === 6),
-      radioPlaying: radio?.playing,
-      lift, eve: view.eve, morning: view.morning,
+    const dim = !!(sleeping || view.midnight || view.task === 'power' || s.litAt && !s.on);
+    const paper = !!(view.help || ['letter', 'reply', 'story', 'recap'].includes(view.task) ||
+      view.task === 'cards' && ui.querySelector('.house-card-large'));
+    const takenDown = packingTree(s);
+    if (!drag) shadowKey = [size(), s.topper?.style, s.topper?.tilt, s.ornaments.map(o => o.id + ':' + o.slot).join(),
+      s.snowflakes.length, s.practiceFlake?.place, s.bauble?.at, Object.keys(s.familyHung).length,
+      s.packed.length, s.morning.presents.join(), powered > 0, takenDown, view.morning].join('|');
+    const visualHeat = view.morning && !s.bankedAt ? .64 : fire.heat;
+    room.update(dt, now, { heat: visualHeat, lit: powered > 0, dim, radioPlaying: radio?.playing,
+      lift, eve: view.eve, morning: view.morning, banked: !!s.bankedAt, takenDown: !!s.takenDownAt,
+      firePulse: fire.pulse, station: view.station, style: s.lights.style, paper, drag: !!drag, shadowKey,
       pickle: opened(s, 23) && !view.morning && !s.takenDownAt });
-    radioControl?.update();
     fir.update(now, { winding: view.task === 'lights', powered, offset: drag?.offset, rotate: view.unwinding || drag?.kind === 'wind' });
+    const optics = room.optics;
+    post.setFocus(optics.distance, optics.strength, optics.limit);
+    if (!engine.transitioning) {
+      const nextExposure = (view.morning || s.takenDownAt ? 1.02 : grade.exposure - (dim ? .10 : 0)) * optics.exposure;
+      const nextNight = view.morning || s.takenDownAt ? .3 : grade.night;
+      if (exposure !== nextExposure || night !== nextNight) {
+        exposure = nextExposure;
+        night = nextNight;
+        engine.setGrade({ ...grade, exposure, night });
+      }
+    } else exposure = undefined;
+    radioControl?.update();
     if (drag?.kind === 'lift') {
       const tip = fir.point('tip');
       position(drag.marker, tip);
@@ -486,13 +516,21 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     update,
     suspend() {
       land();
+      post.dispose();
+      if (profiling) delete window.__debug.houseVisual;
       events.abort();
       offLang(); offDate();
       ui.remove();
       fire.stop();
       audio.dispose();
     },
-    dispose() { for (const activity of activities) activity.dispose(); fir.dispose(); room.dispose(); fire.dispose(); photo.dispose(); },
+    dispose() {
+      for (const activity of activities) activity.dispose();
+      fir.dispose();
+      room.dispose();
+      fire.dispose();
+      photo.dispose();
+    },
   };
 }
 
@@ -501,10 +539,15 @@ export function loadHouse(city, startTransition) {
   let visit;
   const house = {
     id: 'xmas-house', scene, camera, disposeOnLeave: true,
-    grade: { exposure: 1.24, bloom: [.4, .32, .88], contrast: 1.04, toe: .01, vig: .74, night: 0 },
+    grade: {
+      toneMapping: 'agx', exposure: .96, bloom: [.30, .50, .92],
+      bloomTint: [[1,.93,.84], [1,.88,.74], [1,.84,.66], [1,.80,.60], [1,.78,.56]].map(rgb => new Vector3(...rgb)),
+      contrast: 1.02, toe: .009, vig: .63, vigInner: .26,
+      grain: .032, grainLuma: 1, grainSize: 1.6, grainFps: 24, night: .85, focus: true,
+    },
     mount(ctx) {
-      ctx.engine.setGrade(house.grade);
       visit = visitHouse(ctx, city, scene, camera, house.grade);
+      ctx.engine.setGrade(house.grade);
     },
     resume(ctx) { visit.dispose(); house.mount(ctx); },
     update(dt, now) { visit.update(dt, now); },

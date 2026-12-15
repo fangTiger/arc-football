@@ -22,7 +22,7 @@ export async function crackerScenarios({ test, open, settled, visible, screensho
     await page.waitForTimeout(890);
     assert.equal(await page.locator('[data-cracker-day]').count(), 12);
     assert.equal(await page.locator('[data-cracker=pull] svg').count(), 1);
-    await screenshot(page, 'xmas-house-morning-cracker');
+    await screenshot(page, 'xmas-house-morning-cracker-entry');
     await pull(.04);
     assert.equal(Object.keys((await save()).crackers).length, 0);
     await pull(.3);

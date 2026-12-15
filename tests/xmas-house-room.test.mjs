@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
 import { createRoom } from '../src/season/xmas/house/scene.js';
+import { radioBodyBounds } from '../src/season/xmas/house/radio.js';
+import { mulberry32 } from '../src/season/xmas/house/room-materials.js';
 
 function makeRoom(options) {
   const scene = new Scene(), camera = new PerspectiveCamera(50, 16 / 9);
@@ -85,7 +87,7 @@ test('炉边机位同时看得到睡猫、火焰与钟', () => {
   room.update(.8, 800, {});
   const cat = scene.getObjectByName('tabby-head').getWorldPosition(new Vector3());
   const flame = scene.getObjectByName('hearth-flame').getWorldPosition(new Vector3());
-  const clock = new Vector3(-.51, 1.721, -2.18);
+  const clock = scene.getObjectByName('hearth-clock').getWorldPosition(new Vector3());
   for (const point of [cat, flame, clock]) {
     point.project(camera);
     assert.ok(Math.abs(point.y) < .9 && Math.abs(point.x) < .9, '主体留出画面边距');
@@ -119,4 +121,56 @@ test('竖屏壁炉能操作两端挂钩和拨火棍，炉边模式不截掉长�
     }
   }
   room.dispose();
+});
+
+test('壁炉站点将收音机机壳完整留在画面左侧', () => {
+  const { room, camera } = makeRoom({ radioEnabled: true });
+  room.station(2);
+  room.update(1, 1000);
+  const [min, max] = radioBodyBounds;
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+    const projected = room.radioModel.localToWorld(new Vector3(x, y, z)).project(camera);
+    assert.ok(projected.x < -1, '壁炉取景不得包含收音机机壳');
+  }
+  room.dispose();
+});
+
+test('房间的两张聚光灯阴影按场景变化刷新', () => {
+  const { room, scene } = makeRoom();
+  const lights = [];
+  scene.traverse(o => { if (o.isLight) lights.push(o); });
+  const shadows = lights.filter(o => o.castShadow);
+  assert.equal(lights.length, 9);
+  assert.equal(lights.filter(o => o.isSpotLight).length, 4);
+  assert.equal(shadows.length, 2);
+  for (const light of shadows) {
+    assert.ok(light.isSpotLight && light.shadow.autoUpdate === false && light.shadow.needsUpdate);
+    assert.equal(light.shadow.mapSize.width, 1024);
+    light.shadow.needsUpdate = false;
+  }
+  room.update(.1, 100, { heat: .8 });
+  assert.ok(shadows.every(light => !light.shadow.needsUpdate), '闪烁不重绘静态阴影');
+  room.update(.1, 200, { morning: true });
+  assert.ok(shadows.every(light => light.shadow.needsUpdate), '清晨重新投射阴影');
+  room.dispose();
+});
+
+test('材质种类足够区分硬木、漆面、砖、布料和金属', () => {
+  const { room, scene } = makeRoom();
+  const materials = new Set();
+  scene.traverse(o => { if (o.material?.name.startsWith('house-')) materials.add(o.material.name); });
+  assert.ok(materials.size >= 14, `实际材质种类 ${materials.size}`);
+  room.dispose();
+});
+
+test('程序纹理随机序列可复现且值域有效', () => {
+  const a = mulberry32(2026), b = mulberry32(2026), c = mulberry32(2027);
+  let different = false;
+  for (let i = 0; i < 1024; i++) {
+    const value = a();
+    assert.equal(value, b());
+    assert.ok(value >= 0 && value < 1);
+    different ||= value !== c();
+  }
+  assert.ok(different);
 });

@@ -127,6 +127,7 @@ function createEngine() {
     [bloom.strength, bloom.radius, bloom.threshold] = values.bloom;
     for (const key of gradeKeys) grade.uniforms[key].value = values[key];
     grade.uniforms.night.value = values.night ?? 0;
+    grade.applyPreset?.(values, view.scene, dual);
   }
 
   let dual;
@@ -165,12 +166,13 @@ function createEngine() {
     webgl: true, renderer, composer, sceneTarget, bloom, grade, watch, setGrade,
     get degraded() { return quality === 'low'; },
     onDegrade(fn) { degradeListeners.push(fn); if (quality === 'low') fn(); },
-    setView(scene, camera) { view.scene = scene; view.camera = camera; fitCamera(camera); syncSamples(); },
+    setView(scene, camera) { view.scene = scene; view.camera = camera; fitCamera(camera); syncSamples(); grade.setScene?.(scene, dual); },
     setDual(pass) {
       if (dual) composer.removePass(dual);
       dual = pass;
       if (dual) composer.insertPass(dual, 0);
       view.enabled = !dual;
+      grade.setScene?.(view.scene, dual);
     },
     lerpGrade(a, b, t) { const preset = lerpGrade(a, b, t); setGrade(preset); return preset; },
     stats() {
@@ -178,6 +180,12 @@ function createEngine() {
       const { geometries, textures } = renderer.info.memory;
       return { calls, triangles, geometries, textures, quality };
     },
-    render(t) { renderer.info.reset(); if (!view.scene && !dual) return; grade.uniforms.time.value = t % 100; composer.render(); },
+    render(t) {
+      renderer.info.reset();
+      if (!view.scene && !dual) return;
+      grade.uniforms.time.value = t % 100;
+      if (grade.draw) grade.draw(t, capture);
+      else composer.render();
+    },
   };
 }

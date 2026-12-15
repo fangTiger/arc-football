@@ -4,7 +4,8 @@ import { crackerScenarios } from './e2e-house-crackers.mjs';
 import { giftScenarios } from './e2e-house-gifts.mjs';
 import assert from 'node:assert/strict';
 
-export async function houseScenarios({ test, open, settled, visible, screenshot, escape, place }) {
+export async function houseScenarios({ test, open, settled, visible, screenshot: capture, escape, place }) {
+  const screenshot = (page, name, animations) => capture(page, name.replace(/^xmas-house-/, 'xmas-house-v2-'), animations);
   const id = 'xmas-house', date = '&season-date=2026-12-10T12:00:00';
   const action = (page, name) => page.locator('[data-house="' + name + '"]');
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')).house);
@@ -13,6 +14,32 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await page.evaluate(() => window.__debug.xmasView([632, 14, -314], [622, 5, -342]));
     await visible(page, '.xmas-house-label');
   };
+  await test('节日季 小屋：五个站点取景与渲染预算', async page => {
+    const gpuErrors = [];
+    page.on('console', message => {
+      if (/Shader Error|GL_INVALID|Framebuffer is incomplete/.test(message.text())) gpuErrors.push(message.text());
+    });
+    await open(page, '?place=xmas-house&house-profile=1' + date);
+    await ready(page);
+    for (const [index, name] of ['room', 'tree', 'hearth', 'desk', 'craft', 'sofa'].entries()) {
+      if (index) await page.keyboard.press(String(index));
+      await visible(page, '.house-ui[data-station="' + index + '"]');
+      await page.waitForTimeout(index ? 900 : 1400);
+      await screenshot(page, 'xmas-house-' + name);
+      const { calls, triangles, textures, quality } = (await place(page)).render;
+      console.log('小屋站点 ' + name, { calls, triangles, textures, quality });
+      if (calls > 180 || triangles > 350000) console.warn('室内超过渲染参考线');
+    }
+    const performance = await page.evaluate(() => window.__debug.houseVisual());
+    console.log('小屋贴图与景深', performance);
+    assert.ok(performance.sceneDepth, '小屋镜头读取场景深度');
+    if (performance.gpuMedianMs > 1 || performance.textureMs > 250 || performance.textureSliceMs > 6 ||
+        performance.textureBytes + performance.targetBytes > 48 * 1024 ** 2) console.warn('小屋超过景深或贴图参考线');
+    await page.getByRole('button', { name: 'Open the cloth book' }).click();
+    await action(page, 'start').click();
+    await visible(page, '.house-book');
+    assert.deepEqual(gpuErrors, []);
+  }, { reducedMotion: 'reduce', deviceScaleFactor: 1.75 });
   await test('节日季 小屋：三入口、镜头和后退', async page => {
     await open(page, '?place=map' + date);
     await settled(page, 'map');
@@ -25,7 +52,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     const original = (await place(page)).camera;
     await page.locator('#xmas-tree-enter').click();
     await ready(page);
-    await screenshot(page, 'xmas-house-room');
+    await screenshot(page, 'xmas-house-room-entry');
     await page.waitForFunction(() => {
       const carol = window.__debug.carol?.();
       return carol?.playing && carol.source === 'recording' && carol.room === 'house';
@@ -81,6 +108,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     assert.match(await page.locator('.house-help').innerText(), /按住/);
     await click('start');
     await click('vintage');
+    await page.waitForTimeout(820);
     await screenshot(page, 'xmas-house-spiral');
     const { width, height } = page.viewportSize();
     await page.mouse.move(width * .5, height * .76);
@@ -129,6 +157,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     for (let i = 3; i > 0; i--) await click('count');
     await action(page, 'plug').dragTo(action(page, 'socket'));
     await action(page, 'loose').waitFor();
+    await page.waitForTimeout(820);
     await screenshot(page, 'xmas-house-loose');
     assert.equal(await page.locator('.house-repair button').count(), 8);
     await click('bulb-1');
@@ -154,7 +183,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     assert.equal(await action(next, 'loose').count(), 0);
     const { calls, triangles } = (await place(next)).render;
     console.log('小屋绘制调用与三角面', calls, triangles);
-    if (calls > 150 || triangles > 150000) console.warn('室内超过渲染参考线');
+    if (calls > 180 || triangles > 350000) console.warn('室内超过渲染参考线');
     await action(next, 'exit').click();
     await settled(next, 'map');
     await focusHouse(next);
@@ -191,7 +220,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
     await settled(page, 'map');
     assert.equal(await page.locator('#city-house-entry,.house-ui').count(), 0);
-  }, { reducedMotion: 'reduce' });
+  }, { reducedMotion: 'no-preference' });
 
   const scene = async (page, time = '24T19:00:00') => {
     await open(page, '?place=xmas-house&season-date=2026-12-' + time);
@@ -206,6 +235,11 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
   await test('节日季 小屋：平安夜午夜响铃与清晨替代', async page => {
     // 旁听浏览器实际排程的非静音采样，仍由原生节点播放。
     await page.addInitScript(() => {
+      const path = Array.from({ length: 120 }, (_, i) => Math.round(i % 60 * 255 / 59));
+      localStorage.setItem('arc-xmas-2026', JSON.stringify({ v: 1, house: {
+        v: 1, lights: { style: 'vintage', path }, topper: { style: 'tin', tilt: 0 },
+        plugged: true, bulbFixed: true, on: true, litAt: +new Date(2026, 11, 24, 19),
+      } }));
       window.roofSamples = [];
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...args) {
@@ -360,6 +394,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await mantel('uk').click();
     await mantel('serve').click();
     assert.equal((await save(page)).treats.set, 'uk');
+    await page.waitForTimeout(820);
     await shot(page, 'treats');
     await play(page, 'bank');
     await mantel('poker').dragTo(mantel('embers'));
@@ -373,8 +408,13 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await visible(page, '.house-ui[data-phase=morning]');
     assert.equal(await page.locator('[data-open-hook]').count(), 6);
     assert.equal(await mantel('note').count(), 0);
-    await page.waitForTimeout(1300);
+    await page.locator('.house-night').waitFor({ state: 'detached' });
     await shot(page, 'morning');
+    await screenshot(page, 'xmas-house-morning-late-dawn');
+    await play(page, 'crackers');
+    await page.waitForTimeout(900);
+    await screenshot(page, 'xmas-house-morning-cracker');
+    await action(page, 'station-0').click();
     await play(page, 'reply');
     await visible(page, '.house-list .done[data-house=reply]');
     const reply = page.locator('.house-reply');

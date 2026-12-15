@@ -1,8 +1,9 @@
 import { lang } from '../../../../i18n.js';
 import { seasonWindow } from '../../../calendar.js';
 import { atPlace, cutsPaper, pack, paneCenter, placeFlake, unpack } from './state.js';
-import { clearDecals, colors, decal, drawBauble, drawFlake, drawFold, fonts, paintTile } from './art.js';
+import { clearDecals, colors, decal, drawBauble, drawBaublePaint, drawFlake, drawFold, fonts, paintTile } from './art.js';
 import { craftItems } from '../packing.js';
+import { createYearGlass } from '../tree/ornaments.js';
 import './craft.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -25,7 +26,7 @@ function point(e) {
   return [Math.round((e.clientX-left)*256/width),Math.round((e.clientY-top)*256/height)];
 }
 
-function hangCraft(scene, tree, s, meshes) {
+function hangCraft(scene, { treeRoot: tree, materials }, s, meshes) {
   const pane = atPlace(s,'window');
   if (pane.length) {
     const mesh = decal(scene,'house-paper-window',2.4,1.6,960,c => {
@@ -39,9 +40,9 @@ function hangCraft(scene, tree, s, meshes) {
   }
   craftItems(s).forEach(({id,art:item,xyz}) => {
     if (s.packed.includes(id) || s.takenDownAt) return;
-    const size = item.cuts ? .18 : .216;
-    const mesh = decal(tree,'house-paper-tree',size,size,256,c =>
-      item.cuts ? drawFlake(c,item.cuts) : drawBauble(c,item));
+    const mesh = item.cuts ? decal(tree,'house-paper-tree',.18,.18,256,c => drawFlake(c,item.cuts)) :
+      createYearGlass(tree, materials, c => drawBaublePaint(c,item));
+    if (!item.cuts) mesh.name = 'house-painted-bauble';
     mesh.position.fromArray(xyz);
     meshes.push(mesh);
   });
@@ -68,7 +69,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
     const key = JSON.stringify([s.practiceFlake,s.snowflakes,s.bauble,s.baublePacked,s.familyHung,s.packed,s.takenDownAt,season]);
     if (key !== previous) {
       clearDecals(meshes);
-      hangCraft(scene, room.treeRoot, s, meshes);
+      hangCraft(scene, room, s, meshes);
       previous = key;
     }
     if (view.midnight || view.help || !['craft','bauble'].includes(view.task)) return;

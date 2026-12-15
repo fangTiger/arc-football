@@ -83,12 +83,25 @@ export function drawBauble(c, b, year) {
   c.clip();
   circle(c,85,75,10,'#fff7ddba');
   circle(c,105,61,4,'#fff7ddcd');
+  lettering(c,b,year);
+  c.restore();
+}
+
+function lettering(c, b, year) {
   c.fillStyle = '#ffe6aa';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = 'bold 34px ' + fonts[b.hand];
   c.fillText(year || b.text,128,140,181);
   if (!year) for (const [x,y] of b.dots) circle(c,x,y,4,'#ffe2a0');
+}
+
+// 树上的车削玻璃自行反光，画布上只留漆色和手绘字点。
+export function drawBaublePaint(c, b) {
+  c.save();
+  c.fillStyle = colors[b.color];
+  c.fillRect(0, 0, 256, 256);
+  lettering(c,b);
   c.restore();
 }
 
@@ -116,9 +129,12 @@ export function decal(parent, name, width, height, pixels, draw) {
 export function clearDecals(meshes) {
   for (const mesh of meshes) {
     mesh.removeFromParent();
-    mesh.geometry.dispose();
-    mesh.material.map.dispose();
-    mesh.material.dispose();
+    mesh.userData.disposePaint?.();
+    mesh.traverse(part => {
+      part.geometry?.dispose();
+      part.material?.map?.dispose();
+      part.material?.dispose();
+    });
   }
   meshes.length = 0;
 }

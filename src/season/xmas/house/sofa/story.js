@@ -1,6 +1,7 @@
 import { Group, Vector3 } from 'three';
 import { lang } from '../../../../i18n.js';
 import { parts } from '../room-parts.js';
+import { cafeTable } from '../room-furniture.js';
 import { poem } from '../data/poem.js';
 import { illustrate } from './illustrations.js';
 import './story.css';
@@ -14,13 +15,15 @@ function append(parent, tag, text = '') {
 }
 
 // 布面硬壳、书芯、压金边与书签在同一批里绘制。
-function clothBook(scene) {
-  const book = new Group(), batch = parts(book), put = batch.local();
-  book.position.set(-3.22, .843, 1.41);
-  book.rotation.y = 1.07;
+function clothBook(scene, materials) {
+  const book = new Group(), batch = parts(book, materials, { receiveShadow: true }), put = batch.local();
+  const [x, y, z, yaw] = cafeTable;
+  book.position.set(x - .217 * Math.cos(yaw) + .041 * Math.sin(yaw), y + .523,
+    z + .217 * Math.sin(yaw) + .041 * Math.cos(yaw));
+  book.rotation.y = yaw + .02;
   const cloth = 0x923236, gold = 0xf1ba62;
-  put('box', cloth, 0, 0, 0, .27, .058, .356);
-  put('box', 0xffe8bb, .009, 0, 0, .255, .04, .348);
+  put('book', cloth, 0, 0, 0, .27, .058, .356, 0, 0, 0, 'book');
+  put('box', 0xe4d2ac, .009, 0, 0, .255, .04, .348, 0, 0, 0, 'paper');
   for (const sign of [-1,1]) {
     put('box', gold, sign*.106,.03,0,.005,.002,.304);
     put('box', gold, 0,.03,sign*.149,.213,.002,.005);
@@ -32,8 +35,9 @@ function clothBook(scene) {
   return book;
 }
 
-export function createStory({ scene, ui, view, camera, s, save, audio, task, station, signal }) {
-  const book = clothBook(scene), projected = new Vector3();
+export function createStory({ scene, room, ui, view, camera, s, save, audio, task, station, signal }) {
+  const materials = room.materials;
+  const book = clothBook(scene, materials), projected = new Vector3();
   let page = 0, hit, spread;
 
   function turn(step) {
@@ -105,7 +109,11 @@ export function createStory({ scene, ui, view, camera, s, save, audio, task, sta
     },
     dispose() {
       book.removeFromParent();
-      for (const mesh of book.children) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+      for (const mesh of book.children) {
+        mesh.geometry.dispose();
+        if (!materials.owns(mesh.material)) mesh.material.dispose();
+        mesh.dispose?.();
+      }
     },
   };
 }

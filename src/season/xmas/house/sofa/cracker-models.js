@@ -1,12 +1,18 @@
 import { CanvasTexture, Group, SRGBColorSpace } from 'three';
 import { paperCrown } from '../cat.js';
 import { parts, plane } from '../room-parts.js';
+import { cafeTable } from '../room-furniture.js';
 import { drawToy } from './cracker-art.js';
 import { crackers } from './cracker-state.js';
 
 export const frameSpot = [-1.057, 1.76, -2.265];
 export const toySpot = [-.51, 1.943, -2.357];
-export const tubeSpot = [-1.571 + .25 * Math.sin(1.208), .536, .156 + .25 * Math.cos(1.208)];
+const [tableX, tableY, tableZ, tableYaw] = cafeTable;
+export const tubeSpot = [
+  tableX - .20 * Math.cos(tableYaw) + .25 * Math.sin(tableYaw),
+  tableY + .501,
+  tableZ + .20 * Math.sin(tableYaw) + .25 * Math.cos(tableYaw),
+];
 
 function makeShelf(root) {
   const wood = parts(root), put = wood.local(toySpot[0], toySpot[1], -2.431);
@@ -42,7 +48,7 @@ function wrappedTube(root) {
   const tube = new Group(), batch = parts(tube), put = batch.local();
   root.add(tube);
   tube.position.fromArray(tubeSpot);
-  tube.rotation.y = 1.208;
+  tube.rotation.y = tableYaw;
   const gold = 0xffd680;
   put('cylinder', 0xffffff, 0, 0, 0, .085, .288, .085, Math.PI/2);
   for (const side of [-1,1]) {

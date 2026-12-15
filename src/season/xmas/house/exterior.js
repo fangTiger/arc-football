@@ -24,7 +24,7 @@ export function preloadHouse() {
 
 const wood = '#55382d', pine = '#245543', frost = '#bdcfe2', gold = '#f7c172';
 const windows = new Color('#ffd08a').multiplyScalar(1.28);
-const candle = new Color('#ffe3b0').multiplyScalar(2.4);
+const candle = new Color('#ffd9a0').multiplyScalar(2.4);
 
 // 用三种实例批次拼出陡坡屋顶、嵌木山墙、窗格、烛台和常青枝。
 function buildCabin(group) {

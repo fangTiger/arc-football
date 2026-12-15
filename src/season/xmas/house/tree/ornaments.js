@@ -1,4 +1,11 @@
-// 图集和来历卡复用 128 × 128 的透明小画片。用大色面保留远看时的轮廓。
+import {
+  CanvasTexture, CylinderGeometry, Group, LatheGeometry, Mesh, MeshPhysicalMaterial,
+  MeshStandardMaterial, SRGBColorSpace, TorusGeometry, Vector2,
+} from 'three';
+import { Shape } from 'three/src/extras/core/Shape.js';
+import { ExtrudeGeometry } from 'three/src/geometries/ExtrudeGeometry.js';
+
+// 来历卡和立体饰品的彩绘正面共用 128 × 128 画片。
 export function drawHeirloom(ctx, id) {
   const ivory = '#fff4cf', white = '#fffefa', red = '#bb3440', dark = '#592e24';
   const gold = '#e6a43c', straw = '#ffd874', pine = '#257365', blue = '#5097ae';
@@ -258,4 +265,182 @@ export function drawHeirloom(ctx, id) {
       break;
   }
   ctx.restore();
+}
+
+// 沿不透明像素的边界走一圈，保留原画外形，略去不连在本体上的吊环。
+function silhouette(ctx) {
+  const size = 32, step = 4, row = size + 1;
+  const { data } = ctx.getImageData(0, 0, 128, 128);
+  const solid = (x, y) => x >= 0 && x < size && y >= 0 && y < size &&
+    data[((x * step + 2) + (y * step + 2) * 128) * 4 + 3] > 128;
+  const edges = new Map();
+  const edge = (a, b) => {
+    if (!edges.has(a)) edges.set(a, []);
+    edges.get(a).push(b);
+  };
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (!solid(x, y)) continue;
+    const a = x + y * row, b = a + 1, c = a + row, d = c + 1;
+    if (!solid(x, y - 1)) edge(a, b);
+    if (!solid(x + 1, y)) edge(b, d);
+    if (!solid(x, y + 1)) edge(d, c);
+    if (!solid(x - 1, y)) edge(c, a);
+  }
+
+  let outline = [], largest = 0;
+  while (edges.size) {
+    const start = edges.keys().next().value;
+    const path = [];
+    let current = start;
+    do {
+      path.push(new Vector2((current % row - 16) / size, (16 - Math.floor(current / row)) / size));
+      const next = edges.get(current);
+      const last = current;
+      current = next?.pop();
+      if (!next?.length) edges.delete(last);
+    } while (current != null && current !== start);
+    if (current !== start || path.length < 4) continue;
+    const area = Math.abs(path.reduce((sum, p, i) => sum + p.cross(path[(i + 1) % path.length]), 0));
+    if (area > largest) { largest = area; outline = path; }
+  }
+  // 只保留转折点。单位画片在制成网格时统一换算成米。
+  return outline.filter((p, i) => {
+    const a = outline[(i + outline.length - 1) % outline.length], b = outline[(i + 1) % outline.length];
+    return (p.x - a.x) * (b.y - p.y) !== (p.y - a.y) * (b.x - p.x);
+  });
+}
+
+const heirloomTones = ['#38818d','#a73f47','#7895a9','#a0d5df','#c7a16c','#a37454',
+  '#bf5140','#b9cad2','#456f56','#d5944a','#eee3c3','#bc8153','#dcac5d','#ae5359',
+  '#cadae0','#b17943','#a06449','#965948','#cb9c57','#ba5b54','#e0be81','#6c9fb1','#467752','#aa4d55'];
+const turned = new Map([
+  [3, [[0,-.43],[.11,-.39],[.28,-.26],[.32,-.07],[.3,.16],[.2,.3],[.05,.39],[0,.39]]],
+  [4, [[0,-.48],[.02,-.42],[.094,-.14],[.162,.2],[.135,.31],[.095,.36],[0,.36]]],
+  [7, [[0,-.34],[.33,-.34],[.33,.15],[.26,.18],[0,.18]]],
+  [8, [[0,-.39],[.17,-.36],[.32,-.23],[.36,-.06],[.32,.11],[.22,.22],[.1,.3],[0,.3]]],
+  [13, [[0,-.28],[.37,-.28],[.34,-.22],[.27,-.16],[.21,.18],[.12,.29],[0,.29]]],
+  [16, [[0,-.44],[.16,-.37],[.23,-.21],[.23,.06],[.27,.18],[.18,.28],[0,.32]]],
+  [19, [[0,-.36],[.14,-.32],[.25,-.2],[.29,-.06],[.26,.14],[.15,.29],[0,.36]]],
+  [20, [[0,-.39],[.17,-.39],[.2,-.09],[.37,-.04],[.28,.14],[.16,.27],[0,.29]]],
+  [22, [[0,-.4],[.25,-.34],[.31,-.19],[.33,-.02],[.26,.19],[.15,.29],[0,.35]]],
+]);
+turned.set(24, turned.get(8));
+
+function paintedSurface(size, paint) {
+  if (!globalThis.document) return {};
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  const draw = (source, backing) => {
+    ctx.clearRect(0, 0, size, size);
+    source(ctx);
+    if (backing) {
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = backing;
+      ctx.fillRect(0, 0, size, size);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    map.needsUpdate = true;
+  };
+  draw(paint);
+  return { ctx, map, draw };
+}
+
+function projection(geometry, scale = 1, offset = 0) {
+  const positions = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, .5 + positions.getX(i) * scale, .5 + positions.getY(i) * scale + offset);
+  }
+  return geometry;
+}
+
+function hook(parent, y) {
+  const brass = new MeshStandardMaterial({ color: 0xb8894a, metalness: .85, roughness: .38 });
+  const loop = new Mesh(new TorusGeometry(.01, .0017, 5, 12), brass);
+  loop.position.y = y + .014;
+  loop.rotation.y = .26;
+  const cap = new Mesh(new CylinderGeometry(.009, .012, .013, 10), brass);
+  cap.position.y = y + .003;
+  parent.add(loop, cap);
+  return brass;
+}
+
+function reflection(group, materials, ...reflectors) {
+  if (!materials) return;
+  group.userData.disposePaint = materials.onEnvironment(map => {
+    for (const material of reflectors) {
+      material.envMap = map;
+      material.envMapIntensity = .38;
+      material.needsUpdate = true;
+    }
+  });
+}
+
+export function createHeirloom(parent, id, materials) {
+  const group = new Group();
+  group.name = 'house-heirloom-' + id;
+  parent.add(group);
+  const tint = heirloomTones[id - 1] ?? '#b8894a';
+  const paint = ctx => drawHeirloom(ctx, id);
+  const surface = paintedSurface(128, paint);
+  const profile = turned.get(id), glass = !!profile || id === 23;
+  let geometry, top, side;
+  if (profile) {
+    geometry = projection(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 24));
+    surface.draw?.(paint, tint);
+    top = profile.at(-1)[1];
+  } else {
+    const outline = surface.ctx ? silhouette(surface.ctx) : [];
+    const shape = new Shape();
+    if (outline.length > 2) {
+      shape.setFromPoints(outline);
+      shape.closePath();
+    } else {
+      shape.absellipse(0, 0, .31, .39, 0, Math.PI * 2);
+    }
+    geometry = projection(new ExtrudeGeometry(shape, {
+      depth: id === 23 ? .125 : .032, bevelEnabled: true, bevelSize: .008, bevelThickness: .008,
+      bevelSegments: 1, curveSegments: 12,
+    }));
+    top = .31;
+    side = new MeshStandardMaterial({ color: tint, roughness: id === 23 ? .28 : .65, metalness: id === 23 ? .32 : .08,
+      map: ([5, 18].includes(id) && materials?.texture('wood')) || null });
+  }
+  const face = new MeshPhysicalMaterial({
+    color: surface.map ? 0xffffff : tint,
+    map: surface.map ?? null, alphaTest: profile ? 0 : .12,
+    metalness: glass ? .85 : .08, roughness: glass ? .12 : .78,
+    roughnessMap: (glass && materials?.texture('glassRough')) || null, clearcoat: glass ? 1 : .12,
+    sheen: [2, 14].includes(id) ? .55 : 0, sheenRoughness: .83, sheenColor: 0xd8c7a6,
+  });
+  const size = .19;
+  geometry.scale(size, size, size);
+  const body = new Mesh(geometry, side ? [face, side] : face);
+  body.castShadow = true;
+  group.add(body);
+  const brass = hook(group, top * size);
+  reflection(group, materials, face, brass);
+  return group;
+}
+
+export function createYearGlass(parent, materials, draw) {
+  const group = new Group();
+  parent.add(group);
+  const surface = paintedSurface(256, draw);
+  const profile = Array.from({ length: 17 }, (_, i) => {
+    const a = Math.PI * i / 16;
+    return new Vector2(.105 * Math.sin(a), -.102 * Math.cos(a));
+  });
+  const geometry = projection(new LatheGeometry(profile, 24), 3.95, -.03);
+  const face = new MeshPhysicalMaterial({ color: surface.map ? 0xffffff : 0x486488, map: surface.map ?? null,
+    roughnessMap: materials?.texture('glassRough') ?? null, metalness: .85, roughness: .12, clearcoat: 1 });
+  const body = new Mesh(geometry, face);
+  body.castShadow = true;
+  group.add(body);
+  reflection(group, materials, face, hook(group, .101));
+  group.userData.updatePaint = paint => surface.draw?.(paint, '#3f536d');
+  group.userData.updatePaint(draw);
+  return group;
 }

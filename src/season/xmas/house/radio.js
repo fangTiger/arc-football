@@ -1,35 +1,80 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { ExtrudeGeometry } from 'three/src/geometries/ExtrudeGeometry.js';
+import { Shape } from 'three/src/extras/core/Shape.js';
 import { lang } from '../../../i18n.js';
-import { table } from './room-furniture.js';
+import { sideTable } from './room-furniture.js';
 import { parts } from './room-parts.js';
+import { canvasSurface } from './room-materials.js';
 
-export function createRadioModel(root) {
+export const radioBodyBounds = [[-.307, .012, -.169], [.307, .427, .175]];
+
+function cabinet() {
+  const profile = new Shape();
+  profile.moveTo(-.282, .038);
+  profile.lineTo(-.282, .312);
+  profile.bezierCurveTo(-.285, .421, .286, .421, .282, .312);
+  profile.lineTo(.282, .038);
+  profile.closePath();
+  return new ExtrudeGeometry(profile, { depth: .269, curveSegments: 18, bevelEnabled: true,
+    bevelThickness: .017, bevelSize: .018, bevelSegments: 3 }).translate(0, 0, -.147);
+}
+
+function dialFace() {
+  const surface = canvasSurface(256, 160, '#d8be91');
+  if (!surface) return null;
+  const { ctx, map } = surface;
+  ctx.strokeStyle = '#4b3324';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(12, 12, 232, 136);
+  ctx.strokeStyle = '#62462c';
+  ctx.fillStyle = '#3b3023';
+  ctx.font = '17px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('88  92  96  100  104  108', 128, 49);
+  for (let i = 0; i < 29; i++) {
+    const x = 21 + i * 7.65;
+    ctx.beginPath();
+    ctx.moveTo(x, 60);
+    ctx.lineTo(x, i % 4 ? 73 : 82);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(19, 96);
+  ctx.lineTo(236, 96);
+  ctx.stroke();
+  ctx.font = 'small-caps 24px Georgia, serif';
+  ctx.fillText('SW  ·  FM', 128, 128);
+  return map;
+}
+
+export function createRadioModel(root, materials) {
   const model = new Group();
   model.name = 'house-radio';
-  model.position.set(-1.03, .77, -1.62);
-  model.rotation.y = .18;
+  model.position.set(-2.25, .62, -1.05);
+  model.rotation.y = .90;
   root.add(model);
-  const solids = parts(model), put = solids.local();
-  table(solids.local(0, -.77, 0), .77, .53, .77);
-  put('box', 0x633a2a, 0, .214, -.014, .592, .385, .296);
-  put('box', 0x9d6343, 0, .395, -.014, .607, .031, .302);
-  put('box', 0x49251b, 0, .041, -.012, .607, .043, .302);
-  put('box', 0x34251e, -.107, .216, .144, .323, .284, .025);
-  for (let i = 0; i < 7; i++) {
-    put('box', i % 2 ? 0x936a4d : 0x755039, -.107, .107 + .037 * i, .161, .298, .014, .014);
-  }
-  put('box', 0xb27a45, .167, .275, .143, .195, .160, .032);
-  const dialMaterial = new MeshStandardMaterial({ color: 0xcd914e, emissive: 0xff9c38, emissiveIntensity: .1 });
-  const dial = new Mesh(new BoxGeometry(.163, .127, .016), dialMaterial);
-  dial.name = 'house-radio-dial';
-  dial.position.set(.167, .275, .162);
-  model.add(dial);
+  const solids = parts(model, materials), put = solids.local();
+  sideTable(solids.local(0, -.62, 0), .36, .62);
+  solids.custom(cabinet(), 'radioWood', undefined, 0x765042);
+  put('rounded', 0x664435, 0, .038, -.012, .607, .052, .311, 0, 0, 0, 'wood');
+  put('rounded', 0x926e56, -.106, .214, .128, .325, .282, .040, 0, 0, 0, 'wood');
+  put('rounded', 0x9d8669, -.106, .214, .154, .300, .255, .016, 0, 0, 0, 'linen');
   for (let i = 0; i < 5; i++) {
-    put('box', 0x694225, .111 + .027 * i, .292, .175, .007, i % 2 ? .021 : .033, .007);
+    put('rounded', 0xc2a27e, -.106, .118 + .047 * i, .165, .284, .006, .009, 0, 0, 0, 'brass');
   }
-  put('box', 0xbe4c31, .188, .264, .175, .008, .062, .007);
-  for (const x of [.123, .221]) {
-    put('cylinder', 0xe0aa65, x, .126, .165, .059, .041, .059, 0, Math.PI / 2);
+  put('rounded', 0xbba179, .167, .266, .138, .198, .157, .033, 0, 0, 0, 'brass');
+  const map = dialFace();
+  materials?.own(map);
+  const dialMaterial = new MeshStandardMaterial({ color: 0xf0ddba, emissive: 0xffc98a, emissiveIntensity: .1,
+    map, emissiveMap: map, roughness: .47 });
+  const dial = new Mesh(new BoxGeometry(.169, .125, .013), dialMaterial);
+  dial.name = 'house-radio-dial';
+  dial.position.set(.167, .266, .157);
+  model.add(dial);
+  put('box', 0x9f4237, .184, .265, .166, .004, .082, .007);
+  for (const x of [.122, .216]) {
+    put('lathe', 0x51423c, x, .119, .16, .065, .046, .065, 0, Math.PI / 2, 0, 'matte');
+    put('cylinder', 0x997a58, x, .119, .184, .038, .006, .038, 0, Math.PI / 2, 0, 'brass');
   }
   solids.bake();
   return {
@@ -59,7 +104,8 @@ export function createRadioControl(model, camera, radio) {
     return line;
   });
   element.append(button, tooltip);
-  const upper = new Vector3(), lower = new Vector3();
+  const corner = new Vector3();
+  let panels = [];
   let track;
   return {
     element,
@@ -70,12 +116,27 @@ export function createRadioControl(model, camera, radio) {
     update() {
       if (!element.isConnected) return;
       // 将按钮贴合刻度盘和木壳正面，保留模型的可见细节。
-      model.localToWorld(upper.set(-.31, .415, .175)).project(camera);
-      model.localToWorld(lower.set(.31, .015, .175)).project(camera);
-      element.style.setProperty('--radio-left', (1 + upper.x) * 50 + 'vw');
-      element.style.top = (1 - upper.y) * 50 + '%';
-      element.style.width = (lower.x - upper.x) * 50 + '%';
-      element.style.height = (upper.y - lower.y) * 50 + '%';
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      const [min, max] = radioBodyBounds;
+      for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+        model.localToWorld(corner.set(x, y, z)).project(camera);
+        const px = (1 + corner.x) * innerWidth / 2, py = (1 - corner.y) * innerHeight / 2;
+        left = Math.min(left, px);
+        right = Math.max(right, px);
+        top = Math.min(top, py);
+        bottom = Math.max(bottom, py);
+      }
+      if (!panels.length || !panels[0].isConnected) {
+        panels = Array.from(element.parentElement.querySelectorAll('.house-list, .house-kit'));
+      }
+      let hit = [Math.max(0, left), Math.max(0, top), Math.min(innerWidth, right), Math.min(innerHeight, bottom)];
+      for (const panel of panels) hit = visibleSection(hit, panel.getBoundingClientRect());
+      const [x, y, r, b] = hit;
+      element.hidden = r - x < 10 || b - y < 10;
+      element.style.setProperty('--radio-left', x + 'px');
+      element.style.top = y + 'px';
+      element.style.width = Math.max(0, r - x) + 'px';
+      element.style.height = Math.max(0, b - y) + 'px';
       const current = radio.track;
       if (current === track) return;
       track = current;
@@ -83,4 +144,16 @@ export function createRadioControl(model, camera, radio) {
       lines[1].textContent = track ? track.titleZh + ' · ' + track.performerZh : '等待曲目';
     },
   };
+}
+
+// 透明热区只占被看见的机壳，经过清单和工具卡时保留最大的外露部分。
+function visibleSection(rect, panel) {
+  const [left, top, right, bottom] = rect;
+  if (panel.right <= left || panel.left >= right || panel.bottom <= top || panel.top >= bottom) return rect;
+  const sections = [
+    [left, top, panel.left, bottom], [panel.right, top, right, bottom],
+    [left, top, right, panel.top], [left, panel.bottom, right, bottom],
+  ];
+  const area = ([x, y, r, b]) => Math.max(0, r - x) * Math.max(0, b - y);
+  return sections.reduce((largest, section) => area(section) > area(largest) ? section : largest);
 }

@@ -25,8 +25,44 @@ test('两串灯的采样、枝位投影、顶饰和几何资源回收', async ()
   s.topper = {style:'straw', tilt: .12};
   const fir = createFir(root, camera, s);
   fir.update(1000, { winding: false, powered: 60 });
+  const needles = root.getObjectByName('fir-needles');
+  const bulbs = root.getObjectByName('fir-bulbs');
+  const cold = root.getObjectByName('fir-unlit-bulbs');
+  assert.ok(needles?.isInstancedMesh && needles.count >= 900 && needles.count <= 1400,
+    '九层主枝用 900–1400 张交叉针叶卡片');
+  assert.ok(needles.castShadow && needles.material.alphaToCoverage, '针叶保留柔边并投下树影');
+  assert.ok(bulbs?.geometry.type === 'LatheGeometry' && bulbs.count > 0 && cold.count > 0 && bulbs.count + cold.count === 120,
+    '将原有 120 颗灯泡换成车削玻璃造型');
   assert.ok(fir.point('tip').y > 0);
   assert.ok(fir.slotAt(fir.point(0), 1) === 0);
   fir.dispose();
+  assert.equal(root.children.length, 0);
+});
+
+test('树上玻璃饰品有车削体积、独立金属挂钩和雾面反射材质', async () => {
+  const ornaments = await import('../src/season/xmas/house/tree/ornaments.js');
+  assert.ok(typeof ornaments.createHeirloom === 'function', '树上的饰品应提供立体造型');
+  const root = new Group();
+  const ornament = ornaments.createHeirloom(root, 8);
+  assert.ok(ornament.children.some(piece => piece.geometry?.type === 'LatheGeometry' && piece.material.isMeshPhysicalMaterial));
+  assert.ok(ornament.children.some(piece => piece.geometry?.type === 'TorusGeometry'));
+  for (const {geometry, material} of ornament.children) {
+    geometry.dispose(); material.dispose();
+  }
+});
+
+test('年份球保留相对座标并可独立释放反射订阅', async () => {
+  const { createYearGlass } = await import('../src/season/xmas/house/tree/ornaments.js');
+  const { clearDecals } = await import('../src/season/xmas/house/craft/art.js');
+  const root = new Group();
+  let releases = 0;
+  const ball = createYearGlass(root, {
+    texture: () => null,
+    onEnvironment: () => () => { releases++; },
+  }, () => {});
+  assert.ok(ball.children[0].geometry.type === 'LatheGeometry');
+  assert.ok(typeof ball.userData.updatePaint === 'function');
+  clearDecals([ball]);
+  assert.equal(releases, 1);
   assert.equal(root.children.length, 0);
 });

@@ -1,10 +1,12 @@
-import { Group, Vector3 } from 'three';
+import { Group, Matrix4, Vector3 } from 'three';
+import { CatmullRomCurve3 } from 'three/src/extras/curves/CatmullRomCurve3.js';
+import { TubeGeometry } from 'three/src/geometries/TubeGeometry.js';
 import { lang } from '../../../i18n.js';
 import { seasonWindow } from '../../calendar.js';
 import { SCORES } from '../audio/scores.js';
 import { parts } from './room-parts.js';
 import { decal, drawBauble } from './craft/art.js';
-import { drawHeirloom } from './tree/ornaments.js';
+import { createHeirloom, createYearGlass } from './tree/ornaments.js';
 import { packingTree } from './state.js';
 import { cylinders, angleDelta, createMovement, giftTag, openGift, hangYear, showPaper,
   yearSpot, pickleSpot, findPickle, warmth } from './gifts-state.js';
@@ -14,7 +16,6 @@ import './gifts.css';
 const local = (en, zh) => lang() === 'zh' ? zh : en;
 const palette = ['#a8363c','#1c6155','#356081'];
 const shelf = [[-.073,1.703,-2.31],[.192,1.631,-2.234]];
-const colors = ['#ffd879','#ffe5bb','#e6bb67'];
 const keys = ['globe','musicBox'];
 const zhTitles = ['圣诞树','装饰大厅','平安夜','祝你圣诞快乐','冬青与常春藤'];
 const yearGlass = year => ({color:2, hand:0, dots:[], text:'Night City · ' + year});
@@ -41,19 +42,33 @@ function art(parent, key, draw) {
   return { canvas, c };
 }
 
-function createPresents(root) {
-  return palette.map((color,i) => {
-    const box = new Group(), batch = parts(box), put = batch.local();
+function createPresents(root, materials) {
+  return [0xb8946a, 0xa29574, 0x52647b].map((color,i) => {
+    const box = new Group(), batch = parts(box, materials), put = batch.local();
     const w = [.38,.4,.29][i], h = [.32,.24,.28][i];
     box.name = 'wrapped-gift-' + i;
     box.position.set([-.51,-.056,.393][i], .052, [.685,.815,.736][i]);
     box.rotation.y = [.23,-.1,-.25][i];
+    box.rotation.z = [0, .035, -.063][i];
     root.add(box);
-    put('box', color, 0,h/2,0,w,h,w);
-    put('box', color, 0,h,0,w+.023,.066,w+.023);
-    for (const a of [0, Math.PI/2]) put('box', colors[i], 0,h/2+.02,0,.051,h+.042,w+.03,0,0,a);
-    for (const side of [-1, 1]) put('ring',colors[i],side*.05,h+.065,0,.124,.075,.25,side*.43,0,.23);
-    put('box', '#fbe6b8', .05,h-.069,w/2+.025,.114,.056,.01,-.28);
+    put('parcel', color, 0,h/2,0,w,h,w,0,0,0,'paper');
+    put('parcel', color, 0,h,0,w+.023,.066,w+.023,0,0,0,'paper');
+    const ribbon = [0x9e3b32, 0x9d4e43, 0xd8bc84][i];
+    for (const a of [0, Math.PI/2]) {
+      put('rounded', ribbon, 0, h+.034, 0, .032, .005, w+.022, 0,0,a, 'linen');
+      for (const side of [-1,1]) put('rounded', ribbon, side * Math.sin(a) * (w*.5+.013), h*.5,
+        side * Math.cos(a) * (w*.5+.013), .032, h+.053, .006, 0,0,a, 'linen');
+    }
+    for (const side of [-1, 1]) {
+      const loop = new CatmullRomCurve3([[0,0,0],[.086,.024,-.026],[.082,.078,.017],[.035,.051,.052],[0,.0,0]]
+        .map(([x,y,z]) => new Vector3(side*x,y,z)));
+      const tail = new CatmullRomCurve3([[0,0,0],[.063,.016,.045],[.109,-.002,.086],[.136,-.033,.117]]
+        .map(([x,y,z]) => new Vector3(side*x,y,z)));
+      for (const curve of [loop,tail]) {
+        batch.custom(new TubeGeometry(curve, 16, .006, 5), 'linen', new Matrix4().makeTranslation(0,h+.046,0), ribbon);
+      }
+    }
+    put('book', '#efe6d2', .072,h-.049,w/2+.023,.112,.056,.006,-.28,0,0,'paper');
     batch.bake();
     return box;
   });
@@ -76,11 +91,12 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
   scene.add(mantel);
   scene.add(root);
   root.position.copy(room.treeRoot.position);
-  const presents = createPresents(root), paper = paperBalls(root);
-  const pickle = decal(root,'glass-pickle',.13,.13,128,c => drawHeirloom(c,23));
-  // 酸黄瓜要藏在松针里：贴图材质不受光照，压暗成深绿并缩小，靠冷热铃声去找
-  pickle.material.color.setHex(0x4a6440);
-  pickle.renderOrder = 2;
+  const { materials } = room;
+  const presents = createPresents(root, materials), paper = paperBalls(root);
+  const pickle = createHeirloom(root, 23, materials);
+  pickle.name = 'glass-pickle';
+  pickle.scale.setScalar(.68);
+  pickle.rotation.set(.12, -.32, .12);
   const models = [drawGlobe, drawBox].map((draw,i) => {
     const mesh = decal(mantel,keys[i],.334,.334,512,draw);
     mesh.position.fromArray(shelf[i]);
@@ -106,14 +122,10 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
       selected = undefined;
       torn = 0;
       if (!glass) {
-        glass = decal(root,'night-city-bauble',.25,.25,256,c => drawBauble(c,yearGlass(year)));
+        glass = createYearGlass(root, materials, c => drawBauble(c,yearGlass(year)));
+        glass.name = 'night-city-bauble';
         glass.position.fromArray(yearSpot);
-      } else {
-        const map = glass.material.map, c = map.image.getContext('2d');
-        c.clearRect(0,0,256,256);
-        drawBauble(c,yearGlass(year));
-        map.needsUpdate = true;
-      }
+      } else glass.userData.updatePaint(c => drawBauble(c,yearGlass(year)));
     }
     root.visible = view.morning;
     const ready = root.visible;
@@ -358,8 +370,13 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
       group.removeFromParent();
       group.traverse(obj => {
         if (obj.geometry) owned.add(obj.geometry);
-        if (obj.material) owned.add(obj.material);
-        if (obj.material?.map) owned.add(obj.material.map);
+        obj.userData.disposePaint?.();
+        const surfaces = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const surface of surfaces) {
+          if (!surface || materials?.owns(surface)) continue;
+          owned.add(surface);
+          if (surface.map && !materials?.owns(surface.map)) owned.add(surface.map);
+        }
         if (obj.isInstancedMesh) owned.add(obj);
       });
     }

@@ -20,19 +20,22 @@ function keepScreenAwake(doc, wakeLock, signal) {
 
 // 使用地点自己的帧循环。离开炉边机位时，客厅的火和添柴余热继续保留。
 export function createFire({ doc = document, wakeLock = globalThis.navigator?.wakeLock,
-  reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false } } = {}) {
-  const canvas = doc.createElement('canvas');
-  canvas.width = 576;
-  canvas.height = 384;
-  const flame = fireCanvas(canvas, reduced);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = false;
-  texture.minFilter = LinearFilter;
+  reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false }, canvasPreview = true } = {}) {
+  let flame, texture;
+  if (canvasPreview) {
+    const canvas = doc.createElement('canvas');
+    canvas.width = 576;
+    canvas.height = 384;
+    flame = fireCanvas(canvas, reduced);
+    texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+  }
   let active, owned = false, pending = false;
   let elapsed = 0, last, painted = -1, nextSpark = .7, collapse = 235, seed = 0;
-  let poked = -10, added = -1200, fell = -14, heat = .64;
-  flame.draw(0, 0, heat, 0, 0);
+  let poked = -10, added = -1200, fell = -14, heat = .64, pulse = 0;
+  flame?.draw(0, 0, heat, 0, 0);
 
   function exit() {
     if (owned && doc.fullscreenElement === doc.documentElement) void doc.exitFullscreen().catch(() => {});
@@ -50,28 +53,36 @@ export function createFire({ doc = document, wakeLock = globalThis.navigator?.wa
     const step = Math.min(.15, elapsed - painted);
     painted = elapsed;
     if (!banked && elapsed >= nextSpark) {
-      flame.ignite(false, ++seed);
+      seed++;
+      flame?.ignite(false, seed);
       nextSpark = elapsed + .22 + (seed * 37 % 83) / 100;
     }
     if (!banked && elapsed >= collapse) {
       // 后台暂停期间已经落下的柴不补播瞬间的火星和亮光。
       fell = collapse;
-      if (elapsed - fell < .55) flame.ignite(true, ++seed);
+      if (elapsed - fell < .55) {
+        seed++;
+        flame?.ignite(true, seed);
+      }
       collapse = elapsed + 180 + seed * 17 % 181;
     }
     const fuel = banked ? 0 : Math.max(0, 1 - (elapsed - added) / 1200);
     const poker = elapsed - poked < .85 ? Math.sin(Math.PI * (elapsed - poked) / .85) : 0;
     const fall = Math.min(1, (elapsed - fell) / .55);
-    const pulse = reduced.matches ? 0 : .016 * Math.sin(elapsed * 2.1);
-    heat = banked ? .075 + pulse : Math.min(.93, .64 + pulse + fuel * .25 + poker * .12 + (1 - fall) * .12);
-    flame.draw(step, elapsed, heat, poker, fall * Math.max(0, 1 - (elapsed - fell) / 14), fuel);
-    texture.needsUpdate = true;
+    const breath = reduced.matches ? 0 : .016 * Math.sin(elapsed * 2.1);
+    heat = banked ? .075 + breath : Math.min(.93, .64 + breath + fuel * .25 + poker * .12 + (1 - fall) * .12);
+    pulse = banked || reduced.matches ? 0 : Math.max(poker, 1 - fall, 1 - (elapsed - added) / 1.5);
+    if (flame) {
+      flame.draw(step, elapsed, heat, poker, fall * Math.max(0, 1 - (elapsed - fell) / 14), fuel);
+      texture.needsUpdate = true;
+    }
   }
   return {
     texture, update, stop,
     get heat() { return heat; },
-    poke() { poked = elapsed; flame.ignite(true, ++seed); },
-    addLog() { added = elapsed; flame.ignite(true, ++seed); },
+    get pulse() { return pulse; },
+    poke() { poked = elapsed; seed++; flame?.ignite(true, seed); },
+    addLog() { added = elapsed; seed++; flame?.ignite(true, seed); },
     start() {
       if (active) return;
       active = new AbortController();
@@ -93,6 +104,6 @@ export function createFire({ doc = document, wakeLock = globalThis.navigator?.wa
       } catch { /* 内嵌页面可能不允许全屏。 */ }
       finally { pending = false; }
     },
-    dispose() { stop(); texture.dispose(); },
+    dispose() { stop(); texture?.dispose(); },
   };
 }

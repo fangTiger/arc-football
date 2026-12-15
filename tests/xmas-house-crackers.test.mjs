@@ -87,6 +87,17 @@ test('猫还躲在沙发下面时选纸冠，回到纸箱才甩头', () => {
   root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); });
 });
 
+test('毡猫采用平滑材质，呼吸与贴地阴影不重绘阴影图', () => {
+  const root = new Group(), cat = createCat(root);
+  const body = root.getObjectByName('sleeping-tabby'), shape = root.getObjectByName('tabby-torso');
+  assert.ok(shape?.material.isMeshPhysicalMaterial && shape.material.sheen > 0 && !shape.castShadow);
+  const contact = root.getObjectByName('tabby-contact');
+  assert.ok(contact && !contact.castShadow);
+  cat.update(1, 710);
+  assert.ok(body.scale.y > 1.01 && body.scale.y < 1.02 && body.scale.z > 1.01 && body.scale.z < 1.02);
+  root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+});
+
 test('炉边陈列机位看得到纸冠、猫头与玩具架，横竖屏茶几可点', async () => {
   const { PerspectiveCamera, Vector3 } = await import('three');
   const { createStations } = await import('../src/season/xmas/house/stations.js');
