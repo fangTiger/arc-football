@@ -74,7 +74,7 @@ export function createHouseAudio(audio = soundControls) {
     synth.play({ instrument, pitch, duration, volume, at });
   }
 
-  function play(name) {
+  function play(name, value) {
     if (!sync(true)) return;
     const now = output.context.currentTime;
     if (name === 'midnight') {
@@ -87,6 +87,13 @@ export function createHouseAudio(audio = soundControls) {
       for (const delay of [1.22, 1.67]) note(['harp', 34, .24, .09], now + delay);
     } else if (name === 'unfold') {
       [72, 76, 79, 84].forEach((pitch, i) => note(['celesta', pitch, .58, .05], now + i * .095));
+    } else if (name === 'cylinder') {
+      if (audio.state().music) note(['musicBox', value + 12, .68, .071], now);
+    } else if (name === 'seek') {
+      note(['handbell', 62 + Math.round(value * 22), .23 + .48 * value, .018 + .042 * value], now);
+    } else if (name === 'tear') {
+      note(['skate', 60, .14, .13], now);
+      pop(1.2, .12);
     } else if (name === 'snip') { pop(2.1, .12); pop(1.28, .11); }
     else if (name === 'sizzle' || name === 'burn') note(['skate', 68, .23, .14], now);
     else if (name === 'burst') { pop(.49, .47); pop(1.1, .29); }

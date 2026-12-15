@@ -24,14 +24,14 @@ export function dressSolids() {
   const shapes = new Map();
   const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion(), euler = new THREE.Euler();
   const vector = new THREE.Vector3(), scale = new THREE.Vector3();
-  function piece(kind, point, size, tint, yaw = 0, tilt = 0) {
+  function piece(kind, point, size, tint, yaw = 0, tilt = 0, onMount) {
     quaternion.setFromEuler(euler.set(0, yaw, tilt, 'YXZ'));
     matrix.compose(vector.fromArray(point), quaternion, scale.fromArray(size));
-    save(kind, tint);
+    save(kind, tint, onMount);
   }
-  function save(kind, tint) {
+  function save(kind, tint, onMount) {
     if (!shapes.has(kind)) shapes.set(kind, []);
-    shapes.get(kind).push([matrix.clone(), tint]);
+    shapes.get(kind).push([matrix.clone(), tint, onMount]);
   }
   return {
     piece,
@@ -47,9 +47,10 @@ export function dressSolids() {
       const material = new THREE.MeshBasicMaterial({ color: '#fff' }), tint = new THREE.Color();
       for (const [kind, placements] of shapes) {
         const mesh = new THREE.InstancedMesh(factories[kind](), material, placements.length);
-        for (const [index, [transform, color]] of placements.entries()) {
+        for (const [index, [transform, color, onMount]] of placements.entries()) {
           mesh.setMatrixAt(index, transform);
           mesh.setColorAt(index, tint.set(color));
+          onMount?.(mesh, index, transform);
         }
         root.add(mesh);
       }

@@ -3,7 +3,8 @@ import { plane } from '../room-parts.js';
 
 const brass = 0xc99348, cream = 0xffecc3, holly = 0x286151, red = 0xae3440;
 export const plateSpot = [-1.41, .19, -2.087];
-export const letterSpot = [-.1, 1.658, -2.067];
+// 信封斜靠在相框和座钟之间，右侧留给雪景球和八音盒。
+export const letterSpot = [-.84, 1.596, -2.067];
 
 // 盘子、空杯和点心痕迹共用同一位置。杯身由分片瓷壁围出空心。
 export function layPlate(solids, kind, cookies) {
@@ -81,7 +82,7 @@ export function morningLetter(root) {
   }
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
-  const letter = plane(root, map, ...letterSpot, .34, .198);
+  const letter = plane(root, map, ...letterSpot, .279, .163);
   letter.rotation.z = -.08;
   letter.name = 'morning-envelope';
 }

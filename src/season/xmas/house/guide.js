@@ -1,6 +1,7 @@
+import { twelfthDay } from '../../calendar.js';
 import { extendLessons } from './eve-guide.js';
 import { lang } from '../../../i18n.js';
-import { checklist, doors, locked, opened, ready } from './state.js';
+import { canReplay, canTakeDown, checklist, doors, locked, opened, ready } from './state.js';
 import { heirlooms } from './data/heirlooms.js';
 import { drawHeirloom } from './tree/ornaments.js';
 
@@ -34,14 +35,17 @@ function instructions(id) {
 
 function markup(s, view, date) {
   const { station, task, help, day, paper, count, style, blocked } = view;
-  const list = checklist(s, date, view.midnight);
+  const list = checklist(s, date, view.midnight, view.replayed);
   const next = list.find(row => !row.done)?.id;
   const n = s.lights.path.length;
+  const closing = canTakeDown(date) || s.takenDownAt;
+  const keep = [...(s.keepsakes.globe ? ['globe'] : []), ...(s.keepsakes.musicBox ? ['musicBox'] : [])];
   const names = lang() === 'zh' ? ['全屋','圣诞树','壁炉','书桌','手作桌','沙发'] :
     ['Room','Tree','Hearth','Desk','Craft table','Sofa'];
   const fireside = station === 6;
   const nav = names.map((name, i) => button('station-' + i, '<small>' + (i || 'Esc') + '</small> ' + name, selected(i === station))).join('');
-  const rows = list.map(({id,done}) => button(id, '<i>' + (done ? '✓' : '') + '</i>' + local(...titles[id]),
+  const rows = list.map(({id,done}) => button(id, '<i>' + (done ? '✓' : '') + '</i>' + (id === 'takedown' && done ? local('Our Christmas','个人回顾') :
+      id === 'hunt' && done ? local('Found it! Good luck!','找到了！好运归你') : local(...titles[id])),
     'class="' + (done ? 'done' : '') + '" ' + selected((task || next) === id))).join('');
   const fire = button('poke', local('Stir the fire','拨火')) + button('log', local('Add a log','添一根柴'), s.bankedAt || view.morning ? 'disabled' : '') +
     (fireside ? button('full',local('Full screen','全屏')) : button('fire',local('Fireside','炉边模式')));
@@ -62,19 +66,22 @@ function markup(s, view, date) {
     goal = local(...titles[task]);
   } else if (station === 2) {
     goal = local('Tap the fire to stir the embers','点一下炉火，拨动炭火');
-    panel = options(view.morning ? ['reply','unpack'] : ['stockings', ...(view.eve ? ['treats','bank'] : [])]) +
+    panel = options(s.takenDownAt ? keep : view.morning ? ['reply','unpack',...keep] : ['stockings', ...(view.eve ? ['treats','bank'] : [])]) +
       options(['chestnuts']) + fire;
   } else if (station === 3) {
-    panel = options(['letter']);
+    panel = options(['letter','cards']);
     goal = s.letter.sentAt ? local('Your letter is on its way','信已经飞走了') : local('Make a wish by the window','在窗前写下愿望');
   } else if (station === 4) {
-    panel = options(['craft','bauble']);
-    goal = local('Make something to keep','做一件留作纪念的饰品');
+    panel = options(closing ? ['takedown'] : ['craft','bauble']);
+    goal = closing ? local('Twelfth Night','第十二夜') : local('Make something to keep','做一件留作纪念的饰品');
   } else if (station === 5) {
-    panel = options(view.eve ? ['story','bed'] : ['story']);
+    panel = options(view.eve ? ['story','bed'] : ['story',...(twelfthDay(date) ? ['crackers'] : [])]);
     goal = local('A Visit from St. Nicholas · 1823','圣诞前夜 · 1823');
-  } else if (!station && (view.eve || view.morning)) {
-    goal = view.morning ? local('He’s been! Follow the sooty footprints','他来过了！看看地上的煤灰脚印') :
+  } else if (!station && (view.eve || view.morning || closing)) {
+    goal = closing ? (s.takenDownAt ? local('See you next Christmas.','明年圣诞见。') :
+      local('Take down the tree and pack the ornaments','撤下圣诞树，把饰品放回盒子')) :
+      view.morning && date.getDate() !== 25 && !view.replayed ? local(...titles[next || 'crackers']) :
+      view.morning ? local('He’s been! Follow the sooty footprints','他来过了！看看地上的煤灰脚印') :
       next ? local(...titles[next]) : local('Sleep tight','晚安');
   } else if (task === 'lights') {
     panel = '<h3>' + local('Christmas · Fragile','圣诞 · 易碎') + '</h3>' +
@@ -100,12 +107,13 @@ function markup(s, view, date) {
       panel = '<article class="house-story"><h3>' + name + '</h3>' + button(day === 23 ? 'pickle' : 'ornament',
         '<canvas width="128" height="128"></canvas>', 'aria-label="' + name + '"') + '<p>' + story + '</p></article>' +
         button('doors',local('← All heirlooms','← 返回饰品盒'));
-      goal = day === 23 ? local('The pickle stays on the mantel','酸黄瓜先放在壁炉架上') :
+      goal = day === 23 ? (view.morning ? local('Look among the branches','去树枝间找找看') : local('The pickle stays on the mantel','酸黄瓜先放在壁炉架上')) :
         local('Drag the heirloom onto a branch','把饰品拖到树枝上');
     } else {
       panel = '<h3>' + local('December','十二月') + '</h3><div class="house-doors">' +
         Array.from({length: 24}, (_, i) => button('door-' + (i + 1), i + 1, (i >= doors(date) ? 'disabled' : '') +
           (opened(s,i + 1) ? ' class="open"' : ''))).join('') + '</div>';
+      if (s.family) panel += button('family',local('Our family','我们家的') + ' · ' + s.family.year);
       if (s.plugged && s.bulbFixed) goal = local('Choose another heirloom','再挑一件传家饰品');
       else if (s.ornaments.length && ready(s)) goal = local('Lights out, plug it in','关灯，插上插头');
       else if (s.ornaments.length) goal = n === 120 ? local('Choose a topper','挑一件顶饰') : local('Finish both strings','把两串灯绕完');
@@ -139,6 +147,12 @@ function markup(s, view, date) {
   if (blocked) goal = blocked === 'lights' ? local('Finish both strings first','先绕好两串灯') : local('Place the topper first','先放好顶饰');
   if (station === 1 && !task && (view.eve || view.morning)) panel = options(['lights','box','top','power']) +
     (s.litAt ? button('switch', s.on ? local('Turn lights off','关树灯') : local('Turn lights on','开树灯')) : '');
+  if (!task && closing && station === 1) {
+    goal = s.takenDownAt ? local('See you next Christmas.','明年圣诞见。') : local('Pack the ornaments away','把饰品收进盒子');
+    panel = canReplay(s,date) ? options(['replay']) : '';
+  }
+  else if (!task && view.morning && station === 1) panel = options(['gifts','hunt']) + panel;
+  if (!task && closing && !station && canReplay(s,date)) panel = options(['replay']);
   return '<aside class="house-list"><h2>' + local("Tonight’s list",'今晚的清单') + '</h2>' + rows + '</aside>' +
     '<header>' + switchLang + button('help','?', 'aria-label="' + local('Instructions','玩法说明') + '"') + exit + '</header>' +
     (panel ? '<section class="house-kit">' + panel + '</section>' : '') + overlay +
@@ -150,7 +164,7 @@ function markup(s, view, date) {
 export function paint(ui, s, view, date) {
   ui.dataset.station = view.station;
   ui.dataset.task = view.task;
-  ui.dataset.phase = view.midnight ? 'midnight' : view.morning ? 'morning' : view.eve ? 'eve' : 'advent';
+  ui.dataset.phase = view.midnight ? 'midnight' : s.takenDownAt ? 'packed' : view.morning ? 'morning' : view.eve ? 'eve' : 'advent';
   ui.innerHTML = markup(s, view, date);
   const { day } = view;
   const canvas = ui.querySelector('canvas');

@@ -2,6 +2,7 @@ import { lang } from '../../../../i18n.js';
 import { seasonWindow } from '../../../calendar.js';
 import { atPlace, cutsPaper, pack, paneCenter, placeFlake, unpack } from './state.js';
 import { clearDecals, colors, decal, drawBauble, drawFlake, drawFold, fonts, paintTile } from './art.js';
+import { craftItems } from '../packing.js';
 import './craft.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -36,16 +37,12 @@ function hangCraft(scene, tree, s, meshes) {
     mesh.position.set(2.201,1.841,-2.802);
     meshes.push(mesh);
   }
-  const items = atPlace(s,'tree');
-  if (s.bauble) items.unshift(s.bauble);
-  items.forEach((item,i) => {
-    const y = 1.71-(i%5)*.24 - Math.floor(i/5)*.038;
-    const angle = (Math.floor(i/5)-1)*.76 + (i%2 ? .12 : -.11);
-    const r = .76*(1-y/2.33)**.78 + .16;
+  craftItems(s).forEach(({id,art:item,xyz}) => {
+    if (s.packed.includes(id) || s.takenDownAt) return;
     const size = item.cuts ? .18 : .216;
     const mesh = decal(tree,'house-paper-tree',size,size,256,c =>
       item.cuts ? drawFlake(c,item.cuts) : drawBauble(c,item));
-    mesh.position.set(r*Math.sin(angle),y,r*Math.cos(angle));
+    mesh.position.fromArray(xyz);
     meshes.push(mesh);
   });
 }
@@ -68,7 +65,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       glass = undefined;
       back = false;
     }
-    const key = JSON.stringify([s.practiceFlake,s.snowflakes,s.bauble]);
+    const key = JSON.stringify([s.practiceFlake,s.snowflakes,s.bauble,s.familyHung,s.packed,s.takenDownAt,season]);
     if (key !== previous) {
       clearDecals(meshes);
       hangCraft(scene, room.treeRoot, s, meshes);
@@ -141,7 +138,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       });
       button(kit,'undo',local('Remove last dot','擦去最后一点'),() => { glass.dots.pop(); back = false; paint(); });
       button(kit,'hang',local('Hang on the tree','挂上树'),() => {
-        s.bauble = { ...glass, dots:glass.dots.slice() };
+        s.bauble = { ...glass, at:+date(), dots:glass.dots.slice() };
         back = false;
         save();
         audio.play('glass');
@@ -215,7 +212,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       goal.textContent = local('Where should it go?','把雪花放在哪里？');
       for (const [id,en,zh] of [['tree','Our tree','挂到小树'],['window','Window','贴到窗上'],['branch','My city branch','送到城里大树']]) {
         button(kit,id,local(en,zh),() => {
-          if (!placeFlake(s,cuts,id)) return;
+          if (!placeFlake(s,cuts,id,date())) return;
           placed = practice ? 'practice' : id;
           audio.play('glass');
           save();

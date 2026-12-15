@@ -14,7 +14,7 @@ test('平安夜清单从十八时开始，跨午夜只剩就寝，重新进屋�
   assert.ok(tasks(new Date(+eve - 1)).includes('craft'));
   assert.deepEqual(tasks(eve), ['stockings', 'treats', 'story', 'bank', 'bed']);
   assert.deepEqual(tasks(dawn, true), ['bed']);
-  assert.deepEqual(tasks(dawn), ['reply', 'unpack']);
+  assert.deepEqual(tasks(dawn), ['reply', 'unpack', 'gifts', 'hunt', 'crackers']);
   assert.ok(house.morningReady(new Date(2027, 0, 5)));
   assert.ok(!house.morningReady(new Date(2027, 0, 7)));
 });

@@ -22,7 +22,7 @@ const routeOptions = {
 const initial = parse(location.search, routeOptions);
 // 小屋的窗景和进门转场需要城市首帧。先把地图放入历史，再经宿主进入室内。
 if (initial.place === 'xmas-house') initial.place = 'map';
-if (initial.place !== 'map') void import('./season/state.js').then(({ startSeason }) => startSeason());
+const seasonBoot = initial.place !== 'map' && import('./season/state.js').then(({ startSeason }) => startSeason());
 const net = pickNet(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const openedAt = performance.timeOrigin;
@@ -172,6 +172,13 @@ function start(scene) {
       if (id === 'stadium') delete document.body.dataset.audioPlace;
       else if (engine.webgl || id === 'cinema') document.body.dataset.audioPlace = id;
       audio.setPlace(id);
+      // 只记宿主实际激活的场所。后台球场、预取和地图聚焦不会触发进场。
+      if (id !== 'map' && id !== 'xmas-house' && (engine.webgl || id === 'cinema')) {
+        void Promise.resolve(seasonBoot).then(() => {
+          if (document.documentElement.dataset.season === 'xmas')
+            return import('./season/xmas/house/cards-state.js').then(module => module.recordSeasonVisit(id));
+        }).catch(() => {});
+      }
       if (first.id === 'council' && id === 'map') void startFeed();
       if (!engine.webgl && id === 'stadium') showWebglNotice(false);
     },

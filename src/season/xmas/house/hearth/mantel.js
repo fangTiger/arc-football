@@ -73,7 +73,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     clearGroup(root);
     const batch = parts(root);
     const put = batch.local(-.51, 0, -2.54);
-    // 为下一阶段的雪景球预留一只镶铜木托。
+    // 雪景球下方的镶铜木托在拆礼物前就摆好。
     put('cylinder', 0x693626, .437, 1.506, .19, .31, .042, .31);
     put('cylinder', 0xdaac67, .437, 1.531, .19, .301, .009, .301);
     if (view.eve) for (const x of [-.745, -.328, .266, .687]) candle(put, x, 1.493, .306, .62);
@@ -294,7 +294,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     if (view.task !== 'stockings') { editing = undefined; name = ''; }
     if (view.task !== 'treats') selection = cookies = undefined;
     if (!view.morning) { opened = undefined; toy.visible = false; }
-    const socks = stockingsFor(s, view.morning), plate = plateFor(s, date(), view.morning);
+    const socks = stockingsFor(s, view.morning), plate = view.replayed ? (s.treats ? s.treats.set + '-traces' : 'note') : plateFor(s, date(), view.morning);
     syncModels(socks, plate);
     if (view.help) return;
     const goal = ui.querySelector('.house-goal');

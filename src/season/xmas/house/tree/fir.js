@@ -229,8 +229,9 @@ export function createFir(root, camera, s) {
       if (ribs.includes(piece)) piece.material.color.setScalar(powered ? 1.9 : .88);
     }
     if (!hung) return;
-    hung.count = s.ornaments.length;
-    s.ornaments.forEach(({ id, slot }, i) => {
+    const hanging = s.packed?.length ? s.ornaments.filter(o=>!s.packed.includes('h'+o.id)) : s.ornaments;
+    hung.count = hanging.length;
+    hanging.forEach(({ id, slot }, i) => {
       const elapsed = (now - swingAt) / 1000;
       const angle = swung === id && elapsed < 2 ? .55 * Math.sin(elapsed * 13) * Math.exp(-elapsed * 2) : 0;
       temp.position.copy(slots[slot]);

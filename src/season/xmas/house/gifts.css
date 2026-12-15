@@ -1,0 +1,91 @@
+.house-ui [data-gift^=parcel-],.house-ui [data-gift=pickle],.house-ui [data-gift^=box-] {
+  position:absolute; transform:translate(-50%,-50%); touch-action:none;
+}
+.house-ui [data-gift^=parcel-],.house-ui [data-gift=pickle] {
+  width:12vh; height:12vh; padding:0; background:transparent!important; border:0;
+}
+.house-ui [data-gift=pickle] { width:max(34px,5vh); height:max(34px,5vh); cursor:crosshair }
+.house-ui[data-task=hunt] { cursor:crosshair }
+.house-ui [data-gift=pickle]:focus-visible { outline:1px dashed #efcc95 }
+.house-ui [data-gift^=box-] {
+  background:var(--paper); padding:4px 8px; color:var(--ink); border:1px solid #ab7842;
+  max-width:15vh; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; rotate:-4deg;
+  box-shadow:0 3px 8px #1b0c08a8; font:italic 16px Georgia,"Kaiti SC",serif;
+}
+.house-ui [data-gift^=tag-] { background:var(--wrap); overflow-wrap:anywhere }
+.house-ui [data-gift=stage] {
+  position:absolute; top:43%; left:50%; transform:translate(-50%,-50%);
+  width:min(50vw,62vh,590px); text-align:center;
+  background:radial-gradient(ellipse,#0d0909b8 15%,#120b0973 58%,transparent 72%);
+}
+.house-ui [data-gift=stage] canvas {
+  margin:auto; width:100%; display:block; filter:drop-shadow(0 14px 19px #130b0996);
+  touch-action:none; cursor:grab; transform-origin:center 72%;
+}
+.house-ui [data-gift=stage] canvas:active { cursor:grabbing }
+.house-ui [data-gift=stage] [data-gift=reveal] { width:75%; cursor:default; animation:unwrap .4s ease-out }
+.house-ui [data-gift=stage] h2 {
+  color:#ffe8af; text-shadow:0 2px 4px #261109,0 0 12px #261109; font-size:clamp(21px,3.4vh,31px);
+}
+.house-ui [data-gift=stage] button { margin:3px; background:#25150fec }
+.house-ui [data-gift=stage] :is([data-gift=use],[data-gift=hang]) { background:var(--pine) }
+.house-ui [data-gift=parcel] {
+  position:relative; margin:12% auto 7%; width:86%; aspect-ratio:1.41; box-shadow:0 20px 22px #1c0e0b88;
+  background:repeating-linear-gradient(76deg,#c2874d 0 2px,#ce985b 4px 6px);
+  border:3px solid #fac884; border-radius:5px;
+}
+.house-ui [data-gift=parcel] [data-gift=lid] {
+  position:absolute; left:-3%; top:-4%; width:106%; height:39%; background:#fae2b5;
+  box-shadow:0 6px 6px #652a1f44; margin:0; font:italic 600 21px Georgia,"Songti SC",serif;
+  color:#713a23; outline:1px solid #bd7c3e; outline-offset:-7px;
+}
+.house-ui [data-gift=wrap] {
+  position:absolute; inset:-6% -4% -2%; display:flex; cursor:grab; touch-action:none;
+}
+.house-ui [data-gift=wrap].off { pointer-events:none }
+.house-ui [data-gift=wrap]:active { cursor:grabbing }
+.house-ui [data-gift=strip] {
+  position:absolute; inset:0 auto 0 calc(var(--index)*10%); width:10.4%; pointer-events:none;
+  background:linear-gradient(transparent 40%,#d9973b 40%,#ffdc82 46%,#cb7938 51%,#f3b34d 57%,transparent 57%),
+    repeating-linear-gradient(42deg,transparent 0 12px,#ffedbe35 12px 16px,transparent 16px 20px,#ffedbe50 20px 21px),
+    radial-gradient(ellipse at 50% 50%,#ffdd9f 0 2px,transparent 3px) 0 0/100% 34px,var(--wrap);
+  box-shadow:inset 0 2px #ffdb9777,inset 0 -4px #21090431;
+}
+.house-ui [data-gift=strip]:nth-child(5),.house-ui [data-gift=strip]:nth-child(6) {
+  background:linear-gradient(90deg,#e9ac4b,#ffe3a1,#cb7f32);
+}
+.house-ui [data-gift=tag] {
+  pointer-events:none; position:absolute; top:32%; left:30%; width:54%; padding:6% 3%; rotate:8deg;
+  background:#f8e5be; outline:1px dashed #b28a59; outline-offset:-6px; color:var(--ink);
+  font:italic clamp(17px,3.5vh,30px) Georgia,"Kaiti SC",serif; box-shadow:0 4px 9px #330e0a77; overflow-wrap:anywhere;
+}
+.house-ui [data-gift=wrap]:has(.torn) [data-gift=tag] { display:none }
+.house-ui [data-gift=strip].torn {
+  animation:gift-tear .46s ease-in both;
+  clip-path:polygon(0 0,100% 0,82% 18%,100% 29%,89% 52%,100% 77%,81% 89%,100% 100%,0 100%);
+}
+@keyframes gift-tear { to { transform:translate(-42px,28vh) rotate(-25deg); opacity:0 } }
+@media (max-width:850px) {
+  .house-ui [data-gift=stage] { width:min(60vw,56vh) }
+  .house-ui [data-gift=cylinders] { width:162px }
+}
+@media (max-width:680px) {
+  .house-ui [data-gift=stage] { width:min(87vw,48vh); top:46% }
+  .house-ui [data-gift=tray] { top:18%; bottom:auto }
+  .house-ui [data-gift^=box-] { max-width:23vw; font-size:13px }
+  .house-ui[data-task=musicBox] [data-gift=stage] { width:min(78vw,38vh); top:55% }
+  .house-ui [data-gift=cylinders] { top:55px; bottom:auto; width:52vw; max-height:26vh; touch-action:pan-y }
+  .house-ui [data-gift=cylinders] button { margin-top:2px; padding:4px; font-size:13px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .house-ui [data-gift=strip].torn { animation:none; opacity:0 }
+}
+.house-ui [data-gift^=shelf-] {
+  position:absolute; transform:translate(-50%,-50%); width:10vh; height:10vh;
+  padding:0; background:none; border-color:transparent; touch-action:none;
+}
+.house-ui [data-gift^=shelf-]:hover:not(:disabled) { background:#fff5c116; border-color:#efc772 }
+@media (max-aspect-ratio:1/1) {
+  .house-ui [data-gift^=shelf-] { width:max(28px,9vw); height:max(28px,9vw) }
+}
+.house-ui:has([data-gift=tray]) .house-goal { top:12%; bottom:auto }

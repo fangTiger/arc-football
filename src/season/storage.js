@@ -1,11 +1,12 @@
+import { getSeasonState } from './state.js';
 import { seasonWindow } from './calendar.js';
 
 const prefix = 'arc-xmas-', version = 1;
-const empty = () => ({ v: version });
 
 export function createSeasonStorage({ storage = () => globalThis.localStorage, now = () => new Date() } = {}) {
   const memory = new Map();
-  const keyFor = date => prefix + seasonWindow(date).year;
+  // 跨季盒与每季记录共用损坏回退及内存存储，但不参与按年份清理。
+  const keyFor = date => prefix + (date === 'heirloom' ? date : seasonWindow(date).year);
   function prune() {
     try {
       const area = storage();
@@ -36,7 +37,7 @@ export function createSeasonStorage({ storage = () => globalThis.localStorage, n
         return data;
       }
     } catch { /* 损坏的记录按首次使用处理。 */ }
-    return memory.get(key) ?? empty();
+    return { v: version };
   }
   function write(key, data) {
     try {
@@ -53,3 +54,6 @@ export function createSeasonStorage({ storage = () => globalThis.localStorage, n
     get: date => read(keyFor(date)),
   };
 }
+
+// 直达场所时城市可能尚未创建。全页复用同一份存储，禁用本地存储也能在本页收卡。
+export const seasonStorage = createSeasonStorage({ now: () => getSeasonState().date });

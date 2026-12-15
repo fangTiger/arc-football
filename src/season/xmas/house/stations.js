@@ -10,6 +10,8 @@ const shots = [
   [[-2.87, 1.62, -.38], [-2.87, .82, -2.04], 43],
   [[.6, 1.29, 1.23], [-2.44, .61, .17], 42],
   [[-.33, .675, 1.03], [-.49, .735, -2.56], 41],
+  // 拉炮时把纸箱和沙发留在纸条两侧，能看到猫起跳和折返。
+  [[-1.16, 1.66, 3.36], [-1.22, .94, -1.36], 48],
 ];
 const volumes = [
   [1, [.56, 0, -2.1], [2.14, .92, -.5]],
@@ -52,6 +54,9 @@ export function createStations(camera) {
       dest.z += Math.min(1.9, (1.1 - camera.aspect) * 3);
       if (index === 2) target.y -= Math.min(.52, 1.1 - camera.aspect);
     }
+    if (index === 7 && camera.aspect < 1.1) {
+      target.x += (1.1 - camera.aspect) * 1.24;
+    }
     if (index === 1 && lift) {
       dest.y += 1.08 * lift;
       dest.z -= 1.94 * lift;
@@ -64,7 +69,7 @@ export function createStations(camera) {
     // 竖屏保留中央树和壁炉，窄屏近景略微放宽视野。
     const wide = Math.max(0, Math.min(1, (1.25 - camera.aspect) / .7));
     const minFov = hearth ? MathUtils.radToDeg(2 * Math.atan(1.46 / ((dest.z + 2.03) * camera.aspect))) : 0;
-    camera.fov = MathUtils.lerp(oldFov, Math.max(minFov, fov + wide * (index === 0 ? 27 : 9)), t);
+    camera.fov = MathUtils.lerp(oldFov, Math.max(minFov, fov + wide * (index === 0 || index === 7 ? 27 : 9)), t);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }

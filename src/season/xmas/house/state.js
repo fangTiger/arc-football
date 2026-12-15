@@ -1,5 +1,5 @@
 import { localShow } from '../clock-rules.js';
-import { adventDoor, localDay, seasonPhase, seasonWindow } from '../../calendar.js';
+import { adventDoor, localDay, seasonPhase, seasonWindow, twelfthDay } from '../../calendar.js';
 
 // 城市窗里的小树和屋内灯串共用一套玻璃灯色。
 const strands = {
@@ -72,13 +72,64 @@ export function houseClock() {
   };
 }
 
-export function checklist(s, date, midnight = false) {
+export function canTakeDown(date) {
+  const {year,end} = seasonWindow(date);
+  return date >= new Date(year + 1,0,5,18) && date < end;
+}
+
+export function visit(s,date) {
+  const day = localDay(date);
+  if (s.visits.includes(day)) return false;
+  s.visits.push(day);
+  return true;
+}
+
+export function canReplay(s,date) {
+  // 旧存档尚无到访日列表，沿用能确定到访日期的寄信、亮灯和挂饰记录。
+  const afterChristmas = new Date(seasonWindow(date).year,11,26);
+  if ([s.letter.sentAt,s.litAt,...s.ornaments.map(o=>o.at)].some(at=>at && at < afterChristmas)) return false;
+  const first = s.visits[0] || localDay(date);
+  return !s.eveReplay && !s.takenDownAt && !s.packed.length && !s.bedAt && !s.treats &&
+    !s.stockings.length && first > seasonWindow(date).year + '-12-25' && twelfthDay(date) >= 2;
+}
+
+export function startReplay(s,date) {
+  if (!canReplay(s,date)) return false;
+  s.eveReplay = 'playing';
+  return true;
+}
+
+// 补过只改变室内道具的时间。城市、归档年份与十二日进度始终使用真实的节日日历。
+export function roomDate(s,date) {
+  return s.eveReplay === 'playing' && twelfthDay(date) >= 2 ? new Date(seasonWindow(date).year,11,24,20) : date;
+}
+
+export function finishReplay(s,date) {
+  if (s.eveReplay !== 'playing') return;
+  s.eveReplay = 'done';
+  s.bedAt = +date;
+  s.morning.read = false;
+  s.morning.stockings = [];
+}
+
+export function checklist(s, date, midnight = false, replayed = false) {
   const bed = { id: 'bed', done: !!s.bedAt };
   if (midnight) return [{ ...bed, done: false }];
-  if (morningReady(date)) return [
-    { id: 'reply', done: s.morning.read },
-    { id: 'unpack', done: s.morning.stockings.length === Math.max(1, s.stockings.length) },
-  ];
+  if (s.takenDownAt || canTakeDown(date)) return [{ id:'takedown', done:!!s.takenDownAt }];
+  if (morningReady(date)) {
+    const rows = [];
+    if (canReplay(s,date)) rows.push({id:'replay',done:false});
+    const day = twelfthDay(date);
+    if (day === 1 || replayed) rows.push(
+      { id: 'reply', done: s.morning.read },
+      { id: 'unpack', done: s.morning.stockings.length === Math.max(1, s.stockings.length) });
+    if (day === 1 || s.morning.presents.length < 3 || !s.morning.yearAt)
+      rows.push({ id:'gifts', done:s.morning.presents.length === 3 && !!s.morning.yearAt });
+    if (day === 1 || !s.morning.pickleAt) rows.push({ id:'hunt', done:!!s.morning.pickleAt });
+    rows.push({id:'crackers',done:!!s.crackers[localDay(date).slice(5)]});
+    if (day === 2 && s.keepsakes.globe) rows.push({id:'globe',done:false});
+    return rows;
+  }
   const stockings = { id: 'stockings', done: !!s.stockings.length };
   if (isEve(date)) return [stockings, { id: 'treats', done: !!s.treats }, { id: 'story', done: s.storyRead },
     { id: 'bank', done: !!s.bankedAt }, bed];

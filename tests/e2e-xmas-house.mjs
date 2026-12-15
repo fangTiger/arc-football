@@ -1,3 +1,7 @@
+import { nightScenarios } from './e2e-house-night.mjs';
+import { cardScenarios } from './e2e-house-cards.mjs';
+import { crackerScenarios } from './e2e-house-crackers.mjs';
+import { giftScenarios } from './e2e-house-gifts.mjs';
 import assert from 'node:assert/strict';
 
 export async function houseScenarios({ test, open, settled, visible, screenshot, escape, place }) {
@@ -449,4 +453,10 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     const goal = await page.locator('.house-goal').boundingBox();
     assert.ok(kit.y + kit.height <= goal.y, '竖屏面料卡不遮挡大字目标');
   }, { viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
+
+  const ctx = {test,open,settled,visible,screenshot,escape,place};
+  await nightScenarios(ctx);
+  await giftScenarios(ctx);
+  await crackerScenarios(ctx);
+  await cardScenarios(ctx);
 }

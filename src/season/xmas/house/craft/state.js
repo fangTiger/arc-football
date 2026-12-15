@@ -54,9 +54,9 @@ export function traceCut(c, points) {
   c.closePath();
 }
 
-export function placeFlake(s, cuts, place) {
+export function placeFlake(s, cuts, place, date) {
   if (!places.includes(place) || cuts.length < 3 || cuts.length > 16 || s.snowflakes.length >= 12) return false;
-  const flake = { place, cuts: pack(cuts) };
+  const flake = { place, cuts: pack(cuts), ...stamp(+date) };
   if (!flake.cuts) return false;
   if (!s.practiced) s.practiceFlake = flake;
   else s.snowflakes.push(flake);
@@ -66,13 +66,14 @@ export function placeFlake(s, cuts, place) {
 
 const choice = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0;
 const valid = item => places.includes(item?.place) && unpack(item.cuts).length >= 3;
-const flake = ({ place, cuts }) => ({ place, cuts });
+const stamp = at => Number.isSafeInteger(at) && at > 0 ? {at} : {};
+const flake = ({ place, cuts, at }) => ({ place, cuts, ...stamp(at) });
 export function cleanCraft(raw) {
   const b = raw.bauble;
   const snowflakes = Array.isArray(raw.snowflakes) ? raw.snowflakes.filter(valid).slice(0,12).map(flake) : [];
   const practiceFlake = valid(raw.practiceFlake) ? flake(raw.practiceFlake) : null;
   const bauble = b && typeof b === 'object' ? {
-    color: choice(b.color, 6), hand: choice(b.hand, 3),
+    ...stamp(b.at), color: choice(b.color, 6), hand: choice(b.hand, 3),
     text: typeof b.text === 'string' ? Array.from(b.text).slice(0,16).join('') : '',
     dots: Array.isArray(b.dots) ? b.dots.filter(p => Array.isArray(p) && p.length === 2 &&
       p.every(n => Number.isInteger(n) && n >= 0 && n <= 255)).slice(0,24) : [],

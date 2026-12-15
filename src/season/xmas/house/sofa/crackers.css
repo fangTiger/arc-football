@@ -1,0 +1,78 @@
+.cracker-table {
+  position:absolute; left:50%; top:44%; width:min(680px,57vw); transform:translate(-50%,-50%);
+  text-align:center; display:flex; align-items:center; flex-direction:column; gap:clamp(10px,2.6vh,23px);
+}
+.cracker-calendar { display:flex; flex-wrap:wrap; gap:5px; justify-content:center; max-width:550px }
+.house-ui .cracker-calendar button { padding:6px 10px; font-size:15px; min-width:73px; background:#241810ee }
+.house-ui .cracker-calendar button[aria-pressed=true] { background:#f4dcac; color:var(--ink); border-color:#fff4d6 }
+.house-ui .cracker-pull,.house-ui .cracker-pull:hover:not(:disabled) {
+  width:100%; padding:0; cursor:grab; background:none; border:none; touch-action:none;
+  filter:drop-shadow(3px 13px 7px #26100988); --pull:0;
+}
+.house-ui .cracker-pull:active { cursor:grabbing }
+.cracker-pull svg { width:100%; overflow:visible; display:block }
+.cracker-paper { transform-origin:445px 90px; transform:scaleX(calc(1 + var(--pull)*.21)) }
+.cracker-sleeve { transform:translateX(calc(var(--pull)*6px)) }
+.cracker-tension { width:52%; height:12px; border:1px solid #e0b870; background:#311e16; accent-color:#efc664; border-radius:4px }
+.cracker-tension::-webkit-progress-bar { background:#311e16 }
+.cracker-tension::-webkit-progress-value { background:linear-gradient(90deg,#df8e44,#fff1a2) }
+.cracker-slip {
+  position:relative; width:min(440px,100%); padding:16px 26px 19px; color:var(--ink); transform:rotate(-1deg);
+  background:linear-gradient(101deg,#fff5d5,#f5e2ba 49%,#e8cda0 50%,#f4e0b8 52%,#fff4d0);
+  box-shadow:0 8px 29px #28130999; outline:1px dashed #b5774d; outline-offset:-8px;
+}
+.cracker-slip.mine { animation:cracker-yours .44s both ease-out }
+.cracker-slip.passed { animation:cracker-offer .88s both ease }
+.cracker-toy { display:block; margin:auto; width:min(12vh,108px); filter:drop-shadow(0 3px 2px #5a301338) }
+.house-ui .cracker-slip h3 { margin:2px auto 5px; font-size:clamp(18px,2.9vh,25px) }
+.cracker-joke { margin:0 auto 14px; max-width:34ch; font:italic clamp(16px,2.4vh,20px)/1.4 Georgia,"Songti SC",serif }
+.cracker-crown { display:flex; justify-content:center; gap:7px; align-items:center; padding-top:11px; border-top:1px solid #a566394f }
+.cracker-crown i {
+  width:44px; height:26px; clip-path:polygon(0 0,18% 36%,33% 0,50% 36%,67% 0,84% 36%,100% 0,95% 100%,6% 100%);
+  box-shadow:inset 0 -6px #54311529;
+}
+.house-ui .cracker-crown button { padding:7px 11px; font-size:16px; background:var(--pine); color:#fff0d1 }
+.house-ui .cracker-crown button[aria-pressed=true] { background:#843924; outline:1px solid #843924; outline-offset:1px }
+.house-ui .cracker-visit { padding:7px 14px }
+.cracker-confetti { position:absolute; inset:0; overflow:hidden; pointer-events:none }
+.cracker-confetti i { position:absolute; left:50%; top:44%; width:7px; height:13px; animation:cracker-pop 1.24s both ease-out }
+@keyframes cracker-yours { from { transform:translate(-38%,15%) rotate(-15deg); opacity:0 } }
+@keyframes cracker-offer {
+  from { transform:translate(55%,-16%) rotate(15deg) scale(.6); opacity:0 }
+  45% { transform:translate(27%,-8%) rotate(8deg) scale(.87) }
+}
+@keyframes cracker-pop {
+  from { opacity:0; transform:scale(.3) }
+  8% { opacity:1 }
+  38% { transform:translate(calc(var(--x)*.75),var(--y)) rotate(220deg) }
+  to { transform:translate(var(--x),48vh) rotate(600deg); opacity:0 }
+}
+@media (max-width:970px),(max-height:650px) {
+  .house-ui[data-task=crackers] .house-list { display:none }
+  .cracker-table { width:min(88vw,620px); max-height:calc(100vh - 220px); top:45%; overflow:auto; touch-action:pan-y; padding:7px }
+  .cracker-calendar { max-width:425px }
+  .house-ui .cracker-calendar button { font-size:13px; min-width:60px; padding:5px 6px }
+  .house-ui .cracker-crown button { padding:6px; font-size:14px }
+  .cracker-slip { padding:12px 14px 15px; width:min(410px,98%) }
+  .cracker-toy { width:min(11vh,78px) }
+  .cracker-joke { font-size:15px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .cracker-slip.mine,.cracker-slip.passed,.cracker-confetti i { animation:none }
+  .cracker-confetti { display:none }
+}
+.cracker-offer-hand {
+  position:absolute; width:48%; right:-39%; top:24%; pointer-events:none;
+  animation:cracker-pass 1.24s ease both;
+}
+@keyframes cracker-pass {
+  from,65% { transform:translateX(0); opacity:1 }
+  to { transform:translateX(60%); opacity:0 }
+}
+@media (prefers-reduced-motion:reduce) { .cracker-offer-hand { display:none } }
+.house-ui .cracker-hit {
+  position:absolute; translate:-50% -50%; width:min(23vh,27vw); height:5vh; padding:0;
+  background:transparent; border-color:transparent;
+}
+.house-ui[data-station="0"] .cracker-hit { width:min(14vh,17vw); rotate:-19deg }
+.house-ui .cracker-hit:hover:not(:disabled),.house-ui .cracker-hit:focus-visible { background:#fbd68424; border-color:#fad17b }

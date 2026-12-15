@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { episodeBySlug } from '../../cinema/catalog.js';
+import { recordSeasonVisit } from './house/cards-state.js';
 import { lang } from '../../i18n.js';
 import { adventSundays, localDay, seasonWindow } from '../calendar.js';
 import { DISTRICTS } from '../../world/catalog.js';
@@ -42,7 +43,8 @@ export function createAdvent({ hud, world, scene, storage, metric, net, tree, fo
   panel.append(open, ringing, plaques);
   const stockings = createStockings(panel, net.key);
   const detachPanel = hud.attachClockSeason(panel);
-  open.onclick = () => { paint(); dialog.showModal(); };
+  // 钟楼没有独立室内，打开节日日历即为进场。
+  open.onclick = () => { paint(); dialog.showModal(); recordSeasonVisit('clock'); };
   close.onclick = () => dialog.close();
   dialog.addEventListener('keydown', event => event.stopPropagation());
   const days = ADVENT.map((_, i) => {

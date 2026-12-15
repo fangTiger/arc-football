@@ -1,5 +1,4 @@
 import { startSeason } from '../season/state.js';
-import { createSeasonStorage } from '../season/storage.js';
 import { prefetchXmas } from '../season/prefetch.js';
 import { formatFxRate, formatSummaryAmount } from '../venue/amount.js';
 import { BufferAttribute, BufferGeometry, Color, MathUtils, PerspectiveCamera, Points, PointsMaterial, Scene, Vector3, AdditiveBlending } from 'three';
@@ -58,8 +57,14 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const reduced = motion.matches;
   const low = () => phone || engine.degraded;
   const towerClock = createTowerClock();
-  const season = startSeason(), seasonStorage = createSeasonStorage({ now: () => season.get().date });
-  seasonStorage.prune();
+  const season = startSeason();
+  let seasonStorage;
+  const storageReady = import('../season/storage.js').then(module => {
+    seasonStorage = module.seasonStorage;
+    seasonStorage.prune();
+  });
+  // 季外只有过期清理会用到它。季内的加载失败由下方外景挂载统一处理。
+  storageReady.catch(() => {});
   let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad;
   let festiveEnabled = season.get().enabled, pendingXmasEvents = [];
   const midnightAllowed = () => !motion.matches && !hud?.tv() && !visit?.capture && !visit?.params?.has('tv');
@@ -90,7 +95,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     xmas?.date(state.date);
     if (xmas || xmasLoad || !canMountXmas()) return;
     const mounted = world;
-    xmasLoad = Promise.all([import('../season/xmas/index.js'), import('../season/xmas/clock-midnights.js')])
+    xmasLoad = Promise.all([import('../season/xmas/index.js'), import('../season/xmas/clock-midnights.js'), storageReady])
       .then(([{ mountXmas }, { mountXmasClock }]) => {
         if (world !== mounted || !canMountXmas()) return;
         xmas = mountXmas({ scene, camera, world, hud, net, date: season.get().date, recording,

@@ -80,5 +80,5 @@ export function createRoom({ scene, camera, windowTexture, fireTexture }) {
     });
     for (const item of resources) item.dispose();
   }
-  return { treeRoot, station: cameras.station, pick: cameras.pick, update, paw: cat.paw, nod: cat.nod, dispose };
+  return { treeRoot, cat, station: cameras.station, pick: cameras.pick, update, paw: cat.paw, nod: cat.nod, dispose };
 }

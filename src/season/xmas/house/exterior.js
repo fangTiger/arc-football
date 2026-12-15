@@ -7,7 +7,8 @@ import { glowBillboards, panel, signTex } from '../../../world/kit.js';
 import { snowGLSL, snowUniforms } from '../../../world/snow-cover.js';
 import { dressSolids } from '../dress-geometry.js';
 import { starGeometry } from '../star-geometry.js';
-import { bulbColor } from './state.js';
+import { bulbColor, morningReady } from './state.js';
+import { getSeasonState } from '../../state.js';
 import { mountBranch } from './branch.js';
 
 let queued = false;
@@ -29,10 +30,14 @@ const candle = new Color('#ffe3b0').multiplyScalar(2.4);
 // 用三种实例批次拼出陡坡屋顶、嵌木山墙、窗格、烛台和常青枝。
 function buildCabin(group) {
   const solids = dressSolids(), glows = [];
-  const box = (x, y, z, w, h, d, tint, tilt = 0) =>
-    solids.piece('box', [x, y, z], [w, h, d], tint, 0, tilt);
-  const bud = (x, y, z, r, tint, tilt = 0, stretch = 1) =>
-    solids.piece('sprig', [x, y, z], [r * stretch, r, r], tint, 0, tilt);
+  // 只记下需要变化的实例，雪迹、花环和七扇玻璃仍共用原有绘制批次。
+  const glass = [], decorations = [], traces = [];
+  const collect = list => (mesh, i, matrix) => list.push({ mesh, i, matrix });
+  const pane = collect(glass), festive = collect(decorations), track = collect(traces);
+  const box = (x, y, z, w, h, d, tint, tilt = 0, bind) =>
+    solids.piece('box', [x, y, z], [w, h, d], tint, 0, tilt, tint === windows ? pane : bind);
+  const bud = (x, y, z, r, tint, tilt = 0, stretch = 1, bind) =>
+    solids.piece('sprig', [x, y, z], [r * stretch, r, r], tint, 0, tilt, bind);
 
   box(0, .32, 0, 14.6, .7, 9.6, '#76605a');
   box(0, 3.28, 0, 14, 5.4, 9, '#9f6350');
@@ -95,13 +100,13 @@ function buildCabin(group) {
 
   for (const x of [-5.12, -4.62, -4.07, -3.57]) {
     const h = .83 + Math.cos(x * 4) * .26;
-    box(x, 1.52 + h / 2, 4.92, .24, h, .24, '#fff5d6');
-    bud(x, 1.69 + h, 4.92, .126, candle, Math.PI / 2, 1.88);
+    box(x, 1.52 + h / 2, 4.92, .24, h, .24, '#fff5d6', 0, festive);
+    bud(x, 1.69 + h, 4.92, .126, candle, Math.PI / 2, 1.88, festive);
   }
-  box(4.32, 1.83, 4.88, .13, .67, .16, wood);
+  box(4.32, 1.83, 4.88, .13, .67, .16, wood, 0, festive);
   for (let i = 0; i < 3; i++) {
     solids.piece('cone', [4.32, 2.52 + .62 * i, 4.89], [1.02 - i * .235, 1.52, .145],
-      i % 2 ? '#2c5543' : '#15382f');
+      i % 2 ? '#2c5543' : '#15382f', 0, 0, festive);
   }
   for (let i = 0; i < 3; i++) box(0, .17 + i * .25, 6.55 - i * .63, 4 - i * .4, .33, 1.45, '#b2a195');
   box(0, 3.1, 4.6, 3.22, 4.94, .46, wood);
@@ -109,16 +114,16 @@ function buildCabin(group) {
   bud(1.02, 2.52, 5.04, .15, gold);
   for (let i = 0; i < 22; i++) {
     const a = Math.PI * i / 11, x = .78 * Math.cos(a), y = 3.56 + .78 * Math.sin(a);
-    bud(x, y, 5.05, .18, i % 2 ? pine : '#367653', a + .9, 1.69);
-    if (i % 3 === 0) bud(x, y, 5.26, .092, i % 2 ? '#ca4550' : gold);
+    bud(x, y, 5.05, .18, i % 2 ? pine : '#367653', a + .9, 1.69, festive);
+    if (i % 3 === 0) bud(x, y, 5.26, .092, i % 2 ? '#ca4550' : gold, 0, 1, festive);
   }
   for (const side of [-1, 1]) {
-    bud(side * .18, 2.84, 5.28, .15, '#d74544', side * .34, 1.8);
-    box(side * .12, 2.59, 5.27, .13, .59, .08, '#d74544', side * .39);
+    bud(side * .18, 2.84, 5.28, .15, '#d74544', side * .34, 1.8, festive);
+    box(side * .12, 2.59, 5.27, .13, .59, .08, '#d74544', side * .39, festive);
   }
   // 山墙阁楼小窗、砖烟囱与收口雪帽。
   for (const [r, z, tint] of [[1.16, 4.59, wood], [.94, 4.74, windows]]) {
-    solids.piece('sprig', [0, 7.74, z], [r, r, .12], tint);
+    solids.piece('sprig', [0, 7.74, z], [r, r, .12], tint, 0, 0, tint === windows ? pane : undefined);
   }
   box(0, 7.74, 4.86, .13, 1.94, .13, wood);
   box(0, 7.74, 4.86, 1.94, .13, .13, wood);
@@ -128,6 +133,28 @@ function buildCabin(group) {
   }
   box(-4.63, 11.88, -1.22, 2.16, .39, 2.15, wood);
   box(-4.63, 12.15, -1.22, 2.24, .23, 2.24, frost);
+  // 屋脊东坡两道平行滑痕，凹槽两侧是滑板推起的薄雪。
+  for (const center of [2.65, 4.46]) {
+    for (const edge of [-1, 0, 1]) {
+      const x = center + edge * .16;
+      const y = 8.38 + .25 / Math.cos(.555) - (x - 3.92) * Math.tan(.555);
+      box(x, y + .025, .14, edge ? .082 : .31, edge ? .105 : .036, 10.64,
+        edge ? '#e0edf9' : '#56738e', -.555, track);
+    }
+  }
+  // 门前的雪被压实成一串左右交替的靴印，脚跟朝外。
+  for (let i = 0; i < 9; i++) {
+    const side = i % 2 ? -1 : 1, x = side * .33 + .033 * i * i, z = 7.84 + i * 1.18;
+    const yaw = side * .11 + i * .049;
+    for (const offset of [-.15, .34]) {
+      const dx = Math.sin(yaw) * offset, dz = Math.cos(yaw) * offset;
+      for (const rim of [true, false]) {
+        const width = rim ? .286 : .22, depth = (offset < 0 ? .324 : .131) + (rim ? .071 : 0);
+        solids.piece('sprig', [x + dx, rim ? .008 : .039, z + dz], [width, .024, depth],
+          rim ? '#c4d6df' : '#39465a', yaw, 0, track);
+      }
+    }
+  }
   solids.mount(group);
   const material = group.children[0].material;
   // 给同批次的侧面和底面压暗，沿用城市低多边形的明暗层次，不新增灯光。
@@ -152,7 +179,38 @@ function buildCabin(group) {
     w: 512, h: 116, font: 'italic 68px Georgia, serif' }), 2.42, .55, 1);
   sign.position.set(0, 5.56, 5.03);
   group.add(sign, glowBillboards(glows));
-  return { material, sign };
+  const hide = new Matrix4().makeScale(0, 0, 0);
+  function visible(list, show) {
+    for (const { mesh, i, matrix } of list) {
+      mesh.setMatrixAt(i, show ? matrix : hide);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  const dark = new Color('#213146'), tint = new Color();
+  let morning, packed, fading, level;
+  function sync(label, tracks, takenDown, now) {
+    if (morning !== tracks) {
+      morning = tracks;
+      visible(traces, morning);
+      label.dataset.tracks = morning ? 'on' : 'off';
+    }
+    if (packed !== takenDown) {
+      fading = packed === false && takenDown ? now : undefined;
+      packed = takenDown;
+      visible(decorations, !packed);
+      label.dataset.wreath = packed ? 'off' : 'on';
+    }
+    if (fading == null && level !== undefined && level === Number(packed)) return;
+    level = fading == null ? Number(packed) : Math.min(1, (now - fading) / 2900);
+    if (level === 1) fading = undefined;
+    label.dataset.windows = fading != null ? 'fading' : packed ? 'dark' : 'lit';
+    tint.copy(windows).lerp(dark, level);
+    for (const { mesh, i } of glass) {
+      mesh.setColorAt(i, tint);
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }
+  return { material, sign, sync };
 }
 
 function windowTree(group) {
@@ -165,10 +223,10 @@ function windowTree(group) {
   group.add(bulbs, topper);
   let previous;
   return {
-    sync({ lights, topper: selection, litAt, bulbFixed, on }) {
+    sync({ lights, topper: selection, litAt, bulbFixed, on, takenDownAt }) {
       const style = lights.style;
-      bulbs.visible = Boolean(litAt && bulbFixed && on);
-      topper.visible = Boolean(selection);
+      bulbs.visible = Boolean(!takenDownAt && litAt && bulbFixed && on);
+      topper.visible = Boolean(!takenDownAt && selection);
       topper.geometry = selection?.style === 'glass' ? spire : star;
       topper.rotation.z = selection?.tilt ?? 0;
       topper.material.color.set(selection?.style === 'tin' ? '#b5c6d4' : gold)
@@ -208,13 +266,13 @@ function chimney(group) {
   };
 }
 
-export function mountExterior({ scene, camera, world, places, hud, tree, enter, read }) {
+export function mountExterior({ scene, camera, world, places, hud, tree, enter, read, date = () => getSeasonState().date }) {
   // 避开树座、东南侧礼物堆和西侧雪人场。
   const group = new Group(), { x, z } = tree.target;
   group.name = 'xmas-house';
   group.position.set(x - 10, .4, z + 44);
   if (!world.seasonSite(group.position.x, group.position.z, 12)) throw new Error('小屋落点与道路或场地重叠');
-  const { material, sign } = buildCabin(group);
+  const { material, sign, sync } = buildCabin(group);
   const cottage = group.children[0];
   const proxy = windowTree(group), drift = chimney(group);
   const branch = mountBranch({ scene, group, camera, hud, tree });
@@ -290,16 +348,19 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
   };
   // 不参与常设场所的热度、交易、导览卡枚举。
   Object.defineProperty(places, group.name, { value: place, configurable: true });
-  let refresh = 0;
+  let refresh = 0, tracks = morningReady(date());
+  sync(label, tracks, !!saved.takenDownAt, 0);
   return {
     update(now) {
       if (now >= refresh) {
         refresh = now + 450;
         saved = read();
+        tracks = morningReady(date());
         branch.sync(saved);
         proxy.sync(saved);
       }
-      drift(now, saved.bankedAt);
+      sync(label, tracks, !!saved.takenDownAt, now);
+      drift(now, saved.bankedAt || saved.takenDownAt);
     },
     dispose() {
       close();
