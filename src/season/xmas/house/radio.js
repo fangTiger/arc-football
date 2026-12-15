@@ -97,7 +97,9 @@ export function createRadioControl(model, camera, radio) {
   tooltip.id = 'house-radio-track';
   tooltip.className = 'house-radio-track';
   tooltip.role = 'tooltip';
-  const lines = ['en', 'zh'].map(language => {
+  const caption = document.createElement('small');
+  tooltip.append(caption);
+  const lines = ['en', 'zh-CN'].map(language => {
     const line = document.createElement('span');
     line.lang = language;
     tooltip.append(line);
@@ -112,6 +114,7 @@ export function createRadioControl(model, camera, radio) {
     localize() {
       const label = lang() === 'zh' ? '收音机 · 下一首' : 'Radio · Next track';
       button.setAttribute('aria-label', label);
+      caption.textContent = lang() === 'zh' ? '正在播放' : 'Now playing';
     },
     update() {
       if (!element.isConnected) return;
@@ -130,10 +133,24 @@ export function createRadioControl(model, camera, radio) {
         panels = Array.from(element.parentElement.querySelectorAll('.house-list, .house-kit'));
       }
       let hit = [Math.max(0, left), Math.max(0, top), Math.min(innerWidth, right), Math.min(innerHeight, bottom)];
-      for (const panel of panels) hit = visibleSection(hit, panel.getBoundingClientRect());
+      let safeLeft = 8;
+      for (const panel of panels) {
+        const rect = panel.getBoundingClientRect();
+        hit = visibleSection(hit, rect);
+        if (panel.classList.contains('house-list') && rect.bottom > top - 130 && rect.left < right && innerWidth > 590)
+          safeLeft = rect.right + 12;
+      }
       const [x, y, r, b] = hit;
       element.hidden = r - x < 10 || b - y < 10;
+      const side = safeLeft > 8 && r + 310 < innerWidth;
+      element.classList.toggle('house-radio-side', side);
+      if (side) safeLeft = Math.max(safeLeft, r + 10);
       element.style.setProperty('--radio-left', x + 'px');
+      element.style.setProperty('--radio-safe', safeLeft + 'px');
+      const half = Math.min(150, innerWidth * .35);
+      const anchor = (r + x) / 2;
+      const labelCenter = Math.min(innerWidth - 8 - half, Math.max(safeLeft + half, anchor));
+      tooltip.style.setProperty('--exhibit-tip', Math.max(9, Math.min(2 * half - 9, anchor - labelCenter + half)) + 'px');
       element.style.top = y + 'px';
       element.style.width = Math.max(0, r - x) + 'px';
       element.style.height = Math.max(0, b - y) + 'px';

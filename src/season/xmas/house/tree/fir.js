@@ -1,3 +1,4 @@
+import { withHouseType } from '../interface.js';
 import {
   AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group,
   IcosahedronGeometry, InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial,
@@ -234,7 +235,6 @@ export function createFir(root, camera, s, materials) {
   function localize() {
     if (!tag || language === lang()) return;
     language = lang();
-    label.material.map.needsUpdate = true;
     const c = tag.getContext('2d');
     const rng = mulberry32(0xc072);
     c.fillStyle = '#dbbb89'; c.fillRect(0, 0, 384, 128);
@@ -242,9 +242,19 @@ export function createFir(root, camera, s, materials) {
       c.fillStyle = i % 2 ? '#714f361b' : '#ffedcc31';
       c.fillRect(384 * rng(), 128 * rng(), 2 + i % 4, 1);
     }
-    c.fillStyle = '#624036'; c.font = 'bold 42px "Kaiti SC", cursive'; c.textAlign = 'center';
-    c.fillText(lang() === 'zh' ? '圣诞 · 易碎' : 'CHRISTMAS', 192, 63);
-    c.font = '32px Georgia'; c.fillText(lang() === 'zh' ? '轻拿轻放' : '— FRAGILE —', 192, 105);
+    const locale = language;
+    const heading = locale === 'zh' ? '圣诞 · 易碎' : 'CHRISTMAS';
+    const note = locale === 'zh' ? '轻拿轻放' : '— FRAGILE —';
+    withHouseType('Kalam', heading + note, () => {
+      if (locale !== language || !label.parent) return;
+      c.fillStyle = '#624036';
+      c.font = '42px Kalam, "LXGW WenKai Screen", "Kaiti SC", cursive';
+      c.textAlign = 'center';
+      c.fillText(heading, 192, 63);
+      c.font = '32px Kalam, "LXGW WenKai Screen", "Kaiti SC", cursive';
+      c.fillText(note, 192, 105);
+      label.material.map.needsUpdate = true;
+    });
   }
   localize();
   const guide = new Mesh(new BufferGeometry(),
@@ -413,6 +423,7 @@ export function createFir(root, camera, s, materials) {
     point, slotAt, update, localize,
     swing(id, now) { swung = id; swingAt = now; },
     dispose() {
+      language = undefined;
       const owned = new Set();
       for (const group of [spin, still]) {
         group.traverse(obj => {

@@ -16,6 +16,7 @@ function add(parent, tag, cls, text = '') {
 export function createChestnuts({ ui, s, view, save, audio, signal }) {
   let batch, root, pan, goal, pointer, nuts, prior, last, drag;
   const active = () => root?.isConnected && !view.help && view.task === 'chestnuts';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const cue = () => tossAt(batch.seconds) & ~batch.tosses;
 
   function message() {
@@ -47,8 +48,7 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
       const grade = results?.[i];
       nut.dataset.cut = cuts[i];
       nut.dataset.grade = grade || (seconds >= 4 && cuts[i] !== 3 ? 'burst' : '');
-      nut.lastChild.textContent = grade ? local(...grades[grade]) : '';
-      nut.setAttribute('aria-label', local('Chestnut ','栗子 ') + (i + 1) + (cuts[i] === 3 ? ' ✓' : ''));
+      nut.setAttribute('aria-label', local('Chestnut ','栗子 ') + (i + 1) + (cuts[i] === 3 ? ' ✓' : '') + (grade ? ' · ' + local(...grades[grade]) : ''));
     }
     if (done) {
       const tally = results.filter(r => r === 'golden').length + '/6 ' + local('golden','金黄');
@@ -67,7 +67,11 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
     if (batch.phase !== 'roast' || !time) return;
     batch.tosses |= time;
     audio.play('metal');
-    pan.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-11%) rotate(-5deg)' }, { transform: 'translateY(0)' }], 350);
+    if (!reduced.matches) pan.animate([
+      { transform: 'translateY(0)' },
+      { transform: 'translateY(-11%) rotate(-5deg)' },
+      { transform: 'translateY(0)' },
+    ], { duration: 350, easing: 'cubic-bezier(.2,.7,.2,1)' });
     paint();
   }
 
@@ -138,7 +142,7 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
     root = add(ui, 'section', 'house-roast');
     root.classList.toggle('practice', batch.practice);
     root.classList.add('holly');
-    add(root, 'div', 'roast-ribbon', batch.practice ? local('Practice pan','练习锅') :
+    add(root, 'div', 'roast-ribbon house-exhibit', batch.practice ? local('Practice pan','练习锅') :
       local('Personal best ','个人最好成绩 ') + s.chestnuts.bestGolden + '/6');
     pan = add(root, 'div', 'roast-pan');
     const handle = add(pan, 'button', 'roast-handle');
@@ -157,17 +161,19 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
         } else toss();
       };
       add(nut, 'i', 'roast-kernel');
-      add(nut, 'span', 'roast-grade');
       return nut;
     });
     for (let i = 0; i < 3; i++) add(bowl, 'i', 'roast-steam').style.setProperty('--n', i);
     wirePan();
     const scale = add(root, 'div', 'roast-scale');
-    for (const key of ['burnt','golden','raw']) add(scale, 'span', key, local(...grades[key]));
+    for (const key of ['burnt','golden','raw']) {
+      const mark = add(scale, 'span', key);
+      mark.title = local(...grades[key]);
+    }
     scale.style.setProperty('--gold', (goldenAt / maxHeat * 100) + '%');
     scale.style.setProperty('--burnt', (burntAt / maxHeat * 100) + '%');
     pointer = add(scale, 'i', '', '▶');
-    const again = add(root, 'button', 'roast-again', local('Roast another batch','再烤一锅'));
+    const again = add(root, 'button', 'roast-again house-primary', local('Roast another batch','再烤一锅'));
     again.dataset.roast = 'again';
     again.onclick = () => { batch = null; render(); };
     paint();

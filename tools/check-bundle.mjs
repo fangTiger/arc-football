@@ -201,6 +201,21 @@ for (const id of holidayRooms) {
 }
 const house = manifest['src/season/xmas/house/index.js'];
 assert.ok(house?.isDynamicEntry && !festivePreloads.has(house.file), '圣诞小屋室内须独立懒加载');
+const houseStyle = house.css ?? [];
+const houseFonts = (house.assets ?? []).filter(file => file.endsWith('.woff2'));
+assert.ok(houseStyle.length && houseFonts.length, '小屋需要独立样式和本地字体');
+assert.ok([...houseStyle, ...houseFonts].every(file => !festivePreloads.has(file) && !initial.includes(file)),
+  '节日预取和首屏不得加载小屋界面资源');
+// 切片声明随样式交付。woff2 已压缩，字体分开按原始字节统计。
+budget('小屋入口与样式', [house.file, ...houseStyle], 185_000);
+const latinFonts = houseFonts.filter(file => !file.includes('lxgwwenkai'));
+const hanFonts = houseFonts.filter(file => file.includes('lxgwwenkai'));
+const rawFontSize = files => files.reduce((total, file) => total + readFileSync(new URL(file, dist)).length, 0);
+const latinBytes = rawFontSize(latinFonts);
+assert.ok(latinFonts.length === 8 && latinBytes <= 180_000, '小屋拉丁字体超出预算或缺少字重');
+assert.ok(hanFonts.length > 1, '文楷需要按 unicode-range 切片交付');
+log('小屋拉丁字体 ' + latinBytes + ' B · ' + latinFonts.length + ' 个 woff2');
+log('小屋文楷切片 ' + rawFontSize(hanFonts) + ' B · ' + hanFonts.length + ' 个 woff2，只请求显示所需切片');
 budget('雨幕与远雷按需分块', related(weatherEffects, [...weatherBase, ...weatherFiles]), 1_600);
 // 变更前以同一工具链测得首包 219,770 B gzip。
 assert.ok(initial.reduce((sum, file) => sum + size(file), 0) - 219_770 <= 3_000 + xmasShellBudget, '城市天气首包增量超出 3 kB gzip');
@@ -360,7 +375,12 @@ const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
 const lock = JSON.parse(readFileSync(new URL('package-lock.json', root), 'utf8')).packages[''];
 // Vercel 后台扫描仅在服务端入口使用。
 const dependencies = { '@vercel/functions': '^3.9.8', 'd3-force': '3.0.0', three: '0.180.0' };
-const devDependencies = { playwright: '^1.65.1', viem: '^2.57.19', vite: '^7.3.8' };
+// 字体依赖只在构建时提供本地 woff2。
+const devDependencies = {
+  '@fontsource/alegreya': '5.3.1', '@fontsource/alegreya-sc': '5.3.1',
+  '@fontsource/im-fell-english': '5.3.1', '@fontsource/kalam': '5.3.1',
+  'lxgw-wenkai-screen-webfont': '1.7.0', playwright: '^1.65.1', viem: '^2.57.19', vite: '^7.3.8',
+};
 for (const manifest of [pkg, lock]) {
   assert.deepEqual(manifest.dependencies, dependencies);
   assert.deepEqual(manifest.devDependencies, devDependencies);

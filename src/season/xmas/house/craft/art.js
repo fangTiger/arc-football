@@ -8,7 +8,8 @@ const sheets = [
   wedge,
 ];
 export const colors = ['#a73544','#19604c','#3f6593','#ab682f','#6f416b','#438489'];
-export const fonts = ['Georgia, serif', '"Snell Roundhand", "Kaiti SC", cursive', '"Avenir Next", sans-serif'];
+export const fonts = ['"IM Fell English", "LXGW WenKai Screen", serif', 'Kalam, "LXGW WenKai Screen", cursive',
+  '"Avenir Next", "LXGW WenKai Screen", sans-serif'];
 
 export function drawFold(c, fold, cuts, pending) {
   c.save();
@@ -91,7 +92,7 @@ function lettering(c, b, year) {
   c.fillStyle = '#ffe6aa';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = 'bold 34px ' + fonts[b.hand];
+  c.font = '34px ' + fonts[b.hand];
   c.fillText(year || b.text,128,140,181);
   if (!year) for (const [x,y] of b.dots) circle(c,x,y,4,'#ffe2a0');
 }

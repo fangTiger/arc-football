@@ -40,8 +40,15 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
       await play('gifts');
       await page.waitForTimeout(950);
       if (!i) {
-        assert.match(await gift('box-0').innerText(), /Mia/);
-        assert.match(await gift('box-1').innerText(), /汤圆/);
+        for (const [parcel, name] of [['box-0', /Mia/], ['box-1', /汤圆/]]) {
+          await gift(parcel).hover();
+          const tag = gift(parcel).locator('[data-gift=exhibit]');
+          await tag.waitFor({ state: 'visible' });
+          assert.match(await tag.innerText(), name);
+        }
+        await shot('gift-label');
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(140);
         await shot('presents');
       }
       await gift('box-' + i).click();

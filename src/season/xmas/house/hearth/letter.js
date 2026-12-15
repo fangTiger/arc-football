@@ -1,5 +1,6 @@
 import { lang } from '../../../../i18n.js';
 import { editLetter, reply, sendLetter } from './letter-state.js';
+import { icon } from '../interface.js';
 import './letter.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -15,6 +16,55 @@ function button(parent, action, text, fn) {
   b.dataset.letter = action;
   b.onclick = fn;
   return b;
+}
+
+// 同一枚六角雪花先盖在信笺上，回信则压进有凹凸的火漆。
+const snowflake = 'M24 4v40M7 14l34 20M7 34l34-20M17 8l7 8 7-8M17 40l7-8 7 8M8 22l9-2-3-8m20 24-3-8 9-2M8 26l9 2-3 8m20-24-3 8 9 2';
+function stamp(sheet, wax) {
+  if (!wax) {
+    sheet.insertAdjacentHTML('afterbegin', '<svg class="house-seal" viewBox="0 0 48 48" aria-hidden="true">' +
+      '<path d="' + snowflake + '" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg>');
+    return;
+  }
+  const canvas = append(sheet, 'canvas');
+  canvas.className = 'house-seal';
+  canvas.width = canvas.height = 96;
+  canvas.setAttribute('aria-hidden', 'true');
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  ctx.beginPath();
+  for (let i = 0; i <= 96; i++) {
+    const a = i * Math.PI / 48;
+    const r = 21 + Math.sin(a * 7) * .76 + Math.sin(a * 13) * .46;
+    ctx.lineTo(24 + Math.cos(a) * r, 24 + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  const color = ctx.createRadialGradient(17, 13, 3, 24, 24, 24);
+  color.addColorStop(0, '#ba6250');
+  color.addColorStop(.74, '#9e3b32');
+  color.addColorStop(1, '#6e2a26');
+  ctx.fillStyle = color;
+  ctx.shadowColor = '#451d17a0';
+  ctx.shadowBlur = 2;
+  ctx.shadowOffsetY = 1.5;
+  ctx.fill();
+  ctx.shadowBlur = ctx.shadowOffsetY = 0;
+  ctx.beginPath();
+  ctx.arc(24, 24, 17, 0, Math.PI * 2);
+  ctx.strokeStyle = '#efb38b73';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  const relief = new Path2D(snowflake);
+  ctx.translate(6, 6);
+  ctx.scale(.75, .75);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#642920';
+  ctx.lineWidth = 3;
+  ctx.stroke(relief);
+  ctx.translate(-.45, -.65);
+  ctx.strokeStyle = '#ebad85';
+  ctx.lineWidth = 1.7;
+  ctx.stroke(relief);
 }
 
 export function createLetter({ ui, s, view, save, audio, task, date, station, fire, fly, signal }) {
@@ -75,7 +125,7 @@ export function createLetter({ ui, s, view, save, audio, task, date, station, fi
       button(foot, 'fly', local('Watch it fly','看信飞走'), fly);
       return;
     }
-    const fold = button(foot, 'fold', local('Fold twice →','折好 →'), () => {
+    const fold = button(foot, 'fold', local('Fold twice','折好'), () => {
       write();
       if (fold.disabled) return;
       audio.play('paper');
@@ -83,6 +133,8 @@ export function createLetter({ ui, s, view, save, audio, task, date, station, fi
       sheet.inert = true;
       folding = performance.now();
     });
+    fold.className = 'house-primary';
+    fold.insertAdjacentHTML('beforeend', icon('next'));
     fold.disabled = !s.letter.wishes.some(w => w.trim());
     function write() {
       const wishes = [fields.wish0.value, fields.wish1.value, fields.wish2.value];
@@ -124,10 +176,14 @@ export function createLetter({ ui, s, view, save, audio, task, date, station, fi
     }
     const sheet = append(ui, 'article');
     sheet.className = 'house-letter';
+    stamp(sheet, view.task === 'reply');
     if (view.task === 'letter') return desk(sheet, goal);
     sheet.classList.add('house-reply');
-    append(sheet, 'p', reply(s, lang()));
-    button(sheet, 'close', local('Fold away','收好回信'), () => station(2));
+    const lines = reply(s, lang()).trimEnd().split('\n');
+    const signature = lines.pop();
+    append(sheet, 'p', lines.join('\n').trimEnd());
+    append(sheet, 'p', signature).className = 'house-signature';
+    button(sheet, 'close', local('Fold away','收好回信'), () => station(2)).className = 'house-link';
   }
   function update(dt, now) {
     if (folding != null && now - folding >= 780) task('burn');

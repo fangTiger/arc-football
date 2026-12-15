@@ -7,12 +7,25 @@
 .house-ui [data-gift=pickle] { width:max(34px,5vh); height:max(34px,5vh); cursor:crosshair }
 .house-ui[data-task=hunt] { cursor:crosshair }
 .house-ui [data-gift=pickle]:focus-visible { outline:1px dashed #efcc95 }
-.house-ui [data-gift^=box-] {
-  background:var(--paper); padding:4px 8px; color:var(--ink); border:1px solid #ab7842;
-  max-width:15vh; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; rotate:-4deg;
-  box-shadow:0 3px 8px #1b0c08a8; font:italic 16px Georgia,"Kaiti SC",serif;
+.house-ui [data-gift^=box-] { width:9vh; height:6vh; padding:0 }
+.house-ui [data-gift^=box-]::after {
+  content:""; position:absolute; top:6px; left:calc(50% - 3px); width:6px; height:6px; border-radius:50%;
+  background:var(--brass-hi); box-shadow:0 0 6px #1b130f90;
 }
-.house-ui [data-gift^=tag-] { background:var(--wrap); overflow-wrap:anywhere }
+.house-ui [data-gift=exhibit] {
+  position:absolute; left:50%; bottom:100%; translate:-50% 0; width:max-content; max-width:180px;
+  opacity:0; visibility:hidden; pointer-events:none; transition:opacity .12s var(--ease),visibility .12s;
+}
+.house-ui [data-gift^=box-]:is(:hover,:focus-visible) [data-gift=exhibit] { opacity:1; visibility:visible; transition-delay:.25s }
+/* 包装样本保留绳结、套印星点、细条纹三种辨识方式。 */
+.house-ui .gift-paper-0 { --sample:linear-gradient(82deg,transparent 43%,#9e3b32 43% 57%,transparent 57%),var(--kraft);
+  --parcel-paper:var(--grain),var(--kraft); --ribbon:#9e3b32 }
+.house-ui .gift-paper-1 { --sample:radial-gradient(circle,#c8913f 0 1px,transparent 1.6px) 0 0/5px 6px,var(--indigo);
+  --parcel-paper:var(--grain),radial-gradient(circle,#c8913f 0 1.4px,transparent 2px) 2px 1px/13px 15px,var(--indigo); --ribbon:#c8913f }
+.house-ui .gift-paper-2 { --sample:repeating-linear-gradient(90deg,var(--oat) 0 3px,var(--madder) 3px 4px,var(--oat) 4px 6px);
+  --parcel-paper:var(--grain),repeating-linear-gradient(90deg,var(--oat) 0 7px,var(--madder) 7px 8px,var(--oat) 8px 12px);
+  --ribbon:#9e3b32 }
+.house-ui .cylinder-sample { --sample:repeating-linear-gradient(80deg,#986e45 0 1px,#c5a474 2px 3px,#d8bc87 3px 5px) }
 .house-ui [data-gift=stage] {
   position:absolute; top:43%; left:50%; transform:translate(-50%,-50%);
   width:min(50vw,62vh,590px); text-align:center;
@@ -23,12 +36,12 @@
   touch-action:none; cursor:grab; transform-origin:center 72%;
 }
 .house-ui [data-gift=stage] canvas:active { cursor:grabbing }
-.house-ui [data-gift=stage] [data-gift=reveal] { width:75%; cursor:default; animation:unwrap .4s ease-out }
+.house-ui [data-gift=stage] [data-gift=reveal] { width:75%; cursor:default; animation:house-paper-in .4s var(--ease) }
 .house-ui [data-gift=stage] h2 {
   color:#ffe8af; text-shadow:0 2px 4px #261109,0 0 12px #261109; font-size:clamp(21px,3.4vh,31px);
 }
-.house-ui [data-gift=stage] button { margin:3px; background:#25150fec }
-.house-ui [data-gift=stage] :is([data-gift=use],[data-gift=hang]) { background:var(--pine) }
+.house-ui [data-gift=stage] button { margin:3px }
+
 .house-ui [data-gift=parcel] {
   position:relative; margin:12% auto 7%; width:86%; aspect-ratio:1.41; box-shadow:0 20px 22px #1c0e0b88;
   background:repeating-linear-gradient(76deg,#c2874d 0 2px,#ce985b 4px 6px);
@@ -36,7 +49,7 @@
 }
 .house-ui [data-gift=parcel] [data-gift=lid] {
   position:absolute; left:-3%; top:-4%; width:106%; height:39%; background:#fae2b5;
-  box-shadow:0 6px 6px #652a1f44; margin:0; font:italic 600 21px Georgia,"Songti SC",serif;
+  box-shadow:0 6px 6px #652a1f44; margin:0; font:21px var(--font-display);
   color:#713a23; outline:1px solid #bd7c3e; outline-offset:-7px;
 }
 .house-ui [data-gift=wrap] {
@@ -46,18 +59,17 @@
 .house-ui [data-gift=wrap]:active { cursor:grabbing }
 .house-ui [data-gift=strip] {
   position:absolute; inset:0 auto 0 calc(var(--index)*10%); width:10.4%; pointer-events:none;
-  background:linear-gradient(transparent 40%,#d9973b 40%,#ffdc82 46%,#cb7938 51%,#f3b34d 57%,transparent 57%),
-    repeating-linear-gradient(42deg,transparent 0 12px,#ffedbe35 12px 16px,transparent 16px 20px,#ffedbe50 20px 21px),
-    radial-gradient(ellipse at 50% 50%,#ffdd9f 0 2px,transparent 3px) 0 0/100% 34px,var(--wrap);
+  background:linear-gradient(transparent 42%,var(--ribbon) 42% 54%,transparent 54%),var(--parcel-paper);
   box-shadow:inset 0 2px #ffdb9777,inset 0 -4px #21090431;
 }
 .house-ui [data-gift=strip]:nth-child(5),.house-ui [data-gift=strip]:nth-child(6) {
-  background:linear-gradient(90deg,#e9ac4b,#ffe3a1,#cb7f32);
+  background:linear-gradient(90deg,#25150729,transparent 37%,#ffe6b633 55%,#25150722),var(--ribbon);
 }
+
 .house-ui [data-gift=tag] {
   pointer-events:none; position:absolute; top:32%; left:30%; width:54%; padding:6% 3%; rotate:8deg;
   background:#f8e5be; outline:1px dashed #b28a59; outline-offset:-6px; color:var(--ink);
-  font:italic clamp(17px,3.5vh,30px) Georgia,"Kaiti SC",serif; box-shadow:0 4px 9px #330e0a77; overflow-wrap:anywhere;
+  font:clamp(17px,3.5vh,30px) var(--font-hand); box-shadow:0 4px 9px #330e0a77; overflow-wrap:anywhere;
 }
 .house-ui [data-gift=wrap]:has(.torn) [data-gift=tag] { display:none }
 .house-ui [data-gift=strip].torn {
@@ -78,6 +90,7 @@
   .house-ui [data-gift=cylinders] button { margin-top:2px; padding:4px; font-size:13px }
 }
 @media (prefers-reduced-motion:reduce) {
+  .house-ui [data-gift=stage] [data-gift=reveal] { animation:house-fade-in .12s linear both }
   .house-ui [data-gift=strip].torn { animation:none; opacity:0 }
 }
 .house-ui [data-gift^=shelf-] {
@@ -88,4 +101,3 @@
 @media (max-aspect-ratio:1/1) {
   .house-ui [data-gift^=shelf-] { width:max(28px,9vw); height:max(28px,9vw) }
 }
-.house-ui:has([data-gift=tray]) .house-goal { top:12%; bottom:auto }

@@ -152,3 +152,9 @@ openspec/                规范与变更记录
 ```
 
 渲染参考了 Mars Roadster 的做法：半精度渲染目标加 4 倍 MSAA，经过数值净化、泛光、ACES 色调映射，最后加暗角。环境贴图由程序生成。漫游按需加载车模和路面贴图，见[素材致谢](CREDITS.md)。22 名球员按身体部件做实例化渲染，整帧约 80 次绘制调用。连续 2 秒低于 40fps 会自动降低画质。
+
+### 圣诞小屋字体来源
+
+- 英文使用 [Alegreya](https://fontsource.org/fonts/alegreya)、[Alegreya SC](https://fontsource.org/fonts/alegreya-sc)、[IM Fell English](https://fontsource.org/fonts/im-fell-english) 和 [Kalam](https://fontsource.org/fonts/kalam)。字体来自 Fontsource 5.3.1，按使用场景保留拉丁字形并以 woff2 自托管。
+- 中文使用[霞鹜文楷屏幕阅读版](https://github.com/lxgw/LxgwWenKai-Screen)。woff2 源自 [lxgw-wenkai-screen-webfont](https://github.com/chawyehsu/lxgw-wenkai-webfont) 1.7.0。常见字按小屋、书信、故事、贺卡与手作拆成独立切片，手写内容按所用字形请求其余切片。
+- 字体均为 SIL OFL 1.1，授权文本附在 [小屋字体授权](public/licenses/xmas-house-fonts)。字体请求随进屋启用。

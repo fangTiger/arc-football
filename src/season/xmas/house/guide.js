@@ -3,10 +3,17 @@ import { lang } from '../../../i18n.js';
 import { checklist, doors, opened, packingTree, ready } from './state.js';
 import { boxedItems } from './packing.js';
 import { heirlooms } from './data/heirlooms.js';
+import { icon } from './interface.js';
 import { drawHeirloom } from './tree/ornaments.js';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
-const button = (id, text, extra = '') => '<button type="button" data-house="' + id + '" ' + extra + '>' + text + '</button>';
+const button = (id, text, extra = '') => '<button type="button" data-house="' + id + '" ' + extra + '>' +
+  String(text).replace(/^← /, icon('back') + ' ').replace(/ →$/, ' ' + icon('next')) + '</button>';
+const labeled = label => 'aria-label="' + label + '" title="' + label + '"';
+const primary = 'class="house-primary"';
+const option = (id, text, pressed, swatch = '') => button(id,
+  '<span class="house-swatch ' + swatch + '" aria-hidden="true"></span><span>' + text + '</span>',
+  'class="house-choice" ' + selected(pressed));
 const selected = value => 'aria-pressed="' + !!value + '"';
 export const lessons = ['lights', 'box', 'top', 'power'];
 const titles = {
@@ -27,10 +34,10 @@ const drawings = {
 };
 lessons.push(...extendLessons(titles, steps, drawings));
 function instructions(id) {
-  const cells = steps[id].map((pair, i) => '<div><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' +
+  const cells = steps[id].map((pair, i) => '<div><span class="house-step" aria-hidden="true">' + (i + 1) + '</span><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' +
     drawings[id][i] + '"/></svg>' + local(...pair) + '</div>').join('');
   return '<div class="house-shade"><section class="house-help" role="dialog"><h2>' + local(...titles[id]) +
-    '</h2><div style="--cells:' + steps[id].length + '">' + cells + '</div>' + button('start', local('Start','开始')) + '</section></div>';
+    '</h2><div style="--cells:' + steps[id].length + '">' + cells + '</div>' + button('start', local('Start','开始'), primary) + '</section></div>';
 }
 
 export const radioLabel = paused => paused ? local('Resume radio','继续收音机') : local('Pause radio','暂停收音机');
@@ -45,21 +52,31 @@ function markup(s, view, date) {
   const names = lang() === 'zh' ? ['全屋','圣诞树','壁炉','书桌','手作桌','沙发'] :
     ['Room','Tree','Hearth','Desk','Craft table','Sofa'];
   const fireside = station === 6;
-  const nav = names.map((name, i) => button('station-' + i, '<small>' + (i || 'Esc') + '</small> ' + name, selected(i === station))).join('');
-  const rows = list.map(({id,done}) => button(id, '<i>' + (done ? '✓' : '') + '</i>' + (id === 'takedown' && done ? local('Rebuild the tree','重新装树') :
-      id === 'hunt' && done ? local('Found it! Good luck!','找到了！好运归你') : local(...titles[id])),
-    'class="' + (done ? 'done' : '') + '" ' + selected((task || next) === id))).join('');
+  const nav = names.map((name, i) => button('station-' + i, '<small>' + (i || 'Esc') + '</small><span>' + name + '</span>',
+    selected(i === station))).join('');
+  const rows = list.map(({id,done}, i) => {
+    const current = (task || next) === id;
+    const check = '<svg class="house-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.7C4.3 1.1 1.2 4.6 1.7 8.5c.4 4.5 3.4 5.9 6.6 5.7 4.3-.2 6.1-2.4 6-6.2S11.9 1.7 8 1.7Z"/>' +
+      (done ? '<path d="m4 8 2.5 2.6 5.1-5.5"/>' : '') +
+      (current ? '<path class="house-check-arrow" d="M1 8c4-1 7-1 11 0m-3-3 4 3-4 3"/>' : '') + '</svg>';
+    const label = id === 'takedown' && done ? local('Rebuild the tree','重新装树') :
+      id === 'hunt' && done ? local('Found it! Good luck!','找到了！好运归你') : local(...titles[id]);
+    const dip = 2 + i % 4;
+    const strike = done ? '<svg class="house-strike" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">' +
+      '<path pathLength="1" d="M0 5Q17 ' + dip + ' 34 5T67 5T100 5"/></svg>' : '';
+    return button(id, check + '<span>' + label + strike + '</span>', 'class="' + (done ? 'done' : '') + '" ' + selected(current));
+  }).join('');
   const fire = button('poke', local('Stir the fire','拨火')) + button('log', local('Add a log','添一根柴'), s.bankedAt || view.morning ? 'disabled' : '') +
     (fireside ? button('full',local('Full screen','全屏')) : button('fire',local('Fireside','炉边模式')));
-  const switchLang = button('lang', local('中文','English'));
-  const radio = view.radioPaused === undefined ? '' : button('radio-toggle', radioLabel(view.radioPaused));
+  const switchLang = button('lang', icon('language'), labeled(local('中文','English')));
+  const radio = view.radioPaused === undefined ? '' : button('radio-toggle', icon(view.radioPaused ? 'muted' : 'speaker'), labeled(radioLabel(view.radioPaused)) + ' ' + selected(!view.radioPaused));
   const exit = button('exit', view.fromCinema ? local('← Back to cinema','← 回放映厅') : local('← Back to city','← 回到城里'));
   if (fireside) {
-    return '<header>' + switchLang + button('mute', view.muted ? local('Sound on','开启声音') : local('Mute','静音')) +
-      radio + exit + '</header><nav>' + fire + button('music', local('Music box','八音盒'), selected(view.music)) +
+    return '<header class="house-system">' + switchLang + button('mute', view.muted ? local('Sound on','开启声音') : local('Mute','静音')) +
+      radio + exit + '</header><nav class="house-fire-nav">' + fire + button('music', local('Music box','八音盒'), selected(view.music)) +
       button('room',local('Living room','回客厅')) + '</nav>';
   }
-  let goal = local('Lights go on first','先把灯串绕上树'), panel = '', overlay = '';
+  let goal = local('Lights go on first','先把灯串绕上树'), panel = '', overlay = '', tag = '';
   const options = ids => ids.map(id => button(id, local(...titles[id]))).join('');
   if (view.midnight) {
     overlay = '<div class="house-ash" aria-hidden="true">' + Array.from({length: 22}, (_,i) =>
@@ -69,7 +86,9 @@ function markup(s, view, date) {
     goal = local(...titles[task]);
   } else if (station === 2) {
     goal = local('Tap the fire to stir the embers','点一下炉火，拨动炭火');
-    panel = options(['stockings','treats','bank','chestnuts', ...(view.morning ? ['reply','unpack',...keep] : [])]) + fire;
+    const group = contents => '<div class="house-tools-group">' + contents + '</div>';
+    panel = group(options(['stockings','treats','bank','chestnuts'])) +
+      (view.morning ? group(options(['reply','unpack',...keep])) : '') + group(fire);
   } else if (station === 3) {
     panel = options(['letter','cards']);
     goal = s.letter.sentAt ? local('Your letter is on its way','信已经飞走了') : local('Make a wish by the window','在窗前写下愿望');
@@ -85,13 +104,12 @@ function markup(s, view, date) {
   } else if (task === 'lights') {
     panel = '<h3>' + local('Christmas · Fragile','圣诞 · 易碎') + '</h3>' +
       [['warm','Warm white','暖白小灯'],['vintage','Vintage colour','复古彩灯'],['bubble','Bubble lights','气泡灯']].map(
-        ([id,en,zh]) => button(id, '<b class="lamp-' + id + '"></b>' + local(en,zh), selected(id === s.lights.style))).join('');
+        ([id,en,zh]) => option(id, local(en,zh), id === s.lights.style, 'lamp-' + id)).join('');
     goal = local('Hold on the tree and move up the gold spiral','按住树身，沿金色引导带往上绕');
-    panel += '<p class="house-progress"></p>';
     panel += button('reset',local('Unwind & try again','拆了重绕'));
     if (n === 120) {
       goal = local('Open the heirloom box','打开传家饰品盒，挑一件喜欢的饰品');
-      panel += button('next', local('Open the box →','打开饰品盒 →'));
+      panel += button('next', local('Open the box →','打开饰品盒 →'), primary);
     }
   } else if (task === 'box') {
     goal = local('Choose an heirloom','打开传家饰品盒，挑一件喜欢的饰品');
@@ -118,12 +136,12 @@ function markup(s, view, date) {
   } else if (task === 'top') {
     panel = '<h3>' + local('Tree topper','树顶装饰') + '</h3>' +
       [['straw','Straw star','北欧草编星'],['tin','Pierced tin star','镂空铁皮星'],['glass','Glass finial','玻璃尖顶']].map(
-        ([id,en,zh]) => button(id,local(en,zh),selected(style === id))).join('');
+        ([id,en,zh]) => option(id, local(en,zh), style === id, 'top-' + id)).join('');
     goal = local('Hold Space or press the tree to lift up','按住空格或按住树身，让人把你举起来');
     if (s.topper) {
       goal = local('Lights out, plug it in','关灯，插上插头');
       if (s.topper.tilt) panel += button('align',local('Straighten','扶正顶饰'));
-      panel += button('next',local('Light the tree →','去点灯 →'));
+      panel += button('next',local('Light the tree →','去点灯 →'), primary);
     }
   } else if (task === 'power' && !s.plugged) {
     goal = count ? local('Tap to count down','点一下，跟着倒数') : local('Drag the plug to the socket','把插头拖到墙上的插座');
@@ -139,27 +157,37 @@ function markup(s, view, date) {
     panel = button('switch',s.on ? local('Turn lights off','关树灯') : local('Turn lights on','开树灯'));
   } else {
     if (next && next !== 'lights') goal = local(...titles[next]);
-    panel = button('begin',local('Open the box →','打开纸箱 →'));
+    tag = button('begin',local('Open me','打开我'),
+      'class="house-box-tag" aria-label="' + local('Open the box →','打开纸箱 →') + '"');
   }
   if (blocked) goal = blocked === 'lights' ? local('Finish both strings first','先绕好两串灯') : local('Place the topper first','先放好顶饰');
-  if (station === 1 && !task && !closing && (ready(s) || view.morning) && (!s.plugged || s.bulbFixed)) panel = options(['lights','box','top','power']) +
-    (s.litAt ? button('switch', s.on ? local('Turn lights off','关树灯') : local('Turn lights on','开树灯')) : '');
+  if (station === 1 && !task && !closing && (ready(s) || view.morning) && (!s.plugged || s.bulbFixed)) {
+    tag = '';
+    panel = options(['lights','box','top','power']) +
+      (s.litAt ? button('switch', s.on ? local('Turn lights off','关树灯') : local('Turn lights on','开树灯')) : '');
+  }
   if (!task && closing && station === 1) {
+    tag = '';
     goal = s.takenDownAt ? local('The ornaments are packed away','饰品已经收进盒子') : local('Pack the ornaments away','把饰品收进盒子');
     panel = (s.takenDownAt ? button('takedown',local('Rebuild the tree','重新装树')) : options(['takedown'])) + options(['recap']);
   } else if (!task && station === 1 && (!s.plugged || s.bulbFixed)) {
     if (view.morning) panel = options(['gifts','hunt']) + panel;
     panel += options(['takedown','recap']);
   }
+  const tool = task === 'box' && day && !paper ? 'house-cloth' : 'house-tag';
   return '<aside class="house-list"><h2>' + local("Christmas checklist",'节日清单') + '</h2><div class="house-list-rows">' + rows + '</div></aside>' +
-    '<header>' + switchLang + radio + button('help','?', 'aria-label="' + local('Instructions','玩法说明') + '"') + exit + '</header>' +
-    (panel ? '<section class="house-kit">' + panel + '</section>' : '') + overlay +
-    '<p class="house-goal" aria-live="polite">' + goal + '</p><nav>' + nav + '</nav>' +
+    '<header class="house-system">' + switchLang + radio + button('help', icon('help'), labeled(local('Instructions','玩法说明'))) + exit + '</header>' +
+    (panel ? '<section class="house-kit ' + tool + '" data-leader>' + panel + '</section>' : '') + tag + overlay +
+    '<p class="house-goal" aria-live="polite">' + goal + '</p>' +
+    (task === 'lights' ? '<div class="house-progress" role="img"></div>' : '') + '<nav class="house-dial">' +
+    '<i class="house-dial-pointer" aria-hidden="true" style="--station:' + Math.min(5, station) + '"></i>' + nav + '</nav>' +
     (help ? instructions(help) : '');
 }
 
 // 只接收内置双语文案、图形常量与受限的日期序号。后续用户手写内容必须另用文本节点。
 export function paint(ui, s, view, date) {
+  ui.lang = lang() === 'zh' ? 'zh-CN' : 'en';
+  ui.toggleAttribute('data-midnight', !!view.midnight);
   ui.dataset.station = view.station;
   ui.dataset.task = view.task;
   ui.dataset.phase = s.takenDownAt ? 'packed' : view.morning ? 'morning' : view.eve ? 'eve' : 'advent';
@@ -175,8 +203,24 @@ export function paint(ui, s, view, date) {
 export function progress(ui, n) {
   const p = ui.querySelector('.house-progress');
   if (!p) return;
-  if (n === 120) { p.textContent = local('Both strings are up','两串灯都绕好了'); return; }
+  if (n === 120) {
+    p.removeAttribute('role');
+    p.removeAttribute('aria-label');
+    p.textContent = local('Both strings are up','两串灯都绕好了');
+    return;
+  }
+  const completed = Math.floor(n / 20);
   const practice = n < 20 ? local('Practice · ','练习 · ') : '';
-  p.textContent = practice + local('String ','灯串 ') + (n < 60 ? 1 : 2) + '/2 · ' +
-    local('Turn ','圈数 ') + Math.min(3, Math.floor((n % 60) / 20) + 1) + '/3';
+  p.setAttribute('aria-label', practice + local('String ','灯串 ') + (n < 60 ? 1 : 2) + '/2 · ' +
+    local('Turn ','圈数 ') + Math.min(3, Math.floor((n % 60) / 20) + 1) + '/3');
+  if (p.childElementCount) {
+    Array.from(p.children).forEach((dot, i) => dot.classList.toggle('filled', i < completed));
+    return;
+  }
+  for (let i = 0; i < 6; i++) {
+    const dot = document.createElement('span');
+    dot.classList.toggle('filled', i < completed);
+    dot.setAttribute('aria-hidden', 'true');
+    p.append(dot);
+  }
 }

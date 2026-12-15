@@ -5,6 +5,7 @@ import { candle } from '../room-hearth.js';
 import { hangModel, embroider, hookX, createSpinningTop, drawPalm } from './stockings.js';
 import { bootprints, layPlate, morningLetter, letterSpot, plateSpot } from './treats.js';
 import { fabrics, contents, bank, hangStocking, takeStocking, plateFor, serve, stockingsFor, unpackStocking } from './mantel-state.js';
+import { icon, optionRow, withHouseType } from '../interface.js';
 import './mantel.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -110,7 +111,8 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
 
   function kit(title) {
     const card = element(ui, 'section', '', 'kit');
-    card.className = 'house-kit mantel-kit';
+    card.className = 'house-kit house-tag mantel-kit';
+    card.dataset.leader = '';
     element(card, 'h3', title);
     return card;
   }
@@ -124,19 +126,22 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     goal.textContent = local('Stitch a name, then drag the stocking to a hook', '绣上名字，拖到壁炉架的挂钩上');
     const panel = kit(local('Family stockings', '我家的长袜') + ' · ' + s.stockings.length + '/6');
     const choices = element(panel, 'div', '', 'fabrics');
+    choices.setAttribute('role', 'group');
     const names = [local('Fair Isle', '费尔岛针织'), local('Cable knit', '麻花针织'),
       local('Red felt', '红毛毡'), local('Patchwork', '拼布')];
     fabrics.forEach((id, i) => {
       const choice = button(choices, names[i], id, () => { fabric = id; refresh(); });
       choice.setAttribute('aria-pressed', String(id === fabric));
+      optionRow(choice, 'fabric-' + id);
     });
-    const input = element(panel, 'input', '', 'name');
+    const nameTag = element(panel, 'div', '', 'name-tag');
+    const input = element(nameTag, 'input', '', 'name');
     input.type = 'text';
     input.autocomplete = 'off';
     input.placeholder = local('Name · up to 12 letters', '名字 · 最多 12 个字');
     input.setAttribute('aria-label', local('Name to stitch', '要绣的名字'));
     input.value = name;
-    const source = button(panel, '', 'sock');
+    const source = button(nameTag, '', 'sock');
     source.setAttribute('aria-label', local('Drag to a hook', '拖到挂钩上'));
     const preview = element(source, 'canvas');
     preview.width = 256;
@@ -144,7 +149,10 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     function draw() {
       name = [...input.value].slice(0, 12).join('');
       if (input.value !== name) input.value = name;
-      embroider(preview, fabric, name);
+      const written = name;
+      withHouseType('Kalam', written, () => {
+        if (input.isConnected && name === written) embroider(preview, fabric, written);
+      });
       source.disabled = !name.trim();
     }
     // 组合输入期间不改 DOM、不替换 value，保留系统候选窗与插入点。
@@ -163,7 +171,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     for (let hook = 0; hook < 6; hook++) {
       const current = s.stockings.find(o => o.hook === hook);
       const edit = current && editing !== hook;
-      const target = pin(button(ui, edit ? '✎' : String(hook + 1), '', () => {
+      const target = pin(button(ui, '', '', () => {
         if (!edit) return hang(hook);
         editing = hook;
         name = current.name;
@@ -171,10 +179,11 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
         refresh();
       }), [hookX(hook), 1.312, -2.03]);
       target.dataset.hook = hook;
+      if (edit) target.insertAdjacentHTML('afterbegin', icon('pencil'));
       target.setAttribute('aria-label', edit ? local('Edit ', '修改') + current.name : local('Hook ', '挂钩 ') + (hook + 1));
     }
     if (editing != null) {
-      button(panel, local('Save changes', '保存修改'), 'change', () => hang(editing));
+      button(panel, local('Save changes', '保存修改'), 'change', () => hang(editing)).className = 'house-primary';
       button(panel, local('Take down', '取下'), 'remove', () => {
         if (!takeStocking(s, editing, date())) return;
         editing = undefined;
@@ -192,6 +201,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     for (const [id, title] of [['us', local('Milk & cookies', '牛奶和饼干')], ['uk', local('Mince pie & hot tea', '百果馅饼和热茶')]]) {
       const choice = button(panel, title, id, () => { selection = id; refresh(); });
       choice.setAttribute('aria-pressed', String(id === selection));
+      optionRow(choice, 'treat-' + id);
     }
     if (!uk) {
       element(panel, 'p', local('Pick three cookies', '挑三块饼干') + ' · ' + cookies.length + '/3');
@@ -208,9 +218,11 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
       if (cookies.length) button(panel, local('Undo', '撤销'), 'undo', () => { cookies.pop(); refresh(); });
     }
     element(panel, 'p', local('+ A carrot for the reindeer', '另加一根给驯鹿的胡萝卜'));
-    button(panel, local('Set the plate', '放上点心盘'), 'serve', () => {
+    const serveButton = button(panel, local('Set the plate', '放上点心盘'), 'serve', () => {
       if (serve(s, selection, cookies, date())) commit('glass');
-    }).disabled = !uk && cookies.length !== 3;
+    });
+    serveButton.className = 'house-primary';
+    serveButton.disabled = !uk && cookies.length !== 3;
     goal.textContent = s.treats ? local('Supper is waiting by the fire', '炉边的点心已经摆好了') :
       local('Leave a little supper by the fire', '在炉边给他留点心');
   }
@@ -247,7 +259,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
       }), [hookX(sock.hook), 1.093, -2.014]);
       b.dataset.openHook = sock.hook;
       b.setAttribute('aria-label', label(sock));
-      if (view.task === 'unpack') element(b, 'span', (done ? '✓ ' : '') + label(sock));
+      if (view.task === 'unpack') element(b, 'span', (done ? '✓ ' : '') + label(sock)).className = 'house-exhibit';
     }
     if (view.task !== 'unpack' || opened == null) return;
     const sock = socks.find(o => o.hook === opened);
@@ -258,6 +270,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
       return refresh();
     }
     const panel = kit(label(sock));
+    panel.classList.replace('house-tag', 'house-cloth');
     const tray = element(panel, 'div', '', 'contents');
     drawPalm(element(tray, 'canvas'));
     const hint = element(panel, 'p', local('Tap each little treasure', '点一点掌心里的小玩意'));

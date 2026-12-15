@@ -1,4 +1,6 @@
+import './house-fonts.css';
 import './house.css';
+import { syncRadioButton, warmHouseFonts } from './interface.js';
 import { drawHeirloom } from './tree/ornaments.js';
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderTarget } from 'three';
 import { soundControls } from '../../../ui/sound.js';
@@ -88,9 +90,82 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   const size = () => s.lights.path.length;
   const nextTask = () => checklist(s, date).find(row => !row.done)?.id || (view.morning ? 'gifts' : 'power');
   let flight, sleeping, midnightSince, nextBar = 0;
-  let shadowKey, exposure, night;
+  let shadowKey, exposure, night, paperOpen;
+  let lastGoal, lastStation, boxTag, leader, leaderSize;
+  const viewedStations = new Set();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const projected = new Vector3();
+  const stationAnchors = [[1.9,.37,-.8], [1.45,1.02,-1.3], [-.51,1.43,-2.03],
+    [2.95,.85,-2.27], [-2.97,.78,-2.04], [-1.55,.56,.16]];
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const thread = document.createElementNS(line.namespaceURI, 'path');
+  line.setAttribute('class', 'house-leader');
+  line.setAttribute('aria-hidden', 'true');
+  line.append(thread);
+  function attachPaper() {
+    if (ui.hidden || (!boxTag && !leader)) return;
+    if (boxTag) {
+      room.treeRoot.localToWorld(projected.set(.94, .36, .61)).project(camera);
+      const x = (1 + projected.x) * innerWidth / 2, y = (1 - projected.y) * innerHeight / 2;
+      boxTag.hidden = projected.z > 1 || x < 0 || x > innerWidth || y < 0 || y > innerHeight;
+      const left = Math.min(x + 18, innerWidth - 126), top = Math.min(y + 11, innerHeight - 150);
+      boxTag.style.left = left + 'px';
+      boxTag.style.top = top + 'px';
+      thread.setAttribute('d', boxTag.hidden ? '' : `M${x} ${y}Q${x + 10} ${top + 23} ${left + 9} ${top + 20}`);
+      return;
+    }
+    const anchor = stationAnchors[view.station];
+    if (!anchor) return;
+    projected.fromArray(anchor).project(camera);
+    const x = (1 + projected.x) * innerWidth / 2, y = (1 - projected.y) * innerHeight / 2;
+    const top = Math.max(76, Math.min(y - 145, innerHeight * .35));
+    leader.style.setProperty('--anchor-y', Math.round(y) + 'px');
+    const [width, height, right] = leaderSize ?? [264, 220, 28];
+    const left = innerWidth - right - width;
+    const endY = leader.classList.contains('house-tag') ? top + 32 :
+      Math.min(top + height - 12, Math.max(top + 24, y));
+    const onScreen = width > 0 && x > 0 && x < left - 12 && y > 0 && y < innerHeight && innerWidth > 590;
+    thread.setAttribute('d', onScreen ? `M${x} ${y}h${Math.min(25, (left - x) / 3)}L${left + 4} ${endY}` : '');
+  }
+  const measureLeader = new ResizeObserver(entries => {
+    const [entry] = entries;
+    if (entry.target !== leader) return;
+    const rect = leader.getBoundingClientRect();
+    leaderSize = [rect.width, rect.height, innerWidth - rect.right];
+  });
+  function animateGuide() {
+    const goal = ui.querySelector('.house-goal');
+    const dial = ui.querySelector('.house-dial-pointer');
+    const ease = 'cubic-bezier(.2,.7,.2,1)';
+    if (dial && lastStation != null && lastStation < 6 && lastStation !== view.station && !reduced.matches) {
+      dial.animate([{ transform: `translateX(${(lastStation - view.station) * 100}%)` },
+        { transform: 'translateX(0)' }], { duration: 360, easing: ease });
+    }
+    lastStation = view.station;
+    if (!goal) { lastGoal = undefined; return; }
+    if (!viewedStations.has(view.station)) {
+      viewedStations.add(view.station);
+      goal.classList.add('house-goal-first');
+    }
+    const previous = lastGoal;
+    lastGoal = goal.hidden ? undefined : goal.textContent;
+    if (goal.hidden || previous === lastGoal) return;
+    if (previous) {
+      const outgoing = goal.cloneNode(false);
+      outgoing.classList.replace('house-goal', 'house-goal-outgoing');
+      outgoing.removeAttribute('aria-live');
+      outgoing.setAttribute('aria-hidden', 'true');
+      outgoing.textContent = previous;
+      goal.before(outgoing);
+      outgoing.animate([{ opacity: 1 }, { opacity: 0 }], 120).finished.then(() => outgoing.remove());
+    }
+    goal.animate(reduced.matches ? [{ opacity: 0 }, { opacity: 1 }] :
+      [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: reduced.matches ? 120 : 280, delay: previous ? 120 : 0, easing: ease, fill: 'backwards' });
+  }
   const ctx = { ui, s, view, scene, camera, room, save, refresh, audio, task, fire, date: today, signal, fly, fir, storage, exit, station };
   const activities = [createCraft, createMantel, createLetter, createChestnuts, createStory, createGifts, createCards, createCrackers, createTakedown].map(create => create(ctx));
+  const goalWatcher = new MutationObserver(animateGuide);
   function land() {
     flight?.dispose();
     flight = undefined;
@@ -119,6 +194,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   }
   function refresh() {
     audio.readStory(view.task === 'story' && !view.help && !view.midnight && !sleeping && !flight);
+    goalWatcher.disconnect();
     if (flight) {
       const returnButton = document.createElement('button');
       returnButton.className = 'house-flight';
@@ -142,11 +218,26 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     progress(ui, size());
     fir.localize();
     for (const activity of activities) activity.render();
+    // 直接检查已展开的纸面，撤树完成时可以在同一玩法里进入回顾。
+    paperOpen = !!ui.querySelector('.house-help,.house-letter,.house-book,.house-card-large,.pack-recap');
     if (radioControl && [0, 5].includes(view.station) && !view.help && !view.task && !view.midnight && !sleeping) {
       radioControl.localize();
       ui.append(radioControl.element);
       radioControl.update();
     }
+    measureLeader.disconnect();
+    leaderSize = undefined;
+    boxTag = ui.querySelector('.house-box-tag');
+    leader = ui.querySelector('[data-leader]:not([hidden])');
+    if ((boxTag || leader) && !view.help) {
+      ui.prepend(line);
+      if (leader) measureLeader.observe(leader);
+      attachPaper();
+    } else boxTag = leader = null;
+    animateGuide();
+    const goal = ui.querySelector('.house-goal');
+    if (goal) goalWatcher.observe(goal, { childList: true, characterData: true, subtree: true });
+    warmHouseFonts(ui);
     if (sleeping) shade(false);
   }
   function exit(closed = false) {
@@ -200,10 +291,10 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (action === 'lang') return setLang(lang() === 'en' ? 'zh' : 'en');
     if (action === 'exit') return exit();
     if (action === 'bed') return sleep();
-      if (action === 'radio-next') return radio.next();
+    if (action === 'radio-next') return radio.next();
     if (action === 'radio-toggle') {
       radio.toggle();
-      ui.querySelector('[data-house=radio-toggle]').textContent = radioLabel(radio.paused);
+      syncRadioButton(ui.querySelector('[data-house=radio-toggle]'), radio.paused, radioLabel(radio.paused));
       return;
     }
     if (action === 'start') {
@@ -476,8 +567,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     fire.update(dt, now, !!(s.bankedAt || view.morning || view.midnight || sleeping));
     audio.update(dt, now);
     const dim = !!(sleeping || view.midnight || view.task === 'power' || s.litAt && !s.on);
-    const paper = !!(view.help || ['letter', 'reply', 'story', 'recap'].includes(view.task) ||
-      view.task === 'cards' && ui.querySelector('.house-card-large'));
+    const paper = paperOpen;
     const takenDown = packingTree(s);
     if (!drag) shadowKey = [size(), s.topper?.style, s.topper?.tilt, s.ornaments.map(o => o.id + ':' + o.slot).join(),
       s.snowflakes.length, s.practiceFlake?.place, s.bauble?.at, Object.keys(s.familyHung).length,
@@ -500,6 +590,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       }
     } else exposure = undefined;
     radioControl?.update();
+    attachPaper();
     if (drag?.kind === 'lift') {
       const tip = fir.point('tip');
       position(drag.marker, tip);
@@ -518,6 +609,8 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       land();
       post.dispose();
       if (profiling) delete window.__debug.houseVisual;
+      measureLeader.disconnect();
+      goalWatcher.disconnect();
       events.abort();
       offLang(); offDate();
       ui.remove();

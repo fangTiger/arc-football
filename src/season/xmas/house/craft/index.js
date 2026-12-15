@@ -4,6 +4,7 @@ import { atPlace, cutsPaper, pack, paneCenter, placeFlake, unpack } from './stat
 import { clearDecals, colors, decal, drawBauble, drawBaublePaint, drawFlake, drawFold, fonts, paintTile } from './art.js';
 import { craftItems } from '../packing.js';
 import { createYearGlass } from '../tree/ornaments.js';
+import { optionRow, withHouseType } from '../interface.js';
 import './craft.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -17,6 +18,7 @@ function button(parent, action, text, click, disabled = false) {
   const el = node('button',parent,text);
   el.type = 'button';
   el.dataset.craft = action;
+  el.className = ['fold','unfold','hang'].includes(action) ? 'house-primary' : 'house-link';
   el.disabled = disabled;
   el.onclick = click;
   return el;
@@ -85,14 +87,18 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
     const c = canvas.getContext('2d');
     c.scale(3,3);
     const kit = node('div',board);
-    kit.className = 'craft-tools';
+    kit.className = 'craft-tools house-tag';
     node('h3',kit,ball ? local('Year bauble','年份球') : local('Paper snowflake','纸雪花'));
     if (ball) {
       glass ??= s.bauble ? { ...s.bauble, dots:s.bauble.dots.slice() } : { text:'', color:0, hand:0, dots:[] };
       goal.textContent = local('Write a name, then tap the glass to paint dots','写下名字，点一下玻璃球画圆点');
       const paint = () => {
-        c.clearRect(0,0,256,256);
-        drawBauble(c,glass,back ? year : null);
+        const written = back ? String(year) : glass.text;
+        withHouseType(glass.hand === 1 ? 'Kalam' : '"IM Fell English"', written, () => {
+          if (!canvas.isConnected) return;
+          c.clearRect(0,0,256,256);
+          drawBauble(c,glass,back ? year : null);
+        });
       };
       const swatches = node('div',kit);
       swatches.className = 'craft-swatches';
@@ -100,6 +106,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
         ['Holly','Fir','Lake','Amber','Plum','Teal'];
       colors.forEach((color,i) => {
         const btn = button(swatches,'color-'+i,'',() => { glass.color = i; refresh(); });
+        btn.className = '';
         btn.style.background = color;
         btn.setAttribute('aria-label',names[i]);
         btn.setAttribute('aria-pressed',glass.color === i);
@@ -118,13 +125,21 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
         audio.play('pencil');
         paint();
       };
-      const hands = node('select',kit);
+      const hands = node('div',kit);
+      hands.className = 'craft-hands';
+      hands.setAttribute('role','group');
       hands.setAttribute('aria-label',local('Lettering','笔迹'));
       [local('Serif','衬线'), local('Handwritten','手写'),local('Print','印刷体')].forEach((name,i) => {
-        const option = node('option',hands,name);
-        option.selected = glass.hand === i;
+        const sample = button(hands,'hand-' + i,'Aa 冬',() => {
+          glass.hand = i;
+          back = false;
+          refresh();
+        });
+        sample.className = 'craft-hand';
+        sample.style.fontFamily = fonts[i];
+        sample.setAttribute('aria-label',name);
+        sample.setAttribute('aria-pressed',String(glass.hand === i));
       });
-      hands.onchange = () => { glass.hand = hands.selectedIndex; back = false; refresh(); };
       canvas.onpointerdown = e => {
         const [x,y] = point(e);
         if (back || Math.hypot(x-128,y-137)>106 || glass.dots.length >= 24) return;
@@ -213,13 +228,15 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
     } else {
       goal.textContent = local('Where should it go?','把雪花放在哪里？');
       for (const [id,en,zh] of [['tree','Our tree','挂到小树'],['window','Window','贴到窗上'],['branch','My city branch','送到城里大树']]) {
-        button(kit,id,local(en,zh),() => {
+        const destination = button(kit,id,local(en,zh),() => {
           if (!placeFlake(s,cuts,id,date())) return;
           placed = practice ? 'practice' : id;
           audio.play('glass');
           save();
           refresh();
         });
+        destination.classList.remove('house-link');
+        optionRow(destination, 'place-' + id);
       }
       button(kit,'again',local('Start afresh','换张新纸'),() => {
         s.practiced = true;

@@ -91,7 +91,7 @@ export function createStations(camera) {
     camera.updateMatrixWorld();
     const move = (current, target, duration) => Math.abs(target - current) < .001 ? target :
       current + (target - current) * (1 - Math.exp(-dt * 4 / duration));
-    paperMix = move(paperMix, Number(paper), .4);
+    paperMix = reduced?.matches ? Number(paper) : move(paperMix, Number(paper), .4);
     dimMix = move(dimMix, Number(dim), .6);
     focus.lerpVectors(lastFocus, focusTarget.fromArray(optics), MathUtils.smoothstep(elapsed, 0, .6));
     opticsState.distance = MathUtils.lerp(MathUtils.lerp(focus.x - lift, 3, dimMix), .35, paperMix);

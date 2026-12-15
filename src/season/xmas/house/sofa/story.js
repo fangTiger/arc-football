@@ -88,6 +88,7 @@ export function createStory({ scene, room, ui, view, camera, s, save, audio, tas
     function button(id, text, action, disabled = false) {
       const el = append(controls,'button',text);
       el.dataset.book = id;
+      el.className = 'house-link';
       el.disabled = disabled;
       el.onclick = action;
     }

@@ -5,11 +5,45 @@ import { giftScenarios } from './e2e-house-gifts.mjs';
 import assert from 'node:assert/strict';
 
 export async function houseScenarios({ test, open, settled, visible, screenshot: capture, escape, place }) {
-  const screenshot = (page, name, animations) => capture(page, name.replace(/^xmas-house-/, 'xmas-house-v2-'), animations);
+  const screenshot = async (page, name, animations) => {
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    return capture(page, name.replace(/^xmas-house-/, 'xmas-house-v3-'), animations);
+  };
   const id = 'xmas-house', date = '&season-date=2026-12-10T12:00:00';
   const action = (page, name) => page.locator('[data-house="' + name + '"]');
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')).house);
   const ready = async page => { await settled(page, id); await visible(page, '.house-ui'); };
+  await test('节日季 小屋：字体按需加载与双语正体', async page => {
+    await open(page, '?place=map&lang=en' + date);
+    await settled(page, 'map');
+    const fontBytes = () => page.evaluate(() => Object.fromEntries(performance.getEntriesByType('resource')
+      .filter(entry => /\.woff2$/.test(entry.name))
+      .map(entry => [new URL(entry.name).pathname, entry.encodedBodySize])));
+    assert.deepEqual(await fontBytes(), {}, '城市首屏没有请求小屋字体');
+    await screenshot(page, 'xmas-house-city');
+    await page.locator('#city-house-entry').click();
+    await ready(page);
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    assert.equal(await page.locator('.house-ui').getAttribute('lang'), 'en');
+    assert.ok(await page.evaluate(() => [...document.fonts].some(face =>
+      face.family === 'Alegreya' && face.status === 'loaded') && document.fonts.check('16px Alegreya')));
+    await action(page, 'lang').click();
+    await page.evaluate(() => document.fonts.load('16px "LXGW WenKai Screen"', '今晚'));
+    assert.equal(await page.locator('.house-ui').getAttribute('lang'), 'zh-CN');
+    assert.ok(await page.evaluate(() => [...document.fonts].some(face =>
+      face.family.replaceAll('"', '') === 'LXGW WenKai Screen' && face.status === 'loaded') &&
+      document.fonts.check('16px "LXGW WenKai Screen"', '今晚')));
+    assert.deepEqual(await page.locator('.house-ui :lang(zh)').evaluateAll(nodes => nodes
+      .filter(el => el instanceof HTMLElement && el.textContent.trim() && getComputedStyle(el).fontStyle !== 'normal')
+      .map(el => el.textContent.trim())), []);
+    assert.ok(await page.locator('.house-ui').evaluate(el => el.matches(':has(.house-dial-pointer)')));
+    await screenshot(page, 'xmas-house-room-zh');
+    const bytes = await fontBytes();
+    console.log('小屋首访字体', bytes);
+    assert.ok(Object.values(bytes).reduce((sum, size) => sum + size, 0) <= 600_000);
+    assert.ok(Object.keys(bytes).some(file => /lxgwwenkai-house-room/.test(file)));
+    assert.ok(Object.keys(bytes).every(file => !/lxgwwenkaiscreen-subset/.test(file)), '内置首屏文字由小屋常用字切片覆盖');
+  });
   const focusHouse = async page => {
     await page.evaluate(() => window.__debug.xmasView([632, 14, -314], [622, 5, -342]));
     await visible(page, '.xmas-house-label');
@@ -62,7 +96,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await visible(page, '.house-radio-track');
     const tooltip = page.locator('.house-radio-track');
     assert.ok((await tooltip.locator('[lang=en]').innerText()).includes(await page.evaluate(() => window.__debug.carol().track)));
-    assert.match(await tooltip.locator('[lang=zh]').innerText(), /\p{Script=Han}.* · .*\p{Script=Han}/u);
+    assert.match(await tooltip.locator(':lang(zh-CN)').innerText(), /\p{Script=Han}.* · .*\p{Script=Han}/u);
     await screenshot(page, 'xmas-house-radio');
     const track = await page.evaluate(() => window.__debug.carol().track);
     await radio.click();
@@ -106,6 +140,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await click('lang');
     assert.match(await page.locator('.house-list').innerText(), /节日清单/);
     assert.match(await page.locator('.house-help').innerText(), /按住/);
+    await screenshot(page, 'xmas-house-instructions');
     await click('start');
     await click('vintage');
     await page.waitForTimeout(820);
@@ -154,6 +189,8 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await page.keyboard.up('Space');
     await click('power');
     await click('start');
+    const count = await action(page, 'count').boundingBox();
+    assert.ok(count && Math.abs(count.x + count.width / 2 - width / 2) < 10, '倒数控件位于画面中央');
     for (let i = 3; i > 0; i--) await click('count');
     await action(page, 'plug').dragTo(action(page, 'socket'));
     await action(page, 'loose').waitFor();
@@ -367,6 +404,9 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await letter('others').fill('平安回家');
     await page.waitForTimeout(1000);
     await shot(page, 'letter');
+    await action(page, 'lang').click();
+    await shot(page, 'letter-zh');
+    await action(page, 'lang').click();
     await letter('fold').click();
     await letter('burn').click();
     assert.ok(!(await save(page)).letter.sentAt, '短按不能寄出信件');
@@ -420,6 +460,8 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     const reply = page.locator('.house-reply');
     assert.match(await reply.innerText(), /a quiet snowfall/);
     assert.match(await reply.innerText(), /mince pie and hot tea/);
+    await page.waitForTimeout(800);
+    await shot(page, 'reply-en');
     await action(page, 'lang').click();
     assert.match(await reply.innerText(), /平安回家/);
     await page.waitForTimeout(1000);
@@ -491,6 +533,8 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     const book = page.locator('.house-book');
     assert.equal(await page.evaluate(() => window.__debug.carol().ducked), true);
     assert.match(await book.innerText(), /night before Christmas/);
+    await page.waitForTimeout(800);
+    await shot(page, 'story-en');
     await action(page, 'lang').click();
     assert.match(await book.innerText(), /圣诞前夜/);
     await page.waitForTimeout(900);

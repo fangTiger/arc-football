@@ -1,131 +1,384 @@
 body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:hidden !important }
 .house-ui {
-  --paper:#f3deb2; --ink:#462b1f; --pine:#193e33; --line:#e2c69066;
-  position:fixed; inset:0; z-index:40; color:#fff1d1; font:17px/1.35 Georgia,"Songti SC",serif;
+  --font-text: Alegreya, "LXGW WenKai Screen", "Kaiti SC", STKaiti, KaiTi, serif;
+  --font-label: "Alegreya SC", "LXGW WenKai Screen", "Kaiti SC", serif;
+  --font-display: "IM Fell English", "LXGW WenKai Screen", "Kaiti SC", serif;
+  --font-hand: Kalam, "LXGW WenKai Screen", "Kaiti SC", cursive;
+  --font-system: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ink:#2b2420; --ink-soft:#5a4b40; --ink-faint:#2b242033; --label:#6b5a4a;
+  --paper:#efe6d2; --paper-warm:#f4ead6; --paper-edge:#d9ccb1; --kraft:#b8946a; --kraft-dark:#8e6e4c;
+  --madder:#9e3b32; --spruce:#2f4a3e; --indigo:#2f3d55; --ink-blue:#26324a;
+  --brass:#b8894a; --brass-hi:#e2c07f; --glow:#ffc98a; --smoke:#1b130f;
+  --oat:#d8c7a6; --subtitle:#f4e9d8; --line:#efe6d233;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --paper-shadow:0 1px 1px #1b130f66,0 6px 14px #1b130f59,0 18px 40px #1b130f33;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.64 .85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .15 .13 0 0 0 .015'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --torn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 236 300' preserveAspectRatio='none'%3E%3Cpath d='M0 3l7-1 8 .7 9-2.2 8 1 6-.8 9 1.3 8-.1 12-1.9 9 1.3 7-.5 9 1.8 11-1.2 10 .5 13-1.8 10 2.2 9-.2 9-1.4 8 .8 8-1.1 9 .6 9 1.3 10-1.5 10 .9 11-1.2 8 1.8 9-1.5 9 1.2v297H0Z'/%3E%3C/svg%3E");
+  --grain-paper:var(--grain),var(--paper);
+  --weave:repeating-linear-gradient(90deg,#5e493518 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(0deg,#fff3db50 0 1px,transparent 1px 3px);
+  --print-rules:linear-gradient(to bottom,#2b242066 0 1px,transparent 1px 4px,#2b242066 4px 4.5px,transparent 4.5px);
+  position:fixed; inset:0; z-index:40; color:var(--subtitle);
+  font:16px/1.45 var(--font-text); font-synthesis:none; font-variant-numeric:oldstyle-nums;
   user-select:none; touch-action:none; -webkit-user-select:none;
 }
+.house-ui:lang(zh) { font-size:16px; line-height:1.65; letter-spacing:.02em; text-autospace:normal }
+.house-ui :lang(zh),.house-ui:lang(zh) { font-style:normal !important }
 .house-ui [hidden] { display:none !important }
+.house-ui h2,.house-ui h3 { margin:0 0 12px; font:400 24px/1.14 var(--font-display); color:var(--ink) }
+.house-ui p { text-wrap:pretty }
 .house-ui button {
-  font:inherit; color:inherit; border:1px solid var(--line); background:#271a15dc;
-  padding:9px 16px; border-radius:4px; cursor:pointer; text-shadow:none; letter-spacing:normal;
+  font:inherit; color:inherit; border:1px solid transparent; background:none;
+  padding:6px 10px; border-radius:3px; cursor:pointer; text-shadow:none;
 }
-.house-ui button:hover:not(:disabled),.house-ui button:focus-visible { color:#fff4cb; border-color:#efcb87; background:#64402a }
-.house-ui button:disabled { opacity:.45; cursor:default }
-.house-ui header,.house-ui nav { position:absolute; display:flex; gap:7px; transition:opacity .35s; z-index:4 }
-.house-ui header { right:24px; top:22px; z-index:8 }
-.house-ui nav { bottom:20px; left:50%; transform:translateX(-50%); gap:2px; white-space:nowrap; background:#241711de; border:1px solid var(--line); border-radius:6px; padding:4px }
-.house-ui nav button { padding:8px 14px; border-color:transparent; background:none; font-size:16px }
-.house-ui nav button[aria-pressed=true] { background:#e4c58e; color:var(--ink) }
-.house-ui nav small { opacity:.72; font:12px Georgia; margin-right:4px }
-.house-radio-control { position:absolute; left:var(--radio-left); z-index:3 }
-.house-ui .house-radio-control button {
-  display:block; width:100%; height:100%; padding:0; background:transparent; border-color:transparent
+.house-ui button:focus-visible { outline:2px solid var(--brass-hi); outline-offset:3px }
+.house-ui button:disabled { opacity:.48; cursor:default }
+.house-ui .house-icon {
+  display:inline-block; flex:none; width:16px; height:16px; vertical-align:-.17em;
+  fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round;
 }
-.house-ui .house-radio-control button:hover,.house-ui .house-radio-control button:focus-visible {
-  background:transparent; border-color:#ffe2a799; box-shadow:0 0 8px #ffe2a755
+.house-ui :is(input,textarea) {
+  min-width:0; border:0; border-radius:0; border-bottom:1px solid var(--ink-faint); background:none;
+  color:var(--ink-blue); font:19px/1.45 var(--font-hand);
+  user-select:text; -webkit-user-select:text; touch-action:auto;
 }
-.house-radio-track {
-  --half-width:min(160px,31vw);
-  position:absolute; left:clamp(calc(8px + var(--half-width) - var(--radio-left)),50%,
-    calc(100vw - 8px - var(--half-width) - var(--radio-left))); bottom:calc(100% + 9px); transform:translateX(-50%);
-  width:calc(2 * var(--half-width)); box-sizing:border-box; padding:8px 11px; border:1px solid var(--line); border-radius:5px;
-  background:#261710f5; color:#ffe6b1; font-size:14px; pointer-events:none; visibility:hidden
+.house-ui :is(input,textarea):focus { outline:0; box-shadow:inset 0 -1px var(--ink); border-bottom-color:var(--ink) }
+
+.house-ui .house-system {
+  position:absolute; z-index:8; top:22px; right:24px; display:flex; align-items:center; gap:6px;
+  opacity:.82; transition:opacity .18s var(--ease);
 }
-.house-radio-track span { display:block }
-.house-radio-track [lang=zh] { margin-top:3px; color:#f2c997 }
-.house-radio-control button:is(:hover,:focus-visible) + .house-radio-track { visibility:visible }
+.house-ui .house-system:is(:hover,:focus-within) { opacity:1 }
+.house-ui .house-system button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-width:30px; height:30px; padding:0 11px; border:0; border-radius:15px;
+  color:#c9d3e0; background:#0f1a2bb3; box-shadow:inset 0 0 0 1px #ffffff1f;
+  backdrop-filter:blur(10px); font:13px/1 var(--font-system); letter-spacing:0;
+}
+.house-ui .house-system button:hover { color:#fff }
+.house-ui .house-system :is([data-house=lang],[data-house=help],[data-house=radio-toggle]) { width:30px; padding:0 }
+.house-ui .house-system [aria-pressed=true] .house-sound-wave { animation:house-wave 2.9s var(--ease) infinite alternate }
+@keyframes house-wave { from { opacity:.42 } to { opacity:1 } }
+
+.house-ui .house-dial,.house-ui .house-fire-nav {
+  position:absolute; bottom:34px; left:50%; z-index:4; translate:-50% 0;
+  width:min(560px,calc(100% - 24px)); height:46px; display:grid; grid-auto-flow:column;
+  background:#1b130fc7; backdrop-filter:blur(6px); border-radius:23px; box-sizing:border-box;
+  box-shadow:inset 0 0 0 1px #f4e9d81a,inset 0 2px #ffffff14,0 5px 15px #1b130f48;
+  transition:opacity .18s var(--ease);
+}
+.house-ui .house-dial { grid-template-columns:repeat(6,minmax(0,1fr)); isolation:isolate }
+.house-ui .house-dial::before {
+  content:""; position:absolute; inset:auto 23px 7px; height:4px; pointer-events:none;
+  background:repeating-linear-gradient(90deg,#efe6d240 0 1px,transparent 1px 8px);
+}
+.house-ui .house-dial button,.house-ui .house-fire-nav button {
+  position:relative; padding:0 2px 9px; min-width:0; border:0; color:#efe6d2bc;
+  white-space:nowrap; font:500 13px/1 var(--font-label); letter-spacing:.1em;
+}
+.house-ui:lang(zh) :is(.house-dial,.house-fire-nav) button { font-size:14px; letter-spacing:0 }
+.house-ui .house-dial button::after {
+  content:""; position:absolute; bottom:6px; left:50%; width:1px; height:8px; background:currentColor; opacity:.55;
+  transform-origin:bottom; transition:transform .18s var(--ease),opacity .18s var(--ease);
+}
+.house-ui .house-dial button:hover::after { transform:scaleY(1.35); opacity:1 }
+.house-ui .house-dial button:hover,.house-ui .house-fire-nav button:hover { color:var(--paper) }
+.house-ui .house-dial button[aria-pressed=true],.house-ui .house-fire-nav button[aria-pressed=true] { color:#ffe3b0 }
+.house-ui .house-dial small {
+  position:absolute; left:12px; top:5px; font:10px/1 var(--font-text); opacity:.65; letter-spacing:0;
+}
+.house-ui .house-dial-pointer {
+  position:absolute; left:calc(var(--station) * 100% / 6); top:0; width:calc(100% / 6); height:100%; pointer-events:none;
+}
+.house-ui .house-dial-pointer::after {
+  content:""; position:absolute; width:2px; height:30px; top:9px; left:calc(50% - 1px); z-index:-1;
+  background:linear-gradient(transparent,#e2c07f80 50%,var(--brass-hi) 75%); box-shadow:0 3px 8px #e2c07f4a;
+}
 .house-ui.idle :is(header,nav) { opacity:0; pointer-events:none }
 .house-ui.idle { cursor:none }
-.house-ui .house-list,.house-kit,.house-help {
-  position:absolute; color:var(--ink); background:linear-gradient(105deg,#fff5d327,transparent 60%,#a3622324),var(--paper);
-  box-shadow:0 9px 24px #1c0e0959, inset 0 0 30px #bd844324; border:1px solid #f7e4b9;
+
+.house-ui :is(.house-goal,.house-goal-outgoing) {
+  position:absolute; z-index:2; bottom:104px; left:50%; translate:-50% 0;
+  width:max-content; max-width:min(640px,88vw); margin:0; text-align:center;
+  color:var(--subtitle); font:500 21px/1.28 var(--font-text); pointer-events:none;
+  text-shadow:0 1px 2px #000c,0 0 18px #000a,0 0 42px #1b130f99;
 }
+.house-ui .house-goal-first { font-size:26px }
+.house-ui :is(.house-goal,.house-goal-outgoing)::before {
+  content:""; display:inline-block; width:10px; height:10px; margin-right:10px; vertical-align:.16em;
+  background:var(--brass-hi); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
+}
+.house-ui[data-midnight] :is(.house-goal,.house-goal-outgoing) {
+  bottom:50%; font-size:36px; padding:30px 55px; background:radial-gradient(closest-side,#1b130fb3,transparent);
+}
+
 .house-ui .house-list {
-  top:29px; left:29px; width:215px; padding:24px 18px 18px; transform:rotate(-2.5deg);
-  background:repeating-linear-gradient(transparent 0 35px,#875c3226 35px 36px),var(--paper);
+  position:absolute; top:29px; left:28px; width:236px; padding:18px 15px 16px 20px;
+  box-sizing:border-box; color:var(--ink); transform:rotate(-.6deg);
+  filter:drop-shadow(0 1px 1px #1b130f66) drop-shadow(0 8px 13px #1b130f60);
+  isolation:isolate;
 }
-.house-list::before { content:""; position:absolute; top:-9px; left:33%; width:34%; height:23px; transform:rotate(4deg); background:#e0c999ba }
-.house-ui h2,.house-ui h3 { margin:0 0 12px; font:italic 600 23px/1.3 Georgia,"Songti SC",serif; color:var(--pine) }
-.house-list button { font-size:16px; display:flex; align-items:center; width:100%; height:36px; gap:9px; background:none; border:0; text-align:left; padding:0 3px }
-.house-list-rows { max-height: min(56vh, 470px); overflow: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #a9784e transparent }
-.house-list i { width:15px; height:15px; border:1px solid #8359389c; line-height:10px; font-size:24px; color:var(--pine) }
-.house-list button[aria-pressed=true] { font-weight:bold; color:#8c3823 }
-.house-list .done { text-decoration:line-through; opacity:.69 }
-.house-kit { position:absolute; top:45%; right:26px; transform:translateY(-50%); width:248px; padding:19px; border-radius:3px; text-align:center; max-height:65vh; overflow:auto }
-.house-ui .house-kit:has([data-house=begin]:only-child) { background:none; box-shadow:none; border:0; width:auto; top:auto; bottom:11%; right:9%; transform:none; padding:0 }
-.house-kit button,.house-help button { display:block; width:100%; background:var(--pine); color:#fff1d1; margin-top:6px; padding:9px 5px }
-.house-kit [data-house=begin] { margin:0; padding:13px 23px; border-color:#f2cf91; font-size:20px }
-.house-kit button[aria-pressed=true] { background:#863d2b; outline:1px solid #8b422a; outline-offset:1px }
-.house-kit p { font-size:16px; margin:12px 0 }
-.house-kit b { display:inline-block; background:#ffefb7; width:10px; height:10px; margin-right:9px; border-radius:50%; box-shadow:0 0 7px #efd38490 }
-.house-kit b.lamp-vintage { background:#fa995c; box-shadow: -6px 0 #65d5ba,6px 0 #78abff }
-.house-kit b.lamp-bubble { height:16px; border-radius:4px; background:#8de2d4 }
-.house-goal { position:absolute; bottom:89px; left:50%; width:max-content; max-width:86%; text-align:center; transform:translateX(-50%); font:clamp(20px,2vw,29px)/1.3 Georgia,"Songti SC",serif; background:#1e120fcc; margin:0; padding:10px 24px; border-block:1px solid #dbaf6d4d; pointer-events:none }
-.house-shade { position:absolute; inset:0; z-index:6; display:grid; place-items:center }
-.house-help { position:relative; width:min(530px,90vw); padding:32px 25px 25px; text-align:center; outline:1px solid #a17747; outline-offset:-9px }
-.house-help h2 { font-size:30px }
-.house-help > div { display:grid; grid-template-columns:repeat(3,1fr); margin:22px 0 }
-.house-help > div > div { padding:6px 10px }
-.house-help > div > div+div { border-left:1px solid #ac7b4a88 }
-.house-help svg { display:block; width:62px; margin:0 auto 14px; stroke:#8c3823; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; fill:none }
-.house-help button { width:55%; margin:0 auto }
-.house-doors { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; padding:6px; background:#63432e }
-.house-doors button { position:relative; margin:0; background:#a96d3e; border-color:#e2b16d; border-radius:2px; padding:7px 0 }
-.house-doors button.open { background:#28493a }
-.house-kit .paper { min-height:170px; color:#633e2e; background:linear-gradient(145deg,#fffae5 30%,#d1b692 31%,#fffbe8 34%,#e6d8bd 80%); box-shadow:inset 0 0 12px #ae8156 }
-.house-kit .sheet-1 { transform:rotate(-4deg); animation:unwrap .36s ease-out }
-@keyframes unwrap { from { transform:translateY(-30px) rotate(12deg); opacity:0 } }
-.house-story button { background:#f8eacb; cursor:grab }
-.house-story canvas { display:block; width:105px; margin:auto }
-.house-story p { text-align:left; font-style:italic }
-.house-ui [data-house=count] { position:absolute; top:47%; left:50%; transform:translate(-50%,-50%); background:#27180f9c; width:145px; height:145px; border-radius:50%; font:104px/1 Georgia }
-.house-aim,.house-crown,.house-drag,.house-repair button,.house-ui [data-house=plug],.house-ui [data-house=socket] { position:absolute; transform:translate(-50%,-50%); touch-action:none }
-.house-aim,.house-crown,.house-drag { pointer-events:none; z-index:5 }
-.house-aim { width:38px; height:38px; border:2px solid #ffdf83; border-radius:50%; box-shadow:0 0 14px #ffc71c }
-.house-crown { font-size:74px; color:#ffcd61 }
-.house-drag canvas { width:72px }
+.house-ui .house-list::before {
+  content:""; position:absolute; inset:0; z-index:-1; mask-image:var(--torn); mask-size:100% 100%;
+  background:linear-gradient(90deg,transparent 39px,#9e3b3240 39px 40px,transparent 40px),
+    repeating-linear-gradient(transparent 0 33px,#2b242014 33px 34px) 0 28px / 100% 100% no-repeat,
+    var(--grain-paper);
+}
+.house-ui .house-list::after {
+  content:""; position:absolute; top:8px; left:10px; width:14px; height:14px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#f3dda6,var(--brass) 55%,#6e5230);
+  box-shadow:1px 2px 2px #1b130f80; pointer-events:none;
+}
+.house-ui .house-list h2 { margin:4px 0 11px 10px; font-size:24px }
+.house-ui:lang(zh) .house-list h2 { font-size:22px }
+.house-ui .house-list-rows {
+  max-height:min(56vh,470px); overflow:auto; touch-action:pan-y;
+  scrollbar-width:thin; scrollbar-color:var(--paper-edge) transparent;
+}
+.house-ui .house-list button {
+  display:flex; align-items:center; width:100%; min-height:34px; gap:10px; padding:0 4px 0 0;
+  border:0; text-align:left; font:300 18px/1.17 var(--font-hand);
+}
+.house-ui:lang(zh) .house-list button { font-size:17px }
+.house-ui .house-list button:is(:hover,[aria-pressed=true]) { color:var(--madder) }
+.house-ui .house-list button span { position:relative }
+.house-ui .house-check { flex:none; width:13px; height:13px; stroke:var(--ink-soft); stroke-width:1.4; fill:none }
+.house-ui .house-check-arrow { stroke:var(--madder); stroke-linecap:round; stroke-linejoin:round }
+.house-ui [aria-pressed=true]:not(.done) > .house-check path:first-child { opacity:.28 }
+.house-ui .house-list .done { color:var(--ink-soft) }
+.house-ui .house-strike { position:absolute; left:-2px; width:calc(100% + 4px); height:8px; top:28%; pointer-events:none }
+.house-ui .house-strike path {
+  fill:none; stroke:#2b2420b3; stroke-width:1.6; vector-effect:non-scaling-stroke;
+  stroke-dasharray:1; animation:house-strike .32s var(--ease) both;
+}
+@keyframes house-strike { from { stroke-dashoffset:1 } }
+
+.house-ui .house-kit {
+  position:absolute; right:28px; top:clamp(76px,calc(var(--anchor-y,45vh) - 145px),35vh);
+  width:264px; box-sizing:border-box; padding:18px 22px; color:var(--ink); background:var(--grain-paper);
+  box-shadow:var(--paper-shadow); max-height:calc(65vh - 18px); overflow:auto; touch-action:pan-y;
+  scrollbar-width:thin; scrollbar-color:var(--kraft-dark) transparent;
+}
+.house-ui :is(.house-kit,.craft-tools) p { margin:10px 0; max-width:38ch }
+.house-ui:lang(zh) :is(.house-kit,.craft-tools) p { max-width:20em }
+.house-ui :is(.house-tag,.craft-tools) {
+  background:var(--grain),linear-gradient(104deg,#f4ead653,transparent 90%),var(--kraft);
+  clip-path:polygon(0 18px,18px 0,100% 0,100% 100%,18px 100%,0 calc(100% - 18px));
+  box-shadow:inset 0 0 18px #69513524;
+  padding-left:27px;
+}
+.house-ui .house-tag::before,.house-ui .house-box-tag::before {
+  content:""; position:absolute; width:10px; height:10px; box-sizing:border-box; border:3px solid var(--brass);
+  border-radius:50%; background:#483427; box-shadow:0 1px 1px #1b130f99,inset 0 1px 2px #1b130f;
+  left:4px; top:27px; pointer-events:none;
+}
+.house-ui .house-cloth {
+  width:280px; background:var(--weave),var(--oat); outline:1.5px dashed #9e3b3299; outline-offset:-6px;
+}
+.house-ui .house-cloth h3 { color:var(--madder) }
+.house-ui .house-kit > button:not(.house-choice,.house-primary,.paper),
+.house-ui .house-tools-group button,
+.house-ui .house-link {
+  display:block; width:fit-content; max-width:100%; margin:2px 0; padding:4px 0; text-align:left;
+  color:var(--ink-soft); text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:1px;
+}
+.house-ui .house-kit > button:not(.house-choice,.house-primary,.paper):hover,
+.house-ui .house-tools-group button:hover:not(:disabled),.house-ui .house-link:hover {
+  color:var(--ink); text-decoration-thickness:2px;
+}
+.house-ui .house-tools-group + .house-tools-group {
+  margin-top:8px; padding-top:7px; border-top:1px solid var(--ink-faint);
+}
+.house-ui :is([data-house=reset],[data-mantel=undo],[data-mantel=remove],[data-craft=undo]) { color:var(--madder) }
+.house-ui .house-choice {
+  display:grid; grid-template-columns:16px minmax(0,1fr) 12px; align-items:center; gap:9px; width:100%;
+  min-height:44px; padding:4px 2px; text-align:left; border:0; border-bottom:1px solid #2b24201f; border-radius:0;
+}
+.house-ui .house-choice::after {
+  content:""; width:11px; height:11px; box-sizing:border-box; border:1px solid #2b242088; border-radius:44% 54% 46% 52%;
+}
+.house-ui .house-choice:hover:not(:disabled) { background:#ffffff1f; text-decoration:underline; text-underline-offset:3px }
+.house-ui .house-choice[aria-pressed=true] { color:var(--ink); font-weight:500 }
+.house-ui .house-choice[aria-pressed=true]::after {
+  background:radial-gradient(ellipse at 49% 53%,var(--madder) 0 42%,#9e3b3280 51%,transparent 63%);
+}
+.house-ui .house-swatch {
+  width:16px; height:16px; border-radius:2px; background:var(--grain),var(--sample,var(--paper-edge));
+  box-shadow:inset 0 0 0 1px #2b242026; pointer-events:none;
+}
+.house-ui .lamp-warm { --sample:#f6e5ac }
+.house-ui .lamp-vintage { --sample:linear-gradient(125deg,#ae5b49 0 31%,#7e97a8 31% 66%,#5e7a57 66%) }
+.house-ui .lamp-bubble { --sample:linear-gradient(90deg,#41655d,#c7c49a 44%,#5e7a69) }
+.house-ui .top-straw { --sample:repeating-linear-gradient(60deg,#c8a66f 0 2px,#eed8a2 2px 4px) }
+.house-ui .top-tin { --sample:radial-gradient(circle,#5a4b40 15%,#d7c3a0 18% 31%,#7b7669 34% 42%,#d7c3a0 47%) }
+.house-ui .top-glass { --sample:linear-gradient(90deg,#7b4939,#dfaa74,#814b39) }
+.house-ui .house-primary {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:5px 20px;
+  background:var(--ink); color:#f3e9d6; box-shadow:0 2px #0e0a08,inset 0 1px #ffffff14;
+  font:500 15px/1.1 var(--font-label); letter-spacing:.06em; transition:transform .18s var(--ease),opacity .18s var(--ease);
+}
+.house-ui:lang(zh) .house-primary { font-size:16px; letter-spacing:0 }
+.house-ui .house-primary:hover:not(:disabled) { background:#3a302a; transform:translateY(-1px) }
+.house-ui .house-primary:active:not(:disabled) { transform:translateY(1px); box-shadow:none }
+.house-ui .house-kit .house-primary { margin-top:10px }
+.house-ui .house-progress {
+  position:absolute; z-index:2; bottom:87px; left:50%; translate:-50% 0; min-height:10px;
+  display:flex; align-items:center; gap:7px; font:14px/1 var(--font-text); pointer-events:none;
+  text-shadow:0 1px 3px #000;
+}
+.house-ui .house-progress span { width:5px; height:5px; border-radius:50%; background:#f4e9d84d }
+.house-ui .house-progress span.filled { background:var(--brass-hi); outline:1px solid #8e6e4c }
+.house-ui .house-leader { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.house-ui .house-leader path { fill:none; stroke:#efe6d266; stroke-width:1; stroke-linecap:round }
+.house-ui:has(.house-box-tag) .house-leader path { stroke:#e9dcc4; stroke-width:1.5 }
+.house-ui .house-box-tag {
+  position:absolute; z-index:2; width:120px; min-height:40px; padding:7px 9px 7px 22px;
+  color:var(--ink); background:var(--grain),var(--kraft); border:none;
+  clip-path:polygon(0 9px,9px 0,100% 0,100% 100%,9px 100%,0 calc(100% - 9px));
+  transform-origin:9px 50%; font:19px/1.2 var(--font-hand);
+  animation:house-tag-sway 4s var(--ease) infinite;
+}
+.house-ui .house-box-tag::before { left:4px; top:calc(50% - 5px) }
+.house-ui .house-box-tag:is(:hover,:focus-visible) { background:var(--grain),var(--paper-warm); outline-offset:-3px }
+@keyframes house-tag-sway { 0%,76%,100% { transform:rotate(0) } 82% { transform:rotate(-2deg) } 91% { transform:rotate(2deg) } }
+
+.house-ui .house-radio-control { position:absolute; left:var(--radio-left); z-index:3 }
+.house-ui .house-radio-control button { display:block; width:100%; height:100%; padding:0; background:transparent }
+.house-ui .house-radio-control button:is(:hover,:focus-visible) { border-color:#ffe2a999; box-shadow:0 0 8px #ffe2a755 }
+.house-ui .house-radio-track,.house-ui .house-exhibit {
+  background:var(--grain),var(--paper-warm); color:var(--ink); padding:8px 12px;
+  border-radius:2px; box-shadow:0 4px 12px #1b130f59; font:15px/1.25 var(--font-text);
+}
+.house-ui .house-radio-track {
+  --half-width:min(150px,35vw);
+  position:absolute; left:clamp(calc(var(--radio-safe,8px) + var(--half-width) - var(--radio-left)),50%,
+    calc(100vw - 8px - var(--half-width) - var(--radio-left))); bottom:calc(100% + 11px); translate:-50% 0;
+  width:calc(2 * var(--half-width)); box-sizing:border-box; pointer-events:none;
+  opacity:0; visibility:hidden; transition:opacity .12s var(--ease),visibility .12s;
+}
+.house-ui .house-radio-track::after {
+  content:""; position:absolute; top:100%; left:calc(var(--exhibit-tip,50%) - 6px); border:6px solid transparent;
+  border-bottom:0; border-top-color:var(--paper-warm);
+}
+.house-ui .house-radio-side .house-radio-track { top:47%; bottom:auto; translate:-50% -50% }
+.house-ui .house-radio-side .house-radio-track::after {
+  top:calc(50% - 6px); left:auto; right:100%; border:6px solid transparent;
+  border-left:0; border-right-color:var(--paper-warm);
+}
+.house-ui .house-radio-track span,.house-ui .house-radio-track small { display:block }
+.house-ui .house-radio-track small { font:500 11px/1.3 var(--font-label); letter-spacing:.12em; color:var(--label); margin-bottom:4px }
+.house-ui:lang(zh) .house-radio-track small { font-size:13px; letter-spacing:0 }
+.house-ui .house-radio-track :lang(zh) { margin-top:4px; color:var(--ink-soft) }
+.house-ui .house-radio-control button:is(:hover,:focus-visible) + .house-radio-track {
+  opacity:1; visibility:visible; transition-delay:.25s;
+}
+
+.house-ui .house-shade { position:absolute; inset:0; z-index:6; display:grid; place-items:center }
+.house-ui :is(.house-help,.house-print) {
+  --sheet-angle:-.6deg;
+  color:var(--ink); background:var(--print-rules) top 16px center / calc(100% - 48px) 5px no-repeat,
+    var(--print-rules) bottom 16px center / calc(100% - 48px) 5px no-repeat,var(--grain-paper);
+  box-shadow:var(--paper-shadow);
+}
+.house-ui .house-help {
+  position:relative; box-sizing:border-box; width:min(560px,92vw); padding:36px 24px 30px;
+  text-align:center; rotate:var(--sheet-angle); animation:house-paper-in .4s var(--ease) both;
+}
+.house-ui .house-help h2 { font-size:32px }
+.house-ui .house-help > div { display:grid; grid-template-columns:repeat(var(--cells,3),minmax(0,1fr)); margin:20px 0 23px }
+.house-ui .house-help > div > div { position:relative; padding:12px 9px 4px }
+.house-ui .house-help > div > div+div { border-left:1px solid var(--ink-faint) }
+.house-ui .house-step { position:absolute; left:10px; top:1px; font:36px/1 var(--font-display); color:var(--madder) }
+.house-ui .house-help svg:not(.house-icon) {
+  display:block; width:48px; margin:0 auto 13px; stroke:var(--ink-soft);
+  stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; fill:none;
+}
+@keyframes house-paper-in { from { opacity:0; transform:translateY(12px) rotate(-1.4deg) } }
+@keyframes house-fade-in { from { opacity:0 } }
+
+.house-ui .house-doors {
+  display:grid; grid-template-columns:repeat(4,1fr); gap:3px; padding:6px;
+  background:var(--grain),#9b7a56; box-shadow:inset 0 2px 5px #1b130f46;
+}
+.house-ui .house-doors button {
+  background:var(--grain),#d8c7a6; color:var(--ink); border-radius:2px; padding:5px 0;
+  font-variant-numeric:lining-nums tabular-nums;
+}
+.house-ui .house-doors button:is(:hover,.open) { background:var(--grain),var(--paper-warm); color:var(--madder) }
+.house-ui .house-kit .paper {
+  display:block; width:100%; min-height:150px; background:var(--grain),linear-gradient(145deg,#fff9e9 30%,#d7cbb2 31%,#f4ead6 33%,#e5d8bd);
+  color:var(--ink); box-shadow:inset 0 0 12px #80624736;
+}
+.house-ui .sheet-1 { rotate:-4deg; animation:house-paper-in .32s var(--ease) both }
+.house-ui .house-story button { background:transparent; cursor:grab; float:left; margin-right:6px; padding:0 }
+.house-ui .house-story canvas { display:block; width:82px; margin:auto }
+.house-ui .house-story p { text-align:left }
+
+@media(max-width:850px) {
+  .house-ui .house-system { top:9px; right:10px }
+  .house-ui .house-list { top:14px; left:12px; width:174px; padding:13px 9px }
+  .house-ui .house-list h2 { font-size:19px; margin-left:13px }
+  .house-ui .house-list button { min-height:30px; font-size:15px; gap:8px }
+  .house-ui .house-kit { right:10px; width:194px; padding:12px 14px 12px 18px }
+  .house-ui .house-dial,.house-ui .house-fire-nav { bottom:14px }
+  .house-ui :is(.house-goal,.house-goal-outgoing) { bottom:76px; font-size:19px }
+  .house-ui .house-progress { bottom:64px }
+}
+@media(max-width:590px) {
+  .house-ui .house-list { top:49px; width:149px }
+  .house-ui .house-list-rows { max-height:24vh }
+  .house-ui .house-kit { top:auto; bottom:132px; max-height:37vh; width:168px }
+  .house-ui .house-dial button { font-size:11px; letter-spacing:0 }
+  .house-ui:lang(zh) .house-dial button { font-size:13px }
+  .house-ui .house-dial small { display:none }
+  .house-ui:not(:has(.house-box-tag)) .house-leader { display:none }
+  .house-ui .house-help { padding-inline:12px }
+  .house-ui .house-step { left:3px; font-size:23px }
+  .house-ui .house-help svg:not(.house-icon) { width:34px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .house-ui .house-sound-wave,.house-ui .house-box-tag,.house-ui .house-strike path { animation:none !important }
+  .house-ui :is(.house-help,.sheet-1) { animation:house-fade-in .12s linear both }
+  .house-ui .house-primary:is(:hover,:active) { transform:none }
+}
+.house-ui [data-house=count] {
+  position:absolute; top:47%; left:50%; translate:-50% -50%; z-index:2;
+  width:126px; height:126px; display:grid; place-items:center; border-radius:50%;
+  color:var(--subtitle); background:radial-gradient(closest-side,#1b130fbd,transparent);
+  font:88px/1 var(--font-display); font-variant-numeric:lining-nums tabular-nums;
+  text-shadow:0 2px 12px var(--smoke);
+}
+.house-ui [data-house=count]:hover { color:var(--brass-hi) }
+.house-ui .house-aim,.house-ui .house-crown,.house-ui .house-drag,.house-ui .house-repair button,.house-ui [data-house=plug],.house-ui [data-house=socket] { position:absolute; transform:translate(-50%,-50%); touch-action:none }
+.house-ui .house-aim,.house-ui .house-crown,.house-ui .house-drag { pointer-events:none; z-index:5 }
+.house-ui .house-aim { width:38px; height:38px; border:2px solid #ffdf83; border-radius:50%; box-shadow:0 0 14px #ffc71c }
+.house-ui .house-crown { font-size:74px; color:#ffcd61 }
+.house-ui .house-drag canvas { width:72px }
 .house-ui [data-house=plug],.house-ui [data-house=socket] { top:71%; left:38%; width:63px; height:56px; background:#ead7b0; color:var(--ink); padding:0; font-size:21px; box-shadow:0 2px 8px #0006 }
 .house-ui [data-house=plug] { cursor:grab; background:#362b25; border-radius:30px 8px 8px 30px }
 .house-ui [data-house=plug] span { position:absolute; right:-18px; top:14px; width:19px; height:7px; background:#d8b56a; box-shadow:0 18px #d8b56a }
 .house-ui [data-house=socket] { left:65%; top:61%; border:5px double #ad976e }
-.house-repair button { transform:none; translate:-50% -50%; width:18px; height:24px; border-radius:50% 50% 45% 45%; background:#433933; padding:0; border:2px solid #b79967; box-shadow:0 -6px #9a7549 }
-.house-repair button:hover { animation:wobble .28s ease-out }
-@keyframes wobble { 40% { transform:rotate(15deg) } 80% { transform:rotate(-8deg) } }
-.house-repair [data-house=loose] { rotate:-36deg; border-color:#e1c78a }
-.house-repair.turning [data-house=loose] { animation:tighten .62s forwards }
-@keyframes tighten { to { rotate:720deg; background:#ffdb79 } }
-@media(max-width:850px) {
-  .house-ui { font-size:14px }
-  .house-ui header { top:9px; right:10px; gap:3px }
-  .house-ui header button,.house-ui nav button { padding:7px 8px; font-size:14px }
-  .house-ui .house-list { top:15px; left:10px; width:165px; padding:13px 9px }
-  .house-ui h2,.house-ui h3 { font-size:18px; margin-bottom:5px }
-  .house-list button { height:29px; font-size:14px }
-  .house-kit { right:9px; width:181px; padding:10px }
-  .house-ui nav { bottom:9px; max-width:98vw; overflow:auto }
-  .house-ui nav small { display:none }
-  .house-goal { bottom:66px; font-size:18px }
-}
-@media(max-width:590px) {
-  .house-ui .house-list { transform:scale(.83) rotate(-2deg); transform-origin:top left }
-  .house-list button { height:auto; min-height:29px; line-height:1.1 }
-  .house-ui .house-kit { top:auto; bottom:121px; transform:none; max-height:42vh; width:152px; padding:8px }
-  .house-story canvas { width:55px }
-  .house-kit p { font-size:13px }
-  .house-ui nav button { font-size:12px; padding:7px 5px }
-  .house-ui .house-help { padding:24px 12px }
-  .house-help > div > div { padding:4px }
-}
-
-.house-help > div { grid-template-columns:repeat(var(--cells,3),minmax(0,1fr)) }
-.house-help:has(> div > div:nth-child(4)) { width:min(670px,96vw) }
-.house-ui [data-house=music][aria-pressed=true] { background:var(--paper); color:var(--ink) }
-.house-ui input,.house-ui textarea,.house-ui select { user-select:text; -webkit-user-select:text; touch-action:auto }
-.house-ash { position:absolute; inset:0; pointer-events:none; overflow:hidden }
-.house-ash i { position:absolute; top:35%; background:#d6c6b4; box-shadow:0 0 3px #402311; width:5px; height:7px;
+.house-ui .house-repair button { transform:none; translate:-50% -50%; width:18px; height:24px; border-radius:50% 50% 45% 45%; background:#433933; padding:0; border:2px solid #b79967; box-shadow:0 -6px #9a7549 }
+.house-ui .house-repair button:hover { animation:house-bulb-wobble .28s ease-out }
+@keyframes house-bulb-wobble { 40% { transform:rotate(15deg) } 80% { transform:rotate(-8deg) } }
+.house-ui .house-repair [data-house=loose] { rotate:-36deg; border-color:#e1c78a }
+.house-ui .house-repair.turning [data-house=loose] { animation:house-bulb-tighten .62s forwards }
+@keyframes house-bulb-tighten { to { transform:rotate(720deg) } }
+.house-ui .house-ash { position:absolute; inset:0; pointer-events:none; overflow:hidden }
+.house-ui .house-ash i { position:absolute; top:35%; background:#d6c6b4; box-shadow:0 0 3px #402311; width:5px; height:7px;
   animation:house-fall 1.8s ease-in calc(var(--i)*.09s) 2 both }
 @keyframes house-fall { from {opacity:0; transform:translate(0,0)} 20% {opacity:1} to {opacity:0; transform:translate(26px,39vh) rotate(310deg)} }
-.house-night { position:absolute; inset:0; display:grid; place-items:center; padding:10%; background:#0b1426; color:#f3dfbc;
-  font:italic 26px/1.6 Georgia,"Songti SC",serif; text-align:center; z-index:12; animation:house-dark 1.4s both }
-.house-night.dawn { animation:house-dark 1.5s reverse both; pointer-events:none }
+.house-ui .house-night { position:absolute; inset:0; display:grid; place-items:center; padding:10%; background:radial-gradient(ellipse at center,#1b130fb3,transparent 65%); color:#f3dfbc;
+  font:36px/1.6 var(--font-text); text-align:center; z-index:12; animation:house-dark 1.4s both }
+.house-ui .house-night.dawn { animation:house-dark 1.5s reverse both; pointer-events:none }
 @keyframes house-dark { from { opacity:0 } to { opacity:1 } }
+
+.house-ui:has(.house-shade) > :is(.house-kit,.house-box-tag,.house-leader) { visibility:hidden }
+.house-ui :is(.house-tag,.house-cloth) { animation:house-paper-in .3s var(--ease) both }
+@media(prefers-reduced-motion:reduce) {
+  .house-ui :is(.house-tag,.house-cloth) { animation:house-fade-in .12s linear both }
+  .house-ui .house-repair button:is(:hover,[data-house=loose]),.house-ui .house-ash i { animation:none }
+  .house-ui .house-ash i { display:none }
+  .house-ui .house-night { animation:house-dark .12s linear both }
+  .house-ui .house-night.dawn { animation:house-dark .12s linear reverse both }
+}

@@ -1,6 +1,7 @@
 import { lang, t } from '../../../i18n.js';
 import { clearDecals, decal } from './craft/art.js';
 import { greetings, seals } from './cards-data.js';
+import { withHouseType } from './interface.js';
 import './cards.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -52,9 +53,9 @@ function front(c, id) {
   polygon(c,paper,19,261,131,246,222,262,301,246,301,283,19,283);
   c.textAlign = 'center';
   c.fillStyle = paper;
-  c.font = 'italic bold 28px Georgia,serif';
+  c.font = '28px "IM Fell English", "LXGW WenKai Screen", "Kaiti SC", serif';
   c.fillText(sender(id),160,327,257);
-  c.font = '15px Georgia,serif';
+  c.font = '15px "IM Fell English", "LXGW WenKai Screen", "Kaiti SC", serif';
   c.fillStyle = gilt;
   c.fillText(local('N I G H T   C I T Y','不 夜 城'),160,355);
 }
@@ -107,20 +108,26 @@ function print(el, id) {
   canvas.height = 780;
   const c = canvas.getContext('2d');
   c.scale(2,2);
-  front(c,id);
+  withHouseType('"IM Fell English"', sender(id) + local('', '不夜城'), () => {
+    if (canvas.isConnected) front(c,id);
+  });
   canvas.setAttribute('aria-hidden','true');
 }
 
 export function createCards({scene,ui,s,view,audio}) {
   const meshes = [];
-  let selected, back, previous;
+  let selected, back, previous, generation = 0;
   function render() {
     const senders = Object.keys(s.places);
     const key = lang() + senders.join('/');
     if (previous !== key) {
       previous = key;
+      const revision = ++generation;
       clearDecals(meshes);
-      meshes.push(cardLine(scene,senders));
+      if (!senders.length) meshes.push(cardLine(scene,senders));
+      else withHouseType('"IM Fell English"', senders.map(sender).join(' ') + local('', '不夜城'), () => {
+        if (revision === generation && ui.isConnected) meshes.push(cardLine(scene,senders));
+      });
     }
     if (view.task !== 'cards') { selected = null; back = false; return; }
     if (view.help) return;
@@ -167,5 +174,5 @@ export function createCards({scene,ui,s,view,audio}) {
     }
     flip();
   }
-  return { render, update() {}, dispose() { clearDecals(meshes); } };
+  return { render, update() {}, dispose() { generation++; clearDecals(meshes); } };
 }

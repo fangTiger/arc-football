@@ -94,7 +94,7 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
   const projected = new Vector3();
   let last, year;
   function family() {
-    const kit = node(ui,'section',null,'house-kit pack-family');
+    const kit = node(ui,'section',null,'house-kit house-cloth pack-family');
     function tray(heading, items, hang) {
       if (!items.length) return;
       node(kit,'h3',heading);
@@ -127,17 +127,34 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
   }
   function memories() {
     const {visits,heirlooms,flakes,best,sentAt} = recap(s);
-    const sheet = node(ui,'article',null,'pack-recap');
+    const sheet = node(ui,'article',null,'pack-recap house-print');
     node(sheet,'small',local('Our Christmas','个人回顾'));
     node(sheet,'h2',local('Christmas '+year,year+' 年圣诞'));
-    node(sheet,'p',local('You spent '+visits+(visits===1?' day':' days')+' in the house.','你在小屋里度过了 '+visits+' 天。'));
-    node(sheet,'p',local('You hung '+heirlooms+' heirloom'+(heirlooms===1?'':'s')+' and cut '+flakes+' paper snowflake'+(flakes===1?'':'s')+'.',
+    const prints = {
+      room: 'M2 11l10-8 10 8-3 1v9H5v-9zm8 3v6h4v-6zM17 4h3v4l-3-2z',
+      heirloom: 'M10 3h4v3h-4zM12 7c10 0 10 14 0 14S2 7 12 7zm-4 7 6-4-3 6-5 2z',
+      chestnut: 'M5 20C-1 11 9 9 12 3c3 6 13 8 7 17-4 2-10 2-14 0zm3-5 8-5-5 7z',
+      letter: 'M2 6h20v13H2zm2 2 8 7 8-7-1-1-7 6-7-6z',
+    };
+    function statistic(id, text) {
+      const row = node(sheet, 'p');
+      const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      art.setAttribute('viewBox', '0 0 24 24');
+      art.setAttribute('aria-hidden', 'true');
+      const cut = document.createElementNS(art.namespaceURI, 'path');
+      cut.setAttribute('fill-rule', 'evenodd');
+      cut.setAttribute('d', prints[id]);
+      art.append(cut);
+      row.append(art, text);
+    }
+    statistic('room',local('You spent '+visits+(visits===1?' day':' days')+' in the house.','你在小屋里度过了 '+visits+' 天。'));
+    statistic('heirloom',local('You hung '+heirlooms+' heirloom'+(heirlooms===1?'':'s')+' and cut '+flakes+' paper snowflake'+(flakes===1?'':'s')+'.',
       '挂了 '+heirlooms+' 件传家饰品，剪了 '+flakes+' 片纸雪花。'));
-    if (s.chestnuts.batches) node(sheet,'p',local('Your best pan held '+best+' golden chestnut'+(best===1?'':'s')+'.',
+    if (s.chestnuts.batches) statistic('chestnut',local('Your best pan held '+best+' golden chestnut'+(best===1?'':'s')+'.',
       '烤得最好的一锅有 '+best+' 颗金黄的栗子。'));
     if (sentAt) {
       const d = new Date(sentAt);
-      node(sheet,'p',local('Your letter flew up the chimney on '+d.toLocaleDateString('en-GB',{month:'long',day:'numeric'})+'.',
+      statistic('letter',local('Your letter flew up the chimney on '+d.toLocaleDateString('en-GB',{month:'long',day:'numeric'})+'.',
         '你的信在 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日飞上了烟囱。'));
     }
     if (s.takenDownAt) button(sheet,'rebuild',local('Rebuild the tree','重新装树'),()=>{
@@ -146,9 +163,9 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
         view.style = s.lights.style;
         station(0);
       }
-    });
-    else button(sheet,'keep-decorating',local('Back to the room','回客厅'),()=>station(0));
-    button(sheet,'farewell',local('Back to the city','回到城里'),()=>exit());
+    }).classList.add('house-link');
+    else button(sheet,'keep-decorating',local('Back to the room','回客厅'),()=>station(0)).classList.add('house-link');
+    button(sheet,'farewell',local('Back to the city','回到城里'),()=>exit()).classList.add('house-primary');
   }
   function update() {
     for (const {b,item} of pins) {
@@ -160,13 +177,15 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
   }
   function putAway(item,source) {
     if (!packItem(s,item.id,date())) return;
-    const rect = source.getBoundingClientRect();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rect = reduced ? null : source.getBoundingClientRect();
     last = item;
     save();
     audio.play(item.art?.cuts ? 'paper' : 'glass');
     refresh();
     const destination = ui.querySelector('[data-cell="'+item.id+'"]');
     destination.scrollIntoView({block:'nearest'});
+    if (reduced) return;
     const end = destination.getBoundingClientRect();
     const flying = thumbnail(ui,item,year);
     flying.className = 'pack-flying';
@@ -211,19 +230,20 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
     const goal = ui.querySelector('.house-goal');
     if (view.task === 'recap' || s.takenDownAt) { goal.hidden=true; return memories(); }
     if (!packingTree(s)) {
-      const prompt = node(ui,'section',null,'pack-recap');
+      const prompt = node(ui,'section',null,'pack-recap house-print');
       prompt.setAttribute('role','group');
       node(prompt,'h2',local('Take down the tree?','要撤下圣诞树吗？'));
       node(prompt,'p',local('You can decorate again and keep your keepsakes.','纪念品会保留，你也可以重新装树。'));
       button(prompt,'confirm',local('Start packing','确认撤树'),()=>{
         if (beginPacking(s,date())) save();
         refresh();
-      });
-      button(prompt,'cancel',local('Keep the tree up','继续保留圣诞树'),()=>station(1));
+      }).classList.add('house-primary');
+      button(prompt,'cancel',local('Keep the tree up','继续保留圣诞树'),()=>station(1)).classList.add('house-link');
       return;
     }
     const step = stage(s);
-    const kit = node(ui,'section',null,'house-kit pack-kit');
+    const kit = node(ui,'section',null,'house-kit house-print pack-kit');
+    kit.dataset.leader = '';
     node(kit,'h3',local('Pack the tree','收起圣诞树'));
     const items = inventory(s);
     const grid = node(kit,'div',null,'pack-grid pack-original');

@@ -1,5 +1,6 @@
 import { parts } from '../room-parts.js';
 import { CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { withHouseType } from '../interface.js';
 
 const wool = {
   fair: ['#1f5348', '#ffefcf', '#c3463a'], cable: ['#b58548', '#ffe5ac', '#78512e'],
@@ -82,7 +83,7 @@ export function embroider(canvas, fabric, name, full = false) {
   c.fillStyle = '#632f26';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = 'italic bold 34px Georgia, "Songti SC", serif';
+  c.font = '34px Kalam, "LXGW WenKai Screen", "Kaiti SC", serif';
   c.fillText(name, 104, 76, 154);
   c.restore();
 }
@@ -91,7 +92,7 @@ export function hangModel(parent, sock, label, full, fresh) {
   const pivot = new Group(), canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 392;
-  embroider(canvas, sock.fabric, fresh ? '' : label, full);
+  embroider(canvas, sock.fabric, '', full);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   const geo = new PlaneGeometry(.347, .534, 8, 8);
@@ -107,19 +108,27 @@ export function hangModel(parent, sock, label, full, fresh) {
   pivot.name = 'stocking-' + sock.hook;
   pivot.add(mesh);
   parent.add(pivot);
+  let typeReady = false;
+  withHouseType('Kalam', label, () => {
+    typeReady = true;
+    if (!fresh && pivot.parent) {
+      embroider(canvas, sock.fabric, label, full);
+      texture.needsUpdate = true;
+    }
+  });
   if (!fresh) return;
   const letters = [...label];
   let elapsed = 0, written = 0;
   return dt => {
     elapsed += dt;
     const n = Math.min(letters.length, Math.ceil(elapsed / .8 * letters.length));
-    if (n !== written) {
+    if (typeReady && n !== written) {
       written = n;
       embroider(canvas, sock.fabric, letters.slice(0, n).join(''), full);
       texture.needsUpdate = true;
     }
     pivot.rotation.z = Math.sin(elapsed * 9) * .19 * Math.exp(-elapsed * 2.7);
-    return elapsed < 2;
+    return elapsed < 2 || !typeReady;
   };
 }
 

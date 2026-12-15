@@ -11,6 +11,7 @@ import { packingTree } from './state.js';
 import { cylinders, angleDelta, createMovement, giftTag, openGift, hangYear, showPaper,
   yearSpot, pickleSpot, findPickle, warmth } from './gifts-state.js';
 import { createSnow, drawBox, drawGlobe } from './keepsakes.js';
+import { optionRow } from './interface.js';
 import './gifts.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -23,6 +24,7 @@ const yearGlass = year => ({color:2, hand:0, dots:[], text:'Night City · ' + ye
 function node(parent, tag, key, text) {
   const el = document.createElement(tag);
   el.dataset.gift = key;
+  if (tag === 'button' && (key === 'use' || key === 'hang')) el.className = 'house-primary';
   if (text) el.textContent = text;
   parent.append(el);
   return el;
@@ -154,14 +156,19 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
       allOpen ? local('Your keepsakes are on the mantel','纪念品已经摆上壁炉架') :
       local('Choose a parcel beneath the tree','挑一个树下的礼盒');
     const tray = node(ui,'section','tray');
-    tray.className = 'house-kit';
+    tray.className = 'house-kit house-tag';
+    tray.dataset.leader = '';
     node(tray,'h3','heading',local('Under the tree','圣诞树下'));
     presents.forEach((box,i) => {
       const label = giftTag(s,i,lang());
       if (box.visible) {
-        pin(button(ui,'box-'+i,label,() => choose(i)),box,.43);
+        const hit = pin(button(ui,'box-'+i,'',() => choose(i)),box,.43);
+        hit.setAttribute('aria-label',label);
+        const exhibit = node(hit,'span','exhibit',label);
+        exhibit.className = 'house-exhibit';
         const tag = button(tray,'tag-'+i,label,() => choose(i));
-        tag.style.setProperty('--wrap',palette[i]);
+        tag.setAttribute('aria-pressed', String(selected === i));
+        optionRow(tag, 'gift-paper-' + i);
       } else {
         button(tray,'again-'+i,title(i),() => choose(i));
       }
@@ -173,6 +180,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
   function unwrap(goal) {
     const i = selected, opened = s.morning.presents.includes(i);
     const stage = node(ui,'section','stage');
+    stage.classList.add('gift-paper-' + i);
     if (opened) {
       const draw = [drawGlobe,drawBox,c => { c.scale(2,2); drawBauble(c, yearGlass(year)); }][i];
       art(stage,'reveal',draw);
@@ -189,7 +197,6 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     } else {
       const label = giftTag(s,i,lang());
       const parcel = node(stage,'div','parcel');
-      parcel.style.setProperty('--wrap',palette[i]);
       const lid = button(parcel,'lid',local('Lift the lid','揭开盒盖'),() => {
         if (torn === 10 && openGift(s,i,date())) commit('unfold');
       });
@@ -268,7 +275,8 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     const stage = node(ui,'section','stage');
     const {canvas,c} = art(stage,'musicBox',drawBox);
     const menu = node(ui,'section','cylinders');
-    menu.className = 'house-kit';
+    menu.className = 'house-kit house-tag';
+    menu.dataset.leader = '';
     node(menu,'h3','heading',local('Music cylinders','更换音筒'));
     const index = s.keepsakes.cylinder;
     cylinders.forEach((id,i) => {
@@ -277,6 +285,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
         commit('metal');
       });
       b.setAttribute('aria-pressed',String(index === i));
+      optionRow(b, 'cylinder-sample');
     });
     const movement = createMovement(cylinders[index]);
     let crank = 0;

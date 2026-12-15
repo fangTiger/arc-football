@@ -157,6 +157,7 @@ export async function nightScenarios({test,open,settled,visible,screenshot}) {
     assert.match(await recap.innerText(),/2 heirlooms/);
     assert.match(await recap.innerText(),/1 paper snowflake/);
     assert.match(await recap.innerText(),/5 golden/);
+    await p.waitForTimeout(450);
     await shot(p,'recap');
     await action(p,'lang').click();
     assert.match(await recap.innerText(),/12 月 17 日/);
@@ -179,6 +180,7 @@ export async function nightScenarios({test,open,settled,visible,screenshot}) {
     await p.keyboard.press('1');
     await p.waitForTimeout(1050);
     assert.equal(await action(p,'lights').count(),0);
+    assert.equal(await action(p,'begin').count(),0, '树已收起时不显示初次开箱吊牌');
     await shot(p,'packed');
     await home(p,'2027-12-01T11:00:00');
     await play(p,'box');
