@@ -26,7 +26,7 @@
   background:var(--grain),var(--paper-warm); color:var(--ink-blue); box-shadow:1px 2px var(--paper-edge);
   text-align:left; font:clamp(16px,min(5vw,2.55vh),23px)/1.4 var(--font-hand);
 }
-:where(.house-ui) .house-card-back small { color:var(--ink-blue); font:500 12px/1.2 var(--font-label); letter-spacing:.08em; border:3px double #26324a99; align-self:flex-start; padding:10px 7px; border-radius:50%; rotate:-8deg }
+:where(.house-ui) .house-postmark { align-self:flex-start; width:58%; height:auto; margin:-4% 0 0 -3% }
 :where(.house-ui) .house-card-back em { text-align:right; color:var(--indigo); font-size:.84em; font-style:normal }
 :where(.house-ui) .house-card-empty { height:auto; width:min(100%,440px); padding:32px; transform:rotate(-3deg) }
 :where(.house-ui) .house-card-star { position:absolute; left:50%; top:0; font-size:42px; transform:translateX(-50%); color:#ffce68; pointer-events:none }

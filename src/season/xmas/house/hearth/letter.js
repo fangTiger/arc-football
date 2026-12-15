@@ -1,6 +1,7 @@
 import { lang } from '../../../../i18n.js';
 import { editLetter, reply, sendLetter } from './letter-state.js';
 import { icon } from '../interface.js';
+import { contour, edition, gouge, ink, inks, oval, paper, rng } from '../print-kit.js';
 import './letter.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -19,52 +20,43 @@ function button(parent, action, text, fn) {
 }
 
 // 同一枚六角雪花先盖在信笺上，回信则压进有凹凸的火漆。
-const snowflake = 'M24 4v40M7 14l34 20M7 34l34-20M17 8l7 8 7-8M17 40l7-8 7 8M8 22l9-2-3-8m20 24-3-8 9-2M8 26l9 2-3 8m20-24-3 8 9 2';
-function stamp(sheet, wax) {
-  if (!wax) {
-    sheet.insertAdjacentHTML('afterbegin', '<svg class="house-seal" viewBox="0 0 48 48" aria-hidden="true">' +
-      '<path d="' + snowflake + '" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg>');
-    return;
-  }
-  const canvas = append(sheet, 'canvas');
+function stamp(sheet,wax) {
+  const canvas = append(sheet,'canvas');
   canvas.className = 'house-seal';
-  canvas.width = canvas.height = 96;
-  canvas.setAttribute('aria-hidden', 'true');
-  const ctx = canvas.getContext('2d');
-  ctx.scale(2, 2);
-  ctx.beginPath();
-  for (let i = 0; i <= 96; i++) {
-    const a = i * Math.PI / 48;
-    const r = 21 + Math.sin(a * 7) * .76 + Math.sin(a * 13) * .46;
-    ctx.lineTo(24 + Math.cos(a) * r, 24 + Math.sin(a) * r);
-  }
-  ctx.closePath();
-  const color = ctx.createRadialGradient(17, 13, 3, 24, 24, 24);
-  color.addColorStop(0, '#ba6250');
-  color.addColorStop(.74, '#9e3b32');
-  color.addColorStop(1, '#6e2a26');
-  ctx.fillStyle = color;
-  ctx.shadowColor = '#451d17a0';
-  ctx.shadowBlur = 2;
-  ctx.shadowOffsetY = 1.5;
-  ctx.fill();
-  ctx.shadowBlur = ctx.shadowOffsetY = 0;
-  ctx.beginPath();
-  ctx.arc(24, 24, 17, 0, Math.PI * 2);
-  ctx.strokeStyle = '#efb38b73';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  const relief = new Path2D(snowflake);
-  ctx.translate(6, 6);
-  ctx.scale(.75, .75);
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#642920';
-  ctx.lineWidth = 3;
-  ctx.stroke(relief);
-  ctx.translate(-.45, -.65);
-  ctx.strokeStyle = '#ebad85';
-  ctx.lineWidth = 1.7;
-  ctx.stroke(relief);
+  canvas.setAttribute('aria-hidden','true');
+  edition(wax ? 'letter-wax' : 'letter-stamp',96,96,c => {
+    const random = rng(2412);
+    c.scale(2,2);
+    const snow = new Path2D();
+    for (let i=0;i<6;i++) {
+      const ray = contour([[-1.1,0],[-1.2,-8],[-7,-13],[-6,-15],[-1,-11],[-1.1,-20],
+        [1.2,-20],[1.2,-11],[6,-15],[7,-13],[1.2,-8],[1.1,0]],random,{amp:.38});
+      snow.addPath(ray,new DOMMatrix().translate(24,24).rotate(i*60));
+    }
+    if (!wax) {
+      ink(c,snow,inks.red,random,{bounds:[3,3,42,42],coverage:.88});
+      return;
+    }
+    const edge = oval(24,24,21,22,random);
+    const relief = oval(23.4,23.5,17,17.5,random);
+    ink(c,edge,'#6e2a26',random,{coverage:1,bounds:[2,2,44,44]});
+    ink(c,oval(23,22,20,20,random),inks.red,random,{coverage:1});
+    gouge(c,relief,random,{bounds:[5,5,38,38],angle:.52,spacing:2.3,width:.27,color:'#c67d61'});
+    c.save();
+    c.translate(24,24);
+    c.scale(.68,.68);
+    c.translate(-24,-24);
+    c.fillStyle = '#6e2a26';
+    c.fill(snow);
+    c.globalCompositeOperation = 'screen';
+    c.translate(-.55,-.8);
+    gouge(c,snow,random,{bounds:[3,3,42,42],angle:.19,width:1.3,spacing:1.8,color:'#b76e58'});
+    c.restore();
+  },canvas);
+  const stock = document.createElement('canvas');
+  edition(wax ? 'reply-paper' : 'letter-paper',256,256,
+    c => paper(c,256,256,rng(wax ? 121 : 120),{tone:wax ? '#f4ead6' : inks.paper,laid:!wax,fiber:.085}),stock);
+  sheet.style.setProperty('--letter-print','url("' + stock.toDataURL() + '")');
 }
 
 export function createLetter({ ui, s, view, save, audio, task, date, station, fire, fly, signal }) {

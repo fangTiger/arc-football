@@ -1,3 +1,5 @@
+import { pixelHash, sheet } from './print-kit.js';
+import { makePrintQueue } from './print-queue.js';
 import './house-fonts.css';
 import './house.css';
 import { syncRadioButton, warmHouseFonts } from './interface.js';
@@ -65,7 +67,24 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     radioEnabled: !!radio && getSeasonState().enabled });
   const profiling = route.params.has('house-profile');
   const post = installHousePost(engine, scene, camera, profiling);
-  if (profiling) window.__debug.houseVisual = () => ({ ...room.materials.stats(), ...post.stats() });
+  const printSamples = new Map(), printHashes = new Map();
+  const recordPrint = profiling ? (id,ms,thread,canvas,draw,hashes) => {
+    printSamples.set(id,{ms,thread});
+    const detail = id.match(/^(stocking-(?:palm|treasure)|cracker-(?:offer-hand|sleeve)|letter-(?:paper|wax))/);
+    const category = detail?.[1] ?? id.split(/[-/]/)[0];
+    if (printHashes.has(category)) return;
+    if (!hashes && canvas && draw) {
+      const replay = sheet(canvas.width,canvas.height);
+      draw(replay.getContext('2d'),canvas.width,canvas.height);
+      hashes = [pixelHash(canvas),pixelHash(replay)];
+    }
+    if (hashes) printHashes.set(category,hashes);
+  } : undefined;
+  if (profiling) {
+    window.__debug.housePrintSample = recordPrint;
+    window.__debug.houseVisual = () => ({ ...room.materials.stats(), ...post.stats(),
+      prints:Object.fromEntries(printSamples), hashes:Object.fromEntries(printHashes) });
+  }
   const radioControl = room.radioModel ? createRadioControl(room.radioModel, camera, radio) : null;
   const tick = houseClock();
   let date = tick(getSeasonState().date, performance.now());
@@ -163,7 +182,8 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
       { duration: reduced.matches ? 120 : 280, delay: previous ? 120 : 0, easing: ease, fill: 'backwards' });
   }
-  const ctx = { ui, s, view, scene, camera, room, save, refresh, audio, task, fire, date: today, signal, fly, fir, storage, exit, station };
+  const print = makePrintQueue(signal,recordPrint);
+  const ctx = { print, ui, s, view, scene, camera, room, save, refresh, audio, task, fire, date: today, signal, fly, fir, storage, exit, station };
   const activities = [createCraft, createMantel, createLetter, createChestnuts, createStory, createGifts, createCards, createCrackers, createTakedown].map(create => create(ctx));
   const goalWatcher = new MutationObserver(animateGuide);
   function land() {
@@ -608,7 +628,10 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     suspend() {
       land();
       post.dispose();
-      if (profiling) delete window.__debug.houseVisual;
+      if (profiling) {
+        delete window.__debug.housePrintSample;
+        delete window.__debug.houseVisual;
+      }
       measureLeader.disconnect();
       goalWatcher.disconnect();
       events.abort();

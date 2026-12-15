@@ -382,3 +382,8 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
   .house-ui .house-night { animation:house-dark .12s linear both }
   .house-ui .house-night.dawn { animation:house-dark .12s linear reverse both }
 }
+
+.house-ui .house-story button { align-self:start; float:none; margin:0; touch-action:none }
+.house-ui .house-story h3 { grid-column:1/-1 }
+.house-ui .house-story { display:grid; grid-template-columns:auto 1fr; align-items:start; gap:6px 10px }
+.house-ui .house-story p { margin:0 }

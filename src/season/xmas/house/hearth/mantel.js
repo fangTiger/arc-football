@@ -2,7 +2,7 @@ import { Group, Vector3 } from 'three';
 import { lang } from '../../../../i18n.js';
 import { parts } from '../room-parts.js';
 import { candle } from '../room-hearth.js';
-import { hangModel, embroider, hookX, createSpinningTop, drawPalm } from './stockings.js';
+import { hangModel, embroider, hookX, createSpinningTop, drawPalm, drawTreasure } from './stockings.js';
 import { bootprints, layPlate, morningLetter, letterSpot, plateSpot } from './treats.js';
 import { fabrics, contents, bank, hangStocking, takeStocking, plateFor, serve, stockingsFor, unpackStocking } from './mantel-state.js';
 import { icon, optionRow, withHouseType } from '../interface.js';
@@ -60,7 +60,7 @@ function clearGroup(root) {
   for (const item of owned) item.dispose();
 }
 
-export function createMantel({ ui, s, view, scene, camera, save, refresh, audio, task, station, fire, date }) {
+export function createMantel({ ui, s, view, scene, camera, room, save, refresh, audio, task, station, fire, date }) {
   const root = new Group(), anchors = [], point = new Vector3();
   root.name = 'family-mantel';
   const toy = new Group(), top = createSpinningTop(toy);
@@ -73,9 +73,6 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     clearGroup(root);
     const batch = parts(root);
     const put = batch.local(-.51, 0, -2.54);
-    // 雪景球下方的镶铜木托在拆礼物前就摆好。
-    put('cylinder', 0x693626, .437, 1.506, .19, .31, .042, .31);
-    put('cylinder', 0xdaac67, .437, 1.531, .19, .301, .009, .301);
     if (view.eve) for (const x of [-.745, -.328, .266, .687]) candle(put, x, 1.493, .306, .62);
     if (plate) layPlate(batch, plate, s.treats?.cookies);
     if (view.morning) {
@@ -86,7 +83,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     stitch = undefined;
     for (const sock of socks) {
       const full = view.morning && !s.morning.stockings.includes(sock.hook);
-      const animate = hangModel(root, sock, label(sock), full, sock.hook === fresh);
+      const animate = hangModel(root, sock, label(sock), full, sock.hook === fresh,room.materials);
       if (animate) stitch = animate;
     }
     fresh = undefined;
@@ -286,12 +283,11 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
           station(5);
         }
       });
+      drawTreasure(element(item,'canvas'),id);
       item.setAttribute('aria-label', names[i]);
       item.title = names[i];
       item.onfocus = item.onpointerenter = () => { hint.textContent = names[i]; };
       item.style.animationDelay = i * .32 + 's';
-      const icon = element(item, 'i');
-      icon.setAttribute('aria-hidden', 'true');
     });
   }
 

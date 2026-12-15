@@ -1,22 +1,23 @@
-import { Group, Matrix4, Vector3 } from 'three';
+import { CanvasTexture, Group, Matrix4, Mesh, MeshStandardMaterial, SRGBColorSpace, Vector3 } from 'three';
 import { CatmullRomCurve3 } from 'three/src/extras/curves/CatmullRomCurve3.js';
 import { TubeGeometry } from 'three/src/geometries/TubeGeometry.js';
 import { lang } from '../../../i18n.js';
 import { seasonWindow } from '../../calendar.js';
 import { SCORES } from '../audio/scores.js';
-import { parts } from './room-parts.js';
-import { decal, drawBauble } from './craft/art.js';
+import { parts, roundedBox } from './room-parts.js';
+import { edition } from './print-kit.js';
+import { drawGiftPaper } from './gift-paper.js';
+import { drawBaublePaint } from './craft/print-art.js';
 import { createHeirloom, createYearGlass } from './tree/ornaments.js';
 import { packingTree } from './state.js';
 import { cylinders, angleDelta, createMovement, giftTag, openGift, hangYear, showPaper,
   yearSpot, pickleSpot, findPickle, warmth } from './gifts-state.js';
-import { createSnow, drawBox, drawGlobe } from './keepsakes.js';
-import { optionRow } from './interface.js';
+import { boxPlace, craftYearPlace, globePlace, makeGlobe, makeMusicBox, propLight, yearStand } from './keepsakes-3d.js';
+import { optionRow, withHouseType } from './interface.js';
 import './gifts.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
 const palette = ['#a8363c','#1c6155','#356081'];
-const shelf = [[-.073,1.703,-2.31],[.192,1.631,-2.234]];
 const keys = ['globe','musicBox'];
 const zhTitles = ['圣诞树','装饰大厅','平安夜','祝你圣诞快乐','冬青与常春藤'];
 const yearGlass = year => ({color:2, hand:0, dots:[], text:'Night City · ' + year});
@@ -35,17 +36,8 @@ function button(parent, key, text, action) {
   el.onclick = action;
   return el;
 }
-function art(parent, key, draw) {
-  const canvas = node(parent,'canvas',key);
-  canvas.width = canvas.height = 1024;
-  const c = canvas.getContext('2d');
-  c.scale(2,2);
-  draw(c);
-  return { canvas, c };
-}
-
 function createPresents(root, materials) {
-  return [0xb8946a, 0xa29574, 0x52647b].map((color,i) => {
+  return [0,1,2].map(i => {
     const box = new Group(), batch = parts(box, materials), put = batch.local();
     const w = [.38,.4,.29][i], h = [.32,.24,.28][i];
     box.name = 'wrapped-gift-' + i;
@@ -53,9 +45,18 @@ function createPresents(root, materials) {
     box.rotation.y = [.23,-.1,-.25][i];
     box.rotation.z = [0, .035, -.063][i];
     root.add(box);
-    put('parcel', color, 0,h/2,0,w,h,w,0,0,0,'paper');
-    put('parcel', color, 0,h,0,w+.023,.066,w+.023,0,0,0,'paper');
-    const ribbon = [0x9e3b32, 0x9d4e43, 0xd8bc84][i];
+    const canvas = document.createElement('canvas');
+    const texture = new CanvasTexture(edition('parcel-'+i,512,512,c => drawGiftPaper(c,i),canvas));
+    texture.colorSpace = SRGBColorSpace;
+    const wrapper = new MeshStandardMaterial({map:texture,roughness:.91});
+    for (const [width,height,y] of [[w,h,h/2],[w+.023,.066,h]]) {
+      const lid = new Mesh(roundedBox(width,height,width,.006),wrapper);
+      lid.position.y = y;
+      lid.castShadow = lid.receiveShadow = true;
+      box.add(lid);
+    }
+    box.userData.paper = 'url("' + canvas.toDataURL() + '")';
+    const ribbon = [0x9e3b32,0xc8913f,0x9e3b32][i];
     for (const a of [0, Math.PI/2]) {
       put('rounded', ribbon, 0, h+.034, 0, .032, .005, w+.022, 0,0,a, 'linen');
       for (const side of [-1,1]) put('rounded', ribbon, side * Math.sin(a) * (w*.5+.013), h*.5,
@@ -99,12 +100,20 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
   pickle.name = 'glass-pickle';
   pickle.scale.setScalar(.68);
   pickle.rotation.set(.12, -.32, .12);
-  const models = [drawGlobe, drawBox].map((draw,i) => {
-    const mesh = decal(mantel,keys[i],.334,.334,512,draw);
-    mesh.position.fromArray(shelf[i]);
-    return mesh;
-  });
-  let year, glass, selected, torn = 0, nextBell = 0, animate;
+  const globeModel = makeGlobe(mantel,materials), musicModel = makeMusicBox(mantel,materials);
+  const models = [globeModel.group,musicModel.group];
+  const lamps = [globePlace,boxPlace,craftYearPlace].map(place => propLight(mantel,place));
+  const stand = yearStand(mantel,materials,craftYearPlace,c => drawBaublePaint(c,yearGlass('')));
+  const anchor = new Vector3();
+  let year, glass, selected, torn = 0, nextBell = 0, animate, crankHit, globeHit;
+
+  function focusProp(i) {
+    room.station(8+i);
+    lamps.forEach((lamp,index) => { lamp.visible = index === i; });
+    globeModel.focus(i === 0);
+    stand.group.visible = i === 2;
+    if (i < 2) models[1-i].visible = false;
+  }
 
   function commit(sound) {
     audio.play(sound);
@@ -124,10 +133,16 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
       selected = undefined;
       torn = 0;
       if (!glass) {
-        glass = createYearGlass(root, materials, c => drawBauble(c,yearGlass(year)));
+        glass = createYearGlass(root, materials, c => drawBaublePaint(c,yearGlass(year)));
         glass.name = 'night-city-bauble';
         glass.position.fromArray(yearSpot);
-      } else glass.userData.updatePaint(c => drawBauble(c,yearGlass(year)));
+      } else glass.userData.updatePaint(c => drawBaublePaint(c,yearGlass(year)));
+      const inscription = yearGlass(year);
+      withHouseType('"IM Fell English"',inscription.text,() => {
+        if (signal.aborted || year !== current) return;
+        stand.glass.userData.updatePaint(c => drawBaublePaint(c,inscription));
+        glass.userData.updatePaint(c => drawBaublePaint(c,inscription));
+      });
     }
     root.visible = view.morning;
     const ready = root.visible;
@@ -140,6 +155,9 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     // 盖盒只收树上的物件。留在壁炉架上的两件礼物仍可取用。
     mantel.visible = view.morning || !!s.takenDownAt;
     models.forEach((model,i) => { model.visible = s.keepsakes[keys[i]]; });
+    lamps.forEach(lamp => { lamp.visible = false; });
+    stand.group.visible = false;
+    globeModel.focus(false);
     return ready;
   }
 
@@ -150,6 +168,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     else refresh();
   }
   function chooseBox(goal) {
+    room.station(1);
     const allOpen = s.morning.presents.length === 3;
     const canHang = !s.takenDownAt && !packingTree(s);
     goal.textContent = allOpen && !s.morning.yearAt && canHang ? local('Hang the year bauble on the tree','把年份玻璃球挂上树') :
@@ -169,6 +188,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
         const tag = button(tray,'tag-'+i,label,() => choose(i));
         tag.setAttribute('aria-pressed', String(selected === i));
         optionRow(tag, 'gift-paper-' + i);
+        tag.firstElementChild.style.setProperty('--wrap',box.userData.paper);
       } else {
         button(tray,'again-'+i,title(i),() => choose(i));
       }
@@ -181,9 +201,10 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     const i = selected, opened = s.morning.presents.includes(i);
     const stage = node(ui,'section','stage');
     stage.classList.add('gift-paper-' + i);
+    stage.style.setProperty('--wrap',presents[i].userData.paper);
     if (opened) {
-      const draw = [drawGlobe,drawBox,c => { c.scale(2,2); drawBauble(c, yearGlass(year)); }][i];
-      art(stage,'reveal',draw);
+      focusProp(i);
+      stage.classList.add('house-prop-controls');
       node(stage,'h2','name',title(i));
       if (i < 2) button(stage,'use',i ? local('Wind it','上发条') : local('Shake it','摇一摇'),() => task(keys[i]));
       else if (!s.morning.yearAt && !s.takenDownAt && !packingTree(s)) button(stage,'hang',local('Hang on the tree','挂到树上'),() => {
@@ -235,45 +256,45 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
         };
       }
     }
-    button(stage,'back',local('Other presents','看看其他礼物'),() => { selected = undefined; refresh(); });
+    button(stage,'back',local('Other presents','看看其他礼物'),() => {
+      selected = undefined;
+      refresh();
+    });
+  }
+
+  function closeup(key) {
+    const stage = node(ui,'section','stage');
+    stage.classList.add('house-prop-stage');
+    const hit = node(stage,'div',key);
+    button(stage,'shelf',local('Back to the mantel','放回壁炉架'),() => station(2)).className = 'house-link';
+    return hit;
   }
 
   function globe(goal) {
-    const stage = node(ui,'section','stage'), snow = createSnow();
-    const {canvas,c} = art(stage,'globe',drawGlobe);
+    focusProp(0);
+    const hit = closeup('globe');
+    globeHit = hit;
     goal.textContent = local('Shake the globe from side to side','握住雪景球，左右摇晃');
-    let tilt = 0, left = 0;
-    canvas.onpointerdown = e => {
+    hit.onpointerdown = e => {
       if (e.button) return;
-      canvas.setPointerCapture(e.pointerId);
+      hit.setPointerCapture(e.pointerId);
       let x = e.clientX;
-      canvas.onpointermove = p => {
-        if (!canvas.hasPointerCapture(p.pointerId)) return;
-        const dx = (p.clientX - x)*512/canvas.clientWidth;
+      hit.onpointermove = p => {
+        if (!hit.hasPointerCapture(p.pointerId)) return;
+        const dx = (p.clientX-x)*512/hit.clientWidth;
         if (Math.abs(dx) < 4) return;
-        if (!left) audio.play('glass');
         x = p.clientX;
-        snow.shake(Math.max(-60,Math.min(60,dx)));
-        canvas.dataset.shaken = 'true';
-        tilt = Math.max(-.21,Math.min(.21,dx*.008));
-        left = 13;
+        if (globeModel.shake(Math.max(-60,Math.min(60,dx)))) audio.play('glass');
+        hit.dataset.shaken = 'true';
       };
     };
-    animate = dt => {
-      if (!left) return;
-      left = Math.max(0, left - dt);
-      tilt *= Math.exp(-dt*8);
-      canvas.style.rotate = tilt + 'rad';
-      snow.advance(dt);
-      c.clearRect(0,0,512,512);
-      drawGlobe(c,snow.flakes);
-    };
-    button(stage,'shelf',local('Back to the mantel','放回壁炉架'),() => station(2));
+    animate = globeModel.update;
   }
 
   function musicBox(goal) {
-    const stage = node(ui,'section','stage');
-    const {canvas,c} = art(stage,'musicBox',drawBox);
+    focusProp(1);
+    const hit = closeup('musicBox');
+    crankHit = hit;
     const menu = node(ui,'section','cylinders');
     menu.className = 'house-kit house-tag';
     menu.dataset.leader = '';
@@ -290,31 +311,29 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     const movement = createMovement(cylinders[index]);
     let crank = 0;
     goal.textContent = local('Draw circles around the brass handle','绕着黄铜把手画圈，上紧发条');
-    canvas.onpointerdown = e => {
+    hit.onpointerdown = e => {
       if (e.button) return;
-      canvas.setPointerCapture(e.pointerId);
-      const rect = canvas.getBoundingClientRect();
-      const angle = p => Math.atan2(p.clientY-rect.y-rect.height*.625,p.clientX-rect.x-rect.width*.8125);
+      hit.setPointerCapture(e.pointerId);
+      const rect = hit.getBoundingClientRect();
+      const angle = p => Math.atan2(p.clientY-rect.y-rect.height/2,p.clientX-rect.x-rect.width/2);
       let previous = angle(e), time = e.timeStamp;
-      canvas.onpointermove = p => {
-        if (!canvas.hasPointerCapture(p.pointerId)) return;
-        crank = angle(p);
-        const delta = angleDelta(previous,crank);
-        if (Math.abs(delta) < .01 || Math.abs(delta) > 1.6) { previous = crank; return; }
+      hit.onpointermove = p => {
+        if (!hit.hasPointerCapture(p.pointerId)) return;
+        const next = angle(p), delta = angleDelta(previous,next);
+        previous = next;
+        if (Math.abs(delta) < .01 || Math.abs(delta) > 1.6) return;
+        crank += delta;
         movement.turn(delta,(p.timeStamp-time)/1000);
-        previous = crank;
         time = p.timeStamp;
-        canvas.dataset.speed = movement.speed.toFixed(3);
+        hit.dataset.speed = movement.speed.toFixed(3);
       };
     };
     animate = dt => {
       if (!movement.speed) return;
       movement.advance(dt,pitch => audio.play('cylinder',pitch));
-      c.clearRect(0,0,512,512);
-      drawBox(c,movement.phase,crank);
-      canvas.dataset.speed = movement.speed.toFixed(3);
+      musicModel.wind(movement.phase,crank);
+      hit.dataset.speed = movement.speed.toFixed(3);
     };
-    button(stage,'shelf',local('Back to the mantel','放回壁炉架'),() => station(2));
   }
 
   ui.addEventListener('pointermove', e => {
@@ -330,7 +349,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
   function render() {
     if (view.task !== 'gifts') { selected = undefined; torn = 0; }
     pins.length = 0;
-    animate = undefined;
+    animate = crankHit = globeHit = undefined;
     const ready = syncModels();
     if (!mantel.visible || view.help) return;
     const goal = ui.querySelector('.house-goal');
@@ -344,7 +363,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     if (!view.task && view.station === 2) {
       models.forEach((model,i) => {
         if (!model.visible) return;
-        const b = pin(button(ui,'shelf-'+keys[i],'',() => task(keys[i])),model);
+        const b = pin(button(ui,'shelf-'+keys[i],'',() => task(keys[i])),model,i ? .11 : .18);
         b.setAttribute('aria-label',title(i));
       });
     }
@@ -364,6 +383,12 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
   }
   function update(dt) {
     animate?.(dt);
+    if (globeHit || crankHit) {
+      const hit = globeHit ?? crankHit;
+      (globeHit ? globeModel : musicModel).anchor.getWorldPosition(anchor).project(camera);
+      hit.style.left = (1+anchor.x)*50+'%';
+      hit.style.top = (1-anchor.y)*50+'%';
+    }
     for (const {el,model,offset} of pins) {
       model.getWorldPosition(point);
       point.y += offset;

@@ -207,7 +207,13 @@ assert.ok(houseStyle.length && houseFonts.length, '小屋需要独立样式和�
 assert.ok([...houseStyle, ...houseFonts].every(file => !festivePreloads.has(file) && !initial.includes(file)),
   '节日预取和首屏不得加载小屋界面资源');
 // 切片声明随样式交付。woff2 已压缩，字体分开按原始字节统计。
-budget('小屋入口与样式', [house.file, ...houseStyle], 185_000);
+// 木刻画版、针织及三件特写模型只进入小屋入口。工作线程在翻书或查阅贺卡时请求。
+budget('小屋入口与样式', [house.file, ...houseStyle], 192_000);
+const housePrintWorkers = readdirSync(new URL('assets/',dist))
+  .filter(file => /^print-worker-[^/]+\.js$/.test(file)).map(file => 'assets/' + file);
+assert.ok(housePrintWorkers.length === 1 && housePrintWorkers.every(file => !festivePreloads.has(file)),
+  '木刻绘图 Worker 只在小屋印刷品打开时请求');
+budget('小屋木刻绘图 Worker',housePrintWorkers,8_000);
 const latinFonts = houseFonts.filter(file => !file.includes('lxgwwenkai'));
 const hanFonts = houseFonts.filter(file => file.includes('lxgwwenkai'));
 const rawFontSize = files => files.reduce((total, file) => total + readFileSync(new URL(file, dist)).length, 0);

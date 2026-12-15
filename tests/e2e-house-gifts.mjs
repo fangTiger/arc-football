@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function giftScenarios({ test, open, settled, visible, screenshot }) {
+export async function giftScenarios({ test, open, settled, visible, screenshot, place }) {
   // 测试宿主每次创建独立的浏览器上下文，按相同视口比较落点。
   let first;
   for (const locale of ['en','zh']) await test('节日季 小屋：清晨跨日寻物落点 '+locale, async page=>{
@@ -17,6 +17,7 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
     first=spot;
   });
   await test('节日季 小屋：清晨拆礼物、摇雪、上发条、挂年份球与寻物', async page => {
+    page.on('pageerror',error => console.error(error.stack));
     const ready = async () => { await settled(page, 'xmas-house'); await visible(page, '.house-ui'); };
     const action = id => page.locator('[data-house="' + id + '"]').first();
     const gift = id => page.locator('[data-gift="' + id + '"]');
@@ -24,7 +25,7 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
     const start = async () => { if (await action('start').count()) await action('start').click(); };
     const play = async id => { await action(id).click(); await start(); };
     const shot = name => screenshot(page, 'xmas-house-morning-' + name, 'allow');
-    await open(page, '?place=xmas-house&season-date=2026-12-25T07:00:00');
+    await open(page, '?place=xmas-house&house-profile=1&season-date=2026-12-25T07:00:00');
     await ready();
     page.setDefaultTimeout(8000);
     await page.evaluate(() => {
@@ -62,6 +63,8 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
       await gift('lid').click();
       assert.ok((await state()).morning.presents.includes(i));
       if (i === 2) {
+        await page.waitForTimeout(950);
+        console.log('年份球特写', (await place(page)).render);
         await shot('year');
         await gift('hang').click();
         assert.ok((await state()).morning.yearAt);
@@ -78,18 +81,26 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
         await page.mouse.up();
         await page.waitForTimeout(380);
         assert.ok(await gift('globe').getAttribute('data-shaken'));
+        const {calls,triangles,textures} = (await place(page)).render;
+        console.log('雪景球摇晃特写', {calls,triangles,textures});
+        if (calls > 360) console.warn('雪景球透射超过绘制参考线');
         await shot('globe');
       } else {
         assert.equal(await page.locator('[data-gift^="cylinder-"]').count(), 5);
         for (const j of [1, 2, 3, 4]) await gift('cylinder-' + j).click();
+        await page.waitForTimeout(900);
         const box = await gift('musicBox').boundingBox();
+        assert.ok(await gift('musicBox').evaluate((el,b) =>
+          document.elementFromPoint(b.x+b.width*.82,b.y+b.height*.5) === el,box),
+          '发条起笔位置落在可操作的摇柄热区');
         for (let j = 0; j <= 25; j++) {
           const angle = j * Math.PI / 10;
-          await page.mouse.move(box.x + box.width * (.8125 + .104 * Math.cos(angle)), box.y + box.height * (.625 + .104 * Math.sin(angle)));
+          await page.mouse.move(box.x + box.width * (.5 + .32 * Math.cos(angle)), box.y + box.height * (.5 + .32 * Math.sin(angle)));
           if (!j) await page.mouse.down();
         }
         await page.mouse.up();
         assert.ok(Number(await gift('musicBox').getAttribute('data-speed')) > 0);
+        console.log('八音盒特写', (await place(page)).render);
         await shot('music-box');
       }
     }

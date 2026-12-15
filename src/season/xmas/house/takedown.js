@@ -1,9 +1,11 @@
+import { edition, gouge, ink, inks, rng } from './print-kit.js';
 import { Group, Vector3 } from 'three';
 import { lang } from '../../../i18n.js';
 import { seasonWindow } from '../../calendar.js';
 import { parts } from './room-parts.js';
 import { drawHeirloom } from './tree/ornaments.js';
-import { drawBauble, drawFlake, decal, clearDecals } from './craft/art.js';
+import { decal, clearDecals } from './craft/art.js';
+import { drawBauble, drawFlake } from './craft/print-art.js';
 import { yearSpot } from './gifts-state.js';
 import { boxedItems, familyItems, hangBoxedItem, inventory, beginPacking, closeBox, rebuildTree, packItem, recap, stage } from './packing.js';
 import { packingTree } from './state.js';
@@ -133,23 +135,35 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
     const prints = {
       room: 'M2 11l10-8 10 8-3 1v9H5v-9zm8 3v6h4v-6zM17 4h3v4l-3-2z',
       heirloom: 'M10 3h4v3h-4zM12 7c10 0 10 14 0 14S2 7 12 7zm-4 7 6-4-3 6-5 2z',
+      snow: 'M11 2h2v8l7-4 1 2-7 4 7 4-1 2-7-4v8h-2v-8l-7 4-1-2 7-4-7-4 1-2 7 4Z',
       chestnut: 'M5 20C-1 11 9 9 12 3c3 6 13 8 7 17-4 2-10 2-14 0zm3-5 8-5-5 7z',
       letter: 'M2 6h20v13H2zm2 2 8 7 8-7-1-1-7 6-7-6z',
     };
     function statistic(id, text) {
       const row = node(sheet, 'p');
-      const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      art.setAttribute('viewBox', '0 0 24 24');
-      art.setAttribute('aria-hidden', 'true');
-      const cut = document.createElementNS(art.namespaceURI, 'path');
-      cut.setAttribute('fill-rule', 'evenodd');
-      cut.setAttribute('d', prints[id]);
-      art.append(cut);
-      row.append(art, text);
+      const art = node(row,'canvas');
+      art.setAttribute('aria-hidden','true');
+      edition('recap-'+id,48,48,c => {
+        const random = rng(49), image = new Path2D(prints[id]);
+        c.scale(2,2);
+        ink(c,image,inks.red,random,{bounds:[1,1,22,22]});
+        gouge(c,image,random,{bounds:[1,1,22,22],angle:-.45,spacing:2.8,width:.45});
+      },art);
+      row.append(text);
     }
     statistic('room',local('You spent '+visits+(visits===1?' day':' days')+' in the house.','你在小屋里度过了 '+visits+' 天。'));
     statistic('heirloom',local('You hung '+heirlooms+' heirloom'+(heirlooms===1?'':'s')+' and cut '+flakes+' paper snowflake'+(flakes===1?'':'s')+'.',
       '挂了 '+heirlooms+' 件传家饰品，剪了 '+flakes+' 片纸雪花。'));
+    if (flakes) {
+      const row = sheet.lastElementChild;
+      const flake = node(row,'canvas');
+      flake.setAttribute('aria-hidden','true');
+      edition('recap-snow',48,48,c => {
+        c.scale(2,2);
+        ink(c,new Path2D(prints.snow),inks.red,rng(52),{bounds:[1,1,22,22]});
+      },flake);
+      row.insertBefore(flake,row.childNodes[1]);
+    }
     if (s.chestnuts.batches) statistic('chestnut',local('Your best pan held '+best+' golden chestnut'+(best===1?'':'s')+'.',
       '烤得最好的一锅有 '+best+' 颗金黄的栗子。'));
     if (sentAt) {

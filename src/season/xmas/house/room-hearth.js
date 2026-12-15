@@ -395,8 +395,8 @@ export function hearth(root, solids, materials) {
   for (let i = 0; i < 6; i++) put('ring', brass, -.922 + i * .369, 1.308, .393, .055, .091, .065, 0, 0, .45, 'brass');
   put('lathe', brass, -.91, 1.621, .22, .152, .24, .152, 0, 0, 0, 'brass');
   candle(put, -.91, 1.73, .22, .83);
-  put('lathe', brass, .91, 1.577, .216, .145, .155, .145, 0, 0, 0, 'brass');
-  candle(put, .91, 1.656, .216, .64);
+  put('lathe', brass, 1.086, 1.577, .216, .145, .155, .145, 0, 0, 0, 'brass');
+  candle(put, 1.086, 1.656, .216, .64);
   mantelClock(root, materials);
   crayonPicture(root, put, materials);
 

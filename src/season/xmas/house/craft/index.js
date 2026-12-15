@@ -1,9 +1,12 @@
+import { Raycaster, Vector2 } from 'three';
 import { lang } from '../../../../i18n.js';
 import { seasonWindow } from '../../../calendar.js';
 import { atPlace, cutsPaper, pack, paneCenter, placeFlake, unpack } from './state.js';
-import { clearDecals, colors, decal, drawBauble, drawBaublePaint, drawFlake, drawFold, fonts, paintTile } from './art.js';
+import { clearDecals, decal, paintTile } from './art.js';
+import { colors, disposeCraftPreview, drawBaublePaint, drawFlake, drawFold, fonts } from './print-art.js';
 import { craftItems } from '../packing.js';
 import { createYearGlass } from '../tree/ornaments.js';
+import { craftYearPlace, propLight, yearStand } from '../keepsakes-3d.js';
 import { optionRow, withHouseType } from '../interface.js';
 import './craft.css';
 
@@ -44,14 +47,21 @@ function hangCraft(scene, { treeRoot: tree, materials }, s, meshes) {
     if (s.packed.includes(id) || s.takenDownAt) return;
     const mesh = item.cuts ? decal(tree,'house-paper-tree',.18,.18,256,c => drawFlake(c,item.cuts)) :
       createYearGlass(tree, materials, c => drawBaublePaint(c,item));
-    if (!item.cuts) mesh.name = 'house-painted-bauble';
+    if (!item.cuts) {
+      mesh.name = 'house-painted-bauble';
+      withHouseType(item.hand === 1 ? 'Kalam' : '"IM Fell English"',item.text,() => {
+        if (mesh.parent) mesh.userData.updatePaint(c => drawBaublePaint(c,item));
+      });
+    }
     mesh.position.fromArray(xyz);
     meshes.push(mesh);
   });
 }
 
-export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,station,date}) {
+export function createCraft({ui,s,view,scene,camera,room,save,refresh,audio,task,station,date}) {
   const meshes = [];
+  const ray = new Raycaster(), pointer = new Vector2();
+  let preview, light;
   let previous, folds = 0, cuts = [], open = false, placed = '', glass, back = false, season;
   function reset() {
     folds = 0;
@@ -74,30 +84,33 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       hangCraft(scene, room, s, meshes);
       previous = key;
     }
+    if (preview) preview.group.visible = light.visible = false;
     if (view.midnight || view.help || !['craft','bauble'].includes(view.task)) return;
     const ball = view.task === 'bauble';
     const goal = ui.querySelector('.house-goal');
     const board = node('section',ui);
     board.className = 'craft-board';
-    const mat = node('div',board);
-    mat.className = 'craft-mat';
-    const canvas = node('canvas',mat);
-    canvas.className = 'craft-paper';
-    canvas.width = canvas.height = 768;
-    const c = canvas.getContext('2d');
-    c.scale(3,3);
     const kit = node('div',board);
     kit.className = 'craft-tools house-tag';
     node('h3',kit,ball ? local('Year bauble','年份球') : local('Paper snowflake','纸雪花'));
     if (ball) {
       glass ??= s.bauble ? { ...s.bauble, dots:s.bauble.dots.slice() } : { text:'', color:0, hand:0, dots:[] };
       goal.textContent = local('Write a name, then tap the glass to paint dots','写下名字，点一下玻璃球画圆点');
+      if (!preview) {
+        preview = yearStand(scene,room.materials,craftYearPlace,c => drawBaublePaint(c,glass));
+        light = propLight(scene,craftYearPlace);
+      }
+      room.station(10);
+      preview.group.visible = light.visible = true;
+      board.classList.add('craft-glass-board');
+      const surface = node('div',board);
+      surface.className = 'craft-paper craft-glass-touch';
       const paint = () => {
         const written = back ? String(year) : glass.text;
         withHouseType(glass.hand === 1 ? 'Kalam' : '"IM Fell English"', written, () => {
-          if (!canvas.isConnected) return;
-          c.clearRect(0,0,256,256);
-          drawBauble(c,glass,back ? year : null);
+          if (!surface.isConnected) return;
+          preview.glass.rotation.y = back ? Math.PI : 0;
+          preview.glass.userData.updatePaint(c => drawBaublePaint(c,glass,back ? String(year) : undefined));
         });
       };
       const swatches = node('div',kit);
@@ -140,9 +153,15 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
         sample.setAttribute('aria-label',name);
         sample.setAttribute('aria-pressed',String(glass.hand === i));
       });
-      canvas.onpointerdown = e => {
-        const [x,y] = point(e);
-        if (back || Math.hypot(x-128,y-137)>106 || glass.dots.length >= 24) return;
+      surface.onpointerdown = e => {
+        if (e.button || back || glass.dots.length >= 24) return;
+        ray.setFromCamera(pointer.set(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera);
+        preview.glass.updateWorldMatrix(true,true);
+        const uv = ray.intersectObject(preview.glass.children[0],false)[0]?.uv;
+        if (!uv) return;
+        // 存档兼容旧的正面绘图区，点位反算为贴图像素。
+        const x = Math.round(uv.x*256), y = Math.round((1-uv.y)*256);
+        if (Math.hypot(x-128,y-137)>106) return;
         glass.dots.push([x,y]);
         audio.play('glass');
         paint();
@@ -165,6 +184,14 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       return;
     }
 
+    const mat = node('div',board);
+    mat.className = 'craft-mat';
+    board.prepend(mat);
+    const canvas = node('canvas',mat);
+    canvas.className = 'craft-paper';
+    canvas.width = canvas.height = 768;
+    const c = canvas.getContext('2d');
+    c.scale(3,3);
     let pending;
     const full = s.snowflakes.length >= 12;
     const practice = !s.practiced || placed === 'practice';
@@ -246,5 +273,5 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       });
     }
   }
-  return { render, update() {}, dispose:() => clearDecals(meshes) };
+  return { render, update() {}, dispose() { clearDecals(meshes); disposeCraftPreview(preview,light,room.materials); } };
 }

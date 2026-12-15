@@ -12,6 +12,10 @@ const shots = [
   [[-.05, .60, .90], [-.55, .78, -2.50], 42, [3.0, 14, 8]],
   // 拉炮时把纸箱和沙发留在纸条两侧，能看到猫起跳和折返。
   [[-1.16, 1.66, 3.36], [-1.22, .94, -1.36], 48, [1.2, 10, 6]],
+  // 炉架与桌面的小物特写。光轴略向下，底座和机关同时落在焦面内。
+  [[-.51,1.86,-1.568],[-.573,1.643,-2.27],38,[.71,1.25,7]],
+  [[.400,1.863,-1.605],[.365,1.641,-2.245],37,[.67,1.25,7]],
+  [[-2.822,1.166,-1.37],[-2.933,.918,-1.907],37,[.58,1.25,7]],
 ];
 const volumes = [
   [1, [.56, 0, -2.1], [2.14, .92, -.5]],
@@ -53,7 +57,7 @@ export function createStations(camera) {
     const [pos, aim, fov, optics] = shots[index];
     dest.fromArray(pos);
     target.fromArray(aim);
-    if (!paper && !drag && !reduced?.matches) {
+    if (index < 8 && !paper && !drag && !reduced?.matches) {
       const breathe = Math.sin(now * .00044) * .015 * t;
       dest.x += breathe;
       dest.y += breathe * .56;
@@ -80,11 +84,17 @@ export function createStations(camera) {
       dest.x += .025 * lift * Math.sin(now * .0042);
       target.y += .97 * lift;
     }
+    const wide = Math.max(0, Math.min(1, (1.25 - camera.aspect) / .7));
+    if (index >= 8 && wide) {
+      // 摇柄位于盒体右侧，窄屏时构图适当向摇柄和玻璃中心让位。
+      dest.z += wide*.31;
+      target.x += wide*[-.08,.12,-.05][index-8];
+      if (index === 9) target.y += wide*.054;
+    }
     camera.position.lerpVectors(from, dest, t);
     look.lerpVectors(oldLook, target, t);
     camera.lookAt(look);
     // 竖屏保留中央树和壁炉，窄屏近景略微放宽视野。
-    const wide = Math.max(0, Math.min(1, (1.25 - camera.aspect) / .7));
     const minFov = hearth ? MathUtils.radToDeg(2 * Math.atan(1.46 / ((dest.z + 2.03) * camera.aspect))) : 0;
     camera.fov = MathUtils.lerp(oldFov, Math.max(minFov, fov + wide * (index === 0 ? 47 : index === 7 ? 27 : 9)), t);
     camera.updateProjectionMatrix();
@@ -94,7 +104,7 @@ export function createStations(camera) {
     paperMix = reduced?.matches ? Number(paper) : move(paperMix, Number(paper), .4);
     dimMix = move(dimMix, Number(dim), .6);
     focus.lerpVectors(lastFocus, focusTarget.fromArray(optics), MathUtils.smoothstep(elapsed, 0, .6));
-    opticsState.distance = MathUtils.lerp(MathUtils.lerp(focus.x - lift, 3, dimMix), .35, paperMix);
+    opticsState.distance = MathUtils.lerp(MathUtils.lerp(focus.x - lift, 3, index < 8 ? dimMix : 0), .35, paperMix);
     opticsState.strength = focus.y * (drag ? .5 : 1);
     opticsState.limit = MathUtils.lerp(focus.z, 9, paperMix);
     opticsState.exposure = 1 - .12 * paperMix;

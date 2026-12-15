@@ -4,11 +4,25 @@ import {
 } from 'three';
 import { Shape } from 'three/src/extras/core/Shape.js';
 import { ExtrudeGeometry } from 'three/src/geometries/ExtrudeGeometry.js';
+import { edition, inks, rng, stipple } from '../print-kit.js';
 
 // 来历卡和立体饰品的彩绘正面共用 128 × 128 画片。
-export function drawHeirloom(ctx, id) {
-  const ivory = '#fff4cf', white = '#fffefa', red = '#bb3440', dark = '#592e24';
-  const gold = '#e6a43c', straw = '#ffd874', pine = '#257365', blue = '#5097ae';
+export function drawHeirloom(ctx,id) {
+  if (!globalThis.document) return paintHeirloom(ctx,id);
+  const image = edition('heirloom-'+id,128,128,c => {
+    paintHeirloom(c,id);
+    const field = new Path2D('M0 0H128V128H0Z'), random = rng(317+id);
+    c.globalCompositeOperation = 'source-atop';
+    stipple(c,field,random,{bounds:[0,0,128,128],density:.16,color:'#baa58145'});
+    stipple(c,field,random,{bounds:[0,0,128,128],density:.025,color:'#f5e5cc74'});
+    c.globalCompositeOperation = 'source-over';
+  });
+  ctx.drawImage(image,0,0);
+}
+
+function paintHeirloom(ctx,id) {
+  const ivory = '#e8d9bc', white = '#f1e8d2', red = inks.red, dark = '#55372d';
+  const gold = inks.ochre, straw = '#dcc28b', pine = inks.pine, blue = inks.mist;
   const tau = Math.PI * 2;
   ctx.save();
   ctx.beginPath();
@@ -18,7 +32,11 @@ export function drawHeirloom(ctx, id) {
 
   function paint(fill, edge, width) {
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = width; ctx.stroke(); }
+    if (edge && (!fill || width <= 1.5)) {
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
   }
   function oval(x, y, w, h, fill, edge, width = 2, angle = 0) {
     ctx.beginPath();
@@ -34,16 +52,11 @@ export function drawHeirloom(ctx, id) {
   }
   const poly = (fill, points, edge, width = 2) => path(points, fill, edge, width);
   const line = (edge, width, ...points) => path(points, null, edge, width);
-  function glaze(x, y, size, light, mid, shadow) {
-    const g = ctx.createRadialGradient(x, y, 2, x, y, size);
-    g.addColorStop(0, light);
-    g.addColorStop(.58, mid);
-    g.addColorStop(1, shadow);
-    return g;
-  }
-  function glint(x, y, size = 1) {
-    oval(x, y, 4 * size, 9 * size, '#ffffffd9', null, 0, .58);
-    oval(x + 8 * size, y - 9 * size, 2.8 * size, 2.8 * size, white);
+  function glint(x,y,size = 1) {
+    for (let i=0;i<4;i++) {
+      const dx = i*2.3*size, dy = i*1.5*size;
+      poly('#ffecc3ad',[x+dx,y+dy,x+dx+2*size,y+dy-6*size,x+dx+3*size,y+dy-7*size,x+dx+2*size,y+dy]);
+    }
   }
   function flake(x, y, r, color, w) {
     for (let k = 0; k < 6; k++) {
@@ -64,7 +77,7 @@ export function drawHeirloom(ctx, id) {
     case 1:
     case 17: {
       const bird = id === 1;
-      const coat = bird ? glaze(37, 34, 69, '#d4f7f1', '#57b9b7', '#184d70') : '#785240';
+      const coat = bird ? '#57b9b7' : '#785240';
       line(gold, 4, 50, 89, 50, 103, 43, 106);
       line(gold, 4, 65, 90, 67, 102, 60, 106);
       if (bird) {
@@ -139,7 +152,7 @@ export function drawHeirloom(ctx, id) {
     case 8:
     case 24: {
       const silver = id === 8;
-      const color = silver ? glaze(45, 45, 73, white, '#a8c5d2', '#4e6677') : glaze(44, 47, 73, '#ffad85', red, '#721831');
+      const color = silver ? '#a8c5d2' : red;
       poly(gold, [53, 20, 75, 20, 79, 35, 49, 35], ivory);
       oval(64, 70, 43, 43, color, straw, 2);
       if (silver) {
@@ -196,7 +209,7 @@ export function drawHeirloom(ctx, id) {
       break;
     case 13:
       oval(64, 98, 12, 12, '#995624', gold, 3);
-      poly(glaze(48, 45, 54, ivory, gold, '#ac5e20'), [20, 91, 34, 77, 39, 43, 53, 26, 75, 26, 89, 43, 94, 77, 108, 91], straw, 3);
+      poly(gold, [20, 91, 34, 77, 39, 43, 53, 26, 75, 26, 89, 43, 94, 77, 108, 91], straw, 3);
       line(straw, 6, 22, 92, 106, 92);
       line('#87411d', 3, 32, 82, 96, 82);
       glint(52, 46);
@@ -215,7 +228,7 @@ export function drawHeirloom(ctx, id) {
       oval(64, 68, 14, 14, null, ivory, 5);
       break;
     case 16:
-      oval(64, 73, 28, 37, glaze(48, 51, 54, straw, '#c77328', '#66341e'), gold);
+      oval(64, 73, 28, 37, '#c77328', gold);
       poly(dark, [29, 56, 36, 35, 54, 26, 74, 26, 92, 35, 99, 56], straw);
       for (let k = 0; k < 4; k++) line(gold, 3, 39 + k * 12, 41, 45 + k * 12, 49, 51 + k * 12, 41);
       glint(49, 70, .82);
@@ -227,7 +240,7 @@ export function drawHeirloom(ctx, id) {
       line(ivory, 2, 26, 39, 64, 24, 100, 61);
       break;
     case 19:
-      oval(64, 67, 35, 43, glaze(45, 41, 64, ivory, gold, '#a45c1d'), straw);
+      oval(64, 67, 35, 43, gold, straw);
       line('#93551d', 4, 64, 25, 61, 43, 66, 67, 60, 90, 64, 109);
       for (const side of [-1, 1]) {
         for (const y of [43, 66, 86]) line('#a66421', 4, 64 + side * 12, y + 7, 64 + side * 17, y - 5, 64 + side * 23, y);
@@ -236,7 +249,7 @@ export function drawHeirloom(ctx, id) {
       break;
     case 20:
       oval(64, 83, 21, 29, ivory, gold);
-      poly(glaze(43, 36, 59, '#ff9471', red, '#822735'), [17, 68, 28, 44, 52, 25, 76, 25, 100, 44, 111, 68, 64, 75], ivory, 3);
+      poly(red, [17, 68, 28, 44, 52, 25, 76, 25, 100, 44, 111, 68, 64, 75], ivory, 3);
       for (const [x, y] of [[38, 56], [58, 38], [70, 60], [86, 47]]) oval(x, y, 5, 5, ivory);
       break;
     case 21:
@@ -245,7 +258,7 @@ export function drawHeirloom(ctx, id) {
       ctx.bezierCurveTo(9, 5, 5, 124, 85, 111);
       ctx.quadraticCurveTo(105, 106, 112, 91);
       ctx.bezierCurveTo(55, 115, 42, 37, 93, 25);
-      paint(glaze(40, 37, 72, white, straw, gold), ivory, 3);
+      paint(straw,ivory,3);
       glint(44, 42, .86);
       break;
     case 22:

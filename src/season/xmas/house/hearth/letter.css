@@ -1,8 +1,7 @@
 .house-ui .house-letter {
   position:absolute; z-index:3; left:50%; top:45%; translate:-50% -50%; rotate:-.8deg;
   box-sizing:border-box; width:min(560px,89vw); max-height:72vh; overflow:auto; padding:29px 36px 25px;
-  color:var(--ink-blue); background:repeating-linear-gradient(90deg,transparent 0 25px,#2b24200a 25px 26px),
-    var(--grain-paper);
+  color:var(--ink-blue); background:var(--letter-print,var(--grain-paper)) var(--paper);
   box-shadow:var(--paper-shadow); touch-action:pan-y; animation:house-paper-in .4s var(--ease) both;
 }
 .house-ui .house-letter:not(.house-reply) { mask-image:var(--torn); mask-size:100% 100% }
@@ -17,7 +16,7 @@
 .house-ui .house-phrases button { padding:2px 5px; color:var(--ink-soft); border-bottom:1px dotted var(--ink-faint); font-size:15px }
 .house-ui .house-phrases button:hover { color:var(--madder); border-color:currentColor }
 .house-ui .house-letter footer { font-size:14px; justify-content:space-between; margin-top:17px }
-.house-ui .house-reply { background:var(--grain),var(--paper-warm); font:20px/1.55 var(--font-hand); rotate:.5deg }
+.house-ui .house-reply { background:var(--letter-print,var(--grain-paper)) var(--paper-warm); font:20px/1.55 var(--font-hand); rotate:.5deg }
 .house-ui .house-reply p { margin:8px 0 10px; white-space:pre-line; overflow-wrap:anywhere }
 .house-ui .house-reply .house-signature { text-align:right; margin-top:4px }
 .house-ui .house-reply [data-letter=close] { font-size:16px; margin-top:10px }

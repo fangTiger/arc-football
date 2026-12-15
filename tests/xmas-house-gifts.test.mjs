@@ -87,10 +87,11 @@ test('八音盒跟随音乐开关，寻物铃和撕纸走小屋音效通道', as
 test('摇动雪景球会卷起积雪，雪片留在玻璃内，最终落回底部', async () => {
   const { createSnow } = await import('../src/season/xmas/house/keepsakes.js');
   const snow = createSnow();
+  assert.equal(snow.flakes.length, 300);
   snow.shake(46);
   for (let i = 0; i < 100; i++) {
     snow.advance(.016);
-    assert.ok(snow.flakes.every(f => Math.hypot(f.x-256,f.y-227) < 200));
+    assert.ok(snow.flakes.every(f => Math.hypot(f.x-256,f.y-227,f.z) < 200));
   }
   assert.ok(snow.flakes.some(f => f.y < 180));
   for (let i = 0; i < 800; i++) snow.advance(.016);

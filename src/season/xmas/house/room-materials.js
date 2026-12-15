@@ -1,14 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-export function mulberry32(seed) {
-  return () => {
-    let value = seed += 0x6D2B79F5;
-    value = Math.imul(value ^ value >>> 15, value | 1);
-    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
-    return ((value ^ value >>> 14) >>> 0) / 4294967296;
-  };
-}
+import { mulberry32 } from './room-random.js';
+export { mulberry32 };
+
 
 export function canvasSurface(width, height, color, repeat = false, linear = false) {
   if (!globalThis.document) return null;
@@ -305,6 +300,13 @@ const heightFields = {
   knit(x, y) {
     const width = Math.abs(frac(y / 8) - .5);
     return .46 + .10 * Math.cos((x / 6 + width) * Math.PI * 2) + .1 * Math.cos((x / 6 - width) * Math.PI * 2);
+  },
+  cable(x,y) {
+    // 两股绞花交会时，一股隆起，另一股压低。
+    const phase = y*.09, bend = 6*Math.sin(phase);
+    const strand = center => Math.max(0,Math.cos((x-center)*Math.PI/12))**2;
+    const lift = .5+.24*Math.cos(phase);
+    return lift*strand(bend)+(1-lift)*strand(12-bend);
   },
   linen(x, y) {
     return .5 + .11 * Math.cos(x / 3 * Math.PI * 2) + .11 * Math.cos(y / 3 * Math.PI * 2) * Math.sin(x / 3 * Math.PI);

@@ -1,66 +1,14 @@
 import { lang, t } from '../../../i18n.js';
 import { clearDecals, decal } from './craft/art.js';
-import { greetings, seals } from './cards-data.js';
+import { greetings } from './cards-data.js';
+import { cardTitle, postalMark } from './card-art.js';
+import { edition, sheet } from './print-kit.js';
 import { withHouseType } from './interface.js';
 import './cards.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
 const sender = id => id === 'bazaar' ? local('Christmas Market','圣诞市集') : t('cityPlace_' + id);
-const inks = ['#284d64','#8c3642','#24534a','#34466b','#91472f','#485338'];
-const ids = Object.keys(greetings);
-const paper = '#fff1cf', gilt = '#f3c472';
-
-function polygon(c, fill, ...points) {
-  c.fillStyle = fill;
-  c.beginPath();
-  for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
-  c.closePath();
-  c.fill();
-}
-
-function front(c, id) {
-  const n = ids.indexOf(id), ink = inks[n % inks.length];
-  c.fillStyle = paper;
-  c.fillRect(0,0,320,390);
-  c.fillStyle = ink;
-  c.fillRect(10,10,300,370);
-  c.strokeStyle = gilt;
-  c.lineWidth = 2;
-  c.strokeRect(18,18,284,354);
-  for (let i = 0; i < 46; i++) {
-    const x = 28 + (i*113+n*7)%264, y = 32 + (i*81+n*17)%180;
-    if (Math.hypot(x-160,y-125) < 84) continue;
-    c.fillStyle = i%3 ? paper : gilt;
-    c.fillRect(x,y,i%3 ? 3 : 6,3);
-  }
-  c.save();
-  c.translate(96,61);
-  c.scale(2,2);
-  c.lineWidth = 3;
-  c.lineCap = c.lineJoin = 'round';
-  c.strokeStyle = gilt;
-  c.stroke(new Path2D(seals[id]));
-  c.restore();
-  polygon(c,'#acd1cf',19,210,95,227,164,206,301,234,301,278,19,278);
-  polygon(c,paper,19,265,169,237,301,202,301,288,19,288);
-  for (let i = 0; i < 6; i++) {
-    const x = i < 3 ? 41 + i*29 : 196 + (i-3)*30, y = 254 - i*3;
-    const h = 37 + (i*29+n*11)%66;
-    polygon(c, '#193c3a',x-19,y,x,y-h,x+19,y);
-    polygon(c, '#52756a',x,y,x,y-h,x+19,y);
-    polygon(c, paper,x-9,y-h*.53,x,y-h,x+8,y-h*.63,x,y-h*.69);
-  }
-  polygon(c,paper,19,261,131,246,222,262,301,246,301,283,19,283);
-  c.textAlign = 'center';
-  c.fillStyle = paper;
-  c.font = '28px "IM Fell English", "LXGW WenKai Screen", "Kaiti SC", serif';
-  c.fillText(sender(id),160,327,257);
-  c.font = '15px "IM Fell English", "LXGW WenKai Screen", "Kaiti SC", serif';
-  c.fillStyle = gilt;
-  c.fillText(local('N I G H T   C I T Y','不 夜 城'),160,355);
-}
-
-function cardLine(scene, senders) {
+function cardLine(scene, senders, previews) {
   // 整根绳子只占一个透明贴片，按到访记录绘制，不为未到过的地方预留空卡。
   const mesh = decal(scene,'house-card-line',3.2,.66,1920,c => {
     const y = x => 23 + 110 * (1 - ((x-960)/940)**2);
@@ -78,7 +26,7 @@ function cardLine(scene, senders) {
       c.rotate(i%2 ? .08 : -.085);
       c.scale(step/388,step/388);
       c.translate(-160,0);
-      front(c,id);
+      if (previews[i]) c.drawImage(previews[i],0,0,320,390);
       c.restore();
       c.fillStyle = '#d79e57';
       c.fillRect(x-8,y(x)-15,16,39);
@@ -86,7 +34,8 @@ function cardLine(scene, senders) {
     if (senders.length === 24) {
       c.translate(960,212);
       for (let i=0;i<5;i++) {
-        polygon(c,i%2 ? '#edb855' : '#ffe4a2',0,-98,36,40,-36,40);
+        c.fillStyle = i%2 ? '#c8913f' : '#efe6d2';
+        c.fill(new Path2D('M0 -98L36 40H-36Z'));
         c.rotate(2*Math.PI/5);
       }
     }
@@ -102,19 +51,31 @@ function append(parent, tag, cls, text) {
   parent.append(el);
   return el;
 }
-function print(el, id) {
-  const canvas = append(el,'canvas','house-card-face');
-  canvas.width = 640;
-  canvas.height = 780;
-  const c = canvas.getContext('2d');
-  c.scale(2,2);
-  withHouseType('"IM Fell English"', sender(id) + local('', '不夜城'), () => {
-    if (canvas.isConnected) front(c,id);
-  });
-  canvas.setAttribute('aria-hidden','true');
-}
+export function createCards({scene,ui,s,view,audio,print}) {
+  function renderFront(id,scale) {
+    const title = sender(id), city = local('N I G H T   C I T Y','不 夜 城');
+    return new Promise(resolve => withHouseType('"IM Fell English"',title+city,() => {
+      void print('card',id,0,scale).then(image => {
+        if (!image) return resolve(null);
+        const art = sheet(image.width,image.height), c = art.getContext('2d');
+        c.drawImage(image,0,0);
+        cardTitle(c,id,title,city,scale);
+        resolve(art);
+      });
+    }));
+  }
 
-export function createCards({scene,ui,s,view,audio}) {
+  function mountFront(el,id,scale) {
+    const canvas = append(el,'canvas','house-card-face');
+    canvas.width = 320*scale;
+    canvas.height = 390*scale;
+    canvas.setAttribute('aria-hidden','true');
+    void renderFront(id,scale).then(image => {
+      if (!image || !canvas.isConnected) return;
+      canvas.getContext('2d').drawImage(image,0,0);
+      canvas.dataset.printReady = '';
+    });
+  }
   const meshes = [];
   let selected, back, previous, generation = 0;
   function render() {
@@ -124,9 +85,9 @@ export function createCards({scene,ui,s,view,audio}) {
       previous = key;
       const revision = ++generation;
       clearDecals(meshes);
-      if (!senders.length) meshes.push(cardLine(scene,senders));
-      else withHouseType('"IM Fell English"', senders.map(sender).join(' ') + local('', '不夜城'), () => {
-        if (revision === generation && ui.isConnected) meshes.push(cardLine(scene,senders));
+      if (!senders.length) meshes.push(cardLine(scene,senders,[]));
+      else void Promise.all(senders.map(id => renderFront(id,1))).then(images => {
+        if (revision === generation && ui.isConnected) meshes.push(cardLine(scene,senders,images));
       });
     }
     if (view.task !== 'cards') { selected = null; back = false; return; }
@@ -147,10 +108,18 @@ export function createCards({scene,ui,s,view,audio}) {
       large.setAttribute('aria-label',local('Turn over','翻面') + ' · ' + sender(selected));
       if (back) {
         const page = append(large,'span','house-card-back');
-        append(page,'small','',local('Night City','不夜城') + ' · ' + s.places[selected].replace('-',' / '));
+        const city = local('Night City','不夜城'), date = s.places[selected].replace('-',' / ');
+        const stamp = append(page,'canvas','house-postmark');
+        stamp.width = 296;
+        stamp.height = 152;
+        stamp.setAttribute('role','img');
+        stamp.setAttribute('aria-label',city + ' · ' + date);
+        withHouseType('"IM Fell English"',city,() => {
+          if (stamp.isConnected) edition('postmark-'+city+'-'+date,296,152,c => postalMark(c,city,date),stamp);
+        });
         append(page,'span','',local(...greetings[selected]));
         append(page,'em','', '— ' + sender(selected));
-      } else print(large,selected);
+      } else mountFront(large,selected,2);
       for (const btn of line.querySelectorAll('button')) btn.setAttribute('aria-pressed',String(btn.dataset.sender === selected));
       goal.textContent = back ? local('Tap to see the picture','点一下，看贺卡正面') : local('Turn a card over','点一下，翻到背面');
     }
@@ -160,7 +129,7 @@ export function createCards({scene,ui,s,view,audio}) {
       button.dataset.sender = id;
       button.setAttribute('aria-label',sender(id));
       button.title = sender(id);
-      print(button,id);
+      mountFront(button,id,1);
       button.onclick = () => {
         back = id !== selected || !back;
         selected = id;

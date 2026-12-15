@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 export async function crackerScenarios({ test, open, settled, visible, screenshot }) {
   await test('节日季 小屋：编号拉炮、重看、纸冠和玩具架', async page => {
-    await open(page, '?place=xmas-house&season-date=2026-12-15T12:00:00');
+    await open(page, '?place=xmas-house&house-profile=1&season-date=2026-12-15T12:00:00');
     await settled(page, 'xmas-house');
     const click = name => page.locator('[data-house="' + name + '"]').first().click();
     const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')).house);
@@ -21,7 +21,10 @@ export async function crackerScenarios({ test, open, settled, visible, screensho
     await click('start');
     await page.waitForTimeout(890);
     assert.equal(await page.locator('[data-cracker-day]').count(), 12);
-    assert.equal(await page.locator('[data-cracker=pull] svg').count(), 1);
+    await visible(page,'[data-cracker=pull] canvas.cracker-paper[data-print-ready]');
+    assert.equal(await page.locator('[data-cracker=pull] canvas').count(),2);
+    assert.ok(await page.locator('[data-cracker=pull] canvas.cracker-paper').evaluate(canvas =>
+      canvas.getContext('2d').getImageData(540,181,1,1).data[3] > 0));
     await screenshot(page, 'xmas-house-morning-cracker-entry');
     await pull(.04);
     assert.equal(Object.keys((await save()).crackers).length, 0);
@@ -30,6 +33,7 @@ export async function crackerScenarios({ test, open, settled, visible, screensho
     await page.locator('[data-cracker-day="12-26"]').click();
     await pull(.3);
     await visible(page, '[data-cracker-result="12-26"]');
+    await screenshot(page,'xmas-house-morning-cracker-offer','allow');
     const note = page.locator('.cracker-joke');
     assert.match(await note.innerText(), /tape measure/i);
     assert.match(await page.locator('.house-goal').innerText(), /you have it/i);

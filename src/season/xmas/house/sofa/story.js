@@ -3,7 +3,6 @@ import { lang } from '../../../../i18n.js';
 import { parts } from '../room-parts.js';
 import { cafeTable } from '../room-furniture.js';
 import { poem } from '../data/poem.js';
-import { illustrate } from './illustrations.js';
 import './story.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -35,7 +34,7 @@ function clothBook(scene, materials) {
   return book;
 }
 
-export function createStory({ scene, room, ui, view, camera, s, save, audio, task, station, signal }) {
+export function createStory({ scene, room, ui, view, camera, s, save, audio, task, station, signal, print }) {
   const materials = room.materials;
   const book = clothBook(scene, materials), projected = new Vector3();
   let page = 0, hit, spread;
@@ -79,7 +78,12 @@ export function createStory({ scene, room, ui, view, camera, s, save, audio, tas
     const front = append(spread,'section');
     const art = append(front,'canvas');
     art.setAttribute('aria-hidden','true');
-    illustrate(art, leaf.art, page);
+    art.width = art.height = 640;
+    void print('story',leaf.art,page).then(image => {
+      if (!image || !art.isConnected) return;
+      art.getContext('2d').drawImage(image,0,0);
+      art.dataset.printReady = '';
+    });
     const right = append(spread,'section');
     append(right,'small',local('1823   ✦   Selected verse','一八二三年   ✦   节选'));
     append(right,'h2',local('A Visit from St. Nicholas','圣诞前夜'));

@@ -1,24 +1,36 @@
+import { contour, gouge, ink, inks, knit, oval, paper, register, rng, rough, star, type, edition } from '../print-kit.js';
+
 // 纸条上的小玩意和壁炉格子用同一份切面画稿，坐标为 100 × 100。
 export function drawToy(c, index) {
-  const gold = '#e79c35', light = '#ffdc83', dark = '#7a3429', red = '#c44230',
-    teal = '#217975', blue = '#243d55', cream = '#fff0c8', mint = '#8bcbb8';
-  function poly(color, ...p) {
-    c.fillStyle = color;
+  const random = rng(422+index);
+  const [dark,gold] = [[inks.blue,inks.red],[inks.pine,inks.ochre],[inks.red,inks.ochre]][index%3];
+  const light = gold, red = gold, teal = dark, blue = dark, cream = inks.paper, mint = gold;
+  function poly(color,...coordinates) {
+    const points = Array.from({length:coordinates.length/2},(_,i) => coordinates.slice(i*2,i*2+2));
+    const edge = rough(points,random,{amp:.49,step:2.8});
     c.beginPath();
-    c.moveTo(p[0], p[1]);
-    for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i+1]);
+    edge.forEach(([x,y],i) => i ? c.lineTo(x,y) : c.moveTo(x,y));
     c.closePath();
+    c.fillStyle = color;
     c.fill();
+    if (typeof Path2D === 'function' && points.length >= 4 && color !== cream) {
+      const path = contour(points,random,{amp:.49,step:2.8});
+      c.save();
+      c.globalAlpha = .52;
+      gouge(c,path,random,{bounds:[0,0,100,100],spacing:4.5,width:.85});
+      c.restore();
+    }
   }
   function disc(color,x,y,r,h = r) {
-    const p = [];
-    for (let i = 0; i < 12; i++) p.push(x+r*Math.cos(i*Math.PI/6), y+h*Math.sin(i*Math.PI/6));
-    poly(color,...p);
+    const points = Array.from({length:32},(_,i) => {
+      const a=i*Math.PI/16;
+      return [x+r*Math.cos(a),y+h*Math.sin(a)];
+    });
+    poly(color,...points.flat());
   }
   switch (index) {
     case 0: // 陀螺
-      poly(dark,14,49,87,49,50,94);
-      poly(red,14,49,55,52,50,94);
+      poly(dark,14,46,20,36,34,30,49,29,67,30,82,36,88,47,84,61,75,70,66,77,55,86,52,95,48,95,44,86,32,76,21,65,16,55);
       poly(gold,16,51,29,30,71,30,85,51,50,65);
       poly(light,16,51,29,30,49,30,50,65);
       disc(teal,50,32,23,9);
@@ -130,4 +142,79 @@ export function drawToy(c, index) {
       poly(dark,6,65,14,60,26,81,17,87);
       break;
   }
+}
+
+// 手和袖口共用一块棉织色版，木刻排线给掌纹和指节留出纸白。
+export function drawHand(c, offer = false) {
+  const random = rng(302);
+  c.save();
+  c.scale(2,2);
+  if (!offer) c.translate(414,34);
+  const sleeve = new Path2D(offer ? 'M79 12Q135 4 205 0V112L85 92Z' : 'M79 12L226 2V130L85 103Z');
+  c.save();
+  c.clip(sleeve);
+  knit(c,(x,y) => x<12 ? inks.red : (x+2*y)%14<4 ? inks.grey : inks.pine,
+    random,{w:226,h:132,cell:6});
+  c.restore();
+  const hand = new Path2D(offer ?
+    'M100 83Q84 104 55 101L24 91Q16 86 21 78L55 80 32 63 9 58Q-2 57 1 48Q3 42 11 43L43 46 68 61 55 43 24 34Q14 30 16 22Q18 16 29 18L66 29 89 43Z' :
+    'M99 98Q76 113 61 104L30 94Q17 85 25 76 32 73 46 80L59 82Q66 72 58 62L32 48Q13 52 8 41Q8 31 20 28L38 24Q53 25 67 33L93 54Z');
+  ink(c,hand,'#c58d67',random,{coverage:1,bounds:[0,18,105,90]});
+  gouge(c,hand,random,{bounds:[15,43,80,55],angle:.27,width:1.27,spacing:4.2,color:'#efc6a0'});
+  c.restore();
+}
+
+export function drawWrapper(c,day) {
+  const random = rng(663+day.index);
+  c.scale(2,2);
+  const tube = contour([[43,40],[135,68],[160,43],[380,42],[418,71],[474,46],[472,139],
+    [417,109],[381,139],[162,141],[136,110],[46,145]],random,{amp:1.46});
+  c.save();
+  c.clip(tube);
+  const tone = [inks.pine,inks.blue,inks.red][day.index%3];
+  paper(c,640,185,random,{tone,fiber:.16});
+  gouge(c,tube,random,{bounds:[41,41,438,107],angle:.035,spacing:3.7,width:.83,color:'#e4cda769'});
+  const [,offset] = register(2,random);
+  for (let row=0;row<5;row++) for (let col=0;col<17;col++) {
+    const x = 55+col*26+row%2*13, y = 47+row*22;
+    c.fillStyle = inks.red;
+    c.fill(star(x+offset.x+2,y+offset.y,8,random));
+    c.fillStyle = inks.ochre;
+    c.fill(star(x,y,6.6,random));
+  }
+  for (let i=0;i<8;i++) {
+    const left = contour([[53,42+i*14],[141,86+i*.6],[53,47+i*14]],random);
+    const right = contour([[475,44+i*14],[417,86+i*.7],[475,49+i*14]],random);
+    c.fillStyle = i%2 ? '#261d215e' : '#f6e6ba55';
+    c.fill(left);
+    c.fill(right);
+  }
+  for (const [x,w] of [[125,18],[163,24],[354,25],[406,17]]) {
+    for (const [y,h,color] of [[42,23,'#ad793a'],[65,16,'#f1d999'],[81,34,'#c59750'],[115,30,'#946438']]) {
+      const band = contour([[x,y],[x+w,y-2],[x+w,y+h],[x-1,y+h+2]],random);
+      c.fillStyle = color;
+      c.fill(band);
+      gouge(c,band,random,{bounds:[x,y,w,h],angle:.06,spacing:2.5,width:.55,color:'#f8dc9a88'});
+    }
+  }
+  const sticker = oval(270,91,41,36,random);
+  c.fillStyle = '#f1ddab';
+  c.fill(sticker);
+  gouge(c,sticker,random,{bounds:[229,53,85,75],angle:.25,width:.65,spacing:6,color:'#a871435a'});
+  type(c,String(Number(day.key.slice(3))),270,104,random,{size:39,color:inks.blue,align:'center'});
+  c.restore();
+}
+
+export function drawCrown(c,day) {
+  c.scale(2,2);
+  const random = rng(390);
+  for (const [x,y] of [[2,3],[5,8]]) {
+    const crown = contour([[x,y],[x+8,y+9],[x+15,y-1],[x+23,y+8],[x+32,y-1],[x+39,y+7],
+      [x+44,y],[x+41,y+23],[x+3,y+22]],random,{amp:.45});
+    ink(c,crown,day.crown,random,{coverage:.55,bounds:[0,0,52,34]});
+  }
+}
+
+export function toyEdition(canvas,index) {
+  edition('toy-'+index,200,200,c => { c.scale(2,2); drawToy(c,index); },canvas);
 }

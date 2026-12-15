@@ -1,5 +1,5 @@
 import {
-  Color, ConeGeometry, Float32BufferAttribute, Group, Mesh,
+  BufferGeometry, Color, ConeGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshPhysicalMaterial, SphereGeometry, Vector3,
 } from 'three';
 import { CatmullRomCurve3 } from 'three/src/extras/curves/CatmullRomCurve3.js';
@@ -10,15 +10,28 @@ import { parts, plane, radialTexture } from './room-parts.js';
 
 // 纸圈上剪出三角尖，纸冠在猫头和家庭相框共用同一造型。
 export function paperCrown(parent, x, y, z) {
-  const crown = new Group(), batch = parts(crown), put = batch.local();
+  const crown = new Group(), vertices = [], uv = [], triangles = [];
   parent.add(crown);
-  crown.position.set(x, y, z);
-  put('cylinder', 0xffffff, 0, 0, 0, .177, .048, .177);
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4;
-    put('cone', 0xffffff, .078 * Math.sin(a), .048, .078 * Math.cos(a), .069, .066, .022, 0, 0, a);
+  crown.position.set(x,y,z);
+  // 薄纸条剪出八个不齐的尖角，末端绕过接口形成叠色。
+  const steps = 56;
+  for (let i=0;i<=steps+3;i++) {
+    const a = i*2*Math.PI/steps, radius = .081+Math.sin(i*1.29)*.0014 + (i>steps ? .001 : 0);
+    const peak = 1-Math.abs(2*(i%7)/7-1);
+    const height = .039+.042*peak + .002*Math.sin(i*2.19);
+    for (const h of [0,height]) {
+      vertices.push(radius*Math.sin(a),h,radius*Math.cos(a));
+      uv.push(i/steps,h/.085);
+    }
+    if (i) triangles.push(2*i-2,2*i,2*i-1,2*i,2*i+1,2*i-1);
   }
-  batch.bake();
+  const strip = new BufferGeometry();
+  strip.setAttribute('position',new Float32BufferAttribute(vertices,3));
+  strip.setAttribute('uv',new Float32BufferAttribute(uv,2));
+  strip.setIndex(triangles);
+  strip.computeVertexNormals();
+  const paper = new MeshPhysicalMaterial({color:0xffffff,roughness:.93,side:DoubleSide,transparent:true,opacity:.81});
+  crown.add(new Mesh(strip,paper));
   crown.visible = false;
   return crown;
 }

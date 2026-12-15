@@ -1,5 +1,6 @@
 import { lang } from '../../../../i18n.js';
 import { burntAt, goldenAt, maxHeat, practiceBatch, recordBatch, roastResults, scoreCut, tossAt } from './chestnuts-state.js';
+import { drawChestnut, roastInkHeat } from './chestnut-art.js';
 import './chestnuts.css';
 
 const local = (en, zh) => lang() === 'zh' ? zh : en;
@@ -48,6 +49,16 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
       const grade = results?.[i];
       nut.dataset.cut = cuts[i];
       nut.dataset.grade = grade || (seconds >= 4 && cuts[i] !== 3 ? 'burst' : '');
+      const heat = roastInkHeat(seconds);
+      const illustration = [cuts[i],heat,nut.dataset.grade,practice && phase === 'cut'].join('/');
+      if (nut.dataset.illustration !== illustration) {
+        nut.dataset.illustration = illustration;
+        const image = nut.firstElementChild;
+        const draw = c => drawChestnut(c,i,cuts[i],heat,nut.dataset.grade,practice && phase === 'cut');
+        const start = performance.now();
+        draw(image.getContext('2d'));
+        if (i === 0) globalThis.__debug?.housePrintSample?.('chestnut-'+illustration,performance.now()-start,'main',image,draw);
+      }
       nut.setAttribute('aria-label', local('Chestnut ','栗子 ') + (i + 1) + (cuts[i] === 3 ? ' ✓' : '') + (grade ? ' · ' + local(...grades[grade]) : ''));
     }
     if (done) {
@@ -160,19 +171,22 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
           paint();
         } else toss();
       };
-      add(nut, 'i', 'roast-kernel');
+      const drawn = add(nut,'canvas','roast-kernel');
+      drawn.width = drawn.height = 128;
       return nut;
     });
     for (let i = 0; i < 3; i++) add(bowl, 'i', 'roast-steam').style.setProperty('--n', i);
     wirePan();
-    const scale = add(root, 'div', 'roast-scale');
+    const scale = add(pan, 'div', 'roast-scale');
     for (const key of ['burnt','golden','raw']) {
-      const mark = add(scale, 'span', key);
+      const mark = add(scale,'canvas',key);
+      mark.width = mark.height = 128;
+      drawChestnut(mark.getContext('2d'),3,key === 'raw' ? 0 : 3,key === 'raw' ? 0 : key === 'golden' ? 5 : 9,key);
       mark.title = local(...grades[key]);
     }
     scale.style.setProperty('--gold', (goldenAt / maxHeat * 100) + '%');
     scale.style.setProperty('--burnt', (burntAt / maxHeat * 100) + '%');
-    pointer = add(scale, 'i', '', '▶');
+    pointer = add(scale,'i','');
     const again = add(root, 'button', 'roast-again house-primary', local('Roast another batch','再烤一锅'));
     again.dataset.roast = 'again';
     again.onclick = () => { batch = null; render(); };
@@ -187,7 +201,7 @@ export function createChestnuts({ ui, s, view, save, audio, signal }) {
     if (batch.seconds >= maxHeat) return land();
     if (Math.floor(batch.seconds * 8) === prior) return;
     prior = Math.floor(batch.seconds * 8);
-    pointer.style.bottom = (batch.seconds / maxHeat * 100) + '%';
+    pointer.style.left = (batch.seconds / maxHeat * 100) + '%';
     if (seconds < 4 && batch.seconds >= 4 && batch.cuts.some(c => c !== 3)) audio.play('burst');
     if (cue() && tossAt(seconds) !== cue()) audio.play('sizzle');
     paint();

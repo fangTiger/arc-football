@@ -7,7 +7,17 @@ import assert from 'node:assert/strict';
 export async function houseScenarios({ test, open, settled, visible, screenshot: capture, escape, place }) {
   const screenshot = async (page, name, animations) => {
     await page.evaluate(() => document.fonts.ready.then(() => {}));
-    return capture(page, name.replace(/^xmas-house-/, 'xmas-house-v3-'), animations);
+    const proof = await page.evaluate(() => window.__debug.houseVisual?.());
+    const hashes = proof?.hashes;
+    if (hashes) for (const [kind,[actual,repeat]] of Object.entries(hashes)) {
+      assert.equal(actual,repeat,kind+' 的重复印刷像素应一致');
+    }
+    const samples = Object.entries(proof?.prints ?? {});
+    if (samples.length && /story-13|card-star|cracker-gifts|eve-(bauble|golden|reply|unpack)|morning-presents|morning-recap/.test(name)) {
+      const slowest = Math.max(...samples.map(([,sample]) => sample.ms));
+      console.log('物件验收',name,JSON.stringify({slowest,hashes}));
+    }
+    return capture(page, name.replace(/^xmas-house-/, 'xmas-house-v4-'), animations);
   };
   const id = 'xmas-house', date = '&season-date=2026-12-10T12:00:00';
   const action = (page, name) => page.locator('[data-house="' + name + '"]');
@@ -73,6 +83,11 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await action(page, 'start').click();
     await visible(page, '.house-book');
     assert.deepEqual(gpuErrors, []);
+    await visible(page,'.house-book canvas[data-print-ready]');
+    const proof = await page.evaluate(() => window.__debug.houseVisual());
+    assert.ok(proof.hashes.story?.length === 2);
+    assert.equal(proof.prints['story/mantel/0/2']?.thread,'worker');
+    console.log('故事书套印',proof.hashes,proof.prints);
   }, { reducedMotion: 'reduce', deviceScaleFactor: 1.75 });
   await test('节日季 小屋：三入口、镜头和后退', async page => {
     await open(page, '?place=map' + date);
@@ -260,7 +275,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
   }, { reducedMotion: 'no-preference' });
 
   const scene = async (page, time = '24T19:00:00') => {
-    await open(page, '?place=xmas-house&season-date=2026-12-' + time);
+    await open(page, '?place=xmas-house&house-profile=1&season-date=2026-12-' + time);
     await ready(page);
     page.setDefaultTimeout(7000);
   };
@@ -323,6 +338,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await page.mouse.up();
   };
   await test('节日季 小屋：平安夜手作、路径重放与树枝', async page => {
+    page.on('pageerror',error => console.error(error.stack));
     await scene(page, '10T12:00:00');
     await play(page, 'craft');
     const craft = id => page.locator('[data-craft="' + id + '"]');
@@ -356,8 +372,9 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await play(page, 'bauble');
     await craft('text').fill('冬天 2026');
     await craft('color-2').click();
-    await canvas.click();
+    const glass = page.locator('.craft-glass-touch');
     await page.waitForTimeout(950);
+    await glass.click({position:{x:(await glass.boundingBox()).width*.5,y:(await glass.boundingBox()).height*.50}});
     await shot(page, 'bauble');
     await craft('hang').click();
     const { bauble } = await save(page);
@@ -528,18 +545,26 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
   });
 
   await test('节日季 小屋：平安夜双语故事与就寝后清晨', async page => {
+    page.on('pageerror',error => console.error(error.stack));
     await scene(page);
     await play(page, 'story');
     const book = page.locator('.house-book');
     assert.equal(await page.evaluate(() => window.__debug.carol().ducked), true);
     assert.match(await book.innerText(), /night before Christmas/);
     await page.waitForTimeout(800);
+    await visible(page,'.house-book canvas[data-print-ready]');
     await shot(page, 'story-en');
     await action(page, 'lang').click();
     assert.match(await book.innerText(), /圣诞前夜/);
     await page.waitForTimeout(900);
+    await visible(page,'.house-book canvas[data-print-ready]');
     await shot(page, 'story');
-    for (let i = 0; i < 12; i++) await page.locator('[data-book=next]').click();
+    for (let i = 1; i <= 13; i++) {
+      if (i > 1) await page.locator('[data-book=next]').click();
+      const image = book.locator('canvas[data-print-ready]');
+      await image.evaluate(c => Promise.all(c.closest('.house-book').getAnimations({subtree:true}).map(a => a.finished.catch(() => {}))));
+      await shot(page,'story-'+String(i).padStart(2,'0'));
+    }
     assert.ok((await save(page)).storyRead);
     await page.locator('[data-book=bed]').click();
     await visible(page, '.house-night');

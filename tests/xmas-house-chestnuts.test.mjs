@@ -50,3 +50,14 @@ test('故事书逐页中英文配对，首尾和省略处可辨，驯鹿不点�
     assert.ok(page.art && page.zh.length > 10);
   }
 });
+
+test('画稿熟度与烤锅金黄和焦黑的真实时机一致', async () => {
+  const { goldenAt,burntAt,maxHeat } = await roast();
+  const { roastInkHeat } = await import('../src/season/xmas/house/hearth/chestnut-art.js');
+  assert.equal(roastInkHeat(0),0);
+  assert.ok(roastInkHeat(goldenAt-.01)<4);
+  assert.equal(roastInkHeat(goldenAt),4);
+  assert.ok(roastInkHeat(burntAt-.01)<7);
+  assert.equal(roastInkHeat(burntAt),7);
+  assert.equal(roastInkHeat(maxHeat),9);
+});

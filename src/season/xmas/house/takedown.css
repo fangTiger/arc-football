@@ -26,7 +26,7 @@
 .house-ui:lang(zh) .pack-recap h2 { font-size:40px }
 .house-ui .pack-recap p { display:flex; align-items:baseline; gap:10px; margin:9px 0; max-width:38ch }
 .house-ui:lang(zh) .pack-recap p { max-width:20em }
-:where(.house-ui) .pack-recap p svg { width:24px; height:24px; flex:none; align-self:center; fill:var(--madder) }
+:where(.house-ui) .pack-recap p canvas { width:24px; height:24px; flex:none; align-self:center }
 :where(.house-ui) .pack-recap em { display:block; margin:18px 0 12px; color:var(--madder) }
 :where(.house-ui) .pack-recap .house-primary { margin:12px 10px 0 0 }
 :where(.house-ui) .pack-recap .house-link { display:inline-block }

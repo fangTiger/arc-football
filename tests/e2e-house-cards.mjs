@@ -22,7 +22,7 @@ export async function cardScenarios({ test, open, settled, visible, screenshot }
     await calendar.click();
     await received(page, 'clock');
     await page.locator('.xmas-advent .xmas-close').click();
-    await open(page, '?place=xmas-house' + query);
+    await open(page, '?place=xmas-house&house-profile=1' + query);
     await settled(page, 'xmas-house');
     await page.locator('[data-house=bed]').first().click();
     await visible(page, '.house-ui[data-phase=morning]');
@@ -40,6 +40,7 @@ export async function cardScenarios({ test, open, settled, visible, screenshot }
     await page.locator('[data-house=start]').click();
     const cards = page.locator('.house-cards [data-sender]');
     assert.deepEqual((await cards.evaluateAll(items => items.map(el => el.dataset.sender))).sort(), ['clock','mint','stadium']);
+    await visible(page,'.house-card-large canvas[data-print-ready]');
     await page.waitForTimeout(950);
     await screenshot(page, 'xmas-house-morning-cards');
     await page.locator('[data-sender=mint]').click();
@@ -53,7 +54,7 @@ export async function cardScenarios({ test, open, settled, visible, screenshot }
     await page.locator('[data-sender=stadium]').click();
     assert.match(await back.innerText(), /看台/);
     await page.locator('.house-card-large').click();
-    await visible(page, '.house-card-large canvas');
+    await visible(page, '.house-card-large canvas[data-print-ready]');
     assert.equal(await page.locator('.house-card-star').count(),0);
     // 三处实访验证入口，另置入其余场所的本机记录，检查满绳时才出现的纸星。
     await page.evaluate(ids=>{
@@ -67,7 +68,22 @@ export async function cardScenarios({ test, open, settled, visible, screenshot }
     await page.locator('[data-house=cards]').click();
     await visible(page,'.house-card-star');
     assert.equal(await cards.count(),24);
-    await page.waitForTimeout(950);
+    await page.waitForFunction(() => document.querySelectorAll('.house-card-cord canvas[data-print-ready]').length === 24);
     await screenshot(page,'xmas-house-morning-card-star');
+    const proof = await page.evaluate(() => window.__debug.houseVisual?.());
+    if (proof) {
+      assert.equal(proof.hashes.card[0],proof.hashes.card[1]);
+      assert.ok(Object.values(proof.prints).some(print => print.thread === 'worker'));
+    }
+    for (const id of ['stadium','fx','mint','vault','gold','exchange','lending','workshop','dock']) {
+      const card = page.locator('[data-sender='+id+']');
+      if (await card.getAttribute('aria-pressed') !== 'true' || !(await back.count())) await card.click();
+      if (!(await back.count())) await page.locator('.house-card-large').click();
+      assert.match(await back.innerText(),new RegExp(greetings[id][1].slice(0,5)));
+      await screenshot(page,'xmas-house-card-'+id+'-back');
+      await page.locator('.house-card-large').click();
+      await visible(page,'.house-card-large canvas[data-print-ready]');
+      await screenshot(page,'xmas-house-card-'+id+'-front');
+    }
   }, { reducedMotion:'reduce' });
 }

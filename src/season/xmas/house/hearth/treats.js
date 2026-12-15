@@ -6,7 +6,7 @@ import { canvasSurface, mulberry32 } from '../room-materials.js';
 const brass = 0xc99348, cream = 0xffecc3, holly = 0x286151, red = 0xae3440;
 export const plateSpot = [-1.41, .19, -2.087];
 // 信封斜靠在相框和座钟之间，右侧留给雪景球和八音盒。
-export const letterSpot = [-.84, 1.596, -2.067];
+export const letterSpot = [-1.12, 1.596, -2.085];
 
 // 盘子、空杯和点心痕迹共用同一位置。杯身由分片瓷壁围出空心。
 export function layPlate(solids, kind, cookies) {

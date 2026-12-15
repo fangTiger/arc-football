@@ -9,7 +9,7 @@ export async function nightScenarios({test,open,settled,visible,screenshot}) {
   };
   const shot = (p,name) => screenshot(p,'xmas-house-morning-'+name);
   const home = async (p,date) => {
-    await open(p,'?place=xmas-house&season-date='+date);
+    await open(p,'?place=xmas-house&house-profile=1&season-date='+date);
     await settled(p,'xmas-house');
     await visible(p,'.house-ui');
     p.setDefaultTimeout(8000);
