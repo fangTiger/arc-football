@@ -178,6 +178,9 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         // 模拟代理不可用，让旧地址链接走已拦截的 RPC 回退。
         return route.fulfill({ status: 503, json: { error: 'offline' } });
       }
+      if (url.origin === base && /^\/audio\/xmas\/[^/]+\.mp3$/.test(url.pathname)) {
+        return route.fulfill({ path: root + 'tests/fixtures/xmas-silence.mp3', contentType: 'audio/mpeg' });
+      }
       if (url.origin === base && ['GET', 'HEAD'].includes(request.method()) && !url.pathname.startsWith('/api/')) {
         if (/\.(js|css)$/.test(url.pathname)) chunks.add(url.pathname);
         return route.continue();
@@ -409,14 +412,17 @@ try {
   }, { reducedMotion: 'no-preference' });
 
   let xmasHead = 256;
-  await test('节日季：树统计卡、礼物签与同日刷新直接进城', async page => {
+  await test('节日季：颂歌解锁、树统计卡、礼物签与同日刷新直接进城', async page => {
     await open(page, '?place=map&season-date=2026-12-24&lang=zh');
     await settled(page, 'map');
     assert.equal(await page.locator('.xmas-switch-on,.xmas-ceremony,.xmas-countdown').count(), 0);
     await page.waitForFunction(() => typeof window.__debug.carol === 'function');
     assert.equal(await page.evaluate(() => window.__debug.carol().muted), true);
     await page.keyboard.press('Shift');
-    await page.waitForFunction(() => !window.__debug.carol().muted && window.__debug.carol().voices > 0);
+    await page.waitForFunction(() => {
+      const { playing, source } = window.__debug.carol();
+      return playing && source === 'recording';
+    });
     const label = page.getByRole('button', { name: '圣诞树' });
     await label.click();
     await page.waitForFunction(() => /一笔 123\.45 USDC 转账/.test(document.querySelector('.xmas-tree-card')?.textContent));
@@ -838,12 +844,21 @@ try {
     await page.waitForFunction(() => window.__debug.carol()?.spatial === 'Leise rieselt der Schnee');
     assert.ok((await page.evaluate(() => window.__debug.carol().voices)) <= 24);
     await page.evaluate(() => window.__debug.xmasView([555, 80, -304], [562, 4, -388]));
-    await page.waitForFunction(() => window.__debug.carol()?.spatial === 'Dance of the Sugar Plum Fairy');
+    await page.waitForFunction(() => {
+      const carol = window.__debug.carol();
+      return carol?.spatial === 'Dance of the Sugar Plum Fairy' && carol.source === 'recording' && carol.playing;
+    });
+    const track = await page.evaluate(() => window.__debug.carol().track);
     await page.locator('#musicBtn').click();
     assert.deepEqual(await page.evaluate(() => {
-      const { muted, spatial, voices } = window.__debug.carol();
-      return { muted, spatial, voices };
-    }), { muted: true, spatial: null, voices: 0 });
+      const { muted, spatial, voices, source, playing, track } = window.__debug.carol();
+      return { muted, spatial, voices, source, playing, track };
+    }), { muted: true, spatial: null, voices: 0, source: 'recording', playing: false, track });
+    await page.locator('#musicBtn').click();
+    await page.waitForFunction(track => {
+      const carol = window.__debug.carol();
+      return carol.source === 'recording' && carol.playing && carol.track === track;
+    }, track);
   });
 
   await test('节日季 E：公园滑冰者、区块冰痕与跨日恢复雪人', async page => {

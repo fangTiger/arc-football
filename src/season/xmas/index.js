@@ -112,7 +112,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
       offHeat();
       days.dispose();
       clock.dispose();
-      carol.dispose();
+      carol.dispose({ preservePosition: getSeasonState().enabled });
       snapshotSignal.abort();
       if (idleSeed != null) {
         if (window.cancelIdleCallback) window.cancelIdleCallback(idleSeed);

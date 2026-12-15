@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { transformWithEsbuild } from 'vite';
 import { fixedFacilityGroup } from '../src/venue/fixed-facilities.js';
 import { storyArt } from '../src/world/story-art-data.js';
+import { recordingPlaylistForPhase } from '../src/season/xmas/audio/recordings.js';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -157,8 +158,8 @@ budget('城市天气判定与标签', weatherFiles, 7_250);
 const xmas = 'src/season/xmas/index.js';
 assert.ok(manifest[cityEntry].dynamicImports?.includes(xmas) && manifest[xmas]?.isDynamicEntry
   && !weatherBase.includes(manifest[xmas].file), '节日外景必须独立于地图静态依赖加载');
-const xmasManifest = readFileSync(new URL('xmas-assets.json', dist), 'utf8');
-assert.ok(JSON.parse(xmasManifest).includes(manifest[xmas].file), '节日预取清单须包含节日入口');
+const xmasManifest = JSON.parse(readFileSync(new URL('xmas-assets.json', dist), 'utf8'));
+assert.ok(xmasManifest.includes(manifest[xmas].file), '节日预取清单须包含节日入口');
 const xmasClock = 'src/season/xmas/clock-midnights.js';
 assert.ok(manifest[cityEntry].dynamicImports?.includes(xmasClock) && manifest[xmasClock]?.isDynamicEntry
   && !weatherBase.includes(manifest[xmasClock].file), '钟楼外景和午夜演出须按节日状态加载');
@@ -166,6 +167,20 @@ const xmasStadium = 'src/venue/stadium/winter.js';
 assert.ok(manifest[xmasStadium]?.isDynamicEntry && !weatherBase.includes(manifest[xmasStadium].file),
   '冬季体育场布置须独立于首包和地图静态依赖');
 const xmasAssets = new Set([...related(xmas, weatherBase), ...related(xmasClock, weatherBase), ...related(xmasStadium, weatherBase)]);
+const recordings = recordingPlaylistForPhase('new-years-day');
+for (const { src } of recordings) {
+  assert.ok(readFileSync(new URL(src, dist)).equals(readFileSync(new URL('public/' + src, root))),
+    '节日录音须原样发布为静态文件：' + src);
+}
+const bundled = Object.values(manifest).flatMap(asset => [asset.file, ...(asset.assets ?? [])]);
+assert.ok([...bundled, ...xmasManifest].every(file => !file.endsWith('.mp3')),
+  '节日 MP3 不得进入构建依赖或预取清单');
+for (const file of readdirSync(new URL('assets/', dist)).filter(file => file.endsWith('.js'))) {
+  assert.ok(!/data:audio\/(?:mpeg|mp3|x-mp3)\b/i.test(readFileSync(new URL('assets/' + file, dist), 'utf8')),
+    'MP3 不得内嵌在 JavaScript 分块：' + file);
+}
+log('节日录音 ' + recordings.length + ' 首，作为独立 MP3 交付');
+// 曲目元数据与播放器计入节日按需资源，录音文件通过 public 独立交付。
 const xmasGzip = [...xmasAssets].reduce((total, file) => total + size(file), 0);
 log('圣诞节日季按需资源 ' + (xmasGzip / 1000).toFixed(3) + ' kB gzip，参考上限 180 kB');
 if (xmasGzip > 180_000) console.warn('圣诞节日季按需资源超过设计参考线');
@@ -176,7 +191,7 @@ assert.ok(manifest[bazaarDressing]?.isDynamicEntry && manifest[bazaarEntry].dyna
   && !related(bazaarEntry).includes(manifest[bazaarDressing].file), '市集室内陈设须在节日进场时单独加载');
 const holidayRooms = 'mint bridge dock exchange fx vault lighthouse vending launchpad keys gold apartments workshop lending agents gallery post council cinema arcade newsstand'.split(' ');
 const preloadedVenueAssets = Object.values(JSON.parse(readFileSync(new URL('venue-assets.json', dist), 'utf8'))).flat();
-const festivePreloads = new Set([...JSON.parse(xmasManifest), ...preloadedVenueAssets, ...weatherBase]);
+const festivePreloads = new Set([...xmasManifest, ...preloadedVenueAssets, ...weatherBase]);
 for (const id of holidayRooms) {
   const room = manifest['src/season/xmas/venues/' + id + '.js'];
   assert.ok(room?.isDynamicEntry && !festivePreloads.has(room.file), id + ' 的室内节日陈设须在节日进场时下载');

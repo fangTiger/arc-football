@@ -25,6 +25,10 @@ const credits = {
   zh: ['素材致谢：漫游车模 ', '，作者 ', '，', '，已调整材质；路面贴图 Asphalt 02 来自 Poly Haven（CC0）。'],
   en: ['Credits: the roaming car is ', ' by ', ', ', ', with modified materials; road textures are Asphalt 02 from Poly Haven (CC0).'],
 };
+const musicCredits = {
+  zh: [' 节日音乐中的美国空军、陆军和海军乐团录音为美国联邦政府作品，属公有领域，来自 Wikimedia Commons。《We Wish You a Merry Christmas》和《Up on a Housetop》由 Kevin MacLeod (incompetech.com) 演奏，采用 ', ' 许可。录音已统一响度并转为 MP3。'],
+  en: [' Holiday recordings by the U.S. Air Force, Army and Navy bands are public-domain U.S. government works from Wikimedia Commons. “We Wish You a Merry Christmas” and “Up on a Housetop” are performed by Kevin MacLeod (incompetech.com) under ', '. The recordings were loudness-normalized and converted to MP3.'],
+};
 
 let dialog, heading, intro, source, disclaimer, authorLabel, closeButton, netSwitch, logoNote, assets, art;
 
@@ -46,12 +50,14 @@ function paint() {
   netSwitch.textContent = t('switchTo', { net: t(otherNet === 'testnet' ? 'netTest' : 'netMain') });
   netSwitch.hidden = document.body.classList.contains('city-active');
   const [lead, by, comma, tail] = credits[language];
+  const [music, musicTail] = musicCredits[language];
   const link = (href, text) => Object.assign(document.createElement('a'), {
     href, textContent: text, target: '_blank', rel: 'noopener noreferrer' });
   assets.replaceChildren(lead,
     link('https://sketchfab.com/3d-models/tesla-roadster-2020-1fbf29e297bd4a17ac39a00a378441d8', 'Tesla Roadster 2020'),
     by, link('https://sketchfab.com/metarex.4d', 'metarex.4d'), comma,
-    link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), tail);
+    link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), tail,
+    music, link('https://creativecommons.org/licenses/by/3.0/', 'CC BY 3.0'), musicTail);
   logoNote.hidden = document.querySelector('#partnerImg').hidden;
   logoNote.textContent = t('discPartner');
 }

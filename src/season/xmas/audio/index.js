@@ -4,9 +4,11 @@ import { createCarolScheduler } from './scheduler.js';
 import { clockScore } from './clock.js';
 import { createCarolSynth } from './synth.js';
 import { createMarketCarols } from './market.js';
+import { createRecordingPlayer } from './recording-player.js';
 
 const TREE_INTERVAL = .65;
 const controllers = new WeakMap();
+const pausedRecordings = new WeakMap();
 
 /** 由节日分块调用。初始状态可由调用方传入，后续以季节总线为准。 */
 export function startCarol({ audio, initialState } = {}) {
@@ -18,6 +20,18 @@ export function startCarol({ audio, initialState } = {}) {
   const spatial = createMarketCarols(note => synth.play(note));
   const scheduler = createCarolScheduler({ play: note => synth.play({ ...note, volume: note.volume * bedGain }) });
   const clock = () => output?.context.currentTime ?? 0;
+  const recording = createRecordingPlayer(() => scheduler.start(clock()), pausedRecordings.get(audio));
+  pausedRecordings.delete(audio);
+
+  function pump() {
+    const now = clock();
+    const gain = spatial.advance(now);
+    if (gain !== bedGain) {
+      bedGain = gain;
+      output.dryDestination.gain.setTargetAtTime(output.level * bedGain, now, .08);
+    }
+    scheduler.advance(now);
+  }
 
   function stopMusic() {
     if (timer === null) return;
@@ -36,6 +50,7 @@ export function startCarol({ audio, initialState } = {}) {
   function releaseOutput() {
     stopMusic();
     stopEffect();
+    recording.disconnect();
     if (midnight !== 'quiet') midnight = undefined;
     synth?.stop();
     output?.dispose();
@@ -55,13 +70,8 @@ export function startCarol({ audio, initialState } = {}) {
     }
     if (!midnight) {
       if (timer !== null) return;
-      const pump = () => {
-        const now = clock();
-        bedGain = spatial.advance(now);
-        scheduler.advance(now);
-      };
-      scheduler.start(clock());
       timer = setInterval(pump, 20);
+      recording.resume(output);
       pump();
     }
   }
@@ -72,6 +82,10 @@ export function startCarol({ audio, initialState } = {}) {
       midnight = undefined;
     } else {
       if (scheduler.setPhase(state.phase, clock(), state.date ? (twelfthDay(state.date) || (state.phase === 'epiphany' ? 12 : 5)) : 5) && timer !== null) synth.stop();
+      if (recording.setPhase(state.phase) && timer !== null) {
+        scheduler.stop();
+        recording.resume(output);
+      }
     }
     sync();
   }
@@ -108,10 +122,7 @@ export function startCarol({ audio, initialState } = {}) {
       if (effectTimer != null) synth?.stop();
       stopEffect();
       midnight = undefined;
-      if (output) {
-        output.destination.gain.cancelScheduledValues(clock());
-        output.destination.gain.setValueAtTime(output.level, clock());
-      }
+      restoreMusicGain();
       sync();
       return;
     }
@@ -119,22 +130,25 @@ export function startCarol({ audio, initialState } = {}) {
       stopEffect();
       stopMusic();
       midnight = 'quiet';
+      recording.pause(true);
       output?.destination.gain.setTargetAtTime(.0001, clock(), .6);
+      output?.dryDestination.gain.setTargetAtTime(.0001, clock(), .6);
       return;
     }
     if (event.type === 'ring' && (midnight || !output)) return;
     if (event.type !== 'ring') {
       stopMusic();
+      recording.pause();
       synth?.stop();
       midnight = event.type;
-      if (event.type === 'new-year') scheduler.setPhase('new-years-day', clock());
+      if (event.type === 'new-year') {
+        scheduler.setPhase('new-years-day', clock());
+        recording.setPhase('new-year', true);
+      }
       sync();
     }
     if (!output) return;
-    if (event.type !== 'ring') {
-      output.destination.gain.cancelScheduledValues(clock());
-      output.destination.gain.setValueAtTime(output.level, clock());
-    }
+    if (event.type !== 'ring') restoreMusicGain();
     stopEffect();
     const notes = clockScore(event), origin = clock() + .02;
     let next = 0;
@@ -156,6 +170,14 @@ export function startCarol({ audio, initialState } = {}) {
     };
     effectTimer = setInterval(pump, 25);
     pump();
+  }
+
+  function restoreMusicGain() {
+    if (!output) return;
+    for (const node of [output.destination, output.dryDestination]) {
+      node.gain.cancelScheduledValues(clock());
+      node.gain.setValueAtTime(output.level, clock());
+    }
   }
 
   function onTwelveNote(day) {
@@ -180,9 +202,12 @@ export function startCarol({ audio, initialState } = {}) {
   ];
   const snapshot = () => {
     const { track, recentEvents } = scheduler.snapshot();
+    const show = midnight === 'christmas' ? 'Silent Night' : midnight === 'new-year' ? 'Westminster Quarters' : null;
+    const recorded = show ? null : recording.track;
     return {
-      track: enabled ? (midnight === 'quiet' ? null : midnight === 'christmas' ? 'Silent Night'
-        : midnight === 'new-year' ? 'Westminster Quarters' : track) : null,
+      track: enabled ? show ?? recorded?.title ?? (midnight === 'quiet' ? null : track) : null,
+      source: recorded ? 'recording' : 'synth',
+      playing: recorded ? recording.playing : show ? effectTimer != null : timer !== null,
       voices: synth?.voiceCount() ?? 0,
       recentEvents,
       muted: !output,
@@ -197,12 +222,14 @@ export function startCarol({ audio, initialState } = {}) {
       if (scheduler.setMode(mode, clock()) && timer !== null) synth.stop();
     },
     setWeather: scheduler.setWeather,
-    dispose() {
+    dispose({ preservePosition = false } = {}) {
       if (controllers.get(audio) !== controller) return;
       controllers.delete(audio);
       enabled = false;
       subscriptions.forEach(unsubscribe => unsubscribe());
       releaseOutput();
+      const playback = recording.dispose(preservePosition);
+      if (playback) pausedRecordings.set(audio, playback);
       if (debug?.carol === snapshot) delete debug.carol;
     },
   };

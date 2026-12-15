@@ -769,13 +769,15 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
         }
       };
     },
-    /** 按需创建节日城市音乐输出，停止时断开干声及混响返回。 */
+    /** 按需创建节日城市音乐输出，录音与合成器共用电平。 */
     createCityMusicOutput() {
       if (!canPlayCityMusic()) return null;
-      const destination = ctx.createGain();
+      const destination = ctx.createGain(), dryDestination = ctx.createGain();
       const level = STADIUM_BGM_LEVEL * 10 ** (-6 / 20);
       destination.gain.value = level;
+      dryDestination.gain.value = level;
       destination.connect(master);
+      dryDestination.connect(master);
       const send = ctx.createGain();
       send.gain.value = .22;
       const reverb = roomReverb(master);
@@ -784,8 +786,9 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       return {
         context: ctx,
         destination,
+        dryDestination,
         level,
-        dispose() { destination.disconnect(); send.disconnect(); reverb.disconnect(); },
+        dispose() { destination.disconnect(); dryDestination.disconnect(); send.disconnect(); reverb.disconnect(); },
       };
     },
     stadiumSfxOutput() {
