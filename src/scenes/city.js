@@ -14,7 +14,7 @@ import { rpc } from '../chain/rpc.js';
 import { getNetworkBucket } from '../city/budget.js';
 import { REGISTRY } from '../city/registry.js';
 import { watchPlace } from '../city/footprint.js';
-import { warmStadium } from '../place/stadium-warm.js';
+import { idleFrame, warmStadium } from '../place/stadium-warm.js';
 import { CITY_GRADE, createStadiumTransition } from '../place/transition.js';
 import { buildCity, LAYOUT } from '../world/city.js';
 import { BRIDGE } from '../world/catalog.js';
@@ -60,11 +60,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const towerClock = createTowerClock();
   const season = startSeason(), seasonStorage = createSeasonStorage();
   seasonStorage.prune();
-  let festive, xmas, xmasLoad, xmasPrefetch, unsubscribeSeason, cityFrame, ceremonyAttempted;
+  let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad;
   let festiveEnabled = season.get().enabled, pendingXmasEvents = [];
-  const ceremonyAllowed = () => !motion.matches && !hud?.tv() && !visit?.capture && !visit?.params?.has('tv');
-  const canMountXmas = () => world && cityFrame === true && active && !switching && !loan && season.get().enabled;
-  const canStageXmas = () => controls?.atOverview && !ambient?.running && !roam && !rewind && !lookup && ceremonyAllowed();
+  const midnightAllowed = () => !motion.matches && !hud?.tv() && !visit?.capture && !visit?.params?.has('tv');
+  const canMountXmas = () => world && active && !switching && !loan && season.get().enabled;
 
   function paintFestive() {
     if (!festive) return;
@@ -85,7 +84,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       xmasPrefetch?.abort();
       xmasPrefetch = null;
       xmas?.dispose();
-      xmas = null;
+      xmas = xmasWarm = null;
       return;
     }
     xmas?.date(state.date);
@@ -95,12 +94,18 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       .then(([{ mountXmas }, { mountXmasClock }]) => {
         if (world !== mounted || !canMountXmas()) return;
         xmas = mountXmas({ scene, camera, world, hud, net, date: season.get().date, recording,
-          feed: () => feed, pause: () => controls.pauseForAmbient(), getWeather: () => weather }, mountXmasClock, {
+          feed: () => feed, getWeather: () => weather }, mountXmasClock, {
           storage: seasonStorage, preview: () => season.preview,
-          allowed: () => ceremonyAllowed() && !rewind && !loan,
+          allowed: () => midnightAllowed() && !rewind && !loan,
           readouts: () => ({ feed, status, settle, samples }),
           focusSeasonPoint: point => controls.focusSeasonPoint(point),
           nextSpectacle: () => spectacles.nextPlace(performance.now(), hud.broadcast.canHighlight),
+          yule: {
+            engine,
+            canOpen: () => canMountXmas() && !lookup && !roam && !rewind && !visit?.capture,
+            pause() { ambient?.stop(); return controls.pauseForAmbient(); },
+            phone,
+          },
         });
         for (const { events, at } of pendingXmasEvents) {
           xmas.events(events, at);
@@ -108,9 +113,18 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           world.seasonStreetEffects?.ingest(events, Math.max(0, performance.now() - (Date.now() - at)));
         }
         pendingXmasEvents = [];
+        const seasonScene = xmas;
         if (bazaarSeasonSample) bus.emit('season:map-sample', bazaarSeasonSample);
+        if (!document.hidden) xmasWarm = idleFrame().then(() => {
+          if (xmas !== seasonScene || !active || switching || document.hidden) return;
+          const { renderer, sceneTarget } = engine;
+          const previous = renderer.getRenderTarget();
+          try {
+            renderer.setRenderTarget(sceneTarget);
+            return seasonScene.warm(renderer, camera);
+          } finally { renderer.setRenderTarget(previous); }
+        }).catch(error => console.warn('节日装束预热失败：', error));
       }).catch(error => {
-        ceremonyAttempted = true;
         console.warn('节日外景加载失败：', error);
       }).finally(() => {
         xmasLoad = null;
@@ -118,20 +132,6 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       });
   }
 
-  function stageXmas() {
-    if (!xmas || ceremonyAttempted || switching || roam) return;
-    if (!canStageXmas() || xmas.midnight) {
-      ceremonyAttempted = true;
-      return;
-    }
-    const { date } = season.get();
-    const mode = seasonStorage.mode(date);
-    ceremonyAttempted = true;
-    if (mode) {
-      seasonStorage.mark(date);
-      xmas.start(mode, date);
-    }
-  }
   const lighthouseRules = createLighthouseRules({ net });
   let lighthouseState, loan, parked;
   const running = () => active || Boolean(loan);
@@ -317,7 +317,6 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   function motionChanged() {
     if (rewind) document.body.classList.toggle('city-rewind-scan', !low() && !motion.matches);
     if (motion.matches) {
-      xmas?.stop();
       if (active && !loan) world.places.lighthouse.beam.clear();
     }
   }
@@ -341,7 +340,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   bus.on('city:status', setStatus);
   bus.on('city:events', addEvents);
   bus.on('tv', value => {
-    if (value) { xmas?.stop(); stopRoam(); rewind?.close(); }
+    if (value) { stopRoam(); rewind?.close(); }
     syncRewindEntry();
     syncFeeMeter();
   });
@@ -597,7 +596,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       fx: staticMotion ? 0 : rewindFrame ? Number(shows.some(show => show.entry.kind === 'fx.settle'))
         : Math.max(0, 1 - (now - fxAt) / 3600),
     });
-    if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt);
+    if (!loan && !switching && !document.hidden && !ambient?.running && !xmas?.yuleRunning) engine.watch(dt);
   }
 
   function stadiumTransition() {
@@ -858,7 +857,6 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function prepare(ctx) {
     if (world) return;
-    cityFrame = false;
     if (boot.dataset.phase !== 'ready' && season.get().enabled) {
       xmasPrefetch = new AbortController();
       prefetchXmas(xmasPrefetch.signal, boot);
@@ -902,7 +900,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     paintFestive();
     unsubscribeSeason = bus.on('season:state', syncXmas);
     const mountedWorld = world;
-    void import('../world/city-weather.js').then(({ createCityWeather }) => {
+    weatherLoad = import('../world/city-weather.js').then(({ createCityWeather }) => {
       if (world !== mountedWorld) return;
       weather = createCityWeather({ scene, world, recording, attach: hud.attachWeather,
         apply(style) {
@@ -1038,13 +1036,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function parkMap(preserve) {
     cancelVenuePrefetch();
-    xmas?.stop();
     rewind?.close();
     weather?.suspend();
     syncRewindEntry();
     stopRoam();
     clearSpectacles();
     ambient?.stop();
+    xmas?.stopYule();
     parked = preserve;
     bus.emit('watch:map');
     world.releaseStreetDetails();
@@ -1070,6 +1068,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   const city = {
     id: 'map', scene, camera, lowQuality: phone,
+    firstFestiveFrame() {
+      if (season.get().enabled) return Promise.all([xmasLoad, weatherLoad]).then(() => xmasWarm);
+    },
     mount(ctx) { prepare(ctx); city.resume(ctx); },
     beamState() {
       if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: spectacles.update(performance.now()).some(({ entry }) => entry.place === 'stadium' && entry.tier === 'major') ? 'gold' : null };
@@ -1180,7 +1181,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       unsubscribeSeason?.();
       xmasPrefetch?.abort();
       xmas?.dispose();
-      xmas = festive = xmasPrefetch = null;
+      xmas = festive = xmasWarm = xmasPrefetch = null;
       weather?.dispose();
       weather = null;
       delete window.__debug.weather;
@@ -1204,7 +1205,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world = controls = hud = travel = places = points = spectacleRenderer = signMeshes = signTextures = null;
       syncFeeMeter();
     },
-    get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
+    get frameInterval() { return ambient?.running || xmas?.yuleRunning ? 1000 / 30 : 0; },
     update(dt, now) {
       if (loan) return;
       if (low() && !builtLow && !switching && !roam && !rewind) {
@@ -1215,18 +1216,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         city.mount({ route: visit, go: changeScene, useSnapshot: Boolean(inspection) });
         if (inspection) hud.inspect(inspection.id, inspection.render);
       }
-      if (!cityFrame) {
-        const mounted = world;
-        cityFrame = 'scheduled';
-        requestAnimationFrame(() => {
-          if (world !== mounted) return;
-          cityFrame = true;
-          syncXmas();
-        });
-      }
       if (now >= nextClock) {
         season.refresh();
-        stageXmas();
         nextClock = now + 1000;
         hud.clock();
         syncRewindEntry();
@@ -1245,13 +1236,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       }
       hud.spectacles(shows, now);
       if (roamEntry) roamEntry.hidden = !canStartRoam();
-      const seasonIntroPending = !ceremonyAttempted && canStageXmas() && season.get().enabled;
       if (roam) roam.update(dt, now);
       else {
-        hud.syncGuide(!seasonIntroPending && !xmas?.staging && controls.atOverview && !rewind && !lookup && !ambient?.running && !hud.tv() &&
+        hud.syncGuide(controls.atOverview && !rewind && !lookup && !ambient?.running && !hud.tv() &&
           boot.dataset.phase === 'ready');
         ambient?.update(now);
-        if (!ambient?.running && !xmas?.staging) controls.update(dt, now, roamLoading);
+        if (!ambient?.running && !xmas?.yuleRunning) controls.update(dt, now, roamLoading);
       }
       hud.broadcast.update(now);
       if (!switching) weather?.tick(now, Date.now(), camera, {
@@ -1274,9 +1264,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     renderStats() { return world && { lod: world.lodStats(), roadSurface: world.roadSurface }; },
     lookTarget() { return controls.target; },
     venueView(id) { return { view: controls.pose(id), place: places[id] }; },
-    aimCamera(camera) { world.updateView(camera); },
+    aimCamera(camera) { world.updateView(camera); world.seasonStreetEffects?.aim(camera); },
     setTransition(value, usesFlightCamera = false) {
-      if (value) { xmas?.stop(); rewind?.close(); stopRoam(); weather?.suspend(); }
+      if (value) { rewind?.close(); stopRoam(); weather?.suspend(); }
       switching = value;
       syncRewindEntry();
       if (value && active) clearSpectacles();

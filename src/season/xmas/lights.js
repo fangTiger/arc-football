@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
-import { lang } from '../../world/i18n-city-common.js';
 import { DISTRICTS } from '../../world/catalog.js';
 import { updateDetailLod } from '../../world/lod.js';
-import { ADVENT_DISTRICTS, adventDates, adventPower, createLightTraffic, TUNNEL_SPEED, tunnelPath,
+import { createLightTraffic, TUNNEL_SPEED, tunnelPath,
   WAVE_SLOTS, WAVE_STEP, windowShare } from './light-state.js';
 import { cityDecorations, tunnelGeometry } from './light-geometry.js';
 
@@ -16,23 +15,22 @@ function lightMaterial(uniforms, { points, tunnel }) {
     float brightness = aLight.x > .5 ? .67 + pulse * 2.15 : .26 + .15 * pulse;
   ` : `
     float type = aLight.x;
-    bool fuse = type == 2.;
     bool windowLight = type >= 3.;
-    float live = fuse ? 1. - uPower : uPower;
+    float live = 1.;
     float share = type == 4. ? uApartment : uWindow;
     if (windowLight) live *= step(aLight.y, share);
     float alignment = abs(dot(aLight.yz, uFlow));
     float phase = fract(dot(position.xz, uFlow) / 88. - uTravel);
     float chase = smoothstep(.68, .89, phase) * (1. - smoothstep(.94, 1., phase));
     float flicker = 1. + .014 * sin(uClock * 1.7 + dot(position.xz, vec2(.31, .78)));
-    float brightness = live * (fuse ? .48 : type == 0. ? .57 :
+    float brightness = live * (type == 0. ? .57 :
       windowLight ? 1.58 : uHeat * flicker * (.87 + chase * alignment * uMotion));
   `;
   return new THREE.ShaderMaterial({
     uniforms, fog: true, side: THREE.DoubleSide,
     ...(points ? { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } : {}),
     vertexShader: `
-      uniform float uClock, uScale, uHeat, uPower, uWindow, uApartment, uMotion, uTravel;
+      uniform float uClock, uScale, uHeat, uWindow, uApartment, uMotion, uTravel;
       uniform vec2 uFlow;
       uniform sampler2D uWave;
       attribute vec3 aTint;
@@ -95,37 +93,20 @@ function lodMeshes(batch, uniforms, name, center, tunnel = false) {
     } };
 }
 
-function adventSign(hud, id, edge, uniforms, initialDate) {
-  const el = document.createElement('span');
-  el.className = 'city-pin xmas-fuse-label';
-  const card = document.createElement('span');
-  const point = new THREE.Vector3(edge[0], 21, edge[2]);
-  let date = initialDate;
-  const localize = () => {
-    const language = lang(), zh = language === 'zh';
-    const day = new Intl.DateTimeFormat(language, { weekday: 'long', month: 'short', day: 'numeric' }).format(date);
-    el.title = el.textContent = zh ? `${day}点灯` : `Lights on ${day}`;
-  };
-  const detach = hud.attachSeasonLabel({ id: 'advent-' + id, el, point, card, onLocalize: localize,
-    visible: () => uniforms.uPower.value === 0 });
-  return { date(next) { date = next; localize(); }, detach };
-}
-
-export function createXmasLights({ scene, world, camera, hud, net, date }) {
+export function createXmasLights({ scene, world, camera, net }) {
   const root = new THREE.Group();
   root.name = 'xmas-street-lights';
   const traffic = createLightTraffic(net);
   const roads = world.seasonStreets();
-  const districts = cityDecorations(roads, world.places.apartments).map(({ id, batch, edge }, index) => {
+  const districts = cityDecorations(roads, world.places.apartments).map(({ id, batch }) => {
     const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uClock: { value: 0 }, uScale: { value: 850 }, uHeat: { value: 1 },
-      uPower: { value: 0 }, uWindow: { value: 0 }, uApartment: { value: 0 },
+      uWindow: { value: 0 }, uApartment: { value: 0 },
       uFlow: { value: new THREE.Vector2() }, uTravel: { value: 0 }, uMotion: { value: 0 } };
     const [x, z] = DISTRICTS[id].label;
     const lod = lodMeshes(batch, uniforms, 'xmas-garland-' + id, new THREE.Vector3(x, 0, z));
     root.add(lod.near, lod.far);
-    const label = adventSign(hud, id, edge, uniforms, adventDates(date)[index]);
-    return { id, lod, uniforms, label };
+    return { id, lod, uniforms };
   });
   const gates = tunnelPath(roads.roads);
   const wave = new THREE.DataTexture(traffic.counts, WAVE_SLOTS, 1, THREE.RedFormat);
@@ -144,15 +125,6 @@ export function createXmasLights({ scene, world, camera, hud, net, date }) {
   let time = 0, nextFlow = 0, revision = -1;
   let flows = {}, ratios = {}, apartments = 0;
   const vector = new THREE.Vector2();
-  function setDate(next) {
-    const power = adventPower(next), dates = adventDates(next);
-    districts.forEach(({ id, uniforms, label }, i) => {
-      uniforms.uPower.value = Number(power[id]);
-      label.date(dates[i]);
-    });
-  }
-  setDate(date);
-  const offDate = bus.on('season:state', state => { if (state?.enabled) setDate(state.date); });
   const offEvents = bus.on('city:events', batch => traffic.ingest(batch, performance.now()));
   return {
     ingest: traffic.ingest,
@@ -184,17 +156,16 @@ export function createXmasLights({ scene, world, camera, hud, net, date }) {
       }
     },
     snapshot() {
-      return { power: Object.fromEntries(districts.map(({ id, uniforms }) => [id, Boolean(uniforms.uPower.value)])),
+      return { power: Object.fromEntries(districts.map(({ id }) => [id, true])),
         lod: Object.fromEntries(districts.map(({ id, lod }) => [id, lod.near.visible ? 'mesh' : 'points'])),
         directions: flows, gates: gates.length, transfers: traffic.total, firstGate: traffic.wave(time, 0),
         tunnelLod: tunnel.near.visible ? 'mesh' : 'points',
         draws: { garlands: districts.length, tunnel: 1 }, drawReferences };
     },
     dispose() {
-      offDate();
       offEvents();
       root.removeFromParent();
-      for (const { lod, label } of districts) { label.detach(); lod.dispose(); }
+      for (const { lod } of districts) lod.dispose();
       tunnel.dispose();
       wave.dispose();
     },

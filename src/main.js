@@ -154,7 +154,12 @@ function start(scene) {
     background: background ? 'stadium' : null,
     loadScene: CITY_ENABLED ? loadScene : undefined,
     // 初始场所先挂载路由机位，再更新和绘制。下一次刷新时实时画面已可用于淡入。
-    onFirstFrame: engine.webgl ? () => requestAnimationFrame(() => bootPhase('ready')) : undefined,
+    onFirstFrame: engine.webgl ? () => {
+      const dressed = first.firstFestiveFrame?.();
+      const ready = () => requestAnimationFrame(() => bootPhase('ready'));
+      if (dressed) void dressed.then(ready);
+      else ready();
+    } : undefined,
     onActivate(id) {
       clearInterval(snapshotRefresh);
       if (id === 'map' && engine.webgl && net.key === 'mainnet') {

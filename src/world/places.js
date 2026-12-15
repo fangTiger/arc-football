@@ -4,7 +4,7 @@ import { createLighthouseBeam } from '../venue/lighthouse/beam.js';
 // 首批/第二批亮灯；第三批用暗色剪影 + "施工中"脚手架（status: 'soon'）
 import * as THREE from 'three';
 import { buildFx as fx } from '../venue/fx/exterior.js';
-import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, torus, prism } from './kit.js';
+import { C, rng, canvas, tex, neon, glowTex, glowBillboards, panel, signTex, lightPool, box, cyl, torus, prism, bake } from './kit.js';
 import { fbox } from './facade.js';
 
 const dark = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: .7, metalness: .3 });
@@ -484,15 +484,22 @@ function bazaar() {
   let k = 0;
   for (const z of [-14, -7, 7, 14, 0]) for (let s = 0; s < 4; s++) { const x0 = -40 + s * 21, x1 = x0 + 21; for (let i = 0; i <= 22 && k < LN; i += LOW ? 3 : 1) { const u = i / 22, x = x0 + (x1 - x0) * u, y = 9.5 - 2.2 * 4 * u * (1 - u); lan.setMatrixAt(k, m4.makeTranslation(x, y, z)); lan.setColorAt(k++, cc.set(r() < .7 ? C.lantern : C.market).multiplyScalar(1.15 + r() * .35)); } }
   lan.count = k; g.add(lan);
-  for (const x of [-40, -19, 2, 23, 44]) for (const z of [-14, -7, 0, 7, 14]) g.add(cyl(.25, .25, 10, metal, x, 0, z, 6));
-  // 牌坊
-  for (const x of [-46, 46]) g.add(box(1.2, 16, 1.2, neon(C.market, 1.1), x, 0, 26));
-  g.add(box(96, 2.4, 2.4, dark, 0, 16, 26));
+  // 常规门架和灯笼支架独立成批，节日可整体替换。
+  const gateway = new THREE.Group();
+  gateway.userData.lodKeep = true;
+  gateway.userData.dynamic = true;
+  for (const x of [-40, -19, 2, 23, 44]) for (const z of [-14, -7, 0, 7, 14]) {
+    gateway.add(cyl(.25, .25, 10, metal, x, 0, z, 6));
+  }
+  for (const x of [-46, 46]) gateway.add(box(1.2, 16, 1.2, neon(C.market, 1.1), x, 0, 26));
+  gateway.add(box(96, 2.4, 2.4, dark, 0, 16, 26));
+  bake(gateway);
+  g.add(gateway);
   const sg = panel(signTex([{ text: () => t('citySignBazaar'), color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 55, 7.85, 1.18); sg.position.set(0, 18.6, 27.3); g.add(sg);
   g.add(lightPool(C.market, 64, .26), lightPool(C.lantern, 46, .22));
   return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0), frontage: 29,
     setFestive(enabled) {
-      base.visible = roofs.visible = sg.visible = lan.visible = !enabled;
+      base.visible = roofs.visible = sg.visible = lan.visible = gateway.visible = !enabled;
       const detail = g.getObjectByName('exterior-detail');
       if (detail) detail.visible = !enabled;
     },

@@ -16,6 +16,7 @@ import { loadFixedFacilities } from './fixed-facilities.js';
 import { createFacilityHits, createPicker } from './interact.js';
 import './venue.css';
 
+const optionalLoadFailed = error => console.warn('场所附加组件加载失败：', error);
 const backfillRetryDelays = [5, 15, 30];
 const PREVIOUS_FEED_LIMIT = 30;
 // 默认单页 36 KB，按每条 USDC 日志 634 B、每块约 2 条估算，保留余量。
@@ -32,9 +33,9 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
     const allowSingleSnapshot = !!snapshot || !globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches;
     const backfill = defaultBackfill ?? (replaySnapshot && snapshotGap);
     const live = liveQuery && await import('./live-query.js');
-    let engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
+    let holiday, engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
     let facilityNote, facilityInfo;
-    let lookup, releaseLookupRender;
+    let lookup;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController, backfillRetryTimer;
     let previousPeriods = new Map();
     const reportCoverage = new Map();
@@ -51,31 +52,11 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
     async function openLookup(addr, ctx) {
       const visit = handlers;
       const opener = document.activeElement;
-      const href = opener?.getAttribute('href');
       try {
-        const { getSharedLookup } = await import('../ui/lookup.js');
+        const { createVenueLookup } = await import('./hud/lookup.js');
         if (!visit || visit.signal.aborted || document.body.classList.contains('tv')) return;
-        lookup ??= getSharedLookup(net ?? pickNet(location.search), {
-          context: 'venue',
-          goToPlace: focus => ctx.go('map', { focus }),
-          onOpenStadium: address => ctx.go('stadium', { addr: address }),
-          onOpen() {
-            for (const child of overlay.children) {
-              if (child.tagName !== 'BUTTON') child.inert = true;
-            }
-            releaseLookupRender = ctx.place.pauseRendering();
-          },
-          onClose() {
-            for (const child of overlay.children) child.inert = false;
-            releaseLookupRender?.();
-            releaseLookupRender = undefined;
-            lookup = undefined;
-            if (handlers && href && !opener.isConnected) {
-              [...overlay.querySelectorAll('.venue-detail a[href]')]
-                .find(link => link.getAttribute('href') === href)?.focus({ preventScroll: true });
-            }
-          },
-        });
+        lookup ??= createVenueLookup({ net: net ?? pickNet(location.search), opener, overlay, ctx,
+          active: () => !!handlers, onClose: () => { lookup = undefined; } });
         await lookup.open(addr);
       } catch (error) {
         if (handlers === visit) lookup?.close();
@@ -91,6 +72,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
       const current = cycle ? result.actions.filter(action => !(action.at < cycle.current.start)) : result.actions;
       actions = animate ? current : current.map(action => ({ ...action, animate: false }));
       interior?.apply?.(actions, state, { active: !!handlers });
+      holiday?.data(actions, { actions, state });
     }
 
     function archivedRows(data) {
@@ -339,21 +321,15 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
       }
       const task = pendingBackfill = Promise.resolve().then(async () => {
         if (trySnapshot) {
-          const { loadVenueSnapshot, needsRecentSnapshotRefresh, refreshVenueSnapshot, waitForSnapshotHead } =
-            await import('../chain/recent-snapshot.js');
-          const boot = document.getElementById?.('city-boot');
-          const value = await loadVenueSnapshot(net.key, id, {
-            signal: active.signal, allowSingle: allowSingleSnapshot,
-            waitForPrefetch: allowSingleSnapshot && !!boot && boot.dataset.phase !== 'ready',
-          });
-          active.signal.throwIfAborted();
+          const loader = await import('./snapshot-loader.js');
+          const value = await loader.openVenueSnapshot(net.key, id, active.signal, allowSingleSnapshot);
           if (value) {
-            const snapshotHead = () => waitForSnapshotHead(net.key, readCursor, active.signal);
+            const snapshotHead = () => loader.waitForSnapshotHead(net.key, readCursor, active.signal);
             showSnapshot(value);
-            const stale = needsRecentSnapshotRefresh(value);
+            const stale = loader.needsRecentSnapshotRefresh(value);
             let current = !stale ? await snapshotHead() : undefined;
             if (stale || current?.head - readCursor > RECENT_GAP_BLOCKS) {
-              const updated = await refreshVenueSnapshot(net.key, id, value, { signal: active.signal });
+              const updated = await loader.refreshVenueSnapshot(net.key, id, value, { signal: active.signal });
               active.signal.throwIfAborted();
               if (updated) showSnapshot(updated, value.coverage);
               current = latestCityQueryState(net.key);
@@ -449,14 +425,11 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         engine = ctx.engine;
         function showReport(report) {
           closeReport?.();
-          const readReport = typeof report === 'function' ? report : () => report;
-          const since = reportCoverage.get(readReport().period?.start);
           const visit = handlers;
           let cancelled = false, close;
           closeReport = () => { cancelled = true; close?.(); };
-          void import('./report-card.js').then(({ openVenueReport }) => {
-            if (cancelled || !visit || visit.signal.aborted) return;
-            close = openVenueReport(since == null ? readReport : () => ({ ...readReport(), coverageSince: since }), { id });
+          void import('./report-card.js').then(({ openCoveredVenueReport }) => {
+            if (!cancelled && visit && !visit.signal.aborted) close = openCoveredVenueReport(report, id, reportCoverage);
           }).catch(error => {
             if (!cancelled && !visit?.signal.aborted) console.warn('场所报告加载失败：', error);
           });
@@ -576,18 +549,20 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         void startBackfill(ctx);
         localize();
         if (cinemaEnabled()) {
-          const visitSignal = handlers.signal;
-          void import('../cinema/open.js').then(({ cinemaTool }) => {
-            if (visitSignal.aborted) return;
-            const tool = cinemaTool(id, ctx, visitSignal);
-            if (tool) overlay.append(tool);
-          }).catch(error => console.warn('讲解入口加载失败：', error));
+          const { signal } = handlers;
+          void import('../cinema/open.js').then(({ mountCinemaTool }) => mountCinemaTool(id, ctx, signal, overlay)).catch(optionalLoadFailed);
         }
         cues?.resume();
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.(ctx);
-        if (engine.webgl) seasonDressing?.({ signal: handlers.signal, interior });
+        if (seasonDressing && engine.webgl) seasonDressing({ signal: handlers.signal, interior });
+        if (!seasonDressing) {
+          const { signal } = handlers;
+          void import('./holiday-gate.js').then(({ dressVenueForSeason }) => dressVenueForSeason(id, {
+            signal, interior, engine, overlay, net, read: () => ({ actions, state }),
+          }, value => { holiday = value; })).catch(optionalLoadFailed);
+        }
         const root = interior.facilitiesRoot ?? interior.scene;
         if (engine.webgl && facilities && root) facilityHits = createFacilityHits(root, facilities, interior.facilityRoots);
         if (engine.webgl && (interior.interaction || facilityHits)) {
@@ -595,7 +570,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
           const canvas = engine.renderer.domElement;
           picker = createPicker({
             canvas, camera: interior.camera,
-            isActive: () => !!handlers && !releaseLookupRender && !engine.transitioning && !document.body.classList.contains('tv'),
+            isActive: () => !!handlers && !lookup?.paused && !engine.transitioning && !document.body.classList.contains('tv'),
             label: target => target.facility?.label[lang()] ?? label?.(target) ??
               (lang() === 'zh' ? '点击查看详情' : 'Click for details'),
             dragCamera: Boolean(interior.interaction) && !handlesDrag,
@@ -630,6 +605,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         backfillController?.abort();
         backfillController = null;
         handlers?.abort();
+        holiday = undefined;
         handlers = null;
         lookup?.close();
         closeReport?.();
@@ -670,6 +646,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
 
         picker?.beforeCameraUpdate?.();
         interior.update?.(dt, now);
+        holiday?.update(now);
         picker?.afterCameraUpdate(dt);
         interior.ambient?.update(dt, wallTime);
         display?.tick();

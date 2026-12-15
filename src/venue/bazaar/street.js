@@ -160,7 +160,7 @@ export function buildStreet(scene) {
     for (let k = 0; k < 3; k++) instance(puddles, puddles.count,
       x + (k - 1) * .49, .052, z + 2.46, .53, 1, 2.83, tint);
   }
-  return { parts, gateSign, fixtures, reflections, resetReflections() {
+  return { parts, gateSign, fixtures, reflections, hanging: [lights, caps, flags], resetReflections() {
     puddles.count = fixedPuddles;
   } };
 }

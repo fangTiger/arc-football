@@ -63,12 +63,8 @@ test('海面位置由哈希确定，零地址保留造币厂落点', async () =>
   assert.equal(plan({ ...raw.payload, from: ZERO, to: wallet }).landing.place, 'mint');
 });
 
-test('降临城区按本地零时依次通电，跨年后保留本季进度', async () => {
-  const { adventPower, windowShare } = await import('../src/season/xmas/light-state.js');
-  assert.deepEqual(adventPower(new Date(2026, 11, 15)), { finance: true, harbor: true, market: true, civic: false });
-  assert.equal(adventPower(new Date(2026, 11, 19, 23, 59)).civic, false);
-  assert.equal(adventPower(new Date(2026, 11, 20)).civic, true);
-  assert.ok(Object.values(adventPower(new Date(2027, 0, 2))).every(Boolean));
+test('窗灯活跃度保留底灯并设密度上限', async () => {
+  const { windowShare } = await import('../src/season/xmas/light-state.js');
   assert.ok(windowShare(2, false) > windowShare(.4, false));
   assert.ok(windowShare(12, true) > windowShare(1, true));
 });

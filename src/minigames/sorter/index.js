@@ -352,7 +352,7 @@ export function mount(container, ctx) {
     audio = createSorterAudio(ctx, signal);
     const offMute = ctx.onMute(() => { if (phase === 'paused') ui.update(phase, state); });
     signal.addEventListener('abort', offMute, { once: true });
-    scene = createSorterScene(ui.stage, copy, reduced);
+    scene = createSorterScene(ui.stage, copy, reduced, ctx.holidaySkin);
     if (!scene) throw new Error('无法创建邮局街区场景');
     feed = createSorterFeed({ ...ctx, signal }, { readCache: () => ctx.readVenueRecent('post') });
     if (capture) installCapture();

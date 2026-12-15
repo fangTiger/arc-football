@@ -241,5 +241,5 @@ export function buildShips(scene, L, refl, quality) {
     }
   }
   update(0);
-  return { ships: ships.length, calls, tris, cargoMasts, update };
+  return { ships: ships.length, calls, tris, cargoMasts, dress: ships.map(ship => ({ ...ship, parent: movers.find(mover => mover.ship === ship)?.group })), update };
 }

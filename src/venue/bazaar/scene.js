@@ -19,7 +19,7 @@ const position = index => [(index % 2 ? 1 : -1) * 3.72, 5 - Math.floor(index / 2
 const colors = { warm: '#ff8f38', cool: '#55d9ff', neutral: '#ffe7b5' };
 const maxSlots = 17;
 
-export function createInterior({ markTransaction, runtime, showTab, refreshHud }) {
+export function createInterior({ markTransaction, runtime, showTab, refreshHud, engine }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#302332');
   scene.fog = new THREE.FogExp2('#332534', .027);
@@ -153,10 +153,19 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
 
   return {
     scene, camera, ambient, grade,
+    warmSeason(root) {
+      const warm = () => {
+        if (!root.parent || document.hidden) return;
+        void engine.renderer.compileAsync(root, camera, scene).catch(error => console.warn('市集节日材质预热失败：', error));
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 100 });
+      else setTimeout(warm, 0);
+    },
     setSeasonDressing(next) {
       dressing = next;
       runtime.seasonTitle = next?.title;
       street.gateSign.face.visible = !next;
+      for (const fixture of street.hanging) fixture.visible = !next;
       needsFixtures = true;
       layout(performance.now(), Date.now());
       refreshHud();
@@ -224,6 +233,7 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
       stalls: state?.stalls.length ?? 0, poolCount: state?.pools.size ?? 0, crowd: visitors.length, sparks: sparks.total,
       cluster: state?.cluster?.pools.length ?? 0, popups: [...stalls.values()].filter(stall => stall.y < 0 && !stall.closing).length,
       hint: activeKeyHint('bazaar'), highlighted: [...highlighted],
+      lanterns: street.hanging[0].visible ? street.hanging[0].count : 0,
       ...(dressing && { season: dressing.snapshot() }),
       recent: state?.recent.map(({ pool, label, direction, color }) => ({ pool, label, direction, color })) ?? [],
     }),

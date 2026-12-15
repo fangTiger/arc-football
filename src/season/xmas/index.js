@@ -3,7 +3,6 @@ import { recentCityObservations } from '../../chain/recent-city-activity.js';
 import { loadVenueSnapshot } from '../../chain/recent-snapshot.js';
 import { createWeatherReplay } from '../../world/city-weather-state.js';
 import { createTreeLedger } from './ledger.js';
-import { createCeremony } from './ceremony.js';
 import { createSnowCover } from './snow.js';
 import { createSnowflakes } from './snowflakes.js';
 import { createLedgerTree } from './tree.js';
@@ -13,6 +12,8 @@ import { startCarol } from './audio/index.js';
 import { mountXmasStreetEffects } from './street-effects.js';
 import { mountXmasMarketParkSky } from './market-park-sky.js';
 import { mountXmasDays } from './days.js';
+import { recordGalleryHeat } from './venues/venue-readings.js';
+import { mountYuleEntry } from './yule-entry.js';
 import './xmas.css';
 
 // 城市情绪天气 → 颂歌速度（霜/小雪/中雪/暴风雪）。
@@ -21,12 +22,24 @@ const CAROL_WEATHER = { clear: 'frost', fog: 'frost', wet: 'light', rain: 'mediu
 // 关闭后重新开启，同一页面已观测的转账和计数继续保留。
 const ledgers = new WeakMap();
 
-export function mountXmas({ scene, camera, world, hud, net, date, recording, feed, pause, getWeather }, mountClock, clockOptions) {
+export function mountXmas({ scene, camera, world, hud, net, date, recording, feed, getWeather }, mountClock, clockOptions) {
   let ledger = ledgers.get(scene);
   if (!ledger) ledgers.set(scene, ledger = createTreeLedger());
   const tree = createLedgerTree({ scene, hud, net, openSite: world.seasonSite, ledger,
     onLight: event => bus.emit('season:tree', event) });
   tree.date(date);
+  const offHeat = recordGalleryHeat(net.key, clockOptions.readouts?.());
+  const yule = mountYuleEntry({ net, feed, camera, target: tree.target, audio: soundControls, ...clockOptions.yule });
+  let marquee, marqueeDate = date, removed = false;
+  const loadMarquee = () => {
+    if (removed) return;
+    void import('../../venue/cinema/holiday-marquee.js').then(({ mountHolidayMarquee }) => {
+      if (!removed) marquee = mountHolidayMarquee({ group: world.places.cinema.group,
+        scene, camera, engine: clockOptions.yule.engine, date: marqueeDate });
+    }).catch(error => { if (!removed) console.warn('节日门头加载失败：', error); });
+  };
+  if (globalThis.requestIdleCallback) requestIdleCallback(loadMarquee);
+  else setTimeout(loadMarquee, 90);
   const carol = startCarol({ audio: soundControls, initialState: getSeasonState() });
   const streets = mountXmasStreetEffects({ scene, camera, world, hud, net, date });
   const marketParkSky = mountXmasMarketParkSky({ scene, camera, world, hud, net, date, tree, feed, carol, ...clockOptions });
@@ -35,9 +48,8 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
     flakes: createSnowflakes(scene),
     cover: createSnowCover(),
   };
-  let ceremony, weather, snapshotAt = 0, nextRead = 0, historyStart, idleSeed;
-  const clock = mountClock({ scene, camera, world, hud, net, tree, feed, flakes: winter.flakes,
-    stopOpening: () => ceremony?.stop(), ...clockOptions });
+  let weather, snapshotAt = 0, nextRead = 0, historyStart, idleSeed;
+  const clock = mountClock({ scene, camera, world, hud, net, tree, feed, flakes: winter.flakes, ...clockOptions });
   const days = mountXmasDays({ scene, camera, world, hud, net, tree, winter, feed, ...clockOptions });
   function seedHistory() {
     const playback = recording.playback();
@@ -60,20 +72,16 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
       waitForPrefetch: true, allowSingle: false, signal: snapshotSignal.signal,
     }).then(snapshot => { if (snapshot && !snapshotSignal.signal.aborted) tree.snapshot(snapshot.events); });
   }
-  const offLang = bus.on('lang', () => ceremony?.localize());
   return {
-    get midnight() { return clock.active; },
-    get staging() { return ceremony?.active ?? false; },
-    date: tree.date,
+    warm: streets.warm,
+    get yuleRunning() { return yule.running; },
+    stopYule: yule.stop,
+    date(next) { marqueeDate = next; marquee?.date(next); tree.date(next); },
     events: tree.events,
     sample: tree.sample,
-    start(mode, date) {
-      if (ceremony?.active) return;
-      carol.prepareCeremony(mode);
-      ceremony = createCeremony({ mode, date, tree, camera, feed, pause, stats: tree.stats });
-    },
-    stop() { ceremony?.stop(); },
     update(now, wall) {
+      yule.update(now);
+      marquee?.update(now);
       const latest = getWeather();
       if (latest !== weather) {
         weather = latest;
@@ -91,7 +99,6 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
         readSnapshot(wall);
         seedHistory();
       }
-      ceremony?.update(now);
       clock.update(now, wall);
       days.update(now, wall);
       tree.update(now, wall);
@@ -99,16 +106,18 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
       marketParkSky.update(now, wall);
     },
     dispose() {
+      removed = true;
+      yule.dispose();
+      marquee?.dispose();
+      offHeat();
       days.dispose();
       clock.dispose();
       carol.dispose();
-      ceremony?.stop();
       snapshotSignal.abort();
       if (idleSeed != null) {
         if (window.cancelIdleCallback) window.cancelIdleCallback(idleSeed);
         else clearTimeout(idleSeed);
       }
-      offLang();
       weather?.winter(undefined);
       winter.flakes.dispose();
       tree.dispose();

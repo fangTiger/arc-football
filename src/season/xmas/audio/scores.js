@@ -177,7 +177,6 @@ export const SCORES = {
 };
 
 // 开场乐句保留开头进入主音前的弱起。
-export const TREE_PHRASE = [[55, 4], ...SCORES.tannenbaum.bars.slice(0, 4).flatMap(({ notes }) => notes)];
 
 const PLAYLISTS = {
   advent: ['tannenbaum', 'deckTheHalls', 'hollyAndIvy', 'leiseRieselt', 'godRest', 'jingleBells'],

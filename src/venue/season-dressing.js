@@ -14,14 +14,20 @@ export function startSeasonDressing({ signal, load, interior, active = getSeason
     if (!state.enabled) return clear();
     if (signal.aborted || request || dispose) return;
     const current = request = {};
-    void load().then(mount => {
+    const apply = mount => {
       if (request !== current || signal.aborted) return;
       request = undefined;
       dispose = mount({ interior, state });
-    }).catch(error => {
+    };
+    const failed = error => {
       if (request === current) request = undefined;
       if (!signal.aborted) console.warn('场所节日陈设加载失败：', error);
-    });
+    };
+    try {
+      const loaded = load();
+      if (typeof loaded === 'function') apply(loaded);
+      else void loaded.then(apply).catch(failed);
+    } catch (error) { failed(error); }
   }
   if (signal.aborted) return;
   const off = bus.on('season:state', sync);

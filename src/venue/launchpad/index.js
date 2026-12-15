@@ -36,6 +36,7 @@ export function loadLaunchpad(net) {
 
     return {
       ...scene,
+      seasonName: address => metadata.names.get(address)?.name,
       resetHudOnSuspend: true,
       mountHud(overlay) {
         notice = document.createElement('p');

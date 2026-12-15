@@ -291,7 +291,7 @@ function bridgeTowers(scene, bridge) {
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
   g.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: new THREE.Color('#e8eeff').multiplyScalar(.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
   scene.add(g);
-  return tops; // 两座桥塔塔顶（“跨链桥”地图标注的锚点）
+  return { tops, cables: segs }; // 塔顶供地图标注，索端点供节日灯串。
 }
 
 // ---------- 其余光点：郊区住宅灯、远景灯海、市集霓虹、体育场广场灯、公园步道灯 ----------
@@ -385,7 +385,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const dome = coreDome(scene);
   // 港湾里的船：灯点并入 L，倒影先存起来，等岸线倒影建好后一起放进同一个实例网格
   const shipRefl = [], shipInfo = buildShips(scene, L, shipRefl, quality);
-  const bridgeTops = bridgeTowers(scene, br);
+  const { tops: bridgeTops, cables } = bridgeTowers(scene, br);
   extraLights(L, net, lots, quality, street.hosts);
   const nCore = L.length / 7, macro = macroLights(L, { quality });
   const lmInfo = lampMaps(L, nCore, lots, quality, [parkLampStart, parkLampEnd]); // 街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
@@ -475,7 +475,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   }
   return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, localizeStreet: street.localize, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
     roadSurface: roads.info,
-    seasonStreets: () => ({ roads: net.roads, lamps: L, lampRanges, lots: streetLots, clearance }),
+    seasonStreets: () => ({ roads: net.roads, lamps: L, lampRanges, lots: streetLots, clearance, cables, ships: shipInfo.dress, extraLots: [...financeParts, ...skyline.lots] }),
     seasonSite(x, z, radius) {
       return clearance(x, z) >= radius && !sites.some(site => inSite(site, x, z, radius))
         && !net.roads.some(road => nearLine(road.pts, x, z, road.w / 2 + radius));

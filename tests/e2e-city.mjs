@@ -185,9 +185,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
       unexpected.push('已阻断未配置的请求 ' + url.origin + url.pathname);
       return route.abort();
     });
-    // 节日季以外的用例不验证开场点灯：预置“往日已看过”，进站不播仪式，避免遮住地图标注。
-    const skipCeremony = !name.startsWith('节日季');
-    await context.addInitScript(({ webgl2, cinema, skipCityHints, idleOrbitMs, skipCeremony }) => {
+    await context.addInitScript(({ webgl2, cinema, skipCityHints, idleOrbitMs }) => {
       window.__cityE2E = { webgl2: 0, feeHistory: 0, cinema, idleOrbitMs };
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -207,12 +205,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
           localStorage.setItem('arc-city-guide-seen', 'seen');
         } catch { /* 跳过不透明来源。 */ }
       }
-      if (skipCeremony) {
-        try {
-          if (!localStorage.getItem('arc-xmas-2026')) localStorage.setItem('arc-xmas-2026', JSON.stringify({ v: 1, ceremonySeen: true, ceremonyDay: '2000-01-01' }));
-        } catch { /* 跳过不透明来源。 */ }
-      }
-    }, { webgl2, cinema, skipCityHints, idleOrbitMs, skipCeremony });
+    }, { webgl2, cinema, skipCityHints, idleOrbitMs });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await scenario(page, chunks);
@@ -375,7 +368,7 @@ try {
   const frameArgs = [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'];
   browser = await chromium.launch({ executablePath, headless: true, args: rewindShots ? args : frameArgs });
   const xmasAsset = JSON.parse(readFileSync(root + 'dist/.vite/manifest.json'))['src/season/xmas/index.js']?.file;
-  await test('节日季：平安夜、跳过点灯、雪切回雨和重新挂树', async page => {
+  await test('节日季：平安夜进站即完整节日画面、雪切回雨和重新挂树', async page => {
     const shaderErrors = [];
     page.on('console', message => {
       if (/WebGLProgram: Shader Error/.test(message.text())) shaderErrors.push(message.text());
@@ -383,10 +376,12 @@ try {
     await open(page, '?place=map&season-date=2026-12-24T18:00:00');
     await settled(page, 'map');
     assert.equal(await page.evaluate(() => window.__debug.season().phase), 'christmas-eve');
-    await visible(page, '.xmas-switch-on');
-    await screenshot(page, 'xmas-ceremony');
-    await page.keyboard.press('Escape');
-    await page.locator('.xmas-ceremony').waitFor({ state: 'detached' });
+    await page.locator('#city-boot[data-phase=ready]').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => window.__debug.weather?.().snowDraws === 1 &&
+      Object.values(window.__debug.xmasStreets?.().lights.power ?? {}).length === 4 &&
+      Object.values(window.__debug.xmasStreets().lights.power).every(Boolean));
+    assert.equal(await page.locator('.xmas-switch-on,.xmas-ceremony,.xmas-countdown').count(), 0);
+    await screenshot(page, 'xmas-city-arrival');
     const festive = page.getByRole('button', { name: 'Festive', exact: true });
     const weather = page.locator('.city-weather-chip');
     await page.evaluate(() => window.__debug.weather('rain'));
@@ -414,33 +409,14 @@ try {
   }, { reducedMotion: 'no-preference' });
 
   let xmasHead = 256;
-  await test('节日季：真实新区块倒数、树灯与同日短版', async page => {
+  await test('节日季：树统计卡、礼物签与同日刷新直接进城', async page => {
     await open(page, '?place=map&season-date=2026-12-24&lang=zh');
     await settled(page, 'map');
-    const action = page.getByRole('button', { name: '点亮全城' });
-    await action.waitFor();
-    await page.evaluate(() => window.__debug.weather('rain'));
-    await page.evaluate(() => {
-      window.xmasTicks = [];
-      const number = document.querySelector('.xmas-countdown');
-      const note = document.querySelector('.xmas-ceremony-panel p');
-      new MutationObserver(() => {
-        if (!number.hidden) window.xmasTicks.push([Number(number.textContent), note.textContent]);
-      }).observe(number, { childList: true });
-    });
-    await action.click();
-    await page.locator('.xmas-ceremony[data-lit]').waitFor({ timeout: 18000 });
-    const ticks = await page.evaluate(() => window.xmasTicks);
-    assert.deepEqual(ticks.map(([n]) => n), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
-    const blocks = ticks.map(([, note]) => Number(note.replace(/[^0-9]/g, '')));
-    assert.ok(blocks[0] > 256 && blocks.every((n, i) => !i || n === blocks[i - 1] + 1), '显示连续的真实 RPC 区块');
-    await screenshot(page, 'xmas-lit');
-    if (process.env.CITY_XMAS_BOOT_SHOT) {
-      await page.waitForFunction(() => document.querySelector('.xmas-ceremony')?.style.getPropertyValue('--xmas-dark') === '0');
-      await page.screenshot({ path: process.env.CITY_XMAS_BOOT_SHOT, clip: { x: 0, y: 45, width: 1440, height: 810 },
-        style: 'body > :not(#gl){visibility:hidden!important}' });
-    }
-    await page.locator('.xmas-ceremony').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.xmas-switch-on,.xmas-ceremony,.xmas-countdown').count(), 0);
+    await page.waitForFunction(() => typeof window.__debug.carol === 'function');
+    assert.equal(await page.evaluate(() => window.__debug.carol().muted), true);
+    await page.keyboard.press('Shift');
+    await page.waitForFunction(() => !window.__debug.carol().muted && window.__debug.carol().voices > 0);
     const label = page.getByRole('button', { name: '圣诞树' });
     await label.click();
     await page.waitForFunction(() => /一笔 123\.45 USDC 转账/.test(document.querySelector('.xmas-tree-card')?.textContent));
@@ -450,9 +426,9 @@ try {
     assert.match(await tag.textContent(), /From.*To.*手续费/);
     await page.keyboard.press('Escape');
     await page.reload();
-    await page.locator('.xmas-ceremony[data-mode=short]').waitFor();
-    assert.equal(await page.locator('.xmas-switch-on').isVisible(), false);
-    await page.locator('.xmas-ceremony').waitFor({ state: 'detached' });
+    await settled(page, 'map');
+    await label.waitFor();
+    assert.equal(await page.locator('.xmas-switch-on,.xmas-ceremony,.xmas-countdown').count(), 0);
   }, {
     reducedMotion: 'no-preference',
     respond(method, params) {
@@ -519,8 +495,8 @@ try {
     await page.evaluate(() => window.__debug.season('2026-12-31T10:00:00Z'));
     await page.locator('.xmas-midnight[data-relay="Kiritimati"]').waitFor();
     assert.match(await page.locator('.xmas-midnight').textContent(), /Kiritimati/);
-    await page.evaluate(() => window.__debug.season('2027-01-01T05:00:00Z'));
-    await page.locator('.xmas-midnight[data-stage="replay"]').waitFor();
+    await page.evaluate(() => window.__debug.season('2027-01-01T05:30:00Z'));
+    await page.locator('.xmas-midnight').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Festive', exact: true }).click();
     await page.locator('.xmas-midnight').waitFor({ state: 'detached' });
   }, {
@@ -627,7 +603,7 @@ try {
     await page.addInitScript(() => {
       const at = Date.UTC(2027, 0, 1), proposer = '0x' + '1'.repeat(40);
       localStorage.setItem('arc-xmas-2026', JSON.stringify({
-        v: 1, ceremonySeen: true, ceremonyDay: '',
+        v: 1,
         almanac: { ['mainnet:' + at]: {
           last: { height: 255, at: at - 1000, proposer, transactions: 2 },
           first: { height: 256, at, proposer, transactions: 3 },
@@ -664,7 +640,7 @@ try {
     assert.equal(await page.evaluate(() => window.__debug.season().enabled), false);
   }, { timezoneId: 'UTC', reducedMotion: 'no-preference' });
 
-  await test('节日季：季外和强制关闭不下载节日分块，录制不播仪式', async page => {
+  await test('节日季：季外和强制关闭不下载节日分块，录制直接呈现节日', async page => {
     const requested = [];
     page.on('request', request => requested.push(new URL(request.url()).pathname));
     await open(page, '?place=map&season-date=2026-08-01');
@@ -681,6 +657,133 @@ try {
     assert.equal(await page.locator('.xmas-ceremony').count(), 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('arc-xmas-2026')), null);
   }, { reducedMotion: 'no-preference' });
+
+  await test('节日季 G：全城装束有近远两档，公园挂灯雪松即时恢复', async page => {
+    const shaderErrors = [];
+    page.on('console', message => {
+      if (/WebGLProgram: Shader Error/.test(message.text())) shaderErrors.push(message.text());
+    });
+    await open(page, '?place=map&season-date=2026-12-15T18:00:00&lang=en');
+    await page.waitForFunction(() => document.getElementById('city-boot').dataset.phase === 'ready');
+    const overview = await page.evaluate(() => window.__debug.xmasDress());
+    assert.equal(overview.venues, 24);
+    assert.ok(overview.buildings >= 100 && overview.poles >= 50);
+    assert.ok(overview.parkPines > 0 && overview.snowTrees > overview.parkPines);
+    assert.ok(overview.ships > 0 && overview.arches > 0 && overview.sleighs > 0 && overview.snowmen > 0);
+    assert.ok(overview.lod.points > 0);
+    await screenshot(page, 'xmas-dressed-overview');
+    const close = async (position, target, name) => {
+      await page.evaluate(({ position, target }) => window.__debug.xmasView(position, target), { position, target });
+      await page.waitForFunction(() => window.__debug.xmasDress().lod.mesh > 0);
+      await screenshot(page, name);
+    };
+    await close([522, 41, -235], [563, 11, -360], 'xmas-dressed-park');
+    await close([981, 37, 199], [907, 7, 91], 'xmas-dressed-market-gate');
+    await close([120, 82, 155], [0, 12, 0], 'xmas-dressed-stadium');
+    await close([1220, 140, -1347], [1280, 15, -1140], 'xmas-dressed-lighthouse');
+    const festive = page.getByRole('button', { name: 'Festive', exact: true });
+    await festive.click();
+    assert.equal(await page.evaluate(() => typeof window.__debug.xmasDress), 'undefined');
+    await festive.click();
+    await page.waitForFunction(() => window.__debug.xmasDress?.().venues === 24);
+    assert.deepEqual(shaderErrors, [], '近景与远景灯饰程序均应正常编译');
+  }, { reducedMotion: 'no-preference' });
+
+  const xmasInteriorMint = mintMock();
+  await test('节日季 H：造币厂按需装载、真实销毁添柴与即时退场', async (page, chunks) => {
+    const manifest = JSON.parse(readFileSync(root + 'dist/.vite/manifest.json'));
+    const chunk = '/' + manifest['src/season/xmas/venues/mint.js'].file;
+    await open(page, '?place=mint&xmas=0&lang=en');
+    await settled(page, 'mint');
+    assert.ok(!chunks.has(chunk));
+    await open(page, '?place=map&season-date=2026-12-15T12:00:00&lang=en');
+    await settled(page, 'map');
+    await visible(page, '#city-yule-entry');
+    assert.ok(!chunks.has(chunk));
+    await enterMarket(page, 'mint');
+    await page.waitForFunction(() => window.__debug.xmasInterior?.().visible);
+    assert.ok(chunks.has(chunk));
+    xmasInteriorMint.add(await page.evaluate(() => Date.now()), [['Burn', 'USDC', 125_000]]);
+    await page.waitForFunction(() => window.__debug.xmasInterior?.().shape === 'log');
+    await screenshot(page, 'xmas-h-mint-yule-log');
+    xmasInteriorMint.add(await page.evaluate(() => Date.now()), [['Mint', 'USDC', 125_000]]);
+    await page.waitForFunction(() => window.__debug.xmasInterior?.().coins === 12);
+    await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
+    await page.waitForFunction(() => !window.__debug.xmasInterior);
+    assert.equal(await page.locator('.venue-shell[data-venue="mint"]:visible').count(), 1);
+  }, { respond: xmasInteriorMint.respond, reducedMotion: 'reduce' });
+
+  await test('节日季 H：链上壁炉随 USDC 事件点火，原始交易与 Esc', async page => {
+    await open(page, '?place=map&season-date=2026-12-15T12:00:00&lang=en');
+    await settled(page, 'map');
+    await page.locator('#city-yule-entry').click();
+    await visible(page, 'dialog.xmas-yule[open]');
+    const hash = '0x' + 'be'.repeat(32);
+    await page.evaluate(({ hash, from, to }) => {
+      const payload = { amount: 125, amountRaw: 125_000_000n, symbol: 'USDC', from, to };
+      const burn = { kind: 'burn', idx: 5, block: 256, hash, payload };
+      const raw = Array.from({ length: 15 }, (_, i) => ({ ...burn, kind: 'usdc.transfer', idx: i + 10 }));
+      window.__debug.injectSpectacle({ raw, compound: [burn, burn] });
+    }, { hash, from: '0x' + '27'.repeat(20), to: '0x' + '28'.repeat(20) });
+    await page.waitForFunction(() => window.__debug.yule?.().count === 15 && window.__debug.yule().logs.length === 1);
+    await page.getByRole('button', { name: /View USDC burn/ }).waitFor();
+    await screenshot(page, 'xmas-h-chain-hearth');
+    await page.getByRole('button', { name: /View USDC burn/ }).click();
+    await visible(page, '.yule-detail');
+    assert.match(await page.locator('.yule-detail').innerText(), /Original USDC Burn[\s\S]*125(?:\.0+)? USDC/);
+    assert.ok(await page.locator('.yule-detail a[href$="' + hash + '"]').count());
+    await screenshot(page, 'xmas-h-chain-hearth-transaction');
+    await escape(page);
+    assert.equal(await page.locator('dialog.xmas-yule[open]').count(), 1);
+    await escape(page);
+    await page.locator('dialog.xmas-yule').waitFor({ state: 'detached' });
+    await settled(page, 'map');
+    await open(page, '?place=map&yule&season-date=2026-12-15T12:00:00&lang=en');
+    await visible(page, 'dialog.xmas-yule[open]');
+    await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
+    await page.locator('dialog.xmas-yule').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#city-yule-entry').count(), 0);
+  }, { reducedMotion: 'reduce' });
+
+  await test('节日季 H：放映厅门头、降临专栏和壁炉返回', async (page, chunks) => {
+    const manifest = JSON.parse(readFileSync(root + 'dist/.vite/manifest.json'));
+    const marquee = '/' + manifest['src/venue/cinema/holiday-marquee.js'].file;
+    const dressing = '/' + manifest['src/season/xmas/venues/cinema.js'].file;
+    const signLoaded = page.waitForResponse(response => response.url().endsWith(marquee));
+    await open(page, '?place=map&capture&season-date=2026-12-11T12:00:00&lang=en');
+    await signLoaded;
+    await focusVenue(page, 'cinema');
+    await visible(page, '.city-panel .city-primary');
+    await page.locator('.city-flying').waitFor({ state: 'hidden' });
+    await screenshot(page, 'xmas-h-cinema-marquee');
+    assert.ok(!chunks.has(dressing));
+    await open(page, '?place=cinema&season-date=2026-12-15T12:00:00&lang=en');
+    await settled(page, 'cinema');
+    const program = page.locator('.cinema-advent');
+    await program.waitFor();
+    assert.equal(await program.getByRole('heading', { name: 'Advent Screenings' }).count(), 1);
+    assert.equal(await program.locator('[data-day="16"] button').count(), 0);
+    assert.match(await program.locator('[data-day="16"]').textContent(), /Dec 16/);
+    assert.equal(await program.locator('[data-day="7"] button').count(), 1);
+    await page.waitForFunction(() => window.__debug.xmasInterior?.().visible);
+    await screenshot(page, 'xmas-h-advent-screenings');
+    await program.getByRole('button', { name: 'Yule Log Channel' }).click();
+    await visible(page, 'dialog.xmas-yule[open]');
+    await escape(page);
+    await settled(page, 'cinema');
+    await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
+    await program.waitFor({ state: 'detached' });
+  }, { reducedMotion: 'reduce', cinema: { mediaBase: '/cinema-fixture' } });
+
+  await test('节日季 H：独立游戏跨季末卸下节日皮肤', async page => {
+    await page.clock.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+    await open(page, 'play.html?play=chain-beat&lang=en');
+    await visible(page, 'dialog.minigame[data-xmas-game="chain-beat"]');
+    await page.getByText('Jingle Beat', { exact: true }).waitFor();
+    await page.clock.setSystemTime(new Date('2027-01-07T12:00:00Z'));
+    await page.locator('dialog.minigame[data-xmas-game]').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('dialog.minigame[open]').count(), 1);
+  }, { reducedMotion: 'reduce', timezoneId: 'UTC' });
 
   const xmasMarketRpc = marketMock();
   await test('节日季 E：木屋市集以真实成交调速，进场才加载室内陈设', async (page, chunks) => {
@@ -714,12 +817,16 @@ try {
       const state = window.__debug.venue('bazaar');
       return state.season?.stalls >= 16 && state.season.embers > 0 && state.season.steam > 0;
     }, null, { timeout: 45_000 });
+    const inside = await page.evaluate(() => window.__debug.venue('bazaar'));
+    assert.equal(inside.lanterns, 0);
+    assert.ok(inside.season.hangingLights > 300);
     await screenshot(page, 'xmas-market-interior');
     await marketRows(page, 'bazaar').filter({ hasText: 'Buy WETH' }).first().click();
     assert.match(await page.locator('[data-venue="bazaar"] .venue-detail').innerText(), /WETH \/ USDC/);
     await page.evaluate(() => window.__debug.season('2026-11-01'));
     assert.equal(await page.evaluate(() => window.__debug.venue('bazaar').season), undefined);
     assert.equal(await page.evaluate(() => window.__debug.venue('bazaar').stalls), 16);
+    assert.ok(await page.evaluate(() => window.__debug.venue('bazaar').lanterns > 0));
   }, { respond: (method, params) => xmasMarketRpc.respond(method, params) });
 
   await test('节日季 E：市集铜管和冰场钢片琴随镜头及音乐开关切换', async page => {
@@ -824,7 +931,7 @@ try {
     assert.equal(await page.locator('[data-season-sky]').count(), 0);
   });
 
-  await test('节日季 C：城区按降临主日通电，灯光隧道响应原始转账', async page => {
+  await test('节日季 C：四区直接通电，灯光隧道响应原始转账', async page => {
     const shaderErrors = [];
     page.on('console', message => {
       if (/WebGLProgram: Shader Error/.test(message.text())) shaderErrors.push(message.text());
@@ -833,7 +940,7 @@ try {
     await settled(page, 'map');
     await page.waitForFunction(() => window.__debug.xmasStreets?.().lights.gates === 40);
     const initial = await page.evaluate(() => window.__debug.xmasStreets());
-    assert.deepEqual(initial.lights.power, { finance: true, harbor: true, market: true, civic: false });
+    assert.deepEqual(initial.lights.power, { finance: true, harbor: true, market: true, civic: true });
     assert.ok(Object.values(initial.lights.lod).includes('points'));
     assert.equal(initial.sleigh.flying.length, 0);
     const from = Object.keys(REGISTRY.mainnet.contracts).find(address => REGISTRY.mainnet.contracts[address].role === 'fx');
@@ -847,7 +954,7 @@ try {
       return lights.transfers === 1 && lights.directions.finance?.some(Boolean) && sleigh.flying.length === 0;
     });
     await page.evaluate(() => window.__debug.season('2026-12-20T00:00:00'));
-    await page.waitForFunction(() => window.__debug.xmasStreets().lights.power.civic);
+    assert.equal(await page.locator('.xmas-fuse-label').count(), 0);
     await screenshot(page, 'xmas-light-tunnel');
     await page.locator('.city-pin[data-place=stadium]').click();
     await page.waitForFunction(() => window.__debug.xmasStreets().lights.tunnelLod === 'mesh');
@@ -7624,7 +7731,9 @@ async function checkExchange(page, chunks, rpc) {
   await page.clock.install({ time: rpc.start + 1000 });
   await open(page, '?place=map&lang=zh');
   await settled(page, 'map');
-  assert.equal(await page.locator('.city-pin').count(), LAYOUT.length + 1);
+  assert.equal(await page.locator('.city-pin[data-place]').count(), LAYOUT.length + 1);
+  await page.locator('.xmas-tree-label').waitFor({ state: 'visible' });
+  await page.locator('.xmas-star-label').waitFor({ state: 'visible' });
   assert.ok(![...chunks].some(path => /\/assets\/exchange-.*\.js$/.test(path)), '地图不预载大厅');
   await page.getByRole('button', { name: '金融区', exact: true }).click();
   await page.locator('.city-flying').waitFor({ state: 'hidden' });

@@ -230,5 +230,5 @@ export function createScreening(context, room, program) {
   }
 
   controls.hidden = captions.hidden = play.hidden = true;
-  return { root, select, localize, bind, dispose: () => { stop(); visitEvents?.abort(); } };
+  return { root, select, playEpisode(ep) { stop(); select(ep); start(); }, localize, bind, dispose: () => { stop(); visitEvents?.abort(); } };
 }

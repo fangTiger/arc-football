@@ -24,7 +24,6 @@ export function mountXmasClock(options) {
   }
   update(performance.now(), Date.now());
   return {
-    get active() { return midnight.active; },
     update,
     dispose() {
       controller.abort();

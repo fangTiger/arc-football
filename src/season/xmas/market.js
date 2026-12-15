@@ -6,7 +6,8 @@ import { PARK } from '../../world/world.js';
 import { lightPoints } from '../../world/atmos.js';
 import { disposeMarket } from '../../venue/market-scene.js';
 import { loadRecentSnapshot, loadVenueSnapshot } from '../../chain/recent-snapshot.js';
-import { buildMarketCabins, buildMarketPyramid, christmasMarketName, marketSign } from './market-geometry.js';
+import { buildMarketCabins, buildMarketGateway, buildMarketPyramid, christmasMarketName, marketSign } from './market-geometry.js';
+import { dressSolids, timber } from './dress-geometry.js';
 import { createMarketReadings, marketSpillCount, pyramidSpeed } from './market-state.js';
 
 function spillSites(world, place) {
@@ -52,12 +53,16 @@ export function createXmasMarket({ scene, world, camera, net }) {
     }
   }
   courtyard.add(lightPoints(festoons, { maxPx: 6, twinkle: .015 }));
+  const posts = dressSolids();
+  for (const z of [-18, 18]) for (const x of [-41, 0, 42]) {
+    posts.piece('box', [x, 5.05, z], [.58, 9.0, .58], timber);
+    posts.piece('box', [x, .88, z], [1.05, .65, 1.05], '#a5977f');
+  }
+  posts.mount(courtyard);
   const spots = spillSites(world, place);
   const controller = new AbortController();
   let nextRead = 0, fetching = false;
-  const boards = [
-    marketSign(courtyard, 0, 18.6, 27.38, 44, 5.8, christmasMarketName, 83),
-  ];
+  const boards = [buildMarketGateway(courtyard)];
   for (let i = 0; i < 2; i++) {
     const spot = spots[i];
     const board = marketSign(root, spot.x, spot.y + 6.8, spot.z + 2.44 * 1.34, 7.5, 1.45,

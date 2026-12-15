@@ -38,7 +38,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   const warm = new Float32Array(lightsCount);
   const lightPositions = [];
   const recent = new Map([...ledger.freshLights()].map(row => [row.index % lightsCount, row])), ornaments = [], resources = [];
-  let date, reveal = 1, paintAt = 0, changed = true, largest, lastStats, expanded = false, over = false;
+  let date, paintAt = 0, changed = true, largest, lastStats, expanded = false, over = false;
   let firstGift, unlitRings, skyWithdrawal = 0, starDetached = false;
   let statsAt = 0, cardAt = 0, starChangedAt = -Infinity, midnightFlash = -Infinity;
   const invisible = new Color('#111407');
@@ -204,7 +204,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
     if (!changed) return;
     for (const mesh of trinkets) mesh.count = 0;
     for (const { type, y, a, r } of ornaments) {
-      if (type >= adventDoor(date) - 1 || y / height > reveal || y / height < cutoff()) continue;
+      if (type >= adventDoor(date) - 1 || y / height < cutoff()) continue;
       const mesh = trinkets[type];
       set(mesh, mesh.count++, Math.cos(a) * r, y, Math.sin(a) * r, 1, 1, 1, a);
     }
@@ -215,20 +215,16 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   return {
     target: new Vector3(x, 49, z),
     starPoint: new Vector3(x, group.position.y + height + 4.5, z),
-    get starVisible() { return reveal >= .998 && !starDetached; },
+    get starVisible() { return !starDetached; },
     skyTransition(withdrawal, detached) {
       if (skyWithdrawal !== withdrawal) changed = true;
       skyWithdrawal = withdrawal;
       starDetached = detached;
-      star.visible = reveal >= .998 && !starDetached;
+      star.visible = !starDetached;
     },
     date(value) {
       if (adventDoor(value) !== (date && adventDoor(date))) changed = true;
       date = value;
-    },
-    reveal(value) {
-      const quantized = Math.round(value * 36) / 36;
-      if (reveal !== quantized) { reveal = quantized; changed = true; }
     },
     farewell(rings) {
       if (unlitRings !== rings) { unlitRings = rings; changed = true; }
@@ -262,7 +258,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
         for (const [i, row] of recent) if (wall - row.received >= treeFreshMs) recent.delete(i);
         for (let i = 0; i < lightsCount; i++) {
           const row = recent.get(i);
-          const enabled = i / lightsCount >= cutoff() && i / lightsCount < reveal;
+          const enabled = i / lightsCount >= cutoff();
           color.copy(enabled ? amber : invisible).multiplyScalar(!enabled && unlitRings ? 0 : .42 + warm[i] * .63);
           if (enabled && row) {
             const freshness = Math.min(1, (treeFreshMs - (wall - row.received)) / 25000);
@@ -287,7 +283,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
       starMaterial.color.set(tint).multiplyScalar((largest ? 1.2 + Math.min(.75, Math.log10(1 + largest.amount) * .12) : .67) + spark * .85);
       const flash = Math.max(0, 1 - (now - midnightFlash) / 3000);
       if (flash) starMaterial.color.lerp(color.set('#fff9e7').multiplyScalar(3.2), flash);
-      star.visible = reveal >= .998 && !starDetached;
+      star.visible = !starDetached;
       if (now >= cardAt && (over || expanded)) {
         cardAt = now + 130;
         showCard();

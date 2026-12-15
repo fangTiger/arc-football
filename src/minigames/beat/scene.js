@@ -73,7 +73,7 @@ function keyTexture(letter, tint) {
   }).texture;
 }
 
-export function createBeatScene(container, spaceLabel) {
+export function createBeatScene(container, spaceLabel, winter) {
   const codes = ['D', 'F', spaceLabel, 'J', 'K'];
   const quality = getEngine().stats().quality;
   const high = quality === 'high', low = quality === 'low';
@@ -164,7 +164,27 @@ export function createBeatScene(container, spaceLabel) {
   const heads = noteBatch(rounded.clone(), new THREE.MeshStandardMaterial({
     color: '#fff', transparent: true, emissive: '#8a91ae', emissiveIntensity: .28, roughness: .31, metalness: .14,
   }));
-  const caps = noteBatch(ground.clone(), new THREE.MeshBasicMaterial({ transparent: true }));
+  const flake = winter && document.createElement('canvas');
+  if (flake) {
+    flake.width = flake.height = 96;
+    const ctx = flake.getContext('2d');
+    ctx.translate(48, 48);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 46);
+      ctx.moveTo(-10, 27); ctx.lineTo(0, 37); ctx.lineTo(10, 27); ctx.stroke();
+    }
+  }
+  const caps = noteBatch(ground.clone(), new THREE.MeshBasicMaterial({
+    transparent: true, ...(flake && { map: new THREE.CanvasTexture(flake) }),
+  }));
+  winter?.onDisable(() => {
+    caps.material.map?.dispose();
+    caps.material.map = null;
+    caps.material.needsUpdate = true;
+  });
   const bands = noteBatch(ground.clone(), new THREE.MeshBasicMaterial({ ...additive, opacity: .55 }));
   const bandCores = noteBatch(ground.clone(), new THREE.MeshBasicMaterial({ ...additive, opacity: .69 }));
   const noteHalos = !low && noteBatch(ground.clone(), new THREE.MeshBasicMaterial({ ...additive, opacity: .68, map: glowMap }));

@@ -55,6 +55,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   }
   const hall = buildHall(scene);
   const letter = makeLetter(scene);
+  let holidayPostage;
   const carryGlow = createGlow('#ffdb98', { size: 1.55, opacity: .65 });
   const trail = Array.from({ length: 7 }, (_, i) => {
     const glow = carryGlow.clone();
@@ -78,7 +79,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
     current = action;
     age = 0;
     inked = false;
-    letter.paint(action, false);
+    letter.paint(action, false, holidayPostage);
     letter.root.scale.setScalar(letterScale(action.amount));
     if (action.kind === 'out') sound('slide');
   }
@@ -86,7 +87,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   function outgoing(previous) {
     if (age >= stampAt && !inked) {
       inked = true;
-      letter.paint(current, true);
+      letter.paint(current, true, holidayPostage);
       sound('stamp');
     }
     const [x, y, z] = PRESS;
@@ -130,7 +131,7 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
   function incoming(previous) {
     if (age >= collectAt && !inked) {
       inked = true;
-      letter.paint(current, true);
+      letter.paint(current, true, holidayPostage);
     }
     if (previous < slotLightAt && age >= slotLightAt) slotFlash = .94;
     phase = age < collectAt ? 'carry' : age < slotAt ? 'deliver' : 'return';
@@ -171,6 +172,10 @@ export function createInterior({ engine, runtime, showDetail, showTab, markTrans
 
   return {
     scene, camera, ambient, grade, localize,
+    setHolidayPostage(painter) {
+      holidayPostage = painter;
+      if (current) letter.paint(current, inked, holidayPostage);
+    },
     apply(actions, next, { active: running }) {
       if (next.shift.start !== state?.shift.start) {
         queue.length = 0;

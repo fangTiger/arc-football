@@ -96,3 +96,9 @@ export function openVenueReport(report, { id, url } = {}) {
   bus.emit('report:card', card);
   return () => bus.emit('report:close-card', card);
 }
+
+export function openCoveredVenueReport(report, id, coverage) {
+  const read = typeof report === 'function' ? report : () => report;
+  const since = coverage.get(read().period?.start);
+  return openVenueReport(since == null ? read : () => ({ ...read(), coverageSince: since }), { id });
+}

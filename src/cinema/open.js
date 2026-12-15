@@ -28,3 +28,9 @@ export function cinemaTool(id, context, signal) {
   button.onclick = () => playEpisodes(episodes, context);
   return button;
 }
+
+export function mountCinemaTool(id, context, signal, overlay) {
+  if (signal.aborted) return;
+  const tool = cinemaTool(id, context, signal);
+  if (tool) overlay.append(tool);
+}

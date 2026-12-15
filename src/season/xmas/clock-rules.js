@@ -33,8 +33,8 @@ export function localShow(date) {
   if (date >= christmas - 10_000 && date < christmas + 60_000) {
     return { kind: 'christmas', at: christmas, elapsed: date - christmas };
   }
-  if (date >= newYear - 60_000 && date < newYear + 6 * 3_600_000) {
-    return { kind: 'new-year', at: newYear, elapsed: date - newYear, replay: date >= newYear + 180_000 };
+  if (date >= newYear - 60_000 && date < newYear + 180_000) {
+    return { kind: 'new-year', at: newYear, elapsed: date - newYear };
   }
 }
 
@@ -106,4 +106,37 @@ export function boundaryProbe({ head, at, anchor, seconds, headers, tried }) {
   if (nearest && Math.abs(at - nearest.at) > 30_000) candidates.reverse();
   return candidates.find(height => height >= 0 && height <= head && !tried.has(height))
     ?? (!nearest && !tried.has(head) ? head : undefined);
+}
+
+// 链头批量到达时将已确认高度逐格播放。每次只返回一格，供画面和声音同步。
+export function createMidnightCountdown({ head, now }) {
+  let height = head, target = head, lastAdvance = now, nextAt = now;
+  let n = 10, seconds = false;
+  function fallback(at) {
+    seconds = true;
+    nextAt = at + 1000;
+  }
+  return {
+    get seconds() { return seconds; },
+    feed({ head: next, rpcOk }, at) {
+      if (seconds) return;
+      if (rpcOk === false) { fallback(at); return; }
+      if (!(Number.isSafeInteger(next) && next > 0)) return;
+      if (height == null || next < height) height = target = next;
+      if (next > target) { target = next; lastAdvance = at; }
+    },
+    next(at) {
+      if (!n) return;
+      if (!seconds && height === target && at - lastAdvance >= 4500) fallback(at);
+      if (at < nextAt) return;
+      if (seconds) {
+        nextAt = at + 1000;
+        return { n: n-- };
+      }
+      if (height < target) {
+        nextAt = at + 240;
+        return { n: n--, block: ++height };
+      }
+    },
+  };
 }

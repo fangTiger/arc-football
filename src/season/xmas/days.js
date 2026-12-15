@@ -195,7 +195,7 @@ export function mountXmasDays({ scene, world, hud, net, tree, winter, feed, stor
     readDate();
     winter.daylight = moment.newYear && currentDate.getHours() < 10;
     winter.fresh = moment.morning;
-    if (!document.body.classList.contains('xmas-staging')) farewell.update(moment, currentDate, now, allowed());
+    farewell.update(moment, currentDate, now, allowed());
     for (const [address, at] of addresses) if (at < +currentDate - 60_000) addresses.delete(address);
     twelve.update(moment.twelve, now, addresses.size);
     const state = feed();

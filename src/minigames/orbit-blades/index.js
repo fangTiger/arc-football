@@ -39,7 +39,7 @@ export function mount(container, ctx) {
   const ui = createUi(container, ctx.lang, { pause: togglePause, resume, back, restart, reduced: updateReduced });
   const { root, words } = ui;
   root.dataset.reduced = String(reduced);
-  const scene = createScene(root, ui.labels, params.get('quality') !== 'low', () => { dirty = true; });
+  const scene = createScene(root, ui.labels, params.get('quality') !== 'low', () => { dirty = true; }, ctx.holidaySkin);
   const audio = createSynth(ctx);
   const feed = createOrbitFeed(ctx);
   const best = createBestScore(ID);

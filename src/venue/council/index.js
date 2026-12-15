@@ -43,12 +43,18 @@ export async function loadCouncil(net) {
           scene.paint(state);
           const animate = live && block.at >= period.current.start;
           scene.move(previous, block, state.seats, animate);
+          if (live) for (const observed of blocks) {
+            if (observed.height > (previous?.height ?? -1) && observed.at >= period.current.start) {
+              bus.emit('season:council-block', observed);
+            }
+          }
           if (animate && previous && previous.proposer !== block.proposer) bus.emit('market:sound', { place: 'council', kind: 'councilGavel' });
         },
         onStatus: refreshHud,
       });
       return {
         ...scene,
+        seasonCouncil: () => state,
         resetHudOnSuspend: true,
         mountHud(overlay) {
           notice = document.createElement('p');

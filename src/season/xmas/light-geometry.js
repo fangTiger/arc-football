@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DISTRICTS } from '../../world/catalog.js';
-import { districtOf, PARK } from '../../world/world.js';
+import { districtOf } from '../../world/world.js';
 import { residentialStyle } from '../../world/street-style.js';
 import { ADVENT_DISTRICTS } from './light-state.js';
 
@@ -10,8 +10,8 @@ const gold = new THREE.Color('#ffc979').toArray();
 const brass = new THREE.Color('#b78d5e').toArray();
 const warm = new THREE.Color('#ffe3b0').toArray();
 
-export const decoration = { trim: 0, bulb: 1, fuse: 2, window: 3, apartment: 4 };
-const { trim, bulb, fuse, window: windowType, apartment } = decoration;
+export const decoration = { trim: 0, bulb: 1, window: 3, apartment: 4 };
+const { trim, bulb, window: windowType, apartment } = decoration;
 const lerp = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
 const tintLight = district => new THREE.Color('#ffe3b0').lerp(new THREE.Color(DISTRICTS[district].color), .13).toArray();
 
@@ -156,23 +156,7 @@ function apartmentWindows(batch, building) {
   }
 }
 
-function fuseLine(batch, district, clearance) {
-  const start = [PARK.cx, 2.4, PARK.cz], [x, z] = DISTRICTS[district].label;
-  const end = [x, 2.4, z];
-  const length = Math.hypot(x - PARK.cx, z - PARK.cz);
-  const steps = Math.ceil(length / 13);
-  let edge = start;
-  // 引信在城区边界止步，建筑占地处留空并在另一侧继续。
-  for (let i = 0; i <= steps; i++) {
-    const p = lerp(start, end, i / steps);
-    if (i && districtOf(p[0], p[2]) === district) { edge = p; break; }
-    edge = p;
-    if (clearance(p[0], p[2]) > 1.5) batch.lantern(p, .37, warm, [fuse, 0, 0, 3.2]);
-  }
-  return edge;
-}
-
-export function cityDecorations({ lamps, lampRanges, lots, clearance }, apartments) {
+export function cityDecorations({ lamps, lampRanges, lots }, apartments) {
   const batches = Object.fromEntries(ADVENT_DISTRICTS.map(id => [id, lightGeometry()]));
   const colors = Object.fromEntries(ADVENT_DISTRICTS.map(id => [id, tintLight(id)]));
   for (const { road, start, end, sides } of lampRanges) {
@@ -199,7 +183,7 @@ export function cityDecorations({ lamps, lampRanges, lots, clearance }, apartmen
     }
   });
   apartmentWindows(batches.civic, apartments);
-  return ADVENT_DISTRICTS.map(id => ({ id, batch: batches[id], edge: fuseLine(batches[id], id, clearance) }));
+  return ADVENT_DISTRICTS.map(id => ({ id, batch: batches[id] }));
 }
 
 export function tunnelGeometry(gates) {

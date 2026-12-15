@@ -22,7 +22,7 @@ export function mount(container, ctx) {
   const { signal } = ctx;
   const input = container.closest('dialog') ?? container;
   const ui = createBeatUi(container, ctx.lang);
-  const scene = createBeatScene(ui.root, ui.words.space);
+  const scene = createBeatScene(ui.root, ui.words.space, ctx.holidaySkin);
   const down = new Map();
   const pressed = new Uint8Array(LANES);
   const missedReleases = new Set();

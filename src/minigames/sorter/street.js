@@ -197,7 +197,7 @@ export function plaque(parent, width, height, label, color) {
   return { face, paint };
 }
 
-export function buildMailboxes(scene, labels) {
+export function buildMailboxes(scene, labels, winter) {
   const metal = new T.MeshLambertMaterial({ color: '#293e47' });
   const barrel = new T.CylinderGeometry(.79, .83, 1.6, 16);
   const lid = new T.SphereGeometry(.86, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -231,8 +231,16 @@ export function buildMailboxes(scene, labels) {
     const glow = new T.MeshBasicMaterial({ color: ink });
     const root = new T.Group(); scene.add(root); root.position.set(x, 0, z);
     mesh(root, cube, metal, 0, .16, 0, 1.9, .31, 1.6);
-    mesh(root, barrel, body, 0, 1.07, 0);
-    mesh(root, lid, body, 0, 1.87, 0, 1, .51, 1);
+    const standard = [mesh(root, barrel, body, 0, 1.07, 0), mesh(root, lid, body, 0, 1.87, 0, 1, .51, 1)];
+    if (winter?.enabled()) {
+      const chimney = new T.Group();
+      root.add(chimney);
+      mesh(chimney, cube, body, 0, 1.05, 0, 1.50, 1.65, 1.44);
+      mesh(chimney, cube, metal, 0, 1.92, 0, 1.8, .24, 1.72);
+      mesh(chimney, cube, metal, 0, 2.07, 0, 1.10, .085, .90);
+      standard.forEach(part => { part.visible = false; });
+      winter.onDisable(() => { chimney.removeFromParent(); standard.forEach(part => { part.visible = true; }); });
+    }
     mesh(root, cube, metal, 0, 1.56, .68, 1.22, .32, .37);
     mesh(root, cube, glow, 0, 1.75, .83, 1.32, .085, .3);
     const { face } = plaque(root, 1.6, .64, String(i + 1).padStart(2, '0'), ink);

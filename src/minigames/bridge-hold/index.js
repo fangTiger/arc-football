@@ -247,7 +247,7 @@ export async function mount(container, ctx) {
     ctx.signal.addEventListener('abort', dispose, { once: true });
     signal.throwIfAborted();
     teacher = createUTeacher({ scale: .86 });
-    scene = createScene(ui.stage, copy, ctx.lang, reduced, seed, teacher);
+    scene = createScene(ui.stage, copy, ctx.lang, reduced, seed, teacher, ctx.holidaySkin?.enabled);
     feed = startFeed(ctx, game.offerWhale);
     observer = new ResizeObserver(() => {
       scene.resize();

@@ -86,11 +86,9 @@ function start(t) {
 const season = enabled => bus.emit('season:state', { enabled, phase: 'advent' });
 
 test('雪橇铃只在起飞时响，短时间连发共用限频，静音后停止', t => {
-  const { audio, carol, sources, ctx } = start(t);
+  const { audio, sources, ctx } = start(t);
   audio.enable(true);
   season(true);
-  carol.prepareCeremony('full');
-  bus.emit('season:ceremony', { type: 'armed' });
   const bells = () => sources.filter(source => Math.abs(source.buffer?.duration - .168) < .001).length;
   const baseline = bells();
   const send = type => bus.emit('season:sleigh', { type, amount: 100_000 });
@@ -139,25 +137,14 @@ test('城市音乐服从季节、声音、音乐、播片、场所和页面可�
   }
 });
 
-test('点灯开场随倒数上行，跳过立即进入鸟瞰背景乐，树灯限频', t => {
+test('节日颂歌随首次声音解锁开始，树灯钟琴独立限频', t => {
   const { audio, ctx, sources, advance, snapshot } = start(t);
   season(true);
-  bus.emit('season:ceremony', { type: 'armed' });
   assert.equal(snapshot().muted, true);
   audio.enable(true);
-  const firstCount = sources.length;
-  assert.ok(firstCount > 8);
   advance(.1);
-  bus.emit('season:ceremony', { type: 'tick', n: 10 });
-  const low = sources.at(-1).buffer;
-  bus.emit('season:ceremony', { type: 'tick', n: 1 });
-  const high = sources.at(-1).buffer;
-  assert.ok(low && high && low !== high);
-  bus.emit('season:ceremony', { type: 'lit' });
-  assert.equal(sources.at(-1).type, 'sawtooth');
-  assert.equal(snapshot().track, 'O Tannenbaum');
-  bus.emit('season:ceremony', { type: 'skip' });
-  advance(.1);
+  assert.equal(snapshot().muted, false);
+  assert.ok(snapshot().voices > 0);
   const before = sources.length;
   for (let i = 0; i < 20; i++) bus.emit('season:tree', { type: 'light', amount: 50_000 });
   assert.equal(sources.length, before + 1);
@@ -180,28 +167,14 @@ test('初始快照和卸载支持懒加载挂接与清理', t => {
   assert.equal(snapshot().voices, 0);
 });
 
-test('开场准备阶段只有原有环境声，结束和跳过都会立即回到背景乐', t => {
-  const { audio, carol, advance, snapshot, sources, reverbs } = start(t);
+test('节日颂歌没有开场门控或专用音效', t => {
+  const { audio, carol, snapshot, sources } = start(t);
   season(true);
-  assert.equal(typeof carol.prepareCeremony, 'function');
-  carol.prepareCeremony();
   audio.enable(true);
   const before = sources.length;
-  advance(1.4);
-  assert.equal(snapshot().muted, true);
-  assert.equal(sources.length, before);
+  assert.equal(typeof carol.prepareCeremony, 'undefined');
   bus.emit('season:ceremony', { type: 'armed' });
-  assert.ok(sources.length > before);
-  const preludeReverb = reverbs.at(-1);
-  bus.emit('season:ceremony', { type: 'skip' });
-  assert.equal(preludeReverb.disconnect.mock.callCount(), 1);
+  bus.emit('season:ceremony', { type: 'tick', n: 10 });
+  assert.equal(sources.length, before);
   assert.equal(snapshot().muted, false);
-
-  carol.prepareCeremony();
-  bus.emit('season:ceremony', { type: 'lit' });
-  assert.equal(sources.at(-1).type, 'sawtooth');
-  bus.emit('season:ceremony', { type: 'done' });
-  advance(.1);
-  assert.equal(snapshot().muted, false);
-  assert.ok(snapshot().voices > 0);
 });

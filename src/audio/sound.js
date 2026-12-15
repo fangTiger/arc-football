@@ -751,12 +751,12 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     /** 录屏用：返回混音总输出的 MediaStream（与扬声器听到的一致） */
     tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); analyser.connect(d); return d.stream; },
     /** 城市声效接同一场景混音。只有用户操作时可请求解锁，静音偏好优先。 */
-    citySfxOutput(unlock = false) {
-      if (!soundPref || place !== 'map') return null;
+    citySfxOutput(unlock = false, target = 'map') {
+      if (!soundPref || place !== (target === 'yule' ? 'map' : target)) return null;
       if (unlock && !running) {
         try { enable(true); } catch { return null; }
       }
-      return running ? cityOutput : null;
+      return running ? target === 'map' ? cityOutput : { context: ctx, destination: master } : null;
     },
     /** 订阅城市音乐资格，跟随场景、偏好、放映和音频上下文。 */
     onCityMusicChange(listener) {

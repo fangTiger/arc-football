@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lang } from '../../world/i18n-city.js';
+import { cranberry, dressSolids, evergreen, pine, warm, wreath } from '../../season/xmas/dress-geometry.js';
 import { getSeasonState } from '../../season/state.js';
 import { buildMarketCabins, christmasMarketName, marketSign } from '../../season/xmas/market-geometry.js';
 import { batch, cube, disposeMarket, instance, mesh, sparkField, surface } from '../market-scene.js';
@@ -47,11 +48,36 @@ function steamField(root) {
   };
 }
 
+function marketLights(root) {
+  const garland = dressSolids(), palette = ['#ffe1b8', '#ffca88', warm];
+  const bulbs = batch(root, new THREE.OctahedronGeometry(), new THREE.MeshBasicMaterial({ color: '#fff' }), 450);
+  const add = ([x, y, z], r, tint) => instance(bulbs, bulbs.count, x, y, z, r, r * 1.4, r, tint);
+  for (let lane = 0; lane < 12; lane++) {
+    const depth = 7 - lane * 3.7;
+    const at = t => [-7.7 + 15.4 * t, 7.65 - 4.8 * t * (1 - t), depth + (t - .5) * (lane % 2 ? 3.3 : -3.3)];
+    for (let i = 0; i <= 28; i++) {
+      const [x, y, z] = at(i / 28);
+      add([x, y - .15, z], .077 + (i % 5 === 2 ? .038 : 0), palette[i % palette.length]);
+      if (lane % 2 === 0) {
+        garland.piece('round', [x, y + .01, z], [.36, .12 + .04 * (i % 2), .16], i % 2 ? pine : evergreen);
+        if (i % 5 === 1) garland.piece('round', [x, y, z + .14], [.09, .07, .10], cranberry);
+      }
+    }
+    if (lane % 2 === 0) {
+      const [x, y, z] = at(.5);
+      wreath(garland, add, (u, v, w) => [x + u, y - .53 + v, z + w], .47);
+    }
+  }
+  garland.mount(root);
+  return bulbs.count;
+}
+
 export function mountMarketDressing({ interior }) {
   const root = new THREE.Group();
   root.name = 'christmas-market-interior';
   interior.scene.add(root);
 
+  const hangingLights = marketLights(root);
   const cabins = buildMarketCabins(root, 17);
   const steam = steamField(root), embers = sparkField(root, 768);
   const mugs = batch(root, new THREE.CylinderGeometry(.071, .056, .13, 9), surface('#b38c6e'), 40);
@@ -120,9 +146,10 @@ export function mountMarketDressing({ interior }) {
       prop.set(.11, 1.33, .07).applyMatrix4(actor.root.matrixWorld);
       instance(scarves, scarves.count, prop.x, prop.y, prop.z, .068, .17, .046, scarf, actor.root.rotation.y, .16);
     },
-    snapshot: () => ({ stalls, steam: steamCount, embers: emberCount, ribbons: ribbon.count / 2 }),
+    snapshot: () => ({ stalls, hangingLights, steam: steamCount, embers: emberCount, ribbons: ribbon.count / 2 }),
   };
   interior.setSeasonDressing(dressing);
+  interior.warmSeason?.(root);
   return () => {
     interior.setSeasonDressing(undefined);
     root.removeFromParent();

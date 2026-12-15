@@ -65,7 +65,7 @@ export function makeLetter(scene, { textureScale = 1, paper = false } = {}) {
   }), 0, 0, .013, 1.35, .844);
   mesh(root, cube, surface('#9f7c59'), 0, 0, 0, 1.36, .852, .024);
   root.visible = false;
-  return { root, face, paint(action, marked) {
+  return { root, face, paint(action, marked, holidayPostage) {
     texture.redraw((ctx, w, h) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -89,7 +89,8 @@ export function makeLetter(scene, { textureScale = 1, paper = false } = {}) {
       }
       ctx.strokeStyle = '#b6927244'; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(24, 382); ctx.lineTo(276, 222); ctx.lineTo(617, 382); ctx.stroke();
-      postage(ctx, action.category);
+      if (holidayPostage) holidayPostage(ctx, action);
+      else postage(ctx, action.category);
       if (!marked) {
         ctx.fillStyle = '#b3977f';
         for (const [i, width] of [255, 205, 134].entries()) ctx.fillRect(94, 154 + i * 41, width, 5);

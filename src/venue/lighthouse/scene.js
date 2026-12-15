@@ -234,7 +234,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
     const actions = state?.recentActions ?? [];
     const last = actions.at(-1);
     const minutes = last ? Math.max(0, Math.floor((Date.now() - last.at) / 60_000)) : null;
-    const key = [last, actions.length, minutes, quietText, lang()];
+    const key = [last, actions.length, minutes, quietText, lang(), runtime.seasonLog];
     if (lastPage?.every((value, i) => value === key[i])) return;
     lastPage = key;
     room.readout.redraw((ctx, w, h) => {
@@ -249,7 +249,12 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
         const y = 275 + 79 * i;
         ctx.fillStyle = ['#375075', '#403525', '#8a5119'][['blue', 'white', 'gold'].indexOf(action.tier)];
         ctx.fillText(`${formatAmount(action.amount)} ${action.symbol}  ·  ${t(action.landing.place === 'sea' ? 'lhSea' : 'cityPlace_' + action.landing.place)}`, 51, y, 920);
-        ctx.fillRect(51, y + 16, w - 102, 2);
+        if (runtime.seasonLog) {
+          ctx.save();
+          ctx.font = '29px Georgia, serif';
+          ctx.fillText(runtime.seasonLog(), 51, y + 36, 920);
+          ctx.restore();
+        } else ctx.fillRect(51, y + 16, w - 102, 2);
       });
     });
   }
@@ -266,6 +271,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
   return {
     get scene() { return loan?.scene; },
     get facilitiesRoot() { return room?.group; },
+    setHolidayLog(label) { runtime.seasonLog = label; },
     returnFocus: city.parkedFocus,
     camera, ambient, grade,
     interaction: {

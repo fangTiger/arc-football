@@ -136,6 +136,7 @@ export function createInterior({ engine, showDetail, markTransaction, enrich, ap
   return {
     scene, camera, ambient, grade: GRADE,
     facilityRoots: { crane: crane.gantry },
+    seasonCargo: [crane.box, crane.staged],
     ambientHint: () => dockLegendLabels().join(' · '),
     apply(actions, next, { active } = {}) {
       if (next === state) return;

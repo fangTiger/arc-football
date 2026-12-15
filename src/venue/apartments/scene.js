@@ -188,7 +188,7 @@ export function createInterior({ markTransaction, showDetail }) {
   const colour = new THREE.Color(), haloTint = new THREE.Color(), p = new THREE.Vector3();
   const goal = new THREE.Vector3(), aim = new THREE.Vector3();
   const cameraTarget = look.clone();
-  let now = performance.now(), last, follow, nextWave = 0, move, notice, nextFade = 0;
+  let winter = false, now = performance.now(), last, follow, nextWave = 0, move, notice, nextFade = 0;
 
   let recent = [];
   const ambient = createAmbient({ scene, seed: 203, baseline: 16, minimum: 8, minimumTraffic: 6, recent: () => recent,
@@ -292,7 +292,8 @@ export function createInterior({ markTransaction, showDetail }) {
       const age = now - flash.at;
       // 失败只闪三次。成功先保持三秒，随后平滑减弱。
       const pulse = flash.red
-        ? (age < 1470 ? Math.sin(Math.PI * (age % 490) / 490) ** 2 : 0)
+        ? (winter ? 1 - THREE.MathUtils.smoothstep(age, 0, 530)
+          : age < 1470 ? Math.sin(Math.PI * (age % 490) / 490) ** 2 : 0)
         : 1 - THREE.MathUtils.smoothstep(age, 3000, 4650);
       windows.setColorAt(slot, baseTint(slot, wallTime).lerp(flash.red ? failure : success, pulse));
       if (age >= (flash.red ? 1470 : 4650)) flashes.delete(slot);
@@ -342,6 +343,8 @@ export function createInterior({ markTransaction, showDetail }) {
 
   return {
     scene, camera, ambient, grade: { ...VENUE_GRADE, exposure: 1.08, vig: .54, bloom: [.25, .37, .86] },
+    setHolidayWindows(active) { winter = active; },
+    seasonVan: van,
     interaction: {
       targets: () => [...(flashes.size ? [windows] : []), ...(move && van.visible ? [van] : [])],
       resolve: hit => hit.object === windows

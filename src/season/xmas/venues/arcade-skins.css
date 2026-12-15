@@ -1,0 +1,22 @@
+.minigame[data-xmas-game] .xmas-cabinet-title {
+  color: #e9c697;
+  font: .85rem Georgia, serif;
+  letter-spacing: .035em;
+}
+.minigame[data-xmas-game=bridge-hold] .minigame-content::after {
+  position: absolute;
+  pointer-events: none;
+  inset: 9% 0 3%;
+  content: '';
+  background-image: radial-gradient(circle at 15% 40%, #cde2f2b0 0 1px, transparent 1.5px),
+     radial-gradient(circle at 43% 28%, #e7f5fff0 0 1.2px, transparent 1.8px),
+     radial-gradient(circle at 78% 76%, #d4e6f4a0 0 1px, transparent 1.5px);
+  background-size: 115px 144px, 85px 133px, 210px 159px;
+  animation: xmas-game-flurries 9s linear infinite;
+}
+@keyframes xmas-game-flurries {
+  to { background-position: 115px 144px, 85px 133px, 210px 159px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .minigame[data-xmas-game=bridge-hold] .minigame-content::after { animation: none; }
+}

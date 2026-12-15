@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { batch, instance, mesh, sign, surface } from '../../venue/market-scene.js';
 import { lang } from '../../world/i18n-city.js';
 import { LAYOUT } from '../../world/catalog.js';
+import { christmasBulb, cranberry, dressLights, dressSolids, evergreen, litPine, pine, timber, wreath } from './dress-geometry.js';
 
 export const christmasMarketName = () => lang() === 'zh' ? '圣诞市集' : 'Christmas Market';
 
@@ -167,4 +168,46 @@ export function marketSign(root, x, y, z, w, h, title, size = 77) {
   const board = sign(root, w, h, x, y, z, { fill: '#392a24', ink: '#ffdfad', border: '#b08759', size });
   board.paint(title);
   return board;
+}
+
+// 窄进深的人字木门头。屋檐沿入口布置，保留广场与木质旋转塔之间的视线。
+export function buildMarketGateway(root) {
+  const z = 31;
+  const wood = surface('#805435', { emissive: '#805435', emissiveIntensity: .58 });
+  const trim = surface('#ac7a50', { emissive: '#936246', emissiveIntensity: .40 });
+  const pale = new THREE.MeshBasicMaterial({ color: '#c3d4df' });
+  const block = new THREE.BoxGeometry();
+  for (const side of [-1, 1]) {
+    mesh(root, block, wood, side * 9, 5.05, z, 1.32, 9.10, 1.70);
+    mesh(root, block, trim, side * 9, 1.05, z, 1.85, 1.18, 2.17);
+    mesh(root, block, trim, side * 9, 8.47, z, 1.66, .35, 2.03);
+    mesh(root, block, wood, side * 7.4, 7.34, z, .66, 4.7, 1.02).rotation.z = -side * .76;
+    mesh(root, block, wood, side * 5.14, 11.64, z, 11.26, .68, 4.42).rotation.z = -side * .30;
+    mesh(root, block, pale, side * 5.18, 12.04, z, 11.26, .26, 4.52).rotation.z = -side * .30;
+  }
+  mesh(root, block, wood, 0, 9.6, z, 19.6, .88, 1.82);
+  mesh(root, block, trim, 0, 9.22, z + .72, 18.5, .15, .35);
+  const solids = dressSolids(), bulbs = [];
+  const emit = (point, size, color) => bulbs.push({ point, size, color, threshold: 0 });
+  for (let i = 0; i < 44; i++) {
+    const x = (i - 21.5) * .46;
+    const y = 9.28 - .68 * Math.sin(Math.PI * i / 43) ** 2;
+    solids.piece('round', [x, y + .21, z + 1.03], [.47, .32 + .1 * (i % 2), .38], i % 2 ? evergreen : pine);
+    if (i % 4 === 1) solids.piece('round', [x, y, z + 1.36], [.14, .14, .14], cranberry);
+    emit([x, y - .13, z + 1.38], .14, christmasBulb(i));
+  }
+  for (const side of [-1, 1]) {
+    wreath(solids, emit, (x, y, depth) => [side * 9 + x, 6.25 + y, z + .92 + depth], 1.24);
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 14.3;
+    solids.piece('box', [x, .83, z + .2], [2.4, .66, 2.4], timber);
+    litPine(solids, emit, x, 1.06, z + .2, 4.5);
+  }
+  solids.mount(root);
+  const { near, far } = dressLights(bulbs, { value: new THREE.Vector2(1.4, 1) });
+  root.add(near);
+  far.geometry.dispose();
+  far.material.dispose();
+  return marketSign(root, 0, 11.3, z + 2.36, 13.8, 2.03, christmasMarketName, 81);
 }

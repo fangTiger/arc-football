@@ -189,14 +189,16 @@ export function addTrees(scene, trees, { park = false } = {}) {
     color: park ? '#26382e' : '#183c2a', roughness: 1, flatShading: true,
     emissive: '#274632', emissiveIntensity: park ? 0 : .85,
   });
-  // 节日雪景：树冠朝上的面随全城积雪变白，避免地面变白后树冠成了一团团黑块。季外 uSnow 为 0，画面不变。
+  const dressed = { value: 0 };
+  // 常驻霜层与枝叶底色只由节日开关控制，积雪仍沿用全城天气。
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, snowUniforms());
-    shader.fragmentShader = snowGLSL + shader.fragmentShader.replace('#include <opaque_fragment>', `
-      if (uSnow > 0. || uWinterFrost > 0.) {
+    Object.assign(shader.uniforms, snowUniforms(), { uFestiveTree: dressed });
+    shader.fragmentShader = 'uniform float uFestiveTree;\n' + snowGLSL + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (uFestiveTree > 0.) {
         float crownTop = max(0., (vec4(normal, 0.) * viewMatrix).y);
-        float crownSnow = (uSnow * .9 + uWinterFrost * .25) * smoothstep(.05, .7, crownTop);
-        outgoingLight = mix(outgoingLight, snowTint(vec3(.06)), crownSnow);
+        float crownSnow = min(.9, .33 + uSnow * .65 + uWinterFrost * .25) * smoothstep(.11, .79, crownTop);
+        outgoingLight = mix(max(outgoingLight, vec3(.029, .075, .041) * (.7 + crownTop * .4)),
+          snowTint(vec3(.11)), crownSnow);
       }
       #include <opaque_fragment>`);
   };
@@ -204,6 +206,22 @@ export function addTrees(scene, trees, { park = false } = {}) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = rng(8);
   const tc = new THREE.Color(); // v8：第 5 个数 = 树冠提亮倍数（体育场广场的树被地灯 / 立面照亮，不是黑块）
   trees.forEach(([x, y, z, s, k = 1], i) => { q.setFromEuler(e.set(0, r() * 6.28, 0)); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)); m.setMatrixAt(i, m4); m.setColorAt(i, tc.setScalar(k)); });
+  m.userData.seasonGrove = {
+    trees, park, dressed,
+    replace(indices) {
+      const written = indices.map(index => {
+        const original = new THREE.Matrix4();
+        m.getMatrixAt(index, original);
+        m.setMatrixAt(index, original.clone().scale(new THREE.Vector3(0, 0, 0)));
+        return original;
+      });
+      m.instanceMatrix.needsUpdate = true;
+      return () => {
+        indices.forEach((index, i) => m.setMatrixAt(index, written[i]));
+        m.instanceMatrix.needsUpdate = true;
+      };
+    },
+  };
   scene.add(m); return trees.length;
 }
 /** 裙楼脚下沿街一圈暖光（商铺和路灯照亮的人行道），一个 InstancedMesh */

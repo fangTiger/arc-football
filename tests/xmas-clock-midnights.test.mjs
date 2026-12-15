@@ -20,13 +20,13 @@ test('降临门记录兼容旧版，拒绝预开并保留其他控制器写入',
   const storage = () => ({ getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) });
   const first = createSeasonStorage({ storage }), other = createSeasonStorage({ storage });
   const a = createClockStorage(first), b = createClockStorage(other);
-  assert.equal(first.mode(date(10)), 'short');
+  assert.deepEqual(first.get(date(10)), { v: 1 });
   assert.equal(a.openDoor(date(10), 11), false);
   assert.equal(a.openDoor(date(10), 9), true);
-  other.mark(date(11));
+  other.update(date(11), { daysRecap: { transfers: 1 } });
   assert.equal(a.openDoor(date(11), 11), true);
   assert.deepEqual(b.doors(date(11)), [9, 11]);
-  assert.equal(first.mode(date(11)), 'short');
+  assert.equal(first.get(date(11)).daysRecap.transfers, 1);
 });
 
 test('全球接力包括日期线、半点和四分之一时区，按实际午夜排序', () => {
@@ -39,12 +39,14 @@ test('全球接力包括日期线、半点和四分之一时区，按实际午�
   assert.ok(rounds.every((r, i) => !i || r.at > rounds[i - 1].at));
 });
 
-test('本地倒数按秒切换，元旦清晨可回放', () => {
+test('本地倒数按秒切换，元旦清晨不重复降球', () => {
   assert.equal(clock.localShow(date(24, 23, 59, 49)), undefined);
   assert.equal(clock.localShow(date(24, 23, 59, 50)).elapsed, -10_000);
   assert.equal(clock.localShow(date(25)).kind, 'christmas');
   assert.equal(clock.localShow(date(31, 23, 59)).elapsed, -60_000);
-  assert.equal(clock.localShow(new Date(2027, 0, 1, 5, 59)).replay, true);
+  assert.equal(clock.localShow(new Date(2027, 0, 1, 0, 2, 59)).kind, 'new-year');
+  assert.equal(clock.localShow(new Date(2027, 0, 1, 0, 3)), undefined);
+  assert.equal(clock.localShow(new Date(2027, 0, 1, 5, 59)), undefined);
   assert.equal(clock.localShow(new Date(2027, 0, 1, 6)), undefined);
 });
 

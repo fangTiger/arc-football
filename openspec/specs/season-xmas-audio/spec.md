@@ -33,15 +33,18 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 - **THEN** 节日声音保持静音
 
 ### Requirement: 开场与账本树发声
-系统 SHALL 根据 `season:ceremony` 播放八音盒前奏、随倒数上行的手铃与点亮时的铜管主句，并在结束或跳过时切入颂歌。系统 SHALL 为 `season:tree` 的亮灯事件限频播放轻柔、随金额变亮的钟琴音。
 
-#### Scenario: 完成点灯开场
-- **WHEN** 依次收到 `armed`、`tick`、`lit` 和 `done`
-- **THEN** 八音盒开头响一次，10 到 1 的手铃逐级上行，点亮后响铜管，结束后播放背景乐
+系统 SHALL 在节日开启且浏览器首次用户手势允许后，直接按照城市音乐门控播放颂歌。系统 SHALL 为 `season:tree` 的亮灯事件限频播放轻柔、随金额变亮的钟琴音。
 
-#### Scenario: 跳过与密集树灯
-- **WHEN** 收到 `skip`，随后短时间内收到多次树灯亮起
-- **THEN** 直接回到背景乐，树灯钟琴按限频规则播放
+#### Scenario: 进城后解锁声音
+
+- **WHEN** 用户进入节日城市并完成允许音频解锁的手势
+- **THEN** 在声音和音乐开关允许时开始播放城市颂歌
+
+#### Scenario: 密集树灯
+
+- **WHEN** 短时间内收到多次树灯亮起
+- **THEN** 树灯钟琴按限频规则播放
 
 ### Requirement: 调试快照
 系统 SHALL 通过 `window.__debug.carol()` 提供当前曲目、发声数、近期触发数和静音状态。

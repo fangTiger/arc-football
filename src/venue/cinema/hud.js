@@ -158,7 +158,7 @@ export function createProgram(context, selectEpisode) {
   }
 
   return {
-    root, toggle, highlight, refreshWatched, setExpanded, localize: paint,
+    root, toggle, selected: () => selected, highlight, refreshWatched, setExpanded, localize: paint,
     showFacility(note) {
       body.prepend(note);
       body.scrollTop = 0;

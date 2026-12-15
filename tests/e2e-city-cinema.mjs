@@ -62,7 +62,7 @@ export async function testCinema(test, open, settled) {
   await run('放映厅：地图入口、节目单和造币厂介绍', async (page, chunks) => {
     const requests = [];
     page.on('request', request => { if (/\.(mp4|vtt|jpg)$/.test(new URL(request.url()).pathname)) requests.push(request.url()); });
-    await open(page, '?place=map&lang=zh&capture=cinema');
+    await open(page, '?place=map&lang=zh&capture=cinema&season-date=2026-12-15T12:00:00');
     await settled(page, 'map');
     assert.equal(await page.title(), 'Night City · built on Arc');
     const favicon = await page.locator('link[rel=icon][type="image/svg+xml"]').evaluate(link => link.href);
@@ -77,7 +77,9 @@ export async function testCinema(test, open, settled) {
     await shot(page, 'map-overview');
     const pin = page.locator('.city-pin[data-place=cinema]');
     await pin.waitFor();
-    assert.equal(await page.locator('.city-pin:visible').count(), 24);
+    assert.equal(await page.locator('.city-pin[data-place]:visible').count(), 24);
+    await page.locator('.xmas-tree-label').waitFor({ state: 'visible' });
+    await page.locator('.xmas-star-label').waitFor({ state: 'visible' });
     assert.ok(![...chunks].some(path => /\/assets\/(cinema|player|poster)-/.test(path)));
     await pin.click();
     const intro = page.locator('.city-panel');
@@ -339,6 +341,8 @@ export async function testCinema(test, open, settled) {
     const requests = await serveMedia(page);
     await open(page, '?place=cinema&ep=' + episode + '&lang=en');
     await settled(page, 'cinema');
+    await page.locator('.cinema-advent').waitFor();
+    assert.equal(await page.locator('.cinema-yule-channel').count(), 0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const player = page.locator('.cinema-player');
     await player.waitFor();

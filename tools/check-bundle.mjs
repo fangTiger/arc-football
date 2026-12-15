@@ -174,6 +174,15 @@ const bazaarEntry = 'src/venue/bazaar/index.js';
 assert.ok(manifest[bazaarDressing]?.isDynamicEntry && manifest[bazaarEntry].dynamicImports?.includes(bazaarDressing)
   && !weatherBase.includes(manifest[bazaarDressing].file) && !xmasAssets.has(manifest[bazaarDressing].file)
   && !related(bazaarEntry).includes(manifest[bazaarDressing].file), '市集室内陈设须在节日进场时单独加载');
+const holidayRooms = 'mint bridge dock exchange fx vault lighthouse vending launchpad keys gold apartments workshop lending agents gallery post council cinema arcade newsstand'.split(' ');
+const preloadedVenueAssets = Object.values(JSON.parse(readFileSync(new URL('venue-assets.json', dist), 'utf8'))).flat();
+const festivePreloads = new Set([...JSON.parse(xmasManifest), ...preloadedVenueAssets, ...weatherBase]);
+for (const id of holidayRooms) {
+  const room = manifest['src/season/xmas/venues/' + id + '.js'];
+  assert.ok(room?.isDynamicEntry && !festivePreloads.has(room.file), id + ' 的室内节日陈设须在节日进场时下载');
+}
+const yule = manifest['src/season/xmas/yule.js'];
+assert.ok(yule?.isDynamicEntry && !festivePreloads.has(yule.file), '壁炉渲染须在打开后下载');
 budget('雨幕与远雷按需分块', related(weatherEffects, [...weatherBase, ...weatherFiles]), 1_600);
 // 变更前以同一工具链测得首包 219,770 B gzip。
 assert.ok(initial.reduce((sum, file) => sum + size(file), 0) - 219_770 <= 3_000 + xmasShellBudget, '城市天气首包增量超出 3 kB gzip');

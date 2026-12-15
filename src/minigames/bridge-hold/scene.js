@@ -143,7 +143,7 @@ function teethGeometry() {
   return geometry;
 }
 
-export function createScene(stage, copy, lang, reduced, seed, teacher) {
+export function createScene(stage, copy, lang, reduced, seed, teacher, winter) {
   const renderer = new T.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(NIGHT);
   const scene = new T.Scene();
@@ -714,18 +714,19 @@ export function createScene(stage, copy, lang, reduced, seed, teacher) {
     bullets, beams, trails, sparks, rain, debris, gatePanels, gateLamps, world.deck, world.lampSpots, world.beacons, world.navigation];
 
   function drawBridge() {
+    const ice = winter?.();
     const offset = runTime * 9 % 16;
     world.waterLights.position.z = Math.sin(time * .29) * .88;
     world.waterLights.position.x = Math.sin(time * .21) * .28;
     for (let i = 0; i < 13; i++) {
       const z = 13 - i * 8 + offset;
-      instance(world.deck, 0, -.26, z, BRIDGE_WIDTH, .42, 8.02, 0, i % 2 ? 0x222437 : 0x25283e);
+      instance(world.deck, 0, -.26, z, BRIDGE_WIDTH, .42, 8.02, 0, ice ? (i % 2 ? 0x41677c : 0x466b7c) : (i % 2 ? 0x222437 : 0x25283e));
       instance(world.deck, 0, -.044, z - 4, 15.1, .019, .082, 0, 0x121a31);
       instance(world.deck, 0, -.036, z, .092, .032, 3.5, 0, 0xa48765);
       for (const side of SIDES) {
         instance(world.deck, side * 7.14, -.037, z, .081, .031, 8.02, 0, 0x74738a);
         instance(world.deck, side * 7.50, .47, z, .23, .28, 8.02, 0, 0x40405c);
-        instance(world.deck, side * 7.47, .63, z, .105, .074, 7.94, 0, 0xe1ad63);
+        instance(world.deck, side * 7.47, .63, z, .105, .074, 7.94, 0, ice ? 0xd7e9ef : 0xe1ad63);
         instance(world.deck, side * 7.48, 1.04, z + 2.64, .20, 2.19, .21, 0, 0x77647a);
         if (i % 2) {
           instance(world.deck, side * 7.18, 2.12, z + 2.64, .73, .15, .38, 0, 0xffd897);

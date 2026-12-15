@@ -36,7 +36,7 @@ const bladeRings = Array.from({ length: MAX_KNIVES + 1 }, (_, count) => {
 
 export const bladeRing = count => bladeRings[count];
 
-function bladeGeometry() {
+function bladeGeometry(winter) {
   // 刀尖、刀脊、刃面、护手共用一个实例，局部 +Z 指向刀尖。
   const geometry = new BufferGeometry();
   const positions = [], colors = [];
@@ -53,6 +53,15 @@ function bladeGeometry() {
   face(0xffcc78, left, spine, right);
   face(0xf1ae53, [-.31, .02, -.23], [0, .11, -.6], [.31, .02, -.24]);
   face(0x748699, [-.12, .02, -.85], [.12, .02, -.85], [0, .11, -.35]);
+  if (winter) {
+    positions.length = colors.length = 0;
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3;
+      const point = (r, offset = 0) => [Math.sin(angle + offset) * r, .045, Math.cos(angle + offset) * r];
+      face(0xd1e6f9, point(1.03), point(.24, -.44), point(.24, .44));
+      for (const side of [-1, 1]) face(0xa0cbe6, point(.83, side * .34), point(.37, side * .15), point(.57, side * .055));
+    }
+  }
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   // 平面落刀也从俯视角可见，校正多边形的可见面。
@@ -118,7 +127,7 @@ function lightPool(ctx, size) {
   ctx.fillRect(0, 0, size, size);
 }
 
-export function createScene(root, labels, high, onResize) {
+export function createScene(root, labels, high, onResize, winter) {
   const renderer = new WebGLRenderer({ antialias: high, alpha: false, powerPreference: 'high-performance' });
   const scene = new Scene();
   scene.background = new Color(0x080e1d);
@@ -282,8 +291,9 @@ export function createScene(root, labels, high, onResize) {
   update(signs, signPositions.length);
   let signTick = -1;
 
-  const knives = batch(own(bladeGeometry()), own(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })),
+  const knives = batch(own(bladeGeometry(Boolean(winter))), own(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })),
     MAX_DROPS * 3 + (MAX_AI + 1) * MAX_KNIVES, true);
+  winter?.onDisable(() => { knives.geometry = own(bladeGeometry(false)); });
   const sparks = batch(cubes, basic, FX_LIMIT, true);
   const glints = batch(glowPlane, glow, MAX_DROPS + MAX_AI + 1, true);
   const botGeometry = own(new CylinderGeometry(1, 1, .42, 10).rotateX(Math.PI / 2));

@@ -6,7 +6,6 @@ import { createSeasonStorage } from '../src/season/storage.js';
 import { snowDepth } from '../src/season/xmas/snow.js';
 import { weatherStyle } from '../src/world/city-weather-state.js';
 import { createTreeLedger } from '../src/season/xmas/ledger.js';
-import { createCeremonyCountdown } from '../src/season/xmas/countdown.js';
 
 const at = (month, day, hour = 0) => new Date(month === 1 ? 2027 : 2026, month - 1, day, hour);
 const memory = () => {
@@ -55,16 +54,17 @@ test('节日运行时发布当前态，URL 优先且关闭偏好只对各自会�
   assert.equal(states.length, 3);
 });
 
-test('本地仪式记录区分首访、同日和之后的日期并清理过期季节', () => {
-  const storage = memory();
+test('旧季节存档移除开场字段，保留已打开的门与回顾，过期存档清理', () => {
+  const storage = memory(), key = 'arc-xmas-2026';
   const record = createSeasonStorage({ storage: () => storage, now: () => at(12, 24) });
-  assert.equal(record.mode(at(12, 24)), 'full');
-  record.mark(at(12, 24));
-  assert.equal(record.mode(at(12, 24, 23)), 'short');
-  assert.equal(record.mode(at(12, 25)), null);
-  assert.equal(JSON.parse(storage.getItem('arc-xmas-2026')).v, 1);
+  const expected = { v: 1, doors: [1, 2], daysRecap: { transfers: 42 } };
+  storage.setItem(key, JSON.stringify({ ...expected, ceremonySeen: true, ceremonyDay: '2026-12-15' }));
+  assert.deepEqual(record.get(at(12, 24)), expected);
+  assert.deepEqual(JSON.parse(storage.getItem(key)), expected);
+  record.update(at(12, 24), { twelve: [1] });
+  assert.deepEqual(record.get(at(12, 24)), { ...expected, twelve: [1] });
   createSeasonStorage({ storage: () => storage, now: () => new Date(2027, 1, 6) }).prune();
-  assert.equal(storage.getItem('arc-xmas-2026'), undefined);
+  assert.equal(storage.getItem(key), undefined);
 });
 
 test('积雪在最近一小时按天气积分，回放前后可独立重算', () => {
@@ -92,15 +92,4 @@ test('树只由唯一 USDC 转账点灯，最大金额在一小时后过期', ()
   assert.equal(ledger.read(now + 300_001).largest.amount, 12);
   assert.equal(ledger.read(now + 3_600_001).largest, undefined);
   assert.equal(ledger.read(+at(12, 25)).today, 0);
-});
-
-test('点灯倒数只使用观察到的新区块，断线后整秒且无块号', () => {
-  const countdown = createCeremonyCountdown({ head: 100, now: 0, connected: true });
-  countdown.feed({ head: 103, rpcOk: true }, 750);
-  assert.deepEqual([750, 1000, 1250].map(now => countdown.next(now)),
-    [{ n: 10, block: 101 }, { n: 9, block: 102 }, { n: 8, block: 103 }]);
-  countdown.feed({ head: 103, rpcOk: false }, 1300);
-  assert.equal(countdown.next(2299), undefined);
-  assert.deepEqual(countdown.next(2300), { n: 7 });
-  assert.deepEqual(countdown.next(3300), { n: 6 });
 });

@@ -6,8 +6,14 @@ export function openCabinet(entry, { lang, net, signal }, browser = window) {
   if (signal.aborted) return Promise.resolve(false);
   const url = new URL('play.html', browser.location.href);
   url.search = new URLSearchParams({ play: entry.id, lang, net });
+  const source = new URL(browser.location.href).searchParams;
+  if (entry.inline) {
+    for (const key of ['xmas', 'season-date']) if (source.has(key)) url.searchParams.set(key, source.get(key));
+    if (browser.document?.documentElement.dataset.season !== 'xmas' && browser.document?.body.classList.contains('venue-active')) {
+      url.searchParams.set('xmas', '0');
+    }
+  }
   if (entry.id === 'sorter') {
-    const source = new URL(browser.location.href).searchParams;
     for (const key of ['seed', 'capture']) if (source.has(key)) url.searchParams.set(key, source.get(key));
   }
   const token = browser.crypto.randomUUID();

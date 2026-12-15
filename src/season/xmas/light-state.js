@@ -1,7 +1,6 @@
 import { addressPlace } from '../../city/footprint.js';
 import { BRIDGE, LAYOUT } from '../../world/catalog.js';
 import { PARK } from '../../world/world.js';
-import { adventSundays, seasonWindow } from '../calendar.js';
 
 export const ADVENT_DISTRICTS = ['finance', 'harbor', 'market', 'civic'];
 export const TUNNEL_SPEED = 60;
@@ -9,15 +8,6 @@ export const WAVE_SLOTS = 256;
 export const WAVE_STEP = 100;
 const placements = new Map([...LAYOUT, BRIDGE].map(place => [place.id, place]));
 const flowWindow = 60_000;
-
-export function adventDates(date) {
-  return adventSundays(seasonWindow(date).year);
-}
-
-export function adventPower(date) {
-  const sundays = adventDates(date);
-  return Object.fromEntries(ADVENT_DISTRICTS.map((district, i) => [district, date >= sundays[i]]));
-}
 
 export function windowShare(activity, apartments) {
   return Math.min(.9, .13 + (apartments ? .17 * Math.log2(1 + Math.max(0, activity))

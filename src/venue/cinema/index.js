@@ -1,3 +1,4 @@
+import { playEpisodes } from '../../cinema/open.js';
 import { episodeBySlug } from '../../cinema/catalog.js';
 import { cinemaVisit } from '../../cinema/releases.js';
 import { defineVenue } from '../define.js';
@@ -25,6 +26,7 @@ export async function loadCinema() {
         };
         return {
           ...room,
+          seasonProgram: { program, context, play: ep => room ? screening.playEpisode(ep) : playEpisodes([ep], context) },
           mountHud(shell) {
             shell.classList.toggle('cinema-fallback', !room);
             shell.append(program.root, program.toggle, screening.root);

@@ -133,6 +133,11 @@ export function openMiniGame(entry, { lang, net, bus = pageBus, place, audio, ba
   if (inline) void Promise.resolve().then(async () => {
     if (signal.aborted) return;
     const game = await entry.inline();
+    const { getSeasonState } = await import('../season/state.js');
+    if (!signal.aborted && getSeasonState().enabled) {
+      const { decorateGame } = await import('../season/xmas/venues/arcade-skins.js');
+      if (!signal.aborted && getSeasonState().enabled) ctx.holidaySkin = decorateGame(entry.id, lang, dialog, signal);
+    }
     if (signal.aborted) return;
     const result = await game.mount(container, ctx);
     if (signal.aborted) result?.dispose();

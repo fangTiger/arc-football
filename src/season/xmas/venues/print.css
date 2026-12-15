@@ -1,0 +1,22 @@
+.xmas-news-edition {
+  width: 100%;
+  margin-bottom: .45rem;
+  padding: .55rem 1rem;
+  border: 1px solid #97764e;
+  border-radius: 4px;
+  background: #2c2222;
+  color: #f2d3a3;
+  font-family: Georgia, serif;
+  pointer-events: auto;
+}
+.xmas-news-story {
+  max-width: min(33rem, calc(100vw - 2rem));
+  padding: clamp(1rem, 5vw, 3.2rem);
+  border: 4px double #82694c;
+  background: #e5d7bd;
+  color: #30271f;
+  font: 1.06rem/1.55 Georgia, serif;
+}
+.xmas-news-story::backdrop { background: #1c1312bb; }
+.xmas-news-story blockquote { margin-inline: 0; font-style: italic; }
+.xmas-news-story button { background: #523626; color: #ffedcf; padding: .4rem .8rem; border: 0; }

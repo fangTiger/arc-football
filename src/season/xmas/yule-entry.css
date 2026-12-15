@@ -1,0 +1,8 @@
+body[data-audio-place=map].city-active:not(.tv, .city-transition, .city-roaming) > #tools > #city-yule-entry {
+  display: inline-flex !important;
+  align-items: center;
+  color: #f5d5a1;
+  border-color: #9a704d80;
+  white-space: nowrap;
+}
+#city-yule-entry:disabled { opacity: .48; }

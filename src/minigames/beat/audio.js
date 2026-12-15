@@ -166,7 +166,10 @@ export function createBeatAudio(ctx) {
       const at = musicAt + step * unit;
       if (at >= stopAt - 1e-9 || at > now + LOOK_AHEAD) break;
       if (step >= 0) {
-        beat(Math.max(at, now), step, sections);
+        if (ctx.holidaySkin?.enabled()) {
+          const pitch = ctx.holidaySkin.jinglePitch(step);
+          if (pitch) tone(Math.max(at, now), { hz: midiToHz(pitch), duration: .24, peak: .115, type: 'triangle' }, accompaniment);
+        } else beat(Math.max(at, now), step, sections);
         scheduledSteps++;
         lastScheduledTime = LEAD_IN + step * unit;
       } else if (step % 8 === 0) {

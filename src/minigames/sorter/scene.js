@@ -65,8 +65,21 @@ export function deliveryFlight(from, box, p, point) {
     from.z + dz * p + dx / distance * sweep);
 }
 
-function mailTexture(seal) {
+function mailTexture(seal, winter) {
   return canvasTexture(128, 96, (g, w, h) => {
+    if (winter) {
+      g.fillStyle = seal ? '#d09237' : '#963e54';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f4d485';
+      g.fillRect(w * .40, 0, w * .13, h);
+      g.fillRect(0, h * .39, w, h * .17);
+      g.strokeStyle = '#f4d485';
+      g.lineWidth = 6;
+      for (const side of [-1, 1]) {
+        g.beginPath(); g.ellipse(w * .47 + side * 15, h * .47, 17, 9, side * .46, 0, TAU); g.stroke();
+      }
+      return;
+    }
     if (seal) {
       const foil = g.createLinearGradient(0, 0, w, h);
       foil.addColorStop(0, '#ffe17b'); foil.addColorStop(.29, '#fff4ac');
@@ -107,7 +120,7 @@ function stunStar() {
   return star.rotateX(-.88);
 }
 
-export function createSorterScene(container, labels, motionPreference) {
+export function createSorterScene(container, labels, motionPreference, winter) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sorter-canvas'; canvas.setAttribute('aria-hidden', 'true');
   const quality = matchMedia('(pointer: coarse), (max-width: 650px)').matches ? 'low' : getRenderQuality();
@@ -145,7 +158,7 @@ export function createSorterScene(container, labels, motionPreference) {
     const moon = new T.DirectionalLight('#ffeece', 1.55); moon.position.set(-7, 12, 8);
     scene.add(sky, moon);
     const { pavement, revealTrain } = buildStreet(scene, low);
-    const boxes = buildMailboxes(scene, labels), fleet = createFleet(scene);
+    const boxes = buildMailboxes(scene, labels, winter), fleet = createFleet(scene);
     const plates = createNameplates(scene, view, labels);
     const stars = batch(scene, stunStar(), new T.MeshBasicMaterial({ color: '#ffe85b',
       side: T.DoubleSide, depthTest: false, depthWrite: false }), 24);
@@ -156,7 +169,7 @@ export function createSorterScene(container, labels, motionPreference) {
     const shadows = batch(scene, flat, new T.MeshBasicMaterial({ map: spotMap, transparent: true,
       depthWrite: false, opacity: .68, color: '#090f1b' }), 1536);
     const face = new T.PlaneGeometry().rotateX(-.88);
-    const letters = batch(scene, face, new T.MeshBasicMaterial({ map: mailTexture(), side: T.DoubleSide }), 2048);
+    const letters = batch(scene, face, new T.MeshBasicMaterial({ map: mailTexture(undefined, winter?.enabled()), side: T.DoubleSide }), 2048);
     const outline = batch(scene, face, new T.MeshBasicMaterial({ side: T.DoubleSide }), 640);
     const ghostFace = face.clone();
     const alphaValues = new T.InstancedBufferAttribute(new Float32Array(64), 1);
@@ -171,6 +184,15 @@ export function createSorterScene(container, labels, motionPreference) {
     };
     const ghosts = batch(scene, ghostFace, fadeMaterial, 64);
     const goldEnvelopes = new Map(), liveMail = [];
+    winter?.onDisable(() => {
+      function restore(material, seal) {
+        material.map.dispose();
+        material.map = mailTexture(seal);
+      }
+      restore(letters.material);
+      ghosts.material.map = letters.material.map;
+      for (const [bag, mail] of goldEnvelopes) restore(mail.material, INKS[bag]);
+    });
     const rings = batch(scene, new T.RingGeometry(.935, 1, 40).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({ color: '#ffdc60', transparent: true, opacity: .9, depthWrite: false }), 96);
     const crumbs = batch(scene, cube, new T.MeshBasicMaterial(), 640);
@@ -189,7 +211,7 @@ export function createSorterScene(container, labels, motionPreference) {
 
     function goldEnvelope(bag) {
       if (!goldEnvelopes.has(bag)) {
-        const foil = new T.MeshBasicMaterial({ map: mailTexture(INKS[bag]), side: T.DoubleSide });
+        const foil = new T.MeshBasicMaterial({ map: mailTexture(INKS[bag], winter?.enabled()), side: T.DoubleSide });
         goldEnvelopes.set(bag, batch(scene, letters.geometry, foil, 768));
       }
       return goldEnvelopes.get(bag);
