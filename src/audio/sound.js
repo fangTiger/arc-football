@@ -3,8 +3,9 @@ import { bus as events } from '../bus.js';
 // 用同一个 WebAudio 上下文混合球场、城市、造币厂、跨链桥和灯塔的声音。
 // 背景音乐：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐
 const PREF_SOUND = 'arc-sound', PREF_MUSIC = 'arc-music';
-const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
-const writePref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
+// 偏好只在当前标签页内保留：每次新访问都从声音、音乐开启开始（浏览器仍要等首次点击或按键才出声）。
+const readPref = (k, d) => { try { const v = sessionStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
+const writePref = (k, v) => { try { sessionStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
 const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange', 'newsstand', 'gallery', 'agents', 'council', 'lending'];

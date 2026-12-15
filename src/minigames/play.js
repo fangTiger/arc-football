@@ -31,13 +31,13 @@ function showReturn(message) {
 }
 
 let enabled = true;
-try { enabled = localStorage.getItem('arc-sound') !== '0'; } catch { /* 隐私模式忽略 */ }
+try { enabled = sessionStorage.getItem('arc-sound') !== '0'; } catch { /* 隐私模式忽略 */ }
 const audio = {
   state: () => ({ enabled }),
   enable(value) {
     enabled = value;
     bus.emit('mute', !value);
-    try { localStorage.setItem('arc-sound', value ? '1' : '0'); } catch { /* 隐私模式忽略 */ }
+    try { sessionStorage.setItem('arc-sound', value ? '1' : '0'); } catch { /* 隐私模式忽略 */ }
   },
 };
 

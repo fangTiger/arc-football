@@ -3104,7 +3104,7 @@ async function verifyBridge(page, rpc) {
   const reRank = boundary - 600_000;
 
   await page.addInitScript(start => {
-    localStorage.setItem('arc-sound', '0');
+    sessionStorage.setItem('arc-sound', '0');
     const realDate = Date.now.bind(Date);
     let offset = start - realDate();
     Date.now = () => realDate() + offset;
@@ -3419,7 +3419,7 @@ async function verifyLighthouseTravel(page) {
 async function verifyLighthouseLive(page, rpc) {
   const boundary = Date.parse('2026-12-06T22:00:00Z');
   await page.clock.install({ time: boundary - 600_000 });
-  await page.addInitScript(() => localStorage.setItem('arc-sound', '0'));
+  await page.addInitScript(() => sessionStorage.setItem('arc-sound', '0'));
   await open(page, '?place=map&focus=lighthouse&lang=zh');
   await enterLighthouse(page);
 
@@ -3543,7 +3543,7 @@ async function verifyLighthouseLive(page, rpc) {
 
 async function verifyLighthouseReplay(page, rpc) {
   await page.clock.install({ time: new Date('2026-12-06T21:50:00Z') });
-  await page.addInitScript(() => localStorage.setItem('arc-sound', '0'));
+  await page.addInitScript(() => sessionStorage.setItem('arc-sound', '0'));
   // 从浏览器已加载的入口读取同一个总线，避免绑定打包后的导出名。
   function connectBus() {
     return page.evaluate(async () => {
@@ -3666,7 +3666,7 @@ function vendingMock({ limit } = {}) {
 
 async function vendingClock(page) {
   await page.addInitScript(start => {
-    localStorage.setItem('arc-sound', '0');
+    sessionStorage.setItem('arc-sound', '0');
     localStorage.setItem('arc-mint-camera-follow', '1');
     const realNow = Date.now.bind(Date);
     const hostNow = performance.now.bind(performance);
@@ -4011,7 +4011,7 @@ function fxMock({ historical = false } = {}) {
 
 async function fxClock(page, start = fxBoundary - 30 * 60_000) {
   await page.addInitScript(start => {
-    localStorage.setItem('arc-sound', '0');
+    sessionStorage.setItem('arc-sound', '0');
     const realDate = Date.now.bind(Date), realPerformance = performance.now.bind(performance);
     let offset = start - realDate(), hostOffset = 0;
     Date.now = () => realDate() + offset;

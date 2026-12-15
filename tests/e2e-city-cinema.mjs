@@ -335,7 +335,7 @@ export async function testCinema(test, open, settled) {
   }, { cinema });
 
   await run('放映厅：无 WebGL 时使用原播放层', async page => {
-    await page.addInitScript(() => localStorage.setItem('arc-music', '0'));
+    await page.addInitScript(() => sessionStorage.setItem('arc-music', '0'));
     const requests = await serveMedia(page);
     await open(page, '?place=cinema&ep=' + episode + '&lang=en');
     await settled(page, 'cinema');
@@ -351,7 +351,7 @@ export async function testCinema(test, open, settled) {
     await player.waitFor({ state: 'detached' });
     assert.deepEqual(await page.evaluate(() => {
       const { music, screening } = window.__debug.audio();
-      return [music, screening, localStorage.getItem('arc-music')];
+      return [music, screening, sessionStorage.getItem('arc-music')];
     }), [false, false, '0']);
     assert.equal(await page.evaluate(() => window.__debug.place().current), 'cinema');
   }, { webgl2: false, reducedMotion: 'reduce', cinema });

@@ -36,7 +36,7 @@ function fixture(t) {
     window: { AudioContext: function () { return ctx; } },
     document: { hidden: false, addEventListener() {} },
     addEventListener() {}, removeEventListener() {},
-    localStorage: { getItem: key => pref.get(key), setItem: (key, value) => pref.set(key, value) },
+    sessionStorage: { getItem: key => pref.get(key), setItem: (key, value) => pref.set(key, value) },
     Audio: class {
       paused = true;
       currentTime = 3;

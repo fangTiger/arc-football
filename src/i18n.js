@@ -177,7 +177,8 @@ export function registerTranslations(messages) {
 const ok = (l) => l === 'en' || l === 'zh';
 function initial() {
   try { const q = new URLSearchParams(globalThis.location?.search ?? '').get('lang'); if (ok(q)) return q; } catch { /* 无 location（Node 测试） */ }
-  try { const s = globalThis.localStorage?.getItem('arc-lang'); if (ok(s)) return s; } catch { /* 隐私模式可能抛错 */ }
+  try { const s = globalThis.sessionStorage?.getItem('arc-lang'); if (ok(s)) return s; } catch { /* 隐私模式可能抛错 */ }
+  // 语言选择只在当前标签页内保留，新访问一律默认英文。
   return 'en';
 }
 let cur = initial();
@@ -196,7 +197,7 @@ export function t(key, vars) {
 export function setLang(l) {
   if (!ok(l) || l === cur) return;
   cur = l;
-  try { globalThis.localStorage?.setItem('arc-lang', l); } catch { /* 忽略 */ }
+  try { globalThis.sessionStorage?.setItem('arc-lang', l); } catch { /* 忽略 */ }
   if (globalThis.document) {
     const url = new URL(location.href);
     url.searchParams.set('lang', l);

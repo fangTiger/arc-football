@@ -39,14 +39,16 @@ body.city-active.lookup-open #gl{pointer-events:none}
 .city-labels{position:absolute;inset:0}
 .city-labels>button{transition:opacity .2s}
 .city-labels :is(.city-pin,.city-district){position:absolute;transform:translate(-50%,-100%);white-space:nowrap;text-align:center}
-.city-labels .city-pin{background:#080c18dc;border-radius:999px;box-shadow:0 4px 18px #0006;padding:4px 11px;color:#f2f5fb}
-.city-pin span::before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;vertical-align:2px;background:var(--district);box-shadow:0 0 8px var(--district)}
+/* 场所标签：小号中粗字 + 半透明玻璃胶囊，压低存在感，不抢城市夜景。 */
+.city-labels .city-pin{background:#070b16a8;border-color:#ffffff1f;border-radius:999px;box-shadow:0 2px 10px #0005;backdrop-filter:blur(6px);padding:3px 10px 3px 9px;color:#eef3fb;font-size:12px;font-weight:550;letter-spacing:.015em;line-height:16px;text-shadow:0 1px 3px #000a}
+.city-pin span::before{content:'';display:inline-block;width:5px;height:5px;margin-right:6px;border-radius:50%;vertical-align:2px;background:var(--district);box-shadow:0 0 8px var(--district)}
 .city-pin small:empty{display:none}
-.city-pin small{color:var(--district);font-size:11px;font-weight:600;margin-left:4px}
+.city-pin small{color:var(--district);font-size:10.5px;font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
 .city-labels .city-pin.city-pin-recent{color:var(--city-cyan);border-color:var(--city-cyan);box-shadow:0 0 16px #8fe3ff80;animation:city-pin-recent 1s ease-in-out 3}
 @keyframes city-pin-recent{50%{box-shadow:0 0 26px #8fe3ffe0;background:#18364d}}
-.city-labels .city-district{background:#080c18c9;color:#eef3fa;font-size:13px;font-weight:650;letter-spacing:.28em;text-shadow:0 1px 6px #000,0 1px 12px #000}
-.city-labels :is(.city-pin,.city-district){min-height:28px}
+/* 街区名：去掉底框，做成小号大写字距的地图注记。 */
+.city-labels .city-district{background:transparent;border-color:transparent;color:#dfe7f3d9;font-size:11px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;text-shadow:0 1px 4px #000,0 0 14px #000c}
+.city-labels :is(.city-pin,.city-district){min-height:24px}
 .city-labels .city-pin[data-place=stadium]{border-color:#8fe3ff80;color:#8fe3ff}
 .city-hover{position:absolute;width:min(280px,calc(100% - 24px));max-height:calc(100% - 92px);overflow:auto;padding:12px 14px;z-index:4;pointer-events:auto}
 .city-hud .city-district:hover,.city-hud .city-district:focus-visible{color:var(--district);border-color:var(--district)}
@@ -271,22 +273,22 @@ body.tv .city-brand{background:none;border-color:transparent;box-shadow:none;bac
   position: absolute;
   z-index: 2;
   max-width: min(205px, 47vw);
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--district) 61%, transparent);
-  border-radius: 5px;
-  background: #0b111eea;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--district) 55%, transparent);
+  border-radius: 999px;
+  background: #070b16c8;
   color: color-mix(in srgb, var(--district) 28%, #fff6e6);
   box-shadow: 0 3px 9px #0009;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 650 12px/17px system-ui, sans-serif;
+  font: 600 11px/16px system-ui, sans-serif;
   pointer-events: none;
 }
 .city-spectacle-note[data-tone=major] {
   border-color: color-mix(in srgb, var(--district) 76%, #fff3dc);
   padding-inline: 10px;
-  font-size: 13px;
+  font-size: 12px;
 }
 @media(prefers-reduced-motion:reduce) {
   .city-labels .city-pin[data-spectacle]::before { animation: none; opacity: .5; }
