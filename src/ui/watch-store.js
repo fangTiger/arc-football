@@ -32,7 +32,8 @@ export function createWatchStore(net, { storage = () => globalThis.localStorage,
     catch { return null; }
   }
   let state = read() ?? decode(null, now()), leaving = false, unsaved = false;
-  let previous = state.exit, returnedAt = now();
+  let previous = state.exit, returnedAt = now(), recapAt;
+  const recapRows = new Map();
   function sync() {
     if (!unsaved) state = read() ?? state;
   }
@@ -48,6 +49,11 @@ export function createWatchStore(net, { storage = () => globalThis.localStorage,
   }
   return {
     addresses: () => state.addresses,
+    rememberRecap(at, row) {
+      if (recapAt !== at) { recapAt = at; recapRows.clear(); }
+      recapRows.set(row.address, row);
+    },
+    recap: at => at === recapAt ? recapRows : undefined,
     visit: () => previous && returnedAt - previous.at > returnDelay ? { ...previous, returnedAt } : null,
     refresh() { sync(); onChange?.(); },
     add(value) {

@@ -1,4 +1,4 @@
-import { playlistForPhase, SCORES } from './scores.js';
+import { playlistForPhase, SCORES, twelveScore } from './scores.js';
 
 const TEMPOS = { frost: 72, light: 84, medium: 96, blizzard: 108 };
 const TIMBRES = new Map([
@@ -38,7 +38,7 @@ function eventTimbres(batch) {
 }
 
 export function createCarolScheduler({ play }) {
-  let playlist = playlistForPhase(), track = 0, score, notes, chords;
+  let playlist = playlistForPhase(), twelveDay = 5, track = 0, score, notes, chords;
   let mode = 'chain', bpm = TEMPOS.light, tickLength = 15 / bpm;
   let running = false, nextAt, tick, barTick, barIndex, measure;
   let noteIndex, nextLead, lastPitch, chord, lastGhost, lastInput;
@@ -66,7 +66,7 @@ export function createCarolScheduler({ play }) {
   function selectTrack(index) {
     track = index;
     const id = playlist[track];
-    score = SCORES[id];
+    score = id === 'twelveDays' ? twelveScore(twelveDay) : SCORES[id];
     notes = score.bars.flatMap(bar => bar.notes);
     chords = MINOR_SCORES.has(id) ? MINOR : MAJOR;
   }
@@ -185,9 +185,10 @@ export function createCarolScheduler({ play }) {
   selectTrack(0);
   return {
     start, stop, ingest, advance,
-    setPhase(phase, now) {
+    setPhase(phase, now, through = 5) {
       const next = playlistForPhase(phase);
-      if (next === playlist) return false;
+      if (next === playlist && through === twelveDay) return false;
+      twelveDay = through;
       playlist = next;
       selectTrack(0);
       if (running) resetClock(now);

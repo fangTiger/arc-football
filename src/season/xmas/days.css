@@ -1,0 +1,33 @@
+.xmas-tracker-entry{font:inherit;color:#f4d6a6;cursor:pointer}
+.xmas-tracker,.xmas-pile-card,.xmas-thanks-card{
+  pointer-events:auto;position:fixed;z-index:9;color:#f2e5d0;
+  border:1px solid #c49a5a80;border-radius:9px;background:linear-gradient(145deg,#27211cee,#172821f5);
+  box-shadow:0 12px 32px #050a1269;padding:12px 15px;
+}
+.xmas-tracker{top:129px;right:14px;width:min(275px,calc(100vw - 30px))}
+.xmas-tracker summary,.xmas-thanks-card h3{
+  color:#f5d7a5;font:400 18px Georgia,"Songti SC",serif;cursor:pointer;
+}
+.xmas-tracker p,.xmas-thanks-card p{margin:.5em 0}
+.xmas-tracker small{display:block;color:#c4bba8;font-size:11px;line-height:1.4}
+.xmas-tracker-total{font-variant-numeric:tabular-nums}
+.xmas-pile-card,.xmas-thanks-card{right:20px;bottom:88px;width:min(320px,calc(100vw - 40px));max-height:38vh;overflow:auto}
+.xmas-pile-card p,.xmas-thanks-card h3{margin:0 0 8px}
+.xmas-pile-card ul{margin:0;padding:0;list-style:none}
+.xmas-pile-card li button{width:100%;text-align:left;border:0;border-top:1px solid #c49a5a40;background:transparent;color:#f2e5d0;padding:7px 2px;cursor:pointer}
+.xmas-pile-card li button:hover,.xmas-pile-card li button:focus-visible{color:#ffc979}
+.xmas-stockings{margin:12px 0 0;border:1px solid #a7815b55;border-radius:7px;padding:9px 10px;background:radial-gradient(ellipse at 50% 95%,#4a2d22,#201c1b 75%)}
+.xmas-stockings h3{margin:0 0 8px;font:400 18px Georgia,"Songti SC",serif;color:#f8dbac}
+.xmas-stockings p{margin:6px 0 0;font-size:11px;color:#ded1bb}
+.xmas-hearth{display:flex;gap:6px;flex-wrap:wrap;border-top:3px solid #9f7655;padding:5px 0 0;margin:0;list-style:none}
+.xmas-hearth li{display:grid;justify-items:center;align-content:start;min-width:34px;max-width:84px;font-size:11px}
+.xmas-hearth li small{width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;text-align:center}
+.xmas-sock{position:relative;background:linear-gradient(90deg,#79424a,#ad6265);width:13px;height:19px;margin-bottom:4px;border-radius:2px 2px 6px 3px;border-top:4px solid #e8d6ac;transform:scaleX(var(--fill,1))}
+.xmas-sock::before{content:"";position:absolute;bottom:0;left:-6px;width:10px;height:8px;background:#9a565d;border-radius:5px 1px 2px 5px}
+.xmas-sock[data-coin=true]::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:5px;background:#f9c778;border-radius:50%;animation:xmas-coin .68s both}
+@keyframes xmas-coin{from{transform:translateY(-12px)}to{transform:translateY(5px);opacity:0}}
+.xmas-twelve-page:not([hidden]){margin-top:15px}
+.xmas-twelve-grid{margin-bottom:14px}
+.xmas-recap:not([hidden])~.xmas-stage-greeting,.city-broadcast:has(.xmas-recap:not([hidden])) .xmas-stage-greeting:not(.xmas-recap){display:none}
+.xmas-recap{order:-1;color:#ffe1aa}
+.xmas-tracker[hidden],.xmas-pile-card[hidden],.xmas-thanks-card[hidden],.xmas-stockings[hidden],.xmas-advent [hidden]{display:none}

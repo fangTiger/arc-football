@@ -64,14 +64,25 @@ function sleighSample(data) {
   }
 }
 
+function skateSample(data) {
+  let smooth = 0, coarse = 0;
+  for (let i = 0; i < data.length; i++) {
+    const noise = Math.random() * 2 - 1, phase = i / data.length;
+    smooth += .12 * (noise - smooth);
+    coarse += .48 * (noise - coarse);
+    data[i] = (coarse - smooth) * Math.sin(Math.PI * phase) * (.8 + .2 * Math.sin(i * .037));
+  }
+}
+
 function buildSample(context, instrument, pitch) {
-  const length = METALS[instrument]?.length ?? { handbell: 1.25, harp: 1.4, sleigh: .168 }[instrument];
+  const length = METALS[instrument]?.length ?? { handbell: 1.25, harp: 1.4, sleigh: .168, skate: .23 }[instrument];
   const buffer = context.createBuffer(1, Math.round(length * SAMPLE_RATE), SAMPLE_RATE);
   const data = buffer.getChannelData(0);
   const frequency = frequencyOf(pitch);
   let rate = 1;
   if (instrument === 'handbell') handbellSample(data, frequency);
   else if (instrument === 'sleigh') sleighSample(data);
+  else if (instrument === 'skate') skateSample(data);
   else if (instrument === 'harp') rate = harpSample(data, frequency);
   else metalSample(data, frequency, instrument);
   return { buffer, rate };

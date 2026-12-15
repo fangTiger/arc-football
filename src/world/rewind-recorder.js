@@ -22,7 +22,8 @@ export function createRewindRecorder({ places, openedAt = Date.now(), now = Date
   const bounds = () => {
     const to = now();
     const from = curve && !detached() ? Math.min(first, curve.fromMs) : first;
-    return { from: Math.max(from, to - windowMs), to };
+    // 挂钟回拨可能早于打开页面的时间，此时回放范围从当前秒开始。
+    return { from: Math.min(to, Math.max(from, to - windowMs)), to };
   };
   // 同一引用后来有真实区块时间时，返回原观测时间以迁移计数。
   function remember(ref, at, precise) {

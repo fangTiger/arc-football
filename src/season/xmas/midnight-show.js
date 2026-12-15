@@ -158,7 +158,10 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
     const { verified, kind } = boundary;
     if (verified) {
       const { first, last } = verified;
-      if (kind === 'new-year') node.append(plate('last', last), plate('first', first));
+      if (kind === 'new-year') {
+        node.append(plate('last', last), plate('first', first));
+        hud.broadcast.greeting?.('new-year-block', { block: first.height, year: new Date(boundary.at).getFullYear() });
+      }
       else node.append(plate('christmas', first));
       tower.plaques([...node.querySelectorAll('summary')].map(summary => summary.textContent));
     } else {
@@ -200,7 +203,6 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
         storage.markMidnight(new Date(at), id, record.verified);
         if (record === boundary) {
           paintPlates();
-          if (kind === 'new-year') hud.broadcast.greeting?.('new-year-block', { block: record.verified.first.height });
         }
       }
     }).catch(() => {

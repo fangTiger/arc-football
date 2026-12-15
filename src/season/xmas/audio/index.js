@@ -1,8 +1,10 @@
 import { bus } from '../../../bus.js';
+import { twelfthDay } from '../../calendar.js';
 import { TREE_PHRASE } from './scores.js';
 import { createCarolScheduler } from './scheduler.js';
 import { clockScore } from './clock.js';
 import { createCarolSynth } from './synth.js';
+import { createMarketCarols } from './market.js';
 
 const COUNTDOWN = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
 const TREE_INTERVAL = .65;
@@ -12,9 +14,12 @@ const controllers = new WeakMap();
 /** 由节日分块调用。初始状态可由调用方传入，后续以季节总线为准。 */
 export function startCarol({ audio, initialState } = {}) {
   if (controllers.has(audio)) return controllers.get(audio);
+  let lastGift = -Infinity;
   let enabled = false, available = false, ceremony = 'done', preludePlayed = false, shortCeremony = false;
   let midnight, effectTimer, output, synth, timer = null, lastTick = 11, lastTree = -Infinity, lastSleigh = -Infinity;
-  const scheduler = createCarolScheduler({ play: note => synth.play(note) });
+  let bedGain = 1, lastSkate = -Infinity;
+  const spatial = createMarketCarols(note => synth.play(note));
+  const scheduler = createCarolScheduler({ play: note => synth.play({ ...note, volume: note.volume * bedGain }) });
   const clock = () => output?.context.currentTime ?? 0;
 
   function stopMusic() {
@@ -22,6 +27,8 @@ export function startCarol({ audio, initialState } = {}) {
     clearInterval(timer);
     timer = null;
     scheduler.stop();
+    spatial.reset();
+    bedGain = 1;
   }
 
   function stopEffect() {
@@ -36,7 +43,7 @@ export function startCarol({ audio, initialState } = {}) {
     synth?.stop();
     output?.dispose();
     output = synth = null;
-    lastTree = lastSleigh = -Infinity;
+    lastTree = lastSleigh = lastGift = -Infinity;
   }
 
   function playPhrase(instrument, notes, tickLength) {
@@ -67,7 +74,11 @@ export function startCarol({ audio, initialState } = {}) {
     }
     if (ceremony === 'done' && !midnight) {
       if (timer !== null) return;
-      const pump = () => scheduler.advance(clock());
+      const pump = () => {
+        const now = clock();
+        bedGain = spatial.advance(now);
+        scheduler.advance(now);
+      };
       scheduler.start(clock());
       timer = setInterval(pump, 20);
       pump();
@@ -86,7 +97,7 @@ export function startCarol({ audio, initialState } = {}) {
       preludePlayed = false;
       shortCeremony = false;
     } else {
-      if (scheduler.setPhase(state.phase, clock()) && timer !== null) synth.stop();
+      if (scheduler.setPhase(state.phase, clock(), state.date ? (twelfthDay(state.date) || (state.phase === 'epiphany' ? 12 : 5)) : 5) && timer !== null) synth.stop();
     }
     sync();
   }
@@ -138,6 +149,12 @@ export function startCarol({ audio, initialState } = {}) {
     const now = clock();
     if (now - lastSleigh < 2.4) return;
     if (synth.play({ instrument: 'sleigh', pitch: 72, at: now, duration: .18, volume: .12 })) lastSleigh = now;
+  }
+
+  function onSkate(event) {
+    const gain = spatial.iceGain(), now = clock();
+    if (timer === null || event?.type !== 'entry' || gain < .06 || now - lastSkate < .7) return;
+    if (synth.play({ instrument: 'skate', pitch: 64, at: now, duration: .23, volume: gain * .085 })) lastSkate = now;
   }
 
   function onClock(event) {
@@ -197,6 +214,16 @@ export function startCarol({ audio, initialState } = {}) {
     pump();
   }
 
+  function onTwelveNote(day) {
+    const now = clock();
+    if (!synth || ceremony !== 'done' || midnight || now - lastGift < .8) return;
+    const notes = day === 12 ? [43, 43, 48, 43] : day === 11 ? [67] : day === 3 ? [55, 57] : [79, 81];
+    const instrument = day === 12 ? 'sleigh' : day === 11 ? 'brass' : 'celesta';
+    for (const [index, pitch] of notes.entries()) synth.play({ instrument, pitch,
+      at: now + index * .095, duration: day === 11 ? .3 : .17, volume: .045 });
+    lastGift = now;
+  }
+
   const subscriptions = [
     audio.onCityMusicChange(canPlay => { available = canPlay; sync(); }),
     bus.on('season:state', onState),
@@ -204,6 +231,8 @@ export function startCarol({ audio, initialState } = {}) {
     bus.on('season:tree', onTree),
     bus.on('season:midnight', onClock),
     bus.on('season:sleigh', onSleigh),
+    bus.on('season:skate', onSkate),
+    bus.on('season:twelve-note', onTwelveNote),
     bus.on('city:events', batch => scheduler.ingest(batch, clock())),
   ];
   const snapshot = () => {
@@ -214,11 +243,13 @@ export function startCarol({ audio, initialState } = {}) {
       voices: synth?.voiceCount() ?? 0,
       recentEvents,
       muted: !output,
+      spatial: enabled && timer !== null ? spatial.track() : null,
     };
   };
   const debug = typeof window !== 'undefined' ? (window.__debug ??= {}) : null;
   if (debug) debug.carol = snapshot;
   const controller = {
+    setDistances: spatial.setDistances,
     prepareCeremony(mode) {
       if (!enabled || ceremony !== 'done' || midnight) return;
       shortCeremony = mode === 'short';

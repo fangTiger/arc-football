@@ -202,3 +202,17 @@ export function playlistForPhase(phase) {
   if (key === 'boxing') return PLAYLISTS['boxing-day'];
   return Object.hasOwn(PLAYLISTS, key) ? PLAYLISTS[key] : PLAYLISTS.advent;
 }
+
+// 复用传统曲调的开头、五金环和尾句，按已开放天数合成累积段。
+const twelveVerses = [];
+export function twelveScore(day) {
+  const verses = Math.min(12, Math.max(1, Math.trunc(day) || 1));
+  if (twelveVerses[verses]) return twelveVerses[verses];
+  const score = SCORES.twelveDays;
+  const [opening, sent, ringLead, ringEnd, four, three, two, pear, cadence] = score.bars;
+  const higher = bar(12, [[74, 2], [72, 2], [70, 2], [69, 2], [67, 4]]);
+  const gifts = [[pear, cadence], [two], [three], [four], [ringLead, ringEnd],
+    [higher], [four], [higher], [four], [higher], [four], [higher]];
+  const bars = Array.from({ length: verses }, (_, i) => [opening, sent, ...gifts.slice(0, i + 1).reverse().flat()]).flat();
+  return twelveVerses[verses] = { ...score, bars, verses };
+}

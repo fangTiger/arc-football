@@ -532,6 +532,138 @@ try {
     },
   });
 
+  await test('节日季 F：平安夜追踪与圣诞清晨礼物、长袜', async page => {
+    await page.addInitScript(() => {
+      localStorage.setItem('arc-watch:v1:mainnet', JSON.stringify({
+        addresses: [{ address: '0x' + '7'.repeat(40), note: 'Night shift' }],
+      }));
+    });
+    await open(page, '?place=map&season-date=2026-12-24T18:30&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasDays?.().moment.tracking);
+    await page.evaluate(() => {
+      const event = {
+        kind: 'usdc.transfer', idx: 1, block: 256, hash: '0x' + '9'.repeat(64),
+        blockTime: +new Date('2026-12-24T18:29'),
+        payload: { from: '0x' + '7'.repeat(40), to: '0x' + '8'.repeat(40),
+          amount: 250, amountRaw: 250_000_000n, symbol: 'USDC' },
+      };
+      window.__debug.injectSpectacle(event);
+      window.__debug.injectSpectacle(event);
+    });
+    await page.waitForFunction(() => window.__debug.xmasDays?.().transfers === 1);
+    const tracker = page.locator('.xmas-tracker');
+    assert.match(await tracker.textContent(), /1 USDC transfer.*250/);
+    await screenshot(page, 'xmas-f-eve-tracker');
+    await page.getByRole('button', { name: 'Sleigh tracker' }).click();
+    await page.waitForFunction(() => !document.querySelector('.xmas-tracker').open);
+    await page.evaluate(() => window.__debug.season('2026-12-25T08:00'));
+    await page.waitForFunction(() => document.querySelector('.xmas-pile-card')?.dataset.count === '1');
+    const label = page.getByRole('button', { name: 'Gifts under the tree' });
+    await label.click();
+    await page.locator('.xmas-pile-card').getByRole('button', { name: /250.*USDC transfer/ }).click();
+    await visible(page, '.xmas-gift-dialog[open]');
+    assert.match(await page.locator('.xmas-gift-dialog').textContent(), /Original transaction/);
+    await screenshot(page, 'xmas-f-christmas-gift');
+    await page.keyboard.press('Escape');
+    await page.locator('.city-pin[data-place="clock"]').click();
+    await visible(page, '.xmas-stockings');
+    assert.match(await page.locator('.xmas-stockings').textContent(), /Christmas morning.*Night shift/);
+    await screenshot(page, 'xmas-f-christmas-stockings');
+  }, { timezoneId: 'UTC', reducedMotion: 'reduce' });
+
+  let boxingReads = 0;
+  await test('节日季 F：节礼日出块缓存与体育场冬季比分', async page => {
+    await open(page, '?place=map&focus=council&season-date=2026-12-26T15:00&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasDays?.().blocks === 216, undefined, { timeout: 45_000 });
+    await page.getByRole('button', { name: 'Thank you, night shift' }).click();
+    await page.waitForFunction(() => document.querySelector('.xmas-thanks-card')?.textContent.includes('216 blocks'));
+    await screenshot(page, 'xmas-f-boxing-thanks');
+    const session = await page.evaluate(() => Object.keys(sessionStorage).find(key => key.startsWith('arc-xmas-boxing:')));
+    assert.ok(session);
+    const before = boxingReads;
+    await page.evaluate(() => window.__debug.season('2026-12-25T08:00'));
+    await page.evaluate(() => window.__debug.season('2026-12-26T15:00'));
+    await page.waitForFunction(() => window.__debug.xmasDays?.().blocks === 216);
+    assert.ok(boxingReads <= before + 2, '切换日期后复用会话块数');
+    await page.keyboard.press('Escape');
+    await page.waitForURL(url => !url.searchParams.has('focus'));
+    await page.evaluate(() => window.__debug.weather('rain'));
+    await enterStadium(page);
+    await settled(page, 'stadium');
+    await page.waitForFunction(() => window.__debug.stadiumWinter?.()?.orange && window.__debug.stadiumWinter().boxing);
+    await screenshot(page, 'xmas-f-stadium-orange-ball');
+    await page.waitForFunction(() => window.__debug.state().phase === 'play');
+    const address = tail => '0x' + '7'.repeat(39) + tail;
+    for (let i = 0; i < 12; i++) {
+      const seen = await page.evaluate(() => window.__debug.state().seen);
+      const event = { from: address(i % 2 ? '1' : '3'), to: address(i % 2 ? '3' : '1'),
+        amount: i + 1, hash: '0x' + 'e'.repeat(63) + 'f' };
+      await page.evaluate(row => window.__debug.inject([row]), event);
+      await page.waitForFunction(count => {
+        const state = window.__debug.state();
+        return state.seen === count + 1 && state.queue === 0 && !state.anim;
+      }, seen);
+    }
+    await page.evaluate(row => window.__debug.inject([row]), {
+      from: address('1'), to: address('3'), amount: 9e9, hash: '0x' + 'e'.repeat(63) + '0',
+    });
+    await page.waitForFunction(() => window.__debug.stadiumWinter?.()?.cannon && window.__debug.state().score[0] === 1);
+    await screenshot(page, 'xmas-f-stadium-snow-cannon');
+    await page.evaluate(() => window.__debug.endMatch());
+    await page.getByText('Boxing Day score', { exact: true }).waitFor();
+  }, {
+    timezoneId: 'UTC', reducedMotion: 'reduce',
+    respond(method, params) {
+      if (method !== 'eth_getBlockByNumber') return;
+      boxingReads++;
+      return { number: params[0], timestamp: '0x' + (Date.UTC(2026, 11, 25) / 1000 - 7200 + Number(params[0]) * 400).toString(16),
+        miner: '0x' + '1'.repeat(40), gasUsed: '0x0', transactions: [] };
+    },
+  });
+
+  await test('节日季 F：元旦铜牌、十二日钟楼页与第十二夜退场', async page => {
+    await page.addInitScript(() => {
+      const at = Date.UTC(2027, 0, 1), proposer = '0x' + '1'.repeat(40);
+      localStorage.setItem('arc-xmas-2026', JSON.stringify({
+        v: 1, ceremonySeen: true, ceremonyDay: '',
+        almanac: { ['mainnet:' + at]: {
+          last: { height: 255, at: at - 1000, proposer, transactions: 2 },
+          first: { height: 256, at, proposer, transactions: 3 },
+        } },
+      }));
+    });
+    await open(page, '?place=map&focus=clock&season-date=2027-01-01T09:00&lang=en');
+    await settled(page, 'map');
+    const calendar = page.getByRole('button', { name: 'Twelve Days of Christmas', exact: true });
+    await page.getByText('First block of 2027 · #256', { exact: true }).waitFor();
+    await page.getByText(/Block #256 opened 2027 on Arc/).waitFor();
+    await screenshot(page, 'xmas-f-new-year');
+    await calendar.click();
+    const grid = page.locator('.xmas-twelve-grid');
+    assert.equal(await grid.locator('button').count(), 12);
+    assert.ok(await grid.locator('[data-twelve="9"]').isDisabled());
+    assert.equal(await grid.locator('[data-twelve="8"]').isEnabled(), true);
+    await screenshot(page, 'xmas-f-twelve-calendar');
+    await page.locator('.xmas-advent .xmas-close').click();
+    await page.evaluate(() => window.__debug.season('2027-01-05T21:00'));
+    await visible(page, '.xmas-recap');
+    assert.match(await page.locator('.xmas-recap').textContent(), /Twelfth Night/);
+    await page.waitForFunction(() => Number(document.querySelector('.xmas-recap')?.dataset.rings) >= 1);
+    await calendar.click();
+    assert.ok(await grid.locator('[data-twelve="12"]').isEnabled());
+    await page.locator('.xmas-advent .xmas-close').click();
+    await page.keyboard.press('Escape');
+    await page.waitForURL(url => !url.searchParams.has('focus'));
+    await page.locator('.city-flying').waitFor({ state: 'detached' });
+    await page.evaluate(() => window.__debug.xmasView([559, 136, -210], [632, 30, -386]));
+    await screenshot(page, 'xmas-f-twelfth-night');
+    await page.evaluate(() => window.__debug.season('2027-01-07T00:00'));
+    await page.locator('.xmas-recap').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.__debug.season().enabled), false);
+  }, { timezoneId: 'UTC', reducedMotion: 'no-preference' });
+
   await test('节日季：季外和强制关闭不下载节日分块，录制不播仪式', async page => {
     const requested = [];
     page.on('request', request => requested.push(new URL(request.url()).pathname));
@@ -549,6 +681,148 @@ try {
     assert.equal(await page.locator('.xmas-ceremony').count(), 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('arc-xmas-2026')), null);
   }, { reducedMotion: 'no-preference' });
+
+  const xmasMarketRpc = marketMock();
+  await test('节日季 E：木屋市集以真实成交调速，进场才加载室内陈设', async (page, chunks) => {
+    const marketChunk = JSON.parse(readFileSync(root + 'dist/.vite/manifest.json'))
+      ['src/venue/bazaar/season-dressing.js'].file;
+    await open(page, '?place=bazaar&xmas=0&lang=en');
+    await settled(page, 'bazaar');
+    assert.ok(![...chunks].includes('/' + marketChunk));
+    await open(page, '?place=map&capture=1&season-date=2026-12-24T12:00:00&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky?.().market.spill === 6);
+    assert.ok(![...chunks].includes('/' + marketChunk));
+    const wall = await page.evaluate(() => Date.now());
+    const trades = Array.from({ length: 12 }, (_, i) => swapLog(257, i, wall, { pool: '0x' + (170 + i % 7).toString(16).padStart(64, '0') }));
+    await page.evaluate(logs => {
+      window.__debug.injectSpectacle({ place: 'bazaar', sample: { sampled: true, count: logs.length, delta: logs.length,
+        to: 257, blocks: 20, at: Date.now() }, logs, matched: logs });
+      window.__debug.xmasView([812, 107, 155], [904, 5, 59]);
+    }, trades);
+    await page.waitForFunction(() => {
+      const { market } = window.__debug.xmasMarketParkSky();
+      return market.stalls === 7 && market.count === 12 && market.spill === 8 && market.angle > .1;
+    });
+    await screenshot(page, 'xmas-market-exterior');
+    await enterMarket(page, 'bazaar');
+    await page.waitForFunction(() => window.__debug.venue('bazaar').season?.stalls === 0 &&
+      window.__debug.venue('bazaar').liveQuery.rounds >= 1);
+    assert.ok([...chunks].includes('/' + marketChunk));
+    xmasMarketRpc.swaps(await page.evaluate(() => Date.now()));
+    await page.waitForFunction(() => {
+      const state = window.__debug.venue('bazaar');
+      return state.season?.stalls >= 16 && state.season.embers > 0 && state.season.steam > 0;
+    }, null, { timeout: 45_000 });
+    await screenshot(page, 'xmas-market-interior');
+    await marketRows(page, 'bazaar').filter({ hasText: 'Buy WETH' }).first().click();
+    assert.match(await page.locator('[data-venue="bazaar"] .venue-detail').innerText(), /WETH \/ USDC/);
+    await page.evaluate(() => window.__debug.season('2026-11-01'));
+    assert.equal(await page.evaluate(() => window.__debug.venue('bazaar').season), undefined);
+    assert.equal(await page.evaluate(() => window.__debug.venue('bazaar').stalls), 16);
+  }, { respond: (method, params) => xmasMarketRpc.respond(method, params) });
+
+  await test('节日季 E：市集铜管和冰场钢片琴随镜头及音乐开关切换', async page => {
+    await open(page, '?place=map&capture=1&season-date=2026-12-22&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky);
+    await page.evaluate(() => window.__debug.xmasView([900, 70, 180], [900, 5, 60]));
+    await page.locator('#soundBtn').click();
+    await page.waitForFunction(() => window.__debug.carol()?.spatial === 'Leise rieselt der Schnee');
+    assert.ok((await page.evaluate(() => window.__debug.carol().voices)) <= 24);
+    await page.evaluate(() => window.__debug.xmasView([555, 80, -304], [562, 4, -388]));
+    await page.waitForFunction(() => window.__debug.carol()?.spatial === 'Dance of the Sugar Plum Fairy');
+    await page.locator('#musicBtn').click();
+    assert.deepEqual(await page.evaluate(() => {
+      const { muted, spatial, voices } = window.__debug.carol();
+      return { muted, spatial, voices };
+    }), { muted: true, spatial: null, voices: 0 });
+  });
+
+  await test('节日季 E：公园滑冰者、区块冰痕与跨日恢复雪人', async page => {
+    await open(page, '?place=map&capture=1&season-date=2026-12-22&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky?.().park.blockDigits);
+    await page.evaluate(() => {
+      const wallet = n => '0x' + n.toString(16).padStart(40, '0');
+      const raw = Array.from({ length: 1500 }, (_, i) => ({
+        kind: 'usdc.transfer', id: 'xmas-park-' + i, idx: i, block: 256,
+        hash: '0x' + (9800 + i).toString(16).padStart(64, '0'),
+        payload: { from: wallet(i % 25 + 1), to: wallet(i % 25 + 101), amount: 1, amountRaw: 1_000_000n, symbol: 'USDC' },
+      }));
+      window.__debug.injectSpectacle({ raw, compound: [] });
+      window.__debug.xmasView([484, 101, -240], [585, 4, -378]);
+    });
+    await page.waitForFunction(() => {
+      const { park } = window.__debug.xmasMarketParkSky();
+      return park.skaters === 40 && park.spinning === 40 && park.transfersSeen === 1500 && park.snowmen === 1;
+    });
+    const digits = await page.evaluate(() => window.__debug.xmasMarketParkSky().park.blockDigits);
+    assert.match(digits, /^\d{4}$/);
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky().park.shownSnowmen === 1);
+    await screenshot(page, 'xmas-park-rink');
+    await page.evaluate(() => window.__debug.xmasView([581, 16, -312], [578, 2, -333]));
+    await screenshot(page, 'xmas-park-snowman');
+    await open(page, '?place=map&capture=1&season-date=2026-12-23&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky?.().park.shownSnowmen === 1);
+    const festive = page.getByRole('button', { name: 'Festive', exact: true });
+    await festive.click();
+    assert.equal(await page.evaluate(() => typeof window.__debug.xmasMarketParkSky), 'undefined');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')));
+    assert.deepEqual(saved.snowmen, [{ n: 1500, day: '2026-12-22' }]);
+  });
+
+  await test('节日季 E：港口增减彩船、纪录极光、换星流星与主显节金星', async page => {
+    const dock = JSON.parse(readFileSync(root + 'tests/fixtures/dock/logs.json', 'utf8'));
+    await open(page, '?place=map&capture=1&season-date=2026-12-22&lang=en');
+    await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky?.().harbor.mastStrings === 2);
+    await page.evaluate(logs => {
+      window.__debug.injectSpectacle({ place: 'dock', sample: { sampled: true, count: logs.length, delta: logs.length,
+        blocks: 20, at: Date.now() }, logs, matched: logs });
+      window.__debug.xmasView([1140, 268, -1236], [816, 4, -1044]);
+    }, [dock[2], dock[1]]);
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky().harbor.boats.length === 2);
+    await screenshot(page, 'xmas-harbor-parade');
+    await page.evaluate(log => {
+      window.__debug.injectSpectacle({ place: 'dock', sample: { sampled: true, count: 1, delta: 1,
+        blocks: 20, at: Date.now() }, logs: [log], matched: [log] });
+      window.__debug.xmasView([840, 640, 1760], [120, 58, -620]);
+      window.__debug.injectSpectacle({ kind: 'record.volume', payload: { amount: 6_430_000 } });
+    }, dock[4]);
+    await page.waitForFunction(() => {
+      const { sky, harbor } = window.__debug.xmasMarketParkSky();
+      return sky.aurora?.amount === 6_430_000 && harbor.boats.length === 1 && harbor.departing.length === 1;
+    });
+    await page.locator('[data-season-sky="aurora"]').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky().sky.aurora.remainingMs < 37_500);
+    await screenshot(page, 'xmas-aurora');
+    const transfer = amount => page.evaluate(amount => {
+      const wallet = byte => '0x' + byte.repeat(20);
+      window.__debug.injectSpectacle({ kind: 'usdc.transfer', id: 'xmas-star-' + amount, idx: 1, block: 256,
+        hash: '0x' + amount.toString(16).padStart(64, '0'),
+        payload: { from: wallet('ae'), to: wallet('bc'), amount, amountRaw: BigInt(amount * 1e6), symbol: 'USDC' } });
+    }, amount);
+    await transfer(120_000);
+    const tree = page.getByRole('button', { name: 'Christmas Tree', exact: true });
+    await tree.focus();
+    await page.locator('.xmas-tree-card').getByText(/120,000/).waitFor();
+    await tree.blur();
+    await transfer(250_000);
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky().sky.meteor?.amount === 120_000);
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky().sky.meteor?.point[1] > 122);
+    await screenshot(page, 'xmas-meteor');
+    await page.evaluate(() => {
+      window.__debug.season('2027-01-06T12:00:00');
+      window.__debug.xmasView([-918, 230, -160], [-1150, 120, -478]);
+    });
+    await page.waitForFunction(() => window.__debug.xmasMarketParkSky().sky.epiphany?.phase === 'arrived');
+    await page.locator('[data-season-sky="epiphany"]').waitFor({ state: 'visible' });
+    await screenshot(page, 'xmas-three-kings-star');
+    await page.getByRole('button', { name: 'Festive', exact: true }).click();
+    assert.equal(await page.locator('[data-season-sky]').count(), 0);
+  });
 
   await test('节日季 C：城区按降临主日通电，灯光隧道响应原始转账', async page => {
     const shaderErrors = [];
@@ -2019,12 +2293,13 @@ try {
     await open(page, '?place=map&lang=en');
     await settled(page, 'map');
     await page.locator('.city-heart').filter({ hasText: '#34,919,148' }).waitFor();
-    assert.equal(await page.locator('.city-pin').count(), LAYOUT.length + 1);
+    const placePins = page.locator('.city-pin[data-place]');
+    assert.equal(await placePins.count(), LAYOUT.length + 1);
     assert.equal(await page.locator('.city-district').count(), 4);
     await shot('map-en');
     await fixShot(page, '01-map-en');
     assert.match(await page.locator('.city-broadcast').innerText(), /City feed.*No new broadcasts/s);
-    assert.equal(await page.locator('.city-pin:visible').count(), LAYOUT.length + 1);
+    assert.equal(await placePins.filter({ visible: true }).count(), LAYOUT.length + 1);
     assert.equal(await page.locator('.city-district:visible').count(), 4);
     assert.equal(await page.locator('.city-disclaimer').count(), 0);
     const feedHead = await page.evaluate(() => window.__debug.feed().lastBlock);
@@ -2034,19 +2309,29 @@ try {
     assert.equal(await page.evaluate(() => window.__debug.feed().lastBlock), feedHead);
     await shot('map-zh');
     await fixShot(page, '02-map-zh');
-    const pins = page.locator('.city-pin:visible');
-    assert.equal(await pins.count(), LAYOUT.length + 1);
-    const overlaps = await pins.evaluateAll(labels => {
-      const boxes = labels.map(label => ({ id: label.dataset.place, box: label.getBoundingClientRect() }));
+    assert.equal(await placePins.filter({ visible: true }).count(), LAYOUT.length + 1);
+    const overlaps = await page.locator('.city-pin:visible, .city-district:visible').evaluateAll(labels => {
+      const boxes = labels.map(label => ({ id: label.dataset.place ?? label.textContent, box: label.getBoundingClientRect() }));
       return boxes.flatMap(({ id, box }, i) => boxes.slice(i + 1)
         .filter(({ box: other }) => box.left < other.right && box.right > other.left &&
           box.top < other.bottom && box.bottom > other.top)
         .map(other => [id, other.id]));
     });
-    assert.deepEqual(overlaps, [], '中文总览的场所标签互不重叠');
+    assert.deepEqual(overlaps, [], '中文总览的场所、城区和节日标签互不重叠');
+    const treeLabel = page.locator('.xmas-tree-label');
+    if (await treeLabel.count()) {
+      await treeLabel.focus();
+      const card = page.locator('#' + await treeLabel.getAttribute('aria-controls'));
+      await card.waitFor({ state: 'visible' });
+      await page.keyboard.press('Enter');
+      assert.equal(await treeLabel.getAttribute('aria-expanded'), 'true');
+      await page.keyboard.press('Enter');
+      await treeLabel.blur();
+      await card.waitFor({ state: 'hidden' });
+    }
 
     const vault = page.getByRole('button', { name: '金库', exact: true });
-    assert.ok((await vault.boundingBox())?.height >= 28);
+    assert.ok((await vault.boundingBox())?.height >= 24, '场所标注保持地图样式定义的最小点击高度');
     await vault.hover();
     await page.locator('.city-hover strong').filter({ hasText: '金库' }).waitFor();
     assert.equal(await page.evaluate(() => window.__debug.place().hover), 'vault');
@@ -2096,7 +2381,9 @@ try {
     await about.waitFor({ state: 'hidden' });
 
     broadcastWhale.add(Date.now(), [{ from: whaleAddress(201), to: messengerAddress, amount: 1_200_000 }]);
-    const message = page.locator('.city-broadcast-message').filter({ hasText: '灯塔 · 120 万 USDC 大额转账驶向跨链桥' });
+    const message = page.locator('.city-broadcast-message').filter({
+      hasText: /^灯塔 · (?:120 万 USDC 大额转账驶向跨链桥|一笔 120 万 USDC 转账 · 雪橇掠过)$/,
+    });
     await message.waitFor();
     // 两倍倍率截取广播周围的画面，输出仍为 1440×900。
     const cdp = await page.context().newCDPSession(page);
@@ -5079,6 +5366,7 @@ async function verifyMarket(page, rpc) {
     return rounds;
   };
   const mapHint = (id, at) => page.waitForFunction(([id, at]) => window.__debug.marketMap()?.[id + 'Hint']?.at === at, [id, at]);
+  const tradeEffects = ({ season, sparks }) => season ? season.steam + season.embers : sparks;
 
   await open(page, '?place=map&focus=bazaar&lang=zh');
   await settled(page, 'map');
@@ -5103,7 +5391,10 @@ async function verifyMarket(page, rpc) {
     assert.equal(pending.liveQuery.requests, pending.liveQuery.rounds);
     await page.waitForFunction(() => window.__debug.venue('bazaar').popups >= 4);
     await marketShot(page, '03-bazaar-popup');
-    await page.waitForFunction(() => window.__debug.venue('bazaar').sparks >= 41);
+    await page.waitForFunction(() => {
+      const { season, sparks } = window.__debug.venue('bazaar');
+      return season ? season.steam > 0 && season.embers > 0 && season.steam + season.embers >= 41 : sparks >= 41;
+    });
     await marketShot(page, '02-bazaar-sparks');
     await captureTransaction(page, 'bazaar');
     await tradeButton.click();
@@ -5113,7 +5404,7 @@ async function verifyMarket(page, rpc) {
   }
   await bazaarDetail.getByText('WETH / USDC', { exact: true }).waitFor();
   assert.match(await bazaarDetail.innerText(), /0\.0523324\d* WETH/);
-  assert.equal((await marketDebug(page, 'bazaar')).sparks, 41, '补足币对时没有重复播放成交火花');
+  assert.equal(tradeEffects(await marketDebug(page, 'bazaar')), 41, '补足币对时没有重复播放成交特效');
   await escape(page);
   const unknownAsset = marketRows(page, 'bazaar').getByText(/^池 #[0-9a-f]{4}$/);
   await unknownAsset.first().waitFor();

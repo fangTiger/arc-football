@@ -68,6 +68,7 @@ export function buildShips(scene, L, refl, quality) {
   const tint = (geo, hex, k = 1) => { col.set(hex).multiplyScalar(k); const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
   const strip = (geo) => { geo.deleteAttribute('normal'); return geo; };
   const ships = quality === 'low' ? SHIPS.filter(ship => !ship.route) : SHIPS;
+  const cargoMasts = [];
   for (const S of ships) {
     const { len, beam } = S, hw = beam / 2;
     const moving = Boolean(S.route);
@@ -137,6 +138,7 @@ export function buildShips(scene, L, refl, quality) {
       for (let x = -len / 2 + 18; x < len / 2 - 30; x += 26 + r() * 6) for (const z of [-hw + 1, hw - 1]) if (r() < .7) light(x, fb + 3 + r() * 14, z, '#ffe0b0', .9 + r() * .4, 3.2);
       light(hx, fb + 30, -16, '#fff0d8', 1.4, 5); light(hx, fb + 30, 16, '#fff0d8', 1.4, 5);
       light(hx, fb + 38, 0, white, 1.2, 2.6); light(len / 2 - 8, fb + 14, 0, white, 1, 2.4); // 桅顶白灯（前后两盏）
+      cargoMasts.push([P(hx, fb + 38, 0).clone(), P(len / 2 - 8, fb + 14, 0).clone()]);
       light(hx, fb + 27, -20.5, red, 1.1, 2.2); light(hx, fb + 27, 20.5, green, 1.1, 2.2);
       ref(hx, -hw - 4, '#ffd9a8', .22, 10, 110); ref(len * .1, -hw - 4, '#ffe0b0', .14, 8, 80);
     } else if (S.kind === 'cruise') {
@@ -156,6 +158,7 @@ export function buildShips(scene, L, refl, quality) {
       blk(12, 18, beam - 4, -len / 2 + 14, fb, 0, '#232a36', .6);
       band(-len / 2 + 8, -len / 2 + 20, fb + 13, 1.2, [hw - 2, -(hw - 2)], 1, '#ffd9a8', .18);
       light(len / 2 - 6, fb + 10, 0, white, 1.1, 2.8); light(-len / 2 + 3, fb + 6, 0, white, .9, 2.6);
+      cargoMasts.push([P(-len / 2 + 14, fb + 18, 0).clone(), P(len / 2 - 6, fb + 10, 0).clone()]);
       ref(len / 2 - 6, 0, '#fff4e2', .1, 5, 60);
     } else {
       // 双层渡轮：绿白船身与两层暖光客舱。
@@ -238,5 +241,5 @@ export function buildShips(scene, L, refl, quality) {
     }
   }
   update(0);
-  return { ships: ships.length, calls, tris, update };
+  return { ships: ships.length, calls, tris, cargoMasts, update };
 }

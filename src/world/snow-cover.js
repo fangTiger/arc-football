@@ -1,5 +1,7 @@
 // 随城市材质首帧一起编译，节日和天气开关只改变数值。
 export const snowCover = { value: 0 };
+// 暂停地图时保留最近一次城市积雪，供同城体育场使用。
+export const stadiumSnowCover = { value: 0 };
 export const winterFrost = { value: 0 };
 export const snowGLSL = `
   uniform float uSnow, uWinterFrost;

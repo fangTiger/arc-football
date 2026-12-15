@@ -50,3 +50,13 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 - **WHEN** 节日状态变为关闭
 - **THEN** 快照显示静音及零发声，音频资源停止
 
+### Requirement: 市集与冰场空间配乐
+
+相机靠近市集时系统 SHALL 播放《雪静静飘落》的合成铜管四重奏，靠近冰场时 SHALL 播放《糖梅仙子之舞》的合成钢片琴。近场声音 SHALL 随距离衰减，并与城市颂歌互相淡入淡出，复用现有混响、声音门控和二十四声全局上限。
+
+#### Scenario: 听见市集或冰场
+
+- **WHEN** 城市场景内相机从远处接近市集或冰场
+- **THEN** 对应近场曲目渐强，原城市配乐让出音量
+- **AND** 关闭节日、音乐、声音或离开城市场景时近场声部一并停止
+

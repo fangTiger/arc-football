@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { snowCover, winterFrost } from './snow-cover.js';
+import { snowCover, stadiumSnowCover, winterFrost } from './snow-cover.js';
 import { STATS_WINDOW_MS } from '../config.js';
 import { createWeatherChip } from './city-weather-chip.js';
 import { createLiveWeather, createWeatherReplay, isWeatherState, lightningPoint, weatherPreference, weatherStyle } from './city-weather-state.js';
@@ -22,7 +22,7 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
   const paintChip = createWeatherChip(attach, () => {
     preference.toggle();
     localize();
-    if (!preference.enabled) reset();
+    if (!preference.enabled) { stadiumSnowCover.value = 0; reset(); }
     tick(...lastFrame);
   });
   const state = () => forced ?? replay ?? live;
@@ -100,11 +100,12 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
     flash = flashing ? Math.max(pulse(age), .6 * pulse(age - flashInterval)) : 0;
     rain = effects?.rain(style.rain, now, camera, roam, style.wind) ?? 0;
     if (winter && preference.enabled) {
-      snow = winter.flakes.paint(style.snow, reduced ? 0 : now, camera, style.gust);
-      snowCover.value = Math.min(1, style.cover + winter.cover.at(live, wall, replayAt, lookup?.timeline, forced?.state));
+      snow = winter.flakes.paint(winter.fresh ? Math.max(.48, style.snow) : style.snow, reduced ? 0 : now, camera, style.gust);
+      snowCover.value = winter.fresh ? 1 : Math.min(1, style.cover + winter.cover.at(live, wall, replayAt, lookup?.timeline, forced?.state));
+      stadiumSnowCover.value = snowCover.value;
       winterFrost.value = style.frost;
     }
-    world.appearance.weather(style, reduced ? 0 : now);
+    world.appearance.weather(winter?.daylight ? { ...style, sky: style.sky + .19, stars: style.stars + .23 } : style, reduced ? 0 : now);
     world.appearance.weatherFlash(flash, undefined, undefined, undefined, style.snowFlash);
     apply(style);
     localize();
@@ -116,6 +117,7 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
       if (winter === next) return;
       reset();
       winter = next;
+      if (!next) stadiumSnowCover.value = 0;
       tick(...lastFrame);
       localize();
     },

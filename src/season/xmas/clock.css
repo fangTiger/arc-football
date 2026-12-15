@@ -15,24 +15,24 @@ body.city-active:not(.city-transition) #gl{filter:var(--xmas-city-filter,none)}
 .xmas-advent-candles li::before{content:"";display:block;width:10px;height:17px;margin:0 auto 6px;border-radius:9px 9px 4px 4px;
   background:linear-gradient(90deg,#806553,#ae9880);border-bottom:3px solid var(--district-color)}
 .xmas-advent-candles [data-lit=true]::before{background:linear-gradient(#fff0bd,#f0be73);box-shadow:0 -3px 13px #ffbf5390}
-.xmas-door-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
-.xmas-advent .xmas-door{
+:is(.xmas-door-grid,.xmas-twelve-grid){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.xmas-advent :is(.xmas-door,.xmas-twelve-door){
   position:relative;min-height:43px;padding:2px 5px;border:1px solid #c39a676b;border-radius:5px 5px 2px 2px;
   color:inherit;font:500 19px Georgia,serif;background:linear-gradient(112deg,#5f402f,#3d2b22);box-shadow:inset 0 0 0 2px #2f211a7a;
 }
-.xmas-door::after{content:"";position:absolute;right:6px;top:50%;width:3px;height:3px;background:#e7b872;border-radius:50%}
-.xmas-advent .xmas-door:disabled{color:#d2b99a;background:#2d2622;cursor:default;box-shadow:none}
-.xmas-door:disabled::after{width:4px;height:5px;border:1px solid #a3886e;border-radius:2px;background:transparent;opacity:.66}
-.xmas-advent .xmas-door[data-state=today]{border-color:#f1cc89;color:#ffe0a6;box-shadow:inset 0 0 12px #e9ad5138}
-.xmas-advent .xmas-door[data-open=true]{background:#27352b}
-.xmas-advent .xmas-door[aria-pressed=true]{outline:2px solid #f8d593;outline-offset:1px}
+:is(.xmas-door,.xmas-twelve-door)::after{content:"";position:absolute;right:6px;top:50%;width:3px;height:3px;background:#e7b872;border-radius:50%}
+.xmas-advent :is(.xmas-door,.xmas-twelve-door):disabled{color:#d2b99a;background:#2d2622;cursor:default;box-shadow:none}
+:is(.xmas-door,.xmas-twelve-door):disabled::after{width:4px;height:5px;border:1px solid #a3886e;border-radius:2px;background:transparent;opacity:.66}
+.xmas-advent :is(.xmas-door,.xmas-twelve-door)[data-state=today]{border-color:#f1cc89;color:#ffe0a6;box-shadow:inset 0 0 12px #e9ad5138}
+.xmas-advent :is(.xmas-door,.xmas-twelve-door)[data-open=true]{background:#27352b}
+.xmas-advent :is(.xmas-door,.xmas-twelve-door)[aria-pressed=true]{outline:2px solid #f8d593;outline-offset:1px}
 .xmas-advent button:focus-visible,.xmas-advent a:focus-visible{outline:2px solid #ffe7b0;outline-offset:2px}
-.xmas-door-detail{border-top:1px solid var(--advent-line);margin-top:17px;padding-top:12px;font-size:14px;line-height:1.52}
-.xmas-door-detail h3,.xmas-door-detail p{margin:0 0 7px}
+:is(.xmas-door-detail,.xmas-twelve-detail){border-top:1px solid var(--advent-line);margin-top:17px;padding-top:12px;font-size:14px;line-height:1.52}
+:is(.xmas-door-detail,.xmas-twelve-detail) h3,:is(.xmas-door-detail,.xmas-twelve-detail) p{margin:0 0 7px}
 .xmas-advent-source{color:#d7bb91;font-size:12px}
-.xmas-door-detail a{display:inline-block;margin-right:14px;color:#ffce87}
+:is(.xmas-door-detail,.xmas-twelve-detail) a{display:inline-block;margin-right:14px;color:#ffce87}
 .xmas-clock-panel{margin:10px 0;color:#f4d19b}
-.xmas-clock-panel .xmas-advent-open,.xmas-advent .xmas-close,.xmas-door-detail button{
+.xmas-clock-panel .xmas-advent-open,.xmas-advent .xmas-close,:is(.xmas-door-detail,.xmas-twelve-detail) button{
   background:#3c3023;color:#f9e4bf;border:1px solid #a37b50;border-radius:5px;padding:6px 10px;
 }
 .xmas-ringing,.xmas-plaque-pending{font-size:12px;margin:8px 0}
@@ -53,4 +53,4 @@ body:not(.city-active) .xmas-midnight,body.city-transition .xmas-midnight{displa
 .city-broadcast:has(.xmas-stage-greeting:not([hidden])){flex-wrap:wrap}
 .xmas-stage-greeting{order:1;flex:0 0 100%;padding:1px 7px 3px;color:#f3cd8c;font-size:11px}
 .xmas-star-label{--district:#ffe39b;color:#ffdb88}
-@media(max-width:480px){.xmas-advent{padding:18px}.xmas-door-grid{gap:5px}.xmas-advent .xmas-door{min-height:39px}}
+@media(max-width:480px){.xmas-advent{padding:18px}:is(.xmas-door-grid,.xmas-twelve-grid){gap:5px}.xmas-advent :is(.xmas-door,.xmas-twelve-door){min-height:39px}}

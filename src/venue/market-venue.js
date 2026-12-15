@@ -29,7 +29,7 @@ export async function loadMarketVenue(id, config, build, hud, summarize, report,
       return {
         ...model,
         title: t(periodTitle, {
-          place: t('cityPlace_' + id),
+          place: runtime.seasonTitle?.() ?? t('cityPlace_' + id),
           n: 1 + Math.floor((data.period.start - new Date(data.period.start).setHours(0, 0, 0, 0)) / config.period.lengthMs),
         }),
         countdown: {

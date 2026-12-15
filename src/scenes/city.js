@@ -99,12 +99,16 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           storage: seasonStorage, preview: () => season.preview,
           allowed: () => ceremonyAllowed() && !rewind && !loan,
           readouts: () => ({ feed, status, settle, samples }),
+          focusSeasonPoint: point => controls.focusSeasonPoint(point),
+          nextSpectacle: () => spectacles.nextPlace(performance.now(), hud.broadcast.canHighlight),
         });
         for (const { events, at } of pendingXmasEvents) {
           xmas.events(events, at);
+          bus.emit('season:startup-raw', { events, at });
           world.seasonStreetEffects?.ingest(events, Math.max(0, performance.now() - (Date.now() - at)));
         }
         pendingXmasEvents = [];
+        if (bazaarSeasonSample) bus.emit('season:map-sample', bazaarSeasonSample);
       }).catch(error => {
         ceremonyAttempted = true;
         console.warn('节日外景加载失败：', error);
@@ -147,6 +151,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     if (rewind) document.body.classList.remove('city-rewind-scan');
   });
   let places, points, signMeshes, signTextures, dust, sampler;
+  let bazaarSeasonSample;
   const samples = {};
   const newsSample = createNewsMapSample(publishSample);
   let heat = {}, heatMap = districtHeat(heat), status, feed, fog;
@@ -237,12 +242,21 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (transfer && item.hash && compoundHashes.has(item.hash)) continue;
       const place = item.kind === 'usdc.transfer' ? watchPlace(item.payload?.to, item.payload?.from, net) : undefined;
       const position = item.kind === 'whale' ? whaleLandings.get(item.hash + ':' + item.idx) : undefined;
-      spectacles.observe(item, now, { place, position });
+      const classified = spectacles.observe(item, now, { place, position });
+      if (festiveEnabled && classified && item.hash) {
+        bus.emit('season:qualified', item);
+        if (!transfer) for (const leg of raw) {
+          if (leg.kind === 'usdc.transfer' && leg.hash === item.hash) {
+            bus.emit('season:qualified', { ...leg, ribbon: item.kind });
+          }
+        }
+      }
     }
     const record = feed?.rpcOk && volumeRecord.update(now, raw);
     if (record) {
       recordRewindShow(Date.now(), record);
       spectacles.observe(record, now);
+      if (xmas) bus.emit('season:volume-record', record);
     }
   }
 
@@ -459,6 +473,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function publishSample(id, sample, logs, matched) {
     recordRewindSample(id, sample, logs, matched);
+    if (id === 'bazaar' || id === 'dock') {
+      const observation = { id, sample, logs, matched, blockSeconds: blockSeconds(feed) };
+      if (id === 'bazaar') bazaarSeasonSample = observation;
+      if (xmas) bus.emit('season:map-sample', observation);
+    }
     if (xmas) {
       const specimen = sampleSpecimen(id, sample);
       if (specimen?.sample.count) xmas.sample(specimen.sample.count, Date.now());
@@ -469,6 +488,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (!rewind) world.places.exchange.setTicker(sample);
     }
     samples[id] = sample;
+    if (festiveEnabled) bus.emit('season:sample', { id, sample, matched });
     if (showSpectacles()) {
       if (sample.count) hud.broadcast.sample(id, sample);
     }
@@ -631,7 +651,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const current = epoch;
     const allowed = () => active && !switching && !roam && !roamLoading && !document.hidden && current === epoch;
     warming = (async () => {
-      if (!stadium.mounted && !warmed) warmed = await warmStadium(engine, stadium, allowed);
+      if ((!stadium.mounted && !warmed) || stadium.winterPending) {
+        if (await warmStadium(engine, stadium, allowed)) warmed = true;
+      }
       if (allowed() && stadium.mounted) await stadiumTransition().prewarm();
     })().catch(error => console.warn('场景预热失败：', error)).finally(() => { warming = null; });
     return warming;
@@ -898,7 +920,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     motion.addEventListener('change', motionChanged);
     function go(id, opts) {
       const request = ++navigation;
-      if (id !== 'stadium' || (warmed && !stadiumScene().mounted)) return ctx.go(id, opts);
+      if (id !== 'stadium' || (warmed && !stadiumScene().mounted && !stadiumScene().winterPending)) return ctx.go(id, opts);
       const resume = pauseVenuePrefetch();
       void prewarm().then(() => {
         requestAnimationFrame(() => {
@@ -909,7 +931,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion, hintVenue,
       pickSpectacle: spectacleRenderer.pick,
-      pickSeason: (ray, before) => world.seasonStreetEffects?.pick(ray, before),
+      pickSeason: (ray, before) => world.seasonDays?.pick(ray, before) ?? world.seasonStreetEffects?.pick(ray, before),
       closeLookup: () => lookup?.escape(),
     });
     if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, places, hud,
@@ -958,9 +980,17 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         place: entry.place, tier: entry.tier, point: spectacleRenderer.screen(entry.place, camera, innerWidth, innerHeight),
       })) : [];
       window.__debug.injectSpectacle = event => {
-        if (event.sample) { publishSample(event.place, event.sample); return; }
+        if (event.raw) { bus.emit('city:events', event); return; }
+        if (event.sample) { publishSample(event.place, event.sample, event.logs, event.matched); return; }
+        if (event.kind === 'record.volume') { if (xmas) bus.emit('season:volume-record', event); return; }
         if (event.kind === 'goal') { bus.emit('goal', event.payload); return; }
         bus.emit('city:events', event.kind === 'usdc.transfer' ? { raw: [event], compound: [] } : { raw: [], compound: [event] });
+      };
+      window.__debug.xmasView = (position, target) => {
+        if (!xmas || !controls.atOverview) return;
+        camera.position.fromArray(position);
+        controls.target.fromArray(target);
+        camera.lookAt(controls.target);
       };
     }
     window.__debug.meter = () => ({ active: isFeeMeterActive(meterState()), ...meterStats });

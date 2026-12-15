@@ -6,6 +6,9 @@ import { DISTRICTS } from '../../world/catalog.js';
 import { starGeometry } from './star-geometry.js';
 import { name } from '../../world/readouts.js';
 import { ADVENT, SAFETY_DOORS } from './advent-content.js';
+import { createTwelveCalendar } from './twelve-calendar.js';
+import { createStockings } from './stocking.js';
+import { daysMoment } from './days-rules.js';
 import { doorStatus } from './clock-rules.js';
 
 const copy = (zh, en) => lang() === 'zh' ? zh : en;
@@ -17,7 +20,7 @@ const text = (tag, value, className) => {
   return el;
 };
 
-export function createAdvent({ hud, world, scene, storage, metric }) {
+export function createAdvent({ hud, world, scene, storage, metric, net, tree, focusSeasonPoint }) {
   const dialog = text('dialog', null, 'xmas-advent');
   const title = text('h2');
   title.id = 'xmas-advent-title';
@@ -31,11 +34,13 @@ export function createAdvent({ hud, world, scene, storage, metric }) {
   detail.append(heading, facts, source, lesson, visit);
   dialog.append(title, close, candles, grid, detail);
   document.body.append(dialog);
+  const twelve = createTwelveCalendar({ hud, tree, focusSeasonPoint, storage, dialog, grid, detail, metric });
 
   const panel = text('section', null, 'xmas-clock-panel');
   const open = text('button', null, 'xmas-advent-open'), ringing = text('p', null, 'xmas-ringing');
   const plaques = text('div', null, 'xmas-plaques');
   panel.append(open, ringing, plaques);
+  const stockings = createStockings(panel, net.key);
   const detachPanel = hud.attachClockSeason(panel);
   open.onclick = () => { paint(); dialog.showModal(); };
   close.onclick = () => dialog.close();
@@ -121,7 +126,10 @@ export function createAdvent({ hud, world, scene, storage, metric }) {
     if (selected) source.textContent = metric(ADVENT[selected - 1][0], selected) || '—';
   }
   function paint() {
-    title.textContent = open.textContent = copy('降临节日历', 'Advent calendar');
+    const twelveMode = twelve.update(date);
+    title.textContent = open.textContent = twelveMode ? copy('十二日圣诞', 'Twelve Days of Christmas')
+      : copy('降临节日历', 'Advent calendar');
+    candles.hidden = twelveMode;
     close.textContent = copy('关闭', 'Close');
     visit.textContent = copy('去场所看看', 'Visit this place');
     close.type = open.type = visit.type = 'button';
@@ -151,7 +159,7 @@ export function createAdvent({ hud, world, scene, storage, metric }) {
       frame.material = opened.has(day) ? openWood : closedWood;
       knob.visible = !opened.has(day);
     });
-    detail.hidden = !selected;
+    detail.hidden = twelveMode || !selected;
     if (!selected) return;
     const [place, slug, zh, en] = ADVENT[selected - 1];
     heading.textContent = name(place) + (SAFETY_DOORS.has(selected) ? copy(' · 节日防骗', ' · Stay safe') : '');
@@ -207,7 +215,11 @@ export function createAdvent({ hud, world, scene, storage, metric }) {
         paint();
         placeStar(date.getMonth() === 11 && date.getDate() <= 24 ? date.getDate() : 0);
       }
-      if (dialog.open && now >= nextMetric) { nextMetric = now + 2000; paintMetric(); }
+      if (now >= nextMetric) {
+        nextMetric = now + 500;
+        stockings.update(daysMoment(date), now);
+        if (dialog.open) paintMetric();
+      }
       flames.forEach((object, i) => {
         object.visible = date >= sundays[i];
         const interval = Math.max(.3, seconds || .55);
@@ -216,6 +228,7 @@ export function createAdvent({ hud, world, scene, storage, metric }) {
       if (star.visible) star.quaternion.copy(camera.quaternion);
     },
     dispose() {
+      stockings.dispose();
       detachPanel();
       detachStar?.();
       dialog.remove();

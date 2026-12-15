@@ -38,7 +38,7 @@ export const PARKS = [PARK, { cx: -1150, cz: 430, rx: 300, rz: 200, hill: 46 }];
 export const inParks = (x, z, pad = 0) => PARKS.some((P) => ((x - P.cx) / (P.rx + pad)) ** 2 + ((z - P.cz) / (P.rz + pad)) ** 2 < 1);
 const CANAL_K = [[-1700, 330], [-1300, 190], [-900, 240], [-560, 400], [-240, 500], [100, 540], [430, 520], [760, 610], [1100, 660], [1500, 590], [1950, 470], [2600, 420]];
 /** Catmull-Rom 平滑折线，step 米一个点 */
-function smooth(K, step = 15) {
+export function smooth(K, step = 15) {
   const out = [];
   for (let i = 0; i < K.length - 1; i++) {
     const p0 = K[Math.max(0, i - 1)], p1 = K[i], p2 = K[i + 1], p3 = K[Math.min(K.length - 1, i + 2)], n = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step);

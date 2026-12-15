@@ -7,11 +7,18 @@ export function idleFrame() {
 }
 
 export async function warmStadium({ renderer, sceneTarget: target }, stadium, active) {
+  // 节日分块先按需到齐，地图的分帧绘制预热只处理本地资源。
+  await stadium.loadWinter().catch(error => console.warn('体育场冬季布置加载失败', error));
+  if (!active()) return;
   const start = performance.now();
   do {
     await idleFrame();
     if (!active()) return;
   } while (!stadium.prepareStep());
+
+  await idleFrame();
+  if (!active()) return;
+  const winter = stadium.prepareWinter();
 
   // 使用正式后期缓冲的精度和 MSAA，预热首帧实际使用的管线。
   function offscreen(action) {
@@ -31,7 +38,8 @@ export async function warmStadium({ renderer, sceneTarget: target }, stadium, ac
   await offscreen(() => renderer.compileAsync(stadium.scene, stadium.camera));
   await idleFrame();
   if (!active()) return;
-  offscreen(() => renderer.render(stadium.scene, stadium.camera));
+  const draw = () => renderer.render(stadium.scene, stadium.camera);
+  offscreen(() => winter ? winter.warmDraw(draw) : draw());
   // 给驱动一个地图帧完成提交，再允许进场。
   await idleFrame();
   if (!active()) return;

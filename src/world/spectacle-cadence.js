@@ -44,6 +44,9 @@ export function createAdaptiveSpectacles() {
 
   return {
     update: schedule.update,
+    nextPlace(now, canHighlight) {
+      return this.take(now, canHighlight, { preview: true })?.entry.place;
+    },
     observe(event, now, { warm = false, at = now, place, position } = {}) {
       const value = spectacleAmount(event, place);
       if (!value || !warm && (event.animate === false || event.backfilled) || now - at >= SPECTACLE_WINDOW_MS) return null;
@@ -72,7 +75,7 @@ export function createAdaptiveSpectacles() {
       queue({ entry, key, at: now, amount, preferred, eventAt: sample.at, sampleRef: 'sample:' + sample.at }, now);
       return preferred ? entry : null;
     },
-    take(now, canHighlight = allow, { roam = false, scheduled = false } = {}) {
+    take(now, canHighlight = allow, { roam = false, scheduled = false, preview = false } = {}) {
       const free = roam && !scheduled;
       if (!waiting.size) return null;
       const majorReady = free || schedule.ready('major', now), mediumReady = free || schedule.ready('medium', now);
@@ -108,6 +111,7 @@ export function createAdaptiveSpectacles() {
         || b.candidate.at - a.candidate.at);
       const next = ready[0];
       if (!next) return null;
+      if (preview) return { entry: next.chosen };
       const { amount, at, block, blockTime, eventAt, hash, idx, position, sampleRef, preferred } = next.candidate;
       const entry = roam ? { ...next.chosen, amount, block, eventAt: eventAt ?? Date.now() - (now - at), hash } : next.chosen;
       const show = free ? { entry } : schedule.start(entry, now, position);

@@ -14,9 +14,10 @@ export function createTreeGift(net) {
   let selected, fee, request;
   function paint() {
     if (!selected) return;
-    const { hash, block, payload, first } = selected;
+    const { hash, block, payload, first, pile } = selected;
     const title = first ? copy('圣诞第一笔已观测转账', 'First observed Christmas transfer')
-      : copy('树顶星 · 原始交易', 'Tree star · Original transaction');
+      : pile ? copy('树下礼物 · 原始交易', 'Christmas gift · Original transaction')
+        : copy('树顶星 · 原始交易', 'Tree star · Original transaction');
     const card = describeDetailCard({
       detailTitle: title,
       ref: { tx: hash },
@@ -29,7 +30,9 @@ export function createTreeGift(net) {
       ],
       seasonNote: first ? copy('这是本页在圣诞午夜之后观测到的第一笔 USDC 转账。',
         'This is the first USDC transfer this page observed after Christmas midnight.')
-        : copy('树顶星代表近一小时已观测到的最大一笔 USDC 转账。',
+        : pile ? copy('礼物盒对应平安夜 18:00 后观测到的一笔 USDC 转账。',
+          'This box marks one USDC transfer observed after 6 pm on Christmas Eve.')
+          : copy('树顶星代表近一小时已观测到的最大一笔 USDC 转账。',
           'The tree star represents the largest USDC transfer observed in the past hour.'),
     }, { net, close: () => dialog.close() });
     dialog.setAttribute('aria-label', title);

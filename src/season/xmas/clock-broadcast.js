@@ -54,18 +54,22 @@ export function createClockBroadcast(broadcast) {
   greeting.setAttribute('aria-live', 'polite');
   greeting.hidden = true;
   broadcast.root.append(greeting);
-  let phase, stage, featured, until, next = 0, year, sundays;
+  let phase, stage, featured, newYear, until, next = 0, year, sundays;
   broadcast.season(entry => festiveBroadcast({ ...entry, phase }));
   function paint() {
-    const selected = featured ?? stage;
+    const selected = featured ?? (phase === 'new-years-day' ? newYear : undefined) ?? stage;
     greeting.hidden = !selected;
     const text = selected ? selected[lang() === 'zh' ? 0 : 1] + ' · Night City' : '';
     if (greeting.textContent !== text) greeting.textContent = text;
   }
-  broadcast.greeting = (kind, { city, block }) => {
-    featured = kind === 'relay' ? [city[0] + '迎来午夜。', 'Midnight in ' + city[1] + '.']
-      : [`新年快乐。区块 #${block} 开启新一年。`, `Happy New Year. Arc block #${block} opened the year.`];
-    until = performance.now() + 20_000;
+  broadcast.greeting = (kind, { city, block, year }) => {
+    if (kind === 'relay') {
+      featured = [city[0] + '迎来午夜。', 'Midnight in ' + city[1] + '.'];
+      until = performance.now() + 20_000;
+    } else {
+      newYear = [`新年快乐。区块 #${block} 为 Arc 开启 ${year} 年。`,
+        `Happy New Year. Block #${block} opened ${year} on Arc.`];
+    }
     paint();
   };
   return {
@@ -74,6 +78,7 @@ export function createClockBroadcast(broadcast) {
       next = now + 1000;
       if (featured && now >= until) featured = undefined;
       const season = seasonWindow(date).year;
+      if (year !== undefined && season !== year) newYear = undefined;
       if (season !== year) { year = season; sundays = adventSundays(year).map(localDay); }
       phase = seasonPhase(date);
       const nth = sundays.indexOf(localDay(date));

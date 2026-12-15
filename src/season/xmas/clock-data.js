@@ -129,13 +129,15 @@ export function createClockData({ net, readouts, signal }) {
       return best;
     },
     dispose: off,
-    async header(height) {
-      const tag = '0x' + height.toString(16);
-      await getNetworkBucket(net.key).acquire('ambient', signal);
-      const result = await rpc(net.rpc, 'eth_getBlockByNumber', [tag, false], 5000,
-        undefined, 120_000, signal, { singleAttempt: true, immutable: true });
-      const block = parseHeader(result);
-      if (block?.height === height) return { ...block, hash: result.hash };
-    },
+    header: height => readClockHeader(net, signal, height),
   };
+}
+
+export async function readClockHeader(net, signal, height) {
+  const tag = '0x' + height.toString(16);
+  await getNetworkBucket(net.key).acquire('ambient', signal);
+  const result = await rpc(net.rpc, 'eth_getBlockByNumber', [tag, false], 5000,
+    undefined, 120_000, signal, { singleAttempt: true, immutable: true });
+  const block = parseHeader(result);
+  if (block?.height === height) return { ...block, hash: result.hash };
 }

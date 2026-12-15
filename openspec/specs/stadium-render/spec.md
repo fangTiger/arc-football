@@ -118,3 +118,17 @@ TBD - created by archiving change arc-night-stadium. Update Purpose after archiv
 - **WHEN** 体育场处于挂起状态
 - **THEN** 体育场场景的 render 调用次数不再增加
 
+### Requirement: 冬季体育场及节礼日赛
+
+节日开启时体育场 SHALL 展示随城市积雪变化的顶棚与冬季比赛布置，保留真实转账比赛规则及队伍颜色。
+
+#### Scenario: 积雪与真实进球
+
+- **WHEN** 场地有积雪，且真实转账演成进球
+- **THEN** 白线露出清扫边缘，积雪超过三成时使用橙球，进球触发雪炮及手铃
+
+#### Scenario: 节礼日赛果
+
+- **WHEN** 本地 12 月 26 日出现进球或比赛结束
+- **THEN** 进球进入大档城市演出，体育场 LED 标示节礼日赛，赛末以节礼日比分显示真实赛果
+

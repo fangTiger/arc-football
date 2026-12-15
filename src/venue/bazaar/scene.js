@@ -45,17 +45,17 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
   });
   const stalls = new Map();
   const highlighted = new Set();
-  let state, lastTrade, needsFixtures = true, fixturesMoving = false, hintAt = 0, heat = 0;
+  let state, lastTrade, dressing, needsFixtures = true, fixturesMoving = false, hintAt = 0, heat = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function display(stall, plaque, now) {
     const { row } = stall;
     const name = row?.last ? pairName(row.last) : row ? t('bazaarCluster') : '';
     const price = row?.last?.price != null ? priceText(row.last.price, row.last.unit) : '';
-    const second = stall.popupUntil > now ? [price, t('bazaarNew')].filter(Boolean).join(' · ') : price;
+    const second = stall.popupUntil > now ? [price, dressing?.newStall() ?? t('bazaarNew')].filter(Boolean).join(' · ') : price;
     plaque.face.visible = Boolean(row) && !stall.closing;
     plaque.face.userData.pool = row?.pool ?? null;
-    plaque.face.position.set(stall.x, stall.y + 3.45, stall.z + 1.30);
+    plaque.face.position.set(stall.x, stall.y + (dressing ? 3.83 : 3.45), stall.z + 1.30);
     plaque.paint(...[name, second].filter(Boolean));
   }
 
@@ -69,6 +69,7 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
     fixturesMoving = false;
     highlighted.clear();
     for (const { object } of street.parts) object.count = 0;
+    dressing?.clearCabins();
     street.resetReflections();
     let i = 0;
     for (const [id, stall] of stalls) {
@@ -83,7 +84,8 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
       fixturesMoving ||= u < 1;
       const match = hint?.pool === V4_MANAGER || hint?.pool === id || stall.row?.pools?.includes(hint?.pool);
       if (match && pulse) highlighted.add(id);
-      street.fixtures(stall.x, stall.y, stall.z, stall.rank, stall.row?.brightness ?? 0, match ? pulse : 0);
+      if (dressing) dressing.cabin(stall, now, match ? pulse : 0);
+      else street.fixtures(stall.x, stall.y, stall.z, stall.rank, stall.row?.brightness ?? 0, match ? pulse : 0);
       street.reflections(stall.x, stall.y, stall.z, stall.row?.brightness ?? 0, match ? pulse : 0);
       display(stall, signs[i++], now);
     }
@@ -151,6 +153,14 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
 
   return {
     scene, camera, ambient, grade,
+    setSeasonDressing(next) {
+      dressing = next;
+      runtime.seasonTitle = next?.title;
+      street.gateSign.face.visible = !next;
+      needsFixtures = true;
+      layout(performance.now(), Date.now());
+      refreshHud();
+    },
     apply(actions, next, { active }) {
       state = next;
       const now = Date.now(), ms = performance.now();
@@ -168,9 +178,10 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
         lastTrade = { stall, ms, trade };
         const seed = hash(trade.ref.tx + trade.ref.logIndex);
         const x = stall.to[0] + (seed % 29 - 14) * .075;
-        sparks.emit([x, 1.32 + (seed % 9) * .09, stall.to[1] + 1.58],
-          [(seed % 17 - 8) * .14, 1.7 + (seed % 5) * .23, .15 + (seed % 7) * .13],
-          colors[trade.color], ms / 1000 + Math.min(index++ * .024, 1.2));
+        const start = ms / 1000 + Math.min(index++ * .024, 1.2);
+        if (dressing) dressing.trade(trade, stall, seed, start);
+        else sparks.emit([x, 1.32 + (seed % 9) * .09, stall.to[1] + 1.58],
+          [(seed % 17 - 8) * .14, 1.7 + (seed % 5) * .23, .15 + (seed % 7) * .13], colors[trade.color], start);
       }
       if (index) bus.emit('market:sound', { place: 'bazaar', kind: 'spark' });
       if (active && actions.some(trade => trade.type === 'close')) refreshHud();
@@ -188,7 +199,8 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
         const offset = ((index % 4) - 1.5) * .55 + (lane % 2) * .18;
         visitors.push({ address, x: stall.x - Math.sign(stall.x) * .78 + offset, z: stall.z + 1.60 + lane * .46 });
       }
-      people.update(visitors, dt, seconds);
+      dressing?.update(ms);
+      people.update(visitors, dt, seconds, dressing?.dressVisitor);
       const target = lastTrade?.stall;
       if (target && !target.closing && ms - lastTrade.ms < 3400) {
         markTransaction(lastTrade.trade, highlight.set(target.x, target.y + 1.45, target.z + 1.58), 68);
@@ -212,6 +224,7 @@ export function createInterior({ markTransaction, runtime, showTab, refreshHud }
       stalls: state?.stalls.length ?? 0, poolCount: state?.pools.size ?? 0, crowd: visitors.length, sparks: sparks.total,
       cluster: state?.cluster?.pools.length ?? 0, popups: [...stalls.values()].filter(stall => stall.y < 0 && !stall.closing).length,
       hint: activeKeyHint('bazaar'), highlighted: [...highlighted],
+      ...(dressing && { season: dressing.snapshot() }),
       recent: state?.recent.map(({ pool, label, direction, color }) => ({ pool, label, direction, color })) ?? [],
     }),
     dispose() { disposeMarket(scene, people.resources()); },

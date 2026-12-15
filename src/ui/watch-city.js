@@ -1,3 +1,5 @@
+import { getSeasonState } from '../season/state.js';
+import { lang } from '../i18n.js';
 import { bus } from '../bus.js';
 import { createWatchAlerts } from '../city/watch-alerts.js';
 import { createWatchBeams } from '../world/watch-beams.js';
@@ -77,7 +79,9 @@ export function createWatchCity({ net, getFeed, focus, route, mapView, canReplay
   }
   function paint() {
     const copy = watchCopy(), visible = canShow();
-    title.textContent = copy.recap;
+    const season = getSeasonState();
+    title.textContent = season.enabled && season.phase === 'christmas'
+      ? (lang() === 'zh' ? '圣诞清晨' : 'Christmas morning') : copy.recap;
     close.setAttribute('aria-label', copy.close);
     recap.hidden = !visible || !visit || visit.dismissed || !entries.length || Boolean(playing);
     if (!recap.hidden) {
@@ -171,6 +175,7 @@ export function createWatchCity({ net, getFeed, focus, route, mapView, canReplay
         signal: request.signal, onRow: row => {
           if (task !== request) return;
           current.rows.set(row.address, row);
+          store.rememberRecap(current.returnedAt, row);
           paint();
         } })).then(result => { if (task === request) current.head = result.head; }).catch(() => {}).finally(() => {
       if (task !== request) return;
@@ -224,6 +229,7 @@ export function createWatchCity({ net, getFeed, focus, route, mapView, canReplay
   bus.on('transfers', events => highlight(events, getFeed()?.lastBlock));
   bus.on('city:events', ({ ranges }) => native?.offer(ranges?.primary));
   bus.on('lang', paint);
+  bus.on('season:state', paint);
   bus.on('tv', sync);
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('resize', sync);

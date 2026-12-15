@@ -2,6 +2,7 @@ import { createWorker } from '../scene-kit.js';
 import { batch, hash, surface } from '../market-scene.js';
 
 const outfits = ['#357b76', '#d4a26d', '#6c7796', '#ad5457', '#69754d', '#a2a5ae', '#785769', '#544642', '#a07e54'];
+const winterCoats = ['#35495d', '#5b4b3e', '#3f5658', '#663d48', '#384c43'];
 const CAPACITY = 40;
 
 export function createCrowd(scene) {
@@ -20,7 +21,7 @@ export function createCrowd(scene) {
     people.push({ ...worker, slots });
   }
   return {
-    update(visitors, dt, time) {
+    update(visitors, dt, time, dressVisitor) {
       for (const part of parts.values()) part.count = 0;
       visitors.forEach(({ address, x, z }, index) => {
         const actor = people[index];
@@ -31,10 +32,12 @@ export function createCrowd(scene) {
         actor.root.scale.setScalar(.71 + (seed % 17) * .009);
         actor.update(dt, phase, 0);
         actor.root.updateMatrixWorld(true);
+        dressVisitor?.(actor, seed, index);
         for (const { node, target, shirt } of actor.slots) {
           const offset = target.count++;
           target.setMatrixAt(offset, node.matrixWorld);
-          target.setColorAt(offset, shirt ? node.material.color.set(outfits[seed % outfits.length]) : node.material.color);
+          const clothes = dressVisitor ? winterCoats : outfits;
+          target.setColorAt(offset, shirt ? node.material.color.set(clothes[seed % clothes.length]) : node.material.color);
         }
       });
       for (const part of parts.values()) if (part.count) {

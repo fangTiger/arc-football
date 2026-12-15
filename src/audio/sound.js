@@ -788,6 +788,11 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
         dispose() { destination.disconnect(); send.disconnect(); reverb.disconnect(); },
       };
     },
+    stadiumSfxOutput() {
+      if (soundPref && running && place === 'stadium' && ctx?.state === 'running') {
+        return { context: ctx, destination: stadiumMix };
+      }
+    },
     toggle() { enable(!(soundPref && running)); },
     toggleMusic() { setMusic(!musicPref); },
     /** 切到歌单下一首 */

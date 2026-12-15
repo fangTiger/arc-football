@@ -235,6 +235,10 @@ export function* buildStadiumInSteps(scene) {
   }
   return {
     seats, led, update, sky, halos, crowd,
+    winterLight(on) {
+      key.color.set(on ? '#ffe5bf' : '#f4f6ff');
+      fill.color.set(on ? '#e3d7cc' : '#c9d4ff');
+    },
     setQuality(level) { pitchU.uDetail.value = level === 'low' ? 0 : 1; flagU.uWave.value = level === 'low' ? 0 : 1; },
     get stats() { return { crowd: crowd.count, extras: extras.count + substitutes.count, grassDetail: pitchU.uDetail.value > 0, flagWaving: flagU.uWave.value > 0 }; },
     cheer(level = 1) { excite = Math.min(1.2, Math.max(excite, level)); },
@@ -268,7 +272,8 @@ function createLed() {
   draw();
   return {
     texture,
-    push(text, color) { items.unshift({ t: text, c: color }); items = items.slice(0, 6); if (!goal) draw(); },
+    clearWinter() { items = items.filter(item => !item.winter); draw(); },
+    push(text, color, winter = false) { items.unshift({ t: text, c: color, winter }); items = items.slice(0, 6); if (!goal) draw(); },
     goal(name, color, score) { goal = { name, color, score }; goalT = 3.2; draw(); },
     update(dt, t) {
       texture.offset.x = (t * 0.045) % 1;

@@ -24,7 +24,7 @@ const eventTime = event => event.at ?? event.blockTime ?? event.seenAt ?? event.
 
 // 工厂在路由请求时才加载室内。宿主可同步挂载已准备好的场景。
 export function defineVenue({ id, load, rules, period, backfill: defaultBackfill, history, hud, sign,
-  liveQuery, mapSample, snapshot, desktopSnapshot, snapshotGap }) {
+  liveQuery, mapSample, snapshot, desktopSnapshot, snapshotGap, seasonDressing }) {
   return async function createVenue() {
     const [{ createInterior }, facilities] = await Promise.all([load(), loadFixedFacilities(id)]);
     const replaySnapshot = snapshot ?? desktopSnapshot;
@@ -587,6 +587,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         const unsubscribe = bus.on('lang', localize);
         handlers.signal.addEventListener('abort', unsubscribe, { once: true });
         interior.resume?.(ctx);
+        if (engine.webgl) seasonDressing?.({ signal: handlers.signal, interior });
         const root = interior.facilitiesRoot ?? interior.scene;
         if (engine.webgl && facilities && root) facilityHits = createFacilityHits(root, facilities, interior.facilityRoots);
         if (engine.webgl && (interior.interaction || facilityHits)) {

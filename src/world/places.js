@@ -491,6 +491,11 @@ function bazaar() {
   const sg = panel(signTex([{ text: () => t('citySignBazaar'), color: '#ffe3f0', glow: C.market, blur: 8 }], { w: 1400, h: 200, border: 'rgba(224,85,155,.8)', glow: 6 }), 55, 7.85, 1.18); sg.position.set(0, 18.6, 27.3); g.add(sg);
   g.add(lightPool(C.market, 64, .26), lightPool(C.lantern, 46, .22));
   return { group: g, anchor: V(0, 34, 0), hub: V(0, 12, 0), frontage: 29,
+    setFestive(enabled) {
+      base.visible = roofs.visible = sg.visible = lan.visible = !enabled;
+      const detail = g.getObjectByName('exterior-detail');
+      if (detail) detail.visible = !enabled;
+    },
     activity(level) { lan.material.color.setScalar(level); },
   };
 }

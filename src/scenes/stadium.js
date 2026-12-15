@@ -27,6 +27,38 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 4000);
   let runtime, visuals, build, environment, returnToCity;
+  let getSeasonState, winterLoad, mountWinter, winter, playing = false;
+  const season = () => getSeasonState?.();
+  const canWinter = () => gfx.webgl && season()?.enabled;
+  const getWinter = () => winter?.active ? winter : undefined;
+
+  async function loadWinter() {
+    getSeasonState ??= (await import('../season/state.js')).getSeasonState;
+    if (canWinter() && !mountWinter) {
+      try {
+        mountWinter = (await (winterLoad ??= import('../venue/stadium/winter.js'))).mountStadiumWinter;
+      } finally {
+        winterLoad = undefined;
+      }
+    }
+  }
+
+  function prepareWinter() {
+    if (!winter && visuals && mountWinter && canWinter()) {
+      winter = mountWinter({ scene, ...visuals, audio });
+      winter.prewarm(gfx.renderer);
+    }
+    return winter;
+  }
+
+  function syncWinter() {
+    const enabled = canWinter();
+    if (winter) winter.setActive(playing && enabled);
+    else if (playing && !winterLoad && (!getSeasonState || enabled)) void loadWinter().then(() => {
+      if (playing && canWinter()) prepareWinter()?.setActive(true);
+    }).catch(error => console.warn('体育场冬季布置加载失败', error));
+  }
+  bus.on('season:state', syncWinter);
 
   function* prepare() {
     if (gfx.webgl && !environment) {
@@ -59,18 +91,32 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
   const returnToMap = focus => returnToCity?.(focus);
   const routeBack = ctx => { returnToCity = CITY_ENABLED ? focus => ctx.go('map', { focus }) : null; };
   return {
-    id: 'stadium', scene, camera, keepTicking: true, prepareStep, returnToMap,
+    id: 'stadium', scene, camera, keepTicking: true, prepareStep, returnToMap, loadWinter, prepareWinter,
     get mounted() { return !!runtime; },
+    get winterPending() { return !winter && canWinter(); },
     mount(ctx) {
       routeBack(ctx);
       while (!prepareStep()) { /* 直达链接同步完成剩余建场步骤。 */ }
       if (runtime) runtime.resume(ctx.route);
-      else runtime = setupStadium(gfx, camera, returnToMap, { audio, report, site, getFeed, startFeed }, visuals);
+      else runtime = setupStadium(gfx, camera, returnToMap, { audio, report, site, getFeed, startFeed }, visuals, season, getWinter);
+      playing = true;
+      syncWinter();
     },
-    suspend() { runtime.suspend(); },
-    resume(ctx) { routeBack(ctx); runtime.resume(ctx.route); },
+    suspend() {
+      playing = false;
+      syncWinter();
+      runtime.suspend();
+    },
+    resume(ctx) {
+      routeBack(ctx);
+      runtime.resume(ctx.route);
+      playing = true;
+      syncWinter();
+    },
     dispose() {
       // 回收显存，保留连续比赛需要的 CPU 状态及可重新上传的资源。
+      winter?.dispose();
+      winter = undefined;
       scene.environment = null;
       environment?.dispose();
       environment = build = null;
@@ -92,12 +138,12 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
       });
       for (const resource of resources) resource.dispose();
     },
-    update(dt, now) { runtime.update(dt, now); },
+    update(dt, now) { syncWinter(); runtime.update(dt, now); },
     tick(dt, now) { runtime.tick(dt, now); },
   };
 }
 
-function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed, startFeed }, visuals) {
+function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed, startFeed }, visuals, season, getWinter) {
   const net = pickNet(location.search);
   const { renderer } = gfx;
   const { stadium, players, ball, lights, cam, confetti, tifo } = visuals;
@@ -179,13 +225,14 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     ball.style(kind === 'steal' ? TEAM[to.team].color : TRAIL[kind], ev.amount, kind, target);
     const color = from ? TEAM[from.team].color : '#ffe9a8';
     if (active) audio.action(kind);
+    if (active) getWinter()?.transfer();
     stadium.led.push(`${kindName(kind)} · ${fmtUsd(ev.amount)} USDC · ${shortA(ev.from)} → ${shortA(ev.to)}`, kind === 'shot' ? '#ffd166' : color);
     if (kind === 'shot') { players.dive(1 - from.team, target.z, dur * 0.3); stadium.cheer(0.6); cam.shake(0.15); }
   });
   bus.on('action:end', ({ cls }) => { if (cls.to) players.flash(cls.to.team, cls.to.idx); });
   bus.on('goal', ({ team, ev }) => {
     const side = team === 0 ? 1 : -1, c = TEAM[team].color;
-    if (active) audio.goal();
+    if (active) { audio.goal(); getWinter()?.goal(performance.now(), side); }
     hud.banner(t('goal'), `${teamName(team)} · ${shortA(ev.from)} · ${fmtUsd(ev.amount)} USDC`, c);
     hud.refreshAction(ev);
     const sc = document.getElementById('score'); sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
@@ -194,7 +241,8 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     flash = 1; flashColor = c;
   });
   bus.on('save', ({ ev }) => { if (active) audio.save(); hud.banner(t('saved'), `${fmtUsd(ev.amount)} USDC · ${t('hashEnds', { h: ev.hash.slice(-1) })}`, '#ffffff'); hud.refreshAction(ev); stadium.cheer(0.5); });
-  bus.on('fulltime', ({ score, match: n }) => { if (active) audio.whistle('fulltime'); hud.banner(t('fulltime'), t('ftLine', { n, a: score[0], b: score[1] }), '#ffffff'); });
+  bus.on('fulltime', ({ score, match: n }) => { if (active) audio.whistle('fulltime'); hud.banner(active && season()?.enabled && season()?.phase === 'boxing-day'
+      ? (lang() === 'zh' ? '节礼日比分' : 'Boxing Day score') : t('fulltime'), t('ftLine', { n, a: score[0], b: score[1] }), '#ffffff'); });
   bus.on('match:reset', ({ match: n }) => { players.resetPositions(); tifo.raise(20); hud.setLabels(null, null); hud.banner(t('matchN', { n }), t('kickoff'), '#7fe3ff'); });
   bus.on('kickoff', () => { if (active) audio.whistle('kickoff'); });
   bus.on('lang', () => stadium.led.redraw());
@@ -274,6 +322,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     fps = fps * 0.95 + (1 / Math.max(1e-3, raw)) * 0.05;
     advance(active ? dt : (now - (lastStep ?? now)) / 1000, now);
     active = true;
+    getWinter()?.update(now, season()?.phase === 'boxing-day');
     stadium.sky.position.copy(camera.position);
     hud.placeLabels((tm, i) => screenOf(players.pos(tm, i), 3.4));
     if (promoMarker) {
@@ -289,6 +338,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
   // ---------- 调试接口（自动化测试用） ----------
   Object.assign(window.__debug ??= {}, {
     ...(promoMarker && { promoStadiumPoint }),
+    stadiumWinter: () => getWinter()?.state(),
     endMatch: () => match.endMatch(),
     reports: () => report.list(),
     openReport: i => report.open(i),

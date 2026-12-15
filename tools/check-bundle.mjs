@@ -65,8 +65,10 @@ const hudHideTotalBudget = 1_200;
 // 解码规则、场所名、步骤与足迹文案、足迹计算都已按需加载，这里只给外壳留额度（以 da781b7 复测 209,745 B 为基线实测）。
 const onchainShellJsBudget = 2_000;
 // Vite 首包只增加节日分块索引和共用 Three.js 导出，实测相对基线增加约 0.27 kB。
-const xmasShellBudget = 500;
-const xmasMapBudget = 5_500; // 地图常驻开关、积雪 uniform、第二阶段的合批数据、拾取和演出接线。
+// 阶段 E/F 保持渲染按需加载，首包仅保留体育场门控、声音入口与预取索引。
+const xmasShellBudget = 1_200;
+// 地图增加节日样本转发、看台积雪、待演队列和可点礼物接线，几何与面板仍在节日分块。
+const xmasMapBudget = 6_700;
 export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget + xmasShellBudget);
 // 同一批外壳加上它们的样式。
 const onchainShellTotalBudget = 2_200;
@@ -160,10 +162,18 @@ assert.ok(JSON.parse(xmasManifest).includes(manifest[xmas].file), '节日预取�
 const xmasClock = 'src/season/xmas/clock-midnights.js';
 assert.ok(manifest[cityEntry].dynamicImports?.includes(xmasClock) && manifest[xmasClock]?.isDynamicEntry
   && !weatherBase.includes(manifest[xmasClock].file), '钟楼外景和午夜演出须按节日状态加载');
-const xmasAssets = new Set([...related(xmas, weatherBase), ...related(xmasClock, weatherBase)]);
+const xmasStadium = 'src/venue/stadium/winter.js';
+assert.ok(manifest[xmasStadium]?.isDynamicEntry && !weatherBase.includes(manifest[xmasStadium].file),
+  '冬季体育场布置须独立于首包和地图静态依赖');
+const xmasAssets = new Set([...related(xmas, weatherBase), ...related(xmasClock, weatherBase), ...related(xmasStadium, weatherBase)]);
 const xmasGzip = [...xmasAssets].reduce((total, file) => total + size(file), 0);
 log('圣诞节日季按需资源 ' + (xmasGzip / 1000).toFixed(3) + ' kB gzip，参考上限 180 kB');
 if (xmasGzip > 180_000) console.warn('圣诞节日季按需资源超过设计参考线');
+const bazaarDressing = 'src/venue/bazaar/season-dressing.js';
+const bazaarEntry = 'src/venue/bazaar/index.js';
+assert.ok(manifest[bazaarDressing]?.isDynamicEntry && manifest[bazaarEntry].dynamicImports?.includes(bazaarDressing)
+  && !weatherBase.includes(manifest[bazaarDressing].file) && !xmasAssets.has(manifest[bazaarDressing].file)
+  && !related(bazaarEntry).includes(manifest[bazaarDressing].file), '市集室内陈设须在节日进场时单独加载');
 budget('雨幕与远雷按需分块', related(weatherEffects, [...weatherBase, ...weatherFiles]), 1_600);
 // 变更前以同一工具链测得首包 219,770 B gzip。
 assert.ok(initial.reduce((sum, file) => sum + size(file), 0) - 219_770 <= 3_000 + xmasShellBudget, '城市天气首包增量超出 3 kB gzip');

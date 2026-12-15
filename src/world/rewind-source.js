@@ -13,7 +13,7 @@ const recentKinds = { launch: 'recent.launch', listing: 'recent.listing', deploy
 let recorder, net;
 
 export function cityRewind() {
-  return recorder ??= createRewindRecorder({ places, openedAt: performance.timeOrigin });
+  return recorder ??= createRewindRecorder({ places, openedAt: Date.now() - performance.now() });
 }
 
 function eventRef(event) {

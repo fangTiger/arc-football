@@ -11,6 +11,8 @@ import { soundControls } from '../../ui/sound.js';
 import { getSeasonState } from '../state.js';
 import { startCarol } from './audio/index.js';
 import { mountXmasStreetEffects } from './street-effects.js';
+import { mountXmasMarketParkSky } from './market-park-sky.js';
+import { mountXmasDays } from './days.js';
 import './xmas.css';
 
 // 城市情绪天气 → 颂歌速度（霜/小雪/中雪/暴风雪）。
@@ -27,6 +29,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
   tree.date(date);
   const carol = startCarol({ audio: soundControls, initialState: getSeasonState() });
   const streets = mountXmasStreetEffects({ scene, camera, world, hud, net, date });
+  const marketParkSky = mountXmasMarketParkSky({ scene, camera, world, hud, net, date, tree, feed, carol, ...clockOptions });
   let carolWeather;
   const winter = {
     flakes: createSnowflakes(scene),
@@ -35,6 +38,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
   let ceremony, weather, snapshotAt = 0, nextRead = 0, historyStart, idleSeed;
   const clock = mountClock({ scene, camera, world, hud, net, tree, feed, flakes: winter.flakes,
     stopOpening: () => ceremony?.stop(), ...clockOptions });
+  const days = mountXmasDays({ scene, camera, world, hud, net, tree, winter, feed, ...clockOptions });
   function seedHistory() {
     const playback = recording.playback();
     const { from } = playback.bounds();
@@ -89,10 +93,13 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
       }
       ceremony?.update(now);
       clock.update(now, wall);
+      days.update(now, wall);
       tree.update(now, wall);
       streets.update(now);
+      marketParkSky.update(now, wall);
     },
     dispose() {
+      days.dispose();
       clock.dispose();
       carol.dispose();
       ceremony?.stop();
@@ -106,6 +113,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
       winter.flakes.dispose();
       tree.dispose();
       streets.dispose();
+      marketParkSky.dispose();
     },
   };
 }

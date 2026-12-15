@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { C, rng, canvas, tex, neon, glowTex, signTex, disk, torus } from './kit.js';
 import { createPlayers } from '../render/players.js';
+import { snowCover, winterFrost } from './snow-cover.js';
 import { HFOG_GLSL, fogDensity } from './atmos.js';
 
 const SX = 1.45; // 椭圆：圆形车削后沿 x 拉伸
@@ -37,11 +38,16 @@ function pitchTex() {
 }
 function ledTex() {
   const [c, g] = canvas(4096, 96);
-  g.fillStyle = '#02060c'; g.fillRect(0, 0, 4096, 96);
-  const items = [['ARC NIGHT MATCH', '#7fe3ff'], ['LIVE USDC', '#f2f5fb'], ['ARC', '#ffd166']];
-  let x = 20; g.textBaseline = 'middle'; g.font = '800 54px -apple-system,"PingFang SC",sans-serif';
-  for (let k = 0; x < 4096; k++) { const [t, col] = items[k % items.length]; g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 14; g.fillText(t, x, 50); x += g.measureText(t).width + 70; g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText('•', x - 45, 50); }
-  const t = tex(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); return t;
+  function draw(extra, transfers = []) {
+    g.fillStyle = '#02060c'; g.fillRect(0, 0, 4096, 96);
+    const items = [['ARC NIGHT MATCH', '#7fe3ff'], ['LIVE USDC', '#f2f5fb'], ['ARC', '#ffd166']];
+    if (transfers.length) items.splice(0, items.length, ...transfers.map(text => [text, '#f2f5fb']));
+    if (extra) items.push([extra, '#ffc979']);
+    let x = 20; g.textBaseline = 'middle'; g.font = '800 54px -apple-system,"PingFang SC",sans-serif';
+    for (let k = 0; x < 4096; k++) { const [t, col] = items[k % items.length]; g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 14; g.fillText(t, x, 50); x += g.measureText(t).width + 70; g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText('•', x - 45, 50); }
+  }
+  draw();
+  const t = tex(c); t.userData.draw = draw; t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); return t;
 }
 /** 带高度雾的不透明着色器材质（片元里写 col，雾按全局高度雾公式混合） */
 function fogMat(frag, uniforms = {}, opts = {}) {
@@ -107,12 +113,16 @@ const BOWL_FRAG = `uniform float uK;
     #include <fog_fragment>
   }`;
 /** 顶棚上表面（v8）：深色膜面 + 内沿被场内灯光照亮的一圈 + 放射状的结构肋（鸟瞰时像宝石的切面） */
-const ROOF_FRAG = `uniform float uK;
+const ROOF_FRAG = `uniform float uK, uSnow, uWinterFrost;
   void main(){
     float a = atan(vP.z, vP.x), rr = length(vP.xz);
     float n = (a / 6.2832 + .5) * 72., rib = 1. - smoothstep(0., .06 + fwidth(n) * 1.2, min(fract(n), 1. - fract(n)));
     float inner = exp(-(rr - 60.) / 5.);
     vec3 col = vec3(.022, .028, .04) + vec3(.55, .66, .82) * (inner * .32 + rib * .1 * (1. - (rr - 60.) / 26.));
+    if (vNo.y > .3 && vP.y > 28.) {
+      float drift = .72 + .16 * sin(a * 24. + rr * .32) + .12 * sin(a * 63. - rr * .23);
+      col = mix(col, vec3(.43, .49, .58) + rib * .07, drift * (uSnow * .8 + uWinterFrost * .22));
+    }
     if (vNo.y < 0.) col = vec3(.5, .6, .78) * .16;
     gl_FragColor = vec4(col * uK, 1.);
     #include <fog_fragment>
@@ -143,6 +153,7 @@ export function buildStadium() {
   // 顶棚（中间开口）
   const roofP = [[60, 27], [85.4, 30.8], [85.4, 32], [60, 28.2]].map(([x, y]) => new THREE.Vector2(x, y));
   const roofM = fogMat(ROOF_FRAG, { uK: { value: 1 } }, { side: THREE.DoubleSide });
+  Object.assign(roofM.uniforms, { uSnow: snowCover, uWinterFrost: winterFrost });
   const roof = new THREE.Mesh(new THREE.LatheGeometry(roofP, 160), roofM); roof.scale.set(SX, 1, 1); group.add(keep(roof));
   // 顶棚内沿灯带：一圈低强度暖白
   const lip = new THREE.Mesh(new THREE.CylinderGeometry(60.2, 60.2, .9, 160, 1, true), new THREE.MeshStandardMaterial({ color: '#2a3550', emissive: '#e6eeff', emissiveIntensity: .64, side: THREE.DoubleSide, roughness: .4 }));
@@ -153,7 +164,7 @@ export function buildStadium() {
   const ledRing = new THREE.Mesh(new THREE.CylinderGeometry(60, 60, 3.4, 128, 1, true), new THREE.MeshBasicMaterial({ map: led, color: new THREE.Color(1, 1, 1).multiplyScalar(1.35), side: THREE.FrontSide }));
   ledRing.scale.set(SX, 1, 1); ledRing.position.y = 25.6; ledRing.userData.dynamic = true; dyn.add(ledRing);
   // 内侧面：贴图水平翻转，从看台内部看文字也是正的
-  const ledIn = led.clone(); ledIn.repeat.x = -1; ledIn.wrapS = THREE.RepeatWrapping; led.wrapS = THREE.RepeatWrapping;
+  const ledIn = led.clone(); delete ledIn.userData.draw; ledIn.repeat.x = -1; ledIn.wrapS = THREE.RepeatWrapping; led.wrapS = THREE.RepeatWrapping;
   const ledInner = new THREE.Mesh(ledRing.geometry, new THREE.MeshBasicMaterial({ map: ledIn, color: ledRing.material.color.clone(), side: THREE.BackSide }));
   ledInner.scale.copy(ledRing.scale); ledInner.position.copy(ledRing.position); ledInner.userData.dynamic = true; dyn.add(ledInner);
   // 比分大屏（北端，面向城市中心镜头）
@@ -235,6 +246,10 @@ export function buildStadium() {
   const lipMat = lip.material, rimMat = rimLight.material, rimBase = rimMat.color.clone();
   function glow(k) { lipMat.emissiveIntensity = .64 * k; roofM.uniforms.uK.value = .4 + .6 * k; rimMat.color.copy(rimBase).multiplyScalar(k); domeM.uniforms.uK.value = .8 * k * k; }
   return { id: 'stadium', group, anchor: new THREE.Vector3(0, 40, -80), hub: new THREE.Vector3(0, 34, 0), update, maskDisk, glow,
+    festiveLed(text, transfers) {
+      led.userData.draw(text, transfers);
+      led.needsUpdate = ledIn.needsUpdate = true;
+    },
     addPlayers(show) {
       if (show && !players) {
         players = createPlayers(team, true);

@@ -44,13 +44,15 @@ export function buildBridgeFlow(scene, bridge, mint) {
   const pos = new Vector3(), tangent = new Vector3();
   const speed = { truck: .11, sports: .15, van: .12 };
   let last = {}, started = -Infinity;
+  const lead = {};
 
   return {
     add(events) {
       traffic.add(events.filter(event => event.kind === 'bridge' && !event.backfilled)
         .map(({ payload, animate }) => ({ ...payload, animate })));
     },
-    clear() { traffic.clear(); last = {}; started = -Infinity; display.begin(); display.end(); },
+    lead: direction => lead[direction],
+    clear() { delete lead.in; delete lead.out; traffic.clear(); last = {}; started = -Infinity; display.begin(); display.end(); },
     update(time, visible = true) {
       if (time - started > .22) {
         const entry = traffic.next();
@@ -62,6 +64,8 @@ export function buildBridgeFlow(scene, bridge, mint) {
         }
       }
       display.begin();
+      delete lead.in;
+      delete lead.out;
       const active = traffic.active;
       for (let i = active.length - 1; i >= 0; i--) {
         const entry = active[i], { action } = entry;
@@ -84,6 +88,7 @@ export function buildBridgeFlow(scene, bridge, mint) {
           pos.addScaledVector(tangent, (phase - 1) * 1300);
           pos.y = Math.max(.8, pos.y - (phase - 1) * 22);
         }
+        lead[action.direction] ??= { position: pos.clone(), yaw: Math.atan2(tangent.x, tangent.z) };
         display.add(entry, pos.x, pos.y, pos.z, Math.atan2(tangent.x, tangent.z), 2.2);
       }
       display.end();

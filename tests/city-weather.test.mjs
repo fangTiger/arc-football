@@ -79,6 +79,16 @@ test('回放到大幅活动前，此分钟稍后的数据不会提前改变天�
   assert.equal(replay(minute + 55_000).state, 'storm');
 });
 
+test('挂钟回拨到开城前，天气回放仍能从当前时间播种', () => {
+  const openedAt = Date.parse('2026-12-15T05:10:00Z');
+  let wall = openedAt;
+  const recording = createRewindRecorder({ places: ['bazaar'], openedAt, now: () => wall });
+  wall = Date.parse('2026-12-06T20:21:00Z');
+  const replay = model.createWeatherReplay(recording);
+  assert.equal(replay(wall).since, wall);
+  assert.equal(replay(wall).state, 'wet');
+});
+
 test('降级参数关闭低画质雨粒子和动态偏好下的雨丝与闪电', () => {
   const state = { state: 'storm' };
   const full = model.weatherStyle(state, 0);

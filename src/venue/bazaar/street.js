@@ -103,7 +103,8 @@ export function buildStreet(scene) {
     const x = (i - 23) * .25;
     instance(eaves, i, x, 7.34 + .42 * (x / 6) ** 6, .055, .16, .16, 1.9);
   }
-  sign(gate, 8.8, 1.65, 0, 6.3, .56, { size: 88 }).paint(() => t('citySignBazaar'));
+  const gateSign = sign(gate, 8.8, 1.65, 0, 6.3, .56, { size: 88 });
+  gateSign.paint(() => t('citySignBazaar'));
 
   const stalls = new THREE.Group();
   scene.add(stalls);
@@ -159,7 +160,7 @@ export function buildStreet(scene) {
     for (let k = 0; k < 3; k++) instance(puddles, puddles.count,
       x + (k - 1) * .49, .052, z + 2.46, .53, 1, 2.83, tint);
   }
-  return { parts, fixtures, reflections, resetReflections() {
+  return { parts, gateSign, fixtures, reflections, resetReflections() {
     puddles.count = fixedPuddles;
   } };
 }
