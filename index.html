@@ -22,6 +22,9 @@
   #city-boot{--boot-art-position:center 45%;position:fixed;inset:0;z-index:100;overflow:hidden;isolation:isolate;background:#050913;color:#f2f5fb;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
   #city-boot::before{content:"";position:absolute;inset:-24px;z-index:-2;background:var(--boot-art-position)/cover no-repeat url("data:image/webp;base64,UklGRsoCAABXRUJQVlA4WAoAAAAgAAAAHwAAEQAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg3AAAAJAFAJ0BKiAAEgA+xU6gSqekIyGwCADwGIlsALEe1T9R0XkFhjQktCDtdwZO4A8xB7eHqq5AAP71blU3MbEAm6vSrJiCJUwdilLOyYw1gMPUErz13+v/WZbgSD0X2RWs54np5zEpeRc9SdJSZCED+psJmmMiCIBtT58xBeMaj8agu09Yih2Q8yN4gi4TPgmYsQKaYHVRz1BQJNUiYHFwn+eysbWXrMkjkVpdxnl8vjiIrZxOUIF5zTsK1o4ABiUe0qIV+vbqG1xNaTF/o7DUvxkb0tD+7beWAaW0AAA=");filter:blur(18px)}
   #city-boot > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--boot-art-position);z-index:-1;transform-origin:center 78%;animation:city-boot-zoom 20s linear forwards}
+  #city-boot[data-xmas] > img:not(.city-boot-xmas),#city-boot:not([data-xmas]) .city-boot-season{display:none}
+  .city-boot-season{color:#ffe3b0;font:400 18px/1.3 "Iowan Old Style",Georgia,"Songti SC",serif;margin:0 0 9px}
+  html:lang(en) .city-boot-season [lang=zh],html:lang(zh) .city-boot-season [lang=en]{display:none}
   @keyframes city-boot-zoom{to{transform:scale(1.04)}}
   /* 超宽屏把裁切窗口下移，保留体育场和天台边的人群。 */
   @media(min-aspect-ratio:2/1){#city-boot{--boot-art-position:center 78%}}
@@ -92,6 +95,7 @@
     </div>
   </header>
   <div class="city-boot-copy">
+    <p class="city-boot-season"><span lang="en">The longest nights of the year</span><span lang="zh">一年里最长的几夜</span></p>
     <div class="city-boot-track" aria-hidden="true"></div>
     <div role="status">
       <div data-step="download"><span lang="zh">正在下载城市</span><span lang="en">Downloading the city</span></div>
