@@ -339,10 +339,11 @@ export async function testCinema(test, open, settled) {
   await run('放映厅：无 WebGL 时使用原播放层', async page => {
     await page.addInitScript(() => sessionStorage.setItem('arc-music', '0'));
     const requests = await serveMedia(page);
-    await open(page, '?place=cinema&ep=' + episode + '&lang=en');
+    await open(page, '?place=cinema&ep=' + episode + '&lang=en&season-date=2026-12-15');
     await settled(page, 'cinema');
     await page.locator('.cinema-advent').waitFor();
-    assert.equal(await page.locator('.cinema-yule-channel').count(), 0);
+    // 无三维渲染时不提供跳往小屋的频道，原有视频仍可播放。
+    assert.equal(await page.locator('.cinema-yule-channel,.house-ui').count(), 0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const player = page.locator('.cinema-player');
     await player.waitFor();

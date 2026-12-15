@@ -18,6 +18,12 @@ export function startVenueTransition(engine, city, venue, entering, interrupted)
   front.y += 25;
   const close = front.clone().addScaledVector(direction, -19);
   close.y -= 10;
+  // 低矮建筑可指定最后的门前机位，避免按高楼尺度在远处淡入。
+  if (place.doorstep) {
+    front.copy(stop);
+    close.copy(place.doorstep);
+    target.y = close.y;
+  }
   const look = new Vector3();
   const pass = new DualPass(.75, true);
   if (entering) {

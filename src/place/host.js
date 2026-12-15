@@ -140,7 +140,7 @@ export function createHost({
   }
 
   function go(id, opts) {
-    const search = serialize({ place: id, focus: opts?.focus, addr: opts?.addr, lesson: opts?.lesson }, location.search, { ...routeOptions, previous: route.place });
+    const search = serialize({ place: id, focus: opts?.focus, addr: opts?.addr, lesson: opts?.lesson, fireside: opts?.fireside }, location.search, { ...routeOptions, previous: route.place });
     return navigate(readRoute(search, id), opts, search);
   }
 

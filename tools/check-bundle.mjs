@@ -67,9 +67,11 @@ const hudHideTotalBudget = 1_200;
 const onchainShellJsBudget = 2_000;
 // Vite 首包只增加节日分块索引和共用 Three.js 导出，实测相对基线增加约 0.27 kB。
 // 阶段 E/F 保持渲染按需加载，首包仅保留体育场门控、声音入口与预取索引。
-const xmasShellBudget = 1_200;
+// 小屋只在外壳登记地点、旧链接和声音去向。实测首包增加约 170 B gzip，另留构建哈希波动。
+const xmasShellBudget = 1_200 + 220;
 // 地图增加节日样本转发、看台积雪、待演队列和可点礼物接线，几何与面板仍在节日分块。
-const xmasMapBudget = 6_700;
+// 小屋拾取、导览末站、深链提示和原镜头保留约需 0.5 kB，室内及陈设不得静态加载。
+const xmasMapBudget = 6_700 + 550;
 export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget + xmasShellBudget);
 // 同一批外壳加上它们的样式。
 const onchainShellTotalBudget = 2_200;
@@ -196,8 +198,8 @@ for (const id of holidayRooms) {
   const room = manifest['src/season/xmas/venues/' + id + '.js'];
   assert.ok(room?.isDynamicEntry && !festivePreloads.has(room.file), id + ' 的室内节日陈设须在节日进场时下载');
 }
-const yule = manifest['src/season/xmas/yule.js'];
-assert.ok(yule?.isDynamicEntry && !festivePreloads.has(yule.file), '壁炉渲染须在打开后下载');
+const house = manifest['src/season/xmas/house/index.js'];
+assert.ok(house?.isDynamicEntry && !festivePreloads.has(house.file), '圣诞小屋室内须独立懒加载');
 budget('雨幕与远雷按需分块', related(weatherEffects, [...weatherBase, ...weatherFiles]), 1_600);
 // 变更前以同一工具链测得首包 219,770 B gzip。
 assert.ok(initial.reduce((sum, file) => sum + size(file), 0) - 219_770 <= 3_000 + xmasShellBudget, '城市天气首包增量超出 3 kB gzip');
@@ -327,6 +329,7 @@ for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
 
 const examples = /1,284|2,317|2\.1\s*×|1\.0821|5\s*笔\/分|158\s*笔|\b(?:3\.1|1\.2)M\b|34,469,02[01]|186,400\s*USDC|48,200\s*EURC|12\s*笔\/时|2\.45\s*\/分|0\.54\s*(?:秒|s\s*\/\s*block)/;
 const htmlSources = new Map([
+  ['season/xmas/house/guide.js|ui.innerHTML = markup(s, view, date)', '小屋内置双语卡、固定图形与数字，未插入外部文本'],
   ['i18n.js|e.innerHTML = t(e.dataset.i18nHtml)', '页面静态 data-i18n-html 键对应的内置翻译'],
   ['ui/sound.js|sb.innerHTML = on || armed ? ICON.on : ICON.off', '内置声音开关 SVG'],
   ['ui/sound.js|mb.innerHTML = ICON.music', '内置音乐按钮 SVG'],

@@ -1,0 +1,374 @@
+import { drawHeirloom } from './tree/ornaments.js';
+import { PerspectiveCamera, Scene, WebGLRenderTarget } from 'three';
+import { soundControls } from '../../../ui/sound.js';
+import { bus } from '../../../bus.js';
+import { lang, setLang } from '../../../i18n.js';
+import { getSeasonState } from '../../state.js';
+import { localDay, seasonWindow } from '../../calendar.js';
+import { createRoom } from './scene.js';
+import { createHouseAudio } from './audio.js';
+import { createFire } from './hearth/fireside.js';
+import { createFir, sampleHeight } from './tree/fir.js';
+import { takeReturn } from './entry.js';
+import { readHouse, saveHouse } from './save.js';
+import { checklist, doors, fix, hang, locked, opened, openDoor, plug, ready } from './state.js';
+import { lessons, paint, progress } from './guide.js';
+import { heirlooms } from './data/heirlooms.js';
+import './house.css';
+
+function captureWindow(renderer, city, target) {
+  const photo = new WebGLRenderTarget(1024, 576);
+  const shot = new PerspectiveCamera(39, 16 / 9, 1, city.camera.far);
+  shot.position.set(target.x + 82, 62, target.z + 152);
+  shot.lookAt(target.x - 28, 47, target.z);
+  const previous = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(photo);
+    city.aimCamera(shot);
+    renderer.render(city.scene, shot);
+  } finally {
+    renderer.setRenderTarget(previous);
+    city.aimCamera(city.camera);
+  }
+  return photo;
+}
+
+const ndc = e => ({ x: e.clientX * 2 / innerWidth - 1, y: 1 - e.clientY * 2 / innerHeight });
+function position(node, point) {
+  node.style.left = (1 + point.x) * 50 + '%';
+  node.style.top = (1 - point.y) * 50 + '%';
+}
+
+function visitHouse({ engine, go, route }, city, scene, camera) {
+  const { storage, target, focus } = city.houseContext();
+  const photo = captureWindow(engine.renderer, city, target);
+  const fire = createFire(), audio = createHouseAudio();
+  const room = createRoom({ scene, camera, windowTexture: photo.texture, fireTexture: fire.texture });
+  let date = getSeasonState().date;
+  const s = readHouse(storage, date);
+  const fir = createFir(room.treeRoot, camera, s);
+  const view = { station: 0, task: '', count: 3, day: 0, style: s.topper?.style || 'straw' };
+  const ui = document.createElement('div');
+  ui.className = 'house-ui';
+  document.body.append(ui);
+  const events = new AbortController(), { signal } = events;
+  const on = (el, type, fn) => el.addEventListener(type, fn, { signal });
+  const back = takeReturn();
+  view.fromCinema = !!back;
+  let drag, lift = 0, litSince, nextTime = 0, lastMove = performance.now(), repairAt, leaving = false;
+  const save = () => saveHouse(storage, date, s);
+  const size = () => s.lights.path.length;
+  const nextTask = () => checklist(s, date).find(row => !row.done)?.id || 'power';
+  function refresh() {
+    view.muted = !soundControls.state().enabled;
+    paint(ui, s, view, date);
+    progress(ui, size());
+    fir.localize();
+  }
+  function exit(closed = false) {
+    if (leaving) return;
+    leaving = true;
+    if (back && !closed) back();
+    else go('map', { focus, replace: closed });
+  }
+  function stopDrag() {
+    drag?.ghost?.remove();
+    drag?.marker?.remove();
+    drag = null;
+  }
+  function station(id) {
+    stopDrag();
+    if (view.station === 6) fire.stop();
+    if (id === 6) { lastMove = performance.now(); fire.start(); }
+    room.station(id);
+    Object.assign(view, { station: id, task: '', help: '', blocked: '', day: 0 });
+    ui.classList.remove('idle');
+    refresh();
+  }
+  function task(id, explain = false) {
+    station(1);
+    if ((id === 'top' || id === 'power') && size() < 120) view.blocked = 'lights';
+    else if (id === 'power' && !ready(s)) view.blocked = 'top';
+    view.task = view.blocked || id;
+    view.count = 3;
+    if (explain || !(s.seen & 1 << lessons.indexOf(view.task))) view.help = view.task;
+    refresh();
+  }
+  function finish() {
+    save();
+    audio.play('pencil');
+    refresh();
+  }
+  function handle(action) {
+    if (action === 'lang') return setLang(lang() === 'en' ? 'zh' : 'en');
+    if (action === 'exit') return exit();
+    if (action === 'start') {
+      const lesson = view.help;
+      s.seen |= 1 << lessons.indexOf(lesson);
+      view.help = '';
+      audio.play('click');
+      save();
+      if (!view.task) return task(lesson);
+      return refresh();
+    }
+    if (view.help) return;
+    if (action === 'help') {
+      view.help = view.task || nextTask();
+      return refresh();
+    }
+    if (lessons.includes(action)) return task(action);
+    if (action === 'begin') return task(nextTask());
+    if (action === 'next') return task(view.task === 'lights' ? 'box' : 'power');
+    if (action.startsWith('station-')) return station(+action.slice(8));
+    if (action === 'room') return station(0);
+    if (action === 'fire') return station(6);
+    if (action === 'mute') { soundControls.enable(view.muted); return refresh(); }
+    if (action === 'full') return void fire.fullscreen();
+    if (action === 'poke') { fire.poke(); return audio.play('poke'); }
+    if (action === 'log') { fire.addLog(); return audio.play('log'); }
+    if (action === 'reset' && !locked(date)) {
+      s.lights.path = [];
+      s.plugged = s.on = false;
+      litSince = undefined;
+    } else if (['warm','vintage','bubble'].includes(action)) s.lights.style = action;
+    else if (['straw','tin','glass'].includes(action)) view.style = action;
+    else if (action === 'align' && s.topper) { s.topper.tilt = 0; audio.play('bell'); }
+    else if (action === 'switch') s.on = !s.on;
+    else if (action === 'count') { view.count--; audio.play('click'); }
+    else if (action === 'doors') view.day = 0;
+    else if (action.startsWith('door-')) {
+      const day = +action.slice(5);
+      if (day > doors(date)) return;
+      view.day = day;
+      view.paper = opened(s, day) ? 0 : 2;
+      audio.play('paper');
+    } else if (action === 'peel') {
+      if (!--view.paper) openDoor(s, view.day, date);
+      audio.play('paper');
+    } else if (action === 'loose' && !repairAt) {
+      repairAt = performance.now();
+      ui.querySelector('.house-repair').classList.add('turning');
+      return;
+    } else return;
+    save();
+    refresh();
+  }
+  function beginLift(pointer) {
+    if (drag || view.help || view.task !== 'top') return;
+    const marker = document.createElement('span');
+    marker.className = 'house-aim';
+    const ghost = document.createElement('span');
+    ghost.className = 'house-crown';
+    ghost.textContent = view.style === 'glass' ? '♦' : view.style === 'tin' ? '☆' : '★';
+    ui.append(marker, ghost);
+    drag = { kind: 'lift', marker, ghost, pointer };
+  }
+  function drop() {
+    if (!drag) return;
+    const { kind, slot, id, pointer } = drag;
+    stopDrag();
+    if (kind === 'lift' && lift >= .96) {
+      const tip = fir.point('tip');
+      const dx = pointer ? pointer.x - tip.x : 0;
+      const dy = pointer ? pointer.y - tip.y : 0;
+      const tilt = Math.hypot(dx, dy) < .09 ? 0 : Math.sign(dx || dy) * -.19;
+      s.topper = { style: view.style, tilt };
+      audio.play('thump');
+      if (!tilt) audio.play('bell');
+      finish();
+    } else if (kind === 'plug' && slot && plug(s)) {
+      litSince = performance.now();
+      audio.play('plug');
+      audio.play('firstTune');
+      finish();
+    } else if (kind === 'ornament' && slot != null) {
+      const result = hang(s, id, slot, date);
+      if (!result) return;
+      if (result.paw) room.paw();
+      fir.swing(id, performance.now());
+      audio.play(heirlooms[id - 1].sound);
+      view.day = 0;
+      finish();
+    }
+  }
+  function move(e) {
+    lastMove = performance.now();
+    ui.classList.remove('idle');
+    if (!drag) return;
+    const p = ndc(e);
+    if (drag.kind === 'wind') {
+      drag.offset = (p.y - drag.start - (size() % 60) / 60) * .13;
+    } else if (drag.kind === 'lift') drag.pointer = p;
+    else {
+      position(drag.ghost, p);
+      if (drag.kind === 'plug') {
+        const rect = ui.querySelector('[data-house=socket]').getBoundingClientRect();
+        drag.slot = Math.hypot(e.clientX - rect.x - rect.width / 2, e.clientY - rect.y - rect.height / 2) < 54;
+      } else {
+        drag.slot = fir.slotAt(p, drag.id);
+        drag.marker.hidden = drag.slot == null;
+        if (!drag.marker.hidden) position(drag.marker, fir.point(drag.slot));
+      }
+    }
+  }
+  function grab(kind, e, id) {
+    const source = ui.querySelector('[data-house=' + kind + ']');
+    const ghost = document.createElement('div'), marker = document.createElement('i');
+    ghost.className = 'house-drag';
+    marker.className = 'house-aim';
+    marker.hidden = true;
+    if (kind === 'plug') ghost.append(source.cloneNode(true));
+    else {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 128;
+      drawHeirloom(canvas.getContext('2d'), id);
+      ghost.append(canvas);
+    }
+    ui.append(ghost, marker);
+    drag = { kind, ghost, marker, id };
+    move(e);
+  }
+  on(ui, 'pointerdown', e => {
+    if (view.help || drag || e.button !== 0) return;
+    const action = e.target.closest('button')?.dataset.house;
+    if (action === 'plug' || action === 'ornament') return grab(action, e, view.day);
+    if (e.target !== ui) return;
+    const p = ndc(e);
+    if (view.station === 1) {
+      if (view.task === 'lights' && size() < 120) {
+        view.blocked = '';
+        drag = { kind:'wind', start:p.y, offset:0, elapsed:0 };
+        return;
+      }
+      if (view.task === 'top') {
+        if (s.topper?.tilt && Math.abs(p.x) < .12 && p.y > .48) return handle('align');
+        return beginLift(p);
+      }
+      for (const o of s.ornaments) {
+        const pos = fir.point(o.slot);
+        if (Math.hypot((pos.x - p.x) * camera.aspect, pos.y - p.y) < .065) return grab('ornament', e, o.id);
+      }
+    }
+    if (view.station === 6) return handle('poke');
+    if (view.task === 'power' || view.station === 1 && s.plugged && !s.bulbFixed) return;
+    const hit = room.pick(p);
+    if (hit === 1) task(nextTask());
+    else if (hit === 2 && view.station === 2) handle('poke');
+    else if (hit) station(hit);
+  });
+  on(window, 'pointermove', move);
+  on(window, 'pointerup', e => { if (drag) { if (drag.kind !== 'lift') move(e); drop(); } });
+  on(window, 'pointercancel', stopDrag);
+  on(window, 'blur', stopDrag);
+  on(ui, 'click', e => {
+    const button = e.target.closest('button');
+    if (button) handle(button.dataset.house);
+  });
+  on(window, 'keydown', e => {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (view.help) { view.help = ''; refresh(); }
+      else if (view.station === 6 && route.params.has('yule')) exit();
+      else if (view.station) station(0);
+      else exit();
+    } else if (!view.help && /^[1-5]$/.test(e.key)) station(+e.key);
+    else if (e.code === 'Space' && view.task === 'top' && !view.help) { e.preventDefault(); beginLift(); }
+  });
+  on(window, 'keyup', e => { if (e.code === 'Space' && drag?.kind === 'lift') drop(); });
+  function syncDate() {
+    const state = getSeasonState();
+    if (!state.enabled) return exit(true);
+    if (seasonWindow(date).year !== seasonWindow(state.date).year) {
+      date = state.date;
+      Object.assign(s, readHouse(storage, date));
+      repairAt = 0;
+      litSince = undefined;
+      view.style = s.topper?.style || 'straw';
+      return station(0);
+    }
+    const changed = localDay(date) !== localDay(state.date) || locked(date) !== locked(state.date);
+    date = state.date;
+    if (changed) { stopDrag(); view.day = 0; refresh(); }
+  }
+  const offLang = bus.on('lang', refresh), offDate = bus.on('season:state', syncDate);
+  station(route.params.has('yule') ? 6 : s.plugged && !s.bulbFixed ? 1 : 0);
+  function update(dt, now) {
+    if (now > nextTime) { nextTime = now + 500; syncDate(); }
+    if (leaving) return;
+    if (ui.hidden !== !!engine.transitioning) ui.hidden = !!engine.transitioning;
+    if (view.station === 6 && now - lastMove > 3000) ui.classList.add('idle');
+    dt = Math.min(.15, dt);
+    if (drag?.kind === 'wind') {
+      drag.elapsed += dt;
+      const before = size();
+      while (drag.elapsed >= .066 && size() < 120) {
+        s.lights.path.push(sampleHeight(size(), drag.offset));
+        drag.elapsed -= .066;
+        if (size() % 60 === 0) room.nod();
+      }
+      if (size() !== before) {
+        audio.play('click');
+        save();
+        progress(ui, size());
+        if (size() === 120) { stopDrag(); finish(); }
+      }
+    }
+    lift = Math.max(0, Math.min(1, lift + dt * (drag?.kind === 'lift' ? .82 : -1.2)));
+    const raised = lift === 1 ? 'up' : 'down';
+    if (ui.dataset.lift !== raised) ui.dataset.lift = raised;
+    if (repairAt && now - repairAt > 620) {
+      repairAt = 0;
+      if (fix(s, date)) { audio.play('lastTune'); finish(); }
+    }
+    const powered = s.plugged && (s.on || !s.bulbFixed) ?
+      (litSince == null ? 120 : Math.min(120, Math.floor((now - litSince) / 17))) : 0;
+    fire.update(dt, now);
+    audio.update(dt, now);
+    room.update(dt, now, { heat: fire.heat, lit: powered > 0, dim: view.task === 'power' || view.station === 6,
+      lift, morning: date.getMonth() === 11 && date.getDate() === 25 && date.getHours() < 17, pickle: opened(s, 23) });
+    fir.update(now, { winding: view.task === 'lights', powered, offset: drag?.offset, rotate: drag?.kind === 'wind' });
+    if (drag?.kind === 'lift') {
+      const tip = fir.point('tip');
+      position(drag.marker, tip);
+      position(drag.ghost, drag.pointer || tip);
+    }
+    const repair = ui.querySelector('.house-repair');
+    if (repair) {
+      repair.hidden = powered < 60;
+      Array.from(repair.children).forEach((node, i) => position(node, fir.point('b' + (37 + i))));
+    }
+  }
+  return {
+    update,
+    suspend() {
+      events.abort();
+      offLang(); offDate();
+      ui.remove();
+      fire.stop();
+      audio.dispose();
+    },
+    dispose() { fir.dispose(); room.dispose(); fire.dispose(); photo.dispose(); },
+  };
+}
+
+export function loadHouse(city, startTransition) {
+  const scene = new Scene(), camera = new PerspectiveCamera(48, innerWidth / innerHeight);
+  let visit;
+  const house = {
+    id: 'xmas-house', scene, camera, disposeOnLeave: true,
+    grade: { exposure: 1.24, bloom: [.4, .32, .88], contrast: 1.04, toe: .01, vig: .74, night: 0 },
+    mount(ctx) {
+      ctx.engine.setGrade(house.grade);
+      visit = visitHouse(ctx, city, scene, camera);
+    },
+    resume(ctx) { visit.dispose(); house.mount(ctx); },
+    update(dt, now) { visit.update(dt, now); },
+    suspend() { visit.suspend(); },
+    dispose() { visit.dispose(); visit = null; },
+    transition(engine, map, entering, interrupted) {
+      if (map.houseContext().target) return startTransition(engine, map, house, entering, interrupted);
+    },
+  };
+  return house;
+}

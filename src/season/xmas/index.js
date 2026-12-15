@@ -13,7 +13,9 @@ import { mountXmasStreetEffects } from './street-effects.js';
 import { mountXmasMarketParkSky } from './market-park-sky.js';
 import { mountXmasDays } from './days.js';
 import { recordGalleryHeat } from './venues/venue-readings.js';
-import { mountYuleEntry } from './yule-entry.js';
+import { mountHouseEntry } from './house/entry.js';
+import { mountExterior } from './house/exterior.js';
+import { readHouse } from './house/save.js';
 import './xmas.css';
 
 // 城市情绪天气 → 颂歌速度（霜/小雪/中雪/暴风雪）。
@@ -25,17 +27,19 @@ const ledgers = new WeakMap();
 export function mountXmas({ scene, camera, world, hud, net, date, recording, feed, getWeather }, mountClock, clockOptions) {
   let ledger = ledgers.get(scene);
   if (!ledger) ledgers.set(scene, ledger = createTreeLedger());
-  const tree = createLedgerTree({ scene, hud, net, openSite: world.seasonSite, ledger,
+  const entry = mountHouseEntry(clockOptions.house);
+  const tree = createLedgerTree({ enter: () => entry.enter(), scene, hud, net, openSite: world.seasonSite, ledger,
     onLight: event => bus.emit('season:tree', event) });
   tree.date(date);
   const offHeat = recordGalleryHeat(net.key, clockOptions.readouts?.());
-  const yule = mountYuleEntry({ net, feed, camera, target: tree.target, audio: soundControls, ...clockOptions.yule });
+  const exterior = mountExterior({ scene, camera, world, hud, tree, places: clockOptions.house.places,
+    enter: () => entry.enter(), read: () => readHouse(clockOptions.storage, getSeasonState().date) });
   let marquee, marqueeDate = date, removed = false;
   const loadMarquee = () => {
     if (removed) return;
     void import('../../venue/cinema/holiday-marquee.js').then(({ mountHolidayMarquee }) => {
       if (!removed) marquee = mountHolidayMarquee({ group: world.places.cinema.group,
-        scene, camera, engine: clockOptions.yule.engine, date: marqueeDate });
+        scene, camera, engine: clockOptions.house.engine, date: marqueeDate });
     }).catch(error => { if (!removed) console.warn('节日门头加载失败：', error); });
   };
   if (globalThis.requestIdleCallback) requestIdleCallback(loadMarquee);
@@ -74,13 +78,13 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
   }
   return {
     warm: streets.warm,
-    get yuleRunning() { return yule.running; },
-    stopYule: yule.stop,
+    target: tree.target,
     date(next) { marqueeDate = next; marquee?.date(next); tree.date(next); },
     events: tree.events,
     sample: tree.sample,
     update(now, wall) {
-      yule.update(now);
+      entry.update(now);
+      exterior.update(now);
       marquee?.update(now);
       const latest = getWeather();
       if (latest !== weather) {
@@ -107,7 +111,8 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
     },
     dispose() {
       removed = true;
-      yule.dispose();
+      entry.dispose();
+      exterior.dispose();
       marquee?.dispose();
       offHeat();
       days.dispose();

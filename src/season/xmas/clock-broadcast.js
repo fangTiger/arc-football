@@ -19,7 +19,7 @@ export function festiveBroadcast({ place, kind, p, sample, prefix, pick, value, 
     case 'whale': return prefix + pick(`一笔 ${value()} 转账`, `A ${value()} transfer`) +
       (kind === 'whale' ? pick(' · 雪橇掠过', ' · Sleigh overhead') : '');
     case 'mint': return prefix + pick(`新铸 ${value()} · 节日金币`, `Minted ${value()} · Holiday coins`);
-    case 'burn': return prefix + pick(`销毁 ${value()} · 节日壁炉`, `Burned ${value()} · Yule log`);
+    case 'burn': return prefix + pick(`销毁 ${value()} · 造币厂原木`, `Burned ${value()} · Mint log`);
     case 'bridge': return prefix + pick(p.direction === 'in' ? '回家过节 · ' : '出门探亲 · ',
       p.direction === 'in' ? 'Home for the holidays · ' : 'Off to visit · ') + route() + ' ' + value();
     case 'fx.settle': {

@@ -11,6 +11,7 @@ import { snowGLSL, snowUniforms } from '../../world/snow-cover.js';
 import { adventDoor } from '../calendar.js';
 import { starGeometry } from './star-geometry.js';
 import { treeFreshMs } from './ledger.js';
+import { preloadHouse } from './house/exterior.js';
 
 const lightsCount = 3000, ornamentCount = 600, height = 87;
 const types = ['mint', 'burn', 'bridge', 'whale', 'x402', 'eurc.transfer', 'vault', 'sample'];
@@ -28,7 +29,7 @@ const ornamentShapes = () => [
   new CylinderGeometry(.96, .96, .42, 4).rotateX(Math.PI / 2),
 ];
 
-export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger }) {
+export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger, enter }) {
   const x = PARK.cx + 72, z = PARK.cz - 26;
   if (!openSite(x, z, 28)) throw new Error('圣诞树落点与道路或场地重叠');
   const group = new Group();
@@ -138,7 +139,16 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   tag.hidden = gift.hidden = true;
   tag.onclick = () => bus.emit('season:gift', largest);
   gift.onclick = () => bus.emit('season:gift', { ...firstGift, first: true });
-  card.append(heading, explanation, today, max, tag, link, gift);
+  const inside = document.createElement('button');
+  inside.type = 'button';
+  inside.id = 'xmas-tree-enter';
+  inside.className = 'city-primary';
+  inside.onclick = () => {
+    expanded = over = false;
+    showCard();
+    enter();
+  };
+  card.append(heading, inside, explanation, today, max, tag, link, gift);
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   label.setAttribute('aria-controls', card.id);
@@ -146,18 +156,26 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
     onLocalize() { localize(); } });
 
   function showCard() {
-    card.hidden = label.hidden || !(over || expanded);
+    const visible = !label.hidden && (over || expanded);
+    if (card.hidden && visible) preloadHouse();
+    card.hidden = !visible;
     label.setAttribute('aria-expanded', String(expanded));
     if (card.hidden) return;
     const rect = label.getBoundingClientRect();
     card.style.left = Math.max(10, Math.min(innerWidth - card.offsetWidth - 10, rect.right + 10)) + 'px';
     card.style.top = Math.max(64, Math.min(innerHeight - card.offsetHeight - 14, rect.top)) + 'px';
   }
-  label.onpointerenter = () => { over = true; showCard(); };
-  label.onpointerleave = event => { if (!card.contains(event.relatedTarget)) { over = false; showCard(); } };
-  card.onpointerleave = () => { over = false; showCard(); };
-  label.onfocus = () => { over = true; showCard(); };
-  label.onblur = () => { over = false; showCard(); };
+  // 卡片与标签之间留有空隙，让指针和键盘焦点都能移入卡片。
+  let hideCard;
+  label.onpointerenter = card.onpointerenter = label.onfocus = card.onfocusin = () => {
+    clearTimeout(hideCard);
+    over = true;
+    showCard();
+  };
+  label.onpointerleave = card.onpointerleave = label.onblur = card.onfocusout = () => {
+    clearTimeout(hideCard);
+    hideCard = setTimeout(() => { over = false; showCard(); }, 240);
+  };
   label.onclick = () => { expanded = !expanded; showCard(); };
   label.onkeydown = event => {
     if (event.key !== 'Escape') return;
@@ -169,6 +187,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   function localize() {
     const zh = lang() === 'zh';
     title.textContent = heading.textContent = zh ? '圣诞树' : 'Christmas Tree';
+    inside.textContent = zh ? '进屋过节' : 'Step inside';
     explanation.textContent = zh ? '每盏新亮的灯都是一笔真实的 USDC 转账。' : 'Every new light is a real USDC transfer.';
     link.textContent = zh ? '查看交易' : 'View transaction';
     tag.textContent = zh ? '查看礼物签' : 'View gift tag';
@@ -290,6 +309,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
       }
     },
     dispose() {
+      clearTimeout(hideCard);
       detach();
       group.removeFromParent();
       for (const resource of resources) resource.dispose();

@@ -100,7 +100,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   const raycaster = { ray: new Ray(), near: camera.near, far: camera.far };
   const hits = [];
   const scratch = new Vector3(), lo = vector([-2400, 0, -1500]), hi = vector([2200, 160, 1700]);
-  let district, hoveredDistrict, labelPlace, hovered, pendingEscape;
+  let district, hoveredDistrict, labelPlace, hovered, pendingEscape, hoveredSeason;
   let listeners, lastInput = performance.now(), focus, flight, tour, pointer, down, frame = 0, locked = false;
   const overview = low ? { pos: [260, 1810, 2180], target: [-85, 0, -270], fov: 55 } : OVERVIEW;
   const heldPointers = new Set(), heldKeys = new Set();
@@ -120,6 +120,9 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     // 大事件光柱优先：雪橇礼物会落在光柱处，先命中光柱才能保留原有的事件悬停卡和聚焦。
     const spectacle = pickSpectacle?.(raycaster, hit?.distance ?? Infinity);
     if (spectacle) return { place: places[spectacle], spectacle: true };
+    // 季节地标在控制器启动后才挂载，不能缓存到常设建筑批次。
+    const house = places['xmas-house'];
+    if (house?.pick(raycaster.ray, hit?.distance ?? Infinity)) return { open: house.enter, season: house };
     const open = pickSeason?.(raycaster.ray, hit?.distance ?? Infinity);
     if (open) return { open };
     for (let object = hit?.object; object; object = object.parent) {
@@ -128,7 +131,12 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     return null;
   }
 
-  function showHover(place, at, grace, spectacle = false) {
+  function showHover(place, at, grace, spectacle = false, season) {
+    if (hoveredSeason !== season) {
+      hoveredSeason?.hover(null);
+      hoveredSeason = season;
+      season?.hover(at);
+    }
     hintVenue?.(!spectacle && canEnter(place) ? place.id : null);
     hovered = place;
     hoveredDistrict = null;
@@ -231,6 +239,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   function pose(id, { ambient = false } = {}) {
     if (!places[id] || !ambient && hud.tv()) return overview;
+    if (places[id].view) return places[id].view;
     if (id === 'bridge') return TOUR[2][1];
     if (id === 'lighthouse') {
       // 从外海看向港口，抬起栈道和塔芯，同时保留光束扫向港区的空间。
@@ -326,7 +335,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
   const routeFocus = () => new URLSearchParams(location.search).get('focus');
 
   function nextStop() {
-    const stop = TOUR[tour.index++];
+    const index = tour.index++;
+    const stop = TOUR[index] ?? (index === TOUR.length && places['xmas-house'] && [null, places['xmas-house'].view]);
     if (!stop) {
       stopTour();
       const id = routeFocus();
@@ -480,6 +490,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       } else {
         controls.enabled = !tv;
         controls.autoRotate = !motion.matches && !tour && tv;
+        // 只在树脚附近放宽总览的缩放下限，使门口机位可停留和拾取。
+        if (!focus) {
+          const house = places['xmas-house'];
+          controls.minDistance = house ? MathUtils.clamp(controls.target.distanceTo(house.base) - 14, 18, 120) : 120;
+        }
         controls.update(Math.min(.05, dt));
         scratch.copy(controls.target);
         controls.target.clamp(lo, hi);
@@ -504,7 +519,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       camera.updateMatrixWorld();
       if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
         const hit = pick(pointer.clientX, pointer.clientY);
-        showHover(hit?.place, pointer, true, hit?.spectacle);
+        showHover(hit?.place, pointer, true, hit?.spectacle, hit?.season);
         if (hit?.open) dom.style.cursor = 'pointer';
       }
       hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight), orbiting });

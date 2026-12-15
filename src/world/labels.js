@@ -100,6 +100,10 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   tour.onclick = () => actions.tour();
   const hint = element('p', 'city-controls-hint');
   const broadcast = createBroadcast({ element, button, select: id => actions.select(id), reduced });
+  function noticeText() {
+    if (noticeKey === 'house-closed') return lang() === 'zh' ? '圣诞小屋每年十二月开门' : 'The Christmas House opens each December';
+    return t('cityUnknown');
+  }
   const notice = element('div', 'city-notice ' + glass);
   notice.hidden = true;
   const panel = element('aside', 'city-panel ' + glass);
@@ -369,7 +373,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
       if (label.onLocalize) { label.width = 0; label.onLocalize(); }
       else localizeMapLabel(label);
     }
-    if (noticeKey) notice.textContent = t('cityUnknown');
+    if (noticeKey) notice.textContent = noticeText();
     if (focused) paintPanel(focused, true);
     guide.localize();
     if (hovering) paintHover(hovering, hoverPointer, true);
@@ -524,7 +528,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     },
     panelFocus: () => root.hidden || panel.hidden || isTv() ? null : focused?.id,
     meter(summary) { meterSummary = summary; paintMeter(); },
-    notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? t('cityUnknown') : ''; },
+    notice(key) { noticeKey = key; notice.hidden = !key; notice.textContent = key ? noticeText() : ''; },
     flying(value) {
       // 飞行中隐藏全部标注（含城区名），飞行中再点建筑仍可排队进入。
       if (value) for (const { el } of labels) el.hidden = true;

@@ -20,6 +20,8 @@ const routeOptions = {
   narrow: matchMedia('(max-width: 767px)').matches,
 };
 const initial = parse(location.search, routeOptions);
+// 小屋的窗景和进门转场需要城市首帧。先把地图放入历史，再经宿主进入室内。
+if (initial.place === 'xmas-house') initial.place = 'map';
 if (initial.place !== 'map') void import('./season/state.js').then(({ startSeason }) => startSeason());
 const net = pickNet(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -108,12 +110,13 @@ async function resolveScene(id) {
     const loading = preload();
     if (bootScreen.dataset.phase === 'ready') setTimeout(prefetchVenueSnapshots, 0);
     const [{ createCityScene }, { createNewsMapSample }, exteriors] = await loading;
+    routeOptions.houseEnabled = () => map.houseEnabled();
     return map ??= createCityScene(engine, {
       openedAt, feedStatus, cityStatus: debug.city, stadiumScene: getStadium, exteriors, createNewsMapSample,
     });
   }
   const { loadVenue } = await import('./venue/registry.js');
-  return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : undefined, feedStatus);
+  return loadVenue(id, id === 'lighthouse' ? await loadScene('map') : map, feedStatus);
 }
 
 function transition(from, to, route, { interrupted }) {

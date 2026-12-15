@@ -66,7 +66,7 @@ export function createXmasMarket({ scene, world, camera, net }) {
   for (let i = 0; i < 2; i++) {
     const spot = spots[i];
     const board = marketSign(root, spot.x, spot.y + 6.8, spot.z + 2.44 * 1.34, 7.5, 1.45,
-      () => i === 0 ? lang() === 'zh' ? '热红酒' : 'Glühwein' : lang() === 'zh' ? '节日挂饰' : 'Ornaments');
+      () => i === 0 ? lang() === 'zh' ? '热茶' : 'Hot tea' : lang() === 'zh' ? '节日挂饰' : 'Ornaments');
     boards.push(board);
   }
 

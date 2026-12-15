@@ -58,7 +58,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const reduced = motion.matches;
   const low = () => phone || engine.degraded;
   const towerClock = createTowerClock();
-  const season = startSeason(), seasonStorage = createSeasonStorage();
+  const season = startSeason(), seasonStorage = createSeasonStorage({ now: () => season.get().date });
   seasonStorage.prune();
   let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad;
   let festiveEnabled = season.get().enabled, pendingXmasEvents = [];
@@ -100,11 +100,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           readouts: () => ({ feed, status, settle, samples }),
           focusSeasonPoint: point => controls.focusSeasonPoint(point),
           nextSpectacle: () => spectacles.nextPlace(performance.now(), hud.broadcast.canHighlight),
-          yule: {
-            engine,
+          house: {
+            engine, places, go: changeScene,
             canOpen: () => canMountXmas() && !lookup && !roam && !rewind && !visit?.capture,
-            pause() { ambient?.stop(); return controls.pauseForAmbient(); },
-            phone,
           },
         });
         for (const { events, at } of pendingXmasEvents) {
@@ -596,7 +594,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       fx: staticMotion ? 0 : rewindFrame ? Number(shows.some(show => show.entry.kind === 'fx.settle'))
         : Math.max(0, 1 - (now - fxAt) / 3600),
     });
-    if (!loan && !switching && !document.hidden && !ambient?.running && !xmas?.yuleRunning) engine.watch(dt);
+    if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt);
   }
 
   function stadiumTransition() {
@@ -1042,7 +1040,6 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     stopRoam();
     clearSpectacles();
     ambient?.stop();
-    xmas?.stopYule();
     parked = preserve;
     bus.emit('watch:map');
     world.releaseStreetDetails();
@@ -1068,14 +1065,35 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   const city = {
     id: 'map', scene, camera, lowQuality: phone,
-    firstFestiveFrame() {
-      if (season.get().enabled) return Promise.all([xmasLoad, weatherLoad]).then(() => xmasWarm);
+    async firstFestiveFrame() {
+      const { params } = visit;
+      if (season.get().enabled) {
+        await Promise.all([xmasLoad, weatherLoad]);
+        await xmasWarm;
+      }
+      if (active && visit.params === params && (params.has('yule') || params.get('place') === 'xmas-house')) {
+        city.openHouseLink(params.has('yule'));
+      }
     },
     mount(ctx) { prepare(ctx); city.resume(ctx); },
     beamState() {
       if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: spectacles.update(performance.now()).some(({ entry }) => entry.place === 'stadium' && entry.tier === 'major') ? 'gold' : null };
     },
-    get retained() { return Boolean(loan); },
+    get retained() { return Boolean(loan || parked); },
+    houseEnabled: () => season.get().enabled,
+    async loadHouse(transition) {
+      const { loadHouse } = await import('../season/xmas/house/index.js');
+      return loadHouse(city, transition);
+    },
+    houseContext: () => ({ storage: seasonStorage, target: xmas?.target, focus: visit?.focus }),
+    openHouseLink(fireside) {
+      const url = new URL(location.href);
+      url.searchParams.set('place', 'map');
+      url.searchParams.delete('yule');
+      history.replaceState({ ...history.state, arcPlace: 'map' }, '', url);
+      if (season.get().enabled && xmas) changeScene('xmas-house', { fireside });
+      else hud.notice('house-closed');
+    },
     parkedFocus() { return parked ? visit?.focus : null; },
     borrowScene({ camera: borrowerCamera = camera, go = changeScene } = {}) {
       if (loan) throw new Error('城市场景已经借出');
@@ -1105,7 +1123,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     resume({ route, go, from, place, useSnapshot }) {
       prefetchStarted = false;
       if (place) placeContext = place;
-      const restore = parked && from === 'lighthouse' && route.focus === visit?.focus;
+      const restore = parked && (from === 'xmas-house' || from === 'lighthouse' && route.focus === visit?.focus);
       parked = false;
       visit = route;
       changeScene = go;
@@ -1126,7 +1144,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       newsSample.start();
       if (!useSnapshot) prioritizeSample();
       if (!restore) controls.route(route, true);
-      recentPlace = !phone && !route.focus && places[from] ? from : null;
+      recentPlace = from !== 'xmas-house' && !phone && !route.focus && places[from] ? from : null;
       panelDirty = true;
       warmSoon();
       bus.emit('watch:map');
@@ -1153,7 +1171,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       sampler?.stop();
       newsSample.stop();
       recentPlace = null;
-      parkMap(to === 'lighthouse');
+      parkMap(to === 'lighthouse' || to === 'xmas-house');
       if (parked) return;
       world.bridgeTraffic.clear();
     },
@@ -1205,7 +1223,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       world = controls = hud = travel = places = points = spectacleRenderer = signMeshes = signTextures = null;
       syncFeeMeter();
     },
-    get frameInterval() { return ambient?.running || xmas?.yuleRunning ? 1000 / 30 : 0; },
+    get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
     update(dt, now) {
       if (loan) return;
       if (low() && !builtLow && !switching && !roam && !rewind) {
@@ -1241,7 +1259,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         hud.syncGuide(controls.atOverview && !rewind && !lookup && !ambient?.running && !hud.tv() &&
           boot.dataset.phase === 'ready');
         ambient?.update(now);
-        if (!ambient?.running && !xmas?.yuleRunning) controls.update(dt, now, roamLoading);
+        if (!ambient?.running) controls.update(dt, now, roamLoading);
       }
       hud.broadcast.update(now);
       if (!switching) weather?.tick(now, Date.now(), camera, {

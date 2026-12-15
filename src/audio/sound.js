@@ -472,7 +472,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   });
 
   function setPlace(id) {
-    const next = places.includes(id) || id === 'cinema' ? id : 'interior';
+    const next = places.includes(id) || id === 'cinema' || id === 'xmas-house' ? id : 'interior';
     if (place === next) return;
     const previous = place;
     place = next;
@@ -752,7 +752,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); analyser.connect(d); return d.stream; },
     /** 城市声效接同一场景混音。只有用户操作时可请求解锁，静音偏好优先。 */
     citySfxOutput(unlock = false, target = 'map') {
-      if (!soundPref || place !== (target === 'yule' ? 'map' : target)) return null;
+      if (!soundPref || place !== target) return null;
       if (unlock && !running) {
         try { enable(true); } catch { return null; }
       }

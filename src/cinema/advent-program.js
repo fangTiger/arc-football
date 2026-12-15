@@ -2,7 +2,7 @@ import { bus } from '../bus.js';
 import { adventScreenings } from './advent.js';
 import { button, el, local } from './ui.js';
 import { lang } from '../i18n.js';
-import { requestYuleFromCinema } from '../season/xmas/yule-entry.js';
+import { requestYuleFromCinema } from '../season/xmas/house/entry.js';
 import './advent.css';
 
 export function createAdventProgram({ program, context, play, state, hearth }) {
@@ -20,7 +20,7 @@ export function createAdventProgram({ program, context, play, state, hearth }) {
   let date = state.date;
   function paint() {
     heading.textContent = local('降临放映', 'Advent Screenings');
-    entry.textContent = local('链上壁炉频道', 'Yule Log Channel');
+    entry.textContent = local('炉火频道', 'Yule Log Channel');
     const format = new Intl.DateTimeFormat(lang(), { month: 'short', day: 'numeric' });
     const year = date.getFullYear() - Number(date.getMonth() === 0);
     doors.replaceChildren(...adventScreenings(date).map(({ day, episode }) => {

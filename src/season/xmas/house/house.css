@@ -1,0 +1,99 @@
+body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:hidden !important }
+.house-ui {
+  --paper:#f3deb2; --ink:#462b1f; --pine:#193e33; --line:#e2c69066;
+  position:fixed; inset:0; z-index:40; color:#fff1d1; font:17px/1.35 Georgia,"Songti SC",serif;
+  user-select:none; touch-action:none; -webkit-user-select:none;
+}
+.house-ui [hidden] { display:none !important }
+.house-ui button {
+  font:inherit; color:inherit; border:1px solid var(--line); background:#271a15dc;
+  padding:9px 16px; border-radius:4px; cursor:pointer; text-shadow:none; letter-spacing:normal;
+}
+.house-ui button:hover:not(:disabled),.house-ui button:focus-visible { color:#fff4cb; border-color:#efcb87; background:#64402a }
+.house-ui button:disabled { opacity:.45; cursor:default }
+.house-ui header,.house-ui nav { position:absolute; display:flex; gap:7px; transition:opacity .35s; z-index:4 }
+.house-ui header { right:24px; top:22px; z-index:8 }
+.house-ui nav { bottom:20px; left:50%; transform:translateX(-50%); gap:2px; white-space:nowrap; background:#241711de; border:1px solid var(--line); border-radius:6px; padding:4px }
+.house-ui nav button { padding:8px 14px; border-color:transparent; background:none; font-size:16px }
+.house-ui nav button[aria-pressed=true] { background:#e4c58e; color:var(--ink) }
+.house-ui nav small { opacity:.72; font:12px Georgia; margin-right:4px }
+.house-ui.idle :is(header,nav) { opacity:0 }
+.house-ui.idle { cursor:none }
+.house-ui .house-list,.house-kit,.house-help {
+  position:absolute; color:var(--ink); background:linear-gradient(105deg,#fff5d327,transparent 60%,#a3622324),var(--paper);
+  box-shadow:0 9px 24px #1c0e0959, inset 0 0 30px #bd844324; border:1px solid #f7e4b9;
+}
+.house-ui .house-list {
+  top:29px; left:29px; width:215px; padding:24px 18px 18px; transform:rotate(-2.5deg);
+  background:repeating-linear-gradient(transparent 0 35px,#875c3226 35px 36px),var(--paper);
+}
+.house-list::before { content:""; position:absolute; top:-9px; left:33%; width:34%; height:23px; transform:rotate(4deg); background:#e0c999ba }
+.house-ui h2,.house-ui h3 { margin:0 0 12px; font:italic 600 23px/1.3 Georgia,"Songti SC",serif; color:var(--pine) }
+.house-list button { display:flex; align-items:center; width:100%; height:36px; gap:9px; background:none; border:0; text-align:left; padding:0 3px }
+.house-list i { width:15px; height:15px; border:1px solid #8359389c; line-height:10px; font-size:24px; color:var(--pine) }
+.house-list button[aria-pressed=true] { font-weight:bold; color:#8c3823 }
+.house-list .done { text-decoration:line-through; opacity:.69 }
+.house-kit { position:absolute; top:45%; right:26px; transform:translateY(-50%); width:248px; padding:19px; border-radius:3px; text-align:center; max-height:65vh; overflow:auto }
+.house-ui .house-kit:has([data-house=begin]:only-child) { background:none; box-shadow:none; border:0; width:auto; top:auto; bottom:11%; right:9%; transform:none; padding:0 }
+.house-kit button,.house-help button { display:block; width:100%; background:var(--pine); color:#fff1d1; margin-top:6px; padding:9px 5px }
+.house-kit [data-house=begin] { margin:0; padding:13px 23px; border-color:#f2cf91; font-size:20px }
+.house-kit button[aria-pressed=true] { background:#863d2b; outline:1px solid #8b422a; outline-offset:1px }
+.house-kit p { font-size:16px; margin:12px 0 }
+.house-kit b { display:inline-block; background:#ffefb7; width:10px; height:10px; margin-right:9px; border-radius:50%; box-shadow:0 0 7px #efd38490 }
+.house-kit b.lamp-vintage { background:#fa995c; box-shadow: -6px 0 #65d5ba,6px 0 #78abff }
+.house-kit b.lamp-bubble { height:16px; border-radius:4px; background:#8de2d4 }
+.house-goal { position:absolute; bottom:89px; left:50%; width:max-content; max-width:86%; text-align:center; transform:translateX(-50%); font:clamp(20px,2vw,29px)/1.3 Georgia,"Songti SC",serif; background:#1e120fcc; margin:0; padding:10px 24px; border-block:1px solid #dbaf6d4d; pointer-events:none }
+.house-shade { position:absolute; inset:0; z-index:6; display:grid; place-items:center; background:#100b0759 }
+.house-help { position:relative; width:min(530px,90vw); padding:32px 25px 25px; text-align:center; outline:1px solid #a17747; outline-offset:-9px }
+.house-help h2 { font-size:30px }
+.house-help > div { display:grid; grid-template-columns:repeat(3,1fr); margin:22px 0 }
+.house-help > div > div { padding:6px 10px }
+.house-help > div > div+div { border-left:1px solid #ac7b4a88 }
+.house-help svg { display:block; width:62px; margin:0 auto 14px; stroke:#8c3823; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; fill:none }
+.house-help button { width:55%; margin:0 auto }
+.house-doors { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; padding:6px; background:#63432e }
+.house-doors button { position:relative; margin:0; background:#a96d3e; border-color:#e2b16d; border-radius:2px; padding:7px 0 }
+.house-doors button.open { background:#28493a }
+.house-kit .paper { min-height:170px; color:#633e2e; background:linear-gradient(145deg,#fffae5 30%,#d1b692 31%,#fffbe8 34%,#e6d8bd 80%); box-shadow:inset 0 0 12px #ae8156 }
+.house-kit .sheet-1 { transform:rotate(-4deg); animation:unwrap .36s ease-out }
+@keyframes unwrap { from { transform:translateY(-30px) rotate(12deg); opacity:0 } }
+.house-story button { background:#f8eacb; cursor:grab }
+.house-story canvas { display:block; width:105px; margin:auto }
+.house-story p { text-align:left; font-style:italic }
+.house-ui [data-house=count] { position:absolute; top:47%; left:50%; transform:translate(-50%,-50%); background:#27180f9c; width:145px; height:145px; border-radius:50%; font:104px/1 Georgia }
+.house-aim,.house-crown,.house-drag,.house-repair button,.house-ui [data-house=plug],.house-ui [data-house=socket] { position:absolute; transform:translate(-50%,-50%); touch-action:none }
+.house-aim,.house-crown,.house-drag { pointer-events:none; z-index:5 }
+.house-aim { width:38px; height:38px; border:2px solid #ffdf83; border-radius:50%; box-shadow:0 0 14px #ffc71c }
+.house-crown { font-size:74px; color:#ffcd61 }
+.house-drag canvas { width:72px }
+.house-ui [data-house=plug],.house-ui [data-house=socket] { top:71%; left:38%; width:63px; height:56px; background:#ead7b0; color:var(--ink); padding:0; font-size:21px; box-shadow:0 2px 8px #0006 }
+.house-ui [data-house=plug] { cursor:grab; background:#362b25; border-radius:30px 8px 8px 30px }
+.house-ui [data-house=plug] span { position:absolute; right:-18px; top:14px; width:19px; height:7px; background:#d8b56a; box-shadow:0 18px #d8b56a }
+.house-ui [data-house=socket] { left:65%; top:61%; border:5px double #ad976e }
+.house-repair button { transform:none; translate:-50% -50%; width:18px; height:24px; border-radius:50% 50% 45% 45%; background:#433933; padding:0; border:2px solid #b79967; box-shadow:0 -6px #9a7549 }
+.house-repair button:hover { animation:wobble .28s ease-out }
+@keyframes wobble { 40% { transform:rotate(15deg) } 80% { transform:rotate(-8deg) } }
+.house-repair [data-house=loose] { rotate:-36deg; border-color:#e1c78a }
+.house-repair.turning [data-house=loose] { animation:tighten .62s forwards }
+@keyframes tighten { to { rotate:720deg; background:#ffdb79 } }
+@media(max-width:850px) {
+  .house-ui { font-size:14px }
+  .house-ui header { top:9px; right:10px; gap:3px }
+  .house-ui header button,.house-ui nav button { padding:7px 8px; font-size:14px }
+  .house-ui .house-list { top:15px; left:10px; width:165px; padding:13px 9px }
+  .house-ui h2,.house-ui h3 { font-size:18px; margin-bottom:5px }
+  .house-list button { height:29px }
+  .house-kit { right:9px; width:181px; padding:10px }
+  .house-ui nav { bottom:9px; max-width:98vw; overflow:auto }
+  .house-ui nav small { display:none }
+  .house-goal { bottom:66px; font-size:18px }
+}
+@media(max-width:590px) {
+  .house-ui .house-list { transform:scale(.83) rotate(-2deg); transform-origin:top left }
+  .house-ui .house-kit { top:auto; bottom:121px; transform:none; max-height:42vh; width:152px; padding:8px }
+  .house-story canvas { width:55px }
+  .house-kit p { font-size:13px }
+  .house-ui nav button { font-size:12px; padding:7px 5px }
+  .house-ui .house-help { padding:24px 12px }
+  .house-help > div > div { padding:4px }
+}

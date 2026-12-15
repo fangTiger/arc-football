@@ -1,0 +1,12 @@
+body[data-audio-place=map].city-active:not(.tv, .city-transition, .city-roaming) > #tools > #city-house-entry {
+  display: inline-flex !important;
+  align-items: center;
+  color: #f5d5a1;
+  border-color: #9a704d80;
+  white-space: nowrap;
+}
+#city-house-entry:disabled { opacity: .48; }
+#xmas-tree-enter { display:block; margin:8px 0; width:100%; }
+.xmas-house-card { position:absolute; z-index:9; pointer-events:auto; padding:12px 16px; border-top-color:#bd9869; color:#ffe3b0; }
+.xmas-house-card strong { display:block; margin-bottom:7px; }
+.city-labels .xmas-house-label { --district:#ffc979; border-top-color:#c99d688c; }

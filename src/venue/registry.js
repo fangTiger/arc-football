@@ -22,6 +22,7 @@ function exposeAmbient(venue) {
 const plain = value => JSON.parse(JSON.stringify(value, (_, item) => typeof item === 'bigint' ? String(item) : item));
 
 export async function loadVenue(id, city, feedStatus) {
+  if (id === 'xmas-house') return city.loadHouse(startVenueTransition);
   if (id === 'lighthouse') {
     lighthouse ??= import('./lighthouse/index.js')
       .then(({ loadLighthouse }) => loadLighthouse(city, pickNet(location.search)))

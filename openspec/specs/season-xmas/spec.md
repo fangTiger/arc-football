@@ -236,18 +236,3 @@ TBD - created by archiving change add-xmas-season-core. Update Purpose after arc
 - **THEN** 使用设计对应的节日动作，保留既有记录、事实和原始详情
 - **AND** 借贷清算使用融冰，文案只描述仓位，装饰元素不冒充链上记录
 
-### Requirement: 链上壁炉
-
-系统 SHALL 在节日开启时提供城市和放映厅的全屏壁炉入口，实时 USDC 转账数决定火势，原始 USDC 销毁记录对应可点选的柴火。
-
-#### Scenario: 火势与链上活动
-
-- **WHEN** 收到真实实时 USDC 转账、销毁或区块状态
-- **THEN** 近十秒转账驱动火势和火星，USDC 销毁添柴，火势随活动变弱
-- **AND** 点击一根柴火可查看对应原始交易的金额、区块与交易链接
-
-#### Scenario: 退出和退场
-
-- **WHEN** 按下 Esc、关闭会话节日或离开宿主
-- **THEN** 壁炉卸载动画、声音及监听，并恢复原界面和镜头
-

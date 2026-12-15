@@ -1,13 +1,14 @@
-export function createFire(canvas, reduced) {
+export function fireCanvas(canvas, reduced) {
   const ctx = canvas.getContext('2d'), sparks = [];
-  let intensity = .1, width, height;
+  const { width, height } = canvas;
+  let intensity = .64;
   const palette = ['#e44b25', '#ff8a33', '#ffc16d', '#ffe9a0'];
 
-  function ignite(event) {
-    const large = event.large;
+  function ignite(large, index) {
+    if (reduced.matches) return;
     for (let i = 0; i < (large ? 8 : 1); i++) {
       if (sparks.length >= 128) sparks.shift();
-      const seed = (event.idx * 19 + i * 7 + event.block * 13) % 161;
+      const seed = (index * 19 + i * 7) % 161;
       sparks.push({ x: (seed % 67 - 33) * .003, y: .14, vx: (seed % 37 - 18) * .005,
         vy: .17 + (seed % 19) * .012, age: 0, life: 1.15 + (seed % 11) * .13,
         radius: large ? 1.7 + (seed % 7) * .17 : .9 + (seed % 8) * .1, tint: palette[seed % 4] });
@@ -33,14 +34,16 @@ export function createFire(canvas, reduced) {
     ctx.fill();
   }
 
-  function draw(dt, time, target) {
-    const resolution = Math.min(1.5, devicePixelRatio || 1);
-    const w = Math.floor(canvas.clientWidth * resolution), h = Math.floor(canvas.clientHeight * resolution);
-    if (!w || !h) return;
-    if (w !== width || h !== height) {
-      canvas.width = width = w;
-      canvas.height = height = h;
-    }
+  function stroke(x, y, endX, endY, size, color) {
+    ctx.beginPath();
+    ctx.moveTo(x * width, y * height);
+    ctx.lineTo(endX * width, endY * height);
+    ctx.lineWidth = size;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+
+  function draw(dt, time, target, poker, fall, fuel = 0) {
     intensity += (target - intensity) * Math.min(1, dt * 2.1);
     const t = reduced.matches ? 0 : time, y = height * .85, x = width * .5;
     ctx.clearRect(0, 0, width, height);
@@ -57,6 +60,20 @@ export function createFire(canvas, reduced) {
       ctx.globalAlpha = pulse;
       ctx.fillStyle = palette[i % palette.length];
       ctx.fillRect(px, py, 1.1 + i % 5, 1 + i % 4);
+    }
+    // 最上面的木柴滚落到炭床，较低的三根由客厅的立体铁架承托。
+    ctx.globalAlpha = 1;
+    const logY = .78 + fall * .08;
+    stroke(.34, logY, .69, .84, 24, '#351515');
+    stroke(.34, logY - .012, .69, .83, 6, '#b04d23');
+    stroke(.38, logY + .018, .63, .865, 3, '#ee7024');
+    if (fuel > 0) {
+      const drop = reduced.matches ? 0 : Math.max(0, 1 - (1 - fuel) * 2400);
+      const top = .79 - .15 * fuel - .19 * drop;
+      ctx.globalAlpha = Math.min(1, fuel * 6);
+      stroke(.31, top + .15, .65, top, 26, '#3b1d18');
+      stroke(.31, top + .13, .65, top - .02, 5, '#d8742a');
+      stroke(.34, top + .16, .61, top + .042, 3, '#f89e39');
     }
     ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < 12; i++) {
@@ -82,6 +99,12 @@ export function createFire(canvas, reduced) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+    if (poker > 0 && !reduced.matches) {
+      const tipX = .96 - .47 * poker, tipY = .96 - .19 * poker;
+      stroke(1, .99, tipX, tipY, 9, '#301c16');
+      stroke(1, .98, tipX, tipY - .005, 3, '#e28e42');
+      stroke(tipX, tipY, tipX - .025, tipY + .036, 8, '#301c16');
+    }
   }
 
   return { ignite, draw };

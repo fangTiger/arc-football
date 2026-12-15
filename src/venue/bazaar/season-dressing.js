@@ -94,7 +94,7 @@ export function mountMarketDressing({ interior }) {
     if (side < 0) mesh(root, new THREE.SphereGeometry(.32, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2),
       copper, x, 1.55, z, 1, .43, 1);
     marketSign(root, x, 1.99, z + .4, 1.84, .54,
-      () => side < 0 ? lang() === 'zh' ? '热红酒' : 'Glühwein' : lang() === 'zh' ? '烤栗子' : 'Roast Chestnuts');
+      () => side < 0 ? lang() === 'zh' ? '热茶' : 'Hot tea' : lang() === 'zh' ? '烤栗子' : 'Roast Chestnuts');
   }
   let stalls = 0, steamCount = 0, emberCount = 0;
   const cut = new Map();

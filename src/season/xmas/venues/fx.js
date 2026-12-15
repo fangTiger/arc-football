@@ -10,8 +10,8 @@ export const mount = sceneDressing('fx', {
     const rate = state?.latest?.rate;
     const zh = lang() === 'zh';
     return [
-      ...(rate > 0 ? [lines(zh ? `热红酒 €4 ≈ ${(rate * 4).toFixed(2)} USDC（示例）` :
-        `Mulled wine €4 ≈ ${(rate * 4).toFixed(2)} USDC (example)`)] : []),
+      ...(rate > 0 ? [lines(zh ? `热茶 €4 ≈ ${(rate * 4).toFixed(2)} USDC（示例）` :
+        `Hot tea €4 ≈ ${(rate * 4).toFixed(2)} USDC (example)`)] : []),
       ...(row?.counter === 4 || row?.kind === 'settlement' ? [lines(zh ? '已结算' : 'Settled')] : []),
     ];
   },

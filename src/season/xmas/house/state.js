@@ -1,0 +1,59 @@
+import { adventDoor, localDay, seasonWindow } from '../../calendar.js';
+
+// 城市窗里的小树和屋内灯串共用一套玻璃灯色。
+const strands = {
+  warm: ['#ffe3b0'],
+  vintage: ['#ff6041', '#62e2c1', '#ffce48', '#78abff', '#ff8b59'],
+  bubble: ['#7fefdc', '#ffc372'],
+};
+export function bulbColor(style, i) {
+  const palette = strands[style] ?? strands.warm;
+  return palette[i % palette.length];
+}
+
+export const doors = adventDoor;
+export const locked = date => date >= new Date(seasonWindow(date).year, 11, 24, 23);
+export const opened = (s, day) => Number.isInteger(day) && day >= 1 && day <= 24 && !!(s.boxOpened & 1 << (day - 1));
+export const ready = s => s.lights.path.length === 120 && !!s.topper;
+
+export function openDoor(s, day, date) {
+  if (!Number.isInteger(day) || day < 1 || day > doors(date)) return false;
+  s.boxOpened |= 1 << (day - 1);
+  return true;
+}
+
+export function hang(s, id, slot, date) {
+  if (!opened(s, id) || id === 23 || !Number.isInteger(slot) || slot < 0 || slot >= 42 ||
+      s.ornaments.some(o => o.slot === slot && o.id !== id)) return false;
+  const old = s.ornaments.find(o => o.id === id);
+  if (old) old.slot = slot;
+  else s.ornaments.push({ id, slot, at: +date });
+  const paw = slot < 6 && !s.pawed;
+  if (paw) s.pawed = true;
+  return { paw };
+}
+
+export function plug(s) {
+  if (!ready(s) || s.plugged) return false;
+  s.plugged = true;
+  s.on = s.bulbFixed;
+  return true;
+}
+
+export function fix(s, date) {
+  if (!s.plugged || s.bulbFixed) return false;
+  s.bulbFixed = s.on = true;
+  s.litAt = +date;
+  return true;
+}
+
+// 新阶段只需追加有开放条件的任务，勾选状态始终由存档推导。
+export function checklist(s, date) {
+  const today = doors(date);
+  return [
+    { id: 'lights', done: s.lights.path.length === 120 },
+    ...(today ? [{ id: 'box', done: today === 23 ? opened(s, 23) : s.ornaments.some(o => o.id === today || localDay(new Date(o.at)) === localDay(date)) }] : []),
+    { id: 'top', done: !!s.topper },
+    { id: 'power', done: !!s.litAt && s.plugged },
+  ];
+}

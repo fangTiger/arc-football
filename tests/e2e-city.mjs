@@ -1,3 +1,4 @@
+import { houseScenarios } from './e2e-xmas-house.mjs';
 import { shortHex } from '../src/ui/hex-chip.js';
 import { extendedRecentFixtures, postIn } from './fixtures/recent.mjs';
 import { parsePost } from '../src/venue/post/rules.js';
@@ -209,10 +210,10 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         } catch { /* 跳过不透明来源。 */ }
       }
     }, { webgl2, cinema, skipCityHints, idleOrbitMs });
+    context.on('page', tab => tab.on('pageerror', error => errors.push(error.message)));
     const page = await context.newPage();
-    page.on('pageerror', error => errors.push(error.message));
-    await scenario(page, chunks);
-    await checkCompactDetails(page);
+    const last = await scenario(page, chunks);
+    await checkCompactDetails(page.isClosed() ? last : page);
     assert.deepEqual(errors, [], '页面错误');
     log('通过 ' + name);
   } catch (error) {
@@ -704,7 +705,7 @@ try {
     assert.ok(!chunks.has(chunk));
     await open(page, '?place=map&season-date=2026-12-15T12:00:00&lang=en');
     await settled(page, 'map');
-    await visible(page, '#city-yule-entry');
+    await visible(page, '#city-house-entry');
     assert.ok(!chunks.has(chunk));
     await enterMarket(page, 'mint');
     await page.waitForFunction(() => window.__debug.xmasInterior?.().visible);
@@ -719,37 +720,7 @@ try {
     assert.equal(await page.locator('.venue-shell[data-venue="mint"]:visible').count(), 1);
   }, { respond: xmasInteriorMint.respond, reducedMotion: 'reduce' });
 
-  await test('节日季 H：链上壁炉随 USDC 事件点火，原始交易与 Esc', async page => {
-    await open(page, '?place=map&season-date=2026-12-15T12:00:00&lang=en');
-    await settled(page, 'map');
-    await page.locator('#city-yule-entry').click();
-    await visible(page, 'dialog.xmas-yule[open]');
-    const hash = '0x' + 'be'.repeat(32);
-    await page.evaluate(({ hash, from, to }) => {
-      const payload = { amount: 125, amountRaw: 125_000_000n, symbol: 'USDC', from, to };
-      const burn = { kind: 'burn', idx: 5, block: 256, hash, payload };
-      const raw = Array.from({ length: 15 }, (_, i) => ({ ...burn, kind: 'usdc.transfer', idx: i + 10 }));
-      window.__debug.injectSpectacle({ raw, compound: [burn, burn] });
-    }, { hash, from: '0x' + '27'.repeat(20), to: '0x' + '28'.repeat(20) });
-    await page.waitForFunction(() => window.__debug.yule?.().count === 15 && window.__debug.yule().logs.length === 1);
-    await page.getByRole('button', { name: /View USDC burn/ }).waitFor();
-    await screenshot(page, 'xmas-h-chain-hearth');
-    await page.getByRole('button', { name: /View USDC burn/ }).click();
-    await visible(page, '.yule-detail');
-    assert.match(await page.locator('.yule-detail').innerText(), /Original USDC Burn[\s\S]*125(?:\.0+)? USDC/);
-    assert.ok(await page.locator('.yule-detail a[href$="' + hash + '"]').count());
-    await screenshot(page, 'xmas-h-chain-hearth-transaction');
-    await escape(page);
-    assert.equal(await page.locator('dialog.xmas-yule[open]').count(), 1);
-    await escape(page);
-    await page.locator('dialog.xmas-yule').waitFor({ state: 'detached' });
-    await settled(page, 'map');
-    await open(page, '?place=map&yule&season-date=2026-12-15T12:00:00&lang=en');
-    await visible(page, 'dialog.xmas-yule[open]');
-    await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
-    await page.locator('dialog.xmas-yule').waitFor({ state: 'detached' });
-    assert.equal(await page.locator('#city-yule-entry').count(), 0);
-  }, { reducedMotion: 'reduce' });
+  await houseScenarios({ test, open, settled, visible, screenshot, escape, place });
 
   await test('节日季 H：放映厅门头、降临专栏和壁炉返回', async (page, chunks) => {
     const manifest = JSON.parse(readFileSync(root + 'dist/.vite/manifest.json'));
@@ -774,7 +745,8 @@ try {
     await page.waitForFunction(() => window.__debug.xmasInterior?.().visible);
     await screenshot(page, 'xmas-h-advent-screenings');
     await program.getByRole('button', { name: 'Yule Log Channel' }).click();
-    await visible(page, 'dialog.xmas-yule[open]');
+    await settled(page, 'xmas-house');
+    await visible(page, '.house-ui[data-station="6"]');
     await escape(page);
     await settled(page, 'cinema');
     await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
