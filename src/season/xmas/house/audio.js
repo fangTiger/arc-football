@@ -24,10 +24,13 @@ function makeCrackle(context) {
 export function createHouseAudio(audio = soundControls) {
   const nodes = new Set();
   let output, synth, crackle, nextPop = 0, nextTick = 0, nextWind = 0, phraseAt = 0;
-  function clear() {
+  function stopTune() {
     synth?.stop();
-    for (const cancel of nodes) cancel();
     phraseAt = 0;
+  }
+  function clear() {
+    stopTune();
+    for (const cancel of nodes) cancel();
   }
   function sync(unlock) {
     const next = audio?.citySfxOutput?.(unlock, 'xmas-house');
@@ -74,7 +77,20 @@ export function createHouseAudio(audio = soundControls) {
   function play(name) {
     if (!sync(true)) return;
     const now = output.context.currentTime;
-    if (name === 'firstTune' || name === 'lastTune') {
+    if (name === 'midnight') {
+      // 让八音盒中已排程的乐句为屋顶铃声和脚步腾出声部。
+      stopTune();
+      for (let i = 0; i < 7; i++) {
+        note(['sleigh', 80, .16, .13], now + i * .145);
+        if (!(i % 2)) note(['handbell', 86 + i, .54, .052], now + i * .145);
+      }
+      for (const delay of [1.22, 1.67]) note(['harp', 34, .24, .09], now + delay);
+    } else if (name === 'unfold') {
+      [72, 76, 79, 84].forEach((pitch, i) => note(['celesta', pitch, .58, .05], now + i * .095));
+    } else if (name === 'snip') { pop(2.1, .12); pop(1.28, .11); }
+    else if (name === 'sizzle' || name === 'burn') note(['skate', 68, .23, .14], now);
+    else if (name === 'burst') { pop(.49, .47); pop(1.1, .29); }
+    else if (name === 'firstTune' || name === 'lastTune') {
       if (!audio.state().music) return;
       const start = name === 'firstTune' ? 0 : 2;
       phraseAt = Math.max(now + .04, phraseAt);
@@ -91,7 +107,7 @@ export function createHouseAudio(audio = soundControls) {
   }
 
   return {
-    play,
+    play, stopTune,
     update(dt, now) {
       if (now < Math.min(nextPop, nextTick, nextWind) || !sync(false)) return;
       if (now >= nextPop) {

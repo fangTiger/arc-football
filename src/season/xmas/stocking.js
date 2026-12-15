@@ -26,7 +26,7 @@ export function createStockings(host, net) {
       const preview = next.christmas ? store.recap(visit?.returnedAt) : undefined;
       root.hidden = !next.christmas && (!next.advent || !entries.length);
       if (root.hidden) return;
-      title.textContent = next.christmas ? dayCopy('圣诞清晨', 'Christmas morning') : dayCopy('壁炉长袜', 'Stockings at the hearth');
+      title.textContent = dayCopy('关注地址长袜', 'Watched-address stockings') + (next.christmas ? dayCopy(' · 圣诞清晨', ' · Christmas morning') : '');
       note.textContent = entries.length
         ? next.christmas ? dayCopy('离开期间观测到的收款 · 最长 7 天', 'Receipts observed while you were away · up to 7 days')
           : dayCopy('金币表示本页已关注地址的实时到账', 'Coins mark incoming transfers to pinned addresses')

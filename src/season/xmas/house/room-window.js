@@ -92,10 +92,15 @@ export function windowView(root, solids, windowTexture) {
   for (let i = 0; i < 7; i++) candle(win, -.948 + i * .323, -.949, .21, .47 + .12 * (i % 3));
 
   // 城市只在进屋时取景，窗内的雪和远方松树上的灯保持独立运动。
-  const positions = new THREE.Float32BufferAttribute(new Float32Array(156 * 3), 3);
+  const positions = new THREE.Float32BufferAttribute(new Float32Array(248 * 3), 3);
   positions.setUsage(THREE.DynamicDrawUsage);
   const snow = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', positions),
     new THREE.PointsMaterial({ color: 0xe4f1ff, size: .013, transparent: true, opacity: .82, depthWrite: false }));
+  snow.name = 'window-snow';
+  const mist = plane(root, null, 2.201, 1.841, -2.824, 2.945, 1.835, {
+    color: 0xcfe0f5, transparent: true, opacity: .46, depthWrite: false,
+  });
+  mist.name = 'dawn-mist';
   snow.frustumCulled = false;
   snow.position.set(2.201, 1.841, -2.815);
   root.add(snow);
@@ -106,10 +111,12 @@ export function windowView(root, solids, windowTexture) {
   lights.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   root.add(lights);
   const matrix = new THREE.Matrix4();
-  return (now, morning, lit) => {
+  return (now, morning, lit, eve) => {
+    mist.visible = !!morning;
+    snow.geometry.setDrawRange(0, eve ? positions.count : 156);
     glass.material.color.set(morning ? 0xb6cff2 : 0xb6cee9);
     const time = now * .001;
-    for (let i = 0; i < positions.count; i++) {
+    for (let i = 0; i < snow.geometry.drawRange.count; i++) {
       positions.setXYZ(i, 2.718 * ((i * .618033989) % 1 - .5) + Math.sin(i * 7.32 + time) * .081,
         .88 - (time * (.153 + i % 13 * .023) + i * .4291) % 1.76, 0);
     }

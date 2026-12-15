@@ -66,3 +66,31 @@ test('炉边机位同时看得到睡猫、火焰与钟', () => {
   }
   room.dispose();
 });
+
+test('平安夜窗外雪变密，清晨窗景加蓝白雾层，夜晚恢复', () => {
+  const { scene, room } = makeRoom();
+  const mist = scene.getObjectByName('dawn-mist'), snow = scene.getObjectByName('window-snow');
+  assert.ok(mist && snow && !mist.visible);
+  const flakes = snow.geometry.drawRange.count;
+  room.update(.2, 500, { eve: true });
+  assert.ok(snow.geometry.drawRange.count > flakes);
+  room.update(.2, 700, { morning: true });
+  assert.ok(mist.visible && mist.material.opacity > .2);
+  room.update(.2, 900, {});
+  assert.ok(!mist.visible);
+  room.dispose();
+});
+
+test('竖屏壁炉能操作两端挂钩和拨火棍，炉边模式不截掉长袜', () => {
+  const { camera, room } = makeRoom();
+  camera.aspect = 390 / 844;
+  for (const id of [2, 6]) {
+    room.station(id);
+    room.update(1, 1000, {});
+    for (const x of [-1.76, -1.432, .413]) {
+      const pt = new Vector3(x, 1.312, -2.03).project(camera);
+      assert.ok(Math.abs(pt.x) < .92, '竖屏机位 ' + id + ' 截掉了挂钩或拨火棍');
+    }
+  }
+  room.dispose();
+});

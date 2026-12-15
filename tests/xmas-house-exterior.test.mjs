@@ -86,6 +86,9 @@ test('树南小屋校验落点，遮挡时不命中，点击正门与悬停卡�
   house.update(3000);
   assert.ok(!bulbs.visible);
 
+  state.bankedAt = 3001;
+  house.update(4000);
+  assert.ok(!smoke.visible, '封炉后城里的烟囱停烟');
   let calls = 0, triangles = 0;
   ctx.scene.traverse(mesh => {
     if (!mesh.isMesh) return;

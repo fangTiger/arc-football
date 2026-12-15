@@ -1,0 +1,42 @@
+.house-letter {
+  position:absolute; left:50%; top:45%; transform:translate(-50%,-50%) rotate(-1deg);
+  width:min(570px,88vw); max-height:70vh; overflow:auto; padding:33px 40px 24px;
+  color:#54341e; background:linear-gradient(117deg,#f6e6c2,#fff6dc 48%,#f4deb7);
+  border:1px solid #eacc98; outline:1px solid #ae8557; outline-offset:-10px;
+  box-shadow:0 18px 54px #1a0e11a6,inset 0 0 32px #c2915829; touch-action:pan-y;
+}
+.house-letter::before { content:'❄'; display:block; color:#994031; font-size:27px; text-align:center; line-height:1 }
+.house-letter label { display:flex; gap:14px; align-items:baseline; margin:6px 0; white-space:nowrap; font-style:italic }
+.house-letter input { flex:1; width:0; min-width:0; border:0; border-bottom:1px solid #a5764c88; padding:4px; background:none;
+  font:italic 19px/1.4 "Bradley Hand","Kaiti SC",Georgia,serif; color:#183852; border-radius:0 }
+.house-letter input:focus { outline:none; border-color:#193e33; background:#fff8db }
+.house-ui .house-letter button { background:var(--pine); color:#ffefcd }
+.house-address,.house-phrases,.house-letter footer { display:flex; gap:6px; justify-content:space-between; align-items:center; flex-wrap:wrap }
+.house-address { justify-content:start; margin-bottom:12px }
+.house-ui .house-address button,.house-ui .house-phrases button { padding:4px 7px; background:none; color:#78402d; border-color:#be946580; font-size:15px }
+.house-ui .house-address button { font-size:19px; border:0; font-style:italic }
+.house-ui .house-address button[aria-pressed=true] { color:#903526; border-bottom:2px solid; opacity:1 }
+.house-letter footer { font-size:15px; margin-top:18px }
+.house-reply { font:italic 21px/1.48 "Baskerville","Songti SC",serif; color:#344637 }
+.house-reply p { white-space:pre-line; overflow-wrap:anywhere }
+.house-reply::before { background:#9d362a; width:42px; line-height:42px; border-radius:50%; color:#edc099; margin:auto; box-shadow:0 2px 0 #661a12,inset 0 0 0 3px #ad5142 }
+.house-letter.folding { animation:letter-fold .78s ease-in forwards }
+@keyframes letter-fold { 48% {transform:translate(-50%,-50%) scaleY(.5) rotateX(180deg)} to { transform:translate(-50%,-50%) scale(.28,.3) rotateY(180deg); opacity:.4 } }
+.house-ui [data-letter=burn],.house-ui [data-letter=edit],.house-sent { position:absolute; left:50%; top:52%; translate:-50% -50% }
+.house-ui [data-letter=burn] { color:#963725; background:#f8e4c5; font:64px/1 Georgia; padding:6px 30px; rotate:-8deg; box-shadow:0 4px 15px #36190877; touch-action:none }
+.house-ui [data-letter=burn].burning { animation:letter-burn 2s linear forwards }
+@keyframes letter-burn { 40% { box-shadow:0 8px 15px #ff9224,inset 0 -10px 6px #5c311d; color:#923f18 }
+  78% { background:#351b13; box-shadow:0 0 30px #ffb43b,inset 0 -16px 9px #fa6617; border-radius:40% 6%; scale:.75 }
+  to { background:#361f18; scale:.2; opacity:0; translate:-50% -180% } }
+.house-ui [data-letter=edit] { top:70% }
+.house-sent { display:flex; gap:12px; white-space:nowrap }
+.house-sent button:first-child { background:var(--paper); color:var(--ink) }
+.house-ui .house-flight { position:absolute; inset:0; width:100%; height:100%; background:transparent!important; border:none; display:flex; justify-content:center; align-items:end; padding:36px }
+.house-flight span { background:#1b1324c9; padding:10px 20px; border-block:1px solid var(--line) }
+@media(max-width:850px) {
+  .house-letter { padding:20px; max-height:65vh; z-index:3 }
+  .house-address button { font-size:15px }
+  .house-phrases { justify-content:start }
+  .house-letter label { white-space:normal; gap:4px }
+  .house-letter input { min-width:35%; font-size:16px }
+}

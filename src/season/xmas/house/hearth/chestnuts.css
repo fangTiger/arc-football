@@ -1,0 +1,104 @@
+.house-roast {
+  --diameter:min(43vh,38vw,400px);
+  position:absolute; width:var(--diameter); aspect-ratio:1; left:50%; top:43%; transform:translate(-50%,-50%);
+  text-align:center; touch-action:none;
+}
+.roast-ribbon {
+  position:absolute; bottom:111%; left:50%; transform:translateX(-50%); padding:.42em 1.7em; color:#fff2c9;
+  background:#883827; outline:1px dashed #f9da9b; outline-offset:-5px; white-space:nowrap; box-shadow:0 5px 10px #170d0b66;
+}
+.roast-pan { position:absolute; inset:0; top:8%; height:100%; cursor:grab; transition:top .32s ease-out; }
+.roast-pan:active { cursor:grabbing }
+.roast-bowl {
+  position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle,#484446,#272427 59%,#1b191e 65%,#857364 68%,#322b2c 70%);
+  border:3px solid #ad957e; box-shadow:0 9px 0 #262127,0 15px 18px #180f0da3,inset 2px 3px 4px #f9dfbb99;
+}
+.house-roast .roast-handle {
+  position:absolute; left:75%; top:71%; width:61%; height:14%; transform:rotate(29deg); transform-origin:left center;
+  border-radius:8px 28px 28px 8px; border:3px solid #8b7460; cursor:grab; padding:0 0 0 12%;
+  background:linear-gradient(#85644a,#46352b 22%,#2f2323 80%,#684530);
+  box-shadow:0 6px 0 #27191a,0 12px 12px #170c0a80; font-size:clamp(13px,1.25vw,18px); white-space:nowrap;
+}
+.house-roast.holly .roast-bowl::after {
+  content:""; position:absolute; bottom:13%; right:3%; width:17%; height:12%;
+  background:radial-gradient(circle at 48% 58%,#db443b 0 9%,transparent 11%),radial-gradient(circle at 55% 45%,#c52c30 0 11%,transparent 13%),
+    conic-gradient(from 52deg,#38865a,#163d2f,#62a260,#22513c,#33734d); transform:rotate(-18deg);
+  clip-path:polygon(0 0,28% 14%,32% 4%,53% 38%,78% 7%,81% 22%,100% 13%,93% 47%,99% 56%,72% 79%,66% 99%,47% 82%,22% 94%,21% 74%,0 58%,11% 40%);
+}
+.house-roast .roast-nut,.house-roast .roast-nut:hover:not(:disabled) {
+  position:absolute; width:24%; height:24%; padding:0; border:none; border-radius:34% 55% 52% 53%;
+  background:none; cursor:crosshair; transform:translate(-50%,-50%);
+}
+.roast-nut:nth-child(1) { left:34%; top:23% }
+.roast-nut:nth-child(2) { left:65%; top:24% }
+.roast-nut:nth-child(3) { left:20%; top:50% }
+.roast-nut:nth-child(4) { left:51%; top:50% }
+.roast-nut:nth-child(5) { left:80%; top:51% }
+.roast-nut:nth-child(6) { left:49%; top:79% }
+.roast-kernel {
+  position:absolute; inset:3%; border-radius:58% 50% 48% 46% / 67% 66% 40% 38%;
+  background:radial-gradient(ellipse at 34% 22%,#ffc385 0%,transparent 17%),
+    repeating-linear-gradient(81deg,#f8ab5b13 0 2px, transparent 3px 6px),
+    radial-gradient(ellipse at 54% 109%,#cb9056 0 28%,transparent 29%),
+    radial-gradient(ellipse at 42% 30%,#be642c,#7c321a 50%,#481e14 73%,#241113);
+  box-shadow:inset 2px 2px 4px #ecc18c88,inset -3px -5px 6px #3e140cb0,0 5px 8px #0f0808c9;
+}
+.roast-kernel::before,.roast-kernel::after {
+  content:""; display:none; position:absolute; left:10%; width:80%; top:48%; border-top:3px solid #ffe3a6; transform:rotate(45deg);
+  filter:drop-shadow(0 2px 1px #30120a);
+}
+.roast-kernel::after { transform:rotate(-45deg) }
+.practice[data-phase=cut] .roast-kernel::before,.practice[data-phase=cut] .roast-kernel::after { display:block; border-top:2px dashed #ffe09e }
+.house-roast .roast-nut:is([data-cut="1"],[data-cut="3"]) .roast-kernel::before,
+.house-roast .roast-nut:is([data-cut="2"],[data-cut="3"]) .roast-kernel::after { display:block; border-top:4px solid #ffe19a }
+.practice[data-phase=cut] .roast-nut:not([data-cut="3"]) .roast-kernel { outline:2px solid #ffe39788 }
+.practice[data-phase=cut] .roast-handle,.practice.ready .roast-handle { box-shadow:0 0 15px 2px #ffcb66; border-color:#fbd594 }
+.roast-grade { position:absolute; left:50%; top:88%; translate:-50% -30%; font-size:clamp(12px,1.1vw,16px); background:#271913e6; padding:1px 6px; color:#ffedce; white-space:nowrap }
+.roast-grade:empty { display:none }
+.house-roast[data-phase=roast] .roast-pan { top:0 }
+.house-roast[data-phase=roast] .roast-nut { cursor:pointer }
+.house-roast[data-phase=roast] .roast-bowl { box-shadow:0 7px 0 #281e1a,0 15px 25px #ee843e99,inset 0 -4px 8px #ffcf8366 }
+.house-roast.sizzling .roast-bowl { outline:3px solid #f9c557; outline-offset:5px }
+.house-roast.practice.sizzling .roast-bowl { outline-width:7px; animation:roast-cue .65s ease infinite alternate }
+@keyframes roast-cue { to { outline-color:#ffed98; outline-offset:10px; filter:drop-shadow(0 0 7px #ffd971) } }
+.house-roast.ready .roast-nut[data-cut="3"] .roast-kernel,
+.roast-nut[data-grade=golden] .roast-kernel { background:radial-gradient(ellipse at 40% 22%,#fff0bc,#e9a43e 55%,#8b4818) }
+.house-roast.ready .roast-nut[data-cut="3"] .roast-kernel::before,
+.house-roast.ready .roast-nut[data-cut="3"] .roast-kernel::after { border-top:8px solid #ffc54d }
+.roast-nut[data-grade=raw] .roast-kernel { background:radial-gradient(ellipse at 40% 22%,#fff0c1,#d5b279) }
+.roast-nut[data-grade=burnt] .roast-kernel { background:radial-gradient(ellipse at 40% 22%,#5d3625,#261510 64%) }
+.roast-nut[data-grade=burst] .roast-kernel {
+  clip-path:polygon(9% 4%,43% 43%,16% 47%,39% 57%,18% 100%,0 80%,0 0,92% 0,100% 80%,80% 100%,53% 69%,86% 55%,64% 39%,95% 8%);
+  animation:roast-pop .35s ease-out;
+}
+@keyframes roast-pop { 40% { scale:1.45; rotate:17deg } }
+.house-roast[data-phase=result] .roast-kernel::before,.house-roast[data-phase=result] .roast-kernel::after { opacity:0 }
+.house-roast[data-phase=result] .roast-kernel { animation:roast-peel .58s ease-out }
+@keyframes roast-peel { from { rotate:-22deg; scale:.78 } }
+.roast-steam { display:none; position:absolute; bottom:58%; left:calc(24% + 23% * var(--n)); width:8%; height:33%;
+  border-radius:50%; background:#ffe2b9a1; filter:blur(8px); pointer-events:none; animation:roast-steam 1.8s calc(var(--n) * -.55s) infinite }
+.sizzling .roast-steam,.ready .roast-steam,[data-phase=result] .roast-steam { display:block }
+@keyframes roast-steam { from { transform:translateY(22%) rotate(12deg); opacity:0 } 40% { opacity:.9 } to { transform:translateY(-100%) rotate(-15deg); opacity:0 } }
+.roast-scale {
+  position:absolute; left:126%; top:2%; width:14px; height:74%; border-radius:6px; border:1px solid #eac68e;
+  background:linear-gradient(to top,#f2deae,#eb9f34 var(--gold),#f9bd51 var(--burnt),#4d281b); box-shadow:0 2px 6px #170e09aa;
+}
+.roast-scale span { position:absolute; left:22px; padding:2px 7px; background:#23150ed9; color:#ffebc5; white-space:nowrap; font-size:14px; border-radius:3px }
+.roast-scale .burnt { top:-4% }
+.roast-scale .golden { bottom:calc((var(--gold) + var(--burnt)) / 2); translate:0 50%; color:#ffde82 }
+.roast-scale .raw { bottom:-4% }
+.roast-scale i { position:absolute; right:100%; translate:0 50%; bottom:0; font:20px Georgia; color:#ffedbb; text-shadow:0 0 5px #24120d }
+.practice .roast-scale::after { content:""; position:absolute; inset:auto -3px var(--gold); height:calc(var(--burnt) - var(--gold)); box-shadow:0 0 12px 4px #ffd57a; border:1px solid #fff7a7 }
+.house-roast .roast-again { display:none; position:absolute; left:50%; top:112%; transform:translateX(-50%); background:var(--pine); white-space:nowrap }
+.house-roast[data-phase=result] .roast-again { display:block }
+.house-roast[data-phase=result] .roast-scale,.house-roast[data-phase=result] .roast-handle { display:none }
+@media (max-width:850px) {
+  .house-ui:has(.house-roast) .house-list { display:none }
+  .house-roast { --diameter:min(42vh,56vw); left:43% }
+  .roast-scale { left:115% }
+  .roast-scale span { left:15px; font-size:12px; padding:2px }
+  .house-roast .roast-handle { font-size:12px; height:17% }
+}
+@media (prefers-reduced-motion:reduce) {
+  .house-roast * { animation:none !important; transition:none !important }
+}

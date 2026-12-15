@@ -1,4 +1,5 @@
-import { adventDoor, localDay, seasonWindow } from '../../calendar.js';
+import { localShow } from '../clock-rules.js';
+import { adventDoor, localDay, seasonPhase, seasonWindow } from '../../calendar.js';
 
 // 城市窗里的小树和屋内灯串共用一套玻璃灯色。
 const strands = {
@@ -48,7 +49,7 @@ export function fix(s, date) {
 }
 
 // 新阶段只需追加有开放条件的任务，勾选状态始终由存档推导。
-export function checklist(s, date) {
+export function treeList(s, date) {
   const today = doors(date);
   return [
     { id: 'lights', done: s.lights.path.length === 120 },
@@ -56,4 +57,31 @@ export function checklist(s, date) {
     { id: 'top', done: !!s.topper },
     { id: 'power', done: !!s.litAt && s.plugged },
   ];
+}
+
+export const isEve = date => seasonPhase(date) === 'christmas-eve' && date.getHours() >= 18;
+export const morningReady = date => date >= new Date(seasonWindow(date).year, 11, 25) && date < seasonWindow(date).end;
+export const crossedMidnight = (before, after) => isEve(before) && morningReady(after) && localShow(after)?.kind === 'christmas';
+
+// 与钟楼共用午夜窗口。调试日期在窗口内按实际耗时推进，改动日期即重新锚定。
+export function houseClock() {
+  let stamp, anchor;
+  return (date, now) => {
+    if (stamp !== +date) { stamp = +date; anchor = now; }
+    return localShow(date)?.kind === 'christmas' ? new Date(stamp + Math.floor(now - anchor)) : date;
+  };
+}
+
+export function checklist(s, date, midnight = false) {
+  const bed = { id: 'bed', done: !!s.bedAt };
+  if (midnight) return [{ ...bed, done: false }];
+  if (morningReady(date)) return [
+    { id: 'reply', done: s.morning.read },
+    { id: 'unpack', done: s.morning.stockings.length === Math.max(1, s.stockings.length) },
+  ];
+  const stockings = { id: 'stockings', done: !!s.stockings.length };
+  if (isEve(date)) return [stockings, { id: 'treats', done: !!s.treats }, { id: 'story', done: s.storyRead },
+    { id: 'bank', done: !!s.bankedAt }, bed];
+  return [...treeList(s, date), { id: 'craft', done: !!(s.practiced || s.snowflakes?.length) },
+    { id: 'letter', done: !!s.letter.sentAt }, stockings];
 }

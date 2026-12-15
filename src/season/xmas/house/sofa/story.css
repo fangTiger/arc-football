@@ -1,0 +1,40 @@
+.house-ui .sofa-book {
+  position:absolute; translate:-50% -50%; width:10vh; height:6vh; background:transparent; border:1px solid transparent;
+}
+.house-ui .sofa-book:hover:not(:disabled) { background:#ffd08022; border-color:#fedf92 }
+.house-ui:has(.house-book) .house-list { display:none }
+.house-book {
+  position:absolute; display:grid; grid-template-columns:44% 56%; width:min(84vw,1060px,137vh);
+  max-height:calc(100vh - 246px); top:44%; left:50%; transform:translate(-50%,-50%); color:var(--ink);
+  border:10px solid #772d2a; border-radius:8px; background:#f6e6c2; perspective:1100px;
+  box-shadow:0 3px 0 #c89a68,0 9px 0 #ebcd95,0 12px 0 #693230,0 21px 45px #120904bb;
+}
+.house-book section { display:flex; flex-direction:column; justify-content:center; align-items:center; padding:8%; min-height:0 }
+.house-book section:first-child {
+  background:linear-gradient(90deg,#ead2a6,#faebcc 12%,#f7e6c5 88%,#bc9764);
+  box-shadow:inset -1px 0 4px #54321a66;
+}
+.house-book canvas { display:block; width:100%; aspect-ratio:1; box-shadow:0 0 0 4px #f9e9c9,0 0 0 5px #b6874c }
+.house-book section+section {
+  background:linear-gradient(90deg,#c6a577,#f2deb5 4%,#f9ebce 18%,#f7e7ca 94%,#f1ddb5);
+  transform-origin:left; animation:house-page-turn .4s ease-out; padding:6%; text-align:center;
+}
+@keyframes house-page-turn { from { transform:rotateY(-34deg); filter:brightness(.82) } }
+.house-book small { color:#8f422b; text-transform:uppercase; letter-spacing:.14em; font-size:clamp(11px,1vw,14px) }
+.house-ui .house-book h2 { font-size:clamp(22px,2.2vw,34px); margin:2% 0 }
+.house-book p {
+  font-size:clamp(14px,min(1.42vw,2.45vh),20px); white-space:pre-line; line-height:1.65; margin:3% 0 7%;
+  text-align:left; overflow:auto; touch-action:pan-y; max-height:32vh; flex-shrink:1;
+}
+.house-book section > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; font-size:clamp(13px,1.13vw,17px) }
+.house-ui .house-book button { background:none; border:1px solid #ae895d; padding:6px 12px }
+.house-ui .house-book [data-book=bed] { color:#fff1d4; background:#255141 }
+@media (max-width:760px),(max-aspect-ratio:1/1) {
+  .house-book { width:88vw; display:block; overflow:auto; touch-action:pan-y; max-height:calc(100vh - 201px); top:45% }
+  .house-book section:first-child { padding:14px 0 7px; background:none; box-shadow:none }
+  .house-book canvas { width:min(25vh,46vw) }
+  .house-book section+section { padding:10px 10px 15px; background:none }
+  .house-book p { margin:0 0 14px; max-height:none; line-height:1.55 }
+  .house-ui .house-book button { padding:5px 8px }
+}
+@media (prefers-reduced-motion:reduce) { .house-book section+section { animation:none } }

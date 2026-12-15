@@ -158,4 +158,295 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await settled(page, 'map');
     assert.equal(await page.locator('#city-house-entry,.house-ui').count(), 0);
   }, { reducedMotion: 'reduce' });
+
+  const scene = async (page, time = '24T19:00:00') => {
+    await open(page, '?place=xmas-house&season-date=2026-12-' + time);
+    await ready(page);
+    page.setDefaultTimeout(7000);
+  };
+  const play = async (page, id) => {
+    await action(page, id).first().click();
+    if (await action(page, 'start').count()) await action(page, 'start').click();
+  };
+  const shot = (page, name) => screenshot(page, 'xmas-house-eve-' + name);
+  await test('节日季 小屋：平安夜午夜响铃与清晨替代', async page => {
+    // 旁听浏览器实际排程的非静音采样，仍由原生节点播放。
+    await page.addInitScript(() => {
+      window.roofSamples = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (this.context.state === 'running' && this.buffer?.sampleRate === 22050 &&
+            this.buffer.getChannelData(0).some(n => Math.abs(n) > .001)) {
+          window.roofSamples.push({ duration: this.buffer.duration, at: args[0] });
+        }
+        return start.apply(this, args);
+      };
+    });
+    await scene(page, '24T23:59:50');
+    assert.match(await page.locator('.house-list').innerText(), /Go to bed/);
+    await action(page, 'lang').click();
+    await page.locator('.house-ash').waitFor({ timeout: 15000 });
+    assert.match(await page.locator('.house-goal').innerText(), /睡着/);
+    const samples = await page.evaluate(() => window.roofSamples);
+    const bells = samples.filter(s => Math.abs(s.duration - .168) < .001);
+    const steps = samples.filter(s => Math.abs(s.duration - 1.4) < .001);
+    assert.ok(bells.length >= 7 && steps.length >= 2 && steps.at(-1).at > bells.at(-1).at, '午夜铃声和脚步已排程');
+    assert.equal(await page.locator('.house-list button').count(), 1);
+    await page.waitForTimeout(1250);
+    const falling = await page.locator('.house-ash i').evaluateAll(bits =>
+      bits.some(bit => Number(getComputedStyle(bit).opacity) > .1 && bit.getBoundingClientRect().y > innerHeight * .36));
+    assert.ok(falling, '煤灰已离开起点，正向炉膛飘落');
+    await screenshot(page, 'xmas-house-eve-midnight', 'allow');
+    const hint = await page.locator('.house-goal').boundingBox();
+    assert.ok(Math.abs(hint.y + hint.height / 2 - page.viewportSize().height / 2) < 40, '午夜提示居中');
+    await play(page, 'bed');
+    await visible(page, '.house-ui[data-phase=morning]');
+    await visible(page, '[data-mantel=note]');
+    await page.waitForTimeout(1650);
+    await shot(page, 'welcome');
+    await play(page, 'reply');
+    assert.match(await page.locator('.house-reply').innerText(), /每一位/);
+    await play(page, 'unpack');
+    await page.locator('[data-open-hook="0"]').click();
+    await visible(page, '[data-mantel=contents]');
+    assert.deepEqual((await save(page)).morning.stockings, [0]);
+  });
+
+  const stroke = async (page, locator, points) => {
+    const rect = await locator.boundingBox();
+    for (const [i, [x, y]] of points.entries()) {
+      await page.mouse.move(rect.x + x * rect.width, rect.y + y * rect.height, { steps: i ? 4 : 1 });
+      if (!i) await page.mouse.down();
+    }
+    await page.mouse.up();
+  };
+  await test('节日季 小屋：平安夜手作、路径重放与树枝', async page => {
+    await scene(page, '10T12:00:00');
+    await play(page, 'craft');
+    const craft = id => page.locator('[data-craft="' + id + '"]');
+    const canvas = page.locator('canvas.craft-paper');
+    const make = async () => {
+      for (let i = 0; i < 3; i++) await craft('fold').click();
+      await canvas.evaluate(c => Promise.all(c.getAnimations().map(a => a.finished)));
+      for (let i = 0; i < 3; i++) {
+        assert.ok(await craft('unfold').isDisabled());
+        const h = i * .1;
+        await stroke(page, canvas, [[.34,.24+h],[.46,.32+h],[.37,.38+h]]);
+      }
+      await craft('unfold').click();
+    };
+    assert.match(await page.locator('.craft-board').innerText(), /Practice/);
+    await make();
+    await shot(page, 'craft');
+    await craft('window').click();
+    const practice = (await save(page)).practiceFlake;
+    assert.ok(practice.cuts.length && practice.place === 'window');
+    assert.equal((await save(page)).snowflakes.length, 0);
+    await craft('again').click();
+    await make();
+    await craft('branch').click();
+    const snow = (await save(page)).snowflakes;
+    await page.reload();
+    await ready(page);
+    assert.deepEqual((await save(page)).practiceFlake, practice);
+    assert.deepEqual((await save(page)).snowflakes, snow);
+    await action(page, 'station-4').click();
+    await play(page, 'bauble');
+    await craft('text').fill('冬天 2026');
+    await craft('color-2').click();
+    await canvas.click();
+    await page.waitForTimeout(950);
+    await shot(page, 'bauble');
+    await craft('hang').click();
+    const { bauble } = await save(page);
+    assert.ok(bauble.text === '冬天 2026' && bauble.color === 2 && bauble.dots.length === 1);
+    await action(page, 'exit').click();
+    await settled(page, 'map');
+    await page.evaluate(() => window.__debug.xmasView([636, 24, -340], [634, 21, -363]));
+    await visible(page, '.xmas-branch-label');
+    await page.locator('.xmas-branch-label').hover();
+    await shot(page, 'branch');
+    await page.evaluate(() => window.__debug.xmasView([642, 6, -336], [629, 3.7, -340]));
+    await page.waitForTimeout(550);
+    await shot(page, 'window');
+  }, { reducedMotion: 'reduce' });
+
+  await test('节日季 小屋：平安夜长袜、寄信、点心、封炉与早晨回访', async page => {
+    await scene(page);
+    const mantel = name => page.locator('[data-mantel="' + name + '"]');
+    const letter = name => page.locator('[data-letter="' + name + '"]');
+    await play(page, 'stockings');
+    await mantel('name').focus();
+    await page.keyboard.insertText('小雨');
+    await page.keyboard.type('1');
+    assert.equal(await mantel('name').inputValue(), '小雨1');
+    assert.ok(await mantel('name').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + 8, r.y + 8) === el;
+    }));
+    await mantel('sock').dragTo(page.locator('[data-hook="0"]'));
+    assert.equal((await save(page)).stockings[0].name, '小雨1');
+    for (let i = 1; i <= 5; i++) {
+      await mantel(['fair','felt','patch','cable'][i % 4]).click();
+      await mantel('name').fill(['','Mia','小满','Noah','Pip','Jo'][i]);
+      await page.locator('[data-hook="' + i + '"]').click();
+    }
+    await page.waitForTimeout(900);
+    await shot(page, 'stockings');
+    assert.equal((await save(page)).stockings.length, 6);
+    await action(page, 'station-3').click();
+    await play(page, 'letter');
+    assert.equal(await letter('sign').inputValue(), '小雨1');
+    await letter('year').fill('built a little house');
+    await letter('wish0').fill('a quiet snowfall');
+    await letter('others').fill('平安回家');
+    await page.waitForTimeout(1000);
+    await shot(page, 'letter');
+    await letter('fold').click();
+    await letter('burn').click();
+    assert.ok(!(await save(page)).letter.sentAt, '短按不能寄出信件');
+    await letter('burn').hover();
+    await page.mouse.down();
+    await visible(page, '[data-letter=fly]');
+    await page.mouse.up();
+    assert.ok((await save(page)).letter.sentAt);
+    await letter('fly').click();
+    await visible(page, '.house-flight');
+    await page.waitForTimeout(1650);
+    await shot(page, 'flight');
+    await page.locator('.house-flight').click();
+    await action(page, 'station-3').click();
+    await play(page, 'letter');
+    assert.ok(await letter('wish0').evaluate(el => el.readOnly));
+    const start = Date.now();
+    await letter('fly').click();
+    await page.locator('.house-flight').waitFor({ state: 'detached', timeout: 12000 });
+    assert.ok(Date.now() - start >= 7800);
+    await play(page, 'treats');
+    for (let i = 0; i < 3; i++) await page.locator('[data-cookie="' + i + '"]').click();
+    await mantel('serve').click();
+    assert.deepEqual((await save(page)).treats.cookies, [0,1,2]);
+    await mantel('uk').click();
+    await mantel('serve').click();
+    assert.equal((await save(page)).treats.set, 'uk');
+    await shot(page, 'treats');
+    await play(page, 'bank');
+    await mantel('poker').dragTo(mantel('embers'));
+    assert.ok((await save(page)).bankedAt);
+    await action(page, 'exit').click();
+    await settled(page, 'map');
+    await focusHouse(page);
+    await shot(page, 'banked');
+    await scene(page, '25T07:00:00');
+    await visible(page, '.house-ui[data-phase=morning]');
+    assert.equal(await page.locator('[data-open-hook]').count(), 6);
+    assert.equal(await mantel('note').count(), 0);
+    await page.waitForTimeout(1300);
+    await shot(page, 'morning');
+    await play(page, 'reply');
+    await visible(page, '.house-list .done[data-house=reply]');
+    const reply = page.locator('.house-reply');
+    assert.match(await reply.innerText(), /a quiet snowfall/);
+    assert.match(await reply.innerText(), /mince pie and hot tea/);
+    await action(page, 'lang').click();
+    assert.match(await reply.innerText(), /平安回家/);
+    await page.waitForTimeout(1000);
+    await shot(page, 'reply');
+    await play(page, 'unpack');
+    await page.locator('[data-open-hook="1"]').click();
+    assert.equal(await mantel('contents').locator('button').count(), 5);
+    await mantel('coins').click();
+    await mantel('orange').click();
+    assert.deepEqual((await save(page)).morning.stockings, [1]);
+    await shot(page, 'unpack');
+    await mantel('top').click();
+    await visible(page, '[data-mantel=spin]');
+    await action(page, 'station-2').click();
+    await action(page, 'fire').click();
+    await action(page, 'music').click();
+    assert.equal(await action(page, 'music').getAttribute('aria-pressed'), 'true');
+    await visible(page, '.house-ui.idle');
+    await page.waitForTimeout(450);
+    await shot(page, 'fireside');
+    await page.mouse.move(25, 25);
+    await page.locator('.house-ui.idle').waitFor({ state: 'detached' });
+  }, { reducedMotion: 'reduce' });
+
+  await test('节日季 小屋：平安夜练习锅、高亮、划十字与爆栗', async page => {
+    await scene(page);
+    await action(page, 'station-2').click();
+    await action(page, 'chestnuts').click();
+    assert.equal(await page.locator('.house-help svg').count(), 4);
+    await action(page, 'start').click();
+    await visible(page, '.house-roast.practice');
+    const nut = page.locator('[data-nut="0"]');
+    for (const a of [.24, .76]) await stroke(page, nut, [[a,.24],[1-a,.76]]);
+    assert.equal(await nut.getAttribute('data-cut'), '3');
+    await shot(page, 'chestnuts');
+    const handle = page.locator('[data-roast=handle]');
+    await stroke(page, handle, [[.58,.5],[.58,-.5]]);
+    await visible(page, '.house-roast[data-phase=roast]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-grade=burst]').length === 5);
+    await page.waitForFunction(() => document.querySelector('.house-roast.sizzling'));
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !document.querySelector('.house-roast.sizzling'));
+    await stroke(page, handle, [[.58,.5],[.58,1.5]]);
+    await visible(page, '.house-roast[data-phase=result]');
+    assert.deepEqual((await save(page)).chestnuts, { batches: 1, bestGolden: 0 });
+    await page.locator('[data-roast=again]').click();
+    assert.equal(await page.locator('.house-roast.practice').count(), 0);
+    for (let i = 0; i < 6; i++) {
+      const next = page.locator('[data-nut="' + i + '"]');
+      for (const a of [.24, .76]) await stroke(page, next, [[a,.24],[1-a,.76]]);
+      assert.equal(await next.getAttribute('data-cut'), '3');
+    }
+    await stroke(page, handle, [[.58,.5],[.58,-.5]]);
+    for (let i = 0; i < 3; i++) {
+      await page.locator('.house-roast.sizzling').waitFor({ timeout: 16000 });
+      await page.keyboard.press('Space');
+      await page.locator('.house-roast.sizzling').waitFor({ state: 'detached' });
+    }
+    await page.locator('.house-roast.ready').waitFor({ timeout: 16000 });
+    await stroke(page, handle, [[.58,.5],[.58,1.5]]);
+    assert.equal(await page.locator('[data-grade=golden]').count(), 6);
+    assert.deepEqual((await save(page)).chestnuts, { batches: 2, bestGolden: 6 });
+    await shot(page, 'golden');
+  });
+
+  await test('节日季 小屋：平安夜双语故事与睡前回城', async page => {
+    await scene(page);
+    await play(page, 'story');
+    const book = page.locator('.house-book');
+    assert.match(await book.innerText(), /night before Christmas/);
+    await action(page, 'lang').click();
+    assert.match(await book.innerText(), /圣诞前夜/);
+    await page.waitForTimeout(900);
+    await shot(page, 'story');
+    for (let i = 0; i < 12; i++) await page.locator('[data-book=next]').click();
+    assert.ok((await save(page)).storyRead);
+    await page.locator('[data-book=bed]').click();
+    await visible(page, '.house-night');
+    await settled(page, 'map');
+    assert.ok((await save(page)).bedAt);
+  });
+
+  await test('节日季 小屋：平安夜竖屏两端挂钩与输入法', async page => {
+    await scene(page);
+    await play(page, 'stockings');
+    const input = page.locator('[data-mantel=name]');
+    await input.focus();
+    await input.dispatchEvent('compositionstart');
+    await input.dispatchEvent('keydown', { isComposing: true, key: '3' });
+    await page.keyboard.insertText('平安');
+    await input.dispatchEvent('compositionend', { data: '平安' });
+    assert.ok(await input.evaluate(el => document.activeElement === el));
+    await page.locator('[data-hook="5"]').click();
+    await input.fill('June');
+    await page.locator('[data-hook="0"]').click();
+    assert.equal((await save(page)).stockings.map(sock => sock.name).join('/'), '平安/June');
+    await shot(page, 'portrait');
+    const kit = await page.locator('.mantel-kit').boundingBox();
+    const goal = await page.locator('.house-goal').boundingBox();
+    assert.ok(kit.y + kit.height <= goal.y, '竖屏面料卡不遮挡大字目标');
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
 }

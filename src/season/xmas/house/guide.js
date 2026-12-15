@@ -1,3 +1,4 @@
+import { extendLessons } from './eve-guide.js';
 import { lang } from '../../../i18n.js';
 import { checklist, doors, locked, opened, ready } from './state.js';
 import { heirlooms } from './data/heirlooms.js';
@@ -23,16 +24,17 @@ const drawings = {
   top: ['M24 4l6 13 14 2-10 10 2 14-12-7-12 7 2-14L4 19l14-2Z','M6 29h36v10H6ZM24 23V5l-7 7m7-7 7 7','M8 43l16-27 16 27M24 4v8M14 17H4m30 0h10M14 17a10 10 0 1 0 20 0 10 10 0 1 0-20 0'],
   power: ['M17 11q15-9 15 4 0 8-10 8 13 0 10 10-4 10-17 3','M3 26h11m0-10h9v20h-9ZM23 21h7m-7 10h7M40 9v32','M21 36l-3-8a12 12 0 1 1 12 0l-3 8Zm0 5h6M4 18h3m34 0h3'],
 };
+lessons.push(...extendLessons(titles, steps, drawings));
 function instructions(id) {
   const cells = steps[id].map((pair, i) => '<div><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' +
     drawings[id][i] + '"/></svg>' + local(...pair) + '</div>').join('');
   return '<div class="house-shade"><section class="house-help" role="dialog"><h2>' + local(...titles[id]) +
-    '</h2><div>' + cells + '</div>' + button('start', local('Start','开始')) + '</section></div>';
+    '</h2><div style="--cells:' + steps[id].length + '">' + cells + '</div>' + button('start', local('Start','开始')) + '</section></div>';
 }
 
 function markup(s, view, date) {
   const { station, task, help, day, paper, count, style, blocked } = view;
-  const list = checklist(s, date);
+  const list = checklist(s, date, view.midnight);
   const next = list.find(row => !row.done)?.id;
   const n = s.lights.path.length;
   const names = lang() === 'zh' ? ['全屋','圣诞树','壁炉','书桌','手作桌','沙发'] :
@@ -41,21 +43,40 @@ function markup(s, view, date) {
   const nav = names.map((name, i) => button('station-' + i, '<small>' + (i || 'Esc') + '</small> ' + name, selected(i === station))).join('');
   const rows = list.map(({id,done}) => button(id, '<i>' + (done ? '✓' : '') + '</i>' + local(...titles[id]),
     'class="' + (done ? 'done' : '') + '" ' + selected((task || next) === id))).join('');
-  const fire = button('poke', local('Stir the fire','拨火')) + button('log', local('Add a log','添一根柴')) +
+  const fire = button('poke', local('Stir the fire','拨火')) + button('log', local('Add a log','添一根柴'), s.bankedAt || view.morning ? 'disabled' : '') +
     (fireside ? button('full',local('Full screen','全屏')) : button('fire',local('Fireside','炉边模式')));
   const switchLang = button('lang', local('中文','English'));
   const exit = button('exit', view.fromCinema ? local('← Back to cinema','← 回放映厅') : local('← Back to city','← 回到城里'));
   if (fireside) {
     return '<header>' + switchLang + button('mute', view.muted ? local('Sound on','开启声音') : local('Mute','静音')) +
-      exit + '</header><nav>' + fire +
+      exit + '</header><nav>' + fire + button('music', local('Music box','八音盒'), selected(view.music)) +
       button('room',local('Living room','回客厅')) + '</nav>';
   }
   let goal = local('Lights go on first','先把灯串绕上树'), panel = '', overlay = '';
-  if (station === 2) {
+  const options = ids => ids.map(id => button(id, local(...titles[id]))).join('');
+  if (view.midnight) {
+    goal = local('Shh — he only comes when you’re asleep.', '嘘，他只在你睡着以后才会来。');
+    overlay = '<div class="house-ash" aria-hidden="true">' + Array.from({length: 22}, (_,i) =>
+      '<i style="--i:' + i + ';left:' + (41 + (i * 13 % 19)) + '%"></i>').join('') + '</div>';
+  } else if (task && !['lights','box','top','power'].includes(task)) {
+    goal = local(...titles[task]);
+  } else if (station === 2) {
     goal = local('Tap the fire to stir the embers','点一下炉火，拨动炭火');
-    panel = fire;
-  } else if (station > 2) goal = names[station];
-  else if (task === 'lights') {
+    panel = options(view.morning ? ['reply','unpack'] : ['stockings', ...(view.eve ? ['treats','bank'] : [])]) +
+      options(['chestnuts']) + fire;
+  } else if (station === 3) {
+    panel = options(['letter']);
+    goal = s.letter.sentAt ? local('Your letter is on its way','信已经飞走了') : local('Make a wish by the window','在窗前写下愿望');
+  } else if (station === 4) {
+    panel = options(['craft','bauble']);
+    goal = local('Make something to keep','做一件留作纪念的饰品');
+  } else if (station === 5) {
+    panel = options(view.eve ? ['story','bed'] : ['story']);
+    goal = local('A Visit from St. Nicholas · 1823','圣诞前夜 · 1823');
+  } else if (!station && (view.eve || view.morning)) {
+    goal = view.morning ? local('He’s been! Follow the sooty footprints','他来过了！看看地上的煤灰脚印') :
+      next ? local(...titles[next]) : local('Sleep tight','晚安');
+  } else if (task === 'lights') {
     panel = '<h3>' + local('Christmas · Fragile','圣诞 · 易碎') + '</h3>' +
       [['warm','Warm white','暖白小灯'],['vintage','Vintage colour','复古彩灯'],['bubble','Bubble lights','气泡灯']].map(
         ([id,en,zh]) => button(id, '<b class="lamp-' + id + '"></b>' + local(en,zh), selected(id === s.lights.style) +
@@ -116,6 +137,8 @@ function markup(s, view, date) {
     panel = button('begin',local('Open the box →','打开纸箱 →'));
   }
   if (blocked) goal = blocked === 'lights' ? local('Finish both strings first','先绕好两串灯') : local('Place the topper first','先放好顶饰');
+  if (station === 1 && !task && (view.eve || view.morning)) panel = options(['lights','box','top','power']) +
+    (s.litAt ? button('switch', s.on ? local('Turn lights off','关树灯') : local('Turn lights on','开树灯')) : '');
   return '<aside class="house-list"><h2>' + local("Tonight’s list",'今晚的清单') + '</h2>' + rows + '</aside>' +
     '<header>' + switchLang + button('help','?', 'aria-label="' + local('Instructions','玩法说明') + '"') + exit + '</header>' +
     (panel ? '<section class="house-kit">' + panel + '</section>' : '') + overlay +
@@ -126,6 +149,8 @@ function markup(s, view, date) {
 // 只接收内置双语文案、图形常量与受限的日期序号。后续用户手写内容必须另用文本节点。
 export function paint(ui, s, view, date) {
   ui.dataset.station = view.station;
+  ui.dataset.task = view.task;
+  ui.dataset.phase = view.midnight ? 'midnight' : view.morning ? 'morning' : view.eve ? 'eve' : 'advent';
   ui.innerHTML = markup(s, view, date);
   const { day } = view;
   const canvas = ui.querySelector('canvas');

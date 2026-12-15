@@ -1,3 +1,7 @@
+import { cleanCraft } from './craft/state.js';
+import { cleanLetter } from './hearth/letter-state.js';
+import { cleanMantel } from './hearth/mantel-state.js';
+
 // 路径的角度由等距采样序号确定，只需保存每点的量化高度。
 const positive = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
 export function cleanHouse(raw) {
@@ -21,7 +25,9 @@ export function cleanHouse(raw) {
     topper: ['straw', 'tin', 'glass'].includes(s.topper?.style) ?
       { style: s.topper.style, tilt: Math.min(.4, Math.max(-.4, +s.topper.tilt || 0)) } : null,
     litAt: positive(s.litAt), bulbFixed: !!s.bulbFixed, plugged: !!s.plugged, on: !!s.on,
-    seen: positive(s.seen),
+    seen: positive(s.seen), ...cleanCraft(s), ...cleanMantel(s), letter: cleanLetter(s.letter),
+    storyRead: !!s.storyRead, bedAt: positive(s.bedAt),
+    chestnuts: { batches: positive(s.chestnuts?.batches), bestGolden: Math.min(6, positive(s.chestnuts?.bestGolden)) },
   };
   state.plugged &&= !!state.topper && state.lights.path.length === 120;
   state.bulbFixed &&= !!state.litAt;
@@ -30,4 +36,9 @@ export function cleanHouse(raw) {
 }
 
 export const readHouse = (store, date) => cleanHouse(store.get(date).house);
-export const saveHouse = (store, date, state) => store.update(date, { house: cleanHouse(state) });
+export function saveHouse(store, date, state) {
+  // 另一个标签页已寄出的信不可被旧草稿或其它站点的写入覆盖。
+  const previous = cleanLetter(store.get(date).house?.letter);
+  if (previous.sentAt) state.letter = previous;
+  store.update(date, { house: cleanHouse(state) });
+}

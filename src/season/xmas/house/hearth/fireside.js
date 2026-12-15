@@ -43,27 +43,27 @@ export function createFire({ doc = document, wakeLock = globalThis.navigator?.wa
     active = undefined;
     exit();
   }
-  function update(dt, now) {
+  function update(dt, now, banked = false) {
     elapsed += last == null ? dt : Math.max(0, now - last) / 1000;
     last = now;
     if (elapsed - painted < (reduced.matches ? .25 : 1 / 30)) return;
     const step = Math.min(.15, elapsed - painted);
     painted = elapsed;
-    if (elapsed >= nextSpark) {
+    if (!banked && elapsed >= nextSpark) {
       flame.ignite(false, ++seed);
       nextSpark = elapsed + .22 + (seed * 37 % 83) / 100;
     }
-    if (elapsed >= collapse) {
+    if (!banked && elapsed >= collapse) {
       // 后台暂停期间已经落下的柴不补播瞬间的火星和亮光。
       fell = collapse;
       if (elapsed - fell < .55) flame.ignite(true, ++seed);
       collapse = elapsed + 180 + seed * 17 % 181;
     }
-    const fuel = Math.max(0, 1 - (elapsed - added) / 1200);
+    const fuel = banked ? 0 : Math.max(0, 1 - (elapsed - added) / 1200);
     const poker = elapsed - poked < .85 ? Math.sin(Math.PI * (elapsed - poked) / .85) : 0;
     const fall = Math.min(1, (elapsed - fell) / .55);
     const pulse = reduced.matches ? 0 : .016 * Math.sin(elapsed * 2.1);
-    heat = Math.min(.93, .64 + pulse + fuel * .25 + poker * .12 + (1 - fall) * .12);
+    heat = banked ? .075 + pulse : Math.min(.93, .64 + pulse + fuel * .25 + poker * .12 + (1 - fall) * .12);
     flame.draw(step, elapsed, heat, poker, fall * Math.max(0, 1 - (elapsed - fell) / 14), fuel);
     texture.needsUpdate = true;
   }

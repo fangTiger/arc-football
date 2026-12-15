@@ -8,6 +8,7 @@ import { snowGLSL, snowUniforms } from '../../../world/snow-cover.js';
 import { dressSolids } from '../dress-geometry.js';
 import { starGeometry } from '../star-geometry.js';
 import { bulbColor } from './state.js';
+import { mountBranch } from './branch.js';
 
 let queued = false;
 export function preloadHouse() {
@@ -193,7 +194,9 @@ function chimney(group) {
   smoke.frustumCulled = false;
   group.add(smoke);
   const matrix = new Matrix4();
-  return now => {
+  return (now, banked) => {
+    smoke.visible = !banked;
+    if (banked) return;
     for (let i = 0; i < smoke.count; i++) {
       const t = (now / 6600 + i / smoke.count) % 1;
       const size = (.54 + 1.25 * t) * Math.min(1, 4 * (1 - t));
@@ -214,8 +217,11 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
   const { material, sign } = buildCabin(group);
   const cottage = group.children[0];
   const proxy = windowTree(group), drift = chimney(group);
-  proxy.sync(read());
-  drift(0);
+  const branch = mountBranch({ scene, group, camera, hud, tree });
+  let saved = read();
+  branch.sync(saved);
+  proxy.sync(saved);
+  drift(0, saved.bankedAt);
   scene.add(group);
   group.updateMatrixWorld(true);
 
@@ -289,9 +295,11 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
     update(now) {
       if (now >= refresh) {
         refresh = now + 450;
-        proxy.sync(read());
+        saved = read();
+        branch.sync(saved);
+        proxy.sync(saved);
       }
-      drift(now);
+      drift(now, saved.bankedAt);
     },
     dispose() {
       close();
@@ -299,6 +307,7 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
       if (places[group.name] === place) delete places[group.name];
       group.removeFromParent();
       proxy.dispose();
+      branch.dispose();
       sign.material.map.dispose();
       const materials = new Set();
       for (const object of group.children) {

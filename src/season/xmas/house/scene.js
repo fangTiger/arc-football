@@ -24,8 +24,8 @@ function lighting(root) {
   return (dt, now, { morning, heat, lit, dim }) => {
     const blend = 1 - Math.exp(-dt * 4.5);
     sky.color.set(morning ? 0xcfe0f5 : 0xffe0be);
-    sky.intensity += ((morning ? 1.75 : dim ? .521 : 1.21) - sky.intensity) * blend;
-    windowLight.intensity = morning ? 1.68 : .68;
+    sky.intensity += ((morning ? 2.05 : dim ? .521 : 1.21) - sky.intensity) * blend;
+    windowLight.intensity = morning ? 2.18 : .68;
     lamp.intensity += ((dim ? 0 : morning ? 1.79 : 3.6) - lamp.intensity) * blend;
     fire.intensity = (1.04 + heat * .52 + .062 * Math.sin(now * .007) + .032 * Math.sin(now * .011)) * (morning ? .6 : 1);
     low.intensity += ((lit ? .54 : 0) - low.intensity) * blend;
@@ -60,10 +60,10 @@ export function createRoom({ scene, camera, windowTexture, fireTexture }) {
     const { lit, dim, lift, heat = .64, morning, pickle } = options;
     cameras.update(dt, now, lift);
     cat.update(dt, now);
-    updateWindow(now, morning, lit);
+    updateWindow(now, morning, lit, options.eve);
     updateHearth(heat, pickle);
     updateLights(dt, now, { morning, heat, lit, dim });
-    shades.color.setScalar(dim ? .26 : 1.52);
+    shades.color.setScalar(dim ? .26 : morning ? .65 : 1.52);
   }
   update(0, 0);
   root.updateMatrixWorld(true);

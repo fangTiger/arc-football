@@ -46,6 +46,12 @@ export function createStations(camera) {
     const [pos, aim, fov] = shots[index];
     dest.fromArray(pos);
     target.fromArray(aim);
+    // 竖屏保留拨火棍和最外侧的挂钩，先退镜，再按炉架宽度校正视野。
+    const hearth = index === 2 || index === 6;
+    if (hearth && camera.aspect < 1.1) {
+      dest.z += Math.min(1.9, (1.1 - camera.aspect) * 3);
+      if (index === 2) target.y -= Math.min(.52, 1.1 - camera.aspect);
+    }
     if (index === 1 && lift) {
       dest.y += 1.08 * lift;
       dest.z -= 1.94 * lift;
@@ -57,7 +63,8 @@ export function createStations(camera) {
     camera.lookAt(look);
     // 竖屏保留中央树和壁炉，窄屏近景略微放宽视野。
     const wide = Math.max(0, Math.min(1, (1.25 - camera.aspect) / .7));
-    camera.fov = MathUtils.lerp(oldFov, fov + wide * (index === 0 ? 27 : 9), t);
+    const minFov = hearth ? MathUtils.radToDeg(2 * Math.atan(1.46 / ((dest.z + 2.03) * camera.aspect))) : 0;
+    camera.fov = MathUtils.lerp(oldFov, Math.max(minFov, fov + wide * (index === 0 ? 27 : 9)), t);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }

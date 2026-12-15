@@ -237,7 +237,7 @@ async function fixShot(page, name) {
 const place = page => page.evaluate(() => window.__debug.place());
 const state = page => page.evaluate(() => window.__debug.state());
 const counters = page => page.evaluate(() => window.__cityE2E);
-const screenshot = (page, name) => page.screenshot({ path: shots + name + '.png', animations: 'disabled' });
+const screenshot = (page, name, animations = 'disabled') => page.screenshot({ path: shots + name + '.png', animations });
 async function storyShot(page, name) {
   if (!storyShots) return;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -551,7 +551,7 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('.city-pin[data-place="clock"]').click();
     await visible(page, '.xmas-stockings');
-    assert.match(await page.locator('.xmas-stockings').textContent(), /Christmas morning.*Night shift/);
+    assert.match(await page.locator('.xmas-stockings').textContent(), /Watched-address stockings.*Christmas morning.*Night shift/);
     await screenshot(page, 'xmas-f-christmas-stockings');
   }, { timezoneId: 'UTC', reducedMotion: 'reduce' });
 

@@ -1,0 +1,45 @@
+.house-ui:has(.craft-board) > .house-kit { display:none }
+.craft-board {
+  position:absolute; left:52%; top:44%; transform:translate(-50%,-50%); display:flex;
+  align-items:center; gap:clamp(12px,2.5vw,44px); --mat:min(40vw,57vh,500px);
+}
+.craft-mat {
+  width:var(--mat); height:var(--mat); position:relative; padding:14px;
+  background:linear-gradient(112deg,#39776136,transparent 54%,#0b2226aa),
+    repeating-linear-gradient(0deg,#fff1d31a 0 1px,transparent 1px 24px),
+    repeating-linear-gradient(90deg,#fff1d31a 0 1px,transparent 1px 24px),#174640;
+  border:6px solid #805331; outline:1px solid #d5ab72; box-shadow:0 10px 25px #1b0b07aa,inset 0 0 8px #051a19;
+}
+.craft-mat small { position:absolute; font:italic 16px Georgia,serif; bottom:9px; left:14px; pointer-events:none }
+.craft-paper { width:100%; height:100%; touch-action:none; cursor:crosshair; filter:drop-shadow(0 6px 4px #071e21a8) }
+.craft-tools {
+  width:224px; max-height:57vh; overflow:auto; padding:19px; background:var(--paper); color:var(--ink);
+  border:1px solid #f7e4b9; box-shadow:0 10px 24px #1d0e0866; outline:1px solid #b48e5d; outline-offset:-7px;
+}
+.craft-tools :is(input,select,button) { display:block; width:100%; font:inherit; margin:6px 0 0; padding:8px 6px }
+.craft-tools input,.craft-tools select { color:var(--ink); background:#fff6dd; border:1px solid #b88954; user-select:text }
+.house-ui .craft-tools button { background:var(--pine); color:#ffeacc }
+.craft-tools p { font-style:italic; margin-bottom:18px }
+.craft-swatches { display:flex; gap:5px; margin:10px 0 14px }
+.house-ui .craft-swatches button { margin:0; padding:0; height:25px; border-radius:50%; border:1px solid #65460966 }
+.craft-swatches button[aria-pressed=true] { outline:2px solid var(--ink); outline-offset:2px }
+@media(prefers-reduced-motion:no-preference) {
+  .craft-paper.fold { animation:craft-fold .34s ease-out }
+  .craft-paper.unfold { animation:craft-open .85s ease-out }
+}
+@keyframes craft-fold { from { transform:perspective(550px) rotateY(-70deg) } }
+@keyframes craft-open { from { transform:rotate(-120deg) scale(.46) } }
+@media(max-width:1150px) { .craft-board { left:59%; --mat:min(37vw,54vh) } }
+@media(max-width:880px) {
+  .house-ui:has(.craft-board) .house-list { display:none }
+  .craft-board { left:50%; --mat:min(54vw,51vh) }
+  .craft-tools { width:185px }
+}
+@media(max-width:535px) {
+  .craft-board { flex-direction:column; --mat:min(78vw,34vh); top:46%; gap:6px }
+  .craft-tools { display:flex; width:90vw; flex-wrap:wrap; gap:5px; padding:13px; max-height:26vh }
+  .craft-tools h3 { width:100%; text-align:center; margin:0 }
+  .craft-tools :is(input,select,button) { width:auto; flex:1 1 38%; min-width:0; margin:0; padding:6px }
+  .craft-swatches { width:100%; margin:0 0 6px }
+  .craft-tools p { margin:4px 0; width:100% }
+}

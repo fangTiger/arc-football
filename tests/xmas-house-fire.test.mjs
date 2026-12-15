@@ -61,6 +61,8 @@ test('减少动态效果时不飞火星，仍能看见新柴和火势变化', as
   assert.ok(fire.heat > base);
   assert.equal(sparks(), 0);
   assert.ok(lines() - initial > initial, '新添的柴应当可见');
+  fire.update(.1, 2500, true);
+  assert.ok(fire.heat < .2, '封炉后只剩余烬');
   fire.dispose();
 });
 
@@ -122,7 +124,11 @@ test('本地噼啪、交互声与分段乐句服从声音及音乐开关，离�
     assert.ok(starts.length > count, name);
   }
   music = true;
+  audio.play('firstTune');
+  audio.play('lastTune');
   const count = starts.length;
+  audio.play('midnight');
+  assert.equal(starts.length - count, 13, '八音盒让出声部，屋顶七串铃、四个和音与两声脚步完整响起');
   audio.play('firstTune');
   audio.play('lastTune');
   assert.ok(starts.length >= count + 13);

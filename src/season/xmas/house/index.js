@@ -1,3 +1,4 @@
+import './house.css';
 import { drawHeirloom } from './tree/ornaments.js';
 import { PerspectiveCamera, Scene, WebGLRenderTarget } from 'three';
 import { soundControls } from '../../../ui/sound.js';
@@ -11,10 +12,16 @@ import { createFire } from './hearth/fireside.js';
 import { createFir, sampleHeight } from './tree/fir.js';
 import { takeReturn } from './entry.js';
 import { readHouse, saveHouse } from './save.js';
-import { checklist, doors, fix, hang, locked, opened, openDoor, plug, ready } from './state.js';
+import { eveStations } from './eve-guide.js';
+import { createLetter } from './hearth/letter.js';
+import { watchFlight } from './hearth/flight.js';
+import { createMantel } from './hearth/mantel.js';
+import { createCraft } from './craft/index.js';
+import { createChestnuts } from './hearth/chestnuts.js';
+import { createStory } from './sofa/story.js';
+import { checklist, crossedMidnight, doors, fix, hang, houseClock, isEve, locked, morningReady, opened, openDoor, plug, ready, treeList } from './state.js';
 import { lessons, paint, progress } from './guide.js';
 import { heirlooms } from './data/heirlooms.js';
-import './house.css';
 
 function captureWindow(renderer, city, target) {
   const photo = new WebGLRenderTarget(1024, 576);
@@ -39,12 +46,13 @@ function position(node, point) {
   node.style.top = (1 - point.y) * 50 + '%';
 }
 
-function visitHouse({ engine, go, route }, city, scene, camera) {
+function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   const { storage, target, focus } = city.houseContext();
   const photo = captureWindow(engine.renderer, city, target);
   const fire = createFire(), audio = createHouseAudio();
   const room = createRoom({ scene, camera, windowTexture: photo.texture, fireTexture: fire.texture });
-  let date = getSeasonState().date;
+  const tick = houseClock();
+  let date = tick(getSeasonState().date, performance.now());
   const s = readHouse(storage, date);
   const fir = createFir(room.treeRoot, camera, s);
   const view = { station: 0, task: '', count: 3, day: 0, style: s.topper?.style || 'straw' };
@@ -58,12 +66,60 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
   let drag, lift = 0, litSince, nextTime = 0, lastMove = performance.now(), repairAt, leaving = false;
   const save = () => saveHouse(storage, date, s);
   const size = () => s.lights.path.length;
-  const nextTask = () => checklist(s, date).find(row => !row.done)?.id || 'power';
+  const nextTask = () => checklist(s, date, view.midnight).find(row => !row.done)?.id || 'power';
+  let flight, sleeping, nextBar = 0;
+  const ctx = { ui, s, view, scene, camera, room, save, refresh, audio, task, station, fire, date: () => date, signal, fly };
+  const activities = [createCraft, createMantel, createLetter, createChestnuts, createStory].map(create => create(ctx));
+  function land() {
+    flight?.dispose();
+    flight = undefined;
+  }
+  function fly() {
+    if (flight || !s.letter.sentAt) return;
+    flight = watchFlight({ engine, city, camera, scene, grade });
+    audio.play('bell');
+    refresh();
+  }
+  function sleep() {
+    if (sleeping || !(view.midnight || view.eve)) return;
+    s.bedAt = +date;
+    save();
+    sleeping = performance.now();
+    station(0);
+  }
+  function shade(dawn) {
+    const sheet = document.createElement('div');
+    sheet.className = dawn ? 'house-night dawn' : 'house-night';
+    if (!dawn && !view.midnight) sheet.textContent = lang() === 'zh' ?
+      '晚安。他只在你睡着以后才会来。圣诞清晨再回家吧。' :
+      'Sleep tight. He only comes when you’re asleep. Come back on Christmas morning.';
+    if (dawn) sheet.onanimationend = () => sheet.remove();
+    ui.append(sheet);
+  }
   function refresh() {
+    if (flight) {
+      const returnButton = document.createElement('button');
+      returnButton.className = 'house-flight';
+      const text = document.createElement('span');
+      text.textContent = lang() === 'zh' ? '飞向北方 · 点任意处回小屋' : 'Northbound · Tap anywhere to return';
+      returnButton.append(text);
+      returnButton.onclick = () => { land(); station(2); };
+      ui.replaceChildren(returnButton);
+      return;
+    }
+    view.eve = isEve(date);
+    view.morning = !view.midnight && morningReady(date);
     view.muted = !soundControls.state().enabled;
+    if (view.task === 'reply' && !view.help && !s.morning.read) {
+      s.morning.read = true;
+      save();
+      audio.play('paper');
+    }
     paint(ui, s, view, date);
     progress(ui, size());
     fir.localize();
+    for (const activity of activities) activity.render();
+    if (sleeping) shade(false);
   }
   function exit(closed = false) {
     if (leaving) return;
@@ -76,17 +132,25 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     drag?.marker?.remove();
     drag = null;
   }
-  function station(id) {
+  function station(id, draw = true) {
     stopDrag();
-    if (view.station === 6) fire.stop();
+    if (view.station === 6) { fire.stop(); if (view.music) audio.stopTune(); view.music = false; }
     if (id === 6) { lastMove = performance.now(); fire.start(); }
     room.station(id);
     Object.assign(view, { station: id, task: '', help: '', blocked: '', day: 0 });
     ui.classList.remove('idle');
-    refresh();
+    if (draw) refresh();
   }
   function task(id, explain = false) {
-    station(1);
+    if (id === 'bed') return sleep();
+    if (view.midnight || sleeping) return;
+    if (eveStations[id]) {
+      station(eveStations[id], false);
+      view.task = id;
+      if (lessons.includes(id) && (explain || !(s.seen & 1 << lessons.indexOf(id)))) view.help = id;
+      return refresh();
+    }
+    station(1, false);
     if ((id === 'top' || id === 'power') && size() < 120) view.blocked = 'lights';
     else if (id === 'power' && !ready(s)) view.blocked = 'top';
     view.task = view.blocked || id;
@@ -100,8 +164,11 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     refresh();
   }
   function handle(action) {
+    if (!action || sleeping || flight) return;
     if (action === 'lang') return setLang(lang() === 'en' ? 'zh' : 'en');
     if (action === 'exit') return exit();
+    if (action === 'bed') return sleep();
+    if (view.midnight) return;
     if (action === 'start') {
       const lesson = view.help;
       s.seen |= 1 << lessons.indexOf(lesson);
@@ -113,7 +180,8 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     }
     if (view.help) return;
     if (action === 'help') {
-      view.help = view.task || nextTask();
+      const id = view.task || ['', 'lights', 'stockings', 'letter', 'craft', 'story'][view.station] || nextTask();
+      view.help = lessons.includes(id) ? id : id === 'bed' ? 'story' : 'letter';
       return refresh();
     }
     if (lessons.includes(action)) return task(action);
@@ -122,6 +190,7 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     if (action.startsWith('station-')) return station(+action.slice(8));
     if (action === 'room') return station(0);
     if (action === 'fire') return station(6);
+    if (action === 'music') { view.music = !view.music; if (!view.music) audio.stopTune(); nextBar = 0; return refresh(); }
     if (action === 'mute') { soundControls.enable(view.muted); return refresh(); }
     if (action === 'full') return void fire.fullscreen();
     if (action === 'poke') { fire.poke(); return audio.play('poke'); }
@@ -229,7 +298,8 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     move(e);
   }
   on(ui, 'pointerdown', e => {
-    if (view.help || drag || e.button !== 0) return;
+    if (ui.classList.contains('idle')) return move(e);
+    if (sleeping || view.midnight || flight || view.help || drag || e.button !== 0) return;
     const action = e.target.closest('button')?.dataset.house;
     if (action === 'plug' || action === 'ornament') return grab(action, e, view.day);
     if (e.target !== ui) return;
@@ -252,7 +322,7 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     if (view.station === 6) return handle('poke');
     if (view.task === 'power' || view.station === 1 && s.plugged && !s.bulbFixed) return;
     const hit = room.pick(p);
-    if (hit === 1) task(nextTask());
+    if (hit === 1) task(treeList(s, date).find(row => !row.done)?.id || 'box');
     else if (hit === 2 && view.station === 2) handle('poke');
     else if (hit) station(hit);
   });
@@ -262,10 +332,13 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
   on(window, 'blur', stopDrag);
   on(ui, 'click', e => {
     const button = e.target.closest('button');
-    if (button) handle(button.dataset.house);
+    if (button?.dataset.house) handle(button.dataset.house);
   });
   on(window, 'keydown', e => {
-    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || sleeping ||
+        e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    if (flight) { if (e.key === 'Escape') { land(); station(2); } return; }
+    if (view.midnight) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       if (view.help) { view.help = ''; refresh(); }
@@ -279,7 +352,11 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
   function syncDate() {
     const state = getSeasonState();
     if (!state.enabled) return exit(true);
+    state.date = tick(state.date, performance.now());
     if (seasonWindow(date).year !== seasonWindow(state.date).year) {
+      land();
+      view.midnight = false;
+      sleeping = undefined;
       date = state.date;
       Object.assign(s, readHouse(storage, date));
       repairAt = 0;
@@ -287,9 +364,22 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
       view.style = s.topper?.style || 'straw';
       return station(0);
     }
-    const changed = localDay(date) !== localDay(state.date) || locked(date) !== locked(state.date);
+    const changed = localDay(date) !== localDay(state.date) || locked(date) !== locked(state.date) ||
+      isEve(date) !== isEve(state.date) || (view.midnight && state.date.getHours() > 0);
+    const bells = !sleeping && crossedMidnight(date, state.date);
     date = state.date;
-    if (changed) { stopDrag(); view.day = 0; refresh(); }
+    if (bells) {
+      land();
+      view.midnight = true;
+      station(2);
+      return audio.play('midnight');
+    }
+    if (changed) {
+      land();
+      view.midnight = false;
+      if (view.station !== 1 && view.station !== 6) return station(0);
+      stopDrag(); view.day = 0; refresh();
+    }
   }
   const offLang = bus.on('lang', refresh), offDate = bus.on('season:state', syncDate);
   station(route.params.has('yule') ? 6 : s.plugged && !s.bulbFixed ? 1 : 0);
@@ -297,6 +387,18 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     if (now > nextTime) { nextTime = now + 500; syncDate(); }
     if (leaving) return;
     if (ui.hidden !== !!engine.transitioning) ui.hidden = !!engine.transitioning;
+    if (flight) {
+      if (flight.update(now)) return;
+      land();
+      station(2);
+    }
+    if (sleeping && now - sleeping >= (view.midnight ? 1500 : 3600)) {
+      sleeping = undefined;
+      if (!morningReady(date)) return exit();
+      view.midnight = false;
+      station(0);
+      shade(true);
+    }
     if (view.station === 6 && now - lastMove > 3000) ui.classList.add('idle');
     dt = Math.min(.15, dt);
     if (drag?.kind === 'wind') {
@@ -323,16 +425,22 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
     }
     const powered = s.plugged && (s.on || !s.bulbFixed) ?
       (litSince == null ? 120 : Math.min(120, Math.floor((now - litSince) / 17))) : 0;
-    fire.update(dt, now);
+    if (view.station === 6 && view.music && now >= nextBar) {
+      audio.play('firstTune');
+      audio.play('lastTune');
+      nextBar = now + 6500;
+    }
+    fire.update(dt, now, !!(s.bankedAt || view.morning || view.midnight || sleeping));
     audio.update(dt, now);
-    room.update(dt, now, { heat: fire.heat, lit: powered > 0, dim: view.task === 'power' || view.station === 6,
-      lift, morning: date.getMonth() === 11 && date.getDate() === 25 && date.getHours() < 17, pickle: opened(s, 23) });
+    room.update(dt, now, { heat: fire.heat, lit: powered > 0, dim: !!(sleeping || view.midnight || view.task === 'power' || view.station === 6),
+      lift, eve: view.eve, morning: view.morning && date.getMonth() === 11 && date.getDate() === 25 && date.getHours() < 17, pickle: opened(s, 23) });
     fir.update(now, { winding: view.task === 'lights', powered, offset: drag?.offset, rotate: drag?.kind === 'wind' });
     if (drag?.kind === 'lift') {
       const tip = fir.point('tip');
       position(drag.marker, tip);
       position(drag.ghost, drag.pointer || tip);
     }
+    for (const activity of activities) activity.update(dt, now);
     const repair = ui.querySelector('.house-repair');
     if (repair) {
       repair.hidden = powered < 60;
@@ -342,13 +450,14 @@ function visitHouse({ engine, go, route }, city, scene, camera) {
   return {
     update,
     suspend() {
+      land();
       events.abort();
       offLang(); offDate();
       ui.remove();
       fire.stop();
       audio.dispose();
     },
-    dispose() { fir.dispose(); room.dispose(); fire.dispose(); photo.dispose(); },
+    dispose() { for (const activity of activities) activity.dispose(); fir.dispose(); room.dispose(); fire.dispose(); photo.dispose(); },
   };
 }
 
@@ -360,7 +469,7 @@ export function loadHouse(city, startTransition) {
     grade: { exposure: 1.24, bloom: [.4, .32, .88], contrast: 1.04, toe: .01, vig: .74, night: 0 },
     mount(ctx) {
       ctx.engine.setGrade(house.grade);
-      visit = visitHouse(ctx, city, scene, camera);
+      visit = visitHouse(ctx, city, scene, camera, house.grade);
     },
     resume(ctx) { visit.dispose(); house.mount(ctx); },
     update(dt, now) { visit.update(dt, now); },

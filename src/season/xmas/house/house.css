@@ -17,7 +17,7 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
 .house-ui nav button { padding:8px 14px; border-color:transparent; background:none; font-size:16px }
 .house-ui nav button[aria-pressed=true] { background:#e4c58e; color:var(--ink) }
 .house-ui nav small { opacity:.72; font:12px Georgia; margin-right:4px }
-.house-ui.idle :is(header,nav) { opacity:0 }
+.house-ui.idle :is(header,nav) { opacity:0; pointer-events:none }
 .house-ui.idle { cursor:none }
 .house-ui .house-list,.house-kit,.house-help {
   position:absolute; color:var(--ink); background:linear-gradient(105deg,#fff5d327,transparent 60%,#a3622324),var(--paper);
@@ -29,7 +29,7 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
 }
 .house-list::before { content:""; position:absolute; top:-9px; left:33%; width:34%; height:23px; transform:rotate(4deg); background:#e0c999ba }
 .house-ui h2,.house-ui h3 { margin:0 0 12px; font:italic 600 23px/1.3 Georgia,"Songti SC",serif; color:var(--pine) }
-.house-list button { display:flex; align-items:center; width:100%; height:36px; gap:9px; background:none; border:0; text-align:left; padding:0 3px }
+.house-list button { font-size:16px; display:flex; align-items:center; width:100%; height:36px; gap:9px; background:none; border:0; text-align:left; padding:0 3px }
 .house-list i { width:15px; height:15px; border:1px solid #8359389c; line-height:10px; font-size:24px; color:var(--pine) }
 .house-list button[aria-pressed=true] { font-weight:bold; color:#8c3823 }
 .house-list .done { text-decoration:line-through; opacity:.69 }
@@ -82,7 +82,7 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
   .house-ui header button,.house-ui nav button { padding:7px 8px; font-size:14px }
   .house-ui .house-list { top:15px; left:10px; width:165px; padding:13px 9px }
   .house-ui h2,.house-ui h3 { font-size:18px; margin-bottom:5px }
-  .house-list button { height:29px }
+  .house-list button { height:29px; font-size:14px }
   .house-kit { right:9px; width:181px; padding:10px }
   .house-ui nav { bottom:9px; max-width:98vw; overflow:auto }
   .house-ui nav small { display:none }
@@ -90,6 +90,7 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
 }
 @media(max-width:590px) {
   .house-ui .house-list { transform:scale(.83) rotate(-2deg); transform-origin:top left }
+  .house-list button { height:auto; min-height:29px; line-height:1.1 }
   .house-ui .house-kit { top:auto; bottom:121px; transform:none; max-height:42vh; width:152px; padding:8px }
   .house-story canvas { width:55px }
   .house-kit p { font-size:13px }
@@ -97,3 +98,22 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
   .house-ui .house-help { padding:24px 12px }
   .house-help > div > div { padding:4px }
 }
+
+.house-help > div { grid-template-columns:repeat(var(--cells,3),minmax(0,1fr)) }
+.house-help:has(> div > div:nth-child(4)) { width:min(670px,96vw) }
+.house-ui [data-house=music][aria-pressed=true] { background:var(--paper); color:var(--ink) }
+.house-ui input,.house-ui textarea,.house-ui select { user-select:text; -webkit-user-select:text; touch-action:auto }
+.house-ash { position:absolute; inset:0; pointer-events:none; overflow:hidden }
+.house-ash i { position:absolute; top:35%; background:#d6c6b4; box-shadow:0 0 3px #402311; width:5px; height:7px;
+  animation:house-fall 1.8s ease-in calc(var(--i)*.09s) 2 both }
+@keyframes house-fall { from {opacity:0; transform:translate(0,0)} 20% {opacity:1} to {opacity:0; transform:translate(26px,39vh) rotate(310deg)} }
+.house-ui[data-phase=midnight] .house-list button { font-size:21px }
+.house-ui[data-phase=midnight] .house-goal {
+  top:50%; bottom:auto; transform:translate(-50%,-50%); font-style:italic;
+  border:0; text-shadow:0 2px 5px #210f08; background:linear-gradient(90deg,transparent,#25140ccb 16% 84%,transparent);
+}
+.house-ui[data-phase=midnight] :is(nav,[data-house=help]) { display:none }
+.house-night { position:absolute; inset:0; display:grid; place-items:center; padding:10%; background:#0b1426; color:#f3dfbc;
+  font:italic 26px/1.6 Georgia,"Songti SC",serif; text-align:center; z-index:12; animation:house-dark 1.4s both }
+.house-night.dawn { animation:house-dark 1.5s reverse both; pointer-events:none }
+@keyframes house-dark { from { opacity:0 } to { opacity:1 } }
