@@ -32,9 +32,10 @@ body.city-active:not(.city-transition) #gl{filter:var(--xmas-city-filter,none)}
 .xmas-advent-source{color:#d7bb91;font-size:12px}
 :is(.xmas-door-detail,.xmas-twelve-detail) a{display:inline-block;margin-right:14px;color:#ffce87}
 .xmas-clock-panel{margin:10px 0;color:#f4d19b}
-.xmas-clock-panel .xmas-advent-open,.xmas-advent .xmas-close,:is(.xmas-door-detail,.xmas-twelve-detail) button{
+.xmas-clock-panel :is(.xmas-advent-open,.xmas-twelve-open,.xmas-replay-open),.xmas-advent .xmas-close,:is(.xmas-door-detail,.xmas-twelve-detail) button{
   background:#3c3023;color:#f9e4bf;border:1px solid #a37b50;border-radius:5px;padding:6px 10px;
 }
+.xmas-clock-panel > button { margin: 0 5px 5px 0 }
 .xmas-ringing,.xmas-plaque-pending{font-size:12px;margin:8px 0}
 .xmas-plaques details,.xmas-plaque-pending{
   margin:8px 0;border:1px solid #bd925b;background:linear-gradient(132deg,#725234,#3b2d24);border-radius:4px;padding:7px 10px

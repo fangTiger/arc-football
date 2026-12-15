@@ -56,7 +56,7 @@ export function createStory({ scene, ui, view, camera, s, save, audio, task, sta
     hit?.remove();
     spread?.remove();
     hit = spread = null;
-    book.visible = (view.eve || view.morning) && view.task !== 'story';
+    book.visible = view.task !== 'story';
     if (view.task !== 'story') {
       page = 0;
       if (book.visible && view.station === 5 && !view.task && !view.help) {
@@ -67,7 +67,7 @@ export function createStory({ scene, ui, view, camera, s, save, audio, task, sta
       }
       return;
     }
-    if (view.help || view.midnight) return;
+    if (view.help) return;
     const leaf = poem[page];
     spread = append(ui,'article');
     spread.className = 'house-book';
@@ -91,7 +91,7 @@ export function createStory({ scene, ui, view, camera, s, save, audio, task, sta
     append(controls,'span',(page+1) + ' / ' + poem.length);
     if (page < poem.length - 1) button('next',local('Next ›','下页 ›'), () => turn(1));
     else button('close',local('Close','合上书'), () => station(5));
-    if (view.eve) button('bed',local('Go to bed','去睡觉'), () => task('bed'));
+    button('bed',local('Go to bed','去睡觉'), () => task('bed'));
     ui.querySelector('.house-goal').textContent = page === poem.length - 1 ?
       local('Good night, little house','晚安，小屋') : local('Turn the page · ←  →','翻动书页 · ←  →');
   }

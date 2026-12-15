@@ -177,17 +177,16 @@ export function mountXmasDays({ scene, world, hud, net, tree, winter, feed, stor
       seen.clear();
       addresses.clear();
       nextPaint = nextRead = 0;
-      boxing = undefined;
+      boxing = currentDate < new Date(seasonWindow(currentDate).year, 11, 26) ? null : undefined;
       boxingPending = false;
       if (recordSeason()) recap.visit(currentDate);
       sessionKey = 'arc-xmas-eve:' + net.key + ':' + seasonWindow(currentDate).year;
-      if (moment.christmas && restoredSession !== sessionKey) {
+      if (restoredSession !== sessionKey && currentDate >= new Date(seasonWindow(currentDate).year, 11, 25)) {
         restoredSession = sessionKey;
         const present = savedGifts(sessionKey);
         for (const row of present) classified.set(row.id, row.kind);
         eve.live(present, currentDate);
       }
-      if (!moment.christmas && !moment.eve) { try { sessionStorage.removeItem(sessionKey); } catch {} }
     }
   }
 
@@ -211,7 +210,7 @@ export function mountXmasDays({ scene, world, hud, net, tree, winter, feed, stor
         }
       }
     }
-    if (moment.boxing && !boxingPending && head > 0 && state?.rpcOk !== false) {
+    if (boxing === undefined && !boxingPending && head > 0 && state?.rpcOk !== false) {
       boxingPending = true;
       const requestDay = dayKey;
       void readBoxingDay(currentDate, net.key, head, height => readClockHeader(net, signal, height), { signal }).then(value => {

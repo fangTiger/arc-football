@@ -12,42 +12,31 @@ const family = () => cleanHouse({ v:1, lights:{path:[1,2]}, topper:{style:'tin'}
   bauble:{text:'团圆',dots:[[11,12]],at:+day(11)}, morning:{presents:[2],yearAt:+day(25)},
   stockings:[{name:'小花',hook:2,fabric:'felt'}], chestnuts:{batches:2,bestGolden:5} });
 
-test('第十二夜从一月五日十八时到六日结束，清单只剩撤树', () => {
-  assert.ok(!rules.canTakeDown(new Date(+night-1)));
+test('季内可确认撤树和查看回顾，季外入口关闭', () => {
+  assert.ok(rules.canTakeDown(day(15)));
   assert.ok(rules.canTakeDown(night) && rules.canTakeDown(day(37,23)));
   assert.ok(!rules.canTakeDown(day(38,0)));
-  assert.deepEqual(rules.checklist(family(),night).map(row=>row.id),['takedown']);
+  assert.ok(rules.checklist(family(),day(15)).some(row=>row.id==='takedown'));
+  assert.ok(rules.checklist(family(),day(15)).some(row=>row.id==='recap'));
 });
 
-test('迟到只看首次进屋，补过可续玩，睡醒回实际日期，已有平安夜进度不重开', () => {
-  const s = cleanHouse();
-  rules.visit(s,day(27));
-  rules.visit(s,day(27,20));
-  assert.equal(s.visits.length,1);
-  assert.equal(rules.checklist(s,day(27))[0].id,'replay');
-  assert.ok(!rules.canReplay(s,day(37)));
-  assert.ok(rules.startReplay(s,day(27)));
-  const back = cleanHouse(s);
-  assert.ok(rules.isEve(rules.roomDate(back,day(28))));
-  assert.ok(!rules.locked(rules.roomDate(back,day(28))));
-  rules.finishReplay(back,day(28));
-  assert.ok(!rules.canReplay(back,day(29)));
-  assert.deepEqual(rules.checklist(back,day(28),false,true).slice(0,2).map(r=>r.id),['reply','unpack']);
-  assert.ok(!rules.checklist(back,day(28)).some(r=>r.id==='reply'));
-  assert.equal(+rules.roomDate(back,day(29)),+day(29));
-  const early = cleanHouse();
-  rules.visit(early,day(25));
-  rules.visit(early,day(27));
-  assert.ok(!rules.canReplay(early,day(27)));
-  assert.ok(!rules.canReplay(family(),day(27)));
+test('旧版补过记录沿用自然流程，有清晨活动的存档直接恢复清晨', () => {
+  const s = cleanHouse({v:1,eveReplay:'playing',stockings:[{name:'Jun',hook:1,fabric:'fair'}]});
+  assert.ok(!rules.morningReady(s));
+  assert.equal(s.stockings[0].name,'Jun');
+  assert.ok(rules.checklist(s,day(27)).some(row=>row.id==='bed'));
+  assert.ok(rules.morningReady(cleanHouse({v:1,eveReplay:'done'})));
+  assert.ok(rules.morningReady(cleanHouse({v:1,morning:{read:true}})));
+  assert.ok(rules.morningReady(family()));
 });
 
 test('撤树进度可续，记录每件时间，先收饰品再灯串最后顶饰，回顾保留原始计数', async () => {
-  const { inventory, packItem, stage, recap } = await import('../src/season/xmas/house/packing.js');
+  const { beginPacking, inventory, packItem, stage, recap } = await import('../src/season/xmas/house/packing.js');
   const s = family();
   rules.visit(s,night);
   assert.deepEqual(inventory(s).map(item=>item.at).sort(),[10,11,17,25].map(d=>+day(d)).sort());
-  assert.ok(!packItem(s,'h1',day(36,17)));
+  assert.ok(!packItem(s,'h1',day(15)));
+  assert.ok(beginPacking(s,day(15)));
   for (const item of inventory(s)) assert.ok(packItem(s,item.id,night));
   assert.ok(!packItem(s,'h1',night));
   const restored = cleanHouse(s);
@@ -66,8 +55,7 @@ test('跨季盒独立保留手作、城市球与名字，保留往年，拒绝�
   for (const area of [storage,()=>{throw Error('不可用');}]) {
     const store = createSeasonStorage({storage:area,now:()=>new Date(2028,11,1)});
     const s = family();
-    assert.ok(!keepFamily(store,s,day(36,17)));
-    assert.ok(keepFamily(store,s,night));
+    assert.ok(keepFamily(store,s,day(15)));
     store.prune();
     const next = new Date(2027,11,1);
     const box = familyBox(area === storage ? createSeasonStorage({storage}) : store,next);
@@ -96,11 +84,7 @@ test('清晨记录往返裁剪，旧标签写入不会让同日拉炮复位', ()
   assert.deepEqual(readHouse(store,day(25)).crackers,{'12-25':100});
 });
 
-test('晚到先寄信仍可补过，其他标签页不能抹掉礼物与归盒进度', () => {
-  const s = cleanHouse();
-  rules.visit(s,day(27));
-  s.letter.sentAt = +day(27);
-  assert.ok(rules.canReplay(s,day(27)));
+test('其他标签页不能抹掉礼物与归盒进度', () => {
   const store = createSeasonStorage({storage:()=>null});
   const a = family(), b = family();
   a.morning.presents.push(0);
@@ -126,25 +110,31 @@ test('本季与上季手作各就各位，挂在树冠的迎面一侧', async ()
   for (const {xyz:[x,y,z]} of items) assert.ok(Math.abs(x) < .76*(1-y/2.33)**.78*.85 && z>0,'手作不能悬在树外');
 });
 
-test('旧版寄信、亮灯或挂饰的时间早于圣诞清晨，不误报晚到', () => {
-  for (const field of [{letter:{sentAt:+day(19)}},{litAt:+day(22)},
-    {boxOpened:1,ornaments:[{id:1,slot:2,at:+day(24)}]}]) {
-    const s=cleanHouse({v:1,...field});
-    rules.visit(s,day(27));
-    assert.ok(!rules.canReplay(s,day(27)));
-  }
-});
-
-test('旧页不能重复盖盒覆盖跨季手作，盖盒后仍可补拉到五日结束', async () => {
-  const { closeBox,familyBox } = await import('../src/season/xmas/house/packing.js');
+test('跨季保留手作，旧页可存新纪念品而不能复活已撤下的树', async () => {
+  const { beginPacking,boxedItems,closeBox,familyBox,hangBoxedItem,packItem,rebuildTree } = await import('../src/season/xmas/house/packing.js');
   const store=createSeasonStorage({storage:()=>null});
-  const a=cleanHouse({v:1,snowflakes:[{place:'window',cuts}]});
+  const a=cleanHouse({v:1,snowflakes:[{place:'tree',cuts}]});
   const b=cleanHouse();
-  assert.ok(closeBox(store,a,night));
+  assert.ok(!closeBox(store,a,day(15)));
+  assert.ok(beginPacking(a,day(15)));
+  assert.ok(packItem(a,'sf0',day(15)));
+  assert.ok(closeBox(store,a,day(15)));
   assert.ok(!closeBox(store,b,day(36,20)));
-  assert.equal(b.takenDownAt,+night);
+  assert.equal(b.takenDownAt,+day(15));
   assert.equal(familyBox(store,new Date(2027,11,2)).snowflakes.length,1);
   b.crackers['01-05']=+day(36,21);
   saveHouse(store,night,b);
   assert.equal(readHouse(store,night).crackers['01-05'],+day(36,21));
+  assert.ok(rebuildTree(store,b,day(15)));
+  assert.equal(b.takenDownAt,0);
+  assert.equal(b.snowflakes.length,1);
+  assert.equal(b.crackers['01-05'],+day(36,21));
+  assert.equal(boxedItems(b)[0].art.cuts,cuts);
+  assert.ok(hangBoxedItem(b,'sf0',day(16)));
+  assert.equal(b.snowflakes[0].place,'tree');
+  a.crackers['12-25'] = +day(16);
+  saveHouse(store,night,a);
+  const after = readHouse(store,night);
+  assert.equal(after.takenDownAt,0);
+  assert.equal(after.crackers['12-25'],+day(16));
 });

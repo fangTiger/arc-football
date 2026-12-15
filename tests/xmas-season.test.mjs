@@ -29,7 +29,7 @@ test('降临主日与本地阶段跨年边界', () => {
   assert.equal(seasonPhase(at(1, 6)), 'epiphany');
   assert.equal(seasonPhase(at(1, 7)), 'off');
   assert.equal(+seasonWindow(at(1, 1)).start, +at(11, 29));
-  assert.equal(adventDoor(at(11, 30)), 0);
+  assert.equal(adventDoor(at(11, 30)), 24);
   assert.equal(adventDoor(at(12, 24)), 24);
   assert.equal(adventDoor(at(12, 25)), 24);
   assert.equal(twelfthDay(at(1, 5)), 12);

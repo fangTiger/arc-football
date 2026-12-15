@@ -1,5 +1,5 @@
 import { seasonPhase } from '../../../calendar.js';
-import { isEve, locked, morningReady } from '../state.js';
+import { morningReady } from '../state.js';
 
 export const contents = ['cane', 'top', 'walnut', 'coins', 'orange'];
 export const fabrics = ['fair', 'cable', 'felt', 'patch'];
@@ -30,7 +30,7 @@ export function cleanMantel(raw) {
 
 export function hangStocking(s, item, date, from) {
   const sock = stocking(item);
-  if (locked(date) || !sock || s.stockings.some(o => o.hook !== from && o.hook === sock.hook)) return false;
+  if (seasonPhase(date) === 'off' || !sock || s.stockings.some(o => o.hook !== from && o.hook === sock.hook)) return false;
   const i = s.stockings.findIndex(o => o.hook === from);
   if (i < 0) s.stockings.push(sock);
   else s.stockings[i] = sock;
@@ -39,7 +39,7 @@ export function hangStocking(s, item, date, from) {
 
 export function takeStocking(s, hook, date) {
   const i = s.stockings.findIndex(o => o.hook === hook);
-  if (i < 0 || locked(date)) return false;
+  if (i < 0 || seasonPhase(date) === 'off') return false;
   s.stockings.splice(i, 1);
   return true;
 }
@@ -50,25 +50,25 @@ export function stockingsFor(s, morning) {
 }
 
 export function unpackStocking(s, hook, date) {
-  if (!morningReady(date) || s.morning.stockings.includes(hook) ||
+  if (!morningReady(s) || seasonPhase(date) === 'off' || s.morning.stockings.includes(hook) ||
       !stockingsFor(s, true).some(o => o.hook === hook)) return false;
   s.morning.stockings.push(hook);
   return true;
 }
 
 export function serve(s, set, cookies, date) {
-  if (!isEve(date) || !(set === 'uk' || (set === 'us' && validCookies(cookies)))) return false;
+  if (seasonPhase(date) === 'off' || !(set === 'uk' || (set === 'us' && validCookies(cookies)))) return false;
   s.treats = { set, cookies: set === 'uk' ? [] : [...cookies], at: +date };
   return true;
 }
 
-export function plateFor(s, date, morning) {
-  if (morning && seasonPhase(date) === 'christmas') return s.treats ? s.treats.set + '-traces' : 'note';
-  return isEve(date) ? s.treats?.set || 'empty' : '';
+export function plateFor(s, morning) {
+  if (morning) return s.treats ? s.treats.set + '-traces' : 'note';
+  return s.treats?.set || 'empty';
 }
 
 export function bank(s, date) {
-  if (!isEve(date) || s.bankedAt) return false;
+  if (seasonPhase(date) === 'off' || s.bankedAt) return false;
   s.bankedAt = +date;
   return true;
 }

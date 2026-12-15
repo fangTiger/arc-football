@@ -34,7 +34,6 @@ export function mount(context) {
     variant: (_, row) => row.direction === 'sell' ? 'sell' : 'buy',
     actionAt: [0, 1.05, .53],
     sign: ['圣诞老人行情观察', 'Santa Claus Rally Watch'], signHeight: 1.9, signAt: [0, 3.04, .05],
-    showSign: ({ date }) => date.getMonth() === 11 && date.getDate() >= 24 || date.getMonth() === 0 && date.getDate() <= 5,
     lines: ({ state }) => {
       const zh = lang() === 'zh';
       // 样例日期可以与实际链上观测时间不同，价格只来自被选区间中的成交。
@@ -43,6 +42,7 @@ export function mount(context) {
       return [
         ...rows.map(({ label, change }) => lines(label + '  ' + (change >= 0 ? '+' : '') + (100 * change).toFixed(2) + '%',
           change >= 0 ? '#efbf7e' : '#9fc9e2')),
+        ...(rows.length ? [] : [lines(zh ? '暂无节日行情观测' : 'No holiday trades observed')]),
         lines(zh ? '以最早观测价为基准 · 不构成建议' : 'From first observed price · Seasonal nickname, not advice.'),
       ];
     },

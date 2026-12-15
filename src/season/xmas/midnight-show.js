@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { lang } from '../../i18n.js';
 import { newYearRelay, seasonWindow } from '../calendar.js';
-import { boundaryProbe, changeRinging, createMidnightCountdown, fireworkCount, localShow, midnightBoundary, relayMidnights } from './clock-rules.js';
+import { boundaryProbe, changeRinging, createMidnightCountdown, fireworkCount, localShow, midnightBoundary, relayMidnights, replayShow } from './clock-rules.js';
 import { createFireworks } from './fireworks.js';
 
 const copy = (zh, en) => lang() === 'zh' ? zh : en;
@@ -99,7 +99,7 @@ function createTowerDisplay(clock) {
   };
 }
 
-export function createMidnightShow({ scene, world, hud, tree, advent, net, feed, preview, allowed, storage, data, flakes, signal }) {
+export function createMidnightShow({ scene, world, hud, tree, advent, net, feed, preview, allowed, focusSeasonPoint, storage, data, flakes, signal }) {
   const effects = createFireworks(scene, world.places.launchpad.group.position);
   const tower = createTowerDisplay(world.places.clock);
   const overlay = document.createElement('section');
@@ -115,7 +115,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
   if (!historyByScene.has(scene)) historyByScene.set(scene, new Map());
   const almanac = historyByScene.get(scene);
   let anchor, previousPreview, flags, relay, rounds, relayYear, boundary, currentDate, paintKey, lastHead, bellHeight;
-  let firstGift, nextGift = 0, renderedMotion;
+  let firstGift, nextGift = 0, renderedMotion, replay;
 
   function reset() {
     effects.reset();
@@ -257,7 +257,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
   }
 
   function christmasCount(show, now, head) {
-    if (show?.kind !== 'christmas' || show.elapsed >= 0) return;
+    if (show?.kind !== 'christmas' || show.replay || show.elapsed >= 0) return;
     const feedState = feed();
     const estimated = Math.ceil(-show.elapsed / (1000 * (feedState?.blockTime || .55)));
     if (!flags.countdown && estimated <= 10 && feedState?.rpcOk && head > 0) {
@@ -277,7 +277,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
     const newYear = show?.kind === 'new-year';
     const ball = newYear && elapsed < 3000;
     const wallSeconds = Math.max(0, Math.ceil(-elapsed / 1000));
-    const descending = ball && flags.startHead > 0 && head >= flags.startHead
+    const descending = show?.replay ? 1 - wallSeconds / 10 : ball && flags.startHead > 0 && head >= flags.startHead
       ? (flags.initialProgress + (head - flags.startHead) / flags.expectedBlocks)
       : 1 - wallSeconds / 60;
     if (counting && flags.startHead == null && head > 0) {
@@ -293,15 +293,16 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
     flakes.midnight(1 - dim * .92);
     tower.paint(allowed() && Boolean(ball), wallSeconds >= 60 ? '1:00' : '0:' + String(wallSeconds).padStart(2, '0'),
       counting ? Math.min(.99, descending) : 1);
-    const active = allowed() && (show || relay);
+    const active = show?.replay || allowed() && (show || relay);
     overlay.hidden = !active;
     if (!active) return;
     const stage = counting ? 'countdown' : show ? 'midnight' : 'relay';
-    const key = [stage, show?.kind, relay?.city, relay?.count, seconds, tick?.block, flags?.count, lang()].join('/');
+    const key = [stage, show?.kind, show?.replay, relay?.city, relay?.count, seconds, tick?.block, flags?.count, lang()].join('/');
     if (key === paintKey) return;
     paintKey = key;
     overlay.dataset.show = show?.kind ?? '';
     overlay.dataset.stage = stage;
+    overlay.toggleAttribute('data-replay', Boolean(show?.replay));
     if (relay) overlay.dataset.relay = relay.city;
     else delete overlay.dataset.relay;
     title.textContent = show ? newYear ? copy('跨年倒数', 'New Year Countdown')
@@ -317,7 +318,9 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
         : copy('圣诞快乐 · Night City', 'Merry Christmas · Night City')
       : relay.count == null ? copy('正在读取近期观测', 'Reading recent activity')
       : copy(`过去一小时已观测转账 · ${relay.count} 弹`, `Transfers observed in the previous hour · ${relay.count} shells`);
-    if (show && !counting && newYear && shellCount) caption.textContent += ' · ' + shellCount;
+    if (show?.replay) caption.textContent = copy('重播 · ', 'Replay · ') + (counting
+      ? copy('倒数开始', 'Countdown') : caption.textContent);
+    if (show && !show.replay && !counting && newYear && shellCount) caption.textContent += ' · ' + shellCount;
   }
 
   function update(now, wall) {
@@ -326,6 +329,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
       previousPreview = override;
       anchor = now;
       if (currentDate) reset();
+      replay = undefined;
     }
     // 调试参数固定起点。午夜窗重演真实速度，普通日期仍保持原时间。
     const replayClock = override != null && (localShow(new Date(override)) || newYearRelay(new Date(override)));
@@ -339,11 +343,20 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
       bus.emit('season:midnight', { type: 'end' });
     }
     renderedMotion = motion;
-    const show = localShow(date);
+    const live = localShow(date);
+    startRound(now, date);
+    if ((live || relay) && replay) {
+      replay = undefined;
+      effects.reset();
+      bus.emit('season:midnight', { type: 'end' });
+    }
+    const playback = replay && replayShow(replay.kind, now - replay.start);
+    if (replay && !playback) replay = undefined;
+    const show = live ?? playback;
     const elapsed = show?.elapsed ?? 0;
-    if (show && flags?.at !== show.at) {
+    if (show && (!flags || flags.at !== show.at || flags.replay !== replay)) {
       const expectedBlocks = Math.ceil(60 / Math.max(.12, feedState?.blockTime || .55));
-      flags = { at: show.at, startHead: head, initialProgress: clamp((60_000 + elapsed) / 60_000), expectedBlocks };
+      flags = { at: show.at, replay, startHead: head, initialProgress: clamp((60_000 + elapsed) / 60_000), expectedBlocks };
     }
     if (show && elapsed < 0 && elapsed >= -10_000 && !flags.quiet) {
       flags.quiet = true;
@@ -351,9 +364,14 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
     }
     if (show && elapsed >= 0 && !flags.fired) {
       flags.fired = true;
-      if (motion) bus.emit('season:midnight', { type: show.kind });
+      if (motion) bus.emit('season:midnight', { type: show.kind, replay: show.replay });
       if (show.kind === 'christmas') tree.flashStar(now);
-      else {
+      else if (show.replay) {
+        focusSeasonPoint(effects.target, 2.6);
+        flags.count = 36;
+        flags.mix = ['transfer', 'launch'];
+        fireMainShow();
+      } else {
         const run = flags;
         void data.ready('launchpad', 'lighthouse').then(() => {
           if (signal.aborted || run !== flags || run.finished) return;
@@ -366,11 +384,10 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
       flags.finished = true;
       bus.emit('season:midnight', { type: 'end' });
     }
-    if (show?.kind === 'new-year' || newYearRelay(date)) {
+    if (live?.kind === 'new-year' || newYearRelay(date)) {
       data.snapshot('launchpad');
       data.snapshot('lighthouse');
     }
-    startRound(now, date);
     if (show?.kind === 'new-year' && elapsed >= 0) effects.visible(true);
     const { year } = seasonWindow(date);
     const christmas = +new Date(year, 11, 25), newYear = +new Date(year + 1, 0, 1);
@@ -400,6 +417,11 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
   const off = bus.on('lang', paintPlates);
   return {
     update,
+    replay(kind) {
+      if (localShow(currentDate) || relay || replay) return;
+      if (kind === 'christmas') focusSeasonPoint(tree.target);
+      replay = { kind, start: performance.now() };
+    },
     dispose() {
       off();
       reset();

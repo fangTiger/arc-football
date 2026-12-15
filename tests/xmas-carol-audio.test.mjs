@@ -255,6 +255,21 @@ test('午夜静音先淡出，跨年钟声结束后才播放 Auld Lang Syne', t 
   assert.equal(snapshot().track, 'Jingle Bells');
 });
 
+test('跨年点播响钟后继续本季原有录音', t => {
+  const { audio, snapshot, media, advance } = start(t);
+  audio.enable(true);
+  season(true, 'advent');
+  const [element] = media;
+  const before = element.src;
+  bus.emit('season:midnight', { type: 'quiet', replay: true });
+  bus.emit('season:midnight', { type: 'new-year', replay: true });
+  assert.equal(snapshot().track, 'Westminster Quarters');
+  advance(21);
+  assert.equal(snapshot().source, 'recording');
+  assert.equal(element.src, before);
+  assert.equal(snapshot().playing, true);
+});
+
 test('雪橇铃只在起飞时响，短时间连发共用限频，静音后停止', t => {
   const { audio, sources, ctx } = start(t);
   audio.enable(true);

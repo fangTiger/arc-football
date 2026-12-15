@@ -6,23 +6,25 @@ import { createSeasonStorage } from '../src/season/storage.js';
 
 const date = (day, hour = 0, minute = 0, second = 0) => new Date(2026, 11, day, hour, minute, second);
 
-test('降临门按本地日期解锁，今日与补看有不同状态', () => {
-  assert.equal(clock.doorStatus(1, new Date(2026, 10, 30, 23, 59, 59)), 'locked');
+test('季内降临门全开，今日仅作标记', () => {
+  assert.equal(clock.doorStatus(1, new Date(2026, 10, 30, 23, 59, 59)), 'available');
   assert.equal(clock.doorStatus(10, date(10)), 'today');
-  assert.equal(clock.doorStatus(9, date(10)), 'past');
-  assert.equal(clock.doorStatus(11, date(10)), 'locked');
-  assert.equal(clock.doorStatus(24, new Date(2027, 0, 1)), 'past');
+  assert.equal(clock.doorStatus(9, date(10)), 'available');
+  assert.equal(clock.doorStatus(11, date(10)), 'available');
+  assert.equal(clock.doorStatus(24, new Date(2027, 0, 1)), 'available');
   assert.equal(clock.doorStatus(25, date(24)), 'locked');
 });
 
-test('降临门记录兼容旧版，拒绝预开并保留其他控制器写入', () => {
+test('降临门记录兼容旧版，允许任选并保留其他控制器写入', () => {
   const data = new Map([['arc-xmas-2026', '{"v":1,"ceremonySeen":true,"ceremonyDay":"2026-12-10"}']]);
   const storage = () => ({ getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) });
   const first = createSeasonStorage({ storage }), other = createSeasonStorage({ storage });
   const a = createClockStorage(first), b = createClockStorage(other);
   assert.deepEqual(first.get(date(10)), { v: 1 });
-  assert.equal(a.openDoor(date(10), 11), false);
+  assert.equal(a.openDoor(date(10), 11), true);
   assert.equal(a.openDoor(date(10), 9), true);
+  assert.ok(a.openTwelve(date(10), 12));
+  assert.deepEqual(b.twelve(date(14)), [12]);
   other.update(date(11), { daysRecap: { transfers: 1 } });
   assert.equal(a.openDoor(date(11), 11), true);
   assert.deepEqual(b.doors(date(11)), [9, 11]);
@@ -48,6 +50,16 @@ test('本地倒数按秒切换，元旦清晨不重复降球', () => {
   assert.equal(clock.localShow(new Date(2027, 0, 1, 0, 3)), undefined);
   assert.equal(clock.localShow(new Date(2027, 0, 1, 5, 59)), undefined);
   assert.equal(clock.localShow(new Date(2027, 0, 1, 6)), undefined);
+});
+
+test('点播使用独立耗时，倒数后播放约定时长', () => {
+  assert.equal(clock.replayShow('christmas', 0).elapsed, -10_000);
+  assert.equal(clock.replayShow('new-year', 10_000).elapsed, 0);
+  assert.equal(clock.replayShow('new-year', 29_999).elapsed, 19_999);
+  assert.equal(clock.replayShow('new-year', 30_000), undefined);
+  assert.equal(clock.replayShow('christmas', 59_999).elapsed, 49_999);
+  assert.equal(clock.replayShow('christmas', 60_000), undefined);
+  assert.equal(clock.replayShow('other', 0), undefined);
 });
 
 test('烟花按总数封顶且同一发射器每秒至多二十弹', () => {

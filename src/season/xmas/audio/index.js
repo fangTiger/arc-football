@@ -148,7 +148,7 @@ export function startCarol({ audio, initialState } = {}) {
       recording.pause();
       synth?.stop();
       midnight = event.type;
-      if (event.type === 'new-year') {
+      if (event.type === 'new-year' && !event.replay) {
         scheduler.setPhase('new-years-day', clock());
         recording.setPhase('new-year', true);
       }

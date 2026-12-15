@@ -35,16 +35,31 @@ export function createAdvent({ hud, world, scene, storage, metric, net, tree, fo
   detail.append(heading, facts, source, lesson, visit);
   dialog.append(title, close, candles, grid, detail);
   document.body.append(dialog);
-  const twelve = createTwelveCalendar({ hud, tree, focusSeasonPoint, storage, dialog, grid, detail, metric });
+  const twelve = createTwelveCalendar({ hud, tree, focusSeasonPoint, storage, dialog, metric });
 
   const panel = text('section', null, 'xmas-clock-panel');
   const open = text('button', null, 'xmas-advent-open'), ringing = text('p', null, 'xmas-ringing');
   const plaques = text('div', null, 'xmas-plaques');
-  panel.append(open, ringing, plaques);
+  const openTwelve = text('button', null, 'xmas-twelve-open');
+  const shows = ['christmas', 'new-year'].map(kind => {
+    const button = text('button', null, 'xmas-replay-open');
+    button.type = 'button';
+    button.dataset.replay = kind;
+    return button;
+  });
+  panel.append(open, openTwelve, ...shows, ringing, plaques);
   const stockings = createStockings(panel, net.key);
   const detachPanel = hud.attachClockSeason(panel);
   // 钟楼没有独立室内，打开节日日历即为进场。
-  open.onclick = () => { paint(); dialog.showModal(); recordSeasonVisit('clock'); };
+  let twelveMode = false;
+  function openCalendar(showTwelve) {
+    twelveMode = showTwelve;
+    paint();
+    dialog.showModal();
+    recordSeasonVisit('clock');
+  }
+  open.onclick = () => openCalendar(false);
+  openTwelve.onclick = () => openCalendar(true);
   close.onclick = () => dialog.close();
   dialog.addEventListener('keydown', event => event.stopPropagation());
   const days = ADVENT.map((_, i) => {
@@ -128,13 +143,16 @@ export function createAdvent({ hud, world, scene, storage, metric, net, tree, fo
     if (selected) source.textContent = metric(ADVENT[selected - 1][0], selected) || '—';
   }
   function paint() {
-    const twelveMode = twelve.update(date);
-    title.textContent = open.textContent = twelveMode ? copy('十二日圣诞', 'Twelve Days of Christmas')
-      : copy('降临节日历', 'Advent calendar');
-    candles.hidden = twelveMode;
+    open.textContent = copy('降临节日历', 'Advent calendar');
+    openTwelve.textContent = copy('十二日圣诞', 'Twelve Days of Christmas');
+    title.textContent = twelveMode ? openTwelve.textContent : open.textContent;
+    shows[0].textContent = copy('现在看平安夜演出', 'Watch Silent Night now');
+    shows[1].textContent = copy('现在看跨年演出', 'Watch New Year now');
+    candles.hidden = grid.hidden = twelveMode;
+    twelve.update(date, twelveMode);
     close.textContent = copy('关闭', 'Close');
     visit.textContent = copy('去场所看看', 'Visit this place');
-    close.type = open.type = visit.type = 'button';
+    close.type = open.type = openTwelve.type = visit.type = 'button';
     paintRing();
     rows.forEach((row, i) => {
       const id = districts[i], { color } = DISTRICTS[id];
@@ -154,7 +172,7 @@ export function createAdvent({ hud, world, scene, storage, metric, net, tree, fo
       button.setAttribute('aria-pressed', String(day === selected));
       button.setAttribute('aria-label', copy(`12 月 ${day} 日`, `December ${day}`) + ' · ' +
         (button.disabled ? copy('未开放', 'Locked') : state === 'today' ? copy('今日之门', 'Today’s door')
-          : opened.has(day) ? copy('已打开', 'Opened') : copy('往日补看', 'Past door')));
+          : opened.has(day) ? copy('已打开', 'Opened') : copy('可打开', 'Available')));
       const { door, frame, knob, side } = doors[i];
       door.rotation.y = opened.has(day) ? side * -.65 : 0;
       door.material = state === 'locked' ? closedWood : wood;
@@ -205,6 +223,11 @@ export function createAdvent({ hud, world, scene, storage, metric, net, tree, fo
 
   return {
     plaques,
+    onReplay(play) {
+      shows.forEach(button => {
+        button.onclick = () => { recordSeasonVisit('clock'); play(button.dataset.replay); };
+      });
+    },
     ring(value) { ring = value; paintRing(); },
     localize: paint,
     update(now, nextDate, seconds, camera) {

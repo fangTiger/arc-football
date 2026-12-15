@@ -65,7 +65,7 @@ export function placeFlake(s, cuts, place, date) {
 }
 
 const choice = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0;
-const valid = item => places.includes(item?.place) && unpack(item.cuts).length >= 3;
+const valid = item => (places.includes(item?.place) || item?.place === 'box') && unpack(item.cuts).length >= 3;
 const stamp = at => Number.isSafeInteger(at) && at > 0 ? {at} : {};
 const flake = ({ place, cuts, at }) => ({ place, cuts, ...stamp(at) });
 export function cleanCraft(raw) {

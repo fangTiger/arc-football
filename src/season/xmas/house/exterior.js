@@ -8,7 +8,6 @@ import { snowGLSL, snowUniforms } from '../../../world/snow-cover.js';
 import { dressSolids } from '../dress-geometry.js';
 import { starGeometry } from '../star-geometry.js';
 import { bulbColor, morningReady } from './state.js';
-import { getSeasonState } from '../../state.js';
 import { mountBranch } from './branch.js';
 
 let queued = false;
@@ -266,7 +265,7 @@ function chimney(group) {
   };
 }
 
-export function mountExterior({ scene, camera, world, places, hud, tree, enter, read, date = () => getSeasonState().date }) {
+export function mountExterior({ scene, camera, world, places, hud, tree, enter, read }) {
   // 避开树座、东南侧礼物堆和西侧雪人场。
   const group = new Group(), { x, z } = tree.target;
   group.name = 'xmas-house';
@@ -348,14 +347,14 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
   };
   // 不参与常设场所的热度、交易、导览卡枚举。
   Object.defineProperty(places, group.name, { value: place, configurable: true });
-  let refresh = 0, tracks = morningReady(date());
+  let refresh = 0, tracks = morningReady(saved);
   sync(label, tracks, !!saved.takenDownAt, 0);
   return {
     update(now) {
       if (now >= refresh) {
         refresh = now + 450;
         saved = read();
-        tracks = morningReady(date());
+        tracks = morningReady(saved);
         branch.sync(saved);
         proxy.sync(saved);
       }

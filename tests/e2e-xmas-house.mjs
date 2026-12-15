@@ -77,7 +77,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     const click = name => action(page, name).click();
     await click('lights');
     await click('lang');
-    assert.match(await page.locator('.house-list').innerText(), /今晚的清单/);
+    assert.match(await page.locator('.house-list').innerText(), /节日清单/);
     assert.match(await page.locator('.house-help').innerText(), /按住/);
     await click('start');
     await click('vintage');
@@ -97,7 +97,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await page.mouse.up();
     await click('box');
     await click('start');
-    assert.equal(await page.locator('.house-doors button:enabled').count(), 10);
+    assert.equal(await page.locator('.house-doors button:enabled').count(), 24);
     await click('door-1');
     await click('peel');
     await click('peel');
@@ -220,19 +220,16 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     assert.match(await page.locator('.house-list').innerText(), /Go to bed/);
     await action(page, 'lang').click();
     await page.locator('.house-ash').waitFor({ timeout: 15000 });
-    assert.match(await page.locator('.house-goal').innerText(), /睡着/);
     const samples = await page.evaluate(() => window.roofSamples);
     const bells = samples.filter(s => Math.abs(s.duration - .168) < .001);
     const steps = samples.filter(s => Math.abs(s.duration - 1.4) < .001);
     assert.ok(bells.length >= 7 && steps.length >= 2 && steps.at(-1).at > bells.at(-1).at, '午夜铃声和脚步已排程');
-    assert.equal(await page.locator('.house-list button').count(), 1);
+    assert.ok(await action(page, 'bed').isVisible());
     await page.waitForTimeout(1250);
     const falling = await page.locator('.house-ash i').evaluateAll(bits =>
       bits.some(bit => Number(getComputedStyle(bit).opacity) > .1 && bit.getBoundingClientRect().y > innerHeight * .36));
     assert.ok(falling, '煤灰已离开起点，正向炉膛飘落');
     await screenshot(page, 'xmas-house-eve-midnight', 'allow');
-    const hint = await page.locator('.house-goal').boundingBox();
-    assert.ok(Math.abs(hint.y + hint.height / 2 - page.viewportSize().height / 2) < 40, '午夜提示居中');
     await play(page, 'bed');
     await visible(page, '.house-ui[data-phase=morning]');
     await visible(page, '[data-mantel=note]');
@@ -372,6 +369,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await focusHouse(page);
     await shot(page, 'banked');
     await scene(page, '25T07:00:00');
+    await play(page, 'bed');
     await visible(page, '.house-ui[data-phase=morning]');
     assert.equal(await page.locator('[data-open-hook]').count(), 6);
     assert.equal(await mantel('note').count(), 0);
@@ -447,7 +445,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await shot(page, 'golden');
   });
 
-  await test('节日季 小屋：平安夜双语故事与睡前回城', async page => {
+  await test('节日季 小屋：平安夜双语故事与就寝后清晨', async page => {
     await scene(page);
     await play(page, 'story');
     const book = page.locator('.house-book');
@@ -462,7 +460,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await page.locator('[data-book=bed]').click();
     await visible(page, '.house-night');
     assert.equal(await page.evaluate(() => window.__debug.carol().ducked), false);
-    await settled(page, 'map');
+    await visible(page, '.house-ui[data-phase=morning]');
     assert.ok((await save(page)).bedAt);
   });
 

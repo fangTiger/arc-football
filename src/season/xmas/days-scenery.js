@@ -73,7 +73,7 @@ export function createDaysScenery(scene, world, hud, tree) {
   trail.count = 0;
   return {
     update(moment, blocks, flights) {
-      thanks.visible = moment.boxing;
+      thanks.visible = moment.twelve > 0;
       card.hidden = !thanks.visible || !open || tag.hidden;
       if (thanks.visible) description.textContent = blocks === undefined ? dayCopy('正在核实圣诞日出块数…', 'Checking Christmas Day block count…')
         : blocks === null ? dayCopy('暂无可核实的圣诞日出块数。', 'Christmas Day block count is unavailable.')

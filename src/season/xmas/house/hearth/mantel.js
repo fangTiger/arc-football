@@ -2,7 +2,6 @@ import { Group, Vector3 } from 'three';
 import { lang } from '../../../../i18n.js';
 import { parts } from '../room-parts.js';
 import { candle } from '../room-hearth.js';
-import { locked } from '../state.js';
 import { hangModel, embroider, hookX, createSpinningTop, drawPalm } from './stockings.js';
 import { bootprints, layPlate, morningLetter, letterSpot, plateSpot } from './treats.js';
 import { fabrics, contents, bank, hangStocking, takeStocking, plateFor, serve, stockingsFor, unpackStocking } from './mantel-state.js';
@@ -122,10 +121,6 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
   }
 
   function stitchPanel(goal) {
-    if (locked(date())) {
-      goal.textContent = local('Leave the stockings as they are. He’s on his way!', '长袜就挂在这里吧，他快来了！');
-      return;
-    }
     goal.textContent = local('Stitch a name, then drag the stocking to a hook', '绣上名字，拖到壁炉架的挂钩上');
     const panel = kit(local('Family stockings', '我家的长袜') + ' · ' + s.stockings.length + '/6');
     const choices = element(panel, 'div', '', 'fabrics');
@@ -190,7 +185,6 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
   }
 
   function treatPanel(goal) {
-    if (!view.eve) return;
     selection ??= s.treats?.set || 'us';
     cookies ??= [...(s.treats?.cookies || [])];
     const panel = kit(local('A little supper', '留一份点心'));
@@ -222,7 +216,6 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
   }
 
   function bankPanel(goal) {
-    if (!view.eve) return;
     goal.textContent = s.bankedAt ? local('Only embers now. The chimney is clear.', '只剩余烬，烟囱已经畅通。') :
       local('Drag the poker across the logs', '把拨火棍拖到木柴上，拨散炉火');
     if (s.bankedAt) return;
@@ -294,7 +287,7 @@ export function createMantel({ ui, s, view, scene, camera, save, refresh, audio,
     if (view.task !== 'stockings') { editing = undefined; name = ''; }
     if (view.task !== 'treats') selection = cookies = undefined;
     if (!view.morning) { opened = undefined; toy.visible = false; }
-    const socks = stockingsFor(s, view.morning), plate = view.replayed ? (s.treats ? s.treats.set + '-traces' : 'note') : plateFor(s, date(), view.morning);
+    const socks = stockingsFor(s, view.morning), plate = plateFor(s, view.morning && view.task !== 'treats');
     syncModels(socks, plate);
     if (view.help) return;
     const goal = ui.querySelector('.house-goal');

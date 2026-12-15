@@ -27,11 +27,11 @@ const games = {
   hunt: [1,['Find the pickle','找玻璃酸黄瓜'],[hand,bell,ball],[['Search the branches','在枝叶间移动'],['Listen for a bright chime','听铃声变清脆'],['Tap the pickle','点中酸黄瓜']]],
   globe: [2,['Shake the snow globe','摇雪景球'],[ball,hand,star],[['Hold the globe','握住雪景球'],['Shake side to side','左右摇晃'],['Watch the snow settle','看雪慢慢落下']]],
   musicBox: [2,['Wind the music box','八音盒'],[book,wind,bell],[['Choose a cylinder','选音筒'],['Circle the handle','绕把手画圈'],['Let the tune slow down','松手听余音']]],
-  crackers: [5,['Today’s cracker','今天的拉炮'],['M44 18H22V30H44ZM22 24L14 15V33ZM12 24H2l6-6M2 24l6 6'],[['Hold the left end and pull all the way left','按住拉炮左端，向左拉到底']]],
+  crackers: [5,['Christmas crackers','圣诞拉炮'],['M44 18H22V30H44ZM22 24L14 15V33ZM12 24H2l6-6M2 24l6 6'],[['Hold the left end and pull all the way left','按住拉炮左端，向左拉到底']]],
   cards: [3,['Christmas cards','贺卡绳'],[gift,fold,book],[['Visit a place in town','逛逛城里的场所'],['Pick a card','选一张贺卡'],['Turn it over','翻到背面']]],
   takedown: [1,['Take down the tree','撤下圣诞树'],[ball,wind,gift],[['Tap each ornament','逐件点下饰品'],['Drag the lights down','向下拖回灯串'],['Pack the topper last','最后摘下顶饰']]],
   family: [1,['Our family','我们家的'],[gift,star,ball],[['Open last year’s box','打开去年的盒子'],['Pick a keepsake','挑一件纪念品'],['Hang it again','再挂上树']]],
-  replay: [0,['Have your Christmas Eve now','补过一个平安夜'],[sock,book,star],[['Set out stockings and treats','挂长袜、留点心'],['Read a story','读个故事'],['Sleep until morning','睡醒就到清晨']]],
+  recap: [1,['Our Christmas','个人回顾'],[book,star,gift],[['Read your local keepsakes','翻看本机的节日回顾']]],
 };
 export const eveStations = { burn: 2, sent: 2, ...Object.fromEntries(Object.entries(games).map(([id, [station]]) => [id, station])) };
 export function extendLessons(titles, steps, drawings) {
@@ -42,5 +42,5 @@ export function extendLessons(titles, steps, drawings) {
   }
   titles.bed = ['Go to bed','去睡觉'];
   titles.burn = titles.sent = titles.letter;
-  return Object.keys(games);
+  return Object.keys(games).filter(id => id !== 'recap');
 }

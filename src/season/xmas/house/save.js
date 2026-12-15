@@ -15,7 +15,9 @@ function winter(s) {
     places:cleanPlaces(s.places), crackers, crown:Object.hasOwn(crackers,day) && ['cat','frame'].includes(place) ? {day,place} : null,
     keepsakes:{globe:!!globe,musicBox:!!musicBox,cylinder:positive(cylinder)<5 ? positive(cylinder) : 0},
     visits:unique(s.visits,d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)).slice(0,45),
-    eveReplay:['playing','done'].includes(s.eveReplay) ? s.eveReplay : '',
+    packing: !!s.packing,
+    treeCycle: positive(s.treeCycle),
+    baublePacked: !!s.baublePacked,
     packed:unique(s.packed,id=> typeof id === 'string' && /^(h[0-9]{1,2}|sf[0-9]{1,2}|glass|practice|year|old(?:City|Glass|[0-9]{1,2}))$/.test(id)).slice(0,60),
     familyHung:stamps(s.familyHung,/^old(?:City|Glass|[0-9]|1[01])$/),
     takenDownAt:positive(s.takenDownAt),
@@ -43,7 +45,7 @@ export function cleanHouse(raw) {
       { style: s.topper.style, tilt: Math.min(.4, Math.max(-.4, +s.topper.tilt || 0)) } : null,
     litAt: positive(s.litAt), bulbFixed: !!s.bulbFixed, plugged: !!s.plugged, on: !!s.on,
     ...winter(s), seen: positive(s.seen), ...cleanCraft(s), ...cleanMantel(s), letter: cleanLetter(s.letter),
-    storyRead: !!s.storyRead, bedAt: positive(s.bedAt),
+    storyRead: !!s.storyRead, bedAt: positive(s.bedAt) || (s.eveReplay === 'done' ? 1 : 0),
     chestnuts: { batches: positive(s.chestnuts?.batches), bestGolden: Math.min(6, positive(s.chestnuts?.bestGolden)) },
   };
   const {presents,pickleAt,yearAt} = s.morning ?? {};
@@ -57,22 +59,33 @@ export function cleanHouse(raw) {
 }
 
 export const readHouse = (store, date) => cleanHouse(store.get(date).house);
-export function saveHouse(store, date, state) {
-  // 另一个标签页已寄出的信不可被旧草稿或其它站点的写入覆盖。
-  const previous = cleanHouse(store.get(date).house);
-  if (previous.letter.sentAt) state.letter = previous.letter;
-  if (previous.takenDownAt && state.takenDownAt !== previous.takenDownAt) return;
-  // 只合并单向进度。补过时要重新拆袜和看回信，不能一并恢复这些字段。
+export function saveHouse(store, date, incoming) {
+  const previous = readHouse(store, date);
+  // 旧标签页可以继续收集纪念品，树的摆放和归盒进度沿用当前轮次。
+  const sameTree = incoming.treeCycle === previous.treeCycle;
+  const staleTree = incoming.treeCycle < previous.treeCycle ||
+    sameTree && (previous.takenDownAt && incoming.takenDownAt !== previous.takenDownAt ||
+      previous.packing && !incoming.packing);
+  const state = staleTree ? previous : incoming;
   const union = (a,b) => [...new Set([...a,...b])];
-  state.morning.presents = union(previous.morning.presents,state.morning.presents);
-  state.morning.pickleAt ||= previous.morning.pickleAt;
-  state.morning.yearAt ||= previous.morning.yearAt;
-  state.keepsakes.globe ||= previous.keepsakes.globe;
-  state.keepsakes.musicBox ||= previous.keepsakes.musicBox;
-  state.packed = union(previous.packed,state.packed);
-  state.familyHung = { ...state.familyHung, ...previous.familyHung };
-  state.places = { ...state.places, ...previous.places };
-  state.crackers = { ...state.crackers, ...previous.crackers };
-  state.visits = union(previous.visits,state.visits);
+  state.letter = previous.letter.sentAt ? previous.letter : incoming.letter;
+  state.morning.presents = union(previous.morning.presents,incoming.morning.presents);
+  state.morning.pickleAt ||= previous.morning.pickleAt || incoming.morning.pickleAt;
+  state.bedAt ||= previous.bedAt || incoming.bedAt;
+  state.morning.read ||= previous.morning.read || incoming.morning.read;
+  state.morning.stockings = union(previous.morning.stockings,incoming.morning.stockings);
+  state.boxOpened |= previous.boxOpened | incoming.boxOpened;
+  state.keepsakes.globe ||= previous.keepsakes.globe || incoming.keepsakes.globe;
+  state.keepsakes.musicBox ||= previous.keepsakes.musicBox || incoming.keepsakes.musicBox;
+  if (sameTree && !staleTree) {
+    state.morning.yearAt ||= previous.morning.yearAt;
+    state.packing ||= previous.packing;
+    state.packed = union(previous.packed,state.packed);
+    state.familyHung = { ...state.familyHung, ...previous.familyHung };
+  }
+  state.places = { ...incoming.places, ...previous.places };
+  state.crackers = { ...incoming.crackers, ...previous.crackers };
+  state.crown = state.crown ?? incoming.crown;
+  state.visits = union(previous.visits,incoming.visits);
   store.update(date, { house: cleanHouse(state) });
 }

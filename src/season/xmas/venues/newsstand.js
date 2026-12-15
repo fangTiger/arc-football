@@ -34,7 +34,6 @@ export function mount(context) {
   story.addEventListener('keydown', event => event.stopPropagation());
   context.overlay.querySelector('.newsstand-scroll')?.prepend(label);
   context.overlay.append(story);
-  let date = context.state.date;
   function sync() {
     const zh = lang() === 'zh';
     label.textContent = zh ? '圣诞特刊 · 纽约《太阳报》' : 'Christmas Edition · The Sun';
@@ -42,14 +41,12 @@ export function mount(context) {
     headline.textContent = zh ? '是的，弗吉尼娅，世上有圣诞老人' : 'Yes, Virginia, There Is a Santa Claus';
     source.textContent = zh ? '美国国会图书馆馆藏' : 'Library of Congress archive';
     close.textContent = zh ? '合上报纸' : 'Close edition';
-    label.hidden = date.getMonth() !== 11 || date.getDate() !== 24;
-    if (label.hidden && story.open) story.close();
   }
   sync();
   const off = bus.on('lang', sync);
   return {
     ...room,
-    state(next) { date = next.date; room?.state(next); sync(); },
+    state(next) { room?.state(next); },
     dispose() { off(); story.remove(); label.remove(); room?.dispose(); },
   };
 }

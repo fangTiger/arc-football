@@ -47,6 +47,5 @@ export function seasonPhase(date) {
 }
 
 export function adventDoor(date) {
-  if (seasonPhase(date) === 'off' || date.getMonth() === 10) return 0;
-  return date.getMonth() === 11 ? Math.min(24, date.getDate()) : 24;
+  return seasonPhase(date) === 'off' ? 0 : 24;
 }

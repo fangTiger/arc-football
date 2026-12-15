@@ -11,7 +11,8 @@ test('平安夜、清晨、十二日和退场按本地时间切换', async () =>
   assert.equal(at('2026-12-25T05:59').morning, true);
   assert.equal(at('2026-12-25T06:00').morning, false);
   assert.equal(at('2026-12-26T15:00').boxing, true);
-  assert.equal(at('2027-01-01T12:00').twelve, 8);
+  assert.equal(at('2026-12-15T12:00').twelve, 12);
+  assert.equal(at('2027-01-01T12:00').twelve, 12);
   assert.equal(at('2027-01-05T17:59').farewell, false);
   assert.equal(at('2027-01-05T21:00').farewell, true);
   assert.equal(at('2027-01-06T12:00').twelve, 12);

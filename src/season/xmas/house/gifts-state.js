@@ -1,10 +1,10 @@
-import { seasonPhase, twelfthDay } from '../../calendar.js';
+import { seasonPhase } from '../../calendar.js';
 import { SCORES } from '../audio/scores.js';
-import { morningReady } from './state.js';
+import { morningReady, packingTree } from './state.js';
 
 export const yearSpot = [0, 1.22, .64];
 export const cylinders = ['tannenbaum', 'deckTheHalls', 'silentNight', 'weWishYou', 'hollyAndIvy'];
-export const showPaper = (s, date) => s.morning.presents.length > 0 && seasonPhase(date) === 'christmas';
+export const showPaper = s => s.morning.presents.length > 0;
 
 export function giftTag(s, id, language) {
   const name = s.stockings[id % s.stockings.length]?.name;
@@ -12,7 +12,7 @@ export function giftTag(s, id, language) {
 }
 
 export function openGift(s, id, date) {
-  if (!morningReady(date) || s.takenDownAt || ![0, 1, 2].includes(id) || s.morning.presents.includes(id)) return false;
+  if (!morningReady(s) || seasonPhase(date) === 'off' || ![0, 1, 2].includes(id) || s.morning.presents.includes(id)) return false;
   s.morning.presents.push(id);
   if (id === 0) s.keepsakes.globe = true;
   if (id === 1) s.keepsakes.musicBox = true;
@@ -20,14 +20,14 @@ export function openGift(s, id, date) {
 }
 
 export function hangYear(s, date) {
-  if (!morningReady(date) || s.takenDownAt || !s.morning.presents.includes(2) || s.morning.yearAt) return false;
+  if (!morningReady(s) || seasonPhase(date) === 'off' || s.takenDownAt || packingTree(s) || !s.morning.presents.includes(2) || s.morning.yearAt) return false;
   s.morning.yearAt = +date;
   return true;
 }
 
-// 避开普通挂钩，十三个候选位置沿树的前半面错落排列，不受个人装饰进度影响。
-export function pickleSpot(date) {
-  const index = ((twelfthDay(date) || 13) * 7 + 1) % 13;
+// 保留原寻物路线的第一处藏点，避开普通挂钩。
+export function pickleSpot() {
+  const index = 8;
   const y = .66 + .094 * index, angle = (index % 5 - 2) * .22;
   const r = .76 * (1 - y / 2.33) ** .78 + .13;
   return [r * Math.sin(angle), y, r * Math.cos(angle)];
@@ -36,7 +36,7 @@ export function pickleSpot(date) {
 export const warmth = distance => Math.max(0, 1 - distance);
 
 export function findPickle(s, date) {
-  if (!morningReady(date) || s.takenDownAt || s.morning.pickleAt) return false;
+  if (!morningReady(s) || seasonPhase(date) === 'off' || s.takenDownAt || packingTree(s) || s.morning.pickleAt) return false;
   s.morning.pickleAt = +date;
   return true;
 }

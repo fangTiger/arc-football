@@ -361,11 +361,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   return {
     route, pose, select, enterPlace,
-    focusSeasonPoint(point) {
+    focusSeasonPoint(point, distance = 1) {
       if (locked || hud.tv()) return;
       markInput();
       district = null;
-      flyTo({ pos: [point.x + 100, point.y + 88, point.z + 115], target: point.toArray(), fov: 40 }, null);
+      flyTo({ pos: [point.x + 100 * distance, point.y + 88 * distance, point.z + 115 * distance], target: point.toArray(), fov: 40 }, null);
     },
     canEnter: id => canEnter(places[id]),
     get canRoam() { return !locked && !flight && !tour && !hud.tv(); },

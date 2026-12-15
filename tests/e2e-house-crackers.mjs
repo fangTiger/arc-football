@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
 export async function crackerScenarios({ test, open, settled, visible, screenshot }) {
-  await test('节日季 小屋：清晨拉炮、补拉、纸冠和玩具架', async page => {
-    await open(page, '?place=xmas-house&season-date=2026-12-26T12:00:00');
+  await test('节日季 小屋：编号拉炮、重看、纸冠和玩具架', async page => {
+    await open(page, '?place=xmas-house&season-date=2026-12-15T12:00:00');
     await settled(page, 'xmas-house');
     const click = name => page.locator('[data-house="' + name + '"]').first().click();
     const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')).house);
@@ -20,11 +20,14 @@ export async function crackerScenarios({ test, open, settled, visible, screensho
     await page.locator('[data-cracker=table]').click();
     await click('start');
     await page.waitForTimeout(890);
-    assert.equal(await page.locator('[data-cracker-day]').count(), 2);
+    assert.equal(await page.locator('[data-cracker-day]').count(), 12);
     assert.equal(await page.locator('[data-cracker=pull] svg').count(), 1);
     await screenshot(page, 'xmas-house-morning-cracker');
     await pull(.04);
     assert.equal(Object.keys((await save()).crackers).length, 0);
+    await pull(.3);
+    await visible(page, '[data-cracker-result="12-25"]');
+    await page.locator('[data-cracker-day="12-26"]').click();
     await pull(.3);
     await visible(page, '[data-cracker-result="12-26"]');
     const note = page.locator('.cracker-joke');
@@ -35,7 +38,6 @@ export async function crackerScenarios({ test, open, settled, visible, screensho
     await page.locator('[data-cracker=frame]').click();
     assert.equal((await save()).crown.place, 'frame');
     await page.locator('[data-cracker-day="12-25"]').click();
-    await pull(.3);
     await visible(page, '[data-cracker-result="12-25"]');
     assert.match(await page.locator('.house-goal').innerText(), /你拿到/);
     await screenshot(page, 'xmas-house-morning-cracker-gifts');

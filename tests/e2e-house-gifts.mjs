@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 export async function giftScenarios({ test, open, settled, visible, screenshot }) {
   // 测试宿主每次创建独立的浏览器上下文，按相同视口比较落点。
   let first;
-  for (const locale of ['en','zh']) await test('节日季 小屋：清晨同日寻物落点 '+locale, async page=>{
-    await open(page,'?place=xmas-house&season-date=2026-12-25T09:00:00&lang='+locale);
+  for (const locale of ['en','zh']) await test('节日季 小屋：清晨跨日寻物落点 '+locale, async page=>{
+    await open(page,'?place=xmas-house&season-date=2026-12-'+(locale==='en'?'15':'27')+'T09:00:00&lang='+locale);
     await settled(page,'xmas-house');
+    await page.locator('[data-house=bed]').first().click();
+    await visible(page,'.house-ui[data-phase=morning]');
     await page.locator('[data-house=hunt]').first().click();
     await page.locator('[data-house=start]').click();
     await page.waitForTimeout(1300);
     const spot=await page.locator('[data-gift=pickle]').boundingBox();
     assert.ok(spot && spot.width>0);
-    if (first) assert.ok(Math.hypot(spot.x-first.x,spot.y-first.y)<2,'不同语言与存档的同日落点应相同');
+    if (first) assert.ok(Math.hypot(spot.x-first.x,spot.y-first.y)<2,'不同日期、语言与存档的落点应相同');
     first=spot;
   });
   await test('节日季 小屋：清晨拆礼物、摇雪、上发条、挂年份球与寻物', async page => {
@@ -32,6 +34,8 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
     });
     await page.reload();
     await ready();
+    await action('bed').click();
+    await visible(page, '.house-ui[data-phase=morning]');
     for (let i = 0; i < 3; i++) {
       await play('gifts');
       await page.waitForTimeout(950);
@@ -102,6 +106,6 @@ export async function giftScenarios({ test, open, settled, visible, screenshot }
     assert.ok((await state()).morning.pickleAt);
     assert.match(await page.locator('.house-goal').innerText(), /luck/i);
     await page.evaluate(() => window.__debug.season('2026-12-26T07:00:00'));
-    await page.waitForFunction(() => !document.querySelector('.house-ui').hasAttribute('data-paper'));
+    assert.ok(await page.locator('.house-ui').getAttribute('data-paper') !== null);
   });
 }

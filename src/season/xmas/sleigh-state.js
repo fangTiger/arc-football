@@ -1,3 +1,4 @@
+import { seasonPhase } from '../calendar.js';
 import { watchPlace } from '../../city/footprint.js';
 import { CITY_WHALE_THRESHOLDS, ZERO } from '../../config.js';
 import { lighthouseLanding, lighthouseSeaPosition, lighthousePlacePosition } from '../../venue/lighthouse/rules.js';
@@ -18,8 +19,7 @@ export function sleighFlight(show, date, net) {
   if (!entry?.payload || !isTxHash(hash) || !Number.isSafeInteger(idx) || idx < 0) return null;
   const { kind, payload } = entry;
   const whale = kind === 'whale';
-  const evening = date.getMonth() === 11 && date.getDate() === 24 && date.getHours() >= 18;
-  if (!whale && (!evening || mediumEligible === false)) return null;
+  if (seasonPhase(date) === 'off' || !whale && mediumEligible === false) return null;
   const { amount: measured, amountUsd } = payload;
   const { from, to } = sleighParties(kind, payload);
   const amount = measured ?? (kind === 'fx.settle' ? payload.usdcOut :

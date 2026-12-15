@@ -16,6 +16,7 @@ export function mountXmasClock(options) {
   const broadcast = createClockBroadcast(options.hud.broadcast);
   const gift = createTreeGift(options.net);
   const midnight = createMidnightShow({ ...clockOptions, advent, data });
+  advent.onReplay(midnight.replay);
   const off = bus.on('lang', () => { advent.localize(); broadcast.localize(); });
   function update(now, wall) {
     const date = midnight.update(now, wall);

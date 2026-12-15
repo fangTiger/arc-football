@@ -33,13 +33,14 @@ test('季节存档保留其他字段，裁剪路径并跨标签页还原，损�
   assert.equal(readHouse(store, day(10)).litAt, 0);
 });
 
-test('十日补开、二十五日全开，酸黄瓜不挂，低枝只拨一次且支持换位', async () => {
+test('十日已全开，酸黄瓜不挂，低枝只拨一次且支持换位', async () => {
   const { cleanHouse } = await load();
-  const { openDoor, hang, doors, locked } = await import('../src/season/xmas/house/state.js');
+  const { openDoor, hang, doors } = await import('../src/season/xmas/house/state.js');
   const s = cleanHouse();
-  assert.equal(doors(day(10)), 10);
+  assert.equal(doors(day(10)), 24);
   assert.equal(doors(day(25)), 24);
-  assert.ok(!openDoor(s, 11, day(10)));
+  assert.ok(openDoor(s, 24, day(10)));
+  assert.ok(!openDoor(s, 25, day(10)));
   assert.ok(openDoor(s, 1, day(10)));
   assert.ok(openDoor(s, 23, day(25)));
   assert.ok(!hang(s, 23, 0, day(25)));
@@ -47,7 +48,6 @@ test('十日补开、二十五日全开，酸黄瓜不挂，低枝只拨一次�
   assert.ok(!hang(s, 1, 2, day(10)).paw);
   assert.equal(s.ornaments.length, 1);
   assert.equal(s.ornaments[0].slot, 2);
-  assert.ok(!locked(day(24)) && locked(new Date(2026, 11, 24, 23)));
 });
 
 test('点灯依赖两串与顶饰，断点仍待修，第二次通电直接亮', async () => {
@@ -69,7 +69,7 @@ test('点灯依赖两串与顶饰，断点仍待修，第二次通电直接亮',
   assert.ok(checklist(s, day(11)).find(item => item.id === 'power').done);
 });
 
-test('当天补挂也划掉今日清单，次日仍提示新一格，越界编号不能挂', async () => {
+test('挂一件饰品即划掉清单，换日保留进度，越界编号不能挂', async () => {
   const { cleanHouse } = await load();
   const { checklist, hang, openDoor } = await import('../src/season/xmas/house/state.js');
   const s = cleanHouse();
@@ -78,7 +78,7 @@ test('当天补挂也划掉今日清单，次日仍提示新一格，越界编�
   hang(s, 1, 2, day(10));
   const done = date => checklist(s, date).find(row => row.id === 'box').done;
   assert.ok(done(day(10)));
-  assert.ok(!done(day(11)));
+  assert.ok(done(day(11)));
 });
 
 test('损坏存档不能越过点灯条件，存储被拒绝时本页仍可复用进度', async () => {

@@ -65,7 +65,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       glass = undefined;
       back = false;
     }
-    const key = JSON.stringify([s.practiceFlake,s.snowflakes,s.bauble,s.familyHung,s.packed,s.takenDownAt,season]);
+    const key = JSON.stringify([s.practiceFlake,s.snowflakes,s.bauble,s.baublePacked,s.familyHung,s.packed,s.takenDownAt,season]);
     if (key !== previous) {
       clearDecals(meshes);
       hangCraft(scene, room.treeRoot, s, meshes);
@@ -138,6 +138,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
       });
       button(kit,'undo',local('Remove last dot','擦去最后一点'),() => { glass.dots.pop(); back = false; paint(); });
       button(kit,'hang',local('Hang on the tree','挂上树'),() => {
+        s.baublePacked = false;
         s.bauble = { ...glass, at:+date(), dots:glass.dots.slice() };
         back = false;
         save();
@@ -161,7 +162,7 @@ export function createCraft({ui,s,view,scene,room,save,refresh,audio,task,statio
     draw();
     if (open && !placed) canvas.classList.add('unfold');
     if (placed || full) {
-      goal.textContent = full ? local('All twelve snowflakes are up','十二片纸雪花都挂好了') :
+      goal.textContent = full ? local('All twelve snowflakes are saved','十二片纸雪花都保存好了') :
         local('Your snowflake is in place','雪花挂好了');
       if (!full) button(kit,'again',local('Cut another','再剪一张'),() => { reset(); refresh(); });
       button(kit,'room',local('Look around','回全屋看看'),() => station(0));

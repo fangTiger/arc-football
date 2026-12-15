@@ -1,4 +1,4 @@
-import { seasonPhase, seasonWindow, twelfthDay } from '../calendar.js';
+import { seasonPhase, seasonWindow } from '../calendar.js';
 
 export function daysMoment(date) {
   const phase = seasonPhase(date), hour = date.getHours();
@@ -10,7 +10,7 @@ export function daysMoment(date) {
     morning: phase === 'christmas' && hour < 6,
     boxing: phase === 'boxing-day',
     newYear: phase === 'new-years-day',
-    twelve: phase === 'epiphany' ? 12 : twelfthDay(date),
+    twelve: phase === 'off' ? 0 : 12,
     farewell: phase === 'twelfth-night' && hour >= 18,
     epiphany: phase === 'epiphany',
   };

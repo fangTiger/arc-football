@@ -20,12 +20,12 @@ test('清算为融冰，部署玩具确定，历史价格用最早已观测价',
     { at: start - 1, price: .4 }, { at: start + 1, price: 1 }]]]), date).map(row => [row.key, row.first, row.last]), [['USDC:EURC', 1, 1.1]]);
 });
 
-test('降临节目只列已发行，未来日期只产生锁定日期', async () => {
+test('降临节目全季显示二十四场，媒体可用性单独标记', async () => {
   const { adventScreenings } = await import('../src/cinema/advent.js');
   const entries = adventScreenings(new Date(2026, 11, 11), () => true);
   assert.equal(entries.length, 24);
   assert.equal(entries[10].episode.slug, 'ep10-approve');
-  assert.equal(entries[11].episode, undefined);
+  assert.ok(entries[11].episode.slug && entries[11].playable);
   assert.equal(entries[11].day, 12);
-  assert.equal(adventScreenings(new Date(2026, 11, 31), ep => ep.slug.startsWith('after-class')).length, 4);
+  assert.equal(adventScreenings(new Date(2026, 11, 31), ep => ep.slug.startsWith('after-class')).filter(row => row.playable).length, 4);
 });

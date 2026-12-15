@@ -32,13 +32,14 @@ test('鲸级沿用灯塔档位与落点，保留原始交易字段', async () =>
   }
 });
 
-test('中档在当地平安夜十八时起触发，拒绝热身、回填和无引用样本', async () => {
+test('中档在节日季随时触发，拒绝热身、回填和无引用样本', async () => {
   const { sleighFlight } = await import('../src/season/xmas/sleigh-state.js');
   const cadence = createAdaptiveSpectacles();
   cadence.observe(raw, 100);
   const show = cadence.take(100);
-  assert.equal(sleighFlight(show, new Date(+late - 1), net), null);
-  assert.equal(sleighFlight(show, new Date(2026, 11, 25), net), null);
+  assert.equal(sleighFlight(show, new Date(2026, 11, 15), net)?.deer, 1);
+  assert.equal(sleighFlight(show, new Date(2026, 11, 25), net)?.deer, 1);
+  assert.equal(sleighFlight(show, new Date(2027, 0, 7), net), null);
   const flight = sleighFlight(show, late, net);
   assert.equal(flight.deer, 1);
   assert.equal(flight.landing.place, 'stadium');

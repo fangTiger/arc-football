@@ -5,7 +5,7 @@ const load = () => import('../src/season/xmas/house/hearth/mantel-state.js');
 const eve = new Date(2026, 11, 24, 22, 59);
 const morning = new Date(2026, 11, 25, 7);
 
-test('六个挂钩不重复占用，名字按字裁剪，平安夜二十三时以后不能增删改', async () => {
+test('六个挂钩不重复占用，名字按字裁剪，季内任意时刻均可增删改', async () => {
   const { cleanMantel, hangStocking, takeStocking } = await load();
   const s = cleanMantel({});
   const sock = { name: '  小雨和大雪123456🌲尾', fabric: 'cable' };
@@ -16,12 +16,12 @@ test('六个挂钩不重复占用，名字按字裁剪，平安夜二十三时�
   assert.ok(!hangStocking(s, { ...sock, hook: 1 }, eve));
   assert.ok(hangStocking(s, { ...sock, name: 'Alex', hook: 1 }, eve, 1));
   assert.equal(s.stockings.length, 6);
-  const locked = new Date(2026, 11, 24, 23);
-  assert.ok(!takeStocking(s, 1, locked));
-  assert.ok(!hangStocking(s, { ...sock, hook: 1 }, locked, 1));
+  const late = new Date(2026, 11, 24, 23);
+  assert.ok(hangStocking(s, { ...sock, hook: 1 }, late, 1));
+  assert.ok(takeStocking(s, 5, late));
   assert.ok(takeStocking(s, 1, eve));
-  assert.ok(!hangStocking(s, { ...sock, hook: 1 }, locked));
-  assert.ok(hangStocking(s, { ...sock, hook: 1 }, eve, 2));
+  assert.ok(hangStocking(s, { ...sock, hook: 1 }, late));
+  assert.ok(!hangStocking(s, { ...sock, hook: 2 }, eve, 1));
   assert.equal(s.stockings.length, 5);
 });
 
@@ -30,34 +30,32 @@ test('清晨缺少长袜或点心各自有替代，拆袜内容固定且重访�
   const s = cleanMantel({});
   assert.equal(stockingsFor(s, false).length, 0);
   assert.equal(stockingsFor(s, true)[0].fabric, 'plain');
-  assert.equal(plateFor(s, morning, true), 'note');
+  assert.equal(plateFor(s, true), 'note');
   assert.ok(!unpackStocking(s, 0, eve));
+  s.bedAt = +eve;
   assert.ok(!unpackStocking(s, 2, morning));
-  assert.ok(unpackStocking(s, 0, morning));
+  assert.ok(unpackStocking(s, 0, eve));
   assert.ok(!unpackStocking(cleanMantel(s), 0, morning));
   assert.deepEqual(contents, ['cane', 'top', 'walnut', 'coins', 'orange']);
   const withSock = cleanMantel({ stockings: [{ name: 'Cora', hook: 3, fabric: 'felt' }] });
   assert.equal(stockingsFor(withSock, true)[0].name, 'Cora');
-  assert.equal(plateFor(withSock, morning, true), 'note');
+  assert.equal(plateFor(withSock, true), 'note');
 });
 
-test('十八点开盘，美式选三块，英式无需选，次日留痕，二十六日收走，封炉只能一次', async () => {
+test('季内随时可放点心，美式选三块，英式无需选，清晨留痕，封炉只能一次', async () => {
   const { cleanMantel, serve, plateFor, bank } = await load();
   const s = cleanMantel({});
   const early = new Date(2026, 11, 24, 17, 59);
-  assert.ok(!bank(s, early));
-  assert.ok(!serve(s, 'uk', [], early));
-  assert.equal(plateFor(s, eve, false), 'empty');
+  assert.equal(plateFor(s, false), 'empty');
   assert.ok(!serve(s, 'us', [2, 1], eve));
   assert.ok(serve(s, 'us', [2, 1, 2], eve));
-  assert.equal(plateFor(s, eve, false), 'us');
-  assert.equal(plateFor(s, morning, true), 'us-traces');
-  assert.ok(serve(s, 'uk', [], eve));
-  assert.ok(bank(s, eve));
+  assert.equal(plateFor(s, false), 'us');
+  assert.equal(plateFor(s, true), 'us-traces');
+  assert.ok(serve(s, 'uk', [], early));
+  assert.ok(bank(s, early));
   assert.ok(!bank(s, eve));
-  assert.ok(!serve(s, 'us', [1, 2, 1], morning));
-  assert.equal(plateFor(cleanMantel(s), morning, true), 'uk-traces');
-  assert.equal(plateFor(s, new Date(2026, 11, 26), true), '');
+  assert.equal(plateFor(cleanMantel(s), true), 'uk-traces');
+  assert.equal(plateFor(s, true), 'uk-traces');
 });
 
 test('损坏存档移除重复挂钩、越界点心和无效拆袜记录，保留回信已读', async () => {

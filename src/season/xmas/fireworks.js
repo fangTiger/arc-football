@@ -83,6 +83,7 @@ export function createFireworks(scene, launchpad) {
   }
 
   return {
+    target: new THREE.Vector3(bargeX, 135, bargeZ),
     visible(set) { hull.visible = set; },
     shoot(count, mix, local = false) {
       if (!(count > 0)) return;

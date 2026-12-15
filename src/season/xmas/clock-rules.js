@@ -3,7 +3,7 @@ import { adventDoor, seasonWindow } from '../calendar.js';
 export function doorStatus(day, date) {
   const available = adventDoor(date);
   if (!Number.isInteger(day) || day < 1 || day > available) return 'locked';
-  return date.getMonth() === 11 && day === date.getDate() ? 'today' : 'past';
+  return date.getMonth() === 11 && day === date.getDate() ? 'today' : 'available';
 }
 
 // 每个偏移只选一处代表城市，南半球采用跨年当日的夏令偏移。
@@ -25,6 +25,13 @@ const RELAY = [
 
 export const relayMidnights = year => RELAY.map(([offset, city, zh]) =>
   ({ offset, city, zh, at: Date.UTC(year + 1, 0, 1) - offset * 60_000 }));
+
+// 点播用独立的十秒倒数，预留完整钟声和《静夜》的演奏时间。
+export function replayShow(kind, duration) {
+  const length = kind === 'christmas' ? 60_000 : kind === 'new-year' ? 30_000 : 0;
+  if (duration < 0 || duration >= length) return;
+  return { kind, elapsed: duration - 10_000, replay: true };
+}
 
 export function localShow(date) {
   const { year } = seasonWindow(date);

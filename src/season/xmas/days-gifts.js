@@ -95,7 +95,7 @@ export function createChristmasGifts({ scene, hud, target }) {
   return {
     pick,
     update(moment, eligible, classifications) {
-      root.visible = moment.christmas;
+      root.visible = moment.twelve > 0;
       card.hidden = !expanded || label.hidden;
       if (!root.visible) { if (expanded) toggle(); return; }
       sources = classifications;

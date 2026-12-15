@@ -29,7 +29,6 @@
 .pack-recap button { background:var(--pine); color:#fff4d8 }
 .house-ui:has(.pack-recap) .house-list { display:none }
 .house-ui .pack-kit,.house-ui .pack-family { touch-action:pan-y }
-.house-list [data-house=replay] { min-height:48px; height:auto; line-height:1.2 }
 .house-list button i { flex:none }
 @media(max-width:700px) {
   .house-ui[data-task=takedown] .house-list { display:none }

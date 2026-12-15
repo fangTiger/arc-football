@@ -6,27 +6,21 @@ import { createCat } from '../src/season/xmas/house/cat.js';
 const date = (day, hour = 0) => new Date(2026, 11, day, hour);
 const load = () => import('../src/season/xmas/house/sofa/cracker-state.js');
 
-test('十二日拉炮按本地日期逐日开放，跨年按日号定大头，补拉与当天的内容一致', async () => {
+test('十二只拉炮季内随时可拉，纸条和大头由序号固定，旧键仍可读', async () => {
   const { crackerDays, pullCracker } = await load();
   const s = { crackers: {} };
-  assert.equal(crackerDays(date(24, 23)).length, 0);
-  assert.equal(crackerDays(date(37)).length, 0);
-  const all = crackerDays(date(36, 23));
+  const all = crackerDays(date(15));
   assert.equal(all.length, 12);
-  for (const [i, entry] of all.entries()) {
-    const today = date(25 + i), list = crackerDays(today);
-    assert.equal(list.length, i + 1);
-    assert.equal(entry.key, list.at(-1).key);
-    assert.equal(entry.mine, !!(today.getDate() % 2));
-    assert.ok(!pullCracker(s, date(24 + i, 23), entry.key));
-    const opened = pullCracker(s, date(36, 23), entry.key);
-    assert.equal(opened.en, list.at(-1).en);
-    assert.equal(opened.zh, list.at(-1).zh);
-    assert.equal(s.crackers[entry.key], +date(36, 23));
-    assert.ok(!pullCracker(s, date(36, 23), entry.key));
+  assert.deepEqual(all, crackerDays(date(37)));
+  for (const entry of all) {
+    assert.equal(entry.mine, entry.index % 2 === Number(entry.index >= 7));
+    const opened = pullCracker(s, date(15), entry.key);
+    assert.equal(opened?.en, entry.en);
+    assert.equal(s.crackers[entry.key], +date(15));
+    assert.ok(!pullCracker(s, date(36), entry.key));
   }
-  assert.ok(!pullCracker({ crackers: {} }, date(37), '01-05'));
-  assert.ok(!pullCracker(s, date(36), '12-32'));
+  assert.ok(!pullCracker({ crackers: {} }, date(38), '01-05'));
+  assert.ok(!pullCracker(s, date(15), '12-32'));
   assert.equal(Object.keys(s.crackers).length, 12);
 });
 

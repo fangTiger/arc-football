@@ -23,15 +23,16 @@ export function createAdventProgram({ program, context, play, state, hearth }) {
     entry.textContent = local('炉火频道', 'Yule Log Channel');
     const format = new Intl.DateTimeFormat(lang(), { month: 'short', day: 'numeric' });
     const year = date.getFullYear() - Number(date.getMonth() === 0);
-    doors.replaceChildren(...adventScreenings(date).map(({ day, episode }) => {
+    doors.replaceChildren(...adventScreenings(date).map(({ day, episode, playable }) => {
       const label = format.format(new Date(year, 11, day));
       const item = el('li');
-      if (episode) {
+      if (playable) {
         const pick = button('', () => play(episode), 'cinema-advent-episode');
         pick.append(el('time', '', label), el('span', '', episode.title[lang()]));
         item.append(pick);
       } else {
-        item.append(el('time', 'cinema-advent-locked', label));
+        item.append(el('time', '', label), el('span', '', episode.title[lang()]),
+          el('small', '', local('暂无片源', 'Media unavailable')));
       }
       item.dataset.day = day;
       return item;

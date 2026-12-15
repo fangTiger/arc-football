@@ -449,7 +449,7 @@ try {
     },
   });
 
-  await test('节日季：钟楼过去与今日的门可开，未来没有预告', async page => {
+  await test('节日季：钟楼降临门和十二日格任意开放', async page => {
     await open(page, '?place=map&focus=clock&season-date=2026-12-15&lang=zh');
     const calendar = page.getByRole('button', { name: '降临节日历', exact: true });
     await calendar.click();
@@ -457,20 +457,44 @@ try {
     await dialog.waitFor();
     assert.equal(await dialog.locator('.xmas-door').count(), 24);
     const future = dialog.locator('[data-door="16"]');
-    assert.ok(await future.isDisabled());
-    assert.match(await future.getAttribute('aria-label'), /未开放/);
-    assert.ok(!(await future.getAttribute('title')));
+    assert.ok(await future.isEnabled());
+    await future.click();
     await dialog.locator('[data-door="15"]').click();
     assert.match(await dialog.locator('.xmas-door-detail').textContent(), /合约地址/);
     await dialog.locator('[data-door="1"]').click();
     assert.match(await dialog.locator('.xmas-door-detail a').getAttribute('href'), /ep01-arc-basics/);
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')).doors), [1, 15]);
-    await screenshot(page, 'xmas-advent');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('arc-xmas-2026')).doors), [1, 15, 16]);
+    await screenshot(page, 'xmas-unlock-advent');
+    await dialog.getByRole('button', { name: '关闭' }).click();
+    await page.getByRole('button', { name: '十二日圣诞', exact: true }).click();
+    assert.equal(await dialog.locator('[data-twelve]:enabled').count(), 12);
+    await dialog.locator('[data-twelve="12"]').click();
+    assert.match(await dialog.locator('.xmas-twelve-detail').innerText(), /十二位鼓手/);
+    await screenshot(page, 'xmas-unlock-twelve');
     await dialog.getByRole('button', { name: '关闭' }).click();
     await page.getByRole('button', { name: '节日', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
     assert.equal(await calendar.count(), 0);
   });
+
+  await test('节日季：钟楼两场午夜演出随时点播', async page => {
+    for (const [label, kind] of [['Watch Silent Night now','christmas'], ['Watch New Year now','new-year']]) {
+      await open(page, '?place=map&focus=clock&season-date=2026-12-15T12:00:00&lang=en');
+      await settled(page, 'map');
+      const before = await page.evaluate(() => window.__debug.season().date.toISOString());
+      await page.getByRole('button', { name: label, exact: true }).click();
+      const replay = page.locator('.xmas-midnight[data-replay][data-show="'+kind+'"]');
+      await replay.waitFor();
+      await replay.and(page.locator('[data-stage="midnight"]')).waitFor({timeout:18000});
+      assert.match(await replay.innerText(), /Replay/);
+      await page.locator('.city-flying').waitFor({state:'hidden'});
+      await page.waitForTimeout(kind === 'christmas' ? 750 : 1150);
+      await screenshot(page, 'xmas-unlock-replay-'+kind);
+      await replay.waitFor({state:'hidden', timeout:55000});
+      assert.equal(await page.evaluate(() => window.__debug.season().date.toISOString()), before);
+      assert.equal(await page.locator('.xmas-plaques summary').count(),0);
+    }
+  }, {reducedMotion:'no-preference'});
 
   await test('节日季：平安夜零时倒数、星闪和已核实的圣诞第一块', async page => {
     await open(page, '?place=map&focus=clock&season-date=2026-12-24T23:59:50&lang=zh');
@@ -570,6 +594,8 @@ try {
     await page.evaluate(() => window.__debug.season('2026-12-26T15:00'));
     await page.waitForFunction(() => window.__debug.xmasDays?.().blocks === 216);
     assert.ok(boxingReads <= before + 2, '切换日期后复用会话块数');
+    await page.getByRole('button', { name: 'Thank you, night shift' }).press('Escape');
+    await page.locator('.xmas-thanks-card').waitFor({state:'hidden'});
     await page.keyboard.press('Escape');
     await page.waitForURL(url => !url.searchParams.has('focus'));
     await page.evaluate(() => window.__debug.weather('rain'));
@@ -626,7 +652,7 @@ try {
     await calendar.click();
     const grid = page.locator('.xmas-twelve-grid');
     assert.equal(await grid.locator('button').count(), 12);
-    assert.ok(await grid.locator('[data-twelve="9"]').isDisabled());
+    assert.ok(await grid.locator('[data-twelve="9"]').isEnabled());
     assert.equal(await grid.locator('[data-twelve="8"]').isEnabled(), true);
     await screenshot(page, 'xmas-f-twelve-calendar');
     await page.locator('.xmas-advent .xmas-close').click();
@@ -739,11 +765,12 @@ try {
     const program = page.locator('.cinema-advent');
     await program.waitFor();
     assert.equal(await program.getByRole('heading', { name: 'Advent Screenings' }).count(), 1);
-    assert.equal(await program.locator('[data-day="16"] button').count(), 0);
+    assert.equal(await program.locator('[data-day]').count(), 24);
+    assert.equal(await program.locator('[data-day="16"] button').count(), 1);
     assert.match(await program.locator('[data-day="16"]').textContent(), /Dec 16/);
     assert.equal(await program.locator('[data-day="7"] button').count(), 1);
     await page.waitForFunction(() => window.__debug.xmasInterior?.().visible);
-    await screenshot(page, 'xmas-h-advent-screenings');
+    await screenshot(page, 'xmas-unlock-cinema');
     await program.getByRole('button', { name: 'Yule Log Channel' }).click();
     await settled(page, 'xmas-house');
     await visible(page, '.house-ui[data-station="6"]');

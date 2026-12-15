@@ -5,8 +5,8 @@ import { parts } from './room-parts.js';
 import { drawHeirloom } from './tree/ornaments.js';
 import { drawBauble, drawFlake, decal, clearDecals } from './craft/art.js';
 import { yearSpot } from './gifts-state.js';
-import { familyItems, inventory, closeBox, packItem, recap, stage } from './packing.js';
-import { canTakeDown } from './state.js';
+import { boxedItems, familyItems, hangBoxedItem, inventory, beginPacking, closeBox, rebuildTree, packItem, recap, stage } from './packing.js';
+import { packingTree } from './state.js';
 import './takedown.css';
 
 const local = (en,zh) => lang() === 'zh' ? zh : en;
@@ -89,37 +89,47 @@ function packedRoom(scene,tree) {
   };
 }
 
-export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refresh,audio,storage,exit,task}) {
+export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refresh,audio,storage,exit,task,station}) {
   const box = packedRoom(scene,room.treeRoot), pins = [];
   const projected = new Vector3();
   let last, year;
   function family() {
     const kit = node(ui,'section',null,'house-kit pack-family');
-    node(kit,'h3',local('Our family','我们家的')+' · '+s.family.year);
-    node(kit,'p',s.family.stockings.join(' · '));
-    const grid = node(kit,'div',null,'pack-grid');
-    for (const item of familyItems(s.family)) {
-      const b = node(grid,'button');
-      b.dataset.family = item.id;
-      b.disabled = !!s.familyHung[item.id];
-      b.setAttribute('aria-label',item.art.cuts ? local('Paper snowflake','纸雪花') : item.art.text || local('Bauble','年份球'));
-      thumbnail(b,item);
-      b.onclick = () => {
-        if (s.familyHung[item.id] || canTakeDown(date())) return;
-        s.familyHung[item.id] = +date();
-        audio.play(item.art.cuts ? 'paper' : 'glass');
-        save();
-        refresh();
-      };
+    function tray(heading, items, hang) {
+      if (!items.length) return;
+      node(kit,'h3',heading);
+      const grid = node(kit,'div',null,'pack-grid');
+      for (const item of items) {
+        const b = node(grid,'button');
+        b.dataset.family = item.id;
+        b.disabled = !!s.familyHung[item.id];
+        b.setAttribute('aria-label',item.art.cuts ? local('Paper snowflake','纸雪花') : item.art.text || local('Bauble','年份球'));
+        thumbnail(b,item);
+        b.onclick = () => {
+          if (!hang(item.id)) return;
+          audio.play(item.art.cuts ? 'paper' : 'glass');
+          save();
+          refresh();
+        };
+      }
+    }
+    tray(local('Packed this season','本季归盒'), boxedItems(s), id => hangBoxedItem(s,id,date()));
+    if (s.family) {
+      node(kit,'p',s.family.stockings.join(' · '));
+      tray(local('Our family','我们家的')+' · '+s.family.year, familyItems(s.family), id => {
+        if (s.familyHung[id] || packingTree(s)) return false;
+        s.familyHung[id] = +date();
+        return true;
+      });
     }
     button(kit,'back',local('All heirlooms','返回饰品盒'),()=>task('box'));
-    ui.querySelector('.house-goal').textContent = local('Choose a keepsake to hang again','挑一件去年的纪念品，再挂上树');
+    ui.querySelector('.house-goal').textContent = local('Choose a keepsake to hang again','挑一件纪念品，再挂上树');
   }
   function memories() {
     const {visits,heirlooms,flakes,best,sentAt} = recap(s);
     const sheet = node(ui,'article',null,'pack-recap');
-    node(sheet,'small',local('Twelfth Night','第十二夜'));
-    node(sheet,'h2','Christmas '+year);
+    node(sheet,'small',local('Our Christmas','个人回顾'));
+    node(sheet,'h2',local('Christmas '+year,year+' 年圣诞'));
     node(sheet,'p',local('You spent '+visits+(visits===1?' day':' days')+' in the house.','你在小屋里度过了 '+visits+' 天。'));
     node(sheet,'p',local('You hung '+heirlooms+' heirloom'+(heirlooms===1?'':'s')+' and cut '+flakes+' paper snowflake'+(flakes===1?'':'s')+'.',
       '挂了 '+heirlooms+' 件传家饰品，剪了 '+flakes+' 片纸雪花。'));
@@ -130,7 +140,14 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
       node(sheet,'p',local('Your letter flew up the chimney on '+d.toLocaleDateString('en-GB',{month:'long',day:'numeric'})+'.',
         '你的信在 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日飞上了烟囱。'));
     }
-    node(sheet,'em',local('See you next Christmas.','明年圣诞见。'));
+    if (s.takenDownAt) button(sheet,'rebuild',local('Rebuild the tree','重新装树'),()=>{
+      if (rebuildTree(storage,s,date())) {
+        last = null;
+        view.style = s.lights.style;
+        station(0);
+      }
+    });
+    else button(sheet,'keep-decorating',local('Back to the room','回客厅'),()=>station(0));
     button(sheet,'farewell',local('Back to the city','回到城里'),()=>exit());
   }
   function update() {
@@ -189,13 +206,25 @@ export function createTakedown({ui,scene,room,camera,fir,s,date,view,save,refres
     room.treeRoot.visible = !s.takenDownAt;
     box.sync(s.takenDownAt && year);
     if (view.help) return;
-    if (view.task === 'family' && s.family) return family();
-    if (view.task !== 'takedown') return;
-    const step = stage(s);
+    if (view.task === 'family') return family();
+    if (view.task !== 'takedown' && view.task !== 'recap') return;
     const goal = ui.querySelector('.house-goal');
-    if (step === 'recap') { goal.hidden=true; return memories(); }
+    if (view.task === 'recap' || s.takenDownAt) { goal.hidden=true; return memories(); }
+    if (!packingTree(s)) {
+      const prompt = node(ui,'section',null,'pack-recap');
+      prompt.setAttribute('role','group');
+      node(prompt,'h2',local('Take down the tree?','要撤下圣诞树吗？'));
+      node(prompt,'p',local('You can decorate again and keep your keepsakes.','纪念品会保留，你也可以重新装树。'));
+      button(prompt,'confirm',local('Start packing','确认撤树'),()=>{
+        if (beginPacking(s,date())) save();
+        refresh();
+      });
+      button(prompt,'cancel',local('Keep the tree up','继续保留圣诞树'),()=>station(1));
+      return;
+    }
+    const step = stage(s);
     const kit = node(ui,'section',null,'house-kit pack-kit');
-    node(kit,'h3',local('Twelfth Night','第十二夜'));
+    node(kit,'h3',local('Pack the tree','收起圣诞树'));
     const items = inventory(s);
     const grid = node(kit,'div',null,'pack-grid pack-original');
     const compartments = Array.from({length:24},(_,i)=>node(grid,'span',String(i+1)));

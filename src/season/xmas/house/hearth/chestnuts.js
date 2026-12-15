@@ -1,5 +1,4 @@
 import { lang } from '../../../../i18n.js';
-import { seasonPhase } from '../../../calendar.js';
 import { burntAt, goldenAt, maxHeat, practiceBatch, recordBatch, roastResults, scoreCut, tossAt } from './chestnuts-state.js';
 import './chestnuts.css';
 
@@ -14,7 +13,7 @@ function add(parent, tag, cls, text = '') {
   return el;
 }
 
-export function createChestnuts({ ui, s, view, date, save, audio, signal }) {
+export function createChestnuts({ ui, s, view, save, audio, signal }) {
   let batch, root, pan, goal, pointer, nuts, prior, last, drag;
   const active = () => root?.isConnected && !view.help && view.task === 'chestnuts';
   const cue = () => tossAt(batch.seconds) & ~batch.tosses;
@@ -138,7 +137,7 @@ export function createChestnuts({ ui, s, view, date, save, audio, signal }) {
     goal = ui.querySelector('.house-goal');
     root = add(ui, 'section', 'house-roast');
     root.classList.toggle('practice', batch.practice);
-    root.classList.toggle('holly', ['christmas-eve','christmas'].includes(seasonPhase(date())));
+    root.classList.add('holly');
     add(root, 'div', 'roast-ribbon', batch.practice ? local('Practice pan','练习锅') :
       local('Personal best ','个人最好成绩 ') + s.chestnuts.bestGolden + '/6');
     pan = add(root, 'div', 'roast-pan');

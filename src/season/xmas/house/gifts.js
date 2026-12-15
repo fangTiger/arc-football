@@ -5,7 +5,7 @@ import { SCORES } from '../audio/scores.js';
 import { parts } from './room-parts.js';
 import { decal, drawBauble } from './craft/art.js';
 import { drawHeirloom } from './tree/ornaments.js';
-import { canTakeDown } from './state.js';
+import { packingTree } from './state.js';
 import { cylinders, angleDelta, createMovement, giftTag, openGift, hangYear, showPaper,
   yearSpot, pickleSpot, findPickle, warmth } from './gifts-state.js';
 import { createSnow, drawBox, drawGlobe } from './keepsakes.js';
@@ -74,7 +74,8 @@ function paperBalls(root) {
 export function createGifts({ ui, s, view, room, scene, camera, date, task, station, refresh, save, audio, signal }) {
   const root = new Group(), mantel = new Group(), pins = [], point = new Vector3();
   scene.add(mantel);
-  room.treeRoot.add(root);
+  scene.add(root);
+  root.position.copy(room.treeRoot.position);
   const presents = createPresents(root), paper = paperBalls(root);
   const pickle = decal(root,'glass-pickle',.13,.13,128,c => drawHeirloom(c,23));
   // 酸黄瓜要藏在松针里：贴图材质不受光照，压暗成深绿并缩小，靠冷热铃声去找
@@ -114,13 +115,13 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
         map.needsUpdate = true;
       }
     }
-    root.visible = view.morning && !s.takenDownAt;
-    const ready = root.visible && !canTakeDown(date());
+    root.visible = view.morning;
+    const ready = root.visible;
     presents.forEach((box,i) => { box.visible = ready && !s.morning.presents.includes(i); });
-    paper.visible = ready && showPaper(s,date());
+    paper.visible = ready && showPaper(s);
     ui.toggleAttribute('data-paper',paper.visible);
-    pickle.visible = ready && !s.morning.pickleAt;
-    pickle.position.fromArray(pickleSpot(date()));
+    pickle.visible = ready && !s.takenDownAt && !packingTree(s) && !s.morning.pickleAt;
+    pickle.position.fromArray(pickleSpot());
     glass.visible = !!s.morning.yearAt && !s.packed.includes('year');
     // 盖盒只收树上的物件。留在壁炉架上的两件礼物仍可取用。
     mantel.visible = view.morning || !!s.takenDownAt;
@@ -136,7 +137,8 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
   }
   function chooseBox(goal) {
     const allOpen = s.morning.presents.length === 3;
-    goal.textContent = allOpen && !s.morning.yearAt ? local('Hang the year bauble on the tree','把年份玻璃球挂上树') :
+    const canHang = !s.takenDownAt && !packingTree(s);
+    goal.textContent = allOpen && !s.morning.yearAt && canHang ? local('Hang the year bauble on the tree','把年份玻璃球挂上树') :
       allOpen ? local('Your keepsakes are on the mantel','纪念品已经摆上壁炉架') :
       local('Choose a parcel beneath the tree','挑一个树下的礼盒');
     const tray = node(ui,'section','tray');
@@ -164,13 +166,14 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
       art(stage,'reveal',draw);
       node(stage,'h2','name',title(i));
       if (i < 2) button(stage,'use',i ? local('Wind it','上发条') : local('Shake it','摇一摇'),() => task(keys[i]));
-      else if (!s.morning.yearAt) button(stage,'hang',local('Hang on the tree','挂到树上'),() => {
+      else if (!s.morning.yearAt && !s.takenDownAt && !packingTree(s)) button(stage,'hang',local('Hang on the tree','挂到树上'),() => {
         if (!hangYear(s,date())) return;
         selected = undefined;
         commit('glass');
       });
       goal.textContent = i < 2 ? local('It will stay on your mantel','以后在壁炉架上也能找到它') :
-        s.morning.yearAt ? local('Hanging on your tree','已经挂到树上') : local('A little piece of this year','留下这一年的纪念');
+        s.morning.yearAt && !s.packed.includes('year') ? local('Hanging on your tree','已经挂到树上') :
+          local('A little piece of this year','留下这一年的纪念');
     } else {
       const label = giftTag(s,i,lang());
       const parcel = node(stage,'div','parcel');
@@ -330,7 +333,7 @@ export function createGifts({ ui, s, view, room, scene, camera, date, task, stat
     } else if (ready && view.task === 'hunt') {
       goal.textContent = s.morning.pickleAt ? local('You found it! Good luck this year.','你找到了！今年的好运归你。') :
         local('Listen for a brighter ring among the branches','在枝叶间移动，铃声越清脆就越近');
-      if (!s.morning.pickleAt) {
+      if (pickle.visible) {
         const b = pin(button(ui,'pickle','',() => { if (findPickle(s,date())) commit('bell'); }),pickle);
         b.setAttribute('aria-label',local('Glass pickle','玻璃酸黄瓜'));
       }

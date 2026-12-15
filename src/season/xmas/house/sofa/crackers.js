@@ -81,14 +81,14 @@ function tension(source, meter, audio, snap) {
       meter.value = 0;
     };
   };
-  // 键盘激活与拖到头走相同的日期、重复检查。
+  // 键盘激活与拖到头走相同的编号与重复检查。
   source.onclick = e => { if (!e.detail && !e.pointerType) snap(); };
 }
 
 export function createCrackers({ scene, room, ui, view, s, save, date, refresh, audio, storage, station, camera, task }) {
   const models = crackerModels(scene, room.cat);
   const point = new Vector3();
-  let selected, today, popped, hit;
+  let selected, popped, hit;
 
   function update() {
     if (!hit) return;
@@ -150,16 +150,15 @@ export function createCrackers({ scene, room, ui, view, s, save, date, refresh, 
   }
 
   function render() {
-    const days = crackerDays(date()), last = days.at(-1);
-    const active = view.morning || !!(s.takenDownAt && last);
-    const available = days.findLast(d => !s.crackers[d.key]);
-    models.sync(s, active, available);
-    if (view.task !== 'crackers' || today !== last?.key) {
-      selected = today = last?.key;
+    const days = crackerDays(date());
+    const available = days.find(d => !s.crackers[d.key]);
+    models.sync(s, days.length > 0, available);
+    if (view.task !== 'crackers') {
+      selected = undefined;
       popped = false;
     }
     hit = null;
-    if (!active || !last || view.help) return;
+    if (!days.length || view.help) return;
     if (!view.task && available && [0,5].includes(view.station)) {
       hit = append(ui, 'button', 'cracker-hit');
       hit.dataset.cracker = 'table';
@@ -170,17 +169,17 @@ export function createCrackers({ scene, room, ui, view, s, save, date, refresh, 
     if (view.task !== 'crackers') return;
     room.station(7);
     const goal = ui.querySelector('.house-goal'), panel = append(ui, 'section', 'cracker-table');
-    const day = days.find(d => d.key === selected) ?? last;
+    const day = days.find(d => d.key === selected) ?? available ?? days[0];
     const calendar = append(panel, 'div', 'cracker-calendar');
     for (const item of days) {
-      const dateLabel = (lang() === 'zh' ? (item.index < 7 ? '12月' : '1月') : (item.index < 7 ? 'Dec ' : 'Jan ')) + Number(item.key.slice(3));
-      const button = append(calendar, 'button', '', (s.crackers[item.key] ? '✓ ' : '') + dateLabel);
+      const label = local('No. ', '第 ') + (item.index + 1) + local('', ' 只');
+      const button = append(calendar, 'button', '', (s.crackers[item.key] ? '✓ ' : '') + label);
       button.dataset.crackerDay = item.key;
       button.setAttribute('aria-pressed', String(item.key === day.key));
       button.onclick = () => { selected = item.key; refresh(); };
     }
     if (s.crackers[day.key]) return reveal(day, panel, goal);
-    goal.textContent = local('Pull today’s cracker together','和对面一起拉响今天的拉炮');
+    goal.textContent = local('Pull the cracker together','和对面一起拉响这只拉炮');
     const source = append(panel, 'button', 'cracker-pull');
     source.dataset.cracker = 'pull';
     source.setAttribute('aria-label', local('Hold the left end and pull all the way left','按住拉炮左端，向左拉到底'));
@@ -192,6 +191,7 @@ export function createCrackers({ scene, room, ui, view, s, save, date, refresh, 
     tension(source, meter, audio, () => {
       // 另一标签页可能已经拉过同一只。
       const stamp = storage.get(date()).house?.crackers?.[day.key];
+      selected = day.key;
       if (stamp) { s.crackers[day.key] = stamp; return refresh(); }
       if (!pullCracker(s, date(), day.key)) return;
       audio.play('cracker');

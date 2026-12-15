@@ -1,6 +1,6 @@
 import { seasonWindow } from '../../calendar.js';
 import { readHouse, saveHouse } from './save.js';
-import { canTakeDown } from './state.js';
+import { canTakeDown, packingTree } from './state.js';
 import { cleanCraft } from './craft/state.js';
 
 function cleanBox(raw) {
@@ -18,17 +18,55 @@ export function keepFamily(store,s,date) {
   return true;
 }
 
+export function beginPacking(s,date) {
+  if (!canTakeDown(date) || s.takenDownAt || packingTree(s)) return false;
+  s.packing = true;
+  return true;
+}
+
 export function closeBox(store,s,date) {
   // 另一个标签页已经收好树时，直接重看那次回顾，避免覆盖保留的原作。
   const saved = readHouse(store,date);
-  if (saved.takenDownAt) {
+  if (saved.takenDownAt || saved.treeCycle !== s.treeCycle) {
     Object.assign(s,saved);
     return false;
   }
-  if (stage(s) !== 'close' || !keepFamily(store,s,date)) return false;
+  if (!packingTree(s) || stage(s) !== 'close' || !keepFamily(store,s,date)) return false;
   s.takenDownAt = +date;
   s.plugged = s.on = false;
   saveHouse(store,date,s);
+  return true;
+}
+
+export function rebuildTree(store,s,date) {
+  const saved = readHouse(store,date);
+  if (!canTakeDown(date) || !saved.takenDownAt) return false;
+  const storeFlake = flake => flake?.place === 'tree' ? { ...flake, place: 'box' } : flake;
+  Object.assign(s, saved, {
+    treeCycle: saved.treeCycle + 1, takenDownAt: 0, packing: false, packed: [],
+    ornaments: [], familyHung: {}, pawed: false, lights: { style: 'warm', path: [] },
+    topper: null, litAt: 0, plugged: false, on: false, bulbFixed: false,
+    morning: { ...saved.morning, yearAt: 0 }, baublePacked: !!saved.bauble,
+    practiceFlake: storeFlake(saved.practiceFlake), snowflakes: saved.snowflakes.map(storeFlake),
+  });
+  saveHouse(store,date,s);
+  return true;
+}
+
+export function boxedItems(s) {
+  const items = s.snowflakes.flatMap((art,i) => art.place === 'box' ? [{id:'sf'+i,art}] : []);
+  if (s.practiceFlake?.place === 'box') items.unshift({id:'practice',art:s.practiceFlake});
+  if (s.baublePacked && s.bauble) items.push({id:'glass',art:s.bauble});
+  return items;
+}
+
+export function hangBoxedItem(s,id,date) {
+  if (s.takenDownAt || packingTree(s)) return false;
+  const item = boxedItems(s).find(item => item.id === id);
+  if (!item) return false;
+  item.art.at = +date;
+  if (id === 'glass') s.baublePacked = false;
+  else item.art.place = 'tree';
   return true;
 }
 
@@ -49,7 +87,7 @@ export function familyItems(box) {
 // 归盒只记物件编号，保留原始作品与悬挂时间供回顾使用。练习纸不计入正式作品。
 export function craftItems(s) {
   const items = [];
-  if (s.bauble) items.push({id:'glass',art:s.bauble});
+  if (s.bauble && !s.baublePacked) items.push({id:'glass',art:s.bauble});
   if (s.practiceFlake?.place === 'tree') items.push({id:'practice',art:s.practiceFlake});
   s.snowflakes.forEach((art,i) => { if (art.place === 'tree') items.push({id:'sf'+i,art}); });
   for (const item of familyItems(s.family)) if (s.familyHung[item.id]) items.push(item);
@@ -72,7 +110,7 @@ export function inventory(s) {
 }
 
 export function packItem(s,id,date) {
-  if (!canTakeDown(date) || s.takenDownAt || s.packed.includes(id) || !inventory(s).some(item=>item.id===id)) return false;
+  if (!canTakeDown(date) || !packingTree(s) || s.takenDownAt || s.packed.includes(id) || !inventory(s).some(item=>item.id===id)) return false;
   s.packed.push(id);
   return true;
 }

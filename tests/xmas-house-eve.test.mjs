@@ -8,22 +8,24 @@ const eve = new Date(2026, 11, 24, 18);
 const late = new Date(2026, 11, 24, 23, 59, 50);
 const dawn = new Date(2026, 11, 25, 7);
 
-test('平安夜清单从十八时开始，跨午夜只剩就寝，重新进屋直接看清晨', () => {
+test('平安夜准备在季内任意一天可做，清晨由就寝推进', () => {
   const s = cleanHouse();
-  const tasks = (d, midnight) => house.checklist(s, d, midnight).map(row => row.id);
-  assert.ok(tasks(new Date(+eve - 1)).includes('craft'));
-  assert.deepEqual(tasks(eve), ['stockings', 'treats', 'story', 'bank', 'bed']);
-  assert.deepEqual(tasks(dawn, true), ['bed']);
-  assert.deepEqual(tasks(dawn), ['reply', 'unpack', 'gifts', 'hunt', 'crackers']);
-  assert.ok(house.morningReady(new Date(2027, 0, 5)));
-  assert.ok(!house.morningReady(new Date(2027, 0, 7)));
+  const tasks = date => house.checklist(s, date).map(row => row.id);
+  const mid = new Date(2026, 11, 15, 12);
+  for (const id of ['craft', 'stockings', 'letter', 'treats', 'bank', 'story', 'bed', 'crackers']) {
+    assert.ok(tasks(mid).includes(id), id);
+    assert.ok(tasks(dawn).includes(id), id);
+  }
+  assert.ok(!house.morningReady(s));
+  s.bedAt = +mid;
+  assert.ok(house.morningReady(cleanHouse(s)));
+  for (const id of ['reply', 'unpack', 'gifts', 'hunt', 'crackers']) assert.ok(tasks(mid).includes(id), id);
 });
 
 test('调试午夜从指定时刻走时，只在屋内越界时响铃，早晨直接跳时不误触', () => {
   const tick = house.houseClock();
   assert.equal(+tick(late, 100), +late);
   const before = tick(late, 10099), after = tick(late, 10100);
-  assert.ok(!house.morningReady(before) && house.morningReady(after));
   assert.ok(house.crossedMidnight(before, after));
   assert.ok(!house.crossedMidnight(after, tick(late, 11000)));
   assert.equal(+tick(dawn, 12000), +dawn);

@@ -22,7 +22,11 @@ export async function cardScenarios({ test, open, settled, visible, screenshot }
     await calendar.click();
     await received(page, 'clock');
     await page.locator('.xmas-advent .xmas-close').click();
-    await open(page, '?place=map' + query);
+    await open(page, '?place=xmas-house' + query);
+    await settled(page, 'xmas-house');
+    await page.locator('[data-house=bed]').first().click();
+    await visible(page, '.house-ui[data-phase=morning]');
+    await page.locator('[data-house=exit]').click();
     await settled(page, 'map');
     await page.locator('.xmas-house-label[data-tracks=on]').waitFor({state:'attached'});
     await page.evaluate(() => window.__debug.xmasView([635,18,-315], [622,4,-340]));

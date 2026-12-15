@@ -4,7 +4,7 @@ import { SCORES } from '../src/season/xmas/audio/scores.js';
 
 const gifts = () => import('../src/season/xmas/house/gifts-state.js');
 const day = (d, h = 0) => new Date(2026, 11, d, h);
-const empty = () => ({ morning: { presents: [] }, keepsakes: {}, stockings: [] });
+const empty = () => ({ bedAt: +day(15), morning: { presents: [] }, keepsakes: {}, stockings: [] });
 
 test('礼物只在清晨后各拆一次，标签轮用长袜名字，年份球需要挂上', async () => {
   const { giftTag, openGift, hangYear, showPaper } = await gifts();
@@ -13,32 +13,32 @@ test('礼物只在清晨后各拆一次，标签轮用长袜名字，年份球�
   s.stockings.push({ name: '小星' }, { name: 'Jun' });
   assert.equal(giftTag(s, 2, 'zh'), '给小星');
   assert.equal(giftTag(s, 1, 'en'), 'For Jun');
-  assert.ok(!openGift(s, 0, day(24, 23)) && !openGift(s, 3, day(25)));
+  assert.ok(!openGift(s, 3, day(15)));
   assert.ok(!hangYear(s, day(25)) && !showPaper(s, day(25)));
   for (const id of [1, 0, 2]) {
-    assert.ok(openGift(s, id, day(25)));
+    assert.ok(openGift(s, id, day(15)));
     assert.ok(!openGift(s, id, day(26)));
   }
   assert.ok(s.keepsakes.globe && s.keepsakes.musicBox);
   assert.ok(hangYear(s, day(25, 8)) && !hangYear(s, day(26)));
   assert.equal(s.morning.yearAt, +day(25, 8));
-  assert.ok(showPaper(s, day(25, 23)) && !showPaper(s, day(26)));
+  assert.ok(showPaper(s, day(15)) && showPaper(s, day(26)));
 });
 
-test('圣诞日至一月六日，酸黄瓜同一历日位置相同，靠近时铃声更亮，找到只记一次', async () => {
+test('酸黄瓜在整个节日季位置相同，靠近时铃声更亮，找到只记一次', async () => {
   const { pickleSpot, warmth, findPickle } = await gifts();
   const s = empty();
-  assert.ok(!findPickle(s, day(24)));
+  assert.ok(!findPickle({ ...s, bedAt: 0 }, day(15)));
   const spots = new Set();
-  for (let d = 25; d <= 37; d++) {
+  for (let d = 15; d <= 37; d++) {
     const spot = pickleSpot(day(d));
     assert.deepEqual(spot, pickleSpot(day(d, 23)));
     spots.add(spot.join(','));
   }
-  assert.equal(spots.size, 13);
+  assert.equal(spots.size, 1);
   assert.ok(warmth(0) > warmth(.25) && warmth(.25) > warmth(.7));
-  assert.ok(findPickle(s, day(25)) && !findPickle(s, day(26)));
-  assert.equal(s.morning.pickleAt, +day(25));
+  assert.ok(findPickle(s, day(15)) && !findPickle(s, day(26)));
+  assert.equal(s.morning.pickleAt, +day(15));
   assert.equal(s.morning.presents.length, 0);
 });
 

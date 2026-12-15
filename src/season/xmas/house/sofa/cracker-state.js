@@ -1,6 +1,6 @@
-import { twelfthDay } from '../../../calendar.js';
+import { seasonPhase } from '../../../calendar.js';
 
-// 按十二日的先后排好。两种语言的纸条各自写笑点，不从另一种语言直译。
+// 沿用旧存档键，内容按展示序号固定。两种语言的纸条各自写笑点，不从另一种语言直译。
 export const crackers = [
   ['#9d383b','#e7ae42','Pocket top','迷你陀螺',
     'Why did the top decline a chair? It had just found its turning point.',
@@ -40,11 +40,11 @@ export const crackers = [
     '望远镜问我，明年的圣诞节有多远？我说，把它掉个头，能近一点。'],
 ].map(([paper, crown, toy, toyZh, en, zh], index) => {
   const day = index < 7 ? 25 + index : index - 6;
-  return { key: index < 7 ? '12-' + day : '01-0' + day, mine: day % 2 === 1,
+  return { key: index < 7 ? '12-' + day : '01-0' + day, mine: index % 2 === Number(index >= 7),
     index, paper, crown, toy, toyZh, en, zh };
 });
 
-export const crackerDays = date => crackers.slice(0, twelfthDay(date));
+export const crackerDays = date => seasonPhase(date) === 'off' ? [] : crackers;
 
 export function pullCracker(s, date, key) {
   const day = crackerDays(date).find(item => item.key === key);

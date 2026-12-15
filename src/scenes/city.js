@@ -103,7 +103,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
           storage: seasonStorage, preview: () => season.preview,
           allowed: () => midnightAllowed() && !rewind && !loan,
           readouts: () => ({ feed, status, settle, samples }),
-          focusSeasonPoint: point => controls.focusSeasonPoint(point),
+          focusSeasonPoint: (point, distance) => controls.focusSeasonPoint(point, distance),
           nextSpectacle: () => spectacles.nextPlace(performance.now(), hud.broadcast.canHighlight),
           house: {
             engine, places, go: changeScene,

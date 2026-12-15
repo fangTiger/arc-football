@@ -39,7 +39,7 @@ test('场所目录与二十四张独立双语问候一一对应，含大桥、�
   for (const index of [0,1]) assert.equal(new Set(ids.map(id => greetings[id][index])).size, 24);
 });
 
-test('清晨才出现雪迹，撤树后取花环并渐暗，恢复页面保持熄灯', async () => {
+test('季内就寝后出现雪迹，撤树后取花环并渐暗，恢复页面保持熄灯', async () => {
   installDom();
   const create = document.createElement;
   document.createElement = name => {
@@ -51,20 +51,21 @@ test('清晨才出现雪迹，撤树后取花环并渐暗，恢复页面保持�
   const { mountExterior } = await import('../src/season/xmas/house/exterior.js');
   const scene = new Scene(), camera = new PerspectiveCamera(), places = {};
   const saved = { lights:{ style:'warm' }, topper:{ style:'tin' }, litAt:1, bulbFixed:true, on:true };
-  let date = first, label;
+  let label;
   const build = () => mountExterior({ scene, camera, places, world:{ seasonSite:() => true },
-    tree:{ target:new Vector3(632,49,-386) }, read:() => saved, date:() => date,
+    tree:{ target:new Vector3(632,49,-386) }, read:() => saved,
     hud:{ attachSeasonLabel({id,el}) { if (id === 'xmas-house') label = el; return () => {}; } } });
   const house = build();
   house.update(10);
   assert.equal(label.dataset.tracks, 'off');
-  date = new Date(2026,11,25);
-  house.update(1000);
+  house.update(600);
+  assert.equal(label.dataset.tracks, 'off');
+  saved.bedAt = +first;
+  house.update(1100);
   assert.equal(label.dataset.tracks, 'on');
   assert.equal(label.dataset.wreath, 'on');
   assert.equal(label.dataset.windows, 'lit');
-  date = new Date(2027,0,5,18);
-  saved.takenDownAt = +date;
+  saved.takenDownAt = +first;
   house.update(2000);
   assert.equal(label.dataset.wreath, 'off');
   assert.equal(label.dataset.windows, 'fading');

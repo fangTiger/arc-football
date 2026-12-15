@@ -5,7 +5,7 @@ import { soundControls } from '../../../ui/sound.js';
 import { bus } from '../../../bus.js';
 import { lang, setLang } from '../../../i18n.js';
 import { getSeasonState } from '../../state.js';
-import { localDay, seasonWindow, twelfthDay } from '../../calendar.js';
+import { localDay, seasonWindow } from '../../calendar.js';
 import { createRoom } from './scene.js';
 import { createHouseAudio } from './audio.js';
 import { createRadioControl } from './radio.js';
@@ -25,7 +25,7 @@ import { createCrackers } from './sofa/crackers.js';
 import { createCards } from './cards.js';
 import { createTakedown } from './takedown.js';
 import { familyBox } from './packing.js';
-import { canTakeDown, finishReplay, roomDate, startReplay, visit, checklist, crossedMidnight, doors, fix, hang, houseClock, isEve, locked, morningReady, opened, openDoor, plug, ready, treeList } from './state.js';
+import { canTakeDown, packingTree, visit, checklist, crossedMidnight, doors, fix, hang, houseClock, morningReady, opened, openDoor, plug, ready, treeList } from './state.js';
 import { lessons, paint, progress, radioLabel } from './guide.js';
 import { heirlooms } from './data/heirlooms.js';
 
@@ -67,7 +67,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (visit(s,date)) saveHouse(storage,date,s);
   }
   enter();
-  const today = () => roomDate(s,date);
+  const today = () => date;
   const fir = createFir(room.treeRoot, camera, s);
   const view = { station: 0, task: '', count: 3, day: 0, style: s.topper?.style || 'straw' };
   const ui = document.createElement('div');
@@ -80,9 +80,9 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   let drag, lift = 0, litSince, nextTime = 0, lastMove = performance.now(), repairAt, leaving = false;
   const save = () => saveHouse(storage, date, s);
   const size = () => s.lights.path.length;
-  const nextTask = () => checklist(s, today(), view.midnight, view.replayed).find(row => !row.done)?.id || (view.morning ? 'gifts' : 'power');
-  let flight, sleeping, nextBar = 0;
-  const ctx = { ui, s, view, scene, camera, room, save, refresh, audio, task, station, fire, date: today, signal, fly, fir, storage, exit };
+  const nextTask = () => checklist(s, date).find(row => !row.done)?.id || (view.morning ? 'gifts' : 'power');
+  let flight, sleeping, midnightSince, nextBar = 0;
+  const ctx = { ui, s, view, scene, camera, room, save, refresh, audio, task, fire, date: today, signal, fly, fir, storage, exit, station };
   const activities = [createCraft, createMantel, createLetter, createChestnuts, createStory, createGifts, createCards, createCrackers, createTakedown].map(create => create(ctx));
   function land() {
     flight?.dispose();
@@ -95,7 +95,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     refresh();
   }
   function sleep() {
-    if (sleeping || !(view.midnight || view.eve)) return;
+    if (sleeping) return;
     s.bedAt = +date;
     save();
     sleeping = performance.now();
@@ -104,9 +104,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   function shade(dawn) {
     const sheet = document.createElement('div');
     sheet.className = dawn ? 'house-night dawn' : 'house-night';
-    if (!dawn && !view.midnight && !view.replay) sheet.textContent = lang() === 'zh' ?
-      '晚安。他只在你睡着以后才会来。圣诞清晨再回家吧。' :
-      'Sleep tight. He only comes when you’re asleep. Come back on Christmas morning.';
+    if (!dawn) sheet.textContent = lang() === 'zh' ? '晚安，小屋。' : 'Good night, little house.';
     if (dawn) sheet.onanimationend = () => sheet.remove();
     ui.append(sheet);
   }
@@ -122,10 +120,8 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       ui.replaceChildren(returnButton);
       return;
     }
-    const when = today();
-    view.replay = when !== date;
-    view.eve = isEve(when);
-    view.morning = !view.midnight && morningReady(when) && !s.takenDownAt;
+    view.morning = !sleeping && morningReady(s);
+    view.eve = !view.morning;
     view.muted = !soundControls.state().enabled;
     view.radioPaused = radioControl ? radio.paused : undefined;
     if (view.task === 'reply' && !view.help && !s.morning.read) {
@@ -133,7 +129,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       save();
       audio.play('paper');
     }
-    paint(ui, s, view, when);
+    paint(ui, s, view, date);
     progress(ui, size());
     fir.localize();
     for (const activity of activities) activity.render();
@@ -166,14 +162,11 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   }
   function task(id, explain = false) {
     if (id === 'bed') return sleep();
-    if (id === 'replay') {
-      if (startReplay(s,date)) { save(); station(0); }
-      return;
-    }
-    if (id === 'takedown' && !canTakeDown(today()) && !s.takenDownAt) return;
-    if ((s.takenDownAt || canTakeDown(today())) && ['lights','box','family','top','power','bauble','craft','gifts','hunt'].includes(id))
+    if (sleeping) return;
+    if (id === 'takedown' && !canTakeDown(date)) return;
+    if ((s.takenDownAt || packingTree(s)) && ['lights','box','family','top','power','hunt'].includes(id))
       return task('takedown');
-    if (view.midnight || sleeping) return;
+    if (['reply','unpack','gifts','hunt'].includes(id) && !morningReady(s)) return;
     if (eveStations[id]) {
       station(eveStations[id], false);
       view.task = id;
@@ -198,14 +191,12 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (action === 'lang') return setLang(lang() === 'en' ? 'zh' : 'en');
     if (action === 'exit') return exit();
     if (action === 'bed') return sleep();
-    if (action === 'replay') return task(action);
-    if (action === 'radio-next') return radio.next();
+      if (action === 'radio-next') return radio.next();
     if (action === 'radio-toggle') {
       radio.toggle();
       ui.querySelector('[data-house=radio-toggle]').textContent = radioLabel(radio.paused);
       return;
     }
-    if (view.midnight) return;
     if (action === 'start') {
       const lesson = view.help;
       s.seen |= 1 << lessons.indexOf(lesson);
@@ -217,18 +208,14 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     }
     if (view.help) return;
     if (action === 'help') {
-      const defaults = view.morning ? ['', 'gifts', 'unpack', 'cards', 'craft', twelfthDay(date) ? 'crackers' : 'story'] :
+      const defaults = view.morning ? ['', 'gifts', 'unpack', 'cards', 'craft', 'crackers'] :
         ['', 'lights', 'stockings', 'letter', 'craft', 'story'];
-      if (canTakeDown(today())) defaults[0] = defaults[1] = defaults[4] = 'takedown';
-      if (s.takenDownAt) {
-        defaults[2] = s.keepsakes.globe ? 'globe' : s.keepsakes.musicBox ? 'musicBox' : 'chestnuts';
-        defaults[5] = twelfthDay(date) ? 'crackers' : 'story';
-      }
+      if (packingTree(s) || s.takenDownAt) defaults[1] = 'takedown';
       const id = view.task || defaults[view.station] || nextTask();
       view.help = lessons.includes(id) ? id : id === 'bed' ? 'story' : 'letter';
       return refresh();
     }
-    if (lessons.includes(action)) return task(action);
+    if (lessons.includes(action) || action === 'recap') return task(action);
     if (action === 'begin') return task(nextTask());
     if (action === 'next') return task(view.task === 'lights' ? 'box' : 'power');
     if (action.startsWith('station-')) return station(+action.slice(8));
@@ -239,7 +226,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (action === 'full') return void fire.fullscreen();
     if (action === 'poke') { fire.poke(); return audio.play('poke'); }
     if (action === 'log') { fire.addLog(); return audio.play('log'); }
-    if (action === 'reset' && !locked(today())) {
+    if (action === 'reset') {
       s.lights.path = [];
       s.plugged = s.on = false;
       litSince = undefined;
@@ -343,7 +330,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   }
   on(ui, 'pointerdown', e => {
     if (ui.classList.contains('idle')) return move(e);
-    if (sleeping || view.midnight || flight || view.help || drag || e.button !== 0) return;
+    if (sleeping || flight || view.help || drag || e.button !== 0) return;
     const action = e.target.closest('button')?.dataset.house;
     if (action === 'plug' || action === 'ornament') return grab(action, e, view.day);
     if (e.target !== ui || ['hunt','gifts','takedown','family'].includes(view.task)) return;
@@ -358,7 +345,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
         if (s.topper?.tilt && Math.abs(p.x) < .12 && p.y > .48) return handle('align');
         return beginLift(p);
       }
-      if (!s.takenDownAt && !canTakeDown(today())) for (const o of s.ornaments) {
+      if (!s.takenDownAt && !packingTree(s)) for (const o of s.ornaments) {
         const pos = fir.point(o.slot);
         if (Math.hypot((pos.x - p.x) * camera.aspect, pos.y - p.y) < .065) return grab('ornament', e, o.id);
       }
@@ -366,7 +353,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (view.station === 6) return handle('poke');
     if (view.task === 'power' || view.station === 1 && s.plugged && !s.bulbFixed) return;
     const hit = room.pick(p);
-    if (hit === 1) task(view.morning ? 'gifts' : treeList(s, today()).find(row => !row.done)?.id || 'box');
+    if (hit === 1) task(view.morning ? 'gifts' : treeList(s).find(row => !row.done)?.id || 'box');
     else if (hit === 2 && view.station === 2) handle('poke');
     else if (hit) station(hit);
   });
@@ -382,7 +369,6 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || sleeping ||
         e.target.closest?.('input,textarea,select,[contenteditable]')) return;
     if (flight) { if (e.key === 'Escape') { land(); station(2); } return; }
-    if (view.midnight) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       if (view.help) { view.help = ''; refresh(); }
@@ -407,37 +393,25 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       sleeping = undefined;
       date = state.date;
       Object.assign(s, readHouse(storage, date));
-      enter(); view.replayed = false;
+      enter(); midnightSince = undefined;
       repairAt = 0;
       litSince = undefined;
       view.style = s.topper?.style || 'straw';
       return station(0);
     }
     const newDay = localDay(date) !== localDay(state.date);
-    const closingChanged = canTakeDown(date) !== canTakeDown(state.date);
-    const changed = closingChanged || newDay || locked(date) !== locked(state.date) ||
-      isEve(date) !== isEve(state.date) || (view.midnight && state.date.getHours() > 0);
     const bells = !sleeping && crossedMidnight(date, state.date);
     date = state.date;
-    if (newDay) {
-      view.replayed = false;
-      if (visit(s,date)) save();
-    }
+    if (newDay && visit(s,date)) save();
     if (bells) {
-      land();
       view.midnight = true;
-      station(2);
-      return audio.play('midnight');
-    }
-    if (changed) {
-      land();
-      view.midnight = false;
-      if (closingChanged || (view.station !== 6 && (view.station !== 1 || view.task !== 'box'))) return station(0);
-      stopDrag(); view.day = 0; refresh();
+      midnightSince = performance.now();
+      audio.play('midnight');
+      refresh();
     }
   }
   const offLang = bus.on('lang', refresh), offDate = bus.on('season:state', syncDate);
-  station(route.params.has('yule') ? 6 : !canTakeDown(date) && s.plugged && !s.bulbFixed ? 1 : 0);
+  station(route.params.has('yule') ? 6 : !packingTree(s) && s.plugged && !s.bulbFixed ? 1 : 0);
   function update(dt, now) {
     if (now > nextTime) { nextTime = now + 500; syncDate(); }
     if (leaving) return;
@@ -447,13 +421,15 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       land();
       station(2);
     }
-    if (sleeping && now - sleeping >= (view.midnight || view.replay ? 1500 : 3600)) {
-      sleeping = undefined;
-      if (!morningReady(date)) return exit();
-      if (view.replay) { finishReplay(s,date); view.replayed = true; save(); }
+    if (sleeping && now - sleeping >= 1500) {
+      sleeping = midnightSince = undefined;
       view.midnight = false;
       station(0);
       shade(true);
+    } else if (midnightSince != null && now - midnightSince >= 4000) {
+      midnightSince = undefined;
+      view.midnight = false;
+      refresh();
     }
     if (view.station === 6 && now - lastMove > 3000) ui.classList.add('idle');
     dt = Math.min(.15, dt);
@@ -490,7 +466,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     audio.update(dt, now);
     room.update(dt, now, { heat: fire.heat, lit: powered > 0, dim: !!(sleeping || view.midnight || view.task === 'power' || view.station === 6),
       radioPlaying: radio?.playing,
-      lift, eve: view.eve, morning: view.morning && (view.replayed || date.getMonth() === 11 && date.getDate() === 25 && date.getHours() < 17),
+      lift, eve: view.eve, morning: view.morning,
       pickle: opened(s, 23) && !view.morning && !s.takenDownAt });
     radioControl?.update();
     fir.update(now, { winding: view.task === 'lights', powered, offset: drag?.offset, rotate: view.unwinding || drag?.kind === 'wind' });
