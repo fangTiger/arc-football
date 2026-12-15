@@ -199,6 +199,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   const isTv = () => document.body.classList.contains('tv');
   const projected = new Vector3();
 
+  let clockSeason;
   function paintPanel(p, preserve = false) {
     if (focused?.id !== p?.id) {
       panelArt?.button.remove();
@@ -243,6 +244,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         meterBody = element('div');
         meter.append(element('h3', '', t('cityMeterTitle')), meterBody);
         paintMeter();
+        if (clockSeason) content.push(clockSeason);
         content.push(meter);
         clockStatus = element('p');
         clockUpdated = element('p');
@@ -426,8 +428,14 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   localize();
   return {
     tv: isTv,
-    attachSeasonLabel({ el, point, card, onLocalize }) {
-      const label = { el, point, card, onLocalize, id: 'christmas-tree', priority: 3.5 };
+    attachClockSeason(node) {
+      clockSeason = node;
+      if (focused?.id === 'clock') paintPanel(focused, true);
+      return () => { clockSeason = undefined; node.remove(); };
+    },
+    focusSeasonPlace(id) { actions.select(id); },
+    attachSeasonLabel({ id = 'christmas-tree', focusPlace, el, point, card, onLocalize, visible }) {
+      const label = { el, point, card, onLocalize, id, focusPlace, visible, priority: 3.5 };
       labels.push(label);
       el.hidden = card.hidden = true;
       tags.append(el);
@@ -439,6 +447,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         card.remove();
       };
     },
+    attachSeasonOverlay(node) { root.append(node); },
     attachWeather(node) {
       const next = node.matches('.city-weather') ? brandReadout.root.querySelector('.city-festive-toggle') : null;
       brandReadout.root.insertBefore(node, next ?? guide.entry);
@@ -549,7 +558,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         const { id, district, point, el, metric } = label;
         const ratio = hot.find(([place]) => place === id)?.[1];
         const base = label === recentLabel || district || id === 'stadium' || id === 'bridge';
-        const visible = label.card ? !focus && !selectedDistrict : label.spectacle || (selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
+        const visible = label.card ? !focus && !selectedDistrict || Boolean(focus && focus.id === label.focusPlace) : label.spectacle || (selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
           : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned'));
         // 被点中的场所由右侧介绍卡显示名字，地图上的名字隐藏。
         if (focus?.id === id && !(data.rewind && label.spectacle)) { el.hidden = true; continue; }
@@ -562,7 +571,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
           projected.x = Math.max(-.82, Math.min(.82, projected.x));
           projected.y = Math.max(-.62, Math.min(.72, projected.y));
         }
-        if (!visible || projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > .95 || Math.abs(projected.y) > .95) {
+        if (label.visible?.() === false || !visible || projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > .95 || Math.abs(projected.y) > .95) {
           el.hidden = true;
           continue;
         }

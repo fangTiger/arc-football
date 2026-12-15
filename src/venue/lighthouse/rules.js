@@ -17,7 +17,7 @@ function hash32(text) {
   return hash >>> 0;
 }
 
-function seaPosition(tx) {
+export function lighthouseSeaPosition(tx) {
   const [x, z] = PLACES.get('lighthouse').pos;
   // 航标朝北（负 z）。在前方 ±30° 内用交易哈希分别确定距离和方位。
   const distance = 600 + 600 * hash32(tx) / 2 ** 32;
@@ -25,7 +25,7 @@ function seaPosition(tx) {
   return [x + Math.sin(angle) * distance, 0, z - Math.cos(angle) * distance];
 }
 
-function placeLanding(place, reason) {
+export function lighthousePlacePosition(place, reason) {
   const { pos: [x, z], y = 0 } = PLACES.get(place);
   return { place, position: [x, y, z], reason };
 }
@@ -33,13 +33,18 @@ function placeLanding(place, reason) {
 function resolveLanding({ from, to, ref }, registry, roles) {
   for (const [address, side] of [[to, '收款方'], [from, '付款方']]) {
     const contract = registry?.bridge?.contracts[address] ?? roles[address] ?? registry?.contracts[address];
-    if (contract?.name === 'GatewayWallet') return placeLanding('vault', side + '为 GatewayWallet');
+    if (contract?.name === 'GatewayWallet') return lighthousePlacePosition('vault', side + '为 GatewayWallet');
     if (contract?.role === 'cctp' || contract?.role === 'gateway')
-      return placeLanding('bridge', side + '为跨链合约 ' + contract.name);
-    if (contract?.role === 'fx') return placeLanding('fx', side + '为 FxEscrow');
+      return lighthousePlacePosition('bridge', side + '为跨链合约 ' + contract.name);
+    if (contract?.role === 'fx') return lighthousePlacePosition('fx', side + '为 FxEscrow');
   }
-  if (from === ZERO) return placeLanding('mint', '付款方为零地址，属于铸造型转账');
-  return { place: 'sea', position: seaPosition(ref.tx), reason: '双方地址未命中场所，按交易哈希选取海面落点' };
+  if (from === ZERO) return lighthousePlacePosition('mint', '付款方为零地址，属于铸造型转账');
+  return { place: 'sea', position: lighthouseSeaPosition(ref.tx), reason: '双方地址未命中场所，按交易哈希选取海面落点' };
+}
+
+export function lighthouseLanding(transfer, net) {
+  const key = net?.key ?? 'mainnet';
+  return resolveLanding(transfer, REGISTRY[key], ROLES[key] ?? {});
 }
 
 function toBeam(event, now, registry, roles) {

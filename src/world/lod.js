@@ -6,6 +6,13 @@ const NEAR = 1100;
 const FAR = 1300;
 const EMISSIVE_LUMINANCE = .15;
 
+export function updateDetailLod(near, far, distanceSq) {
+  if (near.visible ? distanceSq > FAR ** 2 : distanceSq < NEAR ** 2) {
+    near.visible = !near.visible;
+    far.visible = !near.visible;
+  }
+}
+
 // 每个子树的包围盒都算到场所局部坐标系，包含实例矩阵和子对象尺度。
 function expandBounds(bounds, object, parentMatrix = new THREE.Matrix4()) {
   if (object.matrixAutoUpdate) object.updateMatrix();
@@ -113,10 +120,7 @@ export function createVenueLod(id, group) {
     },
     update(camera) {
       const distanceSq = (camera.x - center.x) ** 2 + (camera.z - center.z) ** 2;
-      if (near.visible ? distanceSq > FAR ** 2 : distanceSq < NEAR ** 2) {
-        near.visible = !near.visible;
-        far.visible = !near.visible;
-      }
+      updateDetailLod(near, far, distanceSq);
     },
   };
 }

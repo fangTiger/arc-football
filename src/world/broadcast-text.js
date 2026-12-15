@@ -31,15 +31,24 @@ export function broadcastShort(entry, language) {
   return broadcastText(entry, language, true, false, true);
 }
 
-export function broadcastText(entry, language, connected, withPlace = true, compact = false) {
+export function broadcastText(entry, language, connected, withPlace = true, compact = false, festive) {
   const zh = language === 'zh';
   const pick = (chinese, english) => zh ? chinese : english;
   const number = value => value.toLocaleString(language, { maximumFractionDigits: 0 });
   if (!entry) return connected ? pick('暂无新播报', 'No new broadcasts') : pick('正在连接', 'Connecting');
   if (entry.rewind) return pick('回放 · ', 'Replay · ') +
-    broadcastText({ ...entry, rewind: false }, language, connected, withPlace, compact);
+    broadcastText({ ...entry, rewind: false }, language, connected, withPlace, compact, festive);
   const { place, kind, payload: p, sample } = entry;
   const prefix = withPlace ? names[place][zh ? 0 : 1] + ' · ' : '';
+  const amount = value => formatSummaryAmount(value, language);
+  const value = (full = false) => amount(p.amount) +
+    (compact && !full && (!p.symbol || p.symbol === 'USDC') ? '' : ' ' + (p.symbol ?? 'USDC'));
+  const route = () => {
+    const peer = CCTP_DOMAINS[p.domain] ?? (p.domain == null ? pick('未知链', 'Unknown chain') : pick('域 ', 'Domain ') + p.domain);
+    return p.direction === 'in' ? peer + ' → Arc' : 'Arc → ' + peer;
+  };
+  const seasonal = festive?.({ place, kind, p, sample, prefix, pick, value: () => value(true), number, compact, formatFxRate, route });
+  if (seasonal) return seasonal;
   if (sample) {
     const n = number(sample.count);
     if (sample.incremental) {
@@ -61,8 +70,6 @@ export function broadcastText(entry, language, connected, withPlace = true, comp
     if (place === 'post') return prefix + pick(`近 ${blocks} 块 ${n} 封信（抽样）`, `${n} letters in ${blocks} blocks (sampled)`);
     return prefix + pick(`近 ${blocks} 块 ${n} 笔成交（抽样）`, `${n} events in the last ${blocks} blocks (sample)`);
   }
-  const amount = value => formatSummaryAmount(value, language);
-  const value = () => amount(p.amount) + (compact && (!p.symbol || p.symbol === 'USDC') ? '' : ' ' + (p.symbol ?? 'USDC'));
   switch (kind) {
     case 'goal': return prefix + pick('进球', 'Goal') + (p.score ? ' · ' + p.score.join('–') : '');
     case 'record.volume': return prefix + (compact ? pick('单分钟纪录 · ', 'Minute record · ')
@@ -81,11 +88,7 @@ export function broadcastText(entry, language, connected, withPlace = true, comp
     }
     case 'mint': return prefix + pick('新铸 ', 'Minted ') + value();
     case 'burn': return prefix + pick('销毁 ', 'Burned ') + value();
-    case 'bridge': {
-      const peer = CCTP_DOMAINS[p.domain] ?? (p.domain == null ? pick('未知链', 'Unknown chain') : pick('域 ', 'Domain ') + p.domain);
-      const route = p.direction === 'in' ? peer + ' → Arc' : 'Arc → ' + peer;
-      return prefix + route + (compact ? ' · ' : ' ') + value();
-    }
+    case 'bridge': return prefix + route() + (compact ? ' · ' : ' ') + value();
     case 'fx.settle': {
       const id = p.tradeIds?.at(-1);
       const trade = pick('成交', 'Trade') + (id == null ? '' : ' #' + number(id));

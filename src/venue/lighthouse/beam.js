@@ -52,7 +52,8 @@ export function createLighthouseBeam(group) {
   const from = new THREE.Quaternion(), goal = new THREE.Quaternion();
   const queue = [];
   let active, began = -Infinity, fromLength = 540, fromWidth = 17, length = 540, width = 17;
-  let returning = false;
+  let returning = false, following;
+  const pursuit = new THREE.Vector3();
 
   function start(now, action, audible = true) {
     began = now;
@@ -87,12 +88,14 @@ export function createLighthouseBeam(group) {
       began = -Infinity;
       returning = false;
       spot.visible = false;
+      following = undefined;
     },
     snapshot() {
-      return { tier: active?.tier ?? null, type: active?.type ?? 'cruise', landing: active?.landing.place ?? null,
+      return { tier: following ?? active?.tier ?? null, type: following ? 'sleigh' : active?.type ?? 'cruise', landing: active?.landing.place ?? null,
         locked: spot.visible, direction: direction.toArray() };
     },
-    update(now, onStart, visible = true) {
+    update(now, onStart, visible = true, follow) {
+      following = visible ? follow?.tier : undefined;
       if (active && now - began >= turn + active.durationMs / 1000) start(now);
       if (!active && queue.length) {
         start(now, queue.shift(), visible);
@@ -118,6 +121,15 @@ export function createLighthouseBeam(group) {
         spot.scale.setScalar(width * 3.1);
         spot.material.color.set(color).multiplyScalar(2.2);
         spot.material.opacity = .76 + .12 * Math.sin(now * 4);
+      }
+      if (following) {
+        pursuit.copy(follow.target).sub(group.position).sub(origin);
+        beam.scale.set(17, pursuit.length(), 17);
+        direction.copy(pursuit).normalize();
+        beam.quaternion.setFromUnitVectors(down, direction);
+        uniforms.hue.value.set(beamColors[following]).multiplyScalar(1.5);
+        uniforms.strength.value = .42;
+        spot.visible = false;
       }
     },
   };

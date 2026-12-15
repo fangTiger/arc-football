@@ -72,9 +72,10 @@ export function createAdaptiveSpectacles() {
       queue({ entry, key, at: now, amount, preferred, eventAt: sample.at, sampleRef: 'sample:' + sample.at }, now);
       return preferred ? entry : null;
     },
-    take(now, canHighlight = allow, { roam = false } = {}) {
+    take(now, canHighlight = allow, { roam = false, scheduled = false } = {}) {
+      const free = roam && !scheduled;
       if (!waiting.size) return null;
-      const majorReady = roam || schedule.ready('major', now), mediumReady = roam || schedule.ready('medium', now);
+      const majorReady = free || schedule.ready('major', now), mediumReady = free || schedule.ready('medium', now);
       if (!majorReady && !mediumReady) return null;
       while (played.length && now - played[0].at >= balanceMs) played.shift();
       const counts = {};
@@ -95,10 +96,10 @@ export function createAdaptiveSpectacles() {
         if (entry.tier === 'medium') {
           const peak = drought && majorReady && promotion && (preferred || reserve) &&
             !lanes.get(key).some(row => now - row.at < mediumTtl && row.amount > amount);
-          if (peak && (roam || schedule.ready('major', now, entry.place))) chosen = { ...entry, tier: 'major' };
+          if (peak && (free || schedule.ready('major', now, entry.place))) chosen = { ...entry, tier: 'major' };
           else if (!mediumReady || !preferred && !reserve || waiting.has(entry.place + ':major')) continue;
         }
-        if ((!roam && !schedule.ready(chosen.tier, now, chosen.place)) || !canHighlight(chosen, now)) continue;
+        if ((!free && !schedule.ready(chosen.tier, now, chosen.place)) || !canHighlight(chosen, now)) continue;
         ready.push({ id, candidate, chosen, count });
       }
       ready.sort((a, b) => Number(b.chosen.tier === 'major') - Number(a.chosen.tier === 'major')
@@ -107,12 +108,12 @@ export function createAdaptiveSpectacles() {
         || b.candidate.at - a.candidate.at);
       const next = ready[0];
       if (!next) return null;
-      const { amount, at, block, blockTime, eventAt, hash, idx, position, sampleRef } = next.candidate;
-      const show = roam ? { entry: { ...next.chosen, amount, block, eventAt: eventAt ?? Date.now() - (now - at), hash } }
-        : schedule.start(next.chosen, now, position);
-      Object.assign(show, { eventAt, blockTime, hash, idx, sampleRef });
+      const { amount, at, block, blockTime, eventAt, hash, idx, position, sampleRef, preferred } = next.candidate;
+      const entry = roam ? { ...next.chosen, amount, block, eventAt: eventAt ?? Date.now() - (now - at), hash } : next.chosen;
+      const show = free ? { entry } : schedule.start(entry, now, position);
+      Object.assign(show, { eventAt, blockTime, hash, idx, block, sampleRef, mediumEligible: preferred });
       waiting.delete(next.id);
-      const { place, tier } = show.entry;
+      const { place, tier } = entry;
       played.push({ place, at: now, hash });
       if (tier === 'major') lastMajor = now;
       else lastMedium = now;

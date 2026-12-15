@@ -74,7 +74,7 @@ const ease = u => u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
 const vector = a => new Vector3(...a);
 const ORBIT_AXIS = new Vector3(0, 1, 0);
 
-export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup, pickSpectacle, hintVenue }) {
+export function createCityControls({ camera, scene, engine, hud, places, go, low, motion, closeLookup, pickSpectacle, pickSeason, hintVenue }) {
   const dom = engine.renderer.domElement;
   const reduced = motion.matches;
   // 自动验收默认固定机位，专门的环绕用例可配置闲置阈值。
@@ -117,8 +117,11 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       }
     });
     const hit = hits.reduce((best, current) => !best || current.distance < best.distance ? current : best, null);
+    // 大事件光柱优先：雪橇礼物会落在光柱处，先命中光柱才能保留原有的事件悬停卡和聚焦。
     const spectacle = pickSpectacle?.(raycaster, hit?.distance ?? Infinity);
     if (spectacle) return { place: places[spectacle], spectacle: true };
+    const open = pickSeason?.(raycaster.ray, hit?.distance ?? Infinity);
+    if (open) return { open };
     for (let object = hit?.object; object; object = object.parent) {
       if (object.userData.place) return { place: object.userData.place };
     }
@@ -424,7 +427,8 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
         if (hud.tv() || locked || (low && flight) || !start || e.button !== 0 ||
             Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return;
         const hit = pick(e.clientX, e.clientY);
-        if (hit?.spectacle) { if (!flight) select(hit.place.id); }
+        if (hit?.open) hit.open();
+        else if (hit?.spectacle) { if (!flight) select(hit.place.id); }
         else if (hit) pickPlace(hit.place.id);
       });
       on(window, 'keydown', e => {
@@ -495,6 +499,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
       if (pointer && !labelPlace && !flight && !tv && frame++ % 3 === 0) {
         const hit = pick(pointer.clientX, pointer.clientY);
         showHover(hit?.place, pointer, true, hit?.spectacle);
+        if (hit?.open) dom.style.cursor = 'pointer';
       }
       hud.labels(camera, { focus, district, near: camera.position.distanceTo(controls.target) < 1000, flight: Boolean(flight), orbiting });
     },

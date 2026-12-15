@@ -10,7 +10,7 @@ registerTranslations({
     cityGuideBuildings: "Brighter lights mean more activity. Select a building to visit.",
     cityGuideRoam: "Desktop Roam uses WASD, Shift to boost, Space to fly.",
     cityGuideRewind: "Press T to replay up to an hour in the Time Machine.",
-    cityGuideXmas: "Every new light on the Christmas Tree marks a real USDC transfer.",
+    cityGuideXmas: "Every new light on the Christmas Tree marks a real USDC transfer. Open the Advent calendar at the clock tower.",
     cityGuideWeather: "Tap the weather badge to toggle. N tours on desktop.",
     cityGuideVenues: "Find data sources at the clock tower and games in the arcade.",
     cityGuideLookup: "Look up an address in the top right or paste it on the map.",
@@ -22,7 +22,7 @@ registerTranslations({
     cityGuideBuildings: "灯越亮越热闹，点建筑或名字探访场所。",
     cityGuideRoam: "电脑上点漫游，用 W/A/S/D 驾驶，Shift 加速，空格起飞。",
     cityGuideRewind: "按 T 打开时光机，回放最近一小时内的活动。",
-    cityGuideXmas: "圣诞树上每盏新亮的灯，都对应一笔真实 USDC 转账。",
+    cityGuideXmas: "圣诞树上每盏新亮的灯，都对应一笔真实 USDC 转账。到钟楼打开降临节日历。",
     cityGuideWeather: "天气跟着链上活动变，点标签开关，电脑按 N 巡城。",
     cityGuideVenues: "钟楼看数据说明，游戏厅玩街机。",
     cityGuideLookup: "点右上角查地址，或直接粘贴地址看城市足迹。",
@@ -31,13 +31,13 @@ registerTranslations({
 
 const key = 'arc-city-guide-seen';
 const rows = [
+  ['✦', 'cityGuideXmas'],
   ['⌂', 'cityGuideBuildings'],
   ['WASD', 'cityGuideRoam'],
   ['T', 'cityGuideRewind'],
   ['N', 'cityGuideWeather'],
   ['◷', 'cityGuideVenues'],
   ['/', 'cityGuideLookup'],
-  ['✦', 'cityGuideXmas'],
 ];
 let seenInPage = false;
 
@@ -84,7 +84,7 @@ export function createCityGuide() {
     list.append(row);
     return { row, text, label };
   });
-  const seasonRow = copy.at(-1).row;
+  const seasonRow = copy[0].row;
   seasonRow.hidden = true;
   root.append(header, list);
 

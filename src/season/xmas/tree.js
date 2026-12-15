@@ -1,13 +1,15 @@
 import {
-  BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group,
+  Color, ConeGeometry, CylinderGeometry, DoubleSide, Group,
   IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3,
 } from 'three';
+import { bus } from '../../bus.js';
 import { lang } from '../../i18n.js';
 import { teamOfAddr } from '../../match/rules.js';
 import { rng } from '../../world/kit.js';
 import { PARK } from '../../world/world.js';
 import { snowGLSL, snowUniforms } from '../../world/snow-cover.js';
 import { adventDoor } from '../calendar.js';
+import { starGeometry } from './star-geometry.js';
 import { treeFreshMs } from './ledger.js';
 
 const lightsCount = 3000, ornamentCount = 600, height = 87;
@@ -25,18 +27,6 @@ const ornamentShapes = () => [
   new ConeGeometry(.86, 1.6, 7),
   new CylinderGeometry(.96, .96, .42, 4).rotateX(Math.PI / 2),
 ];
-function starGeometry(radius) {
-  const vertices = [0, 0, 0], faces = [];
-  for (let i = 0; i < 10; i++) {
-    const theta = Math.PI / 2 + i * Math.PI / 5, size = radius * (i % 2 ? .45 : 1);
-    vertices.push(Math.cos(theta) * size, Math.sin(theta) * size, 0);
-    faces.push(0, i + 1, (i + 1) % 10 + 1);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
-  geometry.setIndex(faces);
-  return geometry;
-}
 
 export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger }) {
   const x = PARK.cx + 72, z = PARK.cz - 26;
@@ -48,7 +38,8 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   const warm = new Float32Array(lightsCount);
   const recent = new Map([...ledger.freshLights()].map(row => [row.index % lightsCount, row])), ornaments = [], resources = [];
   let date, reveal = 1, paintAt = 0, changed = true, largest, lastStats, expanded = false, over = false;
-  let statsAt = 0, cardAt = 0, starChangedAt = -Infinity;
+  let firstGift;
+  let statsAt = 0, cardAt = 0, starChangedAt = -Infinity, midnightFlash = -Infinity;
   const invisible = new Color('#111407');
   const pine = new MeshStandardMaterial({ roughness: .93 });
   pine.onBeforeCompile = shader => {
@@ -120,6 +111,13 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   const star = batch(starGeometry(5.8), starMaterial, 2);
   set(star, 0, 0, height + 4.5, 0, 1);
   set(star, 1, 0, height + 4.5, 0, 1, 1, 1, Math.PI / 2);
+  const giftBox = new MeshBasicMaterial({ color: '#c54b46' });
+  const ribbon = new MeshBasicMaterial({ color: '#f6cb85' });
+  const parcel = batch(new CylinderGeometry(4.8, 4.8, 5.3, 4), giftBox, 1);
+  const bow = batch(new CylinderGeometry(1.35, 1.35, 5.8, 4), ribbon, 1);
+  set(parcel, 0, -17, 3, 17, 1, 1, 1, Math.PI / 4);
+  set(bow, 0, -17, 3.4, 17, 1, 1, 1, Math.PI / 4);
+  parcel.visible = bow.visible = false;
   scene.add(group);
 
   const label = document.createElement('button');
@@ -132,7 +130,12 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
   card.id = 'xmas-tree-card';
   const heading = document.createElement('strong'), explanation = document.createElement('p');
   const today = document.createElement('p'), max = document.createElement('p'), link = document.createElement('a');
-  card.append(heading, explanation, today, max, link);
+  const tag = document.createElement('button'), gift = document.createElement('button');
+  tag.type = gift.type = 'button';
+  tag.hidden = gift.hidden = true;
+  tag.onclick = () => bus.emit('season:gift', largest);
+  gift.onclick = () => bus.emit('season:gift', { ...firstGift, first: true });
+  card.append(heading, explanation, today, max, tag, link, gift);
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   label.setAttribute('aria-controls', card.id);
@@ -165,6 +168,8 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
     title.textContent = heading.textContent = zh ? '圣诞树' : 'Christmas Tree';
     explanation.textContent = zh ? '每盏新亮的灯都是一笔真实的 USDC 转账。' : 'Every new light is a real USDC transfer.';
     link.textContent = zh ? '查看交易' : 'View transaction';
+    tag.textContent = zh ? '查看礼物签' : 'View gift tag';
+    gift.textContent = zh ? '查看圣诞第一笔已观测转账' : 'First observed Christmas transfer';
     if (lastStats) paintStats(lastStats, zh);
   }
   function paintStats(stats, zh = lang() === 'zh') {
@@ -177,7 +182,8 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
       : (amount ? `Largest observed in the past hour · A ${amount} USDC transfer` : 'No transfers observed in the past hour');
     const hash = stats.largest?.hash;
     label.title = max.textContent;
-    link.hidden = !/^0x[\da-f]{64}$/i.test(hash ?? '');
+    tag.hidden = !(typeof stats.largest?.payload?.amountRaw === 'bigint');
+    link.hidden = !tag.hidden || !/^0x[\da-f]{64}$/i.test(hash ?? '');
     if (!link.hidden) link.href = net.tx + hash;
     else link.removeAttribute('href');
   }
@@ -211,6 +217,13 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
     reveal(value) {
       const quantized = Math.round(value * 36) / 36;
       if (reveal !== quantized) { reveal = quantized; changed = true; }
+    },
+    flashStar(now) { midnightFlash = now; },
+    clearMidnight() { midnightFlash = -Infinity; },
+    firstGift(event) {
+      firstGift = event;
+      parcel.visible = bow.visible = Boolean(event);
+      gift.hidden = !event;
     },
     snapshot: ledger.snapshot,
     stats: () => lastStats,
@@ -257,6 +270,8 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger })
       const tint = date.getMonth() === 11 && date.getDate() >= 25 ? '#fff2d8' : '#ffd084';
       const spark = Math.max(0, 1 - (now - starChangedAt) / 1500);
       starMaterial.color.set(tint).multiplyScalar((largest ? 1.2 + Math.min(.75, Math.log10(1 + largest.amount) * .12) : .67) + spark * .85);
+      const flash = Math.max(0, 1 - (now - midnightFlash) / 3000);
+      if (flash) starMaterial.color.lerp(color.set('#fff9e7').multiplyScalar(3.2), flash);
       star.visible = reveal >= .998;
       if (now >= cardAt && (over || expanded)) {
         cardAt = now + 130;

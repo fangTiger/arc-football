@@ -20,6 +20,7 @@ const routeOptions = {
   narrow: matchMedia('(max-width: 767px)').matches,
 };
 const initial = parse(location.search, routeOptions);
+if (initial.place !== 'map') void import('./season/state.js').then(({ startSeason }) => startSeason());
 const net = pickNet(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const openedAt = performance.timeOrigin;

@@ -117,7 +117,8 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   root.tabIndex = -1;
   const paintWarp = makeWarp(root);
   const quiet = () => motion.matches || scene.userData.disableMSAA || engine.degraded;
-  const hunt = createRoamChase({ root, net, session: chaseSession, stops, camera, audio, quiet, openDetail });
+  const hunt = createRoamChase({ root, net, session: chaseSession, stops, camera, audio, quiet, openDetail,
+    festive: () => world.seasonStreetEffects });
   const header = element('header', 'roam-header', root);
   const mode = element('span', 'roam-mode roam-glass', header);
   const departureArt = createStoryArt('roam');
@@ -473,7 +474,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   const api = {
     weather(wetness) { reflection?.weather(wetness); assets.vehicle?.weather(wetness); },
     acceptsChase: (entry, now) => !warp && hunt.accepts(entry, now),
-    offerChase: (entry, now) => !warp && hunt.offer(entry, now, flight.state ?? drive),
+    offerChase: (entry, now, landing) => !warp && hunt.offer(entry, now, flight.state ?? drive, landing),
     paintChase: hunt.paint,
     debugChaseMove(id, { heading, altitude = 0, offset } = {}) {
       const index = stops.findIndex(stop => stop.id === id);

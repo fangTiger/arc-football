@@ -28,20 +28,26 @@ export function createSeasonStorage({ storage = () => globalThis.localStorage, n
       const data = JSON.parse(storage().getItem(key));
       if (data?.v === version && typeof data.ceremonySeen === 'boolean' && typeof data.ceremonyDay === 'string') return data;
     } catch { /* 损坏的记录按首次使用处理。 */ }
-    return empty();
+    return memory.get(key) ?? empty();
+  }
+  function write(key, data) {
+    try {
+      storage().setItem(key, JSON.stringify(data));
+      memory.delete(key);
+    } catch { memory.set(key, data); }
+  }
+  function update(date, patch) {
+    const key = keyFor(date);
+    write(key, { ...read(key), ...patch });
   }
   return {
-    prune,
+    prune, update,
+    get: date => read(keyFor(date)),
     mode(date) {
       const data = read(keyFor(date));
       if (!data.ceremonySeen) return 'full';
       return data.ceremonyDay === localDay(date) ? 'short' : null;
     },
-    mark(date) {
-      const key = keyFor(date);
-      const data = { ...read(key), ceremonySeen: true, ceremonyDay: localDay(date) };
-      memory.set(key, data);
-      try { storage().setItem(key, JSON.stringify(data)); } catch { /* 只保留本页记录。 */ }
-    },
+    mark(date) { update(date, { ceremonySeen: true, ceremonyDay: localDay(date) }); },
   };
 }

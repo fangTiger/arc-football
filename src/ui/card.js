@@ -21,16 +21,18 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
   const card = $('card');
   const collapse = createHudCollapse('ticker', document, 'stadium-detail');
   collapse.attach(card);
+  card.dataset.season = 'xmas';
   let current = null, currentOptions = {}, tick = 0, receipt, anatomy, detail;
 
   function addrRow(label, addr) {
-    const dd = el('dd', 'addr');
-    if (addr === ZERO) { dd.append(el('span', 'mono', t(label === 'From' ? 'zeroMint' : 'zeroBurn'))); return [el('dt', null, label), dd]; }
+    const dd = el('dd', 'addr'), title = el('dt', null, label);
+    title.setAttribute('data-gift-address', '');
+    if (addr === ZERO) { dd.append(el('span', 'mono', t(label === 'From' ? 'zeroMint' : 'zeroBurn'))); return [title, dd]; }
     const team = teamOfAddr(addr), dot = el('i', 'teamdot'); dot.style.background = TEAM[team].color; dot.title = teamName(team);
     dd.append(dot, renderHexChip(document, addr, {
       href: net.addr && HEX40.test(addr) ? net.addr + addr : undefined, lookup: true, openLookup: onLookup,
     }));
-    return [el('dt', null, label), dd];
+    return [title, dd];
   }
 
   function open(ev, options = {}) {

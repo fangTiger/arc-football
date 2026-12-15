@@ -19,7 +19,7 @@ export function createTreeLedger() {
       if (kind !== 'usdc.transfer' || !id || !Number.isFinite(payload?.amount) || payload.amount <= 0 ||
           observed.has(id) || event.backfilled) return;
       const row = { amount: payload.amount, from: payload.from, hash: event.hash ?? event.ref?.tx,
-        at: Math.min(event.blockTime || now, now), received: now, index: count++ };
+        at: Math.min(event.blockTime || now, now), received: now, index: count++, block: event.block, payload };
       observed.set(id, row);
       fresh.set(row.index, { ...row, at: now });
       resetDay(now);
@@ -33,7 +33,7 @@ export function createTreeLedger() {
         if (!(event.kind === 'usdc.transfer' || event.kind === 'whale' && payload?.symbol === 'USDC') ||
             !Number.isFinite(payload?.amount) || payload.amount <= 0 || !Number.isFinite(at)) continue;
         const hash = event.hash ?? event.ref?.tx;
-        historical.set(event.id ?? [hash, event.idx, at, payload.amount].join(':'), { amount: payload.amount, at, hash });
+        historical.set(event.id ?? [hash, event.idx, at, payload.amount].join(':'), { amount: payload.amount, at, hash, block: event.block, payload });
       }
     },
     freshLights: () => fresh.values(),

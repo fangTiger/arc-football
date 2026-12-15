@@ -10,6 +10,7 @@ import { createLedgerTree } from './tree.js';
 import { soundControls } from '../../ui/sound.js';
 import { getSeasonState } from '../state.js';
 import { startCarol } from './audio/index.js';
+import { mountXmasStreetEffects } from './street-effects.js';
 import './xmas.css';
 
 // 城市情绪天气 → 颂歌速度（霜/小雪/中雪/暴风雪）。
@@ -18,19 +19,22 @@ const CAROL_WEATHER = { clear: 'frost', fog: 'frost', wet: 'light', rain: 'mediu
 // 关闭后重新开启，同一页面已观测的转账和计数继续保留。
 const ledgers = new WeakMap();
 
-export function mountXmas({ scene, camera, world, hud, net, date, recording, feed, pause, getWeather }) {
+export function mountXmas({ scene, camera, world, hud, net, date, recording, feed, pause, getWeather }, mountClock, clockOptions) {
   let ledger = ledgers.get(scene);
   if (!ledger) ledgers.set(scene, ledger = createTreeLedger());
   const tree = createLedgerTree({ scene, hud, net, openSite: world.seasonSite, ledger,
     onLight: event => bus.emit('season:tree', event) });
   tree.date(date);
   const carol = startCarol({ audio: soundControls, initialState: getSeasonState() });
+  const streets = mountXmasStreetEffects({ scene, camera, world, hud, net, date });
   let carolWeather;
   const winter = {
     flakes: createSnowflakes(scene),
     cover: createSnowCover(),
   };
   let ceremony, weather, snapshotAt = 0, nextRead = 0, historyStart, idleSeed;
+  const clock = mountClock({ scene, camera, world, hud, net, tree, feed, flakes: winter.flakes,
+    stopOpening: () => ceremony?.stop(), ...clockOptions });
   function seedHistory() {
     const playback = recording.playback();
     const { from } = playback.bounds();
@@ -54,6 +58,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
   }
   const offLang = bus.on('lang', () => ceremony?.localize());
   return {
+    get midnight() { return clock.active; },
     get staging() { return ceremony?.active ?? false; },
     date: tree.date,
     events: tree.events,
@@ -83,9 +88,12 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
         seedHistory();
       }
       ceremony?.update(now);
+      clock.update(now, wall);
       tree.update(now, wall);
+      streets.update(now);
     },
     dispose() {
+      clock.dispose();
       carol.dispose();
       ceremony?.stop();
       snapshotSignal.abort();
@@ -97,6 +105,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
       weather?.winter(undefined);
       winter.flakes.dispose();
       tree.dispose();
+      streets.dispose();
     },
   };
 }

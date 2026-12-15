@@ -7,7 +7,8 @@ import { loadMarketVenue } from '../market-venue.js';
 import { launchpadHud } from './hud.js';
 import { createMetadataReader } from './names.js';
 import { configureLaunchpad, createTransferReader } from './source.js';
-import { launchpadInitial, launchpadSummary } from './rules.js';
+import { launchpadInitial, launchpadSummary, localMidnight } from './rules.js';
+import { rememberLaunchpadDay } from './daily-count.js';
 import { createInterior } from './scene.js';
 
 export function loadLaunchpad(net) {
@@ -66,7 +67,12 @@ export function loadLaunchpad(net) {
       stats: () => ({ ...scene.stats(), transfers: transfers.stats() }),
       dispose() { mounted = undefined; scene.dispose(); },
     };
-  }, launchpadHud, state => {
+  }, (data, runtime) => {
+    const now = Date.now();
+    const { today } = launchpadSummary(data.state, now);
+    rememberLaunchpadDay(net.key, localMidnight(now), now, today, data.backfill?.stage === 'complete');
+    return launchpadHud(data, runtime);
+  }, state => {
     const { ranked, counts, ...summary } = launchpadSummary(state, Date.now());
     return summary;
   }, undefined, { periodTitle: 'cityPlace_launchpad' });

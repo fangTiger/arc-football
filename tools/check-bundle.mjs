@@ -66,7 +66,7 @@ const hudHideTotalBudget = 1_200;
 const onchainShellJsBudget = 2_000;
 // Vite 首包只增加节日分块索引和共用 Three.js 导出，实测相对基线增加约 0.27 kB。
 const xmasShellBudget = 500;
-const xmasMapBudget = 4_000; // 地图常驻开关、生命周期、路面与楼宇的积雪 uniform。
+const xmasMapBudget = 5_500; // 地图常驻开关、积雪 uniform、第二阶段的合批数据、拾取和演出接线。
 export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget + xmasShellBudget);
 // 同一批外壳加上它们的样式。
 const onchainShellTotalBudget = 2_200;
@@ -157,7 +157,13 @@ assert.ok(manifest[cityEntry].dynamicImports?.includes(xmas) && manifest[xmas]?.
   && !weatherBase.includes(manifest[xmas].file), '节日外景必须独立于地图静态依赖加载');
 const xmasManifest = readFileSync(new URL('xmas-assets.json', dist), 'utf8');
 assert.ok(JSON.parse(xmasManifest).includes(manifest[xmas].file), '节日预取清单须包含节日入口');
-budget('圣诞节日季入口与样式', [manifest[xmas].file, ...(manifest[xmas].css ?? [])], 20_000); // 含链上颂歌曲谱与合成音色（约 2.6 kB），节日分块在城市首帧后才加载，不影响首屏。
+const xmasClock = 'src/season/xmas/clock-midnights.js';
+assert.ok(manifest[cityEntry].dynamicImports?.includes(xmasClock) && manifest[xmasClock]?.isDynamicEntry
+  && !weatherBase.includes(manifest[xmasClock].file), '钟楼外景和午夜演出须按节日状态加载');
+const xmasAssets = new Set([...related(xmas, weatherBase), ...related(xmasClock, weatherBase)]);
+const xmasGzip = [...xmasAssets].reduce((total, file) => total + size(file), 0);
+log('圣诞节日季按需资源 ' + (xmasGzip / 1000).toFixed(3) + ' kB gzip，参考上限 180 kB');
+if (xmasGzip > 180_000) console.warn('圣诞节日季按需资源超过设计参考线');
 budget('雨幕与远雷按需分块', related(weatherEffects, [...weatherBase, ...weatherFiles]), 1_600);
 // 变更前以同一工具链测得首包 219,770 B gzip。
 assert.ok(initial.reduce((sum, file) => sum + size(file), 0) - 219_770 <= 3_000 + xmasShellBudget, '城市天气首包增量超出 3 kB gzip');

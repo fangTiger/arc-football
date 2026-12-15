@@ -85,6 +85,28 @@ function start(t) {
 
 const season = enabled => bus.emit('season:state', { enabled, phase: 'advent' });
 
+test('雪橇铃只在起飞时响，短时间连发共用限频，静音后停止', t => {
+  const { audio, carol, sources, ctx } = start(t);
+  audio.enable(true);
+  season(true);
+  carol.prepareCeremony('full');
+  bus.emit('season:ceremony', { type: 'armed' });
+  const bells = () => sources.filter(source => Math.abs(source.buffer?.duration - .168) < .001).length;
+  const baseline = bells();
+  const send = type => bus.emit('season:sleigh', { type, amount: 100_000 });
+  send('launch');
+  assert.equal(bells(), baseline + 1);
+  send('land');
+  send('launch');
+  assert.equal(bells(), baseline + 1);
+  ctx.currentTime += 2.5;
+  send('launch');
+  assert.equal(bells(), baseline + 2);
+  audio.setMusic(false);
+  send('launch');
+  assert.equal(bells(), baseline + 2);
+});
+
 test('城市音乐服从季节、声音、音乐、播片、场所和页面可见性', t => {
   const { audio, advance, snapshot, document, listeners, gains, reverbs } = start(t);
   audio.enable(true);

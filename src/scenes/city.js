@@ -91,24 +91,32 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     xmas?.date(state.date);
     if (xmas || xmasLoad || !canMountXmas()) return;
     const mounted = world;
-    xmasLoad = import('../season/xmas/index.js').then(({ mountXmas }) => {
-      if (world !== mounted || !canMountXmas()) return;
-      xmas = mountXmas({ scene, camera, world, hud, net, date: season.get().date, recording,
-        feed: () => feed, pause: () => controls.pauseForAmbient(), getWeather: () => weather });
-      for (const { events, at } of pendingXmasEvents) xmas.events(events, at);
-      pendingXmasEvents = [];
-    }).catch(error => {
-      ceremonyAttempted = true;
-      console.warn('节日外景加载失败：', error);
-    }).finally(() => {
-      xmasLoad = null;
-      if (world !== mounted && canMountXmas()) syncXmas();
-    });
+    xmasLoad = Promise.all([import('../season/xmas/index.js'), import('../season/xmas/clock-midnights.js')])
+      .then(([{ mountXmas }, { mountXmasClock }]) => {
+        if (world !== mounted || !canMountXmas()) return;
+        xmas = mountXmas({ scene, camera, world, hud, net, date: season.get().date, recording,
+          feed: () => feed, pause: () => controls.pauseForAmbient(), getWeather: () => weather }, mountXmasClock, {
+          storage: seasonStorage, preview: () => season.preview,
+          allowed: () => ceremonyAllowed() && !rewind && !loan,
+          readouts: () => ({ feed, status, settle, samples }),
+        });
+        for (const { events, at } of pendingXmasEvents) {
+          xmas.events(events, at);
+          world.seasonStreetEffects?.ingest(events, Math.max(0, performance.now() - (Date.now() - at)));
+        }
+        pendingXmasEvents = [];
+      }).catch(error => {
+        ceremonyAttempted = true;
+        console.warn('节日外景加载失败：', error);
+      }).finally(() => {
+        xmasLoad = null;
+        if (world !== mounted && canMountXmas()) syncXmas();
+      });
   }
 
   function stageXmas() {
     if (!xmas || ceremonyAttempted || switching || roam) return;
-    if (!canStageXmas()) {
+    if (!canStageXmas() || xmas.midnight) {
       ceremonyAttempted = true;
       return;
     }
@@ -206,6 +214,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (ambient?.running) ambientWhales = result.actions;
       const merged = new Set(result.actions.flatMap(action => action.members?.map(member => member.ref) ?? []));
       for (const action of loan || exteriorBeam ? result.actions : []) {
+        if (world.seasonStreetEffects && !loan && !ambient?.running) continue;
         if (merged.has(action.ref) && action.type !== 'pod') continue;
         const { landing } = action;
         const model = world.places[landing.place];
@@ -254,9 +263,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function startSpectacle(now) {
     if (roam && !document.hidden) {
-      const chase = spectacles.take(now, roam.acceptsChase, { roam: true });
+      const chase = spectacles.take(now, roam.acceptsChase, { roam: true, scheduled: Boolean(world.seasonStreetEffects) });
       if (chase) {
-        roam.offerChase(chase.entry, now);
+        const flight = world.seasonStreetEffects?.launch(chase, now);
+        roam.offerChase(chase.entry, now, flight?.landing);
         rememberWeatherShow(chase);
       }
       return;
@@ -265,6 +275,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     const show = spectacles.take(now, hud.broadcast.canHighlight);
     if (!show) return;
     const { entry } = show;
+    if (!rewind && world.seasonStreetEffects?.launch(show, now)) show.sleigh = true;
     hud.broadcast.highlight(entry, now, show);
     rememberWeatherShow(show);
     recentSpectacles.set(entry.place, { entry, at: Date.now() });
@@ -281,6 +292,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     hud?.broadcast.clearHighlight();
     hud?.spectacles([], performance.now());
     spectacleRenderer?.clear();
+    world?.seasonStreetEffects?.clear();
     world?.places.lighthouse.beam.clear();
     fxAt = -Infinity;
     bursts = [];
@@ -542,7 +554,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
     const staticMotion = motion.matches;
     const stadiumShow = staticMotion || low() ? null : shows.find(show => show.entry.place === 'stadium');
-    spectacleRenderer.update(shows, now, viewCamera, { low: low(), reduced: staticMotion }, roam?.paintChase);
+    const festive = world.seasonStreetEffects;
+    festive?.readings(heatMap.districts, samples.apartments?.count);
+    festive?.motion(staticMotion);
+    const exteriorShows = festive && !rewind ? shows.filter(show => !festive.replaced(show)) : shows;
+    spectacleRenderer.update(exteriorShows, now, viewCamera, { low: low(), reduced: staticMotion }, roam?.paintChase);
     points.visible = !staticMotion;
     if (rewindFrame) rewindBursts = rewindBursts.filter(point => now - point.at < pointLife);
     updatePoints(now);
@@ -551,6 +567,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       quality: builtLow ? 'low' : engine.stats().quality,
       trafficBodies: !loan,
       trafficReplay: rewindFrame?.total,
+      lighthouseFollow: !rewind && !loan ? festive?.follow() : undefined,
       streetDetails: active && !switching && !loan && !low(),
       led: signBrightness[signLevel((rewindFrame?.ratios ?? heatMap.places).stadium ?? 0)],
       mintHeat: signLevel(rewindFrame ? rewindFrame.ratios.mint ?? 0 : heat.mint?.ratio ?? 0),
@@ -653,6 +670,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     rewindBursts = [];
     rewindLastPoint = {};
     spectacleRenderer.clear();
+    world.seasonStreetEffects?.clear();
   }
 
   function showRewindFrame(at, counts, playback) {
@@ -737,6 +755,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function rewindKeys(event) {
+    if (document.querySelector('dialog[open]')) return;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     if (event.target?.closest?.('input:not(.city-rewind-scrub), textarea, select, [contenteditable]')) return;
     if (event.key.toLowerCase() === 't' && canOpenRewind()) {
@@ -890,6 +909,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
     controls = createCityControls({ camera, scene, engine, hud, places, go, low: phone, motion, hintVenue,
       pickSpectacle: spectacleRenderer.pick,
+      pickSeason: (ray, before) => world.seasonStreetEffects?.pick(ray, before),
       closeLookup: () => lookup?.escape(),
     });
     if (!phone) ambient = createAmbientEntry({ camera, controls, motion, placeForKind, places, hud,

@@ -466,7 +466,7 @@ function lighthouse() {
       const detail = g.getObjectByName('exterior-detail');
       if (detail) detail.visible = !open;
     },
-    update(time, { lighthouseStart, trafficReplay }) { beam.update(time, lighthouseStart, trafficReplay == null); },
+    update(time, { lighthouseStart, trafficReplay, lighthouseFollow }) { beam.update(time, lighthouseStart, trafficReplay == null, lighthouseFollow); },
   };
 }
 // ---------------- 市集区 ----------------

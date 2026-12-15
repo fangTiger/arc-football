@@ -1,0 +1,26 @@
+html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas]{
+  position:relative;isolation:isolate;--gift-ink:#362518;--gift-link:#613b23;
+  padding-top:21px;background:linear-gradient(112deg,#e8c99d,#d4ad7f 84%,#caa176);
+  color:var(--gift-ink);border:1px solid #a67952;border-radius:3px 12px 12px 3px;
+  box-shadow:inset 0 0 20px #9f714327,0 5px 18px #100b102b;
+  --city-text:#362518;--city-dim:#69452e;
+}
+html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas]::before{
+  content:"";position:absolute;left:18px;top:4px;width:7px;height:7px;background:#583522;border:1px solid #8f6547;
+  border-radius:50%;box-shadow:0 0 0 2px #c8996b;pointer-events:none;
+}
+html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas]::after{
+  content:"";position:absolute;left:24px;top:3px;width:27px;height:5px;border-block:1px solid #764d2e;
+  transform:rotate(-14deg);background:repeating-linear-gradient(50deg,#9d714c 0 2px,#e0b987 2px 4px);pointer-events:none;
+}
+html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas] :is(dt,dd,p,h3,.eyebrow,.when,.big){color:var(--gift-ink)}
+html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas] a{color:var(--gift-link)}
+html[data-season=xmas] [data-season=xmas] [data-gift-address]{font-family:"Segoe Print","Bradley Hand","Kaiti SC",cursive}
+.xmas-detail-note{display:none}
+html[data-season=xmas] .xmas-detail-note{display:block;font-size:12px;border-top:1px solid #a57752;margin:10px 0 0;padding-top:7px}
+.xmas-gift-dialog{width:min(415px,calc(100vw - 32px));background:transparent;border:0;padding:0}
+.xmas-gift-dialog::backdrop{background:#080e17a8}
+.xmas-gift-dialog .venue-detail{padding:21px 17px 15px;overflow-wrap:anywhere}
+.xmas-gift-dialog .venue-detail-close{position:absolute;right:9px;top:8px}
+.xmas-gift-dialog dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 13px}
+.xmas-gift-dialog dl dd{margin:0}

@@ -40,8 +40,11 @@ export function createSnowflakes(scene) {
   flakes.frustumCulled = false;
   flakes.visible = false;
   scene.add(flakes);
+  let midnight = 1;
   return {
+    midnight(value) { midnight = value; },
     paint(amount, at, camera, gust) {
+      amount *= midnight;
       flakes.visible = amount > 0;
       geometry.instanceCount = Math.ceil(capacity * amount);
       if (!flakes.visible) return 0;

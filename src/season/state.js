@@ -35,6 +35,7 @@ export function createSeasonState({ search = '', now = () => new Date(), storage
 
   return {
     get, refresh,
+    get preview() { return override == null ? undefined : +override; },
     start: () => refresh(true),
     toggle() {
       const state = get();
@@ -59,7 +60,14 @@ let controller;
 function current() {
   return controller ??= createSeasonState({
     search: globalThis.location?.search,
-    publish: state => bus.emit('season:state', state),
+    publish: state => {
+      const root = globalThis.document?.documentElement;
+      if (root && state.enabled) {
+        root.dataset.season = 'xmas';
+        void import('./xmas/gift-tag.css').catch(() => {});
+      } else if (root) delete root.dataset.season;
+      bus.emit('season:state', state);
+    },
   });
 }
 

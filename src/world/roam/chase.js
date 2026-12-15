@@ -3,6 +3,7 @@ import { lang, t } from '../../i18n.js';
 import { chaseDistance, createChase } from './chase-state.js';
 import { CHASE_BURST_MS, CHASE_FADE_MS, createChaseEffects } from './chase-effects.js';
 import { chaseAge, chaseStory, renderChaseDetail } from './chase-story.js';
+import { roadSurfaceHeight } from './drive.js';
 
 const { clamp } = MathUtils;
 const SLOW_MS = 500;
@@ -15,7 +16,7 @@ function element(parent, tag, className) {
   return node;
 }
 
-export function createRoamChase({ root, net, session, stops, camera, audio, quiet, openDetail }) {
+export function createRoamChase({ root, net, session, stops, camera, audio, quiet, openDetail, festive }) {
   const state = createChase(performance.now(), session);
   const locations = new Map(stops.map(stop => [stop.id, stop]));
   const effects = createChaseEffects();
@@ -56,11 +57,13 @@ export function createRoamChase({ root, net, session, stops, camera, audio, quie
 
   function placeIndicator(target) {
     const { point: [x, z], y } = target.stop;
+    const gift = Boolean(festive?.());
+    marker.classList.toggle('xmas-chase-gift', gift);
     const width = innerWidth, height = innerHeight;
     const lowY = width <= 960 ? 113 : 70, highY = height - 100;
     const margin = 36;
     base.set(x, y + 4, z);
-    top.set(x, target.top + 9, z).applyMatrix4(camera.matrixWorldInverse);
+    top.set(x, gift ? y + 14 : target.top + 9, z).applyMatrix4(camera.matrixWorldInverse);
     relative.copy(base).applyMatrix4(camera.matrixWorldInverse);
     const behind = relative.z >= -camera.near;
     if (!behind && top.z >= -camera.near) {
@@ -86,7 +89,7 @@ export function createRoamChase({ root, net, session, stops, camera, audio, quie
     marker.hidden = !visible;
     arrow.hidden = visible;
     if (visible) {
-      marker.style.transform = `translate(${column.toFixed(1)}px, ${markerY.toFixed(1)}px) translate(-50%, -50%) rotate(45deg)`;
+      marker.style.transform = `translate(${column.toFixed(1)}px, ${markerY.toFixed(1)}px) translate(-50%, -50%) rotate(${gift ? 0 : 45}deg)`;
       return;
     }
     const dx = behind ? (relative.x < 0 ? -1 : 1) * width : base.x * width * .5;
@@ -140,8 +143,11 @@ export function createRoamChase({ root, net, session, stops, camera, audio, quie
 
   return {
     accepts(entry, now) { return locations.has(entry.place) && state.accepts(entry, now); },
-    offer(entry, now, pose) {
-      const target = state.offer(entry, locations.get(entry.place), now, pose);
+    offer(entry, now, pose, landing) {
+      const stop = locations.get(landing?.place);
+      const sea = landing?.place === 'sea' ? { point: [landing.position[0], landing.position[2]], y: 0 } : null;
+      const target = state.offer(stop ? { ...entry, place: stop.id } : entry,
+        stop ?? sea ?? locations.get(entry.place), now, pose);
       if (target) {
         result = null;
         return { point: [...target.stop.point], y: target.stop.y, top: target.top };
@@ -190,7 +196,11 @@ export function createRoamChase({ root, net, session, stops, camera, audio, quie
       language = lang();
       lastTarget = target;
     },
-    paint(draw, now, view, options) { effects(draw, now, view, options, state.target, result); },
+    paint(draw, now, view, options) {
+      const seasonal = festive?.(), stop = state.target?.stop;
+      seasonal?.chase(stop?.point, stop ? roadSurfaceHeight(stop) : 0);
+      effects(draw, now, view, options, seasonal ? null : state.target, result);
+    },
     snapshot(now) {
       const target = state.target;
       return { enabled: state.enabled, count: state.count, indicator: target && (markerArrow ? 'arrow' : 'marker'),
@@ -198,6 +208,6 @@ export function createRoamChase({ root, net, session, stops, camera, audio, quie
           y: target.stop.y, top: target.top, until: target.until },
         result: result && { kind: result.kind, age: now - result.revealAt }, card: !card.hidden };
     },
-    cancel(now) { state.cancel(now); },
+    cancel(now) { state.cancel(now); festive?.()?.chase(null); },
   };
 }

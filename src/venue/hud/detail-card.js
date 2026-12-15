@@ -18,6 +18,7 @@ function details(title, content) {
 export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy, openLookup } = {}) {
   const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy, transaction }) => {
     const title = describeHexText('dt', label);
+    if (['From', 'To', '付款方', '收款方'].includes(label)) title.attrs = { 'data-gift-address': '' };
     const custom = content?.(net);
     if (custom) return [title, node('dd', null, custom)];
     const full = display(value);
@@ -61,6 +62,7 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
         ? node('details', null, [describeHexText('summary', title), list(fields)]) : details(title, list(fields))),
       ...(action.reason != null ? [details(t('venueReason'), reason)] : []),
       ...(action.evidence ? [details(t('venueEvidence'), evidence.length ? node('ul', null, evidence) : node('p', '—'))] : []),
+      ...(action.seasonNote ? [describeHexText('p', action.seasonNote, 'xmas-detail-note')] : []),
       ...(action.note ? [describeHexText('p', action.note, 'venue-detail-note')] : []),
       ...(action.sections || action.footer ? [] : [node('p', null, transaction)]),
       ...(showBlock ? [node('p', null, [block])] : []),
@@ -74,8 +76,9 @@ export function describeDetailCard(action, { net, search = globalThis.location?.
       ...(txAnatomy ? [txAnatomy.describe()] : []),
     ]),
     className: 'venue-detail',
-    ...(globalThis.window?.__debug?.promoDescribe && {
-      attrs: { 'data-promo-event': JSON.stringify(globalThis.window.__debug.promoDescribe(action)) },
-    }),
+    attrs: {
+      ...(isTxHash(tx) && { 'data-season': 'xmas' }),
+      ...(globalThis.window?.__debug?.promoDescribe && { 'data-promo-event': JSON.stringify(globalThis.window.__debug.promoDescribe(action)) }),
+    },
   };
 }

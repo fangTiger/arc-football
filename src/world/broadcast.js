@@ -11,12 +11,14 @@ export function createBroadcast({ element, button, select, reduced }) {
   const heartbeat = button('', () => select('clock'), 'city-heart');
   root.append(label, message, age, heartbeat);
   const queue = createBroadcastQueue();
-  let shown, height, elapsed, connected, replay;
+  let shown, height, elapsed, connected, replay, festive;
 
   function paint() {
     label.textContent = lang() === 'zh' ? '城市广播' : 'City feed';
-    const text = replay ? (replay.entry ? broadcastText(replay.entry, lang(), true) : t('cityRewindStatus'))
-      : broadcastText(shown, lang(), connected);
+    const entry = replay ? replay.entry : shown;
+    const templates = entry?.kind === 'whale' && (replay || !entry.sleigh) ? undefined : festive;
+    const text = replay && !entry ? t('cityRewindStatus')
+      : broadcastText(entry, lang(), replay ? true : connected, true, false, templates);
     age.textContent = replay || elapsed == null ? '' : broadcastTime(elapsed, lang());
     if (message.textContent !== text) message.title = message.textContent = text;
     message.disabled = replay ? !replay.entry : !shown;
@@ -27,6 +29,7 @@ export function createBroadcast({ element, button, select, reduced }) {
   return {
     root,
     localize: paint,
+    season(templates) { festive = templates; paint(); },
     rewind(entry, active) {
       if (Boolean(replay) === active && replay?.entry === entry) return;
       replay = active ? { entry } : null;
@@ -47,6 +50,7 @@ export function createBroadcast({ element, button, select, reduced }) {
     },
     canHighlight: queue.canHighlight,
     highlight(entry, now, show) {
+      if (show?.sleigh) entry = { ...entry, sleigh: true };
       queue.highlight(window.__debug?.promoBroadcast && show?.hash
         ? { ...entry, promoHash: show.hash, promoTime: show.eventAt } : entry, now);
     },

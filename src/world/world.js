@@ -555,10 +555,11 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
 /** 路灯光点：按道路等级区分颜色、亮度和间距（主干道钠灯橙、密；小街冷白 LED、稀） */
 // 快速路和主干道采用连续明亮的橙色钠灯，次干道用暖白灯，支路灯更暗也更稀。
 const LAMP = [['#ffab55', 2.2, 24, 2, 5.5], ['#ffb562', 1.8, 28, 2, 4.8], ['#ffe2bf', 1.15, 34, 1, 3.6], ['#d9e6ff', .42, 54, 1, 3]];
-export function lampData(roads, out = []) {
+export function lampData(roads, out = [], ranges) {
   const c = new THREE.Color(), r = rng(9);
   for (const rd of roads) {
     const [hex, k, sp, sides, size] = LAMP[rd.cls], P = rd.pts; c.set(hex).multiplyScalar(k);
+    const start = out.length;
     const spc = rd.zone === 'sub' ? sp * 1.6 : sp; let acc = 0, next = r() * spc;
     for (let i = 1; i < P.length; i++) {
       const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], L = Math.hypot(dx, dz);
@@ -575,6 +576,7 @@ export function lampData(roads, out = []) {
       }
       acc += L;
     }
+    ranges?.push({ start, end: out.length, sides, road: rd });
   }
   return out;
 }

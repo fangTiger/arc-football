@@ -1,6 +1,7 @@
 import { bus } from '../../../bus.js';
 import { TREE_PHRASE } from './scores.js';
 import { createCarolScheduler } from './scheduler.js';
+import { clockScore } from './clock.js';
 import { createCarolSynth } from './synth.js';
 
 const COUNTDOWN = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
@@ -12,7 +13,7 @@ const controllers = new WeakMap();
 export function startCarol({ audio, initialState } = {}) {
   if (controllers.has(audio)) return controllers.get(audio);
   let enabled = false, available = false, ceremony = 'done', preludePlayed = false, shortCeremony = false;
-  let output, synth, timer = null, lastTick = 11, lastTree = -Infinity;
+  let midnight, effectTimer, output, synth, timer = null, lastTick = 11, lastTree = -Infinity, lastSleigh = -Infinity;
   const scheduler = createCarolScheduler({ play: note => synth.play(note) });
   const clock = () => output?.context.currentTime ?? 0;
 
@@ -23,12 +24,19 @@ export function startCarol({ audio, initialState } = {}) {
     scheduler.stop();
   }
 
+  function stopEffect() {
+    clearInterval(effectTimer);
+    effectTimer = undefined;
+  }
+
   function releaseOutput() {
     stopMusic();
+    stopEffect();
+    if (midnight !== 'quiet') midnight = undefined;
     synth?.stop();
     output?.dispose();
     output = synth = null;
-    lastTree = -Infinity;
+    lastTree = lastSleigh = -Infinity;
   }
 
   function playPhrase(instrument, notes, tickLength) {
@@ -57,7 +65,7 @@ export function startCarol({ audio, initialState } = {}) {
       if (!output) return;
       synth = createCarolSynth(output);
     }
-    if (ceremony === 'done') {
+    if (ceremony === 'done' && !midnight) {
       if (timer !== null) return;
       const pump = () => scheduler.advance(clock());
       scheduler.start(clock());
@@ -73,6 +81,7 @@ export function startCarol({ audio, initialState } = {}) {
     enabled = state?.enabled === true;
     if (!enabled) {
       ceremony = 'done';
+      midnight = undefined;
       lastTick = 11;
       preludePlayed = false;
       shortCeremony = false;
@@ -124,17 +133,84 @@ export function startCarol({ audio, initialState } = {}) {
     if (played) lastTree = now;
   }
 
+  function onSleigh(event) {
+    if (!synth || event?.type !== 'launch') return;
+    const now = clock();
+    if (now - lastSleigh < 2.4) return;
+    if (synth.play({ instrument: 'sleigh', pitch: 72, at: now, duration: .18, volume: .12 })) lastSleigh = now;
+  }
+
+  function onClock(event) {
+    if (!enabled) return;
+    if (event.type === 'end') {
+      if (!midnight) return;
+      if (effectTimer != null) synth?.stop();
+      stopEffect();
+      midnight = undefined;
+      if (output) {
+        output.destination.gain.cancelScheduledValues(clock());
+        output.destination.gain.setValueAtTime(output.level, clock());
+      }
+      sync();
+      return;
+    }
+    if (event.type === 'quiet') {
+      stopEffect();
+      stopMusic();
+      midnight = 'quiet';
+      output?.destination.gain.setTargetAtTime(.0001, clock(), .6);
+      return;
+    }
+    if (event.type === 'ring' && (midnight || ceremony !== 'done' || !output)) return;
+    if (event.type !== 'ring') {
+      stopMusic();
+      synth?.stop();
+      midnight = event.type;
+      if (event.type === 'new-year') scheduler.setPhase('new-years-day', clock());
+      sync();
+    }
+    if (!output) return;
+    if (event.type !== 'ring') {
+      output.destination.gain.cancelScheduledValues(clock());
+      output.destination.gain.setValueAtTime(output.level, clock());
+    }
+    stopEffect();
+    const notes = clockScore(event), origin = clock() + .02;
+    let next = 0;
+    const pump = () => {
+      const now = clock();
+      while (next < notes.length && origin + notes[next].at < now - .15) next++;
+      while (next < notes.length && origin + notes[next].at <= now + .14) {
+        const note = notes[next++];
+        synth?.play({ ...note, at: origin + note.at });
+      }
+      if (next < notes.length) return;
+      const tail = notes.at(-1);
+      if (tail && now <= origin + tail.at + tail.duration) return;
+      stopEffect();
+      if (event.type === 'new-year' || event.type === 'christmas') {
+        midnight = undefined;
+        sync();
+      }
+    };
+    effectTimer = setInterval(pump, 25);
+    pump();
+  }
+
   const subscriptions = [
     audio.onCityMusicChange(canPlay => { available = canPlay; sync(); }),
     bus.on('season:state', onState),
     bus.on('season:ceremony', onCeremony),
     bus.on('season:tree', onTree),
+    bus.on('season:midnight', onClock),
+    bus.on('season:sleigh', onSleigh),
     bus.on('city:events', batch => scheduler.ingest(batch, clock())),
   ];
   const snapshot = () => {
     const { track, recentEvents } = scheduler.snapshot();
     return {
-      track: enabled ? (ceremony === 'done' ? track : 'O Tannenbaum') : null,
+      track: enabled ? (midnight === 'quiet' ? null : midnight === 'christmas' ? 'Silent Night'
+        : midnight === 'new-year' ? 'Westminster Quarters' : ceremony === 'done' ? track : 'O Tannenbaum') : null,
       voices: synth?.voiceCount() ?? 0,
       recentEvents,
       muted: !output,
@@ -144,7 +220,7 @@ export function startCarol({ audio, initialState } = {}) {
   if (debug) debug.carol = snapshot;
   const controller = {
     prepareCeremony(mode) {
-      if (!enabled || ceremony !== 'done') return;
+      if (!enabled || ceremony !== 'done' || midnight) return;
       shortCeremony = mode === 'short';
       enterCeremony('waiting');
     },

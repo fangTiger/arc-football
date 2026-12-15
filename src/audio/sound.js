@@ -773,7 +773,8 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     createCityMusicOutput() {
       if (!canPlayCityMusic()) return null;
       const destination = ctx.createGain();
-      destination.gain.value = STADIUM_BGM_LEVEL * 10 ** (-6 / 20);
+      const level = STADIUM_BGM_LEVEL * 10 ** (-6 / 20);
+      destination.gain.value = level;
       destination.connect(master);
       const send = ctx.createGain();
       send.gain.value = .22;
@@ -783,6 +784,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       return {
         context: ctx,
         destination,
+        level,
         dispose() { destination.disconnect(); send.disconnect(); reverb.disconnect(); },
       };
     },
