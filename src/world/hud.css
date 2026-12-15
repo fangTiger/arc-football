@@ -301,3 +301,5 @@ body[data-audio-place=map].city-active:not(.tv,.city-transition,.city-roaming)>#
 #tools #city-rewind-entry {font-variant-numeric:tabular-nums}
 #tools #city-rewind-entry:disabled {opacity:.55;cursor:default}
 #tools #city-rewind-entry[aria-expanded=true] {color:var(--cy);border-color:#8fe3ff80}
+
+.city-guide li[hidden]{display:none}

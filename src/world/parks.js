@@ -1,4 +1,5 @@
 import { inSite } from './site-footprint.js';
+import { snowGLSL, snowUniforms } from './snow-cover.js';
 import * as THREE from 'three';
 import { rng } from './kit.js';
 import { PARKS, nearLine } from './world.js';
@@ -60,6 +61,11 @@ function parkSurface(quality) {
       }
       float verge = .87 + .070 * sin(3. * angle - .8) + .045 * cos(5. * angle + .4);
       float planted = 1. - smoothstep(verge - .12, verge, radius);
+      if (uSnow > 0. || uWinterFrost > 0.) {
+        float cover = (uSnow * .83 + uWinterFrost * .1) * snowPatch(p * size);
+        if (pond) cover *= smoothstep(.24, .45, radius);
+        color = mix(color, snowTint(lamp), cover * (1. - paving * .4));
+      }
       return mix(base, color, max(planted, paving));
     }
 
@@ -160,7 +166,8 @@ export function buildParkGround(scene, ground, { roads, clearance, clear, lamps,
   }
   const parkPaint = PARKS.map(({ cx, cz, rx, rz, hill }) =>
     `col = parkSurface(col, (p - vec2(${cx}., ${cz}.)) / vec2(${rx}., ${rz}.), vec2(${rx}., ${rz}.), ${!hill}, streetLamp);`);
-  ground.fragmentShader = parkSurface(quality) + ground.fragmentShader.replace(
+  Object.assign(ground.uniforms, snowUniforms());
+  ground.fragmentShader = snowGLSL + parkSurface(quality) + ground.fragmentShader.replace(
     'float fine =', `float footprint = length(w);
     ${[...parkPaint, ...paint].join('\n')}
     float fine =`);

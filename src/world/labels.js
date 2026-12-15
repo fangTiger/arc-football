@@ -364,7 +364,8 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     for (const label of labels) {
       const { id, metric } = label;
       if (metric && id !== 'newsstand' && id !== 'council' && id !== 'lending') metric.title = t('cityHeatHint');
-      localizeMapLabel(label);
+      if (label.onLocalize) { label.width = 0; label.onLocalize(); }
+      else localizeMapLabel(label);
     }
     if (noticeKey) notice.textContent = t('cityUnknown');
     if (focused) paintPanel(focused, true);
@@ -425,7 +426,23 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
   localize();
   return {
     tv: isTv,
-    attachWeather(node) { brandReadout.root.insertBefore(node, guide.entry); },
+    attachSeasonLabel({ el, point, card, onLocalize }) {
+      const label = { el, point, card, onLocalize, id: 'christmas-tree', priority: 3.5 };
+      labels.push(label);
+      el.hidden = card.hidden = true;
+      tags.append(el);
+      root.append(card);
+      onLocalize();
+      return () => {
+        labels.splice(labels.indexOf(label), 1);
+        el.remove();
+        card.remove();
+      };
+    },
+    attachWeather(node) {
+      const next = node.matches('.city-weather') ? brandReadout.root.querySelector('.city-festive-toggle') : null;
+      brandReadout.root.insertBefore(node, next ?? guide.entry);
+    },
     attachRoamEntry(button) {
       button.prepend(brandArt('.city-roam-icon'));
       brandActions.insertBefore(button, overview);
@@ -443,6 +460,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     attachAmbientHint(hint) { guide.root.after(hint); },
     get guideComplete() { return guide.complete; },
     syncGuide: guide.sync,
+    seasonGuide: guide.season,
     dismissGuide: guide.dismiss,
     escapeGuide: guide.escape,
     interact(value) { actions = value; },
@@ -531,7 +549,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         const { id, district, point, el, metric } = label;
         const ratio = hot.find(([place]) => place === id)?.[1];
         const base = label === recentLabel || district || id === 'stadium' || id === 'bridge';
-        const visible = label.spectacle || (selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
+        const visible = label.card ? !focus && !selectedDistrict : label.spectacle || (selectedDistrict ? district ? id === selectedDistrict : places[id]?.district === selectedDistrict
           : (!low && !focus) || base || ratio || (near && places[id]?.status !== 'planned'));
         // 被点中的场所由右侧介绍卡显示名字，地图上的名字隐藏。
         if (focus?.id === id && !(data.rewind && label.spectacle)) { el.hidden = true; continue; }

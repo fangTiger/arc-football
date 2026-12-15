@@ -11,6 +11,7 @@ import { facade, DISTRICT_INDEX, LAMP_U, LAMP_GLSL } from './facade.js';
 import { STADIUM_U } from './city-stadium.js';
 import { goldSightlineHeight, ZONES, RING, ROAD_W } from './world.js';
 import { addRoofBeacon } from './rooftops.js';
+import { snowGLSL, snowUniforms } from './snow-cover.js';
 import { LAYOUT } from './catalog.js';
 import { lotOverlapsSite, SITE_ROAD_WIDTH } from './site-footprint.js';
 
@@ -188,6 +189,17 @@ export function addTrees(scene, trees, { park = false } = {}) {
     color: park ? '#26382e' : '#183c2a', roughness: 1, flatShading: true,
     emissive: '#274632', emissiveIntensity: park ? 0 : .85,
   });
+  // 节日雪景：树冠朝上的面随全城积雪变白，避免地面变白后树冠成了一团团黑块。季外 uSnow 为 0，画面不变。
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, snowUniforms());
+    shader.fragmentShader = snowGLSL + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (uSnow > 0. || uWinterFrost > 0.) {
+        float crownTop = max(0., (vec4(normal, 0.) * viewMatrix).y);
+        float crownSnow = (uSnow * .9 + uWinterFrost * .25) * smoothstep(.05, .7, crownTop);
+        outgoingLight = mix(outgoingLight, snowTint(vec3(.06)), crownSnow);
+      }
+      #include <opaque_fragment>`);
+  };
   const m = new THREE.InstancedMesh(g, material, trees.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = rng(8);
   const tc = new THREE.Color(); // v8：第 5 个数 = 树冠提亮倍数（体育场广场的树被地灯 / 立面照亮，不是黑块）

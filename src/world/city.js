@@ -23,9 +23,10 @@ import { openBox } from './static-batch.js';
 import { portYard } from './port-yard.js';
 import { buildRooftops, addRoofBeacon } from './rooftops.js';
 import { buildVenueSite, planVenueSites } from './venue-sites.js';
+import { inSite } from './site-footprint.js';
 import { buildParkGround } from './parks.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, CANAL, CANAL_W, RAIL, RAIL_LINE,
-  buildNetwork, buildLots, roadMesh, lampData } from './world.js';
+  buildNetwork, buildLots, roadMesh, lampData, nearLine } from './world.js';
 
 import { LAYOUT } from './catalog.js';
 export { LAYOUT, DISTRICTS } from './catalog.js';
@@ -473,6 +474,10 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   }
   return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, localizeStreet: street.localize, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
     roadSurface: roads.info,
+    seasonSite(x, z, radius) {
+      return clearance(x, z) >= radius && !sites.some(site => inSite(site, x, z, radius))
+        && !net.roads.some(road => nearLine(road.pts, x, z, road.w / 2 + radius));
+    },
     roamRoads: () => ({ roads: net.roads, clearance, roadMesh: roads.mesh, streetLights: L, lightCount: nCore,
       shopLots: streetLots, flightLots: [...streetLots, ...financeParts, ...skyline.lots], heroTowers }),
     lodStats() {

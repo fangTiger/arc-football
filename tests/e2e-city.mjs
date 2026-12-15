@@ -367,6 +367,111 @@ try {
   // 有帧时间预算的场所采集实际帧间隔，其余场景继续使用默认刷新节奏。
   const frameArgs = [...args, '--disable-gpu-vsync', '--disable-frame-rate-limit'];
   browser = await chromium.launch({ executablePath, headless: true, args: rewindShots ? args : frameArgs });
+  const xmasAsset = JSON.parse(readFileSync(root + 'dist/.vite/manifest.json'))['src/season/xmas/index.js']?.file;
+  await test('节日季：平安夜、跳过点灯、雪切回雨和重新挂树', async page => {
+    const shaderErrors = [];
+    page.on('console', message => {
+      if (/WebGLProgram: Shader Error/.test(message.text())) shaderErrors.push(message.text());
+    });
+    await open(page, '?place=map&season-date=2026-12-24T18:00:00');
+    await settled(page, 'map');
+    assert.equal(await page.evaluate(() => window.__debug.season().phase), 'christmas-eve');
+    await visible(page, '.xmas-switch-on');
+    await screenshot(page, 'xmas-ceremony');
+    await page.keyboard.press('Escape');
+    await page.locator('.xmas-ceremony').waitFor({ state: 'detached' });
+    const festive = page.getByRole('button', { name: 'Festive', exact: true });
+    const weather = page.locator('.city-weather-chip');
+    await page.evaluate(() => window.__debug.weather('rain'));
+    await page.waitForFunction(() => window.__debug.weather().snowDraws === 1);
+    assert.match(await weather.textContent(), /Snow/);
+    const tree = page.getByRole('button', { name: 'Christmas Tree', exact: true });
+    await tree.hover();
+    await visible(page, '.xmas-tree-card');
+    assert.match(await page.locator('.xmas-tree-card').textContent(), /Lights lit today/);
+    await screenshot(page, 'xmas-tree');
+    await page.mouse.move(840, 480);
+    await weather.click();
+    assert.equal(await page.evaluate(() => window.__debug.weather().snowCover), 0);
+    await weather.click();
+    await festive.click();
+    assert.equal(await festive.getAttribute('aria-pressed'), 'false');
+    await tree.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => window.__debug.weather().rainDraws === 1);
+    assert.match(await weather.textContent(), /Light rain/);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('arc-xmas-off')), '1');
+    await screenshot(page, 'xmas-off-rain');
+    await festive.click();
+    await tree.waitFor({ state: 'visible' });
+    assert.deepEqual(shaderErrors, [], '冬季和常规天气着色器应正常编译');
+  }, { reducedMotion: 'no-preference' });
+
+  let xmasHead = 256;
+  await test('节日季：真实新区块倒数、树灯与同日短版', async page => {
+    await open(page, '?place=map&season-date=2026-12-24&lang=zh');
+    await settled(page, 'map');
+    const action = page.getByRole('button', { name: '点亮全城' });
+    await action.waitFor();
+    await page.evaluate(() => window.__debug.weather('rain'));
+    await page.evaluate(() => {
+      window.xmasTicks = [];
+      const number = document.querySelector('.xmas-countdown');
+      const note = document.querySelector('.xmas-ceremony-panel p');
+      new MutationObserver(() => {
+        if (!number.hidden) window.xmasTicks.push([Number(number.textContent), note.textContent]);
+      }).observe(number, { childList: true });
+    });
+    await action.click();
+    await page.locator('.xmas-ceremony[data-lit]').waitFor({ timeout: 18000 });
+    const ticks = await page.evaluate(() => window.xmasTicks);
+    assert.deepEqual(ticks.map(([n]) => n), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    const blocks = ticks.map(([, note]) => Number(note.replace(/[^0-9]/g, '')));
+    assert.ok(blocks[0] > 256 && blocks.every((n, i) => !i || n === blocks[i - 1] + 1), '显示连续的真实 RPC 区块');
+    await screenshot(page, 'xmas-lit');
+    if (process.env.CITY_XMAS_BOOT_SHOT) {
+      await page.waitForFunction(() => document.querySelector('.xmas-ceremony')?.style.getPropertyValue('--xmas-dark') === '0');
+      await page.screenshot({ path: process.env.CITY_XMAS_BOOT_SHOT, clip: { x: 0, y: 45, width: 1440, height: 810 },
+        style: 'body > :not(#gl){visibility:hidden!important}' });
+    }
+    await page.locator('.xmas-ceremony').waitFor({ state: 'detached' });
+    const label = page.getByRole('button', { name: '圣诞树' });
+    await label.click();
+    await page.waitForFunction(() => /一笔 123\.45 USDC 转账/.test(document.querySelector('.xmas-tree-card')?.textContent));
+    await page.reload();
+    await page.locator('.xmas-ceremony[data-mode=short]').waitFor();
+    assert.equal(await page.locator('.xmas-switch-on').isVisible(), false);
+    await page.locator('.xmas-ceremony').waitFor({ state: 'detached' });
+  }, {
+    reducedMotion: 'no-preference',
+    respond(method, params) {
+      if (method === 'eth_blockNumber') return '0x' + (xmasHead += 6).toString(16);
+      if (method === 'eth_getLogs' && params?.[0]?.address?.includes(USDC)) {
+        const word = value => '0x' + value.toString(16).padStart(64, '0');
+        const blockNumber = params[0].toBlock;
+        return [{ address: USDC, topics: [TRANSFER_TOPIC, word(17), word(18)], data: word(123450000),
+          logIndex: '0x0', blockNumber, transactionHash: word(BigInt(blockNumber)), removed: false }];
+      }
+    },
+  });
+
+  await test('节日季：季外和强制关闭不下载节日分块，录制不播仪式', async page => {
+    const requested = [];
+    page.on('request', request => requested.push(new URL(request.url()).pathname));
+    await open(page, '?place=map&season-date=2026-08-01');
+    await settled(page, 'map');
+    assert.equal(await page.evaluate(() => window.__debug.season().enabled), false);
+    await open(page, '?place=map&xmas=0&season-date=2026-12-24');
+    await settled(page, 'map');
+    assert.equal(await page.evaluate(() => window.__debug.season().enabled), false);
+    assert.ok(xmasAsset);
+    assert.ok(!requested.includes('/' + xmasAsset) && !requested.includes('/xmas-assets.json') && !requested.includes('/city-boot-xmas-1440.webp'));
+    await open(page, '?place=map&capture=1&xmas=1&season-date=2026-08-01');
+    await settled(page, 'map');
+    await visible(page, '.xmas-tree-label');
+    assert.equal(await page.locator('.xmas-ceremony').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('arc-xmas-2026')), null);
+  }, { reducedMotion: 'no-preference' });
+
   await test('宣传录制模式隐藏提示、保留互动且隔离普通访问', async page => {
     await open(page, '?capture=1&lang=en');
     await settled(page, 'map');
@@ -1065,7 +1170,7 @@ try {
     page.on('console', message => {
       if (/WebGLProgram: Shader Error/.test(message.text())) shaderErrors.push(message.text());
     });
-    await open(page, '?place=map&lang=zh');
+    await open(page, '?place=map&lang=zh&xmas=0');
     await settled(page, 'map');
     const chip = page.locator('.city-weather-chip');
     await chip.waitFor();

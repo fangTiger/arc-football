@@ -940,7 +940,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 #### Scenario: 总览与漫游同步
 
-- **WHEN** 天气改变
+- **WHEN** 常规天气样式改变
 - **THEN** 天空、路面高光和霓虹反光随天气变化，小雨和雷雨呈现细雨及路面涟漪
 - **AND** 漫游雨幕跟随相机，车辆周围镜像和车身高光随湿润度改变
 - **AND** 雷雨期间的大事触发远处云层两次各 0.12 秒的闪光，以及受全局静音控制的轻微远雷
@@ -965,9 +965,16 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 #### Scenario: 画质降级与渲染预算
 
-- **WHEN** 使用低画质或启用减少动态效果
+- **WHEN** 常规天气使用低画质或启用减少动态效果
 - **THEN** 低画质仅改变天空与路面色调，减少动态效果时禁止闪电与下落雨丝并呈现静态雾感
 - **AND** 天气增加的单帧绘制不超过三次、三角面不超过两万，首包 gzip 增量不超过 3 kB
+
+#### Scenario: 节日雪景与即时关闭
+
+- **WHEN** 开启节日天气，并实时观看或回放已有活动
+- **THEN** 原有天气判定对应霜夜、小雪、中雪、暴风雪或冻雾，路肩、屋顶、立面顶部和公园积雪随对应时间线变化
+- **AND** 暴风雪以云中冷白闪光表现，积雪遮罩用 uniform 更新
+- **AND** 关闭天气效果同时移除飘雪与积雪，关闭节日恢复常规天气样式
 
 ### Requirement: 城市首次访问引导
 

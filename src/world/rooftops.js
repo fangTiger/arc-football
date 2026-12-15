@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from './kit.js';
 import { openBox } from './static-batch.js';
+import { snowGLSL, snowUniforms } from './snow-cover.js';
 
 export function addRoofBeacon(beacons, x, top, z) {
   beacons.push(x, top + 1.2, z, 1.3, .062, .028, 1.65);
@@ -30,11 +31,13 @@ export function buildRooftops(scene, lots, lights, quality) {
   const low = quality === 'low', random = rng(61), boxes = [], tanks = [];
   const material = new THREE.MeshStandardMaterial({ roughness: .92, metalness: .05 });
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    Object.assign(shader.uniforms, snowUniforms());
+    shader.fragmentShader = snowGLSL + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float top = max(0., (vec4(normal, 0.) * viewMatrix).y);
       vec3 ambientRoof = vColor * vec3(.31, .27, .23) * mix(.54, 1., top);
       float farRoof = smoothstep(950., 5000., length(vViewPosition));
       outgoingLight = mix(ambientRoof, vec3(.0058, .0046, .0037), farRoof * .84);
+      if (uSnow > 0.) outgoingLight = mix(outgoingLight, snowTint(vec3(.04)), uSnow * smoothstep(.44, .96, top));
       #include <opaque_fragment>
     `);
   };

@@ -27,6 +27,33 @@ const copy = {
     ['Weather off', 'Weather effects are off. Click to turn them back on.'],
   ],
 };
+const winterCopy = {
+  clear: [
+    ['霜夜', '链上活动相对安静，星空下偶尔掠过细雪。'],
+    ['Frost', 'Quiet on-chain activity leaves a clear sky and a few drifting flakes.'],
+  ],
+  wet: [
+    ['小雪', '链上活动接近过去一小时的常态，城里飘着小雪。'],
+    ['Flurries', 'Typical on-chain activity for the past hour brings scattered flurries.'],
+  ],
+  rain: [
+    ['中雪', '链上活动高于过去一小时的大多数时段。'],
+    ['Snow', 'On-chain activity is higher than usual for the past hour.'],
+  ],
+  storm: [
+    ['暴风雪', '链上活动接近过去一小时的峰值，或三分钟内接连发生大事。'],
+    ['Blizzard', 'On-chain activity is near its hourly peak, or two major events landed within three minutes.'],
+  ],
+  fog: [
+    ['冻雾', '出块放慢或数据连接暂停，城里泛起冻雾和薄霜。'],
+    ['Freezing fog', 'Blocks are arriving slowly or the feed has paused, bringing freezing fog and frost.'],
+  ],
+};
+const winterDescription = [
+  '积雪越深，过去一小时越热闹。',
+  'Deeper snow reflects a busier past hour.',
+];
+const flake = 'M8 1v14M2 4.5l12 7m0-7-12 7M6 2l2 2 2-2m-4 12 2-2 2 2';
 const icons = {
   clear: 'M11 2a6 6 0 1 0 3 10 6 6 0 0 1-3-10ZM3 3v3M1.5 4.5h3',
   wet: 'M8 2c1.5 2.6 4 5 4 7a4 4 0 0 1-8 0c0-2 2.5-4.4 4-7ZM3 15h10',
@@ -64,17 +91,20 @@ export function createWeatherChip(attach, toggle) {
   });
   wrapper.addEventListener('pointerenter', () => { delete wrapper.dataset.dismissed; });
   button.addEventListener('focus', () => { delete wrapper.dataset.dismissed; });
-  let previous, language;
-  return (state, enabled) => {
+  let previous, language, wasWinter;
+  return (state, enabled, winter) => {
     const next = enabled ? state : 'off';
     const locale = lang();
-    if (previous === next && language === locale) return;
+    if (previous === next && language === locale && wasWinter === winter) return;
     previous = next;
     language = locale;
-    const [title, description] = copy[next][locale === 'zh' ? 0 : 1];
+    wasWinter = winter;
+    const index = locale === 'zh' ? 0 : 1;
+    const wintry = enabled && winter;
+    const [title, description] = (wintry ? winterCopy : copy)[next][index];
     label.textContent = title;
-    help.textContent = description;
-    path.setAttribute('d', icons[next]);
+    help.textContent = wintry ? description + ' ' + winterDescription[index] : description;
+    path.setAttribute('d', wintry ? flake : icons[next]);
     button.dataset.weather = next;
     button.setAttribute('aria-pressed', String(enabled));
     const action = locale === 'zh' ? '天气效果' : 'Weather effects';

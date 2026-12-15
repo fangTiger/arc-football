@@ -33,6 +33,8 @@ function paint() {
   heading.textContent = t('aboutBtn');
   [intro.textContent, source.textContent, disclaimer.textContent] = copy[language];
   source.textContent += ' ' + postSource[language];
+  source.textContent += language === 'zh' ? ' 节日记录只保存在你的浏览器里。'
+    : ' Holiday records stay in your browser.';
   authorLabel.textContent = language === 'zh' ? '作者' : 'Author';
   closeButton.textContent = t('close');
   art?.localize();

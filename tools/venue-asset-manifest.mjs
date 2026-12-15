@@ -45,6 +45,8 @@ export function venueAssetManifest() {
           venues[id] = [...files([entry, registry, facilities])].filter(file => !cityFiles.has(file));
         }
         this.emitFile({ type: 'asset', fileName: 'venue-assets.json', source: JSON.stringify(venues) });
+        const xmas = [...files([bySource('season/xmas/index.js')])].filter(file => !cityFiles.has(file));
+        this.emitFile({ type: 'asset', fileName: 'xmas-assets.json', source: JSON.stringify(xmas) });
       },
     },
   };

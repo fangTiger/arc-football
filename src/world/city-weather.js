@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { snowCover, winterFrost } from './snow-cover.js';
 import { STATS_WINDOW_MS } from '../config.js';
 import { createWeatherChip } from './city-weather-chip.js';
 import { createLiveWeather, createWeatherReplay, isWeatherState, lightningPoint, weatherPreference, weatherStyle } from './city-weather-state.js';
@@ -13,7 +14,11 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
   let live = { state: 'wet' }, replayAt, replay, lookup, forced, nextSample = -Infinity;
   let effects, loading = false, disposed = false, pending = false, pendingThunder = false;
   let lastHead, headAt, flashPoint;
-  let flashedAt = -Infinity, strikes = 0, flash = 0, rain = 0;
+  let flashedAt = -Infinity, strikes = 0, flash = 0, rain = 0, snow = 0, winter;
+  const clearSnow = () => {
+    winter?.flakes.paint(0);
+    snow = snowCover.value = winterFrost.value = 0;
+  };
   const paintChip = createWeatherChip(attach, () => {
     preference.toggle();
     localize();
@@ -21,7 +26,7 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
     tick(...lastFrame);
   });
   const state = () => forced ?? replay ?? live;
-  const localize = () => paintChip(state().state, preference.enabled);
+  const localize = () => paintChip(state().state, preference.enabled, Boolean(winter));
   let lastFrame = [];
   localize();
 
@@ -43,6 +48,7 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
     flash = rain = 0;
     flashPoint = undefined;
     effects?.rain(0);
+    clearSnow();
     world.appearance.weatherFlash(0);
   }
 
@@ -62,12 +68,13 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
       });
     }
     const style = weatherStyle(state(), forced ? wall : replayAt ?? wall, {
-      enabled: preference.enabled, low, reduced,
+      enabled: preference.enabled, low, reduced, winter: Boolean(winter),
     });
     const needsEffects = style.rain > .015 || style.lightning;
     if (needsEffects) loadEffects();
-    if (!style.lightning && Number.isFinite(flashedAt)) reset();
-    if (pending && style.lightning && now - flashedAt >= 1000) {
+    const flashing = style.lightning || style.snowFlash;
+    if (!flashing && Number.isFinite(flashedAt)) reset();
+    if (pending && flashing && now - flashedAt >= 1000) {
       flashedAt = now;
       strikes++;
       const hud = [...document.querySelectorAll('#tools, .city-brand, .city-broadcast, .city-panel, .roam-hud button')]
@@ -82,22 +89,36 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
         direction.multiplyScalar(Math.sqrt(b * b + radius * radius - eye.lengthSq()) - b).add(eye);
         world.appearance.weatherFlash(0, Math.atan2(direction.x, direction.z), direction.y / radius, Math.random() * 61);
       } else world.appearance.weatherFlash(0, 0, -2);
-      if (effects) effects.thunder();
-      else pendingThunder = true;
+      if (style.lightning) {
+        if (effects) effects.thunder();
+        else pendingThunder = true;
+      }
     }
     pending = false;
     const age = now - flashedAt;
     const pulse = elapsed => elapsed >= 0 && elapsed < flashWidth ? 1 - elapsed / flashWidth : 0;
-    flash = style.lightning ? Math.max(pulse(age), .6 * pulse(age - flashInterval)) : 0;
+    flash = flashing ? Math.max(pulse(age), .6 * pulse(age - flashInterval)) : 0;
     rain = effects?.rain(style.rain, now, camera, roam, style.wind) ?? 0;
+    if (winter && preference.enabled) {
+      snow = winter.flakes.paint(style.snow, reduced ? 0 : now, camera, style.gust);
+      snowCover.value = Math.min(1, style.cover + winter.cover.at(live, wall, replayAt, lookup?.timeline, forced?.state));
+      winterFrost.value = style.frost;
+    }
     world.appearance.weather(style, reduced ? 0 : now);
-    world.appearance.weatherFlash(flash);
+    world.appearance.weatherFlash(flash, undefined, undefined, undefined, style.snowFlash);
     apply(style);
     localize();
   }
 
   return {
     tick, localize, reset,
+    winter(next) {
+      if (winter === next) return;
+      reset();
+      winter = next;
+      tick(...lastFrame);
+      localize();
+    },
     suspend() {
       reset();
       const neutral = weatherStyle(state(), 0, { enabled: false });
@@ -105,6 +126,8 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
       apply(neutral);
     },
     major() { pending = true; nextSample = -Infinity; },
+    // 当前情绪天气名（clear/wet/rain/storm/fog），供节日颂歌调速。
+    current() { return state().state; },
     replay(at, playback = recording) {
       if (at == null) { replayAt = replay = lookup = undefined; return; }
       replayAt = at;
@@ -118,7 +141,7 @@ export function createCityWeather({ scene, world, recording, attach, apply }) {
         tick(...lastFrame);
         localize();
       }
-      return { state: state().state, enabled: preference.enabled, flash, flashPoint, strikes, rainDraws: Number(rain > 0), rainTriangles: rain * 2 };
+      return { state: state().state, enabled: preference.enabled, flash, flashPoint, strikes, rainDraws: Number(rain > 0), rainTriangles: rain * 2, snowDraws: Number(snow > 0), snowTriangles: snow * 2, snowCover: snowCover.value };
     },
     dispose() { disposed = true; reset(); effects?.dispose(); },
   };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { snowGLSL, snowUniforms } from './snow-cover.js';
 
 /**
  * 亮窗用室内映射（片元里求视线与房间六面的交点，有后墙 / 地板 / 天花和家具剪影）；
@@ -50,7 +51,7 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
   }
   m.onBeforeCompile = (sh) => {
     if (windowTime) sh.uniforms.uWindowTime = windowTime;
-    Object.assign(sh.uniforms, FACADE_U, LAMP_U, { uFlood: { value: new THREE.Vector4(...flood) }, uSize: { value: new THREE.Vector3(...(size || [1, 1, 1])) }, uInfo: { value: new THREE.Vector4(style, district, temp, occ) }, uSeed: { value: seed }, uShp: { value: new THREE.Vector4(...shp) } });
+    Object.assign(sh.uniforms, FACADE_U, LAMP_U, snowUniforms(), { uFlood: { value: new THREE.Vector4(...flood) }, uSize: { value: new THREE.Vector3(...(size || [1, 1, 1])) }, uInfo: { value: new THREE.Vector4(style, district, temp, occ) }, uSeed: { value: seed }, uShp: { value: new THREE.Vector4(...shp) } });
     sh.vertexShader = `varying vec3 vLoc; varying vec3 vSz; varying vec3 vNl; varying vec4 vInf; varying vec4 vShp; varying float vSeed; varying vec3 vWP;
       uniform vec3 uSize; uniform vec4 uInfo; uniform vec4 uShp; uniform float uSeed;
       #ifdef USE_INSTANCING
@@ -77,7 +78,7 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
       #else
         vWP = (modelMatrix * vec4(transformed, 1.)).xyz;
       #endif`);
-    sh.fragmentShader = `varying vec3 vLoc; varying vec3 vSz; varying vec3 vNl; varying vec4 vInf; varying vec4 vShp; varying float vSeed; varying vec3 vWP;
+    sh.fragmentShader = snowGLSL + `varying vec3 vLoc; varying vec3 vSz; varying vec3 vNl; varying vec4 vInf; varying vec4 vShp; varying float vSeed; varying vec3 vWP;
       uniform float uOcc[5]; uniform float uGlow; uniform vec3 uSkyAmb; uniform vec3 uSkyHor, uSkyTop; uniform vec4 uFlood;
       ${LAMP_GLSL}
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -357,6 +358,12 @@ export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, d
           vec3 wallTint = mix(vec3(.93, .87, .83), vec3(.64, .76, 1.), max(haze, tone * .55));
           outgoingLight = totalEmissiveRadiance + wallTint * wall * mix(1., .51, haze);
         #endif
+        if (uSnow > 0. || uWinterFrost > 0.) {
+          float upSnow = smoothstep(.25, .91, (vec4(normal, 0.) * viewMatrix).y);
+          float lipSnow = smoothstep(.973, .999, vLoc.y / max(.05, vSz.y)) * .13;
+          float dustSnow = snowPatch(vWP.xz) * (upSnow * uSnow + lipSnow * (uSnow + uWinterFrost));
+          outgoingLight = mix(outgoingLight, snowTint(lampAt(vWP.xz)), dustSnow);
+        }
         #include <opaque_fragment>`);
   };
   return m;

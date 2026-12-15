@@ -8,12 +8,13 @@ const readPref = (k, d) => { try { const v = sessionStorage.getItem(k); return v
 const writePref = (k, v) => { try { sessionStorage.setItem(k, v ? '1' : '0'); } catch { /* 隐私模式忽略 */ } };
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const PLACE_FADE = .6;
+const STADIUM_BGM_LEVEL = .55;
 const places = ['stadium', 'map', 'mint', 'bridge', 'lighthouse', 'vending', 'fx', 'vault', 'bazaar', 'keys', 'gold', 'apartments', 'post', 'arcade', 'dock', 'exchange', 'newsstand', 'gallery', 'agents', 'council', 'lending'];
 const cityLevel = id => id === 'cinema' ? .28 : Number(id === 'map');
 const placeLevels = id => places.map(place => place === 'map' ? cityLevel(id) : Number(id === place));
 
 export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
-  let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf, cityOutput;
+  let ctx = null, master, comp, analyser, sfx, bgm, crowd, revIn, noiseBuf, pinkBuf, cityOutput, reverbImpulse;
   let stadiumMix, cityMix, cityGate, citySource, mintMix, mintBed, bridgeMix, bridgeTraffic, lighthouseMix, lensMotor, vendingMix, neon, fxMix, fxBed, vaultMix, bazaarMix, keysMix, goldMix, apartmentsMix, apartmentStreet, marketCrowd, postMix, postBed, arcadeMix, arcadeBed, dockMix, dockBed, exchangeMix, newsstandMix, galleryMix, agentsMix, councilMix, lendingMix, blend;
   let soundPref = readPref(PREF_SOUND, true), musicPref = readPref(PREF_MUSIC, true);
   let screening = false;
@@ -21,7 +22,13 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let excite = 0, crowdGain = null, crowdFilter = null, lastCrowd = -1;
   let lastGavel = -Infinity, lastLending = -Infinity;
   const venueBeds = new Map(), tradeBeeps = [];
-  const notify = () => onChange?.(api.state());
+  const cityMusicListeners = new Set();
+  const canPlayCityMusic = () => running && soundPref && musicPref && !screening
+    && place === 'map' && !document.hidden && ctx?.state === 'running';
+  const notifyCityMusic = () => {
+    for (const listener of cityMusicListeners) listener(canPlayCityMusic());
+  };
+  const notify = () => { onChange?.(api.state()); notifyCityMusic(); };
 
   // ---------- 信号链 ----------
   function noise(sec, pink) {
@@ -46,8 +53,19 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     const s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(revIn);
     return g;
   }
+  // 使用同一混响脉冲与返回电平，每个场景可单独停止尾音。
+  function roomReverb(destination) {
+    const input = ctx.createConvolver();
+    input.buffer = reverbImpulse;
+    const wet = ctx.createGain();
+    wet.gain.value = .42;
+    input.connect(wet);
+    wet.connect(destination);
+    return { input, disconnect() { input.disconnect(); wet.disconnect(); } };
+  }
   function build() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (cityMusicListeners.size) ctx.addEventListener('statechange', notifyCityMusic);
     comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.006; comp.release.value = 0.25;
     master = ctx.createGain(); master.gain.value = 0.0001;
     analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
@@ -76,9 +94,8 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     galleryMix = ctx.createGain(); galleryMix.gain.value = Number(place === 'gallery'); galleryMix.connect(master);
     newsstandMix = ctx.createGain(); newsstandMix.gain.value = Number(place === 'newsstand'); newsstandMix.connect(master);
     dockMix = ctx.createGain(); dockMix.gain.value = Number(place === 'dock'); dockMix.connect(master);
-    const conv = ctx.createConvolver(); conv.buffer = impulse(); revIn = ctx.createGain();
-    const wet = ctx.createGain(); wet.gain.value = 0.42; revIn.connect(conv); conv.connect(wet); wet.connect(stadiumMix);
-    sfx = bus(0.9, 0.35); bgm = bus(musicPref ? 0.55 : 0.0001, 0.22); crowd = bus(0.75, 0.55);
+    reverbImpulse = impulse(); revIn = ctx.createGain(); revIn.connect(roomReverb(stadiumMix).input);
+    sfx = bus(0.9, 0.35); bgm = bus(musicPref ? STADIUM_BGM_LEVEL : 0.0001, 0.22); crowd = bus(0.75, 0.55);
     noiseBuf = noise(2, false); pinkBuf = noise(4, true);
     buildCrowd();
     if (cityLevel(place)) buildCity();
@@ -669,7 +686,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   function applyMusic(fadeOut = false) {
     const on = running && !screening && musicPref && place === 'stadium' && !document.hidden;
     clearTimeout(pauseMusic);
-    if (ctx) bgm.gain.setTargetAtTime(musicPref && !screening ? 0.55 : 0.0001, ctx.currentTime, 0.2);
+    if (ctx) bgm.gain.setTargetAtTime(musicPref && !screening ? STADIUM_BGM_LEVEL : 0.0001, ctx.currentTime, 0.2);
     if (fileEl) {
       if (bgmMode === 'file' && on) fileEl.play().catch(() => {});
       else if (fadeOut) pauseMusic = setTimeout(() => { fileEl.pause(); notify(); }, PLACE_FADE * 1000);
@@ -717,6 +734,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     if (document.hidden) ctx.suspend();
     else if (running) ctx.resume();
     applyMusic();
+    notifyCityMusic();
   });
 
   const live = (fn) => (...a) => { if (place === 'stadium' && running && ctx.state === 'running') fn(...a); };
@@ -739,6 +757,34 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
         try { enable(true); } catch { return null; }
       }
       return running ? cityOutput : null;
+    },
+    /** 订阅城市音乐资格，跟随场景、偏好、放映和音频上下文。 */
+    onCityMusicChange(listener) {
+      if (!cityMusicListeners.size) ctx?.addEventListener('statechange', notifyCityMusic);
+      cityMusicListeners.add(listener);
+      listener(canPlayCityMusic());
+      return () => {
+        if (cityMusicListeners.delete(listener) && !cityMusicListeners.size) {
+          ctx?.removeEventListener('statechange', notifyCityMusic);
+        }
+      };
+    },
+    /** 按需创建节日城市音乐输出，停止时断开干声及混响返回。 */
+    createCityMusicOutput() {
+      if (!canPlayCityMusic()) return null;
+      const destination = ctx.createGain();
+      destination.gain.value = STADIUM_BGM_LEVEL * 10 ** (-6 / 20);
+      destination.connect(master);
+      const send = ctx.createGain();
+      send.gain.value = .22;
+      const reverb = roomReverb(master);
+      destination.connect(send);
+      send.connect(reverb.input);
+      return {
+        context: ctx,
+        destination,
+        dispose() { destination.disconnect(); send.disconnect(); reverb.disconnect(); },
+      };
     },
     toggle() { enable(!(soundPref && running)); },
     toggleMusic() { setMusic(!musicPref); },

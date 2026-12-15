@@ -157,11 +157,13 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
     material.customProgramCacheKey = () => key + ':city-look' + variant;
   }
 
+  const snowFlash = { value: 0 };
   const skyMood = { value: 0 }, { uSeaMood: seaMood, uSkyFlash: skyFlash } = weatherUniforms;
   patch(sky.material, shader => {
     shader.uniforms.uSkyMood = skyMood;
     shader.uniforms.uSkyFlash = skyFlash;
-    shader.fragmentShader = `uniform float uLook, uSkyMood; uniform vec4 uSkyFlash;
+    shader.uniforms.uSnowFlash = snowFlash;
+    shader.fragmentShader = `uniform float uLook, uSkyMood, uSnowFlash; uniform vec4 uSkyFlash;
       ${overviewShader}
       float sparkOffset(float t, float seed) {
         float stepAt = t * 8., cell = floor(stepAt);
@@ -194,7 +196,7 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
             float twig = spark(q.x - path + fork * .054 - sparkOffset(t, 11.) * .004, .00064)
               * smoothstep(0., .055, fork) * (1. - smoothstep(.23, .43, fork));
             float vein = max(trunk, twig * .61) * mix(.30, 1., smoothstep(.21, .65, grain));
-            c += vec3(.48, .60, .84) * (halo * .29 + vein * .71) * uSkyFlash.x;
+            c += vec3(.48, .60, .84) * (halo * mix(.29, .84, uSnowFlash) + vein * .71 * (1. - uSnowFlash)) * uSkyFlash.x;
           }
         }
       #endif
@@ -417,7 +419,8 @@ export function installCityLook(renderer, scene, { low, surroundings, sky, haze,
       seaMood.value.set(ripples, mist, now / 1000);
       cityMist.value = mist;
     },
-    weatherFlash(strength, angle = skyFlash.value.y, height = skyFlash.value.z, seed = skyFlash.value.w) {
+    weatherFlash(strength, angle = skyFlash.value.y, height = skyFlash.value.z, seed = skyFlash.value.w, winter = false) {
+      snowFlash.value = Number(winter);
       skyFlash.value.set(strength, angle, height, seed);
     },
     roamEnvironment() {

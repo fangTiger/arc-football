@@ -1,0 +1,102 @@
+import { bus } from '../../bus.js';
+import { recentCityObservations } from '../../chain/recent-city-activity.js';
+import { loadVenueSnapshot } from '../../chain/recent-snapshot.js';
+import { createWeatherReplay } from '../../world/city-weather-state.js';
+import { createTreeLedger } from './ledger.js';
+import { createCeremony } from './ceremony.js';
+import { createSnowCover } from './snow.js';
+import { createSnowflakes } from './snowflakes.js';
+import { createLedgerTree } from './tree.js';
+import { soundControls } from '../../ui/sound.js';
+import { getSeasonState } from '../state.js';
+import { startCarol } from './audio/index.js';
+import './xmas.css';
+
+// 城市情绪天气 → 颂歌速度（霜/小雪/中雪/暴风雪）。
+const CAROL_WEATHER = { clear: 'frost', fog: 'frost', wet: 'light', rain: 'medium', storm: 'blizzard' };
+
+// 关闭后重新开启，同一页面已观测的转账和计数继续保留。
+const ledgers = new WeakMap();
+
+export function mountXmas({ scene, camera, world, hud, net, date, recording, feed, pause, getWeather }) {
+  let ledger = ledgers.get(scene);
+  if (!ledger) ledgers.set(scene, ledger = createTreeLedger());
+  const tree = createLedgerTree({ scene, hud, net, openSite: world.seasonSite, ledger,
+    onLight: event => bus.emit('season:tree', event) });
+  tree.date(date);
+  const carol = startCarol({ audio: soundControls, initialState: getSeasonState() });
+  let carolWeather;
+  const winter = {
+    flakes: createSnowflakes(scene),
+    cover: createSnowCover(),
+  };
+  let ceremony, weather, snapshotAt = 0, nextRead = 0, historyStart, idleSeed;
+  function seedHistory() {
+    const playback = recording.playback();
+    const { from } = playback.bounds();
+    if (historyStart != null && from >= historyStart - 1000 || idleSeed != null) return;
+    const run = () => {
+      idleSeed = undefined;
+      if (snapshotSignal.signal.aborted) return;
+      historyStart = from;
+      winter.cover.seed(createWeatherReplay(playback).timeline);
+    };
+    idleSeed = window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 100);
+  }
+  const snapshotSignal = new AbortController();
+  function readSnapshot(wall) {
+    if (wall < nextRead || net.key !== 'mainnet') return;
+    nextRead = wall + 20_000;
+    // 共享合并快照可能晚于首帧，后续继续读缓存，无需另开轮询。
+    void loadVenueSnapshot(net.key, 'lighthouse', {
+      waitForPrefetch: true, allowSingle: false, signal: snapshotSignal.signal,
+    }).then(snapshot => { if (snapshot && !snapshotSignal.signal.aborted) tree.snapshot(snapshot.events); });
+  }
+  const offLang = bus.on('lang', () => ceremony?.localize());
+  return {
+    get staging() { return ceremony?.active ?? false; },
+    date: tree.date,
+    events: tree.events,
+    sample: tree.sample,
+    start(mode, date) {
+      if (ceremony?.active) return;
+      carol.prepareCeremony(mode);
+      ceremony = createCeremony({ mode, date, tree, camera, feed, pause, stats: tree.stats });
+    },
+    stop() { ceremony?.stop(); },
+    update(now, wall) {
+      const latest = getWeather();
+      if (latest !== weather) {
+        weather = latest;
+        weather?.winter(winter);
+      }
+      const tempo = CAROL_WEATHER[weather?.current?.()];
+      if (tempo && tempo !== carolWeather) carol.setWeather(carolWeather = tempo);
+      if (wall >= snapshotAt) {
+        snapshotAt = wall + 5000;
+        tree.snapshot(recentCityObservations());
+        const transfers = recording.entries({ from: wall - 3_600_000, to: wall })
+          .filter(({ entry }) => entry.kind === 'usdc.transfer')
+          .map(({ at, entry }) => ({ ...entry, at, id: entry.ref }));
+        tree.snapshot(transfers);
+        readSnapshot(wall);
+        seedHistory();
+      }
+      ceremony?.update(now);
+      tree.update(now, wall);
+    },
+    dispose() {
+      carol.dispose();
+      ceremony?.stop();
+      snapshotSignal.abort();
+      if (idleSeed != null) {
+        if (window.cancelIdleCallback) window.cancelIdleCallback(idleSeed);
+        else clearTimeout(idleSeed);
+      }
+      offLang();
+      weather?.winter(undefined);
+      winter.flakes.dispose();
+      tree.dispose();
+    },
+  };
+}

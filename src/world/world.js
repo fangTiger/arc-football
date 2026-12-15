@@ -5,6 +5,7 @@ import { rng } from './kit.js';
 import { LAMP_U, LAMP_GLSL } from './facade.js';
 import { lampColor, HFOG_GLSL, fogDensity } from './atmos.js';
 import { along, cutRoad, inPolygon, projectPoint, retainConnectedRoads, segmentsOf, snapRoadEnds } from './road-topology.js';
+import { snowGLSL, snowUniforms } from './snow-cover.js';
 import { inSite, lotOverlapsSite, siteBoundary, SITE_ROAD_WIDTH } from './site-footprint.js';
 import { LAYOUT } from './catalog.js';
 import { isMarketTrafficRoad, marketCrossing } from './market-crossing.js';
@@ -452,7 +453,7 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
     },
   });
   const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
-    uniforms: { uCityFog: fogDensity, ...LAMP_U, uRoadAtlas: { value: texture }, uRoadMood: { value: new THREE.Vector3() } },
+    uniforms: { uCityFog: fogDensity, ...LAMP_U, ...snowUniforms(), uRoadAtlas: { value: texture }, uRoadMood: { value: new THREE.Vector3() } },
     vertexShader: `attribute vec2 aRoadUV; attribute vec3 aRoadStyle;
       varying vec2 vRoadUV; varying vec3 vRoadStyle; varying vec3 vW; varying float vD;
       ${HFOG_GLSL}
@@ -463,6 +464,7 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
       }`,
     fragmentShader: `varying vec2 vRoadUV; varying vec3 vRoadStyle; varying vec3 vW; varying float vD;
       uniform sampler2D uRoadAtlas; uniform vec3 uRoadMood;
+      ${snowGLSL}
       ${LAMP_GLSL}
       float roadNoise(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * .1031);
@@ -527,6 +529,10 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
             * (1. - age) * (1. - smoothstep(42., 120., dist)) * step(.64, seed) * uRoadMood.y * .28;
         }
         c += (vec3(.066, .057, .044) + .38 * pool) * curbLip * detail * (1. - high) * (1. - .5 * ao);
+        if (uSnow > 0. && decal < .5) {
+          float shoulderSnow = max(curb, 1. - surface);
+          c = mix(c, snowTint(pool), uSnow * shoulderSnow * snowPatch(p) * .83);
+        }
         // ROAM_ROAD_SURFACE
         float paint = decal * vRoadStyle.z;
         if (deck > 0.) {

@@ -41,20 +41,33 @@ const styles = {
   storm: { sky: -.25, wetness: 1.25, fog: .65, stars: -.74, bloom: .093, rain: 1, ripples: 1, wind: .55, mist: .09 },
   fog: { sky: -.075, wetness: .2, fog: 2.15, stars: -.5, bloom: -.025, rain: 0, ripples: 0, wind: 0, mist: 1 },
 };
-const neutral = Object.fromEntries(Object.keys(styles.wet).map(key => [key, 0]));
+const winterStyles = {
+  clear: { snow: .012, gust: .09, frost: .12, cover: .04, sky: .085, wetness: -.44, stars: .72, fog: -.12 },
+  wet: { snow: .16, gust: .15, frost: .15, cover: .06, sky: .015, wetness: -.16, stars: .16 },
+  rain: { snow: .48, gust: .26, frost: .18, cover: .08, sky: -.06, wetness: .18, fog: .32, mist: .13, stars: -.3 },
+  storm: { snow: .91, gust: .83, frost: .21, cover: .1, sky: -.19, wetness: .38, fog: 1.12, mist: .45, stars: -.68 },
+  fog: { snow: .07, gust: .12, frost: .33, cover: .1, sky: -.06, wetness: -.1, fog: 2.03, mist: .92, stars: -.42 },
+};
+const neutral = Object.fromEntries([...Object.keys(styles.wet), 'snow', 'gust', 'frost', 'cover'].map(key => [key, 0]));
+for (const style of Object.values(winterStyles)) {
+  for (const key of Object.keys(neutral)) style[key] ??= 0;
+}
 
 export function isWeatherState(state) {
   return Object.hasOwn(styles, state);
 }
 
-export function weatherStyle({ state, from, since }, at, { enabled = true, low = false, reduced = false } = {}) {
-  if (!enabled) return { ...neutral, lightning: false };
+export function weatherStyle({ state, from, since }, at, { enabled = true, low = false, reduced = false, winter = false } = {}) {
+  if (!enabled) return { ...neutral, lightning: false, snowFlash: false };
   const blend = bounds((at - since) / transition, 0, 1);
-  let style = styles[state];
+  const table = winter ? winterStyles : styles;
+  let style = table[state];
   if (from && blend < 1) {
     const m = blend * blend * (3 - 2 * blend);
-    style = Object.fromEntries(Object.keys(neutral).map(key => [key, styles[from][key] * (1 - m) + style[key] * m]));
+    style = Object.fromEntries(Object.keys(neutral).map(key => [key, (table[from][key] ?? 0) * (1 - m) + (style[key] ?? 0) * m]));
   }
+  if (winter) return { ...style, snow: reduced ? Math.min(.025, style.snow) : style.snow,
+    gust: reduced ? 0 : style.gust, lightning: false, snowFlash: !reduced && state === 'storm' };
   if (low) return { ...neutral, sky: style.sky, wetness: style.wetness, lightning: false };
   if (reduced) return { ...style, fog: style.fog + style.rain * .68, mist: style.mist + style.rain * .34,
     rain: 0, ripples: 0, wind: 0, lightning: false };
@@ -143,7 +156,7 @@ export function createWeatherReplay(record) {
     ticks.add(at);
   }
   const timeline = [];
-  let current, add = 0, drop = 0, weight = 0;
+  let current, add = 0, drop = 0, oldestMajor = 0, weight = 0;
   for (const at of sortedValues(ticks)) {
     while (add < rows.length && rows[add].at <= at) weight += eventWeight(rows[add++].entry);
     while (drop < add && rows[drop].at <= at - minuteMs) weight -= eventWeight(rows[drop++].entry);
@@ -151,10 +164,12 @@ export function createWeatherReplay(record) {
     const second = Math.floor((at - start) / 1000);
     const score = prefix[second + 1] - prefix[Math.max(0, second - 59)] + weight;
     const rank = activityRank(score, distribution);
-    const next = advanceWeather(current, at, { rank, majorCount: recentMajors(rows, at) });
+    while (oldestMajor < add && rows[oldestMajor].at < at - 3 * minuteMs) oldestMajor++;
+    const next = advanceWeather(current, at, { rank, majorCount: recentMajors(rows.slice(oldestMajor, add), at) });
     if (next !== current) timeline.push(current = next);
   }
-  return at => timeline.findLast(change => change.since <= at) ?? timeline[0];
+  const lookup = at => timeline.findLast(change => change.since <= at) ?? timeline[0];
+  return Object.assign(lookup, { timeline });
 }
 
 export function createLiveWeather(record) {
