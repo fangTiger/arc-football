@@ -16,13 +16,38 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
   await test('节日季 小屋：三入口、镜头和后退', async page => {
     await open(page, '?place=map' + date);
     await settled(page, 'map');
+    await page.keyboard.press('Shift');
+    await page.waitForFunction(() => {
+      const carol = window.__debug.carol?.();
+      return carol?.playing && carol.source === 'recording' && carol.room === 'map';
+    });
     await page.locator('.xmas-tree-label').hover();
     const original = (await place(page)).camera;
     await page.locator('#xmas-tree-enter').click();
     await ready(page);
     await screenshot(page, 'xmas-house-room');
+    await page.waitForFunction(() => {
+      const carol = window.__debug.carol?.();
+      return carol?.playing && carol.source === 'recording' && carol.room === 'house';
+    });
+    const radio = action(page, 'radio-next');
+    await radio.hover();
+    await visible(page, '.house-radio-track');
+    const tooltip = page.locator('.house-radio-track');
+    assert.ok((await tooltip.locator('[lang=en]').innerText()).includes(await page.evaluate(() => window.__debug.carol().track)));
+    assert.match(await tooltip.locator('[lang=zh]').innerText(), /\p{Script=Han}.* · .*\p{Script=Han}/u);
+    await screenshot(page, 'xmas-house-radio');
+    const track = await page.evaluate(() => window.__debug.carol().track);
+    await radio.click();
+    await page.waitForFunction(previous => {
+      const carol = window.__debug.carol();
+      return carol.track !== previous && carol.source === 'recording' && carol.playing;
+    }, track);
+    await action(page, 'radio-toggle').click();
+    await page.waitForFunction(() => !window.__debug.carol().playing);
     await page.goBack();
     await settled(page, 'map');
+    await page.waitForFunction(() => window.__debug.carol()?.room === 'map' && window.__debug.carol().playing);
     const restored = (await place(page)).camera;
     assert.ok(original.every((n, i) => Math.abs(restored[i] - n) < 1));
     await focusHouse(page);
@@ -141,7 +166,8 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await open(page, '?place=xmas-house&xmas=0' + date);
     await settled(page, 'map');
     await page.getByText(/Christmas House opens each December/).waitFor({ timeout: 5000 });
-    assert.equal(await page.locator('#city-house-entry,.xmas-house-label').count(), 0);
+    assert.equal(await page.locator('#city-house-entry,.xmas-house-label,[data-house^=radio-]').count(), 0);
+    assert.equal(await page.evaluate(() => window.__debug.carol?.()), undefined);
     assert.ok(!(await place(page)).route.params.place?.includes('house'));
   });
 
@@ -149,6 +175,10 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await open(page, '?yule' + date);
     await ready(page);
     await action(page, 'lang').click();
+    await page.waitForFunction(() => {
+      const carol = window.__debug.carol?.();
+      return carol?.room === 'house' && carol.source === 'recording' && carol.playing;
+    });
     assert.match(await action(page, 'log').innerText(), /添一根柴/);
     await action(page, 'lang').click();
     await action(page, 'poke').click();
@@ -421,6 +451,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     await scene(page);
     await play(page, 'story');
     const book = page.locator('.house-book');
+    assert.equal(await page.evaluate(() => window.__debug.carol().ducked), true);
     assert.match(await book.innerText(), /night before Christmas/);
     await action(page, 'lang').click();
     assert.match(await book.innerText(), /圣诞前夜/);
@@ -430,6 +461,7 @@ export async function houseScenarios({ test, open, settled, visible, screenshot,
     assert.ok((await save(page)).storyRead);
     await page.locator('[data-book=bed]').click();
     await visible(page, '.house-night');
+    assert.equal(await page.evaluate(() => window.__debug.carol().ducked), false);
     await settled(page, 'map');
     assert.ok((await save(page)).bedAt);
   });

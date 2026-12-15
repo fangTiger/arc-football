@@ -5,6 +5,7 @@ import { clockScore } from './clock.js';
 import { createCarolSynth } from './synth.js';
 import { createMarketCarols } from './market.js';
 import { createRecordingPlayer } from './recording-player.js';
+import { createRadioMix } from './radio-mix.js';
 
 const TREE_INTERVAL = .65;
 const controllers = new WeakMap();
@@ -15,8 +16,10 @@ export function startCarol({ audio, initialState } = {}) {
   if (controllers.has(audio)) return controllers.get(audio);
   let lastGift = -Infinity;
   let enabled = false, available = false;
+  let room = 'map', radioPaused = false;
+  const duckReasons = new Set();
   let midnight, effectTimer, output, synth, timer = null, lastTree = -Infinity, lastSleigh = -Infinity;
-  let bedGain = 1, lastSkate = -Infinity;
+  let bedGain = 1, lastSkate = -Infinity, mix;
   const spatial = createMarketCarols(note => synth.play(note));
   const scheduler = createCarolScheduler({ play: note => synth.play({ ...note, volume: note.volume * bedGain }) });
   const clock = () => output?.context.currentTime ?? 0;
@@ -25,7 +28,7 @@ export function startCarol({ audio, initialState } = {}) {
 
   function pump() {
     const now = clock();
-    const gain = spatial.advance(now);
+    const gain = room === 'map' ? spatial.advance(now) : 1;
     if (gain !== bedGain) {
       bedGain = gain;
       output.dryDestination.gain.setTargetAtTime(output.level * bedGain, now, .08);
@@ -53,8 +56,9 @@ export function startCarol({ audio, initialState } = {}) {
     recording.disconnect();
     if (midnight !== 'quiet') midnight = undefined;
     synth?.stop();
+    mix?.dispose();
     output?.dispose();
-    output = synth = null;
+    output = synth = mix = null;
     lastTree = lastSleigh = lastGift = -Infinity;
   }
 
@@ -67,8 +71,9 @@ export function startCarol({ audio, initialState } = {}) {
       output = audio.createCityMusicOutput();
       if (!output) return;
       synth = createCarolSynth(output);
+      mix = createRadioMix(output, room, duckReasons.size > 0);
     }
-    if (!midnight) {
+    if (!midnight && !radioPaused) {
       if (timer !== null) return;
       timer = setInterval(pump, 20);
       recording.resume(output);
@@ -80,6 +85,8 @@ export function startCarol({ audio, initialState } = {}) {
     enabled = state?.enabled === true;
     if (!enabled) {
       midnight = undefined;
+      radioPaused = false;
+      duckReasons.clear();
     } else {
       if (scheduler.setPhase(state.phase, clock(), state.date ? (twelfthDay(state.date) || (state.phase === 'epiphany' ? 12 : 5)) : 5) && timer !== null) synth.stop();
       if (recording.setPhase(state.phase) && timer !== null) {
@@ -116,7 +123,7 @@ export function startCarol({ audio, initialState } = {}) {
   }
 
   function onClock(event) {
-    if (!enabled) return;
+    if (!enabled || room === 'house') return;
     if (event.type === 'end') {
       if (!midnight) return;
       if (effectTimer != null) synth?.stop();
@@ -190,8 +197,52 @@ export function startCarol({ audio, initialState } = {}) {
     lastGift = now;
   }
 
+  function onAvailability(canPlay, nextRoom) {
+    available = canPlay;
+    if (room !== nextRoom) {
+      room = nextRoom;
+      radioPaused = false;
+      duckReasons.clear();
+      mix?.setDucked(false);
+      mix?.setRoom(room);
+      spatial.reset();
+      if (midnight || effectTimer != null) {
+        stopEffect();
+        synth?.stop();
+        midnight = undefined;
+        restoreMusicGain();
+      }
+    }
+    sync();
+  }
+
+  const radio = {
+    get track() { return enabled ? recording.track ?? null : null; },
+    get playing() { return enabled && recording.playing; },
+    get paused() { return radioPaused; },
+    next() {
+      if (enabled && room === 'house' && recording.track) recording.next();
+    },
+    toggle() {
+      if (!enabled || room !== 'house') return;
+      radioPaused = !radioPaused;
+      if (radioPaused) {
+        stopMusic();
+        recording.pause();
+        synth?.stop();
+      } else sync();
+    },
+    duck(reason, active) {
+      if (!enabled || room !== 'house') return;
+      const wasDucked = duckReasons.size > 0;
+      if (active) duckReasons.add(reason);
+      else duckReasons.delete(reason);
+      if (wasDucked !== (duckReasons.size > 0)) mix?.setDucked(!wasDucked);
+    },
+  };
+
   const subscriptions = [
-    audio.onCityMusicChange(canPlay => { available = canPlay; sync(); }),
+    audio.onCityMusicChange(onAvailability),
     bus.on('season:state', onState),
     bus.on('season:tree', onTree),
     bus.on('season:midnight', onClock),
@@ -211,12 +262,15 @@ export function startCarol({ audio, initialState } = {}) {
       voices: synth?.voiceCount() ?? 0,
       recentEvents,
       muted: !output,
-      spatial: enabled && timer !== null ? spatial.track() : null,
+      spatial: enabled && room === 'map' && timer !== null ? spatial.track() : null,
+      room,
+      ducked: duckReasons.size > 0,
     };
   };
   const debug = typeof window !== 'undefined' ? (window.__debug ??= {}) : null;
   if (debug) debug.carol = snapshot;
   const controller = {
+    radio,
     setDistances: spatial.setDistances,
     setMode(mode) {
       if (scheduler.setMode(mode, clock()) && timer !== null) synth.stop();

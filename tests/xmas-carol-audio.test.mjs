@@ -6,6 +6,7 @@ import { createAudio } from '../src/audio/sound.js';
 import { startCarol } from '../src/season/xmas/audio/index.js';
 import { recordingPlaylistForPhase } from '../src/season/xmas/audio/recordings.js';
 import { createCarolSynth } from '../src/season/xmas/audio/synth.js';
+import { createHouseAudio } from '../src/season/xmas/house/audio.js';
 
 function fixture(t) {
   const noop = () => {};
@@ -45,11 +46,12 @@ function fixture(t) {
     }
   }
   const param = () => ({ value: 0, cancelScheduledValues: noop,
-    setValueAtTime(value) { this.value = value; }, setTargetAtTime(value) { this.value = value; },
+    setValueAtTime(value) { this.value = value; }, setTargetAtTime: t.mock.fn(function (value) { this.value = value; }),
     linearRampToValueAtTime: noop, exponentialRampToValueAtTime: noop });
   const node = () => ({ gain: param(), frequency: param(), detune: param(), Q: param(), playbackRate: param(),
     threshold: param(), ratio: param(), attack: param(), release: param(),
-    connect(destination) { this.connected = destination; }, disconnect: t.mock.fn(),
+    outputs: [],
+    connect(destination) { this.connected = destination; this.outputs.push(destination); }, disconnect: t.mock.fn(),
     start: t.mock.fn(), stop: t.mock.fn(), getFloatTimeDomainData: noop });
   const source = () => {
     const audioNode = node();
@@ -221,7 +223,7 @@ test('录音用干声并按市集距离压低音量，合成效果保留原电�
   const dry = mediaSources[0].connected;
   const level = .55 * 10 ** (-6 / 20);
   assert.equal(dry.gain.value, level);
-  assert.ok(dry.connected === reverbs[1].connected.connected, '录音直接到混音总线，绕开混响');
+  assert.ok(dry.outputs.some(node => node.connected === reverbs[1].connected.connected), '录音干声绕开混响');
   const synth = gains.find(node => node !== dry && node.gain.value === level);
   carol.setDistances(0, 1000);
   advance(.2);
@@ -387,4 +389,150 @@ test('节日颂歌没有开场门控或专用音效', t => {
   bus.emit('season:ceremony', { type: 'tick', n: 10 });
   assert.equal(sources.length, before);
   assert.equal(snapshot().muted, false);
+});
+
+test('地图和收音机平滑切换干声与滤波分路，保留同一媒体元素和时间', t => {
+  const { audio, snapshot, media, mediaSources, ctx, document, listeners } = start(t);
+  audio.enable(true);
+  season(true);
+  const title = snapshot().track;
+  const [element] = media;
+  element.currentTime = 23;
+  assert.equal(snapshot().room, 'map');
+  audio.setPlace('xmas-house');
+  assert.equal(snapshot().room, 'house');
+  assert.equal(snapshot().playing, true);
+  const [direct, highpass] = mediaSources[0].connected.outputs;
+  const lowpass = highpass.connected;
+  const filtered = lowpass.connected;
+  assert.equal(highpass.type, 'highpass');
+  assert.equal(highpass.frequency.value, 120);
+  assert.equal(lowpass.type, 'lowpass');
+  assert.equal(lowpass.frequency.value, 5000);
+  assert.deepEqual(direct.gain.setTargetAtTime.mock.calls.at(-1).arguments, [0, ctx.currentTime, .2]);
+  assert.deepEqual(filtered.gain.setTargetAtTime.mock.calls.at(-1).arguments, [10 ** (-6 / 20), ctx.currentTime, .2]);
+  for (const [pause, resume] of [
+    [() => audio.setMusic(false), () => audio.setMusic(true)],
+    [() => audio.enable(false), () => audio.enable(true)],
+    [() => { document.hidden = true; listeners.get('visibilitychange')(); },
+      () => { document.hidden = false; listeners.get('visibilitychange')(); }],
+  ]) {
+    pause();
+    assert.equal(snapshot().playing, false);
+    resume();
+    assert.equal(snapshot().playing, true);
+  }
+  const houseMix = mediaSources[0].connected;
+  audio.setPlace('map');
+  assert.equal(snapshot().room, 'map');
+  assert.equal(houseMix.outputs[0].gain.value, 1);
+  assert.equal(houseMix.outputs[1].connected.connected.gain.value, 0);
+  assert.equal(snapshot().track, title);
+  assert.equal(element.currentTime, 23);
+  assert.equal(element.history.length, 1);
+  assert.equal(media.length, 1);
+  assert.equal(mediaSources.length, 1);
+});
+
+test('点选收音机换曲，暂停只在本次访问生效', t => {
+  const { audio, carol, snapshot, media } = start(t);
+  audio.enable(true);
+  season(true);
+  audio.setPlace('xmas-house');
+  const { radio } = carol;
+  const first = snapshot().track;
+  radio.next();
+  assert.notEqual(snapshot().track, first);
+  assert.equal(media[0].history.length, 2);
+  assert.ok(radio.track.titleZh && radio.track.performerZh && radio.track.performer);
+  media[0].currentTime = 7;
+  radio.toggle();
+  assert.equal(radio.paused, true);
+  assert.equal(snapshot().playing, false);
+  assert.equal(audio.state().music, true);
+  radio.toggle();
+  assert.equal(snapshot().playing, true);
+  assert.equal(media[0].currentTime, 7);
+  radio.toggle();
+  const pausedTrack = snapshot().track;
+  radio.next();
+  assert.notEqual(snapshot().track, pausedTrack);
+  assert.equal(snapshot().playing, false);
+  audio.setPlace('map');
+  assert.equal(snapshot().playing, true);
+  audio.setPlace('xmas-house');
+  assert.equal(radio.paused, false);
+  assert.equal(snapshot().playing, true);
+  season(false);
+  assert.equal(snapshot().playing, false);
+  assert.equal(radio.track, null);
+});
+
+test('暂停时点满一轮歌单，从重新选中的曲目开头继续', t => {
+  const { audio, carol, snapshot, media } = start(t);
+  audio.enable(true);
+  season(true);
+  audio.setPlace('xmas-house');
+  const title = snapshot().track;
+  const [element] = media;
+  element.currentTime = 7;
+  carol.radio.toggle();
+  const count = recordingPlaylistForPhase('advent').length;
+  for (let i = 0; i < count; i++) carol.radio.next();
+  assert.equal(snapshot().track, title);
+  carol.radio.toggle();
+  assert.equal(element.currentTime, 0);
+  assert.equal(media.length, 1);
+});
+
+test('故事、八音盒、午夜铃声和拉炮各自压低录音，重叠结束后恢复', t => {
+  const { audio, carol, snapshot, advance, mediaSources, ctx } = start(t);
+  audio.enable(true);
+  season(true);
+  audio.setPlace('xmas-house');
+  const house = createHouseAudio(audio, carol.radio);
+  t.after(() => house.dispose());
+  const filtered = mediaSources[0].connected.outputs[1].connected.connected;
+  const duck = filtered.connected.gain;
+  const check = active => {
+    assert.equal(snapshot().ducked, active);
+    assert.equal(duck.value, active ? .15 : 1);
+  };
+  house.readStory(true);
+  check(true);
+  house.readStory(false);
+  check(false);
+  house.play('burst');
+  check(false);
+  for (const [name, duration] of [['cylinder', .72], ['midnight', 2], ['cracker', .3]]) {
+    house.play(name, 60);
+    check(true);
+    assert.ok(duck.setTargetAtTime.mock.calls.at(-1).arguments[2] > 0);
+    advance(duration);
+    house.update(duration, ctx.currentTime * 1000);
+    check(false);
+  }
+  house.readStory(true);
+  house.play('cracker');
+  advance(.3);
+  house.update(.3, ctx.currentTime * 1000);
+  check(true);
+  house.dispose();
+  check(false);
+});
+
+test('短声压低跟随音频时钟，墙钟先走完也要等到铃声结束', t => {
+  const { audio, carol, snapshot, advance, ctx } = start(t);
+  audio.enable(true);
+  season(true);
+  audio.setPlace('xmas-house');
+  const house = createHouseAudio(audio, carol.radio);
+  t.after(() => house.dispose());
+  house.play('midnight');
+  t.mock.timers.tick(2500);
+  house.update(.02, 2500);
+  assert.equal(snapshot().ducked, true);
+  advance(2);
+  house.update(.02, ctx.currentTime * 1000);
+  assert.equal(snapshot().ducked, false);
 });

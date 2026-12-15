@@ -3,7 +3,7 @@ import { candle } from './room-hearth.js';
 const wood = 0x7a432b, lightWood = 0xac7145, trim = 0x51291f, brass = 0xd9a45c, paper = 0xffedce;
 const fabric = 0x426258, leather = 0x93432d, cranberry = 0x9f3441, ink = 0x263445;
 
-function table(put, w, d, h) {
+export function table(put, w, d, h) {
   put('box', wood, 0, h - .04, 0, w, .08, d);
   put('box', lightWood, 0, h, 0, w + .024, .024, d + .024);
   put('box', trim, 0, h - .124, 0, w - .14, .095, d - .106);

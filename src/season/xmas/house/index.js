@@ -8,6 +8,7 @@ import { getSeasonState } from '../../state.js';
 import { localDay, seasonWindow, twelfthDay } from '../../calendar.js';
 import { createRoom } from './scene.js';
 import { createHouseAudio } from './audio.js';
+import { createRadioControl } from './radio.js';
 import { createFire } from './hearth/fireside.js';
 import { createFir, sampleHeight } from './tree/fir.js';
 import { takeReturn } from './entry.js';
@@ -25,7 +26,7 @@ import { createCards } from './cards.js';
 import { createTakedown } from './takedown.js';
 import { familyBox } from './packing.js';
 import { canTakeDown, finishReplay, roomDate, startReplay, visit, checklist, crossedMidnight, doors, fix, hang, houseClock, isEve, locked, morningReady, opened, openDoor, plug, ready, treeList } from './state.js';
-import { lessons, paint, progress } from './guide.js';
+import { lessons, paint, progress, radioLabel } from './guide.js';
 import { heirlooms } from './data/heirlooms.js';
 
 function captureWindow(renderer, city, target) {
@@ -52,10 +53,12 @@ function position(node, point) {
 }
 
 function visitHouse({ engine, go, route }, city, scene, camera, grade) {
-  const { storage, target, focus } = city.houseContext();
+  const { storage, target, focus, radio } = city.houseContext();
   const photo = captureWindow(engine.renderer, city, target);
-  const fire = createFire(), audio = createHouseAudio();
-  const room = createRoom({ scene, camera, windowTexture: photo.texture, fireTexture: fire.texture });
+  const fire = createFire(), audio = createHouseAudio(soundControls, radio);
+  const room = createRoom({ scene, camera, windowTexture: photo.texture, fireTexture: fire.texture,
+    radioEnabled: !!radio && getSeasonState().enabled });
+  const radioControl = room.radioModel ? createRadioControl(room.radioModel, camera, radio) : null;
   const tick = houseClock();
   let date = tick(getSeasonState().date, performance.now());
   const s = readHouse(storage, date);
@@ -108,6 +111,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     ui.append(sheet);
   }
   function refresh() {
+    audio.readStory(view.task === 'story' && !view.help && !view.midnight && !sleeping && !flight);
     if (flight) {
       const returnButton = document.createElement('button');
       returnButton.className = 'house-flight';
@@ -123,6 +127,7 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     view.eve = isEve(when);
     view.morning = !view.midnight && morningReady(when) && !s.takenDownAt;
     view.muted = !soundControls.state().enabled;
+    view.radioPaused = radioControl ? radio.paused : undefined;
     if (view.task === 'reply' && !view.help && !s.morning.read) {
       s.morning.read = true;
       save();
@@ -132,6 +137,11 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     progress(ui, size());
     fir.localize();
     for (const activity of activities) activity.render();
+    if (radioControl && view.station === 0 && !view.help && !view.midnight && !sleeping) {
+      radioControl.localize();
+      ui.append(radioControl.element);
+      radioControl.update();
+    }
     if (sleeping) shade(false);
   }
   function exit(closed = false) {
@@ -189,6 +199,12 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     if (action === 'exit') return exit();
     if (action === 'bed') return sleep();
     if (action === 'replay') return task(action);
+    if (action === 'radio-next') return radio.next();
+    if (action === 'radio-toggle') {
+      radio.toggle();
+      ui.querySelector('[data-house=radio-toggle]').textContent = radioLabel(radio.paused);
+      return;
+    }
     if (view.midnight) return;
     if (action === 'start') {
       const lesson = view.help;
@@ -379,7 +395,11 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   on(window, 'keyup', e => { if (e.code === 'Space' && drag?.kind === 'lift') drop(); });
   function syncDate() {
     const state = getSeasonState();
-    if (!state.enabled) return exit(true);
+    if (!state.enabled) {
+      if (room.radioModel) room.radioModel.visible = false;
+      radioControl?.element.remove();
+      return exit(true);
+    }
     state.date = tick(state.date, performance.now());
     if (seasonWindow(date).year !== seasonWindow(state.date).year) {
       land();
@@ -469,8 +489,10 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
     fire.update(dt, now, !!(s.bankedAt || view.morning || view.midnight || sleeping));
     audio.update(dt, now);
     room.update(dt, now, { heat: fire.heat, lit: powered > 0, dim: !!(sleeping || view.midnight || view.task === 'power' || view.station === 6),
+      radioPlaying: radio?.playing,
       lift, eve: view.eve, morning: view.morning && (view.replayed || date.getMonth() === 11 && date.getDate() === 25 && date.getHours() < 17),
       pickle: opened(s, 23) && !view.morning && !s.takenDownAt });
+    radioControl?.update();
     fir.update(now, { winding: view.task === 'lights', powered, offset: drag?.offset, rotate: view.unwinding || drag?.kind === 'wind' });
     if (drag?.kind === 'lift') {
       const tip = fir.point('tip');

@@ -77,6 +77,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
     }).then(snapshot => { if (snapshot && !snapshotSignal.signal.aborted) tree.snapshot(snapshot.events); });
   }
   return {
+    radio: carol.radio,
     warm: streets.warm,
     target: tree.target,
     date(next) { marqueeDate = next; marquee?.date(next); tree.date(next); },

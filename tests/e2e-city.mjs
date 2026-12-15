@@ -657,7 +657,7 @@ try {
     await settled(page, 'map');
     assert.equal(await page.evaluate(() => window.__debug.season().enabled), false);
     assert.ok(xmasAsset);
-    assert.ok(!requested.includes('/' + xmasAsset) && !requested.includes('/xmas-assets.json') && !requested.includes('/city-boot-xmas-1440.webp'));
+    assert.ok(!requested.includes('/' + xmasAsset) && !requested.includes('/xmas-assets.json') && !requested.some(url => url.includes('/city-boot-xmas-')));
     await open(page, '?place=map&capture=1&xmas=1&season-date=2026-08-01');
     await settled(page, 'map');
     await visible(page, '.xmas-tree-label');

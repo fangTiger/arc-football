@@ -23,10 +23,11 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   let lastGavel = -Infinity, lastLending = -Infinity;
   const venueBeds = new Map(), tradeBeeps = [];
   const cityMusicListeners = new Set();
+  const musicRoom = () => place === 'xmas-house' ? 'house' : 'map';
   const canPlayCityMusic = () => running && soundPref && musicPref && !screening
-    && place === 'map' && !document.hidden && ctx?.state === 'running';
+    && (place === 'map' || place === 'xmas-house') && !document.hidden && ctx?.state === 'running';
   const notifyCityMusic = () => {
-    for (const listener of cityMusicListeners) listener(canPlayCityMusic());
+    for (const listener of cityMusicListeners) listener(canPlayCityMusic(), musicRoom());
   };
   const notify = () => { onChange?.(api.state()); notifyCityMusic(); };
 
@@ -762,7 +763,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
     onCityMusicChange(listener) {
       if (!cityMusicListeners.size) ctx?.addEventListener('statechange', notifyCityMusic);
       cityMusicListeners.add(listener);
-      listener(canPlayCityMusic());
+      listener(canPlayCityMusic(), musicRoom());
       return () => {
         if (cityMusicListeners.delete(listener) && !cityMusicListeners.size) {
           ctx?.removeEventListener('statechange', notifyCityMusic);
@@ -777,7 +778,6 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
       destination.gain.value = level;
       dryDestination.gain.value = level;
       destination.connect(master);
-      dryDestination.connect(master);
       const send = ctx.createGain();
       send.gain.value = .22;
       const reverb = roomReverb(master);
@@ -787,6 +787,7 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
         context: ctx,
         destination,
         dryDestination,
+        dryTarget: master,
         level,
         dispose() { destination.disconnect(); dryDestination.disconnect(); send.disconnect(); reverb.disconnect(); },
       };

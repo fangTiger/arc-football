@@ -1090,7 +1090,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       const { loadHouse } = await import('../season/xmas/house/index.js');
       return loadHouse(city, transition);
     },
-    houseContext: () => ({ storage: seasonStorage, target: xmas?.target, focus: visit?.focus }),
+    houseContext: () => ({ storage: seasonStorage, target: xmas?.target, focus: visit?.focus, radio: xmas?.radio }),
     openHouseLink(fireside) {
       const url = new URL(location.href);
       url.searchParams.set('place', 'map');

@@ -3,13 +3,39 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
 import { createRoom } from '../src/season/xmas/house/scene.js';
 
-function makeRoom() {
+function makeRoom(options) {
   const scene = new Scene(), camera = new PerspectiveCamera(50, 16 / 9);
   const windowTexture = new Texture(), fireTexture = new Texture();
-  const room = createRoom({ scene, camera, windowTexture, fireTexture });
+  const room = createRoom({ scene, camera, windowTexture, fireTexture, ...options });
   const project = y => room.treeRoot.localToWorld(new Vector3(0, y, 0)).project(camera);
   return { scene, camera, windowTexture, fireTexture, room, project };
 }
+
+test('只在启用收音机时布置机身，刻度灯随播放变亮', () => {
+  const closed = makeRoom({ radioEnabled: false });
+  assert.ok(!closed.scene.getObjectByName('house-radio'));
+  closed.room.dispose();
+  const { room, scene } = makeRoom({ radioEnabled: true });
+  const dial = scene.getObjectByName('house-radio-dial');
+  assert.ok(scene.getObjectByName('house-radio') && dial);
+  const dim = dial.material.emissiveIntensity;
+  room.update(.8, 800, { radioPlaying: true });
+  assert.ok(dial.material.emissiveIntensity > dim);
+  room.update(.8, 1600, { radioPlaying: false });
+  assert.ok(Math.abs(dial.material.emissiveIntensity - dim) < .01);
+  room.dispose();
+});
+
+test('窄屏客厅能点到整个收音机正面', () => {
+  const { room, camera } = makeRoom({ radioEnabled: true });
+  camera.aspect = 320 / 844;
+  room.update(1, 1000, {});
+  for (const [x, y] of [[-.31, .415], [.31, .015]]) {
+    const point = room.radioModel.localToWorld(new Vector3(x, y, .175)).project(camera);
+    assert.ok(Math.abs(point.x) < .95 && Math.abs(point.y) < .95, '收音机边缘应位于屏幕内');
+  }
+  room.dispose();
+});
 
 test('客厅可拾取树和五个站点，绕灯时全树可见，举高后树尖接近中央', () => {
   const { camera, room, project } = makeRoom();

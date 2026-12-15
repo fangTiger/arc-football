@@ -33,6 +33,8 @@ function instructions(id) {
     '</h2><div style="--cells:' + steps[id].length + '">' + cells + '</div>' + button('start', local('Start','开始')) + '</section></div>';
 }
 
+export const radioLabel = paused => paused ? local('Resume radio','继续收音机') : local('Pause radio','暂停收音机');
+
 function markup(s, view, date) {
   const { station, task, help, day, paper, count, style, blocked } = view;
   const list = checklist(s, date, view.midnight, view.replayed);
@@ -50,10 +52,11 @@ function markup(s, view, date) {
   const fire = button('poke', local('Stir the fire','拨火')) + button('log', local('Add a log','添一根柴'), s.bankedAt || view.morning ? 'disabled' : '') +
     (fireside ? button('full',local('Full screen','全屏')) : button('fire',local('Fireside','炉边模式')));
   const switchLang = button('lang', local('中文','English'));
+  const radio = view.radioPaused === undefined ? '' : button('radio-toggle', radioLabel(view.radioPaused));
   const exit = button('exit', view.fromCinema ? local('← Back to cinema','← 回放映厅') : local('← Back to city','← 回到城里'));
   if (fireside) {
     return '<header>' + switchLang + button('mute', view.muted ? local('Sound on','开启声音') : local('Mute','静音')) +
-      exit + '</header><nav>' + fire + button('music', local('Music box','八音盒'), selected(view.music)) +
+      radio + exit + '</header><nav>' + fire + button('music', local('Music box','八音盒'), selected(view.music)) +
       button('room',local('Living room','回客厅')) + '</nav>';
   }
   let goal = local('Lights go on first','先把灯串绕上树'), panel = '', overlay = '';
@@ -154,7 +157,7 @@ function markup(s, view, date) {
   else if (!task && view.morning && station === 1) panel = options(['gifts','hunt']) + panel;
   if (!task && closing && !station && canReplay(s,date)) panel = options(['replay']);
   return '<aside class="house-list"><h2>' + local("Tonight’s list",'今晚的清单') + '</h2>' + rows + '</aside>' +
-    '<header>' + switchLang + button('help','?', 'aria-label="' + local('Instructions','玩法说明') + '"') + exit + '</header>' +
+    '<header>' + switchLang + radio + button('help','?', 'aria-label="' + local('Instructions','玩法说明') + '"') + exit + '</header>' +
     (panel ? '<section class="house-kit">' + panel + '</section>' : '') + overlay +
     '<p class="house-goal" aria-live="polite">' + goal + '</p><nav>' + nav + '</nav>' +
     (help ? instructions(help) : '');

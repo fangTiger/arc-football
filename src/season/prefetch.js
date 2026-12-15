@@ -11,7 +11,11 @@ export function prefetchXmas(signal, boot) {
     boot.prepend(artwork);
     boot.dataset.xmas = '';
   };
-  artwork.src = new URL('city-boot-xmas-1440.webp', new URL(import.meta.env.BASE_URL, document.baseURI)).href;
+  // 两档分辨率：普通屏取 1440，高分屏和大屏取 2560，避免放大发糊。
+  const art = file => new URL(file, new URL(import.meta.env.BASE_URL, document.baseURI)).href;
+  artwork.sizes = '100vw';
+  artwork.srcset = `${art('city-boot-xmas-1440.webp')} 1440w, ${art('city-boot-xmas-2560.webp')} 2560w`;
+  artwork.src = art('city-boot-xmas-1440.webp');
   signal.addEventListener('abort', () => {
     artwork.remove();
     delete boot.dataset.xmas;

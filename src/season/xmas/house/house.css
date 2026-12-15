@@ -17,6 +17,23 @@ body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:
 .house-ui nav button { padding:8px 14px; border-color:transparent; background:none; font-size:16px }
 .house-ui nav button[aria-pressed=true] { background:#e4c58e; color:var(--ink) }
 .house-ui nav small { opacity:.72; font:12px Georgia; margin-right:4px }
+.house-radio-control { position:absolute; left:var(--radio-left); z-index:3 }
+.house-ui .house-radio-control button {
+  display:block; width:100%; height:100%; padding:0; background:transparent; border-color:transparent
+}
+.house-ui .house-radio-control button:hover,.house-ui .house-radio-control button:focus-visible {
+  background:transparent; border-color:#ffe2a799; box-shadow:0 0 8px #ffe2a755
+}
+.house-radio-track {
+  --half-width:min(160px,31vw);
+  position:absolute; left:clamp(calc(8px + var(--half-width) - var(--radio-left)),50%,
+    calc(100vw - 8px - var(--half-width) - var(--radio-left))); bottom:calc(100% + 9px); transform:translateX(-50%);
+  width:calc(2 * var(--half-width)); box-sizing:border-box; padding:8px 11px; border:1px solid var(--line); border-radius:5px;
+  background:#261710f5; color:#ffe6b1; font-size:14px; pointer-events:none; visibility:hidden
+}
+.house-radio-track span { display:block }
+.house-radio-track [lang=zh] { margin-top:3px; color:#f2c997 }
+.house-radio-control button:is(:hover,:focus-visible) + .house-radio-track { visibility:visible }
 .house-ui.idle :is(header,nav) { opacity:0; pointer-events:none }
 .house-ui.idle { cursor:none }
 .house-ui .house-list,.house-kit,.house-help {

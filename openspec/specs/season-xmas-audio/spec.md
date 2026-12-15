@@ -33,11 +33,11 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 
 ### Requirement: 城市节日音乐门控
 
-系统 SHALL 在城市鸟瞰播放节日背景乐，电平比体育场背景乐低约 6 dB。系统 SHALL 服从节日状态、全局声音和音乐开关、页面可见性、场所及放映状态。系统 MUST 在关闭时清空待播触发。
+系统 SHALL 在城市鸟瞰及圣诞小屋播放节日背景乐。城市鸟瞰的电平比体育场背景乐低约 6 dB。系统 SHALL 服从节日状态、全局声音和音乐开关、页面可见性、场所及放映状态。系统 MUST 在关闭时清空待播触发。
 
 #### Scenario: 开关或场所变化
 
-- **WHEN** 节日背景音乐播放时关声、关音乐、去体育场或其他场所、隐藏页面或开始播片
+- **WHEN** 节日背景音乐播放时关声、关音乐、前往地图及圣诞小屋以外的场所、隐藏页面或开始播片
 - **THEN** 暂停当前录音并停止合成干声与混响，恢复播放资格后从录音暂停点继续
 - **AND** 合成后备从新格点继续，静音期间的事件不会补播
 
@@ -123,4 +123,20 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 
 - **WHEN** 用户打开关于页或中文 README 的节日音乐说明
 - **THEN** 可找到 Wikimedia Commons 来源，以及《We Wish You a Merry Christmas》和《Up on a Housetop》的作者 Kevin MacLeod 与 CC BY 3.0 许可
+
+### Requirement: 圣诞小屋录音混音
+
+系统 SHALL 在节日开启时于地图和圣诞小屋之间复用同一录音播放器。小屋及其炉边模式 SHALL 比地图低约 6 dB，并使用约 120 Hz 高通及 5 kHz 低通的收音机音色，进出屋约 0.8 秒平滑过渡。系统 SHALL 沿用全局声音和音乐偏好及页面可见性门控。
+
+#### Scenario: 正在播放时进出小屋
+
+- **WHEN** 地图上的录音播放期间进入小屋，随后返回城市
+- **THEN** 保留当前曲目、媒体元素和播放进度，进屋切入收音机音色，回城恢复地图音色
+- **AND** 调试快照 `window.__debug.carol()` 在小屋中提供 `room: 'house'`，在地图上提供 `room: 'map'`
+
+#### Scenario: 屋内有其他声音
+
+- **WHEN** 八音盒发声、用户阅读《圣诞前夜》、午夜屋顶响铃或拉炮拉响
+- **THEN** 收音机平滑压低至屋内电平的约 15%，且调试快照提供 `ducked: true`
+- **AND** 最后一个仍在进行的活动结束后，收音机渐回原电平，`ducked` 恢复为 `false`
 

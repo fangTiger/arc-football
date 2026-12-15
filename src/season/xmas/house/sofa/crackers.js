@@ -194,7 +194,7 @@ export function createCrackers({ scene, room, ui, view, s, save, date, refresh, 
       const stamp = storage.get(date()).house?.crackers?.[day.key];
       if (stamp) { s.crackers[day.key] = stamp; return refresh(); }
       if (!pullCracker(s, date(), day.key)) return;
-      audio.play('burst');
+      audio.play('cracker');
       room.cat.startle();
       popped = true;
       save();

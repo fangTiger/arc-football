@@ -5,6 +5,7 @@ import { parts, plane, radialTexture } from './room-parts.js';
 import { furniture } from './room-furniture.js';
 import { hearth } from './room-hearth.js';
 import { windowView } from './room-window.js';
+import { createRadioModel } from './radio.js';
 
 function lighting(root) {
   const sky = new THREE.HemisphereLight(0xffdfbc, 0xb88670, 1.24);
@@ -33,7 +34,7 @@ function lighting(root) {
   };
 }
 
-export function createRoom({ scene, camera, windowTexture, fireTexture }) {
+export function createRoom({ scene, camera, windowTexture, fireTexture, radioEnabled = false }) {
   const root = new THREE.Group(), treeRoot = new THREE.Group();
   root.name = 'christmas-parlour';
   treeRoot.name = 'house-tree';
@@ -45,6 +46,7 @@ export function createRoom({ scene, camera, windowTexture, fireTexture }) {
   const updateHearth = hearth(root, solids, fireTexture, radial);
   furniture(solids);
   const shades = solids.bake();
+  const radio = radioEnabled ? createRadioModel(root) : null;
   const cat = createCat(root), cameras = createStations(camera), updateLights = lighting(root);
   // 柔边接触阴影避免炉火每帧重绘六张阴影贴图。
   for (const [x, z, w, d] of [[.262, -.955, 1.03, .719], [1.35, -1.32, 2.35, 1.92],
@@ -64,6 +66,7 @@ export function createRoom({ scene, camera, windowTexture, fireTexture }) {
     updateHearth(heat, pickle);
     updateLights(dt, now, { morning, heat, lit, dim });
     shades.color.setScalar(dim ? .26 : morning ? .65 : 1.52);
+    radio?.update(dt, options.radioPlaying);
   }
   update(0, 0);
   root.updateMatrixWorld(true);
@@ -80,5 +83,5 @@ export function createRoom({ scene, camera, windowTexture, fireTexture }) {
     });
     for (const item of resources) item.dispose();
   }
-  return { treeRoot, cat, station: cameras.station, pick: cameras.pick, update, paw: cat.paw, nod: cat.nod, dispose };
+  return { treeRoot, cat, radioModel: radio?.model, station: cameras.station, pick: cameras.pick, update, paw: cat.paw, nod: cat.nod, dispose };
 }

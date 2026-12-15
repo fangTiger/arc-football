@@ -37,8 +37,16 @@ export function createRecordingPlayer(onFallback, saved = {}) {
   }
 
   function next() {
-    track = undefined;
+    track = loadedTrack = undefined;
+    position = 0;
+    selectTrack();
     if (output) resume(output);
+  }
+
+  function selectTrack() {
+    if (track || unsupported) return;
+    track = queue?.shift();
+    if (track && track !== newYearRecording) queue.push(track);
   }
 
   function failTrack() {
@@ -48,8 +56,8 @@ export function createRecordingPlayer(onFallback, saved = {}) {
     next();
   }
 
-  function onEnded() { if (media.ended) next(); }
-  function onError() { if (media.error) failTrack(); }
+  function onEnded() { if (loadedTrack === track && media.ended) next(); }
+  function onError() { if (loadedTrack === track && media.error) failTrack(); }
 
   function play() {
     const id = ++attempt;
@@ -64,10 +72,7 @@ export function createRecordingPlayer(onFallback, saved = {}) {
   function resume(mix) {
     clearTimeout(fadeTimer);
     output = mix;
-    if (!track && !unsupported) {
-      track = queue.shift();
-      if (track && track !== newYearRecording) queue.push(track);
-    }
+    selectTrack();
     if (!track) {
       release();
       onFallback();
@@ -129,7 +134,7 @@ export function createRecordingPlayer(onFallback, saved = {}) {
       newYear = enteringNewYear;
       return replace;
     },
-    resume, pause, disconnect,
+    resume, pause, disconnect, next,
     dispose(preservePosition) {
       // 场景回收后只保留歌单数据和时间，回城时再创建媒体元素。
       const playback = preservePosition && track ? {

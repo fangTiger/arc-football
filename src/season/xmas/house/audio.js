@@ -21,16 +21,28 @@ function makeCrackle(context) {
 }
 
 // 重用场景主混音和节日乐器。环境声跟随小屋的帧循环，不在后台另开定时器。
-export function createHouseAudio(audio = soundControls) {
+export function createHouseAudio(audio = soundControls, radio) {
   const nodes = new Set();
+  const duckUntil = new Map();
   let output, synth, crackle, nextPop = 0, nextTick = 0, nextWind = 0, phraseAt = 0;
+  function endDuck(reason) {
+    if (duckUntil.delete(reason)) radio.duck(reason, false);
+  }
+  function duckFor(reason, seconds) {
+    if (!radio) return;
+    const end = output.context.currentTime + seconds;
+    duckUntil.set(reason, Math.max(duckUntil.get(reason) ?? 0, end));
+    radio.duck(reason, true);
+  }
   function stopTune() {
     synth?.stop();
+    endDuck('music-box');
     phraseAt = 0;
   }
   function clear() {
     stopTune();
     for (const cancel of nodes) cancel();
+    for (const reason of duckUntil.keys()) endDuck(reason);
   }
   function sync(unlock) {
     const next = audio?.citySfxOutput?.(unlock, 'xmas-house');
@@ -85,10 +97,14 @@ export function createHouseAudio(audio = soundControls) {
         if (!(i % 2)) note(['handbell', 86 + i, .54, .052], now + i * .145);
       }
       for (const delay of [1.22, 1.67]) note(['harp', 34, .24, .09], now + delay);
+      duckFor('midnight', 1.91);
     } else if (name === 'unfold') {
       [72, 76, 79, 84].forEach((pitch, i) => note(['celesta', pitch, .58, .05], now + i * .095));
     } else if (name === 'cylinder') {
-      if (audio.state().music) note(['musicBox', value + 12, .68, .071], now);
+      if (audio.state().music) {
+        note(['musicBox', value + 12, .68, .071], now);
+        duckFor('music-box', .68);
+      }
     } else if (name === 'seek') {
       note(['handbell', 62 + Math.round(value * 22), .23 + .48 * value, .018 + .042 * value], now);
     } else if (name === 'tear') {
@@ -96,8 +112,11 @@ export function createHouseAudio(audio = soundControls) {
       pop(1.2, .12);
     } else if (name === 'snip') { pop(2.1, .12); pop(1.28, .11); }
     else if (name === 'sizzle' || name === 'burn') note(['skate', 68, .23, .14], now);
-    else if (name === 'burst') { pop(.49, .47); pop(1.1, .29); }
-    else if (name === 'firstTune' || name === 'lastTune') {
+    else if (name === 'burst' || name === 'cracker') {
+      pop(.49, .47);
+      pop(1.1, .29);
+      if (name === 'cracker') duckFor('cracker', crackle.duration / .49);
+    } else if (name === 'firstTune' || name === 'lastTune') {
       if (!audio.state().music) return;
       const start = name === 'firstTune' ? 0 : 2;
       phraseAt = Math.max(now + .04, phraseAt);
@@ -107,6 +126,7 @@ export function createHouseAudio(audio = soundControls) {
           phraseAt += length * .119;
         }
       }
+      duckFor('music-box', phraseAt - now);
     } else if (notes[name]) note(notes[name], now);
     else if (name === 'click') pop(1.85, .065);
     else if (name === 'plug') pop(.82, .17);
@@ -115,7 +135,12 @@ export function createHouseAudio(audio = soundControls) {
 
   return {
     play, stopTune,
+    readStory(active) { radio?.duck('story', active); },
     update(dt, now) {
+      // 音频上下文挂起时，声音尾音和压低区间一起停住。
+      for (const [reason, end] of duckUntil) {
+        if (output.context.currentTime >= end) endDuck(reason);
+      }
       if (now < Math.min(nextPop, nextTick, nextWind) || !sync(false)) return;
       if (now >= nextPop) {
         nextPop = now + 145 + Math.random() * 790;
@@ -130,6 +155,9 @@ export function createHouseAudio(audio = soundControls) {
         pop(.045, .011);
       }
     },
-    dispose: clear,
+    dispose() {
+      clear();
+      radio?.duck('story', false);
+    },
   };
 }
