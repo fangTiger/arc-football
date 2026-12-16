@@ -2,13 +2,17 @@ import { bus } from '../bus.js';
 import { adventScreenings } from './advent.js';
 import { button, el, local } from './ui.js';
 import { lang } from '../i18n.js';
-import { requestYuleFromCinema } from '../season/xmas/house/entry.js';
+import { cancelYuleFromCinema, requestYuleFromCinema } from '../season/xmas/house/entry.js';
+import { loadingFrame, primeCinemaHouseLoading } from '../season/xmas/house/loading.js';
 import './advent.css';
 
 export function createAdventProgram({ program, context, play, state, hearth }) {
   const section = el('section', 'cinema-advent'), header = el('header');
-  const heading = el('h2'), entry = button('', () => {
+  const heading = el('h2'), entry = button('', async () => {
     const lesson = program.selected()?.slug;
+    const waiting = primeCinemaHouseLoading(() => context.go('map'), cancelYuleFromCinema);
+    await loadingFrame();
+    if (!waiting()) return;
     requestYuleFromCinema(() => context.go('cinema', { lesson }));
     context.go('map');
   }, 'cinema-yule-channel');

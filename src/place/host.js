@@ -14,7 +14,7 @@ export function createHost({
   let active, route, lastFrame, runningTransition, navigation = 0, renderTime = 0;
   let firstFrame = onFirstFrame;
   const pauses = new Set();
-  let visit, nextRender = 0;
+  let visit, cover, nextRender = 0;
   const place = { get signal() { return visit?.signal; }, pauseRendering() {
     const pause = Symbol();
     pauses.add(pause);
@@ -33,8 +33,9 @@ export function createHost({
   function switchTo(nextRoute, opts) {
     visit?.abort();
     visit = new AbortController();
-    const next = entries.get(nextRoute.place) ?? entries.get('stadium');
-    route = next === entries.get(nextRoute.place) ? nextRoute : { ...nextRoute, place: next.scene.id, focus: null };
+    const entry = entries.get(nextRoute.place);
+    const next = entry ?? entries.get('stadium');
+    route = entry ? nextRoute : { ...nextRoute, place: next.scene.id, focus: null };
     if (active === next) {
       active.scene.onRoute?.(route, opts);
       onRoute?.({ route, go, place });
@@ -118,11 +119,12 @@ export function createHost({
 
   function navigate(next, opts, search) {
     const request = ++navigation;
+    cover?.close();
     function apply() {
       if (request !== navigation) return;
       if (search != null && (search !== location.search || next.place !== route.place)) {
         const state = history.state;
-        if (!new URLSearchParams(location.search).has('place') && state?.arcPlace !== route.place) {
+        if (route.legacy && state?.arcPlace !== route.place) {
           history.replaceState({ ...state, arcPlace: route.place }, '');
         }
         history[opts?.replace ? 'replaceState' : 'pushState'](next.legacy ? { ...state, arcPlace: next.place } : state, '',
@@ -130,9 +132,15 @@ export function createHost({
       }
       switchTo(next, opts);
     }
+    async function load() {
+      const scene = entries.get(next.place)?.scene ?? await loadScene?.(next.place);
+      if (scene && !entries.has(scene.id)) entries.set(scene.id, { scene, state: 'disposed' });
+      return scene;
+    }
+    cover = entries.get('map')?.scene.coverNavigation?.(next, route, go);
+    if (cover) return cover.run(load, apply, place.pauseRendering);
     if (!entries.has(next.place) && loadScene) {
-      return loadScene(next.place).then(scene => {
-        if (scene && !entries.has(scene.id)) entries.set(scene.id, { scene, state: 'disposed' });
+      return load().then(scene => {
         if (scene || opts?.popstate) apply();
       }).catch(error => console.error('场所加载失败：', error));
     }
@@ -140,7 +148,7 @@ export function createHost({
   }
 
   function go(id, opts) {
-    const search = serialize({ place: id, focus: opts?.focus, addr: opts?.addr, lesson: opts?.lesson, fireside: opts?.fireside }, location.search, { ...routeOptions, previous: route.place });
+    const search = serialize({ ...opts, place: id }, location.search, { ...routeOptions, previous: route.place });
     return navigate(readRoute(search, id), opts, search);
   }
 

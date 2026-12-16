@@ -42,15 +42,21 @@ function captureWindow(renderer, city, target) {
   shot.lookAt(target.x - 28, 47, target.z);
   const previous = renderer.getRenderTarget();
   try {
-    renderer.setRenderTarget(photo);
-    city.aimCamera(shot);
-    renderer.render(city.scene, shot);
-    renderer.readRenderTargetPixels(photo, 0, 0, photo.width, photo.height, data);
-  } finally {
-    renderer.setRenderTarget(previous);
-    city.aimCamera(city.camera);
+    try {
+      renderer.setRenderTarget(photo);
+      city.aimCamera(shot);
+      renderer.render(city.scene, shot);
+      // 窗景只读回 256² 像素。立即取样避免旧驱动在无前台绘制时延迟处理读回围栏。
+      renderer.readRenderTargetPixels(photo, 0, 0, photo.width, photo.height, data);
+    } finally {
+      renderer.setRenderTarget(previous);
+      city.aimCamera(city.camera);
+    }
+    return { photo, paintingPixels: { data, width: photo.width, height: photo.height } };
+  } catch (error) {
+    photo.dispose();
+    throw error;
   }
-  return { photo, paintingPixels: { data, width: photo.width, height: photo.height } };
 }
 
 const ndc = e => ({ x: e.clientX * 2 / innerWidth - 1, y: 1 - e.clientY * 2 / innerHeight });
@@ -59,12 +65,10 @@ function position(node, point) {
   node.style.top = (1 - point.y) * 50 + '%';
 }
 
-function visitHouse({ engine, go, route }, city, scene, camera, grade) {
-  const { storage, target, focus, radio } = city.houseContext();
-  const { photo, paintingPixels } = captureWindow(engine.renderer, city, target);
+function visitHouse({ engine, go, route }, city, scene, camera, grade, prepared) {
+  const { storage, focus, radio } = city.houseContext();
+  const { room, photo, fir, s, tick } = prepared;
   const fire = createFire({ canvasPreview: false }), audio = createHouseAudio(soundControls, radio);
-  const room = createRoom({ scene, camera, renderer: engine.renderer, windowTexture: photo.texture, paintingPixels,
-    radioEnabled: !!radio && getSeasonState().enabled });
   const profiling = route.params.has('house-profile');
   const post = installHousePost(engine, scene, camera, profiling);
   const printSamples = new Map(), printHashes = new Map();
@@ -86,16 +90,13 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
       prints:Object.fromEntries(printSamples), hashes:Object.fromEntries(printHashes) });
   }
   const radioControl = room.radioModel ? createRadioControl(room.radioModel, camera, radio) : null;
-  const tick = houseClock();
   let date = tick(getSeasonState().date, performance.now());
-  const s = readHouse(storage, date);
   function enter() {
     s.family = familyBox(storage,date);
     if (visit(s,date)) saveHouse(storage,date,s);
   }
   enter();
   const today = () => date;
-  const fir = createFir(room.treeRoot, camera, s, room.materials);
   const view = { station: 0, task: '', count: 3, day: 0, style: s.topper?.style || 'straw' };
   const ui = document.createElement('div');
   ui.className = 'house-ui';
@@ -650,28 +651,111 @@ function visitHouse({ engine, go, route }, city, scene, camera, grade) {
   };
 }
 
-export function loadHouse(city, startTransition) {
-  const scene = new Scene(), camera = new PerspectiveCamera(48, innerWidth / innerHeight);
-  let visit;
+export function loadHouse(city) {
+  let visit, prepared;
   const house = {
-    id: 'xmas-house', scene, camera, disposeOnLeave: true,
+    id: 'xmas-house', disposeOnLeave: true,
     grade: {
       toneMapping: 'agx', exposure: .96, bloom: [.30, .50, .92],
       bloomTint: [[1,.93,.84], [1,.88,.74], [1,.84,.66], [1,.80,.60], [1,.78,.56]].map(rgb => new Vector3(...rgb)),
       contrast: 1.02, toe: .009, vig: .63, vigInner: .26,
       grain: .032, grainLuma: 1, grainSize: 1.6, grainFps: 24, night: .85, focus: true,
     },
+    async prepareEntry(context) {
+      const { engine, signal, stage, frame } = context;
+      const scene = new Scene(), camera = new PerspectiveCamera(48, innerWidth / innerHeight);
+      const { renderer, sceneTarget } = engine;
+      const { storage, target, radio } = city.houseContext();
+      if (!target || !getSeasonState().enabled) throw new Error('圣诞小屋当前未开放');
+      stage('window');
+      await frame();
+      signal.throwIfAborted();
+      const { photo, paintingPixels } = captureWindow(renderer, city, target);
+      let room, fir;
+      function dispose() {
+        fir?.dispose();
+        room?.dispose();
+        photo.dispose();
+      }
+      try {
+        stage('room');
+        await frame();
+        signal.throwIfAborted();
+        const tick = houseClock();
+        const s = readHouse(storage, tick(getSeasonState().date, performance.now()));
+        room = createRoom({ scene, camera, renderer, windowTexture: photo.texture, paintingPixels,
+          radioEnabled: !!radio && getSeasonState().enabled });
+        fir = createFir(room.treeRoot, camera, s, room.materials);
+        const { lighting, textures } = room.materials.ready();
+        const rasterized = Promise.resolve(textures);
+        const precompile = async () => {
+          // 反射环境先完成，贴图栅格化与着色器编译可以并行推进。
+          await lighting;
+          signal.throwIfAborted();
+          stage('shaders');
+          await frame();
+          signal.throwIfAborted();
+          const previous = renderer.getRenderTarget();
+          let compiling;
+          try {
+            renderer.setRenderTarget(sceneTarget);
+            compiling = renderer.compileAsync(scene, camera);
+            renderer.getContext().flush();
+          } finally {
+            renderer.setRenderTarget(previous);
+          }
+          let pending = true;
+          const compiled = compiling.finally(() => { pending = false; });
+          // 若贴图先于编译完成，实际提交一次离屏绘制，推动部分驱动完成链接。
+          // 即使发生取消，也等编译完成再释放关联材质。
+          try {
+            await rasterized;
+            if (pending && !signal.aborted) {
+              renderer.setRenderTarget(sceneTarget);
+              try { renderer.render(scene, camera); }
+              finally { renderer.setRenderTarget(previous); }
+            }
+          } finally {
+            await compiled;
+          }
+        };
+        const ready = await Promise.allSettled([rasterized, precompile()]);
+        for (const result of ready) if (result.status === 'rejected') throw result.reason;
+        signal.throwIfAborted();
+        return {
+          activate() {
+            if (!getSeasonState().enabled) throw new Error('圣诞小屋当前未开放');
+            const next = visitHouse(context, city, scene, camera, house.grade, { room, fir, photo, s, tick });
+            prepared = { scene, camera, next };
+          },
+          dispose,
+        };
+      } catch (error) {
+        dispose();
+        throw error;
+      }
+    },
+    async warmEntry({ signal, stage, frame }, draw) {
+      stage('frames');
+      await frame();
+      signal.throwIfAborted();
+      draw();
+      await frame();
+      signal.throwIfAborted();
+      draw();
+      await frame();
+    },
     mount(ctx) {
-      visit = visitHouse(ctx, city, scene, camera, house.grade);
+      visit = prepared.next;
+      house.scene = prepared.scene;
+      house.camera = prepared.camera;
+      prepared = null;
       ctx.engine.setGrade(house.grade);
     },
     resume(ctx) { visit.dispose(); house.mount(ctx); },
     update(dt, now) { visit.update(dt, now); },
     suspend() { visit.suspend(); },
     dispose() { visit.dispose(); visit = null; },
-    transition(engine, map, entering, interrupted) {
-      if (map.houseContext().target) return startTransition(engine, map, house, entering, interrupted);
-    },
   };
   return house;
 }

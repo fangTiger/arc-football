@@ -31,9 +31,10 @@ const expected = {
   agents: ['25-Agents-Bureau', 'Agents Bureau'],
   cinema: ['26-Cinema', 'Cinema'],
   newsstand: ['27-Newsstand', 'Newsstand'],
+  'xmas-house': ['28-Christmas-House', 'Christmas House'],
 };
 
-test('二十七张插画对应各自的入口', () => {
+test('二十八张插画对应各自的入口', () => {
   assert.deepEqual(Object.keys(stories.storyArt).sort(), Object.keys(expected).sort());
   for (const [key, [file, title]] of Object.entries(expected)) {
     const art = stories.storyArt[key];

@@ -1,0 +1,44 @@
+.house-loading {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  box-sizing:border-box; margin:0; border:0; outline:none; padding:0; color:#3e302c;
+  background:radial-gradient(ellipse at 50% 42%,#40322a,#1c1612 72%);
+  font:400 20px/1.35 Alegreya,Baskerville,"Palatino Linotype",Palatino,serif;
+}
+.house-loading[open] { display:grid; place-items:center }
+.house-loading::backdrop { background:transparent }
+.house-loading:lang(zh) {
+  font-family:"LXGW WenKai Screen","Kaiti SC",KaiTi,"Songti SC","Noto Serif CJK SC",serif;
+  font-style:normal;
+}
+.house-loading-paper {
+  box-sizing:border-box; position:relative; text-align:center;
+  width:min(440px, calc(100vw - 48px)); padding:24px 35px 34px;
+  background:
+    repeating-linear-gradient(96deg,#74563b05 0 1px,transparent 1px 5px),
+    radial-gradient(ellipse at 50% 26%,#f5ead5,#e2cfac 92%);
+  border:1px solid #a78b67; outline:1px solid #9e825670; outline-offset:-10px;
+  box-shadow:2px 3px 0 #8a6347, 0 20px 70px #13171d99;
+}
+.house-loading-etching { display:block; width:232px; max-width:100%; height:auto; margin:0 auto 2px }
+.house-loading h1 { margin:0; font:400 38px/1.08 "IM Fell English",Baskerville,Palatino,serif; text-wrap:balance }
+.house-loading:lang(zh) h1 { font-family:inherit; font-size:35px; letter-spacing:.12em }
+.house-loading p { min-height:1.4em; margin:13px 0 19px; color:#594638; font-size:19px }
+.house-loading-track { width:154px; height:2px; margin:auto; background:#9b78584a }
+.house-loading-track i {
+  display:block; height:100%; background:#744c35; transform-origin:left;
+  transform:scaleX(var(--progress,0)); transition:transform 170ms ease;
+}
+.house-loading[data-stage=modules] .house-loading-track i { transition:none }
+.house-loading button {
+  background:#3b493d; color:#f5ead5; border:1px solid #314036; border-radius:2px;
+  padding:6px 17px; margin-top:7px; font:inherit; cursor:pointer;
+}
+.house-loading button:focus-visible { outline:2px solid #864434; outline-offset:3px }
+.house-loading-lamplight { will-change:opacity; animation:house-loading-lamp 2.4s ease-in-out infinite alternate }
+.house-loading-reveal { will-change:opacity; animation:house-loading-reveal .5s ease both }
+@keyframes house-loading-lamp { from { opacity:.45 } to { opacity:1 } }
+@keyframes house-loading-reveal { to { opacity:0 } }
+@media (prefers-reduced-motion:reduce) {
+  .house-loading-lamplight,.house-loading-reveal { animation:none }
+  .house-loading-track i { transition:none }
+}

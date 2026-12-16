@@ -87,3 +87,17 @@ test('已撤下的跑腿码头旧链接回地图并提示未知场所', () => {
     assert.equal(route.notice, 'unknown-place');
   }
 });
+
+test('圣诞近景仅在季节可用时解析和写入', () => {
+  const search = '?place=map&focus=xmas-house';
+  const open = { houseEnabled: () => true };
+  const closed = { houseEnabled: () => false };
+  assert.equal(parse(search, open).focus, 'xmas-house');
+  assert.equal(parse('?focus=xmas-house', { ...open, preference: 'stadium' }).focus, 'xmas-house');
+  assert.equal(parse('?focus=xmas-house', { ...closed, preference: 'stadium' }).place, 'stadium');
+  assert.equal(parse(search, closed).focus, null);
+  assert.equal(parse(search, closed).notice, undefined);
+  assert.equal(parse('?place=xmas-house&focus=xmas-house', open).focus, null);
+  assert.equal(new URLSearchParams(serialize({ place: 'map', focus: 'xmas-house' }, '', open)).get('focus'), 'xmas-house');
+  assert.equal(new URLSearchParams(serialize({ place: 'map', focus: 'xmas-house' }, '', closed)).has('focus'), false);
+});

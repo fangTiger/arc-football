@@ -2,25 +2,14 @@ import {
   Box3, Color, ConeGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh,
   Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3,
 } from 'three';
-import { lang } from '../../../i18n.js';
+import { lang, t } from '../../../i18n.js';
 import { glowBillboards, panel, signTex } from '../../../world/kit.js';
 import { snowGLSL, snowUniforms } from '../../../world/snow-cover.js';
 import { dressSolids } from '../dress-geometry.js';
 import { starGeometry } from '../star-geometry.js';
 import { bulbColor, morningReady } from './state.js';
 import { mountBranch } from './branch.js';
-
-let queued = false;
-export function preloadHouse() {
-  if (queued) return;
-  queued = true;
-  const load = () => {
-    if (document.documentElement.dataset.season !== 'xmas') { queued = false; return; }
-    void import('./index.js').catch(() => { queued = false; });
-  };
-  if (globalThis.requestIdleCallback) requestIdleCallback(load, { timeout: 800 });
-  else setTimeout(load, 90);
-}
+import { preloadHouse } from './prefetch.js';
 
 const wood = '#55382d', pine = '#245543', frost = '#bdcfe2', gold = '#f7c172';
 const windows = new Color('#ffd08a').multiplyScalar(1.28);
@@ -332,10 +321,22 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
   const bounds = new Box3().setFromObject(cottage);
   const sight = new Raycaster(), hits = [];
   const base = group.position.clone().add(new Vector3(0, 0, 5.8));
+  const focus = () => hud.focusSeasonPlace(group.name);
   const place = {
-    base, id: group.name, clear: 12, hover, enter: inside.onclick,
-    doorstep: base.clone().add(new Vector3(0, 3, 4)),
-    view: { pos: [base.x + 10, 14, base.z + 22], target: [base.x, 5, base.z - 5.8], fov: 40 },
+    base, id: group.name, district: 'park', status: 'live', clear: 12, hover,
+    tourView: { pos: [base.x + 10, 14, base.z + 22], target: [base.x, 5, base.z - 5.8], fov: 40 },
+    view: { pos: [x + 88, 64, z + 147], target: [x - 24, 42, z + 21], fov: 42 },
+    panelTitle: 'cityPanel_xmas-house',
+    panelActions(root, button) {
+      const inside = button(t('cityHouseEnter'), () => enter(), 'city-primary');
+      const fireside = button(t('cityHouseFireside'), () => enter(true));
+      for (const action of [inside, fireside]) action.onpointerenter = action.onfocus = preloadHouse;
+      root.append(inside, fireside);
+    },
+    hit(ray, before) {
+      if (place.pick(ray, before)) return { open: focus, season: place };
+      if (tree.pick?.(ray, before)) return { open: focus };
+    },
     pick(ray, before) {
       if (!ray.intersectsBox(bounds)) return false;
       sight.ray.copy(ray);

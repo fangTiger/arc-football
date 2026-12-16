@@ -132,6 +132,10 @@ export async function houseScenarios({ test, open, settled, visible, screenshot:
     await visible(page, '#xmas-house-card');
     await screenshot(page, 'xmas-house-exterior');
     await page.mouse.click(width / 2, height / 2);
+    const panel = page.locator('.city-panel');
+    await panel.getByRole('heading', { name: 'The Christmas Tree' }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('focus'), id);
+    await panel.getByRole('button', { name: 'Step inside' }).click();
     await ready(page);
     await action(page, 'exit').click();
     await settled(page, 'map');

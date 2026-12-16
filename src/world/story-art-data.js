@@ -27,4 +27,5 @@ export const storyArt = {
   agents: { file: '25-Agents-Bureau', title: 'Agents Bureau', focus: 77, pan: 88 },
   cinema: { file: '26-Cinema', title: 'Cinema', focus: 66, pan: 80 },
   newsstand: { file: '27-Newsstand', title: 'Newsstand', focus: 76, pan: 88 },
+  'xmas-house': { file: '28-Christmas-House', title: 'Christmas House', focus: 50, pan: 62 },
 };

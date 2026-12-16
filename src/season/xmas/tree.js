@@ -1,5 +1,5 @@
 import {
-  Color, ConeGeometry, CylinderGeometry, DoubleSide, Group,
+  Box3, Raycaster, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group,
   IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3,
 } from 'three';
 import { bus } from '../../bus.js';
@@ -11,7 +11,7 @@ import { snowGLSL, snowUniforms } from '../../world/snow-cover.js';
 import { adventDoor } from '../calendar.js';
 import { starGeometry } from './star-geometry.js';
 import { treeFreshMs } from './ledger.js';
-import { preloadHouse } from './house/exterior.js';
+import { preloadHouse } from './house/prefetch.js';
 
 const lightsCount = 3000, ornamentCount = 600, height = 87;
 const types = ['mint', 'burn', 'bridge', 'whale', 'x402', 'eurc.transfer', 'vault', 'sample'];
@@ -123,6 +123,20 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger, e
   set(bow, 0, -17, 3.4, 17, 1, 1, 1, Math.PI / 4);
   parcel.visible = bow.visible = false;
   scene.add(group);
+  group.updateMatrixWorld(true);
+  const bounds = new Box3(
+    new Vector3(x - 27, 0, z - 27),
+    new Vector3(x + 27, height + 11, z + 27),
+  );
+  const sight = new Raycaster(), hits = [];
+  function pick(ray, before) {
+    if (!ray.intersectsBox(bounds)) return false;
+    sight.ray.copy(ray);
+    sight.far = before;
+    hits.length = 0;
+    for (const part of [trunk, branches, star]) if (part.visible) part.raycast(sight, hits);
+    return hits.length > 0;
+  }
 
   const label = document.createElement('button');
   label.className = 'city-pin xmas-tree-label';
@@ -232,6 +246,7 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger, e
   }
 
   return {
+    pick,
     target: new Vector3(x, 49, z),
     starPoint: new Vector3(x, group.position.y + height + 4.5, z),
     get starVisible() { return !starDetached; },

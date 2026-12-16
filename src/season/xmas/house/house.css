@@ -1,4 +1,4 @@
-body[data-audio-place=xmas-house] > :not(#gl,.house-ui,#city-boot) { visibility:hidden !important }
+body[data-audio-place=xmas-house] > :not(#gl,.house-ui,.house-loading,#city-boot) { visibility:hidden !important }
 .house-ui {
   --font-text: Alegreya, "LXGW WenKai Screen", "Kaiti SC", STKaiti, KaiTi, serif;
   --font-label: "Alegreya SC", "LXGW WenKai Screen", "Kaiti SC", serif;

@@ -34,6 +34,9 @@ function setup() {
 test('树卡保留账本详情，并提供进屋主按钮', () => {
   const ctx = setup();
   const tree = createLedgerTree({ ...ctx, openSite: () => true, ledger: createTreeLedger() });
+  const ray = new Ray(tree.target.clone().add(new Vector3(0, 0, 110)), new Vector3(0, 0, -1));
+  assert.ok(tree.pick(ray, Infinity), '树身可拾取');
+  assert.ok(!tree.pick(ray, 20), '不拾取被建筑遮住的树身');
   const { card } = ctx.labels.get(undefined);
   assert.match(card.textContent, /Every new light/);
   const button = find(card, element => element.id === 'xmas-tree-enter');
@@ -43,7 +46,7 @@ test('树卡保留账本详情，并提供进屋主按钮', () => {
   tree.dispose();
 });
 
-test('树南小屋校验落点，遮挡时不命中，点击正门与悬停卡均可进屋，退场注销', async () => {
+test('树南小屋校验落点，遮挡时不命中，名签与悬停卡均可进屋，退场注销', async () => {
   const { mountExterior } = await import('../src/season/xmas/house/exterior.js');
   const ctx = setup(), target = new Vector3(632, 49, -386);
   let checked = false;
@@ -58,8 +61,9 @@ test('树南小屋校验落点，遮挡时不命中，点击正门与悬停卡�
   const ray = new Ray(place.base.clone().add(new Vector3(0, 3, 20)), new Vector3(0, 0, -1));
   assert.ok(!place.pick(ray, 5));
   assert.ok(place.pick(ray, Infinity));
-  place.enter();
+  assert.ok(!Object.keys(ctx.places).includes('xmas-house'), '季节地标不参加常设枚举');
   const label = ctx.labels.get('xmas-house');
+  label.el.onclick();
   find(label.card, element => element.tagName === 'button').onclick();
   assert.equal(ctx.visits(), 2);
 
@@ -101,7 +105,7 @@ test('树南小屋校验落点，遮挡时不命中，点击正门与悬停卡�
   assert.ok(!ctx.places['xmas-house'] && !ctx.labels.size);
 });
 
-test('季节挂载后城市镜头和拾取立即使用小屋机位，且可通过真实指针进入', async t => {
+test('季节挂载后模型点击聚焦，同时保留门前悬停卡', async t => {
   const { createCityControls } = await import('../src/world/controls.js');
   const { Element } = await import('./helpers/dom.mjs');
   const { mountExterior } = await import('../src/season/xmas/house/exterior.js');
@@ -111,14 +115,19 @@ test('季节挂载后城市镜头和拾取立即使用小屋机位，且可通�
   globalThis.innerHeight = 800;
   t.after(() => { delete globalThis.window; delete globalThis.innerWidth; delete globalThis.innerHeight; });
   ctx.places.bridge = { base: new Vector3() };
+  const routes = [];
+  let actions;
+  ctx.hud.focusSeasonPlace = id => actions.select(id);
   const controls = createCityControls({
-    ...ctx, motion: { matches: true }, engine: { renderer: { domElement: dom } },
-    hud: { tv: () => false, interact() {}, hover() {}, touring() {}, labels() {} },
+    ...ctx, go: (id, { focus }) => routes.push([id, focus]), motion: { matches: true }, engine: { renderer: { domElement: dom } },
+    hud: { tv: () => false, interact(value) { actions = value; }, hover() {}, touring() {}, labels() {} },
   });
   const house = mountExterior({ ...ctx, world: { seasonSite: () => true },
     tree: { target: new Vector3(632, 49, -386) }, read: () => ({ lights: { style: 'warm' } }) });
   t.after(() => { controls.dispose(); house.dispose(); });
-  const { pos, target } = controls.pose('xmas-house');
+  const place = ctx.places['xmas-house'];
+  assert.ok(controls.pose('xmas-house') === place.view);
+  const { pos, target } = place.tourView;
   ctx.camera.position.fromArray(pos);
   controls.target.fromArray(target);
   ctx.camera.lookAt(controls.target);
@@ -131,7 +140,7 @@ test('季节挂载后城市镜头和拾取立即使用小屋机位，且可通�
   assert.equal(ctx.labels.get('xmas-house').card.hidden, false);
   dom.fire('pointerdown', pointer);
   dom.fire('pointerup', pointer);
-  assert.equal(ctx.visits(), 1);
+  assert.deepEqual(routes, [['map', 'xmas-house']]);
 });
 
 test('窗景与室内共用灯色，暖白固定、复古循环、气泡灯双色', async () => {

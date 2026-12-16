@@ -65,6 +65,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   });
   // 季外只有过期清理会用到它。季内的加载失败由下方外景挂载统一处理。
   storageReady.catch(() => {});
+  let houseLoading;
   let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad;
   let festiveEnabled = season.get().enabled, pendingXmasEvents = [];
   const midnightAllowed = () => !motion.matches && !hud?.tv() && !visit?.capture && !visit?.params?.has('tv');
@@ -90,6 +91,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       xmasPrefetch = null;
       xmas?.dispose();
       xmas = xmasWarm = null;
+      if (active && visit?.focus === 'xmas-house') changeScene('map', { replace: true });
       return;
     }
     xmas?.date(state.date);
@@ -110,6 +112,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
             canOpen: () => canMountXmas() && !lookup && !roam && !rewind && !visit?.capture,
           },
         });
+        houseLoading = xmas.houseLoading;
+        if (visit?.focus === 'xmas-house') controls.route(visit, true);
         for (const { events, at } of pendingXmasEvents) {
           xmas.events(events, at);
           bus.emit('season:startup-raw', { events, at });
@@ -500,7 +504,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function prioritizeSample() {
     const id = visit?.focus;
-    if (active && id) sampler?.prioritize(id, samples[id]);
+    if (active && id && Object.prototype.propertyIsEnumerable.call(places, id)) sampler?.prioritize(id, samples[id]);
   }
 
   function updateReadouts() {
@@ -1086,9 +1090,15 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     },
     get retained() { return Boolean(loan || parked); },
     houseEnabled: () => season.get().enabled,
-    async loadHouse(transition) {
+    coverNavigation(next, previous, go) {
+      if (next.place === 'xmas-house' && previous.place !== next.place)
+        return houseLoading?.(() => go('map', { focus: previous.focus, replace: true }), next, engine, go);
+    },
+    async loadHouse() {
+      await xmasLoad;
+      if (!houseLoading) throw new Error('圣诞小屋尚未开放');
       const { loadHouse } = await import('../season/xmas/house/index.js');
-      return loadHouse(city, transition);
+      return loadHouse(city);
     },
     houseContext: () => ({ storage: seasonStorage, target: xmas?.target, focus: visit?.focus, radio: xmas?.radio }),
     openHouseLink(fireside) {
@@ -1128,7 +1138,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     resume({ route, go, from, place, useSnapshot }) {
       prefetchStarted = false;
       if (place) placeContext = place;
-      const restore = parked && (from === 'xmas-house' || from === 'lighthouse' && route.focus === visit?.focus);
+      if (route.focus === 'xmas-house' && !season.get().enabled) route.focus = null;
+      const restore = parked && route.focus === visit?.focus && (from === 'xmas-house' || from === 'lighthouse');
       parked = false;
       visit = route;
       changeScene = go;

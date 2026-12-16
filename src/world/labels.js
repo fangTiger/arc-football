@@ -221,7 +221,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
     }
     const district = p.district === 'center' ? t('cityDistrictCenter') : name(p.district);
     const status = element('small', 'city-kicker', district + ' · ' + t('cityStatus_' + p.status));
-    const heading = element('h2', '', name(p.id));
+    const heading = element('h2', '', p.panelTitle ? t(p.panelTitle) : name(p.id));
     const intro = element('dl', 'city-intro');
     introRow(intro, 'What', t('cityWhat_' + p.id));
     const content = [status, heading, intro];
@@ -242,7 +242,7 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
           if (fresh) line.append(element('small', 'city-cinema-new', t('cinemaNew')));
           row.append(line);
         }
-      } else addScreenings(intro, episodesForVenue(p.id));
+      } else if (!p.panelActions) addScreenings(intro, episodesForVenue(p.id));
       if (p.id === 'clock') {
         const meter = element('section', 'city-meter');
         meterBody = element('div');
@@ -268,8 +268,11 @@ export function createCityHud({ recentActivity, places, contracts, low, reduced,
         content.push(details);
       } else {
         const buttons = element('div', 'city-actions');
-        buttons.append(entryButton(t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), p.id, 'city-primary'));
-        if (!low) buttons.append(element('small', '', t('cityEnterOr')));
+        if (p.panelActions) p.panelActions(buttons, button);
+        else {
+          buttons.append(entryButton(t(p.id === 'stadium' ? 'cityEnterMatch' : 'cityEnter'), p.id, 'city-primary'));
+          if (!low) buttons.append(element('small', '', t('cityEnterOr')));
+        }
         content.push(buttons);
       }
     }

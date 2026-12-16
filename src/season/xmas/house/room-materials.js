@@ -485,25 +485,39 @@ export function createRoomMaterials(renderer) {
   const resources = new Set(), maps = new Map(), materials = new Map(), jobs = [], envListeners = new Set();
   const runIdle = globalThis.requestIdleCallback?.bind(globalThis) || (fn => setTimeout(() => fn(), 0));
   const cancelIdle = globalThis.cancelIdleCallback?.bind(globalThis) || clearTimeout;
-  let scheduled, environment, cpu = 0, longest = 0, bytes = 0, environmentMs = 0, closed = false;
+  let scheduled, environment, completeTextures, completeEnvironment, preparing;
+  let cpu = 0, longest = 0, bytes = 0, environmentMs = 0, closed = false;
   function own(resource) {
     if (resource) resources.add(resource);
     return resource;
   }
 
+  function schedule(fn, options) {
+    return preparing ? setTimeout(fn, 0) : runIdle(fn, options);
+  }
+  function cancel(id) {
+    if (id != null) (preparing ? clearTimeout : cancelIdle)(id);
+  }
   function enqueue() {
     if (scheduled != null || closed) return;
-    scheduled = runIdle(deadline => {
+    scheduled = schedule(deadline => {
       scheduled = undefined;
       const started = performance.now();
       let elapsed;
-      do {
-        if (jobs[0].next().done) jobs.shift();
-        elapsed = performance.now() - started;
-      } while (jobs.length && elapsed < 5 && (deadline?.timeRemaining() ?? 6) > .6);
+      try {
+        do {
+          if (jobs[0].next().done) jobs.shift();
+          elapsed = performance.now() - started;
+        } while (jobs.length && elapsed < 5 && (deadline?.timeRemaining() ?? 6) > .6);
+      } catch (error) {
+        if (!completeTextures) throw error;
+        completeTextures.reject(error);
+        return;
+      }
       cpu += elapsed;
       longest = Math.max(longest, elapsed);
       if (jobs.length) enqueue();
+      else completeTextures?.resolve();
     }, { timeout: 90 });
   }
 
@@ -531,8 +545,7 @@ export function createRoomMaterials(renderer) {
     return map;
   }
 
-  let pendingEnv;
-  if (renderer) pendingEnv = runIdle(() => {
+  function prepareEnvironment() {
     pendingEnv = undefined;
     const started = performance.now();
     const source = new RoomEnvironment();
@@ -543,12 +556,17 @@ export function createRoomMaterials(renderer) {
       environment = target.texture;
       for (const callback of envListeners) callback(environment);
       envListeners.clear();
+      completeEnvironment?.resolve();
+    } catch (error) {
+      if (!completeEnvironment) throw error;
+      completeEnvironment.reject(error);
     } finally {
       source.dispose();
       pmrem.dispose();
       environmentMs = performance.now() - started;
     }
-  }, { timeout: 180 });
+  }
+  let pendingEnv = renderer ? runIdle(prepareEnvironment, { timeout: 180 }) : undefined;
 
   function onEnvironment(callback) {
     if (environment) {
@@ -589,11 +607,24 @@ export function createRoomMaterials(renderer) {
 
   return {
     get, texture, deferTexture, own, onEnvironment, owns: resource => resources.has(resource),
+    ready() {
+      // 加载遮罩内按短任务推进纹理，避免高刷新率下长期等不到空闲回调。
+      cancel(scheduled);
+      cancel(pendingEnv);
+      preparing = true;
+      scheduled = undefined;
+      if (jobs.length) enqueue();
+      if (pendingEnv != null) pendingEnv = schedule(prepareEnvironment);
+      const textures = jobs.length && new Promise((resolve, reject) => { completeTextures = { resolve, reject }; });
+      const lighting = pendingEnv != null && new Promise((resolve, reject) => { completeEnvironment = { resolve, reject }; });
+      void Promise.allSettled([textures, lighting]).then(() => { preparing = false; });
+      return { textures, lighting };
+    },
     stats: () => ({ textureMs: cpu, textureSliceMs: longest, texturePending: jobs.length, textureBytes: bytes, environmentMs }),
     dispose() {
       closed = true;
-      if (scheduled != null) cancelIdle(scheduled);
-      if (pendingEnv != null) cancelIdle(pendingEnv);
+      cancel(scheduled);
+      cancel(pendingEnv);
       jobs.length = 0;
       for (const resource of resources) resource.dispose();
       resources.clear();

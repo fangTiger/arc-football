@@ -653,8 +653,8 @@ const rewindCityBudget = 6_000;
 const weatherCityBudget = 1_450;
 // 金融区地标、聚焦机位和场地细节沿地图静态图加载。
 const financeLandmarkBudget = 850;
-// 仅计入题图共用脚本及地图接线，图片字节单独核对。
-const storyArtMapBudget = 2_500;
+// 仅计入题图共用脚本及地图接线，图片字节单独核对；节日季 28 号题图数据与开屏暖光底图另加约 100 B。
+const storyArtMapBudget = 2_500 + 100;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
   307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget + venuePrefetchWiringBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget

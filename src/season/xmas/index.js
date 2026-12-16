@@ -16,6 +16,7 @@ import { recordGalleryHeat } from './venues/venue-readings.js';
 import { mountHouseEntry } from './house/entry.js';
 import { mountExterior } from './house/exterior.js';
 import { readHouse } from './house/save.js';
+import { showHouseLoading } from './house/loading.js';
 import './xmas.css';
 
 // 城市情绪天气 → 颂歌速度（霜/小雪/中雪/暴风雪）。
@@ -33,7 +34,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
   tree.date(date);
   const offHeat = recordGalleryHeat(net.key, clockOptions.readouts?.());
   const exterior = mountExterior({ scene, camera, world, hud, tree, places: clockOptions.house.places,
-    enter: () => entry.enter(), read: () => readHouse(clockOptions.storage, getSeasonState().date) });
+    enter: entry.enter, read: () => readHouse(clockOptions.storage, getSeasonState().date) });
   let marquee, marqueeDate = date, removed = false;
   const loadMarquee = () => {
     if (removed) return;
@@ -77,6 +78,7 @@ export function mountXmas({ scene, camera, world, hud, net, date, recording, fee
     }).then(snapshot => { if (snapshot && !snapshotSignal.signal.aborted) tree.snapshot(snapshot.events); });
   }
   return {
+    houseLoading: showHouseLoading,
     radio: carol.radio,
     warm: streets.warm,
     target: tree.target,

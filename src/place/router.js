@@ -2,6 +2,8 @@ import { CITY_ENABLED, HOME_PLACE } from '../config.js';
 
 const PLACES = new Set('stadium fx mint vault gold exchange lending workshop launchpad dock lighthouse bazaar vending keys gallery agents council clock post apartments newsstand bridge arcade cinema xmas-house'.split(' '));
 
+const available = (id, houseEnabled) => id !== 'xmas-house' || houseEnabled?.() !== false;
+
 const STADIUM_PARAMS = ['addr', 'at', 'view', 'tv'];
 const HOME_KEY = 'arc.home';
 const localStorage = () => globalThis.localStorage;
@@ -20,7 +22,7 @@ export function writeHomePreference(place, storage = localStorage) {
 
 export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, preference, narrow, houseEnabled } = {}) {
   const params = new URLSearchParams(search);
-  const requested = params.get('place');
+  const requested = params.get('place'), focus = params.get('focus');
   const capture = params.get('capture') === '1';
   const legacy = requested === null;
   let id = 'stadium';
@@ -28,16 +30,16 @@ export function parse(search, { cityEnabled = CITY_ENABLED, home = HOME_PLACE, p
     if (params.has('yule') && (legacy || requested === 'map')) id = 'xmas-house';
     else if (!legacy) id = requested;
     else if (!(params.has('capture') && !capture) && !STADIUM_PARAMS.some(key => params.has(key))
-      && home !== 'stadium' && !narrow && preference !== 'stadium') id = 'map';
+      && home !== 'stadium' && !narrow && (preference !== 'stadium' || focus === 'xmas-house' && available(focus, houseEnabled))) id = 'map';
   }
   const unknown = id !== 'map' && !PLACES.has(id);
-  const closed = id === 'xmas-house' && houseEnabled?.() === false;
+  const closed = !available(id, houseEnabled);
   const place = unknown || closed ? 'map' : id;
-  const focus = params.get('focus') === 'xmas-house' ? null : params.get('focus');
+  const known = PLACES.has(focus);
+  const notice = closed ? 'house-closed' : unknown || place === 'map' && focus && !known ? 'unknown-place' : undefined;
   return {
-    place, legacy, params, capture, focus: place === 'map' && PLACES.has(focus) ? focus : null,
-    ...(closed && { notice: 'house-closed' }),
-    ...((unknown || (place === 'map' && focus && !PLACES.has(focus))) && { notice: 'unknown-place' }),
+    place, legacy, params, capture, focus: place === 'map' && known && available(focus, houseEnabled) ? focus : null,
+    notice,
   };
 }
 
@@ -53,7 +55,7 @@ export function serialize(state, search, options = {}) {
   else if (state.fireside) params.set('yule', '');
   if (place === 'cinema' && state.lesson) params.set('ep', state.lesson);
   else params.delete('ep');
-  if (place === 'map' && PLACES.has(state.focus)) params.set('focus', state.focus);
+  if (place === 'map' && PLACES.has(state.focus) && available(state.focus, options.houseEnabled)) params.set('focus', state.focus);
   else params.delete('focus');
   if (place === 'stadium' && state.addr) {
     params.set('addr', state.addr);

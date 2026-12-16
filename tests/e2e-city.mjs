@@ -1,4 +1,5 @@
 import { houseScenarios } from './e2e-xmas-house.mjs';
+import { xmasEntryScenarios } from './e2e-xmas-entry.mjs';
 import { shortHex } from '../src/ui/hex-chip.js';
 import { extendedRecentFixtures, postIn } from './fixtures/recent.mjs';
 import { parsePost } from '../src/venue/post/rules.js';
@@ -263,7 +264,8 @@ const pasteLookup = (page, text) => page.evaluate(text => {
 }, text);
 const settled = (page, id) => page.waitForFunction(id => {
   const place = window.__debug?.place?.();
-  return place?.current === id && !place.transition;
+  return place?.current === id && !place.transition &&
+    (id !== 'xmas-house' || !document.querySelector('[data-house-loading]'));
 }, id);
 const visible = (page, selector) => page.locator(selector).waitFor({ state: 'visible' });
 const escape = page => page.keyboard.press('Escape');
@@ -746,6 +748,7 @@ try {
     assert.equal(await page.locator('.venue-shell[data-venue="mint"]:visible').count(), 1);
   }, { respond: xmasInteriorMint.respond, reducedMotion: 'reduce' });
 
+  await xmasEntryScenarios({ test, open, settled, screenshot, escape });
   await houseScenarios({ test, open, settled, visible, screenshot, escape, place });
 
   await test('节日季 H：放映厅门头、降临专栏和壁炉返回', async (page, chunks) => {
@@ -771,7 +774,13 @@ try {
     assert.equal(await program.locator('[data-day="7"] button').count(), 1);
     await page.waitForFunction(() => window.__debug.xmasInterior?.().visible);
     await screenshot(page, 'xmas-unlock-cinema');
-    await program.getByRole('button', { name: 'Yule Log Channel' }).click();
+    const yule = program.getByRole('button', { name: 'Yule Log Channel' });
+    await yule.evaluate(button => button.addEventListener('click', () => {
+      window.__cityE2E.cinemaLoadingAtClick = document.querySelector('[data-house-loading]')?.open;
+    }, { once: true }));
+    await yule.click();
+    assert.equal(await page.evaluate(() => window.__cityE2E.cinemaLoadingAtClick), true,
+      '放映厅入口先显示加载画面，再准备城市窗景');
     await settled(page, 'xmas-house');
     await visible(page, '.house-ui[data-station="6"]');
     await escape(page);
@@ -1843,7 +1852,7 @@ try {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     const panel = page.locator('.city-panel');
-    for (const [id, { file, title }] of Object.entries(storyArt).filter(([, art]) => art.file >= '09-')) {
+    for (const [id, { file, title }] of Object.entries(storyArt).filter(([id, art]) => art.file >= '09-' && id !== 'xmas-house')) {
       await focusVenue(page, id);
       const button = panel.getByRole('button', { name: '查看大图：' + title, exact: true });
       await button.waitFor();

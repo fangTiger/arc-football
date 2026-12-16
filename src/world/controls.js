@@ -121,9 +121,10 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
     const spectacle = pickSpectacle?.(raycaster, hit?.distance ?? Infinity);
     if (spectacle) return { place: places[spectacle], spectacle: true };
     // 季节地标在控制器启动后才挂载，不能缓存到常设建筑批次。
-    const house = places['xmas-house'];
-    if (house?.pick(raycaster.ray, hit?.distance ?? Infinity)) return { open: house.enter, season: house };
-    const open = pickSeason?.(raycaster.ray, hit?.distance ?? Infinity);
+    const before = hit?.distance ?? Infinity;
+    const house = places['xmas-house']?.hit(raycaster.ray, before);
+    if (house) return house;
+    const open = pickSeason?.(raycaster.ray, before);
     if (open) return { open };
     for (let object = hit?.object; object; object = object.parent) {
       if (object.userData.place) return { place: object.userData.place };
@@ -336,7 +337,7 @@ export function createCityControls({ camera, scene, engine, hud, places, go, low
 
   function nextStop() {
     const index = tour.index++;
-    const stop = TOUR[index] ?? (index === TOUR.length && places['xmas-house'] && [null, places['xmas-house'].view]);
+    const stop = TOUR[index] ?? (index === TOUR.length && places['xmas-house'] && [null, places['xmas-house'].tourView]);
     if (!stop) {
       stopTour();
       const id = routeFocus();
