@@ -5,7 +5,7 @@ TBD - created by archiving change add-xmas-house-tree. Update Purpose after arch
 ## Requirements
 ### Requirement: 节日地点
 
-系统 SHALL 仅在节日开启时提供小屋、树卡、工具栏和地点链接，按需加载室内。大树和小屋的场景拾取 SHALL 共用城市近景飞行与场所面板，带双语介绍、进屋和炉边模式动作。面板 SHALL 通过场所编号查找插画，顶部显示 Arc City Stories 28 号插画 Christmas House（720 与 1800 两档按需加载），素材缺席时正常展示。
+系统 SHALL 仅在节日开启时提供小屋、树卡、工具栏和地点链接，按需加载室内。大树和小屋的场景拾取 SHALL 共用城市近景飞行与场所面板，带双语介绍和唯一的进屋动作；城里 SHALL 只保留“圣诞小屋”一个入口，炉边模式只在屋内壁炉站点、放映厅频道和 ?yule 链接提供。面板 SHALL 通过场所编号查找插画，顶部显示 Arc City Stories 28 号插画 Christmas House（720 与 1800 两档按需加载），素材缺席时正常展示。
 
 #### Scenario: 城市进出
 - **WHEN** 从树卡、小屋入口、近景面板或工具栏进入并返回或后退

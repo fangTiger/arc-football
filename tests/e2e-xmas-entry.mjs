@@ -31,7 +31,8 @@ export async function xmasEntryScenarios({ test, open, settled, screenshot, esca
       assert.equal(new URL(page.url()).searchParams.get('focus'), id);
       assert.equal(await page.locator(panel + ' .city-intro dt').count(), 2);
       assert.equal(await page.locator(panel + ' .story-art').count(), 1, '近景面板顶部有 28 号插画');
-      assert.ok(await page.locator(panel).getByRole('button', { name: language === 'zh' ? '炉边模式' : 'Fireside mode' }).isVisible());
+      assert.equal(await page.locator(panel + ' button').filter({ hasText: language === 'zh' ? '炉边模式' : 'Fireside' }).count(), 0, '面板只留进屋一个入口');
+      assert.equal(await page.locator('.city-ambient-actions button').filter({ hasText: language === 'zh' ? '炉边模式' : 'Fireside' }).count(), 0, '城里不再单独放炉边模式');
       await screenshot(page, 'xmas-entry-focus-' + language);
       if (language === 'en') {
         await escape(page);
@@ -72,8 +73,11 @@ export async function xmasEntryScenarios({ test, open, settled, screenshot, esca
       await page.locator(overlay).waitFor({ state: 'detached' });
       await heading.waitFor();
       if (language === 'en') {
-        await page.locator(panel).getByRole('button', { name: 'Fireside mode' }).click();
+        await page.locator(panel).getByRole('button', { name: enter }).click();
         await settled(page, id);
+        // 炉边模式改为屋里壁炉站点的按钮。
+        await page.keyboard.press('2');
+        await page.locator('[data-house=fire]').click();
         await page.locator('.house-ui[data-station="6"]').waitFor();
         await page.evaluate(() => window.__debug.season('2027-01-07T00:00:01'));
         await settled(page, 'map');

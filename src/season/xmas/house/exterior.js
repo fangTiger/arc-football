@@ -331,9 +331,8 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
     panelTitle: 'cityPanel_xmas-house',
     panelActions(root, button) {
       const inside = button(t('cityHouseEnter'), () => enter(), 'city-primary');
-      const fireside = button(t('cityHouseFireside'), () => enter(true));
-      for (const action of [inside, fireside]) action.onpointerenter = action.onfocus = preloadHouse;
-      root.append(inside, fireside);
+      inside.onpointerenter = inside.onfocus = preloadHouse;
+      root.append(inside);
     },
     hit(ray, before) {
       if (place.pick(ray, before)) return { open: focus, season: place };
