@@ -128,9 +128,11 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger, e
     new Vector3(x - 27, 0, z - 27),
     new Vector3(x + 27, height + 11, z + 27),
   );
-  const sight = new Raycaster(), hits = [];
+  const sight = new Raycaster(), hits = [], entry = new Vector3(), middle = bounds.getCenter(new Vector3());
   function pick(ray, before) {
-    if (!ray.intersectsBox(bounds)) return false;
+    if (!ray.intersectBox(bounds, entry)) return false;
+    // 总览里大树只有十来个像素宽，逐面拾取容易从灯点之间漏过；远看时按包围盒命中。
+    if (ray.origin.distanceTo(middle) > 500) return ray.origin.distanceTo(entry) <= before;
     sight.ray.copy(ray);
     sight.far = before;
     hits.length = 0;
@@ -190,7 +192,13 @@ export function createLedgerTree({ scene, hud, net, openSite, onLight, ledger, e
     clearTimeout(hideCard);
     hideCard = setTimeout(() => { over = false; showCard(); }, 240);
   };
-  label.onclick = () => { expanded = !expanded; showCard(); };
+  // 与常设场所的名签一致：点名签飞到大树与小屋的近景并打开场所面板，悬停仍显示灯数卡。
+  label.onclick = () => {
+    clearTimeout(hideCard);
+    expanded = over = false;
+    showCard();
+    hud.focusSeasonPlace('xmas-house');
+  };
   label.onkeydown = event => {
     if (event.key !== 'Escape') return;
     event.stopPropagation();

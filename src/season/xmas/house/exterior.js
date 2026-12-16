@@ -317,11 +317,13 @@ export function mountExterior({ scene, camera, world, places, hud, tree, enter, 
   label.onkeydown = card.onkeydown = event => {
     if (event.key === 'Escape') { event.stopPropagation(); close(); }
   };
-  inside.onclick = label.onclick = () => { close(); enter(); };
+  const focus = () => hud.focusSeasonPlace(group.name);
+  inside.onclick = () => { close(); enter(); };
+  // 名签和其他场所一样先飞到近景，悬停卡里的按钮仍可直接进屋。
+  label.onclick = () => { close(); focus(); };
   const bounds = new Box3().setFromObject(cottage);
   const sight = new Raycaster(), hits = [];
   const base = group.position.clone().add(new Vector3(0, 0, 5.8));
-  const focus = () => hud.focusSeasonPlace(group.name);
   const place = {
     base, id: group.name, district: 'park', status: 'live', clear: 12, hover,
     tourView: { pos: [base.x + 10, 14, base.z + 22], target: [base.x, 5, base.z - 5.8], fov: 40 },

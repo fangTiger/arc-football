@@ -16,7 +16,7 @@ TBD - created by archiving change add-xmas-house-tree. Update Purpose after arch
 - **THEN** 地图不生成小屋，显示季节提示
 
 #### Scenario: 点击树与小屋
-- **WHEN** 点击城市里的圣诞树或小屋模型
+- **WHEN** 点击城市里的圣诞树或小屋模型，或点击它们的名签（总览里大树很小，远看时按包围盒命中）
 - **THEN** 镜头平滑飞到同时框住树与小屋的近景并打开面板，季节地标不出现在常设场所枚举中
 
 ### Requirement: 客厅和引导

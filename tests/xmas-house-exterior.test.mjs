@@ -46,7 +46,7 @@ test('树卡保留账本详情，并提供进屋主按钮', () => {
   tree.dispose();
 });
 
-test('树南小屋校验落点，遮挡时不命中，名签与悬停卡均可进屋，退场注销', async () => {
+test('树南小屋校验落点，遮挡时不命中，名签飞近景、悬停卡进屋，退场注销', async () => {
   const { mountExterior } = await import('../src/season/xmas/house/exterior.js');
   const ctx = setup(), target = new Vector3(632, 49, -386);
   let checked = false;
@@ -63,9 +63,12 @@ test('树南小屋校验落点，遮挡时不命中，名签与悬停卡均可�
   assert.ok(place.pick(ray, Infinity));
   assert.ok(!Object.keys(ctx.places).includes('xmas-house'), '季节地标不参加常设枚举');
   const label = ctx.labels.get('xmas-house');
+  const focused = [];
+  ctx.hud.focusSeasonPlace = id => focused.push(id);
   label.el.onclick();
+  assert.deepEqual(focused, ['xmas-house'], '名签与其他场所一样先飞到近景');
   find(label.card, element => element.tagName === 'button').onclick();
-  assert.equal(ctx.visits(), 2);
+  assert.equal(ctx.visits(), 1, '悬停卡按钮直接进屋');
 
   const bulbs = ctx.scene.getObjectByName('house-window-lights');
   const smoke = ctx.scene.getObjectByName('house-chimney-smoke');

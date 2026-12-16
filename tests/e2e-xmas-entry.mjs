@@ -83,6 +83,34 @@ export async function xmasEntryScenarios({ test, open, settled, screenshot, esca
     });
   }
 
+  await test('节日季 总览点圣诞树名签或树身飞到近景', async page => {
+    await page.addInitScript(() => localStorage.setItem('arc-city-ambient-seen', 'seen'));
+    await open(page, '?place=map&lang=zh' + date);
+    await page.locator('#city-boot[data-phase=ready]').waitFor({ state: 'attached' });
+    const heading = page.locator(panel).getByRole('heading', { name: '圣诞树与小屋' });
+    const label = page.locator('.xmas-tree-label');
+    await label.waitFor({ state: 'visible' });
+    // 右侧的新手引导卡会盖住总览里的大树，先收起。
+    const guide = page.getByRole('button', { name: '知道了' });
+    if (await guide.isVisible()) await guide.click();
+    await page.waitForTimeout(1500);
+    // 总览里大树只有十来个像素宽，点名签正下方的树身也要命中。
+    const box = await label.boundingBox();
+    // 树脚的“树下的礼物”名签紧挨树身，临时让所有名签不接指针，只测场景拾取。
+    const pins = await page.addStyleTag({ content: '.city-pin{pointer-events:none!important}' });
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height + 14);
+    await heading.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('focus'), id, '远看点树身也能飞到近景');
+    await escape(page);
+    await heading.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => window.__debug.place().route.focus == null);
+    await pins.evaluate(node => node.remove());
+    await label.waitFor({ state: 'visible' });
+    await label.click();
+    await heading.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('focus'), id, '名签与其他场所一样飞到近景');
+  });
+
   await test('节日季 进屋近景插画沿用场所插画', async page => {
     // 节日近景面板直接使用正式的 28 号插画。
     await open(page, '?place=map&focus=xmas-house&lang=en' + date);

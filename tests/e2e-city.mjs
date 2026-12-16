@@ -427,7 +427,8 @@ try {
       return playing && source === 'recording';
     });
     const label = page.getByRole('button', { name: '圣诞树' });
-    await label.click();
+    // 点名签会飞到近景；灯数卡和礼物签按钮在悬停卡里。
+    await label.hover();
     await page.waitForFunction(() => /一笔 123\.45 USDC 转账/.test(document.querySelector('.xmas-tree-card')?.textContent));
     await page.getByRole('button', { name: '查看礼物签' }).click();
     const tag = page.locator('.xmas-gift-dialog .venue-detail[data-season="xmas"]');
@@ -2453,9 +2454,7 @@ try {
       await treeLabel.focus();
       const card = page.locator('#' + await treeLabel.getAttribute('aria-controls'));
       await card.waitFor({ state: 'visible' });
-      await page.keyboard.press('Enter');
-      assert.equal(await treeLabel.getAttribute('aria-expanded'), 'true');
-      await page.keyboard.press('Enter');
+      // 点击名签会飞到近景，另由节日进屋场景覆盖；这里只核对悬停卡。
       await treeLabel.blur();
       await card.waitFor({ state: 'hidden' });
     }
