@@ -12,11 +12,44 @@ function pitchDrifts() {
   canvas.width = 1200;
   canvas.height = 800;
   const ctx = canvas.getContext('2d'), random = rng(245);
-  ctx.fillStyle = '#d9e3ed';
-  ctx.fillRect(0, 0, 1200, 800);
+  const { width, height } = canvas;
+  const snowMask = ctx.createImageData(width, height);
+  const { data } = snowMask;
+  // 每米对应 10 像素，积雪从边线和底线内侧 8 米处开始平滑增厚，角落再略厚一些。
+  const edgeWeight = distance => {
+    const t = 1 - Math.min(1, Math.max(0, distance / 80));
+    return t * t * (3 - 2 * t);
+  };
+  for (let y = 0; y < height; y++) {
+    const edgeZ = edgeWeight(340 - Math.abs(y + .5 - height / 2));
+    for (let x = 0; x < width; x++) {
+      const edgeX = edgeWeight(525 - Math.abs(x + .5 - width / 2));
+      const alpha = .27 + .41 * Math.max(edgeX, edgeZ) + .04 * edgeX * edgeZ;
+      const i = (y * width + x) * 4;
+      data[i] = 217;
+      data[i + 1] = 227;
+      data[i + 2] = 237;
+      data[i + 3] = alpha * 255;
+    }
+  }
+  ctx.putImageData(snowMask, 0, 0);
+
+  // 叠加大小不一、彼此错开的软边雪团，再撒一层细碎雪粒。
+  for (let i = 0; i < 36; i++) {
+    const x = random() * width, y = random() * height;
+    const radius = 35 + random() * 55;
+    const lobes = [[x, y, radius], [x + radius * (random() - .5), y + radius * (random() - .5), radius * .65]];
+    for (const [cx, cy, r] of lobes) {
+      const patch = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      patch.addColorStop(0, '#eaf2ff0f');
+      patch.addColorStop(1, '#eaf2ff00');
+      ctx.fillStyle = patch;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+  }
   for (let i = 0; i < 9500; i++) {
-    ctx.fillStyle = i % 2 ? '#eaf2ff55' : '#8ca8c242';
-    ctx.fillRect(random() * 1200, random() * 800, .7 + random() * 4, .6 + random() * 3);
+    ctx.fillStyle = i % 2 ? '#eaf2ff12' : '#8ca8c20d';
+    ctx.fillRect(random() * width, random() * height, .7 + random() * 4, .6 + random() * 3);
   }
   ctx.globalCompositeOperation = 'destination-out';
   ctx.translate(600, 400);
@@ -127,7 +160,7 @@ export function mountStadiumWinter({ scene, players, ball, stadium, audio }) {
     },
     update(now, isBoxing) {
       depth = stadiumSnowCover.value;
-      pitch.material.opacity = Math.min(.94, depth * 1.22);
+      pitch.material.opacity = Math.min(1, depth);
       pitch.visible = depth > .01;
       ball.mesh.material.color.copy(oldBall);
       if (depth > .30) ball.mesh.material.color.set('#ff801f');
