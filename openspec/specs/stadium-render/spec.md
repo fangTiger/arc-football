@@ -124,8 +124,8 @@ TBD - created by archiving change arc-night-stadium. Update Purpose after archiv
 
 #### Scenario: 积雪与真实进球
 
-- **WHEN** 场地有积雪，且真实转账演成进球
-- **THEN** 白线露出清扫边缘，积雪超过三成时使用橙球，进球触发雪炮及手铃
+- **WHEN** 节日开启且真实转账演成进球
+- **THEN** 草坪保持正常绿色、不铺积雪，球保持原色，进球触发雪炮及手铃
 
 #### Scenario: 节礼日赛果
 

@@ -1,94 +1,16 @@
 import * as THREE from 'three';
 import { bus } from '../../bus.js';
 import { lang } from '../../i18n.js';
-import { stadiumSnowCover } from '../../world/snow-cover.js';
 import { rng } from '../../render/textures.js';
 import { createCarolSynth } from '../../season/xmas/audio/synth.js';
 
 const copy = (zh, en) => lang() === 'zh' ? zh : en;
 
-function pitchDrifts() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1200;
-  canvas.height = 800;
-  const ctx = canvas.getContext('2d'), random = rng(245);
-  const { width, height } = canvas;
-  const snowMask = ctx.createImageData(width, height);
-  const { data } = snowMask;
-  // 每米对应 10 像素，积雪从边线和底线内侧 8 米处开始平滑增厚，角落再略厚一些。
-  const edgeWeight = distance => {
-    const t = 1 - Math.min(1, Math.max(0, distance / 80));
-    return t * t * (3 - 2 * t);
-  };
-  for (let y = 0; y < height; y++) {
-    const edgeZ = edgeWeight(340 - Math.abs(y + .5 - height / 2));
-    for (let x = 0; x < width; x++) {
-      const edgeX = edgeWeight(525 - Math.abs(x + .5 - width / 2));
-      const alpha = .27 + .41 * Math.max(edgeX, edgeZ) + .04 * edgeX * edgeZ;
-      const i = (y * width + x) * 4;
-      data[i] = 217;
-      data[i + 1] = 227;
-      data[i + 2] = 237;
-      data[i + 3] = alpha * 255;
-    }
-  }
-  ctx.putImageData(snowMask, 0, 0);
-
-  // 叠加大小不一、彼此错开的软边雪团，再撒一层细碎雪粒。
-  for (let i = 0; i < 36; i++) {
-    const x = random() * width, y = random() * height;
-    const radius = 35 + random() * 55;
-    const lobes = [[x, y, radius], [x + radius * (random() - .5), y + radius * (random() - .5), radius * .65]];
-    for (const [cx, cy, r] of lobes) {
-      const patch = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      patch.addColorStop(0, '#eaf2ff0f');
-      patch.addColorStop(1, '#eaf2ff00');
-      ctx.fillStyle = patch;
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-    }
-  }
-  for (let i = 0; i < 9500; i++) {
-    ctx.fillStyle = i % 2 ? '#eaf2ff12' : '#8ca8c20d';
-    ctx.fillRect(random() * width, random() * height, .7 + random() * 4, .6 + random() * 3);
-  }
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.translate(600, 400);
-  ctx.scale(10, 10);
-  ctx.lineWidth = 1.1;
-  const circle = (x, z, r, start = 0, end = Math.PI * 2) => {
-    ctx.beginPath(); ctx.arc(x, z, r, start, end); ctx.stroke();
-  };
-  ctx.strokeRect(-52.5, -34, 105, 68);
-  ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(0, 34); ctx.stroke();
-  circle(0, 0, 9.15);
-  circle(0, 0, .3);
-  for (const side of [-1, 1]) {
-    const goal = side * 52.5, penalty = goal - side * 11, a = Math.acos(5.5 / 9.15);
-    ctx.strokeRect(Math.min(goal, goal - side * 16.5), -20.16, 16.5, 40.32);
-    ctx.strokeRect(Math.min(goal, goal - side * 5.5), -9.16, 5.5, 18.32);
-    circle(penalty, 0, .25);
-    circle(penalty, 0, 9.15, side < 0 ? -a : Math.PI - a, side < 0 ? a : Math.PI + a);
-    for (const z of [-34, 34]) circle(goal, z, 1);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return map;
-}
-
-export function mountStadiumWinter({ scene, players, ball, stadium, audio }) {
-  const root = new THREE.Group(), random = rng(26), oldBall = ball.mesh.material.color.clone();
+export function mountStadiumWinter({ scene, players, stadium, audio }) {
+  const root = new THREE.Group(), random = rng(26);
   root.name = 'stadium-winter';
   root.visible = false;
   scene.add(root);
-  const map = pitchDrifts();
-  const pitch = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), new THREE.MeshStandardMaterial({
-    map, transparent: true, roughness: .97, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
-  }));
-  pitch.position.y = .014;
-  pitch.rotation.x = -Math.PI / 2;
-  pitch.receiveShadow = true;
-  root.add(pitch);
 
   const hatGeometry = new THREE.SphereGeometry(.255, 14, 8, 0, Math.PI * 2, 0, Math.PI * .57);
   const hatMaterials = ['#304c62', '#665040'].map(color => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
@@ -125,7 +47,7 @@ export function mountStadiumWinter({ scene, players, ball, stadium, audio }) {
   cannon.visible = false;
   root.add(cannon);
 
-  let burst, side, count = 0, boxing = false, depth = 0, played = 0, synth, output;
+  let burst, side, count = 0, boxing = false, played = 0, synth, output;
   const point = new THREE.Vector3();
   const off = bus.on('lang', () => { if (boxing) stadium.led.redraw(); });
   function setActive(active) {
@@ -136,34 +58,26 @@ export function mountStadiumWinter({ scene, players, ball, stadium, audio }) {
     synth?.stop();
     synth = output = burst = side = undefined;
     boxing = cannon.visible = false;
-    count = depth = played = 0;
+    count = played = 0;
     stadium.led.clearWinter();
-    ball.mesh.material.color.copy(oldBall);
   }
   return {
     get active() { return root.visible; },
     setActive,
     prewarm(renderer) {
-      renderer.initTexture(map);
       renderer.initTexture(flakes);
     },
     warmDraw(draw) {
       // 首次绘制还会查询程序并上传几何，离屏时把隐藏的布置也绘制一遍。
-      const { visible } = root, snowVisible = pitch.visible, cannonVisible = cannon.visible;
-      root.visible = pitch.visible = cannon.visible = true;
+      const { visible } = root, cannonVisible = cannon.visible;
+      root.visible = cannon.visible = true;
       try { draw(); }
       finally {
         root.visible = visible;
-        pitch.visible = snowVisible;
         cannon.visible = cannonVisible;
       }
     },
     update(now, isBoxing) {
-      depth = stadiumSnowCover.value;
-      pitch.material.opacity = Math.min(1, depth);
-      pitch.visible = depth > .01;
-      ball.mesh.material.color.copy(oldBall);
-      if (depth > .30) ball.mesh.material.color.set('#ff801f');
       if (boxing !== isBoxing) {
         boxing = isBoxing;
         if (boxing) stadium.led.push(copy('节礼日赛', 'Boxing Day Fixture'), '#ffc979', true);
@@ -210,12 +124,12 @@ export function mountStadiumWinter({ scene, players, ball, stadium, audio }) {
       for (let i = 0; i < 3; i++) synth.play({ instrument: 'handbell', pitch: [74, 79, 83][i],
         at: output.context.currentTime + .11 * i, duration: .61, volume: .18 });
     },
-    state: () => ({ depth, orange: depth > .30, boxing, cannon: cannon.visible, goals: played }),
+    state: () => ({ boxing, cannon: cannon.visible, goals: played }),
     dispose() {
       setActive(false);
       off();
       root.removeFromParent();
-      for (const resource of [map, pitch.geometry, pitch.material, hatGeometry, ...hatMaterials, breathGeometry,
+      for (const resource of [hatGeometry, ...hatMaterials, breathGeometry,
         breath.material, cannonGeometry, cannon.material, flakes]) resource.dispose();
     },
   };

@@ -604,8 +604,8 @@ try {
     await page.evaluate(() => window.__debug.weather('rain'));
     await enterStadium(page);
     await settled(page, 'stadium');
-    await page.waitForFunction(() => window.__debug.stadiumWinter?.()?.orange && window.__debug.stadiumWinter().boxing);
-    await screenshot(page, 'xmas-f-stadium-orange-ball');
+    await page.waitForFunction(() => window.__debug.stadiumWinter?.()?.boxing);
+    await screenshot(page, 'xmas-f-stadium-boxing');
     await page.waitForFunction(() => window.__debug.state().phase === 'play');
     const address = tail => '0x' + '7'.repeat(39) + tail;
     for (let i = 0; i < 12; i++) {
