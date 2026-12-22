@@ -51,6 +51,7 @@ body.city-active:not(.city-transition) #gl{filter:var(--xmas-city-filter,none)}
 .xmas-midnight-number{display:block;font:400 clamp(44px,6vw,88px)/1 Georgia,serif;text-shadow:0 2px 18px #000c;font-variant-numeric:tabular-nums;color:#fff1cfb3}
 .xmas-midnight p{font-size:12px;margin:7px auto}
 body:not(.city-active) .xmas-midnight,body.city-transition .xmas-midnight{display:none}
+.xmas-show :is(.city-labels>*,.xmas-sleigh-label,.xmas-deer-name){opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;pointer-events:none}
 .city-broadcast:has(.xmas-stage-greeting:not([hidden])){flex-wrap:wrap}
 .xmas-stage-greeting{order:1;flex:0 0 100%;padding:1px 7px 3px;color:#f3cd8c;font-size:11px}
 .xmas-star-label{--district:#ffe39b;color:#ffdb88}

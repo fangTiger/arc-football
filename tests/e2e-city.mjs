@@ -490,10 +490,15 @@ try {
       await replay.waitFor();
       await replay.and(page.locator('[data-stage="midnight"]')).waitFor({timeout:18000});
       assert.match(await replay.innerText(), /Replay/);
+      assert.equal(await replay.locator('strong').textContent(), kind === 'christmas' ? 'Silent Night' : 'Happy New Year');
+      await page.waitForFunction(() => [...document.querySelectorAll('.city-labels>*')].every(el => getComputedStyle(el).visibility === 'hidden'));
       await page.locator('.city-flying').waitFor({state:'hidden'});
       await page.waitForTimeout(kind === 'christmas' ? 750 : 1150);
       await screenshot(page, 'xmas-unlock-replay-'+kind);
       await replay.waitFor({state:'hidden', timeout:55000});
+      // 跨年重播后镜头停在海面，画面里可能没有标签，只核对隐藏规则已撤下。
+      await page.waitForFunction(() => !document.body.classList.contains('xmas-show') &&
+        [...document.querySelectorAll('.city-labels>*:not([hidden])')].every(el => getComputedStyle(el).visibility === 'visible'));
       assert.equal(await page.evaluate(() => window.__debug.season().date.toISOString()), before);
       assert.equal(await page.locator('.xmas-plaques summary').count(),0);
     }
@@ -521,6 +526,7 @@ try {
   await test('节日季：跨年前一分钟降球，调试跳到全球午夜接力', async page => {
     await open(page, '?place=map&focus=clock&season-date=2026-12-31T23:59:00&lang=en');
     await page.locator('.xmas-midnight[data-show="new-year"][data-stage="countdown"]').waitFor();
+    assert.equal(await page.locator('.xmas-midnight strong').textContent(), 'New Year Countdown');
     await screenshot(page, 'xmas-ball-drop');
     await page.evaluate(() => window.__debug.season('2026-12-31T23:59:59.500Z'));
     await page.locator('.xmas-midnight[data-show="new-year"][data-stage="midnight"]').waitFor();
@@ -529,6 +535,7 @@ try {
     await page.evaluate(() => window.__debug.season('2026-12-31T10:00:00Z'));
     await page.locator('.xmas-midnight[data-relay="Kiritimati"]').waitFor();
     assert.match(await page.locator('.xmas-midnight').textContent(), /Kiritimati/);
+    assert.equal(await page.evaluate(() => document.body.classList.contains('xmas-show')), false, '时区接力不隐藏标签');
     await page.evaluate(() => window.__debug.season('2027-01-01T05:30:00Z'));
     await page.locator('.xmas-midnight').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Festive', exact: true }).click();

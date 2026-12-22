@@ -79,7 +79,7 @@ TBD - created by archiving change add-xmas-season-core. Update Purpose after arc
 
 ### Requirement: 平安夜与跨年午夜演出
 
-系统 SHALL 使用本地时间安排平安夜《静夜》和跨年降球，允许通过节日日期预览。系统 SHALL 用已观测链上数据驱动烟花和铜牌，并复用现有音频开关及最低优先级的请求预算。
+系统 SHALL 使用本地时间安排平安夜《静夜》和跨年降球，允许通过节日日期预览。系统 SHALL 用已观测链上数据驱动烟花和铜牌，并复用现有音频开关及最低优先级的请求预算。平安夜和跨年演出期间（含重播）系统 SHALL 淡出地图标签，结束后恢复。
 
 #### Scenario: 平安夜熄灯与回亮
 
@@ -92,6 +92,7 @@ TBD - created by archiving change add-xmas-season-core. Update Purpose after arc
 
 - **WHEN** 全球接力时区或浏览器本地跨过新年午夜
 - **THEN** 海面驳船按对应观测量分批发射，每秒至多二十弹，每弹至多四十火花，接力至多三百弹，主秀至多六百弹
+- **AND** 本地跨年零点后标题由“跨年倒数”换成“新年快乐”
 - **AND** 本地跨年前一分钟显示降球，午夜完成报时，本地演出窗口结束后不重复降球或倒数
 - **AND** 钟楼每个午夜事件最多额外读取三个区块头，只有相邻区块能确认边界时才刻印块号
 

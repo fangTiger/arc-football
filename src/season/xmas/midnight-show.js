@@ -295,6 +295,8 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
       counting ? Math.min(.99, descending) : 1);
     const active = show?.replay || allowed() && (show || relay);
     overlay.hidden = !active;
+    // 演出期间淡出地图标签，避免压住倒数和标题；时区接力只是短暂字幕，不影响标签。
+    document.body.classList.toggle('xmas-show', Boolean(active && show));
     if (!active) return;
     const stage = counting ? 'countdown' : show ? 'midnight' : 'relay';
     const key = [stage, show?.kind, show?.replay, relay?.city, relay?.count, seconds, tick?.block, flags?.count, lang()].join('/');
@@ -305,7 +307,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
     overlay.toggleAttribute('data-replay', Boolean(show?.replay));
     if (relay) overlay.dataset.relay = relay.city;
     else delete overlay.dataset.relay;
-    title.textContent = show ? newYear ? copy('跨年倒数', 'New Year Countdown')
+    title.textContent = show ? newYear ? counting ? copy('跨年倒数', 'New Year Countdown') : copy('新年快乐', 'Happy New Year')
       : copy('平安夜 · 静夜', 'Silent Night') : lang() === 'zh' ? relay.zh : relay.city;
     numeral.textContent = counting ? (wallSeconds >= 60 ? '1:00' : String(seconds).padStart(2, '0')) : '';
     const launchScope = flags?.launches?.daily ? copy('发射台日读数', 'Launchpad daily readout')
@@ -314,7 +316,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
     city.textContent = relay && show ? copy(relay.zh + '迎来午夜', 'Midnight in ' + relay.city) : '';
     city.hidden = !city.textContent;
     caption.textContent = counting ? (tick ? copy('确认区块', 'Confirmed block') + ' #' + tick.block.toLocaleString(lang()) : copy('距离本地午夜 · 整秒', 'To local midnight · Seconds'))
-      : show ? newYear ? copy('新年快乐 · Night City', 'Happy New Year · Night City')
+      : show ? newYear ? 'Night City'
         : copy('圣诞快乐 · Night City', 'Merry Christmas · Night City')
       : relay.count == null ? copy('正在读取近期观测', 'Reading recent activity')
       : copy(`过去一小时已观测转账 · ${relay.count} 弹`, `Transfers observed in the previous hour · ${relay.count} shells`);
@@ -428,6 +430,7 @@ export function createMidnightShow({ scene, world, hud, tree, advent, net, feed,
       effects.dispose();
       tower.dispose();
       overlay.remove();
+      document.body.classList.remove('xmas-show');
       canvas?.style.removeProperty('--xmas-city-filter');
       flakes.midnight(1);
     },
