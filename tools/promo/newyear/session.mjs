@@ -11,7 +11,6 @@ export async function openNight() {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
   await installPoseHook(page);
   await setBeam(page, false);
-  await page.evaluate(installFireworks, schedule);
   // 线上天空是暮色；跨年夜压成深蓝，只保留地平线上一点城市光。
   await page.evaluate(() => {
     for (const scene of window.__xvScenes) scene.traverse(o => {
@@ -21,6 +20,8 @@ export async function openNight() {
       wk.value *= .45;
     });
   });
+  // 烟花会以压暗后的天空为基准做闪光，所以放在压暗之后安装。
+  await page.evaluate(installFireworks, schedule);
   return session;
 }
 
@@ -36,6 +37,6 @@ export const cityLight = t => t < MIDNIGHT ? 1 - .28 * Math.min(1, Math.max(0, (
 export const place = (page, t, [pos, target], fov) => page.evaluate(([t, pos, target, fov, light]) => {
   window.__debug.xmasView(pos, target);
   window.__xvPose = { pos, target, fov };
-  window.__xvFireworks(t, pos);
-  document.documentElement.style.setProperty('--xv-light', light);
+  const { flash } = window.__xvFireworks(t, pos);
+  document.documentElement.style.setProperty('--xv-light', light * (1 + flash * .12));
 }, [t - MIDNIGHT, pos, target, fov, cityLight(t)]);

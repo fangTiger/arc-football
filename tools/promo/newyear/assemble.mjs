@@ -1,5 +1,6 @@
 // 合成跨年短片：按片内时间拼接镜头、叠双语字卡与倒数数字、配乐和音效，输出 X 发布用 1080p60。
-import { execFileSync } from 'node:child_process';
+// 全片 43 秒：倒数 10 秒，零点后 33 秒逐级加密，第 32.5 秒总爆发，第 37.3 秒天幕亮起 2027。
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { H, W } from '../xmas/lib.mjs';
@@ -9,7 +10,7 @@ import { renderSound } from './sound.mjs';
 const root = new URL('../../../', import.meta.url).pathname, out = root + 'output/promo/newyear/';
 const fonts = root + 'src/season/xmas/house/fonts/', cards = out + 'titles/';
 mkdirSync(cards, { recursive: true });
-const TOTAL = 22.4;
+const TOTAL = 43;
 
 const page = body => `<!doctype html><style>
 @font-face { font-family: Alegreya; src: url('file://${fonts}alegreya-latin-500-normal.woff2'); }
@@ -28,8 +29,8 @@ const layers = [
   ['title', card(96, 'New Year’s Eve in Night City', 84, '不夜城 · 跨年夜', 38), .5, 3.3, .5, .4],
   // 全景段叠大数字；钟楼段由表盘自己倒数。
   ...[10, 9, 8, 7].map((v, i) => ['n' + v, page(`<div class="box" style="bottom:90px;font:500 150px/1 Alegreya">${v}</div>`), i, Math.min(i + 1, 3.5), .08, .2]),
-  ['happy', card(800, 'Happy New Year', 104, '新年快乐', 44), 10.3, 14.2, .35, .5],
-  ['end', card(640, '2027', 190, '不夜城祝你新年快乐', 36, url), 17.9, TOTAL, .6, 0],
+  ['happy', card(800, 'Happy New Year', 104, '新年快乐', 44), 10.3, 14.9, .35, .5],
+  ['end', card(800, 'Happy New Year from Night City', 58, '不夜城祝你新年快乐', 34, url), 38.4, TOTAL, .6, 0],
 ];
 
 const browser = await chromium.launch({ headless: true, channel: 'chromium', args: ['--allow-file-access-from-files'] });
@@ -44,7 +45,7 @@ try {
 } finally { await browser.close(); }
 renderSound(out + 'sound.wav', TOTAL);
 
-const inputs = [], filters = [], order = ['city', 'clock', 'sea', 'tree', 'finale'];
+const inputs = [], filters = [], order = Object.keys(shots);
 order.forEach((id, i) => {
   inputs.push('-i', out + 'takes/' + id + '.mp4');
   filters.push(`[${i}:v]setpts=PTS-STARTPTS,fps=60,format=yuv420p,settb=1/60[v${i}]`);
@@ -67,11 +68,20 @@ filters.push(`[${chain}]fade=t=out:st=${TOTAL - .8}:d=0.8[v]`);
 const sound = order.length + layers.length;
 // 《友谊地久天长》（美国海军军乐团，公有领域）从零点进入。
 inputs.push('-i', out + 'sound.wav', '-i', root + 'public/audio/xmas/auld-lang-syne.mp3');
-filters.push(`[${sound + 1}:a]aresample=48000,atrim=0:${TOTAL - MIDNIGHT},afade=t=in:st=0:d=0.4,volume=1.1,adelay=${MIDNIGHT * 1000}|${MIDNIGHT * 1000}[m]`);
-filters.push(`[${sound}:a][m]amix=inputs=2:normalize=0:duration=first,afade=t=out:st=${TOTAL - 1.6}:d=1.6,loudnorm=I=-14:TP=-1.5:LRA=14,aresample=48000[a]`);
+// 取第一段前两句，在换气处接副歌末两句，正好带上原曲的停顿和收尾长和弦；接点改动时要同步 fireworks.mjs 的 beats。
+filters.push(`[${sound + 1}:a]aresample=48000,asplit[m0][m1]`, '[m0]atrim=0.3:14.44,asetpts=PTS-STARTPTS[p0]', '[m1]atrim=42.96:60.6,asetpts=PTS-STARTPTS[p1]',
+  `[p0][p1]acrossfade=d=0.08:c1=tri:c2=tri,volume='if(lt(t,21),1.1,1.75)':eval=frame,adelay=${MIDNIGHT * 1000}|${MIDNIGHT * 1000}[m]`);
+filters.push(`[${sound}:a][m]amix=inputs=2:normalize=0:duration=first,afade=t=out:st=${TOTAL - 1.6}:d=1.6[mix]`);
+// 先量整段响度再给固定增益，保住倒数、停顿和总爆发之间的强弱差。
+const audioOnly = ['-i', out + 'sound.wav', '-i', root + 'public/audio/xmas/auld-lang-syne.mp3'];
+const audioGraph = filters.slice(-5).join(';').replaceAll(`[${sound + 1}:a]`, '[1:a]').replaceAll(`[${sound}:a]`, '[0:a]');
+const probe = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...audioOnly, '-filter_complex', audioGraph + ';[mix]ebur128[e]', '-map', '[e]', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+const loudness = Number(probe.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/)[1]);
+filters.push(`[mix]volume=${(-14 - loudness).toFixed(2)}dB,alimiter=limit=0.8:attack=3:release=80:level=0,aresample=48000[a]`);
+console.log('混音原始响度', loudness);
 const file = out + 'night-city-newyear-x.mp4';
 execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]',
   '-t', String(TOTAL), '-r', '60', '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'medium', '-crf', '19', '-maxrate', '20M', '-bufsize', '40M', '-pix_fmt', 'yuv420p',
   '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', file], { stdio: 'inherit' });
-execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '11.6', '-i', file, '-frames:v', '1', '-q:v', '2', out + 'night-city-newyear-cover.jpg']);
+execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '34.2', '-i', file, '-frames:v', '1', '-q:v', '2', out + 'night-city-newyear-cover.jpg']);
 console.log('输出', file);
