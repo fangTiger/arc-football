@@ -2,7 +2,12 @@
 import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { DICT, t, lang, setLang } from '../src/i18n.js';
+
+// 界面模块会顺带引入样式；Node 不认识 .css，按空模块处理。
+registerHooks({ load: (url, context, next) => new URL(url).pathname.endsWith('.css')
+  ? { format: 'module', source: '', shortCircuit: true } : next(url, context) });
 
 test('中英字典键完全一致，且没有空文案', () => {
   assert.deepEqual(Object.keys(DICT.en).sort(), Object.keys(DICT.zh).sort());
