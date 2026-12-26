@@ -1,10 +1,12 @@
 html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas]{
-  position:relative;isolation:isolate;--gift-ink:#362518;--gift-link:#613b23;
+  isolation:isolate;--gift-ink:#362518;--gift-link:#613b23;
   padding-top:21px;background:linear-gradient(112deg,#e8c99d,#d4ad7f 84%,#caa176);
   color:var(--gift-ink);border:1px solid #a67952;border-radius:3px 12px 12px 3px;
   box-shadow:inset 0 0 20px #9f714327,0 5px 18px #100b102b;
   --city-text:#362518;--city-dim:#69452e;
 }
+/* 体育场和总览的 #card 自己是固定定位，改成相对定位会离开原位、盖住地址面板 */
+html[data-season=xmas] .venue-detail:not(#card)[data-season=xmas]{position:relative}
 html[data-season=xmas] :is(.venue-detail,#card)[data-season=xmas]::before{
   content:"";position:absolute;left:18px;top:4px;width:7px;height:7px;background:#583522;border:1px solid #8f6547;
   border-radius:50%;box-shadow:0 0 0 2px #c8996b;pointer-events:none;

@@ -35,7 +35,8 @@ function whaleFixture(method, params) {
 export async function testBridgeHold({ test, open, settled, log }) {
   await test('守桥人：新标签直接开局、暂停、结算与再来一局', async page => {
     await page.context().addInitScript(() => {
-      localStorage.setItem('arc-minigame-best:bridge-hold', '999999');
+      // 游戏厅里的预览框是沙盒页面，不允许访问本地存储
+      try { localStorage.setItem('arc-minigame-best:bridge-hold', '999999'); } catch { return; }
       if (location.pathname.endsWith('/play.html')) {
         const seeded = new URL(location.href);
         seeded.searchParams.set('seed', '713');

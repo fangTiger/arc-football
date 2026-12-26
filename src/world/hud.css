@@ -121,7 +121,7 @@ body:is(.tv,.lookup-open) :is(.city-ambient-hint,.city-guide),
   .city-brand .city-brand-status:has(.city-guide-entry:not([hidden]))>:is(span,time){display:none}
   body:not(.tv) .city-brand:has(.city-weather,.city-guide-entry:not([hidden]))~.city-broadcast{top:106px}
   body:not(.tv) .city-brand:has(.city-brand-actions>button:not(.city-watch,[hidden]))~.city-broadcast{top:123px}
-  body:not(.tv) .city-brand:has(.city-weather):has(.city-brand-actions>button:not(.city-watch,[hidden]))~.city-broadcast{top:136px}
+  body:not(.tv) .city-brand:has(.city-weather):has(.city-brand-actions>button:not(.city-watch,[hidden]))~.city-broadcast{top:145px}
 }
 @media(max-width:767px),(max-width:900px) and (orientation:portrait){
   .city-panel{top:auto;right:10px;left:10px;bottom:122px;width:auto;max-height:54%;padding:12px 14px}

@@ -141,7 +141,11 @@ const [shard, shards] = (process.env.CITY_E2E_SHARD ?? '1/1').split('/').map(Num
 assert.ok(shard >= 1 && shard <= shards, 'CITY_E2E_SHARD 格式应为 1/3');
 let order = 0;
 
+// 界面会按当天日期进入节日模式。没有指明节日参数的用例固定在平日，结果不随运行日期变化。
+const ordinary = 'season-date=2026-08-01';
 async function open(page, query = '') {
+  // 不带参数的首页要核对网址原样，保持不动
+  if (query && !/xmas|season-date|yule|play\.html/.test(query)) query += (query.includes('?') ? '&' : '?') + ordinary;
   await page.goto(base + '/' + query, { waitUntil: 'load' });
 }
 
@@ -2628,6 +2632,18 @@ try {
     noCityChunks(chunks);
   }, { webgl2: false });
 
+  await test('手机节日总览：小屋入口、品牌和广播互不遮挡', async page => {
+    await open(page, '?place=map&lang=zh&season-date=2026-12-27T12:00:00');
+    await settled(page, 'map');
+    await visible(page, '#city-house-entry');
+    await visible(page, '.city-weather-chip');
+    const boxes = await Promise.all(['.city-brand', '#city-house-entry', '#lookupBtn', '.city-broadcast'].map(name => page.locator(name).boundingBox()));
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      assert.ok(apart, '界面重叠：' + JSON.stringify([a, b]));
+    }
+  }, { viewport: phone, isMobile: true, hasTouch: true });
+
   await test('手机低档预算和底部抽屉', async page => {
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
@@ -3049,9 +3065,9 @@ try {
     })) : [],
     cursor: null,
   });
-  for (const id of ['launchpad', 'map', 'stadium']) {
-    await test('交互修复：查地址详情卡可切换、点外关闭并离开 ' + id, async page => {
-      await open(page, '?place=' + id + '&lang=zh');
+  for (const [id, festive] of [['launchpad'], ['map'], ['stadium'], ['stadium', '2026-12-27T12:00:00']]) {
+    await test('交互修复：查地址详情卡可切换、点外关闭并离开 ' + id + (festive ? '（节日）' : ''), async page => {
+      await open(page, '?place=' + id + '&lang=zh' + (festive ? '&season-date=' + festive : ''));
       await settled(page, id);
       const panel = page.locator('#lookup');
       const rows = panel.locator('.ledger-row');
@@ -7772,7 +7788,7 @@ async function checkExchange(page, chunks, rpc) {
   const dir = process.env.CITY_EXCHANGE_SHOTS ?? root + 'output/venue-exchange';
   mkdirSync(dir, { recursive: true });
   await page.clock.install({ time: rpc.start + 1000 });
-  await open(page, '?place=map&lang=zh');
+  await open(page, '?place=map&lang=zh&season-date=2026-12-15T12:00:00');
   await settled(page, 'map');
   assert.equal(await page.locator('.city-pin[data-place]').count(), LAYOUT.length + 1);
   await page.locator('.xmas-tree-label').waitFor({ state: 'visible' });
