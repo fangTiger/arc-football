@@ -72,7 +72,7 @@ export function createBall(scene) {
         tan.subVectors(pts[Math.max(0, i - 1)], pts[Math.min(N - 1, i + 1)]);
         if (tan.lengthSq() < 1e-6) tan.set(1, 0, 0);
         side.subVectors(toCam, pts[i]).cross(tan).normalize();
-        const f = Math.max(0, 1 - ages[i] / LIFE), w = width * f;
+        const f = Math.max(0, 1 - ages[i] / LIFE), w = width * (this.trailScale ?? 1) * f;
         posArr.set([pts[i].x + side.x * w, pts[i].y + side.y * w, pts[i].z + side.z * w, pts[i].x - side.x * w, pts[i].y - side.y * w, pts[i].z - side.z * w], i * 6);
         aArr[i * 2] = aArr[i * 2 + 1] = f;
       }

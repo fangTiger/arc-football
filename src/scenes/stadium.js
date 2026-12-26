@@ -60,6 +60,11 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
   }
   bus.on('season:state', syncWinter);
 
+  // 写实层：进场后再下载，换上之前一直显示原画面。
+  function syncReal() {
+    visuals.real ??= import('../render/match/index.js').then(m => { visuals.real = playing ? m.enterMatch({ gfx, scene, camera, visuals }) : null; }, () => { visuals.real = null; });
+  }
+
   function* prepare() {
     if (gfx.webgl && !environment) {
       const pmrem = new THREE.PMREMGenerator(gfx.renderer);
@@ -101,6 +106,7 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
       else runtime = setupStadium(gfx, camera, returnToMap, { audio, report, site, getFeed, startFeed }, visuals, season, getWinter);
       playing = true;
       syncWinter();
+      syncReal();
     },
     suspend() {
       playing = false;
@@ -112,9 +118,12 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
       runtime.resume(ctx.route);
       playing = true;
       syncWinter();
+      syncReal();
     },
     dispose() {
       // 回收显存，保留连续比赛需要的 CPU 状态及可重新上传的资源。
+      visuals?.real?.dispose?.();
+      if (visuals) visuals.real = null;
       winter?.dispose();
       winter = undefined;
       scene.environment = null;
@@ -236,7 +245,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     hud.banner(t('goal'), `${teamName(team)} · ${shortA(ev.from)} · ${fmtUsd(ev.amount)} USDC`, c);
     hud.refreshAction(ev);
     const sc = document.getElementById('score'); sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
-    stadium.cheer(1.2); stadium.bulgeNet(side); stadium.led.goal(teamName(team), c, `${match.S.score[0]} : ${match.S.score[1]}`);
+    visuals.real?.favour?.(team); stadium.cheer(1.2); stadium.bulgeNet(side); stadium.led.goal(teamName(team), c, `${match.S.score[0]} : ${match.S.score[1]}`);
     confetti.burst(side * 50, c); cam.goal(side); players.celebrate(team); tifo.raise(15);
     flash = 1; flashColor = c;
   });
@@ -311,7 +320,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     players.update(dt, elapsed, match.S, match.ball);
     ball.update(dt, match.ball, match.ballVel, camera);
     stadium.update(dt, elapsed); lights.update(elapsed); confetti.update(dt); audio.update(dt); tifo.update(dt);
-    cam.update(dt, match.ball);
+    cam.update(dt, match.ball); visuals.real?.update?.(dt, elapsed, match.ball);
     flash = Math.max(0, flash - dt * 1.2);
     hud.setMatch(match.S);
     if ((lightsT -= dt) <= 0) { lightsT = 0.5; hud.setLights(lights.count(elapsed)); }
@@ -350,7 +359,7 @@ function setupStadium(gfx, camera, returnToCity, { audio, report, site, getFeed,
     state: () => {
       const feed = getFeed();
       return {
-        render: { quality: gfx.degraded ? 'low' : 'high', ...players.stats, ...stadium.stats, focusDistance: (() => { const p = players.players.flat().find(p => p.selected); return p ? camera.position.distanceTo(new THREE.Vector3(p.root.position.x, 1.3, p.root.position.z)) : null; })() },
+        render: { quality: gfx.degraded ? 'low' : 'high', ...players.stats, ...stadium.stats, ...visuals.real?.stats, focusDistance: (() => { const p = players.players.flat().find(p => p.selected); return p ? camera.position.distanceTo(new THREE.Vector3(p.root.position.x, 1.3, p.root.position.z)) : null; })() },
         queue: match.queue.length, lastBlock: feed?.state.lastBlock ?? 0, rpcOk: feed?.state.rpcOk ?? true, seen: match.S.seen, score: [...match.S.score],
         shots: match.S.shots, lastPollCount: feed?.state.lastPollCount ?? 0, match: match.S.match, crowdLights: lights.count(elapsed),
         phase: match.S.phase, minute: match.S.minute, totalRead: feed?.state.totalRead ?? 0, totalShown: feed?.state.totalShown ?? 0, skipped: feed?.state.skipped ?? 0,

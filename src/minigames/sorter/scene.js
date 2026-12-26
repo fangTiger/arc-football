@@ -6,6 +6,7 @@ import { canvasTexture } from '../../venue/scene-kit.js';
 import { MAILBOXES, STEP } from './rules.js';
 import { CAR_COLORS } from './palette.js';
 import { createFleet } from './fleet.js';
+import { dressNight } from '../shared/night-loader.js';
 import { buildStreet, buildMailboxes, INKS } from './street.js';
 import { createBoundsProjector, createStreetView } from './view.js';
 
@@ -134,7 +135,9 @@ export function createSorterScene(container, labels, motionPreference, winter) {
   }
 
   const scene = new T.Scene();
+  let night;
   function dispose() {
+    night?.dispose();
     disposeMarket(scene);
     renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
   }
@@ -157,7 +160,8 @@ export function createSorterScene(container, labels, motionPreference, winter) {
     const sky = new T.HemisphereLight('#e1edff', '#bd9a91', 1.56);
     const moon = new T.DirectionalLight('#ffeece', 1.55); moon.position.set(-7, 12, 8);
     scene.add(sky, moon);
-    const { pavement, revealTrain } = buildStreet(scene, low);
+    const { pavement, revealTrain, backdrop, replace } = buildStreet(scene, low);
+    night = dressNight('sorter', { renderer, scene, camera: view.camera, hide: backdrop, high: quality === 'high', onShow: made => replace(made.solid) });
     const boxes = buildMailboxes(scene, labels, winter), fleet = createFleet(scene);
     const plates = createNameplates(scene, view, labels);
     const stars = batch(scene, stunStar(), new T.MeshBasicMaterial({ color: '#ffe85b',
@@ -407,6 +411,7 @@ export function createSorterScene(container, labels, motionPreference, winter) {
       current.rivals.forEach((car, i) => carParts(previous.rivals[i] ?? car, car, alpha, time, current.ranking, playing));
       drawEffects(time);
       boxes.update(current, time, pulses, reduced);
+      night.update({ time, ice: Boolean(winter?.enabled()) });
       renderer.render(scene, view.camera);
       if (playing) return { ...playerBounds.pixels(width, height), obstacles };
     }
@@ -424,6 +429,6 @@ export function createSorterScene(container, labels, motionPreference, winter) {
     }
     reset();
     return { canvas, draw, event, project: view.project, liveMail: () => liveMail, direction, reset, dispose,
-      stats() { const { calls, triangles } = renderer.info.render; return { calls, triangles, quality, time: lastTime, fov: view.camera.fov, driftSparks, flights, paper, fading: ghosts.count }; } };
+      stats() { const { calls, triangles } = renderer.info.render; return { calls, triangles, quality, night: night.active, time: lastTime, fov: view.camera.fov, driftSparks, flights, paper, fading: ghosts.count }; } };
   }
 }

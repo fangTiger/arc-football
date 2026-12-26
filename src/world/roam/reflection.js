@@ -5,8 +5,7 @@ import {
 import { lightPoints } from '../atmos.js';
 import { roadSurfaceHeight } from './drive.js';
 
-const WIDTH = 320;
-const HEIGHT = 200;
+const BASIC = [320, 200], DETAILED = [768, 432];
 const CELL = 72;
 const BUILDING_RANGE = 260;
 const LIGHT_RANGE = 250;
@@ -93,7 +92,7 @@ function nearbyInstances(source, scene) {
   };
 }
 
-function localLamps(streetLights, count, scene) {
+function localLamps(streetLights, count, scene, height) {
   const max = Math.min(count, 650), spatial = nearbyIndex();
   for (let i = 0; i < count; i++) {
     const offset = i * 7, y = streetLights[offset + 1];
@@ -103,7 +102,7 @@ function localLamps(streetLights, count, scene) {
   const { geometry, material } = lights;
   const { position, color, size } = geometry.attributes;
   lights.onBeforeRender = (renderer, mirrorScene, mirror) => {
-    material.uniforms.uScale.value = mirror.projectionMatrix.elements[5] * HEIGHT * .5;
+    material.uniforms.uScale.value = mirror.projectionMatrix.elements[5] * height * .5;
   };
   scene.add(lights);
   return {
@@ -121,7 +120,7 @@ function localLamps(streetLights, count, scene) {
   };
 }
 
-function reflectionScene(source, streetLights, lightCount, places) {
+function reflectionScene(source, streetLights, lightCount, places, height, streets) {
   const scene = new Scene(), batches = [], single = [], seen = new Set();
   const distantMaterials = new Map();
   // 保持城市标准材质的光源拓扑，借用主场景已预热的着色器。
@@ -183,7 +182,9 @@ function reflectionScene(source, streetLights, lightCount, places) {
       copy(object, center.x, center.z, BUILDING_RANGE + object.geometry.boundingSphere.radius);
     }
   });
-  if (lightCount) batches.push(localLamps(streetLights, lightCount, scene));
+  if (lightCount) batches.push(localLamps(streetLights, lightCount, scene, height));
+  // 街景与主场景共用同一组网格，只挂进镜面的绘制列表，不改变原来的父级。
+  if (streets) scene.children.push(streets.group);
   return {
     scene,
     update(x, z) {
@@ -195,6 +196,7 @@ function reflectionScene(source, streetLights, lightCount, places) {
     dispose() {
       for (const batch of batches) batch.dispose();
       for (const material of distantMaterials.values()) material.dispose();
+      if (streets) scene.children.splice(scene.children.indexOf(streets.group), 1);
       scene.clear();
     },
   };
@@ -227,7 +229,8 @@ function mirrorProjection(camera, mirror, height, matrix) {
   return true;
 }
 
-export function createRoamReflection({ scene, camera, engine, streetLights = [], lightCount = 0, places = {} }) {
+export function createRoamReflection({ scene, camera, engine, streetLights = [], lightCount = 0, places = {}, streets }) {
+  const [WIDTH, HEIGHT] = streets ? DETAILED : BASIC;
   const mirror = new PerspectiveCamera();
   const target = new WebGLRenderTarget(WIDTH, HEIGHT, { type: HalfFloatType });
   target.texture.name = 'roam-road-planar-hdr';
@@ -236,7 +239,7 @@ export function createRoamReflection({ scene, camera, engine, streetLights = [],
     uRoamMirrorHeight: { value: .59 }, uRoamMirrorReady: { value: 0 }, uRoamMirrorMood: { value: 1 },
     uRoamMirrorTexel: { value: { x: 1 / WIDTH, y: 1 / HEIGHT } },
   };
-  const local = reflectionScene(scene, streetLights, lightCount, places);
+  const local = reflectionScene(scene, streetLights, lightCount, places, HEIGHT, streets);
   const previous = camera.userData.renderView, oldClearColor = new Color();
   const stats = { width: WIDTH, height: HEIGHT, bytes: WIDTH * HEIGHT * 12,
     calls: 0, triangles: 0, updates: 0, lastFrame: 0 };
@@ -282,6 +285,7 @@ export function createRoamReflection({ scene, camera, engine, streetLights = [],
       renderer.setClearColor(0, 0);
       renderer.setRenderTarget(target);
       renderer.state?.buffers.depth.setMask(true);
+      streets?.mirrorNear(point);
       renderer.render(local.scene, mirror);
       uniforms.uRoamMirrorHeight.value = height;
       uniforms.uRoamMirrorReady.value = 1;
@@ -291,6 +295,7 @@ export function createRoamReflection({ scene, camera, engine, streetLights = [],
       Object.assign(stats, { calls: info.render.calls - calls, triangles: info.render.triangles - triangles,
         updates: stats.updates + 1, lastFrame: frame });
     } finally {
+      streets?.mirrorNear(null);
       renderer.autoClear = autoClear;
       xr.enabled = xrEnabled;
       shadowMap.autoUpdate = shadowAuto;

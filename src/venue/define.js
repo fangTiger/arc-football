@@ -33,7 +33,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
     const allowSingleSnapshot = !!snapshot || !globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches;
     const backfill = defaultBackfill ?? (replaySnapshot && snapshotGap);
     const live = liveQuery && await import('./live-query.js');
-    let holiday, engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
+    let holiday, real, engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
     let facilityNote, facilityInfo;
     let lookup;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController, backfillRetryTimer;
@@ -563,6 +563,12 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
             signal, interior, engine, overlay, net, read: () => ({ actions, state }),
           }, value => { holiday = value; })).catch(optionalLoadFailed);
         }
+        real = null;
+        if (engine.webgl) {
+          const { signal } = handlers;
+          void import('./realism/index.js').then(({ dressInterior }) => dressInterior(id, { engine, interior, signal }))
+            .then(value => { if (!signal.aborted) real = value; }).catch(error => console.warn('写实层加载失败：', error));
+        }
         const root = interior.facilitiesRoot ?? interior.scene;
         if (engine.webgl && facilities && root) facilityHits = createFacilityHits(root, facilities, interior.facilityRoots);
         if (engine.webgl && (interior.interaction || facilityHits)) {
@@ -649,10 +655,11 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         holiday?.update(now);
         picker?.afterCameraUpdate(dt);
         interior.ambient?.update(dt, wallTime);
+        real?.update(dt);
         display?.tick();
         cues?.paint(interior.camera, engine.renderer.domElement, engine.transitioning);
       },
-      ambientStats: () => interior?.ambient?.stats() ?? { actors: 0, moving: 0 },
+      ambientStats: () => ({ ...(interior?.ambient?.stats() ?? { actors: 0, moving: 0 }), ...(real && { real: real.stats() }) }),
       ambientFraming: () => interior?.ambient?.framing(interior.camera, engine.renderer.domElement,
         ['apartments', 'bridge', 'bazaar', 'vending'].includes(id) ? 30 : 60),
       ambientPoint: bounds => interior?.ambient?.screenPoint(interior.camera, engine.renderer.domElement, bounds),

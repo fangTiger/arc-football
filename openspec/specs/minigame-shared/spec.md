@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-minigame-shared. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: U 老师角色与小币兵
 
 公共模块 SHALL 提供 U 老师 3D 角色、低于 200 三角面的小币兵几何及可实例化材质，以及 128×128 Canvas 头像。角色低于 3000 三角面，支持四种缓存表情、移动和射击动作、受击闪白及资源释放。
@@ -36,3 +34,24 @@ TBD - created by archiving change add-minigame-shared. Update Purpose after arch
 
 - **WHEN** 游戏静音或生命周期信号中止
 - **THEN** 停止播放，静音时挂起音频，上下文在退出时关闭
+
+### Requirement: 小游戏写实夜城背景
+高画质桌面端的守桥人、飞刀夜巷、极速邮差和链上节拍 SHALL 在开局后按需加载同源的写实夜城背景，并在素材和着色器就绪后一次换上。背景 MUST NOT 改变碰撞范围、可行区域、镜头、角色、敌人、飞刀、信件、车辆、音符和界面文字，MUST NOT 新增第三方请求或链上请求。
+
+#### Scenario: 正常换上
+- **WHEN** 玩家在高画质桌面端打开任一款游戏
+- **THEN** 游戏先以原背景立即开局，写实背景就绪后换上，不暂停、不重置进度
+- **AND** 楼面近看有房间纵深，地面使用真实沥青和铺砖并反射灯光
+
+#### Scenario: 回退
+- **WHEN** 低画质、触屏设备、素材下载失败或着色器编译失败
+- **THEN** 保留原背景，游戏照常进行
+
+#### Scenario: 退出释放
+- **WHEN** 玩家退出游戏，或在背景下载途中退出
+- **THEN** 写实背景的几何体、材质、贴图和离屏缓冲全部释放
+
+#### Scenario: 性能
+- **WHEN** 在 M1 Max 上以 1440×900 高画质运行
+- **THEN** 保持 60 帧，帧时间 P95 不超过 20 毫秒，各游戏原有的绘制次数和三角面上限不变
+

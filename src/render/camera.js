@@ -5,7 +5,8 @@ export function createCameraRig(camera) {
   const pos = new THREE.Vector3(0, 40, 64), look = new THREE.Vector3();
   const dPos = new THREE.Vector3(), dLook = new THREE.Vector3();
   let focus = null, focusT = 0, goalSide = 0, goalT = 0, shake = 0;
-  return {
+  // 写实层把自己的横屏机位挂在 rig.shots 上，改写转播和跟人镜头的目标位置
+  const rig = {
     focusOn(getPos, secs = 4) { focus = getPos; focusT = secs; },
     clearFocus() { focus = null; focusT = 0; },
     goal(side) { goalSide = side; goalT = 2.6; shake = 0.6; },
@@ -19,10 +20,12 @@ export function createCameraRig(camera) {
       } else if (focus && focusT > 0) {
         focusT -= dt; const p = focus();
         dPos.set(p.x * 0.92, 8.5, p.z + (portrait ? 22 : 14)); dLook.set(p.x, 1.3, p.z);
+        if (!portrait) rig.shots?.(dPos, dLook, p, true);
         if (focusT <= 0) focus = null;
       } else {
         dPos.set(ball.x * (portrait ? 0.35 : 0.72), portrait ? 54 : 36, portrait ? 80 : 60);
         dLook.set(ball.x * (portrait ? 0.4 : 0.85), 0, ball.z * 0.4);
+        if (!portrait) rig.shots?.(dPos, dLook, ball);
       }
       pos.lerp(dPos, Math.min(1, dt * 1.4)); look.lerp(dLook, Math.min(1, dt * 2.2));
       camera.position.copy(pos);
@@ -30,4 +33,5 @@ export function createCameraRig(camera) {
       camera.lookAt(look);
     },
   };
+  return rig;
 }

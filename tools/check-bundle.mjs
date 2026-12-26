@@ -73,7 +73,9 @@ const xmasShellBudget = 1_200 + 220 + 100;
 // 地图增加节日样本转发、看台积雪、待演队列和可点礼物接线，几何与面板仍在节日分块。
 // 小屋拾取、导览末站、深链提示和原镜头保留约需 0.5 kB，室内及陈设不得静态加载。
 const xmasMapBudget = 6_700 + 550;
-export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget + xmasShellBudget);
+// 比赛场写实层按需加载，首包只多出入口和待接管部件的引用，实测约 0.32 kB，原余量约 0.2 kB。
+const matchShellBudget = 200, matchShellTotalBudget = 330;
+export const initialGzip = budget('首包 JavaScript', initialJavaScript, 207_678 + 1_500 + hudHideJsBudget + onchainShellJsBudget + xmasShellBudget + matchShellBudget);
 // 同一批外壳加上它们的样式。
 const onchainShellTotalBudget = 2_200;
 // GLTFLoader 仍是动态依赖。Three.js 的单体内核共用分块因车模支持增加约 10.7 kB gzip，
@@ -84,7 +86,7 @@ const roamShellTotalBudget = 650;
 const storyArtImportTableBudget = 80;
 // 录制模式的路由匹配与动态加载入口随首包交付，波纹和录制样式按需加载。
 const promoCaptureShellBudget = 440;
-budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget + storyArtImportTableBudget + promoCaptureShellBudget + xmasShellBudget);
+budget('首包 JavaScript 与样式', initial, 214_244 + 1_500 + hudHideTotalBudget + onchainShellTotalBudget + roamShellTotalBudget + storyArtImportTableBudget + promoCaptureShellBudget + xmasShellBudget + matchShellTotalBudget);
 const promoCapture = manifest['src/ui/promo-capture.js'];
 assert.ok(promoCapture?.isDynamicEntry && [promoCapture.file, ...(promoCapture.css ?? [])].every(file => !initial.includes(file)),
   '录制脚本与样式应按需加载');
@@ -144,10 +146,20 @@ const idleOrbitMapBudget = 550;
 const promoCaptureHintBudget = 100;
 // 城市保留悬停和可见性接线，调度器与资源清单在首帧之后加载。
 const venuePrefetchWiringBudget = 550;
-budget('3D 城市分块', [city], 60_500 + 2_000 + 500 + harbourSkylineBudget
+// 体育场近景的菱形灯腔、看台座位人形和草皮质感，全部是着色器文本，约 2 kB
+const stadiumCloseupBudget = 2_300;
+budget('3D 城市分块', [city], 60_500 + stadiumCloseupBudget + 2_000 + 500 + harbourSkylineBudget
   + exteriorAtmosphereBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + groundAccentsBudget + dockYardBudget + lookupEntryCityBudget + recentCityBudget + exchangeFxCityBudget + venueSitesBudget + citySpectacleBudget + roamingRoadBudget + weatherMaterialBudget + cityGuideBudget + financeExteriorRoundTwoBudget + storyArtMapWiringBudget + pulseBarLayoutBudget + idleOrbitMapBudget + promoCaptureHintBudget + venuePrefetchWiringBudget + xmasMapBudget);
 assert.ok(!initial.includes(city), '地图车流不能进入首包依赖');
 const mapFiles = related(cityEntry);
+const skyline = 'src/world/skyline/index.js';
+assert.ok(manifest[cityEntry].dynamicImports?.includes(skyline) && manifest[skyline]?.isDynamicEntry
+  && ![...initial, ...mapFiles].includes(manifest[skyline].file), '俯瞰写实层应从地图按需加载');
+// 按真实尺寸成组亮灭的夜窗，俯瞰、对岸和漫游远景共用一份
+const nightWindowsBudget = 600;
+// 对岸街网的光照、坡地铺面与岸边倒影
+const farShoreBudget = 500;
+budget('俯瞰写实层分块', related(skyline, [...initial, ...mapFiles]), 18_000 + nightWindowsBudget + farShoreBudget);
 const weather = 'src/world/city-weather.js';
 const weatherEffects = 'src/world/city-weather-effects.js';
 const weatherBase = [...initial, ...mapFiles];
@@ -247,7 +259,28 @@ for (const file of [manifest[roaming].file, ...(manifest[roaming].css ?? [])]) {
 }
 // 追光状态、导航与双语故事随漫游加载，并复用交易详情卡分块。
 const chaseRoamBudget = 6_900;
-budget('城市漫游及专用分块', related(roaming, [...initial, ...mapFiles]), 58_000 + chaseRoamBudget);
+// 模型加载器改由漫游和室内写实层共用，拆成独立分块后分开压缩，多出约 0.4 kB
+const sharedLoaderBudget = 400;
+budget('城市漫游及专用分块', related(roaming, [...initial, ...mapFiles]), 58_000 + chaseRoamBudget + sharedLoaderBudget);
+// 写实街景随漫游异步加载，单独计量，不占用漫游原有额度。
+const streets = 'src/world/roam/streets/index.js';
+assert.ok(manifest[streets]?.isDynamicEntry && manifest[roaming].dynamicImports?.includes(streets), '漫游必须按需加载街景');
+assert.ok(!mapFiles.includes(manifest[streets].file) && !initial.includes(manifest[streets].file), '首包和地图不得预载街景');
+// 写实行人、车流和外墙改写约占 9.4 kB gzip，动态光影、街道做旧和输出抗锯齿约占 5 kB，进入漫游后才加载。
+// 铺满金融区时由 32 kB 调到 41 kB：新增场所外壳、分块生成和远景楼面，只在点击漫游后下载
+// 铺到市集和市政区时调到 42 kB：新增城区切换和城区以外的地面改写
+// 人物素材读取拆成与室内共用的分块，分开压缩多出约 0.5 kB，调到 42.3 kB
+// 城区外楼面的窗内与店内纵深、窗框线脚和中心区接入，实测约 1.8 kB
+const streetDepthBudget = 2_100;
+// 外城：紧凑计划还原、城区切换与铺地拼接、分块零件和新车型约 1.8 kB，远楼夜窗约 2.7 kB
+const outerCityBudget = 5_100;
+budget('漫游街景分块', related(streets, [...initial, ...mapFiles, ...related(roaming)]), 42_300 + streetDepthBudget + outerCityBudget);
+
+// 真人球员、满座看台和写实草皮只在进入比赛场后下载。
+const match = 'src/render/match/index.js';
+assert.ok(manifest[match]?.isDynamicEntry && manifest['index.html'].dynamicImports?.includes(match), '比赛场必须按需加载写实层');
+assert.ok(!mapFiles.includes(manifest[match].file) && !initial.includes(manifest[match].file), '首包和地图不得预载比赛场写实层');
+budget('比赛场写实层分块', related(match, [...initial, ...mapFiles]), 16_000);
 
 // 题图界面由地图、关于和漫游共享，WebP 作为独立静态文件在交互后请求。
 const storyChunk = Object.values(manifest).find(asset => asset.name === 'story-art' && asset.file.endsWith('.js'));
@@ -275,6 +308,19 @@ const mint = 'src/venue/mint/index.js';
 assert.ok(interiors.includes(mint), '造币厂应按需加载');
 assert.ok(!initial.includes(manifest[mint].file), '造币厂分块不能进入首包依赖');
 const registryFiles = related(registry, initial);
+// 室内写实层在进入场所后才下载，低画质和触屏设备不加载
+const realism = 'src/venue/realism/index.js';
+assert.ok(manifest[realism]?.isDynamicEntry, '室内写实层必须按需加载');
+for (const files of [initial, mapFiles, registryFiles]) assert.ok(!files.includes(manifest[realism].file), '首包、地图和场所入口不得预载室内写实层');
+// 跨链桥交易车辆换成车模，实测约 0.3 kB
+const bridgeFleetBudget = 500;
+// 背景图可放在真实距离，水面被前景挡住处改取背景图
+const farBackdropBudget = 150;
+// 车模与小游戏写实背景共用，拆成独立分块后压缩率略降，实测约 0.8 kB
+const sharedCarsBudget = 850;
+// 铸币厂、售货机巷和邮局推近机位的侧图取色，加入后整层实测 18.16 kB
+const sideViewBudget = 900;
+budget('室内写实层分块', related(realism, [...initial, ...mapFiles, ...registryFiles]), 16_000 + bridgeFleetBudget + farBackdropBudget + sharedCarsBudget + sideViewBudget);
 const facilityEntry = group => 'src/venue/fixed-facilities/' + group + '.js';
 for (const group of new Set(Object.values(fixedFacilityGroup))) {
   const entry = facilityEntry(group);
@@ -290,6 +336,8 @@ const facilityBudget = 4_000;
 const recentVenueBudget = 1200;
 // 二期增加桌面接续、造币厂原因补查和共用的静默回放处理。
 const extendedRecentVenueBudget = 450;
+// 共用工厂增加室内写实层的加载、更新和统计入口，人物层交出角色列表，合计约 0.3 kB
+const realismHookBudget = 300;
 // 跨时段回放和流水分组共用约 1 kB gzip，滚动样式随场所一起加载。
 const carryoverVenueBudget = 1_200;
 // 关注回顾复用请求超时工具，公共分块重排使造币厂依赖增加约 0.21 kB gzip。
@@ -297,12 +345,12 @@ const watchSharedChunkBudget = 250;
 const mintFacilityBudget = 2_000;
 // 详情卡的录制事件元数据为共用代码，场所内仍按录制参数启用。
 const promoCaptureDetailBudget = 75;
-budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + carryoverVenueBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget + promoCaptureHintBudget + promoCaptureDetailBudget);
+budget('造币厂及所需分块', venueFiles(mint), 80_800 + recentVenueBudget + extendedRecentVenueBudget + carryoverVenueBudget + realismHookBudget + watchSharedChunkBudget + mintFacilityBudget + facilityBudget + promoCaptureHintBudget + promoCaptureDetailBudget);
 const bridge = 'src/venue/bridge/index.js';
 assert.ok(interiors.includes(bridge), '跨链桥应按需加载');
 assert.ok(!initial.includes(manifest[bridge].file), '跨链桥分块不能进入首包依赖');
 budget('跨链桥入口与样式', [manifest[bridge].file, ...(manifest[bridge].css ?? [])], 80_000);
-budget('跨链桥及所需分块', venueFiles(bridge), 80_000 + carryoverVenueBudget);
+budget('跨链桥及所需分块', venueFiles(bridge), 80_000 + carryoverVenueBudget + realismHookBudget);
 const lighthouse = 'src/venue/lighthouse/index.js';
 assert.ok(interiors.includes(lighthouse), '灯塔应按需加载');
 assert.ok(!initial.includes(manifest[lighthouse].file), '灯塔不能进入首包依赖');
@@ -311,7 +359,7 @@ assert.ok(manifest[lighthouse].dynamicImports?.includes(flow), '落点流向图�
 // 注册入口的动态分支属于各个场所。这里只递归跟随灯塔自身和它的依赖。
 const lighthouseFiles = related(lighthouse, initial, { followDynamic: key => key !== registry });
 // 每新增一个场所，共享注册表与城市文案都会略增；12-09 加入发射台后由 80 kB 调到 82 kB。
-budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles, ...facilityFiles('lighthouse')])], 82_000 + facilityBudget + carryoverVenueBudget);
+budget('灯塔及深挖所需分块', [...new Set([...registryFiles, ...lighthouseFiles, ...facilityFiles('lighthouse')])], 82_000 + facilityBudget + carryoverVenueBudget + realismHookBudget);
 const vending = 'src/venue/vending/index.js';
 assert.ok(interiors.includes(vending), '售货机巷应按需加载');
 assert.ok(!initial.includes(manifest[vending].file), '售货机巷不能进入首包依赖');
@@ -333,7 +381,9 @@ assert.ok(!initial.includes(manifest[vault].file), '金库不能进入首包依�
 export const vaultGzip = budget('金库入口与样式', [manifest[vault].file, ...(manifest[vault].css ?? [])], 80_000);
 // 高厅、保险柜墙与延长的运钞通道只随金库入场加载。
 const vaultHallBudget = 350;
-export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget + vaultHallBudget + carryoverVenueBudget);
+// 倒影组件改与小游戏共用独立分块，压缩损耗实测约 0.1 kB
+const sharedReflectorBudget = 150;
+export const vaultWithDependenciesGzip = budget('金库及所需分块', venueFiles(vault), 80_000 + facilityBudget + vaultHallBudget + carryoverVenueBudget + realismHookBudget + sharedReflectorBudget);
 export const beforeVaultGzip = 206_248;
 log('金库变更的首包增量 ' + (initialGzip - beforeVaultGzip) + ' B gzip');
 
@@ -345,7 +395,7 @@ for (const [id, label] of [['bazaar', '夜市'], ['keys', '钥匙铺']]) {
   assert.ok(!initial.includes(manifest[entry].file), label + '不能进入首包依赖');
   const entryBytes = budget(label + '入口与样式', [manifest[entry].file, ...(manifest[entry].css ?? [])], 80_000);
   const files = [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])];
-  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000 + facilityBudget + carryoverVenueBudget);
+  const withDependenciesBytes = budget(label + '及所需分块', files, 80_000 + facilityBudget + carryoverVenueBudget + realismHookBudget);
   marketGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -413,7 +463,7 @@ for (const [id, label] of [['gold', '金店'], ['apartments', '公寓楼'], ['ex
   const withDependenciesBytes = budget(label + '及所需分块',
     [...new Set([...venueFiles(entry), ...related(liveQuery, initial)])],
     (id === 'exchange' ? 82_800 + recentVenueBudget + extendedRecentVenueBudget + exchangeLanguageBudget + exchangeHallBudget : 80_000) +
-      (id === 'apartments' ? 0 : facilityBudget) + (id === 'gold' ? goldHallBudget : 0) + carryoverVenueBudget);
+      (id === 'apartments' ? 0 : facilityBudget) + (id === 'gold' ? goldHallBudget : 0) + carryoverVenueBudget + realismHookBudget);
   if (id !== 'exchange') goldApartmentsGzip[id] = { entryBytes, withDependenciesBytes };
 }
 
@@ -453,7 +503,7 @@ log('游戏厅首包增量 ' + (initialGzip - beforeArcadeGzip) + ' B gzip');
 // 第 2 轮 A 批增加共享的覆盖状态和抽样入口，单独约束本轮增量。
 const beforeReviewRound2Gzip = 208_461;
 // 链上扩展的常驻外壳另记在 onchainShellJsBudget；da781b7 用当前工具链复测已是 1,284 B，比原上限多出 34 B 的工具链漂移一并计入。
-assert.ok(initialGzip - beforeReviewRound2Gzip <= 500 + hudHideJsBudget + 34 + onchainShellJsBudget + xmasShellBudget,
+assert.ok(initialGzip - beforeReviewRound2Gzip <= 500 + hudHideJsBudget + 34 + onchainShellJsBudget + xmasShellBudget + matchShellTotalBudget,
   '第 2 轮 A 批至 HUD 折叠及链上扩展外壳的首包增量超出预算');
 log('第 2 轮 A 批至 HUD 折叠的首包增量 ' + (initialGzip - beforeReviewRound2Gzip) + ' B gzip');
 budget('游戏厅入口与样式', [manifest[arcade].file, ...(manifest[arcade].css ?? [])], 60_000);
@@ -520,8 +570,18 @@ for (const entry of ['index.html', cityEntry, 'src/city/bus.js', registry, arcad
 assert.ok(standalone[bridgeHold]?.isDynamicEntry && !standaloneInitial.includes(standalone[bridgeHold].file),
   '守桥人独立游戏页应按需加载');
 // 夜行怪的实例化造型、威胁提示与固定步长插值计入守桥人按需预算（约增 1.4 kB，另留约 0.5 kB 余量）；独立页含共享 Three.js。
-budget('守桥人城市按需分块', related(bridgeHold, initial), 31_400);
-budget('守桥人独立页按需分块', related(bridgeHold, standaloneInitial, { entries: standalone }), 160_400);
+// 写实背景的加载入口约 0.5 kB；独立页共享的 Three.js 另含车模加载所需的类，约 11 kB。
+const nightLoaderBudget = 600, nightThreeBudget = 11_200;
+budget('守桥人城市按需分块', related(bridgeHold, initial), 31_400 + nightLoaderBudget);
+budget('守桥人独立页按需分块', related(bridgeHold, standaloneInitial, { entries: standalone }), 160_400 + nightLoaderBudget + nightThreeBudget);
+
+// 四个小游戏共用的写实背景：开局之后才下载，不进入任何静态依赖。
+const gameNight = 'src/minigames/shared/night/index.js';
+assert.ok(manifest[gameNight]?.isDynamicEntry && standalone[gameNight]?.isDynamicEntry, '小游戏写实背景应按需加载');
+for (const entry of ['index.html', cityEntry, arcade, sorter, beat, orbit, bridgeHold]) {
+  assert.ok(!related(entry).includes(manifest[gameNight].file), '小游戏写实背景进入了 ' + entry + ' 的静态依赖');
+}
+budget('小游戏写实背景按需分块', related(gameNight, initial), 40_000);
 
 const agents = 'src/venue/agents/index.js';
 assert.ok(interiors.includes(agents) && manifest[agents]?.isDynamicEntry, '事务所应按需加载');
@@ -615,7 +675,7 @@ const cityBootJsBudget = 250;
 // 关注地址只有存储探测、路由与按需入口常驻应用首包。
 const watchShellJsBudget = 550;
 assert.ok(initialGzip - 198_412 <= 800 + lookupLegendBudget + lookupEntryShellBudget + recentInitialBudget
-  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget + watchShellJsBudget + roamSharedThreeBudget + xmasShellBudget, '放映厅路由、地址工具、十六进制组件与首屏交接使首包增量超出预算');
+  + lookupDetailJsBudget + compactHexJsBudget + cityBootJsBudget + watchShellJsBudget + roamSharedThreeBudget + xmasShellBudget + matchShellTotalBudget, '放映厅路由、地址工具、十六进制组件与首屏交接使首包增量超出预算');
 log('放映厅首包增量 ' + (initialGzip - 198_412) + ' B gzip');
 
 // 计入地图加载时的全部静态 JS，并为地图专用的港湾与市集立面着色器留 2 kB。
@@ -628,7 +688,7 @@ assert.ok(scheduler?.isDynamicEntry && !mapLoaded.has(scheduler.file), '调度�
 budget('场所预取调度器与清单', [scheduler.file, venueAssetFile], 3_000);
 for (const entry of interiors) {
   const id = entry.match(/^src\/venue\/([^/]+)\/index\.js$/)?.[1];
-  if (!id) continue;
+  if (!id || entry === realism) continue; // 写实层由各场所共用，进场后才下载，不参与预取
   const files = prefetchAssets[id];
   assert.ok(files?.includes(manifest[entry].file), '预取清单缺少 ' + id + ' 的入口分块');
   const expected = venueFiles(entry).filter(file => !mapLoaded.has(file));
@@ -655,10 +715,12 @@ const weatherCityBudget = 1_450;
 const financeLandmarkBudget = 850;
 // 仅计入题图共用脚本及地图接线，图片字节单独核对；节日季 28 号题图数据与开屏暖光底图另加约 100 B。
 const storyArtMapBudget = 2_500 + 100;
+// 俯瞰写实层只有加载、等待首帧和释放三处接线随地图交付，实测约 160 B gzip。
+const skylineWiringBudget = 300;
 const mapInitialGzip = budget('地图静态 JavaScript', mapInitial.filter(file => file.endsWith('.js')),
-  307_430 + 5_000 + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget + venuePrefetchWiringBudget
+  307_430 + 5_000 + stadiumCloseupBudget + cinemaExteriorBudget + harbourSkylineBudget + 2_000 + exteriorAtmosphereBudget + venuePrefetchWiringBudget
     + exteriorFacadeBudget + exteriorReflectionBudget + ambientTrafficBudget + cityLookBudget + cityRooftopBudget + groundAccentsBudget
-    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget + storyArtMapBudget + idleOrbitMapBudget + promoCaptureShellBudget + xmasMapBudget + xmasShellBudget);
+    + venueDetailBudget + landmarkExteriorBudget + secondLandmarkExteriorBudget + harborMarketLandmarkBudget + civicLandmarkBudget + dockYardBudget + lookupEntryCityBudget + lookupEntryShellBudget + recentCityBudget + recentInitialBudget + lookupDetailJsBudget + retentionMapBudget + ambientHintBudget + cinemaCatalogBudget + citySpectacleBudget + exchangeFxCityBudget + exchangeExteriorBudget + venueSitesBudget + roamingRoadBudget + roamSharedThreeBudget + chaseCityBudget + rewindCityBudget + weatherCityBudget + weatherMaterialBudget + cityGuideBudget + financeLandmarkBudget + financeExteriorRoundTwoBudget + councilExteriorBudget + storyArtMapBudget + idleOrbitMapBudget + promoCaptureShellBudget + xmasMapBudget + xmasShellBudget + skylineWiringBudget + matchShellTotalBudget);
 log('放映厅地图增量 ' + (mapInitialGzip - 307_430) + ' B gzip');
 
 const bootHtml = readFileSync(new URL('index.html', dist), 'utf8');

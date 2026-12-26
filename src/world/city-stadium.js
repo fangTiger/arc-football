@@ -84,6 +84,25 @@ const SKIN_FRAG = `uniform float uT, uK; uniform vec4 uWave; uniform vec3 uWaveC
     float ga = fract(a * 84.8 / 5. / 1.), gw = fwidth(a * 84.8 / 5.);
     float hall = 1. - smoothstep(3.9, 4.3, vP.y);
     vec3 hc = vec3(1., .78, .52) * .55 * mix(smoothstep(.0, .06 + gw, ga) * (1. - smoothstep(.9 - gw, .96, ga)), .85, smoothstep(.3, .8, gw));
+    // 近景：单元内有灯腔、膜面缝线和钢框，逐格明暗不同；首层大厅透出楼板和人影。远处不生效
+    float near = 1. - smoothstep(.05, .15, fw);
+    if (near > 0.) {
+      float up = (f.x + 1. - f.y) * .5, side = f.x + f.y - 1.;
+      float lamp = exp(-up * up * 7.) * .75 + exp(-(1. - up) * (1. - up) * 20.) * .22 + .16;
+      float weave = .93 + .07 * sin((f.x - f.y) * 150.) * (1. - smoothstep(.004, .012, fw));
+      float seam = smoothstep(.0, .012 + fw * .5, abs(side));
+      vec3 cellCol = mix(vec3(.30, .56, .92), vec3(.78, .90, 1.), lamp) * lamp * (.55 + .6 * r) * weave * mix(.72, 1., seam);
+      cellCol += uWaveC * clamp(w, 0., 1.) * .8;
+      float frame = 1. - smoothstep(.055, .055 + fw, e), ridge = 1. - smoothstep(0., .022 + fw, e);
+      vec3 steel = vec3(.045, .052, .065) + vec3(.16, .19, .24) * ridge * (.35 + .65 * smoothstep(4., 26., vP.y));
+      col = mix(col, mix(cellCol, steel, frame), near);
+      float hx = a * 84.8, hy = vP.y;
+      float person = hh(vec2(floor(hx / 1.3), 3.)) < .38 ? 1. : 0.;
+      vec2 q = vec2((fract(hx / 1.3) - .5) * 1.3, hy - .7);
+      float body = max(1. - smoothstep(.10, .13, length(q - vec2(0., 1.55))), (1. - smoothstep(.2, .24, abs(q.x))) * (1. - smoothstep(1.36, 1.42, q.y)));
+      float glassy = .45 + .55 * smoothstep(.6, 3.6, hy) + .5 * exp(-abs(hy - 3.3) * 6.);
+      hc = mix(hc, hc * glassy * (1. - .8 * body * person) * (.7 + .5 * hh(vec2(floor(ga * 84.8 + a * 17.), 9.)) * .5), near);
+    }
     col = mix(col, hc, hall) * step(.6, vP.y);
     col *= 1. - .85 * smoothstep(29.6, 30.1, vP.y);
     gl_FragColor = vec4(col * uK, 1.);
@@ -106,7 +125,36 @@ const BOWL_FRAG = `uniform float uK;
       vec3 avg = euro ? vec3(.38, .45, .7) : vec3(.42, .42, .4);
       col = mix(cl * (.75 + .25 * q), avg, smoothstep(.35, 1.1, fw));
       float fy = fract((vP.y - 1.4) / 2.1), lw = fwidth((vP.y - 1.4) / 2.1);
-      col += vec3(.5, .55, .6) * (1. - smoothstep(0., .05 + lw, fy)) * .5;
+      // 近景：立面上按座位画坐着的人（前后两排），踏面是混凝土。远处仍是衣色噪声
+      float near = 1. - smoothstep(.10, .28, fw);
+      if (near > 0.) {
+        vec3 face = normalize(cross(dFdx(vP), dFdy(vP)));
+        vec3 crowd = vec3(.10, .11, .13) * (.6 + .6 * fy);
+        if (abs(face.y) > .5) crowd = vec3(.17, .17, .18) * (.7 + .3 * hh(floor(vP.xz * 3.)));
+        else for (int k = 0; k < 2; k++) {
+          float back = k == 0 ? 1. : 0., su = seatU + back * .5;
+          vec2 cid = vec2(floor(su), tier * 7. + back * 3.);
+          float h1 = hh(cid), h2 = hh(cid + 5.3), h3 = hh(cid + 11.7);
+          vec2 q = vec2((fract(su) - .5) * .6 + (h2 - .5) * .10, fy * 2.1 - back * .72 - (h1 - .5) * .12);
+          float aa = fwidth(vP.y) + .012;
+          // 座椅靠背
+          float chair = (1. - smoothstep(.22, .22 + aa, abs(q.x))) * step(.12, q.y) * (1. - smoothstep(.62, .62 + aa, q.y));
+          crowd = mix(crowd, vec3(.05, .09, .17), chair);
+          if (h1 < .1) continue;
+          vec3 cloth = h3 < .20 ? vec3(.05, .055, .07) : h3 < .36 ? vec3(.10, .13, .22) : h3 < .5 ? vec3(.30, .28, .25) : h3 < .62 ? vec3(.55, .54, .52) : h3 < .74 ? vec3(.08, .34, .32) : h3 < .86 ? vec3(.52, .24, .08) : vec3(.30, .07, .07);
+          if (euro) cloth = h3 < .55 ? vec3(.08, .15, .44) : vec3(.58, .42, .12);
+          vec3 skinTone = mix(vec3(.62, .42, .31), vec3(.24, .14, .09), h2 * h2);
+          float wide = .205 - .10 * smoothstep(.62, .86, q.y);
+          float torso = (1. - smoothstep(wide, wide + aa, abs(q.x))) * step(.05, q.y) * (1. - smoothstep(.84, .84 + aa, q.y));
+          vec2 hd = (q - vec2(0., .98)) / vec2(.088, .118);
+          float head = 1. - smoothstep(1., 1. + aa * 9., length(hd));
+          float roundness = .62 + .38 * (1. - abs(q.x) / .22);
+          crowd = mix(crowd, cloth * roundness * (.55 + .55 * smoothstep(.1, .85, q.y)), torso);
+          crowd = mix(crowd, hd.y > .25 + .3 * h1 ? mix(vec3(.02, .017, .015), vec3(.2, .13, .07), step(.8, h2)) : skinTone * (.8 + .3 * hd.x), head);
+        }
+        col = mix(col, crowd * 1.55, near); lw += near * 9.;
+      }
+      col += vec3(.5, .55, .6) * (1. - smoothstep(0., .05 + lw, fy)) * .5 * (1. - near);
       col *= uK;
     }
     gl_FragColor = vec4(col, 1.);
@@ -135,10 +183,34 @@ export function buildStadium() {
   const keep = (m) => { m.userData.dynamic = true; return m; }; // 着色器网格不参与合批（片元里用局部坐标）
   // 草皮：不受光照的高饱和草色（场灯下的转播色），白线随草皮一起亮
   const pitchMat = new THREE.MeshBasicMaterial({ map: pitchTex(), color: new THREE.Color(1, 1, 1), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  // 贴近地面时压住远景用的双倍亮度，并加草叶明暗；离地 22 米以上与原画面一致
+  const pitchLow = { value: 0 };
+  pitchMat.onBeforeCompile = shader => {
+    shader.uniforms.uPitchLow = pitchLow;
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec2 vPitch;\nvoid main() {\n  vPitch = position.xy;');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec2 vPitch; uniform float uPitchLow;
+      float ph(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(ph(i), ph(i + vec2(1., 0.)), f.x), mix(ph(i + vec2(0., 1.)), ph(i + 1.), f.x), f.y); }
+      void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+      if (uPitchLow > .001) {
+        float px = length(fwidth(vPitch));
+        float blade = mix(pn(vPitch * vec2(46., 15.)), .5, smoothstep(.02, .07, px)), clump = mix(pn(vPitch * 5.), .5, smoothstep(.1, .4, px));
+        vec3 grass = diffuseColor.rgb, grey = vec3(dot(grass, vec3(.3, .6, .1)));
+        grass = mix(grey, grass, .72) * vec3(.95, .80, .74) * (.17 + .21 * blade + .14 * clump + .08 * pn(vPitch * .22));
+        diffuseColor.rgb = mix(diffuseColor.rgb, grass, uPitchLow);
+      }`);
+  };
+  pitchMat.customProgramCacheKey = () => 'city-pitch-1';
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(112, 76), pitchMat);
+  // 草皮为避免远处闪烁垫高了 1.6 米，镜头贴地时降到路面高度，车辆才不会陷进草里
+  const settle = (mesh, high, low) => { mesh.onBeforeRender = (renderer, scene, view) => {
+    pitchLow.value = 1 - THREE.MathUtils.smoothstep(view.position.y, 8, 22);
+    mesh.matrixWorld.elements[13] = group.matrixWorld.elements[13] + high + (low - high) * pitchLow.value;
+  }; };
+  settle(pitch, 1.6, .62);
   pitch.rotation.x = -Math.PI / 2; pitch.position.y = 1.6; group.add(keep(pitch)); // 地面在 .4、广场铺装在 .55、草皮外圈在 1.0：远看深度精度约 0.2 米，层间距要大于它（否则 z-fighting 出放射状碎纹）
   const apron = new THREE.Mesh(disk(51, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color('#1d5a26').multiplyScalar(.55) }));
-  apron.rotation.x = -Math.PI / 2; apron.scale.set(SX, 1, 1); apron.position.y = 1; group.add(apron);
+  apron.rotation.x = -Math.PI / 2; apron.scale.set(SX, 1, 1); apron.position.y = 1; settle(apron, 1, .57); group.add(keep(apron));
   // 阶梯看台（车削后拉成椭圆）
   const prof = [new THREE.Vector2(50, 0), new THREE.Vector2(50, 1.4)];
   for (let i = 0; i < 9; i++) { const rr = 50 + i * 2.8, y = 1.4 + i * 2.1; prof.push(new THREE.Vector2(rr + 2.8, y), new THREE.Vector2(rr + 2.8, y + 2.1)); }
@@ -205,19 +277,20 @@ export function buildStadium() {
   }
   // 碗口光穹（v8）：一只加色半球，场灯把碗口上方的空气照成柔和冷白——越低越亮、正对镜头的部分最厚
   const domeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uCityFog: fogDensity, uK: { value: .8 }, uC: { value: new THREE.Color('#cfe4ff') }, uO: { value: new THREE.Vector3() } },
+    uniforms: { uCityFog: fogDensity, uK: { value: .8 }, uF: { value: 1 }, uC: { value: new THREE.Color('#cfe4ff') }, uO: { value: new THREE.Vector3() } },
     vertexShader: `varying vec3 vN, vV, vW; varying float vH, vT;
       ${HFOG_GLSL}
       void main(){ vH = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -mv.xyz; vW = (modelMatrix * vec4(position, 1.)).xyz; vT = hFogT(vW); gl_Position = projectionMatrix * mv; }`,
     // v8.1：视线若穿过碗口（与碗口平面的交点落在开口椭圆内），光雾压到 25%——草皮和看台保持清楚，光雾只在顶棚外沿和碗口上方显出来
-    fragmentShader: `uniform float uK; uniform vec3 uC; uniform vec3 uO; varying vec3 vN, vV, vW; varying float vH, vT;
+    fragmentShader: `uniform float uK, uF; uniform vec3 uC; uniform vec3 uO; varying vec3 vN, vV, vW; varying float vH, vT;
       void main(){ vec3 rd = vW - cameraPosition; float t = (uO.y + 24. - cameraPosition.y) / min(rd.y, -1e-3); vec2 q = (cameraPosition.xz + rd.xz * t - uO.xz) / vec2(${(60 * SX).toFixed(1)}, 60.);
         float hole = mix(.25, 1., smoothstep(.85, 1.15, length(q))) * mix(.3, 1., smoothstep(500., 1600., length(cameraPosition - uO)));
         float th = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0., 1.), 1.4) * hole, h = smoothstep(0., .22, vH) * pow(1. - clamp(vH, 0., 1.), 1.5) * 1.6;
-        gl_FragColor = vec4(uC * th * h * uK * vT, 1.); }` });
+        gl_FragColor = vec4(uC * th * h * uK * uF * vT, 1.); }` });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeM);
   dome.scale.set(70 * SX, 130, 70); dome.position.y = 22; dome.userData.dynamic = true; dome.userData.bigGlow = true; dome.renderOrder = 3; dyn.add(dome);
-  dome.onBeforeRender = () => domeM.uniforms.uO.value.setFromMatrixPosition(group.matrixWorld);
+  // 贴地看时半球会露出轮廓，像一只罩子，因此镜头降到 160 米以下逐渐隐去
+  dome.onBeforeRender = (rd, s, cam) => { domeM.uniforms.uF.value = Math.min(1, Math.max(0, cam.position.y / 120 - .35)); domeM.uniforms.uO.value.setFromMatrixPosition(group.matrixWorld); };
   // 大额事件：全息事件环（单圈金色细环自体育场上空扩散，约 1.8 秒淡出）
   const ringM = new THREE.MeshBasicMaterial({ color: new THREE.Color(C.gold).multiplyScalar(1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const holo = new THREE.Mesh(torus(1, .004, 4, 256), ringM); holo.rotation.x = Math.PI / 2; holo.position.y = 58; dyn.add(holo);

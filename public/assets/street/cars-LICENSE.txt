@@ -1,0 +1,8 @@
+Vehicle models from Gazebo Fuel (https://app.gazebosim.org), merged into one file, recoloured and rescaled.
+The canopy of TruckDelivery was removed and a rear cab window added; an unmarked copy of Ambulance serves as the armoured van.
+
+CC0 1.0: Hatchback, SUV, Pickup, Prius Hybrid, Bus, Ambulance, Fire truck (OpenRobotics)
+
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+  TruckBox       by Roselle Carmen, OpenRobotics
+  TruckDelivery  by Roselle Carmen, OpenRobotics

@@ -247,6 +247,8 @@ export function createPlayers(scene, ownGeometry = false) {
   return {
     setQuality(level) { shadows.visible = level !== 'low'; },
     get stats() { return { playerParts: Object.keys(inst).length + 2, floodShadows: shadows.visible, playerTriangles: Object.values(inst).reduce((n, I) => n + (I.mesh.geometry.index?.count ?? I.mesh.geometry.attributes.position.count) / 3 * I.mesh.count, 0) + N * 82 }; },
+    /** 人偶部件与脚下光环，写实层接管时隐藏或调暗。 */
+    bodies: Object.values(inst).map(({ mesh }) => mesh), rings, shadows,
     players, pos, update, kick, dive, runTo, celebrate, select,
     flash(t, i) { players[t][i].glow = 1; },
     resetPositions() { for (const team of players) for (const p of team) { p.root.position.set(p.base.x, 0, p.base.y); p.vel.set(0, 0); p.override = null; p.celebrate = 0; p.act = null; } },

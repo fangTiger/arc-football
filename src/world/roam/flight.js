@@ -24,9 +24,10 @@ function obstaclesFor(lots) {
       for (let cz = Math.floor(minZ / CELL); cz <= Math.floor(maxZ / CELL); cz++) f(key(cx, cz));
     }
   };
-  for (const { x, z, w, d, h, rot = 0, y = 0 } of lots) {
+  for (const lot of lots) {
+    const { x, z, w, d, h, rot = 0, y = 0 } = lot;
     if (!(w > 0 && d > 0 && h > 0)) continue;
-    const b = { x, z, w: w / 2, d: d / 2, low: y, high: y + h, c: Math.cos(rot), s: Math.sin(rot) };
+    const b = { x, z, w: w / 2, d: d / 2, low: y, high: y + h, c: Math.cos(rot), s: Math.sin(rot), lot };
     const rx = Math.abs(b.c) * b.w + Math.abs(b.s) * b.d + BODY_RADIUS;
     const rz = Math.abs(b.s) * b.w + Math.abs(b.c) * b.d + BODY_RADIUS;
     visit(x - rx, z - rz, x + rx, z + rz, k => {
@@ -37,7 +38,7 @@ function obstaclesFor(lots) {
   return (a, b) => {
     const matches = new Set();
     visit(Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2]), k => {
-      for (const box of cells.get(k) ?? []) matches.add(box);
+      for (const box of cells.get(k) ?? []) if (!box.lot.gone) matches.add(box); // 街景收起后补建楼不再挡路
     });
     return matches;
   };

@@ -60,6 +60,10 @@ export function applyHeightFog(scene) {
       vec3 fogTint = fogColor;
     #endif
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, fogFactor);
+    #ifdef NIGHT_GLOW
+      // 窗灯比楼体更能穿透雾气
+      gl_FragColor.rgb += NIGHT_GLOW * (pow(max(1. - fogFactor, 0.), .42) - 1. + fogFactor);
+    #endif
   #endif`;
   scene.traverse(object => {
     for (const material of [].concat(object.material ?? [])) {

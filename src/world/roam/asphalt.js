@@ -2,7 +2,8 @@ import { RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
 
 const SURFACE_HOOK = '// ROAM_ROAD_SURFACE';
 
-const wetSurface = `
+const wetSurface = road => `
+  ${road?.head ?? ''}
   uniform sampler2D uR4Asphalt, uR4AsphaltNormal, uR4AsphaltRough;
   uniform sampler2D uRoamMirror;
   uniform mat4 uRoamMirrorMatrix;
@@ -32,7 +33,8 @@ const wetSurface = `
     float wet = smoothstep(.23, .76, water);
     float grit = 1. - smoothstep(.48, 1.7, max(fwidth(p.x), fwidth(p.y)));
     vec3 paved = cityColor * mix(.56, .73, roughness) + albedo * (vec3(.27, .31, .37) + 1.12 * pool);
-    paved += roamLampSpill(p);
+    ${road?.light ?? ''}
+    paved += roamLampSpill(p)${road ? ' * vec3(1., .12, .12)' : ''};
     if (uRoamMirrorReady > .5 && range < 91. && abs(worldPoint.y - uRoamMirrorHeight) < .32) {
       // 用同一次镜像渲染的投影矩阵。仅在基准路面取样，避免跨层路段串色。
       vec4 projected = uRoamMirrorMatrix * vec4(worldPoint.x, uRoamMirrorHeight, worldPoint.z, 1.);
@@ -42,7 +44,7 @@ const wetSurface = `
         vec2 limits = min(uv, 1. - uv);
         float edge = smoothstep(.012, .082, min(limits.x, limits.y));
         if (edge > 0.) {
-          vec3 mirror = texture2D(uRoamMirror, uv).rgb;
+          ${road?.mirror ?? 'vec3 mirror = texture2D(uRoamMirror, uv).rgb;'}
           float grazing = 1. - abs(normalize(cameraPosition - worldPoint).y);
           float fresnel = mix(.33, .81, pow(grazing, 3.));
           float amount = edge * (1. - smoothstep(50., 91., range)) * mix(.31, .92, wet)
@@ -75,21 +77,22 @@ export async function loadRoamAsphalt() {
   const point = new Vector2(), forward = new Vector2();
   let restore;
   return {
-    mount(roadMesh, mirror) {
+    mount(roadMesh, mirror, streets) {
       const material = roadMesh.material;
       const prepare = material.onBeforeCompile, cacheKey = material.customProgramCacheKey;
       const priorKey = cacheKey.call(material);
       const uniforms = {
         uR4Asphalt: { value: map }, uR4AsphaltNormal: { value: normalMap }, uR4AsphaltRough: { value: roughnessMap },
-        uR4RoadCenter: { value: point }, uR4Forward: { value: forward }, ...mirror,
+        uR4RoadCenter: { value: point }, uR4Forward: { value: forward }, ...mirror, ...streets?.uniforms,
       };
       material.onBeforeCompile = function(shader, renderer) {
         prepare.call(this, shader, renderer);
         Object.assign(shader.uniforms, uniforms);
-        shader.fragmentShader = wetSurface + shader.fragmentShader.replace(SURFACE_HOOK,
-          'if (deck < .5 && surface > .02) c = mix(c, roamWetSurface(c, vW, pool), surface);');
+        shader.fragmentShader = wetSurface(streets?.road) + shader.fragmentShader.replace(SURFACE_HOOK,
+          (streets?.road.mask ?? '') + 'if (deck < .5 && surface > .02) c = mix(c, roamWetSurface(c, vW, pool), surface);');
+        if (streets) shader.fragmentShader = shader.fragmentShader.replace('gl_FragColor = vec4(c * vD, 1.);', () => streets.road.fog);
       };
-      material.customProgramCacheKey = () => priorKey + ':roam-wet-r4';
+      material.customProgramCacheKey = () => priorKey + ':roam-wet-r10' + (streets ? '-streets' : '');
       material.needsUpdate = true;
       restore = () => {
         material.onBeforeCompile = prepare;

@@ -249,10 +249,12 @@ const lightVertex = `
   varying vec2 vUv;
   varying vec3 vEmissive;
   varying float vReflection;
+  varying vec2 vCarAt;
   void main() {
     vec3 anchor;
     vec2 forward, right, size;
     vehicle(anchor, forward, right, size);
+    vCarAt = aCar.y > 1.5 ? vec2(1e6) : anchor.xz;
     bool reflection = aPart >= 4.;
     bool front = mod(aPart, 2.) < .5;
     float end = front ? 1. : -1.;
@@ -296,6 +298,7 @@ const lightFragment = `
   varying vec2 vUv;
   varying vec3 vEmissive;
   varying float vReflection;
+  varying vec2 vCarAt;
   void main() {
     float r = dot(vUv,vUv);
     float falloff = (1. - smoothstep(.23,1.,r)) * (1. - .43 * r);

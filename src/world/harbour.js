@@ -138,6 +138,8 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
   const low = quality === 'low';
   const groundAt = createSlopeSampler(terrain);
   const roads = northRoads(bridge);
+  // 路灯和车流按城市道路分级：滨海主道最亮，其余沿岸道和街道次之。坡道的灯在下面单独布置
+  const litRoads = roads.map((road, i) => ({ ...road, cls: i === 2 ? 1 : 2 }));
   const [bridgeX] = bridge.pts.at(-1);
   const clump = (x, center, spread) => Math.exp(-(((x - center) / spread) ** 2));
   // 从西向东依次是阶梯冠、斜切冠、尖顶和双柱冠。塔身沿岸线前后错开。
@@ -149,6 +151,8 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
   ];
   const heightScale = x => (.32 + .68 * THREE.MathUtils.smoothstep(x, -3350, -1350))
     * (1 - .18 * THREE.MathUtils.smoothstep(x, -150, 300));
+  // 四座塔不是孤立的：越靠近塔，四周的楼越高，天际线由此逐级升上去
+  const shoulder = (x, room) => towers.reduce((most, [tx, th]) => Math.max(most, th * room * clump(x, tx, 215)), 0);
   const addTower = ({ x, z, w, d, h, rot, style, y }) => {
     const base = { x, z, rot, district: 'harbor' };
     const shaped = r() < .33;
@@ -167,7 +171,7 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
   const sloped = [], crownColors = [null, '#a17ed2', '#59a9b9', '#ba6d99'];
   for (const [i, [x, h, w, setback, crownRatio, tint]] of towers.entries()) {
     const z = northShore(x) - setback, y = northHeight(x, z) - 1;
-    const d = 35 + r() * 6, crown = h * crownRatio, shoulder = y + h - crown;
+    const d = 35 + r() * 6, crown = h * crownRatio, collar = y + h - crown;
     const base = { x, z, rot: 0, district: 'harbor' };
     lots.push({ ...base, y, w, d, h: h - crown, style: 10, occ: .56 });
     lots.push({ ...base, y: y - .4, w: w * 1.16, d: d * 1.14, h: 17, style: 6, occ: .28 });
@@ -178,26 +182,26 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
     const firstAccent = accents.length;
     let beaconX = x, beaconY = y + h;
     if (i === 0) {
-      tier(0, shoulder, w * .86, d * .84, crown * .43, 1);
-      tier(w * .07, shoulder + crown * .43, w * .64, d * .65, crown * .34);
-      tier(w * .13, shoulder + crown * .77, w * .41, d * .48, crown * .23);
+      tier(0, collar, w * .86, d * .84, crown * .43, 1);
+      tier(w * .07, collar + crown * .43, w * .64, d * .65, crown * .34);
+      tier(w * .13, collar + crown * .77, w * .41, d * .48, crown * .23);
       beaconX += w * .13;
     } else if (i === 1) {
       const width = w * .79, depth = d * .79, rise = crown * .74;
-      tier(0, shoulder, w * .92, d * .86, crown - rise, 1);
+      tier(0, collar, w * .92, d * .86, crown - rise, 1);
       sloped.push([x, y + h - rise, z, width, rise, depth, 0, '#343944']);
       accents.push([x, y + h - rise * .35, z, Math.hypot(width, rise * .70), 3.5, depth + 2,
         0, tint, Math.atan2(rise * .70, width)]);
       beaconX += width / 2;
     } else if (i === 2) {
-      tier(0, shoulder, w * .82, d * .83, crown * .68, 1);
-      tier(0, shoulder + crown * .68, w * .46, d * .47, crown * .32);
+      tier(0, collar, w * .82, d * .83, crown * .68, 1);
+      tier(0, collar + crown * .68, w * .46, d * .47, crown * .32);
       spires.push([x, y + h + 21, z, 13, 42, 13, 0, '#777780']);
       beaconY += 42;
     } else {
-      tier(0, shoulder, w * .85, d * .85, crown * .45, 1);
-      tier(-w * .23, shoulder + crown * .45, w * .30, d * .55, crown * .55);
-      tier(w * .23, shoulder + crown * .45, w * .30, d * .55, crown * .43);
+      tier(0, collar, w * .85, d * .85, crown * .45, 1);
+      tier(-w * .23, collar + crown * .45, w * .30, d * .55, crown * .55);
+      tier(w * .23, collar + crown * .45, w * .30, d * .55, crown * .43);
       beaconX -= w * .23;
     }
     if (!low && crownColors[i]) {
@@ -219,7 +223,8 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
       if (row < 2 && towers.some(([tx]) => Math.abs(tx - x) < 43)) continue;
       const density = Math.max(clump(x, -2160, 930), clump(x, -470, 1250), clump(x, 1780, 1150));
       const y = northHeight(x, z) - 1;
-      const h = (24 + (38 + 152 * density) * r() ** 1.46) * heightScale(x);
+      const own = r() ** 1.46;
+      const h = (24 + (38 + 152 * density) * own) * heightScale(x) + shoulder(x, .10 + .36 * own);
       const start = lots.length;
       addTower({ x, y, z, w, d, h, rot: (r() - .5) * .11, style: r() < .69 ? 1 : 0 });
       // 临海塔脚多留一点空隙，沿用原街区的随机序列。
@@ -243,8 +248,9 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
       const density = Math.max(clump(lotX, -2520, 860), clump(lotX, -880, 790),
         clump(lotX, 430, 720), clump(lotX, 1680, 960));
       const infill = r() < .33 + .18 * (1 - density);
-      const h = (infill ? 12 + r() * 24 : 34 + (38 + density * (slender ? 139 : 94)) * r() ** 1.3)
-        * heightScale(lotX);
+      const own = infill ? r() : r() ** 1.3;
+      const h = (infill ? 12 + own * 24 : 34 + (38 + density * (slender ? 139 : 94)) * own) * heightScale(lotX)
+        + (infill ? 0 : shoulder(lotX, .30 * own * (1 - fraction)));
       const y = Math.min(groundAt(lotX, z + d * .46), groundAt(lotX, z)) - 1.5;
       lots.push({ x: lotX, y, z, w, d, h, rot: (r() - .5) * .13, style: !infill && r() < .48 ? 1 : 0,
         district: 'harbor', occ: .42 + r() * .14, atmosphere: .24 + row * .046 });
@@ -339,5 +345,5 @@ export function harbourSkyline(scene, quality, bridge, terrain) {
   batch(scene, 'harbour-sloped-crown', sloped, new THREE.MeshBasicMaterial({ fog: false }),
     prism([[-.5, 0], [.5, 0], [.5, 1], [-.5, .30]], 1).translate(0, 0, -.5));
   batch(scene, 'harbour-spires', spires, new THREE.MeshBasicMaterial({ fog: false }), new THREE.CylinderGeometry(0, .5, 1, 5));
-  return { lots, reflections, roads, lights, beacons };
+  return { lots, reflections, roads, litRoads, lights, beacons };
 }

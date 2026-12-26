@@ -66,7 +66,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   // 季外只有过期清理会用到它。季内的加载失败由下方外景挂载统一处理。
   storageReady.catch(() => {});
   let houseLoading;
-  let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad;
+  let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad, skylineLoad, skyline;
   let festiveEnabled = season.get().enabled, pendingXmasEvents = [];
   const midnightAllowed = () => !motion.matches && !hud?.tv() && !visit?.capture && !visit?.params?.has('tv');
   const canMountXmas = () => world && active && !switching && !loan && season.get().enabled;
@@ -811,7 +811,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     try {
       const { createRoam, loadRoamAssets, warmRoamCity } = await import('../world/roam/index.js');
       if (current !== epoch || request !== navigation || !canStartRoam()) return;
-      assets = await loadRoamAssets();
+      assets = await loadRoamAssets({ streets: !builtLow });
       if (current !== epoch || request !== navigation || !canStartRoam()) return;
       warmRoamCity(scene, camera, engine, world);
       restoreRoamControls = controls.pauseForAmbient();
@@ -921,6 +921,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (rewindFrame) weather.replay(rewindFrame.at);
       window.__debug.weather = weather.force;
     }).catch(error => console.warn('城市天气加载失败：', error));
+    skylineLoad = builtLow ? null : import('../world/skyline/index.js').then(({ createSkyline }) => {
+      if (world === mountedWorld) skyline = createSkyline({ scene, engine, world, roaming: () => roam, lent: () => loan });
+    }).catch(error => console.warn('俯瞰写实层加载失败：', error));
     document.addEventListener('visibilitychange', visibilityChanged);
     motion.addEventListener('change', motionChanged);
     function go(id, opts) {
@@ -1076,6 +1079,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     id: 'map', scene, camera, lowQuality: phone,
     async firstFestiveFrame() {
       const { params } = visit;
+      await skylineLoad;
       if (season.get().enabled) {
         await Promise.all([xmasLoad, weatherLoad]);
         await xmasWarm;
@@ -1219,6 +1223,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       weather?.dispose();
       weather = null;
       delete window.__debug.weather;
+      skyline?.dispose();
+      skyline = null;
       world.appearance.dispose();
       const resources = new Set([world.places.stadium.maskDisk.geometry, world.places.stadium.maskDisk.material]);
       scene.traverse(object => {

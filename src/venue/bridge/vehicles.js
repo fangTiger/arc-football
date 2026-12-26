@@ -95,6 +95,8 @@ export function createVehicleMeshes(scene, limit, { detail = false, headlightPro
   const wheelSegments = headlightProjections ? 8 : 14;
   const bodies = Object.fromEntries(Object.keys(models)
     .map(kind => [kind, batch(model(kind, detail, wheelSegments), paint, limit)]));
+  // 写实层据此换上车模；车身颜色与原来相同
+  for (const [kind, mesh] of Object.entries(bodies)) mesh.userData.vehicle = { kind, color: models[kind].color };
   const cargo = detail && batch(new THREE.BoxGeometry(.60, .39, .55),
     new THREE.MeshStandardMaterial({ color: '#e3ad63', roughness: .75 }), limit * 8);
   const lights = detail && lightDecals(scene, limit * (headlightProjections ? 2 : 4));

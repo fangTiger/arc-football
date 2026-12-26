@@ -39,7 +39,7 @@ export function venueAssetManifest() {
         for (const name of registry?.dynamicImports ?? []) {
           const entry = bundle[name];
           const id = (entry?.facadeModuleId ?? entry?.moduleIds.at(-1))?.match(/\/src\/venue\/([^/]+)\/index\.js$/)?.[1];
-          if (!id) continue;
+          if (!id || id === 'realism') continue; // 写实层进场后才按需下载，不预取
           const group = fixedFacilityGroup[id];
           const facilities = group && bySource('venue/fixed-facilities/' + group + '.js');
           venues[id] = [...files([entry, registry, facilities])].filter(file => !cityFiles.has(file));

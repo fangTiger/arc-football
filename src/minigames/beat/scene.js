@@ -6,6 +6,7 @@ import { canvasTexture, createGlow } from '../../venue/scene-kit.js';
 import { BEAT, CENTER_LANE, LEAD_IN, LANES } from './chart.js';
 import { buildCityscape, createBatch, glowTexture, unitMesh, whaleSilhouette } from './cityscape.js';
 import { keyHints } from './hints.js';
+import { dressNight } from '../shared/night-loader.js';
 
 
 const HIT_Z = 1;
@@ -97,6 +98,7 @@ export function createBeatScene(container, spaceLabel, winter) {
   keyLight.position.set(-6, 8, 6);
   scene.add(keyLight);
   unitMesh(scene, ground, '#131829', 0, -.12, -104, 460, 1, 255);
+  const backdrop = scene.children.filter(object => object.isMesh || object.isPoints || object.isSprite);
   unitMesh(scene, ground, '#c8d9ee', 0, .023, HIT_Z, TRACK_WIDTH + .2, 1, .075);
   const additive = {
     transparent: true,
@@ -113,6 +115,9 @@ export function createBeatScene(container, spaceLabel, winter) {
   const railMap = !low && railTexture();
   const glass = glassTexture();
   const glassMaterial = new THREE.MeshBasicMaterial({ map: glass });
+  const night = dressNight('beat', { renderer, scene, camera, hide: backdrop, high,
+    // 音轨改为半透明玻璃，透出湿路面的倒影
+    onShow() { Object.assign(glassMaterial, { transparent: true, opacity: .74, needsUpdate: true }); } });
   const color = new THREE.Color();
   const white = new THREE.Color('#ffffff');
   const dummy = new THREE.Object3D();
@@ -416,7 +421,8 @@ export function createBeatScene(container, spaceLabel, winter) {
       for (const glow of railGlows) glow.material.opacity = .33 + light * .52;
       renderBeats(quarter, speed);
       const approaching = renderNotes(time, notes, states, reduced, approach, speed);
-      city.update(time, pulse, approaching, reduced, intensity);
+      if (night.active) night.update({ time, pulse: pulse * .6 + intensity * .8, reduced, whale: approaching });
+      else city.update(time, pulse, approaching, reduced, intensity);
       keyHints(notes, states, time, hintUntil, hinted);
       effects(time, pressed, reduced);
       const kick = (time - kickAt) / KICK_TIME;
@@ -428,10 +434,11 @@ export function createBeatScene(container, spaceLabel, winter) {
     stats() {
       if (released) return { ...releasedStats };
       const { render: { calls, triangles }, memory: { geometries, textures } } = renderer.info;
-      return { calls, triangles, geometries, textures };
+      return { calls, triangles, geometries, textures, night: night.active };
     },
     dispose() {
       if (released) return;
+      night.dispose();
       const geometries = new Set(), materials = new Set(), textures = new Set();
       scene.traverse(object => {
         if (object.isInstancedMesh) object.dispose();

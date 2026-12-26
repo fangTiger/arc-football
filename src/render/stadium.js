@@ -120,11 +120,11 @@ export function* buildStadiumInSteps(scene) {
     stripGeos.push(box(len, 0.15, 0.3, 0, backH - 0.6, 4.3, grp));
   }
   for (const [len, x, z, ry, roofed] of [[150, 0, -45, 0, true], [150, 0, 45, Math.PI, false], [96, -66, 0, Math.PI / 2, true], [96, 66, 0, -Math.PI / 2, true]]) { stand(len, x, z, ry, roofed); yield; }
-  for (const [geos, mat, recv] of [[standGeos, standMat, true], [edgeGeos, stepEdgeMat, true], [roofGeos, roofMat, false], [stripGeos, stripMat, false]]) {
-    const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = recv; scene.add(m);
-  }
-  scene.add(new THREE.Mesh(mergeGeometries(seatGeos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 })));
-  const windows = suiteWindows(); scene.add(new THREE.Mesh(mergeGeometries(windowGeos), new THREE.MeshStandardMaterial({ map: windows, emissiveMap: windows, emissive: '#ffffff', emissiveIntensity: .5, roughness: .6 })));
+  const [structure, edges] = [[standGeos, standMat, true], [edgeGeos, stepEdgeMat, true], [roofGeos, roofMat, false], [stripGeos, stripMat, false]].map(([geos, mat, recv]) => {
+    const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = recv; scene.add(m); return m;
+  });
+  const chairs = new THREE.Mesh(mergeGeometries(seatGeos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 })); scene.add(chairs);
+  const suites = suiteWindows(), windows = new THREE.Mesh(mergeGeometries(windowGeos), new THREE.MeshStandardMaterial({ map: suites, emissiveMap: suites, emissive: '#ffffff', emissiveIntensity: .5, roughness: .6 })); scene.add(windows);
   yield;
   // 身体底部从零起，座位仍保持台阶顶面坐标。
   const bodyGeo = new THREE.CapsuleGeometry(.2, .42, 1, 5).translate(0, .41, 0), headGeo = new THREE.IcosahedronGeometry(.13, 0).translate(0, .94, 0);
@@ -189,8 +189,9 @@ export function* buildStadiumInSteps(scene) {
   }
   scene.add(extras, substitutes);
   scene.add(new THREE.Mesh(mergeGeometries(benchGeos), new THREE.MeshStandardMaterial({ color: '#152131', roughness: .7 })));
-  scene.add(new THREE.Mesh(mergeGeometries(coverGeos), new THREE.MeshPhysicalMaterial({ color: '#c4dbea', transparent: true, opacity: .35, transmission: 0, roughness: .25, side: THREE.DoubleSide, depthWrite: false })));
-  scene.add(new THREE.Mesh(mergeGeometries(cameraGeos), new THREE.MeshStandardMaterial({ color: '#090c13' })));
+  const cover = new THREE.MeshPhysicalMaterial({ color: '#c4dbea', transparent: true, opacity: .35, transmission: 0, roughness: .25, side: THREE.DoubleSide, depthWrite: false });
+  scene.add(new THREE.Mesh(mergeGeometries(coverGeos), cover));
+  const cameras = new THREE.Mesh(mergeGeometries(cameraGeos), new THREE.MeshStandardMaterial({ color: '#090c13' })); scene.add(cameras);
 
   yield;
   // ---------- 灯塔 + 光锥 ----------
@@ -235,6 +236,8 @@ export function* buildStadiumInSteps(scene) {
   }
   return {
     seats, led, update, sky, halos, crowd,
+    // 写实层接管或隐藏的部件
+    parts: { surfaces: [pitch, apron, windows], hide: [structure, edges, chairs, extras, substitutes, cameras], key, fill, cover, goalPaint: white, excite: () => excite },
     winterLight(on) {
       key.color.set(on ? '#ffe5bf' : '#f4f6ff');
       fill.color.set(on ? '#e3d7cc' : '#c9d4ff');

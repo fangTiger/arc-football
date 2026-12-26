@@ -19,6 +19,10 @@ export function createCustomers(scene) {
     worker.root.traverse(object => { if (object.isMesh) parts.push(object); });
     return { worker, parts, head: parts.find(part => part.name === 'head') };
   });
+  // 写实层据此换成真人，接管后不再画方块部件
+  const host = new THREE.Group();
+  host.userData.people = pool.map(({ worker }) => ({ root: worker.root, worker: true, actor: {}, slots: [], props: [], held: [], shown: 'wait', visible: false }));
+  scene.add(host);
   const batches = new Map();
   const maxParts = 2 * pool.length;
   const material = new THREE.MeshStandardMaterial({ roughness: .73 });
@@ -81,6 +85,7 @@ export function createCustomers(scene) {
 
   function begin() {
     for (const batch of batches.values()) batch.count = 0;
+    for (const person of host.userData.people) person.visible = false;
     for (const star of stars) star.visible = false;
     for (const label of labels) label.visible = false;
     shadow.count = 0;
@@ -96,7 +101,10 @@ export function createCustomers(scene) {
     worker.update(dt, time, speed, {});
     if (reach) worker.reach(reach);
     root.updateMatrixWorld(true);
-    for (const part of parts) {
+    const person = host.userData.people[runner ? CUSTOMER_LIMIT + index : index];
+    person.visible = true;
+    person.shown = reach ? 'operate' : 'wait';
+    if (!host.userData.taken) for (const part of parts) {
       const batch = batches.get(part.name);
       const n = batch.count++;
       batch.setMatrixAt(n, part.matrixWorld);

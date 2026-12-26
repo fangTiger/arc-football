@@ -201,6 +201,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
     }
     return person;
   });
+  group.userData.people = people; // 写实层据此换成真人
   const props = people.filter(person => person.car);
   const humans = people.filter(person => !person.car);
   const pedestrians = [], seated = [];
@@ -321,6 +322,7 @@ export function createAmbient({ scene, actors, paths = {}, loops = {}, recent = 
         { ballYaw: Math.sin(poseTime * .79) * (action === 'wait' ? .52 : .19) });
       const pose = paused ? 'wait' : action === 'walk' && actor.carrying?.() ? 'carry' : action;
       worker.ambientPose(pose, poseTime, dt);
+      person.shown = pose;
       for (const item of person.held) item.mesh.visible = item.action === pose;
       if (reach) worker.reach(reach, 1);
       // 分拣员伸到格口时放下封套，收手后再从托盘取一封。

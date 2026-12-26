@@ -73,6 +73,10 @@ function buildRoom(renderer, high) {
 
   cylinder(5.11, .45, iron, 5.18, group, 3.5);
   cylinder(3.55, .61, brass, 5.68, group, .25);
+  // 灯室顶内衬：刷漆木板接住桌灯和透镜的暖光，避免头顶一片死黑
+  const lining = new THREE.MeshStandardMaterial({ ...reflective, envMapIntensity: .55, color: '#8a7a64', roughness: .74 });
+  mesh(group, new THREE.CircleGeometry(4.9, 48).rotateX(Math.PI / 2), lining, 0, 4.93, 0);
+  for (const r of [1.6, 3.25]) ring(r, .045, brass, 4.92);
   mesh(group, new THREE.CylinderGeometry(4.93, 4.93, 3.65, 40, 1, true), glass, 0, 2.99, 0).userData.dynamic = true;
   for (const [radius, y, thickness] of [[4.94, 1.12, .065], [4.94, 4.85, .09], [5.04, .42, .055], [5.04, .85, .07]]) {
     ring(radius, thickness, brass, y);

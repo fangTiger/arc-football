@@ -48,6 +48,15 @@ test('四座临海高塔有独立的冠形，观景平台投影落在顶栏下�
   }
 });
 
+test('对岸沿海大道和街道都有路灯分级，四座塔四周的楼高于远离塔的楼', () => {
+  const { lots, roads, litRoads } = skyline('high'), shafts = lots.filter(lot => lot.style === 10);
+  assert.ok(litRoads.length > 50 && litRoads.length <= roads.length);
+  assert.ok(litRoads.every(({ cls, y }) => cls < 3 && y.every(Number.isFinite)) && litRoads.some(({ cls }) => cls === 1));
+  const tallest = near => { const hs = lots.filter(({ x, y, style }) => y < 45 && style < 2 && near(Math.min(...shafts.map(s => Math.abs(s.x - x))))).map(({ h }) => h).sort((a, b) => b - a); return hs[Math.floor(hs.length * .1)]; };
+  assert.ok(tallest(d => d > 45 && d < 220) > tallest(d => d > 600) * 1.15, '塔的四周应逐级升高');
+  assert.ok(shafts.every(({ x, h }) => lots.every(b => b.style > 1 || Math.abs(b.x - x) > 220 || b.h < h * .85)), '四周的楼不能盖过塔');
+});
+
 test('低档保留山脊、静态对岸窗光和靠泊船，省略障碍灯和航行船', () => {
   const low = skyline('low');
   assert.ok(low.lots.length > 0);

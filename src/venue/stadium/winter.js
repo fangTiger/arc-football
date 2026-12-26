@@ -43,6 +43,10 @@ export function mountStadiumWinter({ scene, players, stadium, audio }) {
   const cannon = new THREE.Points(cannonGeometry, new THREE.PointsMaterial({
     map: flakes, size: .89, color: '#f6fbff', transparent: true, opacity: 0, depthWrite: false,
   }));
+  // 白气与雪花共用柔边圆点，否则近看是方块
+  breath.material.map = flakes;
+  breath.material.needsUpdate = true;
+  cannon.name = 'winter-cannon';
   cannon.frustumCulled = false;
   cannon.visible = false;
   root.add(cannon);
@@ -83,6 +87,8 @@ export function mountStadiumWinter({ scene, players, stadium, audio }) {
         if (boxing) stadium.led.push(copy('节礼日赛', 'Boxing Day Fixture'), '#ffc979', true);
       }
       for (const { mesh, head } of hats) {
+        // 真人门将的头发和体型与人偶不同，不戴这顶帽子
+        mesh.visible = !players.real;
         head.getWorldPosition(mesh.position);
         mesh.position.y += .14;
         head.getWorldQuaternion(mesh.quaternion);
@@ -90,6 +96,8 @@ export function mountStadiumWinter({ scene, players, stadium, audio }) {
       let i = 0;
       for (const player of players.players.flat()) {
         player.neck.getWorldPosition(point);
+        // 真人比原人偶矮，嘴的位置按比例下移
+        if (players.real) point.y = (point.y + .24) * .8 - .12;
         const phase = (now * .00048 + player.idleSeed) % 1;
         for (const drift of [0, .14]) {
           breathCoords[i++] = point.x + Math.sin(player.root.rotation.y) * (.24 + phase * .35) + drift;

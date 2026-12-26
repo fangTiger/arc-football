@@ -174,6 +174,9 @@ export function buildPedestrians(input) {
   }
   const cubes = batch(new THREE.BoxGeometry(), 7);
   const heads = batch(new THREE.SphereGeometry(.5, 7, 5), 2);
+  // 漫游会接管这批行人，换成写实人物；taken 为真时不再绘制方块身体。
+  const crowd = group.userData.crowd = { bodies: [cubes, heads],
+    people: () => nearby.flatMap(({ people }) => people), pose: person => walkingPose(person, crowd.time) };
   const paved = patches.filter(patch => patch.paving).length;
   const pavement = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
@@ -208,6 +211,8 @@ export function buildPedestrians(input) {
 
   function update(time) {
     cubes.count = heads.count = 0;
+    crowd.time = time;
+    if (crowd.taken) return;
     for (const { people } of nearby) for (const person of people) {
       const { phase, speed, size, coat, skin, trousers, hair } = person;
       const { x, y, z, yaw, moving } = walkingPose(person, time);

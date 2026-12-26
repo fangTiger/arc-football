@@ -82,6 +82,7 @@ function roadMap(low) {
 }
 
 export function buildStreet(scene, low) {
+  const existing = new Set(scene.children);
   const map = roadMap(low);
   map.anisotropy = low ? 1 : 4;
   const pavement = new T.MeshLambertMaterial({ map });
@@ -164,8 +165,18 @@ export function buildStreet(scene, low) {
       lit(x, .61, side * 24.33, .23, .09, .24, '#b9a57e');
     }
   }
+  // 写实背景换上后，由它提供的楼体接管遮挡淡出
+  let solid = null;
   function revealTrain(camera, player) {
     camera.getWorldDirection(towardCamera).negate();
+    if (solid) {
+      for (const block of solid) {
+        block.box ??= new T.Box3(new T.Vector3(block.minX, 0, block.minZ), new T.Vector3(block.maxX, block.top, block.maxZ));
+        const faded = blockHidesTrain(block.box, player, towardCamera);
+        if (block.faded !== faded) block.mesh.userData.setFade(block.faded = faded);
+      }
+      return;
+    }
     for (const block of blocks) {
       const faded = blockHidesTrain(block.box, player, towardCamera);
       if (block.faded === faded) continue;
@@ -178,7 +189,7 @@ export function buildStreet(scene, low) {
       }
     }
   }
-  return { pavement, revealTrain };
+  return { pavement, revealTrain, backdrop: scene.children.filter(object => !existing.has(object)), replace(next) { solid = next; } };
 }
 
 export function plaque(parent, width, height, label, color) {

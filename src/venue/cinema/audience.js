@@ -37,6 +37,10 @@ export function addAudience(scene, cube) {
   const heads = batch(scene, rounded, headMaterial, 2 * total);
   const tubs = batch(scene, new THREE.CylinderGeometry(.44, .33, 1, 8), soft, Math.ceil(total / 5));
   const actors = [];
+  // 写实层据此换成真人，接管后隐去方块身体
+  const host = new THREE.Group();
+  Object.assign(host.userData, { people: [], bodies: [bodies, heads, limbs] });
+  scene.add(host);
 
   // 椅背在观众后方，座垫顶面与臀部共用高度。脚落在同一级台阶上。
   function pose(person, stand = 0, pass = 0) {
@@ -88,6 +92,11 @@ export function addAudience(scene, cube) {
         top: coats[variation % coats.length], skin: skins[variation % skins.length],
         cap: hair[(variation + row) % hair.length], tub: n % 5 === 0 ? tubs.count : -1 };
       pose(person);
+      const root = new THREE.Object3D();
+      root.position.set(x, y, z);
+      root.rotation.y = Math.PI / 2;
+      root.scale.setScalar(person.size);
+      host.userData.people.push({ root, worker: true, actor: {}, slots: [], props: [], held: [], shown: 'sit', visible: true });
       if (row % 3 === 1 && (col === 5 || col === 15) && person.tub >= 0) actors.push({ ...person, passing: true });
       else if (col === 0 && row % 4 === 1) actors.push(person);
     }

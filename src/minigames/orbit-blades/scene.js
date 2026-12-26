@@ -4,6 +4,7 @@ import {
   PlaneGeometry, RingGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import { createUTeacher } from '../shared/u-teacher.js';
+import { dressNight } from '../shared/night-loader.js';
 import { CAMERA_DISTANCE, CAMERA_TILT, cameraZoom, DASH_COOLDOWN, EDGE, MAX_AI, MAX_DROPS, MAX_KNIVES, orbitRadius, renderAngle, seeded } from './core.js';
 import { bladeTier, edgeRivalColor, rivalLabelColor } from './feedback.js';
 
@@ -290,6 +291,7 @@ export function createScene(root, labels, high, onResize, winter) {
   });
   update(signs, signPositions.length);
   let signTick = -1;
+  const night = dressNight('orbit-blades', { renderer, scene, camera, hide: [floor, city, signs, pools], high });
 
   const knives = batch(own(bladeGeometry(Boolean(winter))), own(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })),
     MAX_DROPS * 3 + (MAX_AI + 1) * MAX_KNIVES, true);
@@ -763,6 +765,7 @@ export function createScene(root, labels, high, onResize, winter) {
     update(groundRings, groundCount);
     update(details, detailCount);
     update(halos, ringCount);
+    night.update({ time, ice: Boolean(winter?.enabled?.()) });
     renderer.render(scene, camera);
   }
 
@@ -779,6 +782,7 @@ export function createScene(root, labels, high, onResize, winter) {
   }
 
   function dispose() {
+    night.dispose();
     observer.disconnect();
     teacher.dispose();
     scene.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
@@ -804,5 +808,5 @@ export function createScene(root, labels, high, onResize, winter) {
   }
 
   return { draw, worldToClient, impact, playerPopup, visibleRivals, reset, dispose, stats: () => ({ calls: renderer.info.render.calls,
-    triangles: renderer.info.render.triangles, knives: knives.count, playerHeight }) };
+    triangles: renderer.info.render.triangles, knives: knives.count, playerHeight, night: night.active }) };
 }

@@ -205,11 +205,14 @@ function addCrowd(detail) {
   const skins = ['#a47b62', '#795743', '#bd9776'];
   const pose = new THREE.Object3D();
   const color = new THREE.Color();
+  const figures = [];
+  limbs.userData.crowd = { bodies: [limbs, bodies], people: () => figures };
   people.forEach(([x, z], i) => {
     const scale = .81 + random() * .34;
     const yaw = i < queue ? -1.2 + random() * .7 : random() * 6.28;
     const step = steps.findLast(([width, front]) => Math.abs(x) < width / 2 && z < front);
     const base = step ? step[2] + .385 : .42;
+    figures.push({ x, y: base, z, yaw });
     pose.rotation.y = yaw;
     pose.scale.setScalar(scale);
     pose.position.set(x, base + 1.19 * scale, z);

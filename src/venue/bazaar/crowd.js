@@ -1,3 +1,4 @@
+import { Group } from 'three';
 import { createWorker } from '../scene-kit.js';
 import { batch, hash, surface } from '../market-scene.js';
 
@@ -20,9 +21,14 @@ export function createCrowd(scene) {
     });
     people.push({ ...worker, slots });
   }
+  // 写实层据此换成真人，接管后不再画方块部件
+  const host = new Group();
+  host.userData.people = people.map(({ root }) => ({ root, worker: true, actor: {}, slots: [], props: [], held: [], shown: 'wait', visible: false }));
+  scene.add(host);
   return {
     update(visitors, dt, time, dressVisitor) {
       for (const part of parts.values()) part.count = 0;
+      host.userData.people.forEach((person, i) => { person.visible = i < visitors.length; });
       visitors.forEach(({ address, x, z }, index) => {
         const actor = people[index];
         const seed = hash(address);
@@ -33,7 +39,7 @@ export function createCrowd(scene) {
         actor.update(dt, phase, 0);
         actor.root.updateMatrixWorld(true);
         dressVisitor?.(actor, seed, index);
-        for (const { node, target, shirt } of actor.slots) {
+        if (!host.userData.taken) for (const { node, target, shirt } of actor.slots) {
           const offset = target.count++;
           target.setMatrixAt(offset, node.matrixWorld);
           const clothes = dressVisitor ? winterCoats : outfits;

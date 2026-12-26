@@ -390,7 +390,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const nCore = L.length / 7, macro = macroLights(L, { quality });
   const lmInfo = lampMaps(L, nCore, lots, quality, [parkLampStart, parkLampEnd]); // 街灯投影贴图 + 建筑遮蔽贴图（路面、地面、楼脚共用）
   const roofInfo = buildRooftops(scene, streetLots, L, quality);
-  const northLights = lampData(skyline.roads.slice(0, 1), skyline.lights);
+  const northLights = lampData(skyline.litRoads, skyline.lights);
   const harbourLights = lightPoints(northLights, { maxPx: 7, twinkle: harbourTime ? .22 : 0 });
   harbourLights.name = 'harbour-street-and-slope-lights';
   const cityLights = lightPoints(L, { maxPx: 16 });
@@ -481,6 +481,7 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
         && !net.roads.some(road => nearLine(road.pts, x, z, road.w / 2 + radius));
     },
     roamRoads: () => ({ roads: net.roads, clearance, roadMesh: roads.mesh, streetLights: L, lightCount: nCore,
+      far: { roads: skyline.litRoads, lights: northLights },
       shopLots: streetLots, flightLots: [...streetLots, ...financeParts, ...skyline.lots], heroTowers }),
     lodStats() {
       const nearIds = [];

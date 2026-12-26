@@ -28,7 +28,7 @@ test('体育场可在地图预备冬季资源，往返复用，挂起时还原�
   const { winter, root, lights, announcements, canvasCount } = mountWinter(t);
   assert.equal(root.visible, false, '地图预备阶段不展示冬季布置');
   assert.deepEqual(lights, []);
-  const cannon = root.children.find(child => child.isPoints && child.material.map);
+  const cannon = root.getObjectByName('winter-cannon');
   const texture = cannon.material.map;
   let disposed = 0;
   texture.addEventListener('dispose', () => disposed++);

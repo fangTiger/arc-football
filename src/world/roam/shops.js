@@ -269,7 +269,7 @@ function groundMaterial() {
   return material;
 }
 
-export function createRoamShops({ scene, roads, lots = [], clearance = () => Infinity, places = {} }) {
+export function createRoamShops({ scene, roads, lots = [], clearance = () => Infinity, places = {}, skip = () => false }) {
   const atlas = signAtlas();
   const group = new THREE.Group();
   group.name = 'roam-street-shops';
@@ -352,7 +352,7 @@ export function createRoamShops({ scene, roads, lots = [], clearance = () => Inf
     for (const mesh of Object.values(batches)) mesh.count = 0;
     const dist = item => (point[0] - item.x) ** 2 + (point[1] - item.z) ** 2;
     const show = list => wanted.flatMap(tile => cache.get(tile.key)?.[list] ?? [])
-      .filter(item => dist(item) < RANGE ** 2).sort((a, b) => dist(a) - dist(b));
+      .filter(item => dist(item) < RANGE ** 2 && !skip(item)).sort((a, b) => dist(a) - dist(b));
     const faces = show('faces');
     for (const face of faces.slice(0, batches.windows.instanceMatrix.count)) display(face);
     const pavement = show('pavement');

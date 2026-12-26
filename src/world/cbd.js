@@ -181,6 +181,9 @@ function tower(C, r, { x, z, s, H, y, rot, L, beacons, spires, trees }) {
   if (top > 190) addRoofBeacon(beacons, bx, top, bz);
 }
 
+/** 街景覆盖范围（圆心 x、z 与半径）：范围内的地面树由街景行道树代替。 */
+export const groveClear = { value: new THREE.Vector3() };
+
 /** 行道树 / 树阵：一个 InstancedMesh，低多边形树冠，被路灯从下方照出一点暖色 */
 export function addTrees(scene, trees, { park = false } = {}) {
   if (!trees.length) return 0;
@@ -192,6 +195,11 @@ export function addTrees(scene, trees, { park = false } = {}) {
   const dressed = { value: 0 };
   // 常驻霜层与枝叶底色只由节日开关控制，积雪仍沿用全城天气。
   material.onBeforeCompile = shader => {
+    shader.uniforms.uGroveClear = groveClear;
+    shader.vertexShader = 'uniform vec3 uGroveClear;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        if (instanceMatrix[3].y < 1.5 && distance(instanceMatrix[3].xz, uGroveClear.xy) < uGroveClear.z) transformed *= 0.;
+      #endif`);
     Object.assign(shader.uniforms, snowUniforms(), { uFestiveTree: dressed });
     shader.fragmentShader = 'uniform float uFestiveTree;\n' + snowGLSL + shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (uFestiveTree > 0.) {

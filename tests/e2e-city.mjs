@@ -42,6 +42,9 @@ import { testAmbientMode } from './e2e-city-ambient.mjs';
 import { testBridgeHold } from './e2e-city-bridge-hold.mjs';
 import { testBeat } from './e2e-city-beat.mjs';
 import { testOrbitBlades } from './e2e-city-orbit-blades.mjs';
+import { testInteriors } from './e2e-city-interiors.mjs';
+import { testStreets } from './e2e-city-streets.mjs';
+import { testRemake } from './e2e-city-remake.mjs';
 import { testWatchAddresses } from './e2e-city-watch.mjs';
 import { TOKENS } from '../src/venue/venue-tokens.js';
 
@@ -133,6 +136,10 @@ const externalBase = process.env.CITY_E2E_BASE;
 const server = externalBase ? null : await preview({ root, configLoader: 'runner', preview: { host: '127.0.0.1', port, strictPort: true } });
 const base = externalBase ? new URL(externalBase).origin : 'http://127.0.0.1:' + server.httpServer.address().port;
 let browser;
+// CITY_E2E_SHARD=1/3 只跑按顺序轮到的那三分之一，用于并行；全部分片合起来与不设时相同
+const [shard, shards] = (process.env.CITY_E2E_SHARD ?? '1/1').split('/').map(Number);
+assert.ok(shard >= 1 && shard <= shards, 'CITY_E2E_SHARD 格式应为 1/3');
+let order = 0;
 
 async function open(page, query = '') {
   await page.goto(base + '/' + query, { waitUntil: 'load' });
@@ -143,6 +150,7 @@ const isReportChunk = url => /^\/assets\/report-card-[\w-]+\.js$/.test(new URL(u
 async function test(name, scenario, { webgl2 = true, respond = () => undefined, respondNews = newsResponse, respondSourcify, respondTransfers, respondRecent, cinema = { mediaBase: '' }, skipCityHints = true, watchNative = false, idleOrbitMs, ...options } = {}) {
   const filters = process.env.CITY_E2E_FILTER?.split('|');
   if (filters && !filters.some(filter => name.includes(filter))) return;
+  if (order++ % shards !== shard - 1) return;
   const context = await browser.newContext({ viewport: desktop, serviceWorkers: 'block', ...options });
   const errors = [];
   const chunks = new Set();
@@ -2984,6 +2992,9 @@ try {
     shot: (page, name) => page.screenshot({ path: (interactionShots ?? root + 'log/screens') + '/beat-' + name + '.png' }),
   });
   await testOrbitBlades({ test, open, settled, log });
+  await testStreets({ test, open, settled, log });
+  await testRemake({ test, open, settled, log, sorterRespond: postMock({ at: Date.now() - 30_000 }).respond });
+  await testInteriors({ test, open, settled, focusVenue, log });
   await testBridgeHold({ test, open, settled, log });
   await test('地图标注避让与体育场导览', verifyRound2Map);
   const gallery = galleryMock();
@@ -3977,10 +3988,13 @@ async function verifyBridge(page, rpc) {
   await exit();
   // 报告结束后的地图机位不同，先按待测路线完成一次往返。
   await expireBridge();
-  // 远景简化后，不同飞行路线首次经过的场所远景版和完整外观各上传一次；再往返两次预热后取基线。
-  for (let index = 0; index < 2; index++) {
+  // 飞行路线首次经过的场所外观各上传一次，经过哪些随时序变化；至少往返两次，数量不再变化后才取基线。
+  for (let index = 0, before = -1; index < 8; index++) {
     await enter();
     await exit();
+    const { geometries } = await sampleMemory(page);
+    if (index > 1 && geometries === before) break;
+    before = geometries;
   }
   const baseline = await expireBridge();
   for (let index = 0; index < 5; index++) {

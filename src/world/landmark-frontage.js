@@ -34,6 +34,7 @@ export function frontagePeople(group, people) {
   detail.userData.exteriorDetail = true;
   const batch = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), people.length * 4);
   batch.raycast = () => {};
+  batch.userData.crowd = { bodies: [batch], people: () => people };
   const pose = new THREE.Object3D();
   const color = new THREE.Color();
   const parts = [

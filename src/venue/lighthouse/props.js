@@ -182,17 +182,26 @@ function instruments(root, box, rod, { iron, brass, wood, enamel }) {
     for (let j = 0; j < uv.count; j++) uv.setX(j, (uv.getX(j) + i) / 2);
     mesh(panel, face, dials, x, y, .211);
   }
-  const coat = surface('#91713d', { roughness: .62, metalness: .08 });
-  const trim = surface('#625335');
-  const profile = [[.35, 0], [.40, .77], [.32, 1.16], [.16, 1.28], [.10, 1.30]];
-  const body = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12);
-  mesh(panel, body, coat, 0, 1.32, .25, 1, 1, .42);
-  mesh(panel, new THREE.SphereGeometry(.22, 12, 8), coat, 0, 2.65, .23, 1, .85, .67);
-  for (const side of [-1, 1]) {
-    tube(panel, rod, coat, [side * .29, 2.49, .24], [side * .48, 1.76, .28], .27);
-    mesh(panel, box, trim, side * .20, 1.63, .411, .14, .16, .025);
+  // 挂在铜钩上的雨衣：肩线自然下垂，下摆有布褶，兜帽塌在领后
+  const coat = surface('#a8821f', { roughness: .8, side: THREE.DoubleSide });
+  const trim = surface('#4d4024');
+  const profile = [[.37, 0], [.355, .3], [.33, .7], [.30, 1.0], [.275, 1.16], [.19, 1.27], [.085, 1.33], [.05, 1.36]];
+  const body = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 48), cloth = body.attributes.position;
+  for (let i = 0; i < cloth.count; i++) {
+    const x = cloth.getX(i), y = cloth.getY(i), z = cloth.getZ(i), around = Math.atan2(z, x), hang = Math.max(0, 1 - y / 1.2);
+    const fold = 1 + hang * (.10 * Math.sin(around * 7 + .6) + .05 * Math.sin(around * 13 + y * 2));
+    cloth.setXYZ(i, x * fold, y, z * fold);
   }
-  mesh(panel, box, trim, 0, 1.91, .42, .028, 1.13, .024);
+  body.computeVertexNormals();
+  mesh(panel, body, coat, 0, 1.30, .22, 1, 1, .36);
+  const hood = new THREE.SphereGeometry(.17, 20, 12, 0, tau, 0, Math.PI * .62);
+  mesh(panel, hood, coat, 0, 2.63, .19, 1, .82, .55).rotation.x = -.5;
+  const sleeve = new THREE.CylinderGeometry(.062, .088, 1, 16);
+  for (const side of [-1, 1]) {
+    tube(panel, sleeve, coat, [side * .325, 1.70, .23], [side * .225, 2.50, .21]);
+    mesh(panel, box, trim, side * .17, 1.72, .352, .13, .02, .02);
+  }
+  mesh(panel, box, trim, 0, 1.92, .338, .014, 1.05, .02);
   mesh(panel, new THREE.TorusGeometry(.062, .015, 6, 12, 4.5), brass, 0, 2.80, .20);
   mesh(panel, box, enamel, 0, 1.20, .24, .86, .073, .32);
 }

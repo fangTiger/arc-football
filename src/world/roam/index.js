@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bus } from '../../bus.js';
 import { t } from '../../i18n.js';
 import { soundControls } from '../../ui/sound.js';
@@ -44,11 +45,13 @@ function element(tag, className, parent) {
   return node;
 }
 
-export async function loadRoamAssets() {
-  const replies = await Promise.allSettled([loadRoamVehicle(), loadRoamAsphalt()]);
+export async function loadRoamAssets({ streets: wanted = true } = {}) {
+  const replies = await Promise.allSettled([loadRoamVehicle(), loadRoamAsphalt(), 
+    // 街景单独分块，只在进入漫游时加载。模型加载器由这里传入，避免两个分块共享模块而合并。
+    wanted ? import('./streets/index.js').then(module => module.loadStreets(new GLTFLoader())) : null]);
   for (const reply of replies) if (reply.status === 'rejected') console.warn('漫游画质资源加载失败：', reply.reason);
-  const [vehicle, asphalt] = replies.map(reply => reply.status === 'fulfilled' ? reply.value : null);
-  return { vehicle, asphalt, dispose() { vehicle?.dispose(); asphalt?.dispose(); } };
+  const [vehicle, asphalt, streets] = replies.map(reply => reply.status === 'fulfilled' ? reply.value : null);
+  return { vehicle, asphalt, streets, dispose() { vehicle?.dispose(); asphalt?.dispose(); streets?.dispose(); } };
 }
 
 const warmedWorlds = new WeakSet();
@@ -92,24 +95,26 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   const stops = makeStops(index, places, world.places, clearance);
   const drive = createDrive(index, stops, clearance);
   const frameArrival = createArrivalFraming(world.places, world.bridgeTops, clearance);
-  const obstacles = [...flightLots, ...flightArchitecture(world.places, heroTowers, world.bridgeTops)];
+  const restoreLight = applyRoamLight(scene, engine, world);
+  // 街景先于镜面和店面建立：两者都要读取替换后的楼体。
+  const streets = assets.streets ? assets.streets.create({ scene, camera, engine, lots: shopLots }) : null;
+  const obstacles = [...flightLots, ...(streets?.lots ?? []), ...flightArchitecture(world.places, heroTowers, world.bridgeTops)];
   const { c: [cbdX, cbdZ], r: cbdRadius } = ZONES.cbd;
   const ceiling = obstacles.reduce((top, lot) => (lot.x - cbdX) ** 2 + (lot.z - cbdZ) ** 2 <= cbdRadius ** 2
     ? Math.max(top, (lot.y ?? 0) + lot.h) : top, 0) + 24;
   const flight = createFlight({ graph: index, lots: obstacles, ceiling, bounds: FLIGHT_BOUNDS, clearance });
   const roll = createRoamRoll(), tail = createTailThrust();
   const promoCamera = createPromoCamera(document.documentElement.dataset.promoCapture === '');
-  const restoreLight = applyRoamLight(scene, engine, world);
   const reflection = assets.asphalt ? createRoamReflection({
-    scene, camera, engine, streetLights, lightCount, places: world.places,
+    scene, camera, engine, streetLights, lightCount, places: world.places, streets,
   }) : null;
-  assets.asphalt?.mount(roadMesh, reflection.uniforms);
+  assets.asphalt?.mount(roadMesh, reflection.uniforms, streets);
   const car = buildRoamCar(scene, assets.vehicle);
   const plumes = createThrust({ car: car.group });
   const jetGround = createJetGround({ scene });
   const audio = createRoamAudio({ getOutput: unlock => soundControls?.citySfxOutput(unlock) });
   // 镜面初始化在店面之前，只复用已存在的城市光源和外墙。
-  const shops = createRoamShops({ scene, roads, lots: shopLots, clearance, places: world.places });
+  const shops = createRoamShops({ scene, roads, lots: shopLots, clearance, places: world.places, skip: streets?.covers });
   const zoom = engine.grade.uniforms.zoom;
   const origin = { position: camera.position.clone(), quaternion: camera.quaternion.clone(),
     near: camera.near, far: camera.far, fov: camera.fov, zoom: zoom.value };
@@ -347,7 +352,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
     const distance = 9.9 + 1.8 * amount + (frame?.dolly ?? 0) + 1.9 * airborne + 3.2 * elevated + 2.2 * groundView;
     const nudge = !motion.matches && landingTime > 0 ? .38 * Math.sin(landingTime * Math.PI / .42) : 0;
     const pitch = !motion.matches ? air?.pitch ?? 0 : 0;
-    eye.set(x - dx * distance + dz * 2.5 * groundView, height + 4.95 + 3.3 * elevated - 2.2 * pitch - nudge,
+    eye.set(x - dx * distance + dz * 2.5 * groundView, height + 4.95 - 1.7 * (streets?.near() ?? 0) + 3.3 * elevated - 2.2 * pitch - nudge,
       z - dz * distance - dx * 2.5 * groundView);
     aim.set(x + dx * 22, height + 1.25 - .85 * airborne - 11 * elevated + pitch * 5 - 6.6 * groundView, z + dz * 22);
     const promoView = !warp && promoCamera?.sample(dt, Boolean(air), Boolean(roll.state));
@@ -472,7 +477,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
   paintHud(performance.now());
   root.focus({ preventScroll: true });
   const api = {
-    weather(wetness) { reflection?.weather(wetness); assets.vehicle?.weather(wetness); },
+    weather(wetness) { reflection?.weather(wetness); streets?.weather(wetness); assets.vehicle?.weather(wetness); },
     acceptsChase: (entry, now) => !warp && hunt.accepts(entry, now),
     offerChase: (entry, now, landing) => !warp && hunt.offer(entry, now, flight.state ?? drive, landing),
     paintChase: hunt.paint,
@@ -612,7 +617,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
         fov: camera.fov, near: selected?.id, stop: stops[stopIndex]?.id, warping: Boolean(warp),
         warpProgress: warp && (warp.elapsed ?? 0) / WARP_MS, stats: engine.stats(),
         junction: drive.junction ?? null, assets: { vehicle: Boolean(assets.vehicle), asphalt: Boolean(assets.asphalt) },
-        reflection: reflection?.stats(),
+        reflection: reflection?.stats(), streets: streets?.stats(),
         flight: air && { altitude: air.alt, y: air.y, ceiling, pitch: air.pitch, verticalSpeed: air.verticalSpeed, hit: air.hit, hits: air.hits },
         landing: landingTime > 0, suspension: car.suspension, shops: shops.stats(), lod: world.lodStats(),
         propulsion: { ...jets, ground: jetGround.snapshot(), audio: audio.snapshot() },
@@ -635,6 +640,7 @@ export function createRoam({ scene, camera, engine, world, places, motion, reado
       audio.dispose();
       shops.dispose();
       car.dispose();
+      streets?.dispose();
       assets.dispose();
       reflection?.dispose();
       restoreLight();

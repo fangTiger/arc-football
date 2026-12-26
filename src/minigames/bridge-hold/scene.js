@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createCoinSoldierGeometry, createCoinSoldierMaterial } from '../shared/u-teacher.js';
 import { createRandom, formationCenter, formationSlot, formationSpacing, STEP, THREAT_LINE, LIMIT, VISIBLE_SOLDIERS, DAMAGE_LABEL_LIFE, SHIELD_LINE, createDamageLabels, gateVisibility, threatVignette, clamp, lerp, pool } from './rules.js';
 import { gateNumber } from './copy.js';
+import { dressNight } from '../shared/night-loader.js';
 
 const BRIDGE_WIDTH = 15.6;
 const GOLD = 0xffca75, CYAN = 0x5cebe4, PINK = 0xff537f;
@@ -172,6 +173,7 @@ export function createScene(stage, copy, lang, reduced, seed, teacher, winter) {
 
   const world = nightBridge(add, 11879);
   scene.add(world.stars);
+  const night = dressNight('bridge-hold', { renderer, scene, camera, hide: [...scene.children], high: new URLSearchParams(location.search).get('quality') !== 'low' });
   scene.add(teacher.group);
   const motion = { speed: 0, firing: false };
   const ring = add(new T.RingGeometry(.92, 1.01, 32).rotateX(-Math.PI / 2),
@@ -798,6 +800,7 @@ export function createScene(stage, copy, lang, reduced, seed, teacher, winter) {
         mesh.instanceColor.needsUpdate = true;
       }
     }
+    night.update({ time, distance: runTime * 9, ice: Boolean(winter?.()), reduced });
     renderer.render(scene, camera);
     drawLabels(game, dt);
   }
@@ -826,6 +829,7 @@ export function createScene(stage, copy, lang, reduced, seed, teacher, winter) {
   }
 
   function dispose() {
+    night.dispose();
     teacher.dispose();
     world.spotTexture.dispose();
     geometries.add(world.stars.geometry);
@@ -839,6 +843,6 @@ export function createScene(stage, copy, lang, reduced, seed, teacher, winter) {
 
   resize();
   return { draw, resize, event, dispose, get render() {
-    return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, quality: 'high', teacherY, threatShade, soldiers: soldiers.count, damageLabels: damage.count, whaleWidthRatio: whaleWidthRatio() };
+    return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, quality: 'high', night: night.active, teacherY, threatShade, soldiers: soldiers.count, damageLabels: damage.count, whaleWidthRatio: whaleWidthRatio() };
   } };
 }
