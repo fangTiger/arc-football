@@ -140,7 +140,7 @@ function terrain(scene, SK) {
  * 街灯投影贴图：把核心区每盏街灯在地面上的暖色光斑画进一张俯视贴图（约 1.5 米 / 像素），
  * 同时把建筑占地画成一张模糊的遮蔽贴图。两张图都是一次性 Canvas 2D 绘制，运行时只是纹理取样（0 次额外绘制）。
  */
-function lampMaps(L, nCore, lots, quality, parkLampRange) {
+export function lampMaps(L, nCore, lots, quality, parkLampRange) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   // 范围取建筑地块的包围盒（再外扩 150 米）：贴图精度集中在有楼的核心区
   for (const b of lots) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x); z0 = Math.min(z0, b.z); z1 = Math.max(z1, b.z); }
@@ -167,7 +167,8 @@ function lampMaps(L, nCore, lots, quality, parkLampRange) {
   const [a, ag] = canvas(N, N), [o, og] = canvas(N, N); ag.fillStyle = '#000'; ag.fillRect(0, 0, N, N); ag.fillStyle = '#fff';
   for (const b of lots) { ag.save(); ag.translate((b.x - x0) * sx, (b.z - z0) * sz); ag.rotate(-b.rot); ag.fillRect(-(b.w / 2 + 1.5) * sx, -(b.d / 2 + 1.5) * sz, (b.w + 3) * sx, (b.d + 3) * sz); ag.restore(); }
   og.filter = `blur(${Math.round(8 * sx)}px)`; og.drawImage(a, 0, 0);
-  const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
+  // 着色器按世界坐标取样，第 0 行是最北边；沿用默认的上下翻转会让光斑和墙脚阴影南北颠倒
+  const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
   LAMP_U.uLampMap.value = mk(c); LAMP_U.uAoMap.value = mk(o); LAMP_U.uLampRect.value.set(x0, z0, 1 / W, 1 / D);
   return { size: N, lamps: n, metersPerPx: +(W / N).toFixed(2) };
 }

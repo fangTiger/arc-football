@@ -4,6 +4,7 @@ import { dressSurfaces, findGroves } from './surface.js';
 import { createAir } from './air.js';
 import { buildStreams } from './streams.js';
 import { buildCanopy } from './canopy.js';
+import { buildRoofs } from './roofs.js';
 
 const CITY_SAMPLES = 2, CITY_RATIO = 1.5; // 与漫游相同，进出漫游时画布不用重建
 // 引擎的降档回调无法注销，每个引擎只登记一次，指向当前这座城市，避免反复进出后留住旧场景
@@ -20,7 +21,8 @@ export function createSkyline({ scene, engine, world, roaming = () => false, len
   const undoSurfaces = dressSurfaces({ scene, world, uniforms });
   const air = createAir({ engine, scene, uniforms });
   const streams = buildStreams([...roads, ...far.roads], uniforms), groves = findGroves(scene), canopy = buildCanopy(world, shopLots, uniforms, groves);
-  const extras = [streams.mesh, canopy];
+  const roofs = buildRoofs(shopLots, uniforms, scene.fog?.color), oldRoofs = scene.children.filter(({ name }) => name === 'roof-equipment' || name === 'roof-tanks-and-pads');
+  const extras = [streams.mesh, canopy, ...roofs.meshes];
   scene.add(...extras);
 
   const { appearance } = world, { setEnabled } = appearance, { onBeforeRender, onAfterRender } = scene;
@@ -61,9 +63,12 @@ export function createSkyline({ scene, engine, world, roaming = () => false, len
     uniforms.uNightFar.value = enabled && !lent() && roaming() ? 1 - amount : 0;
     uniforms.uSkyTimer.value = performance.now() / 1000 % 3600;
     for (const object of extras) object.visible = amount > 0;
-    for (const grove of groves) grove.visible = amount < .5;
+    for (const old of [...groves, ...oldRoofs]) old.visible = amount < .5;
     if (streaks) streaks.visible = amount < .5;
     streams.update(scene);
+    // 与旧屋顶设备在同一高度交接，低空飞行时不会两套叠在一起
+    for (const mesh of roofs.meshes) mesh.visible = amount >= .5;
+    if (amount >= .5) roofs.update(camera);
   };
   const after = (renderer, _, camera) => {
     onAfterRender.call(scene, renderer, scene, camera);
@@ -85,12 +90,13 @@ export function createSkyline({ scene, engine, world, roaming = () => false, len
     if (debug) delete debug.skyline;
     if (scene.onBeforeRender === before) scene.onBeforeRender = onBeforeRender;
     if (scene.onAfterRender === after) scene.onAfterRender = onAfterRender;
-    for (const grove of groves) grove.visible = true;
+    for (const old of [...groves, ...oldRoofs]) old.visible = true;
     if (streaks) streaks.visible = true;
     scene.remove(...extras);
     for (const object of extras) { object.geometry.dispose(); object.material.uniforms.uLeaf?.value.dispose(); object.material.dispose(); }
     undoSurfaces();
     streams.dispose();
+    roofs.dispose();
     air.dispose();
     glow.dispose();
   }

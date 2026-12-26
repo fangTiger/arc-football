@@ -46,10 +46,10 @@ export function accumulateGlow(lamps, lots, far = []) {
     const k = (w + d) * h * 1.6e-4;
     add(x, z, k, k * .72, k * .46);
   }
-  // 彩色招牌只少量染色，整体保持钠灯与白光混合的暖调
+  // 各城区的灯色染到楼脚和空气里，同时混入一部分暖调，避免过艳
   for (let i = 0; i < data.length; i += 3) {
     const l = data[i] * .3 + data[i + 1] * .55 + data[i + 2] * .15;
-    data[i] = data[i] * .3 + l * .86; data[i + 1] = data[i + 1] * .3 + l * .60; data[i + 2] = data[i + 2] * .3 + l * .37;
+    data[i] = data[i] * .46 + l * .66; data[i + 1] = data[i + 1] * .46 + l * .46; data[i + 2] = data[i + 2] * .46 + l * .285;
   }
   blur(data, 2);
   // 以主城区的常见亮度为 1，灯点数量变化时画面亮度保持稳定

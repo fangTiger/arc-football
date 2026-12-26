@@ -512,7 +512,7 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
         vec3 c = mix(pavement, asphalt, surface);
         c = mix(c, vec3(.079, .069, .063), curb * detail * .68);
         c *= 1. - ao * .34;
-        c += pool * mix(.55, .72, surface) * (1. - .5 * ao);
+        c += pool * (1. - .48 * high * (1. - smoothstep(260., 900., dist))) * mix(.50, .66, surface) * (1. - .5 * ao) * (1. + grain * .55 - seam * detail * .30 * (1. - surface));
         c += wet * grazing * grazing * mix(.43, .29, high) * (1. - .8 * ao) * (1. + uRoadMood.x * .84);
         // 俯瞰时视线较陡，用既有灯色的扩散亮带保留湿面辨识度。
         c += uRoadMood.x * surface * (vec3(.002, .005, .011) + wet * mix(.24, .53, high) * (1. - .55 * ao));
@@ -555,10 +555,25 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
 /** 路灯光点：按道路等级区分颜色、亮度和间距（主干道钠灯橙、密；小街冷白 LED、稀） */
 // 快速路和主干道采用连续明亮的橙色钠灯，次干道用暖白灯，支路灯更暗也更稀。
 const LAMP = [['#ffab55', 2.2, 24, 2, 5.5], ['#ffb562', 1.8, 28, 2, 4.8], ['#ffe2bf', 1.15, 34, 1, 3.6], ['#d9e6ff', .42, 54, 1, 3]];
-export function lampData(roads, out = [], ranges) {
-  const c = new THREE.Color(), r = rng(9);
+/**
+ * 灯色按整条街决定，不逐盏跳色：主干道保持钠灯琥珀，水边青蓝，金融区冷白，市集区品红间青，
+ * 普通小街约三成是白光 LED。返回 [颜色, 强度]，空值表示沿用原灯色。
+ */
+export function streetHue(road, pick) {
+  if (road.cls < 2) return null;
+  if (['riverbank', 'canal', 'waterfront'].includes(road.name)) return ['#1583ff', 1.25];
+  if (road.zone === 'cbd') return pick < .7 ? ['#b4d2ff', 1.6] : ['#4fc8ff', 1.5];
+  if (road.zone === 'mkt') return pick < .36 ? ['#ff5fa2', .78] : pick < .74 ? ['#ffab5c', 1.1] : ['#45d4e8', 1.05];
+  if (road.zone === 'port') return ['#7fd4ff', 1];
+  if (road.zone === 'civ') return pick < .4 ? ['#dfe9ff', .9] : null;
+  return pick < .3 ? ['#cfe0ff', .8] : null;
+}
+/** plain 为真时用未分区的原灯色，供街景烘焙核对；灯的位置两者完全相同。 */
+export function lampData(roads, out = [], ranges, { plain = false } = {}) {
+  const c = new THREE.Color(), hue = new THREE.Color(), r = rng(9), pick = rng(4127);
   for (const rd of roads) {
-    const [hex, k, sp, sides, size] = LAMP[rd.cls], P = rd.pts; c.set(hex).multiplyScalar(k);
+    const [hex, k, sp, sides, size] = LAMP[rd.cls], P = rd.pts, street = plain ? null : streetHue(rd, pick()); c.set(hex).multiplyScalar(k);
+    if (street) hue.set(street[0]).multiplyScalar(street[1]);
     const start = out.length;
     const spc = rd.zone === 'sub' ? sp * 1.6 : sp; let acc = 0, next = r() * spc;
     for (let i = 1; i < P.length; i++) {
@@ -570,6 +585,7 @@ export function lampData(roads, out = [], ranges) {
           const o = (sides === 2 ? (s ? 1 : -1) : 1) * (rd.w / 2 - 1.5);
           // 快速路 / 主干道是钠灯（亮度轻微起伏）；支路、小街按全城灯色构成（钠灯 55% / LED 35% / 荧光 7% / 彩色 3%）和幂律亮度
           const cc = rd.cls < 2 ? c.clone().multiplyScalar(.75 + r() * .5) : rd.cls === 2 ? c.clone().multiplyScalar(.8 + r() * .4) : lampColor(r, k * .9);
+          if (street) cc.copy(hue).multiplyScalar(.8 + .4 * ((i * 7 + s * 3) % 5) / 4);
           out.push(x + nx * o, y, z + nz * o, cc.r, cc.g, cc.b, size);
         }
         next += spc;

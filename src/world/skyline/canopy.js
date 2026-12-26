@@ -37,11 +37,20 @@ function leafTexture() {
 /** 广场和公园原有的树：读出位置和大小，改用同一批树冠绘制。 */
 export function readGroves(groves) {
   const out = [], m = new Matrix4(), at = new Vector3(), scale = new Vector3(), random = rng(66);
-  for (const grove of groves) for (let i = 0; i < grove.count; i++) {
-    grove.getMatrixAt(i, m);
-    at.setFromMatrixPosition(m);
-    scale.setFromMatrixScale(m);
-    if (scale.x > .01) out.push(at.x, at.y + scale.y * 1.5, at.z, scale.x * 2.5, random() * .8);
+  for (const grove of groves) {
+    const garden = grove.geometry.type === 'SphereGeometry'; // 场所门前的树：一棵由两团叶子组成，只取大的；花坛里的小叶丛不算
+    if (garden) grove.updateWorldMatrix(true, false);
+    let lastX = Infinity, lastZ = Infinity;
+    for (let i = 0; i < grove.count; i++) {
+      grove.getMatrixAt(i, m);
+      scale.setFromMatrixScale(m);
+      if (garden) m.premultiply(grove.matrixWorld);
+      at.setFromMatrixPosition(m);
+      if (!garden) { if (scale.x > .01) out.push(at.x, at.y + scale.y * 1.5, at.z, scale.x * 2.5, random() * .8); continue; }
+      if (scale.y < 1.5 || Math.hypot(at.x - lastX, at.z - lastZ) < 2.4) continue;
+      out.push(at.x, at.y + .3, at.z, scale.y * 1.65, random() * .8);
+      lastX = at.x; lastZ = at.z;
+    }
   }
   return out;
 }

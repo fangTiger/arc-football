@@ -52,6 +52,21 @@ zsh tools/street-kit/people.sh 工作目录/people
 
 城区名后面再传 `0` 时不补建临街店铺。各城区的楼型、墙面和补建层数在 `layout.mjs` 的 `DISTRICTS` 里。
 
+## 夜市外景
+
+摊位、牌楼、灯串布局和广场灯光一起烘焙，输出 `market.bin`、`market.json` 和三张 `market-*.webp`，由 `src/world/night-market.js` 读取。
+
+```bash
+node tools/street-kit/market-signs.mjs 工作目录/fonts 工作目录/signs.png
+cd tools/street-kit/blender
+# 三段互不依赖，可同时跑；M1 Max 上共约 2.5 分钟。试样用 24 次采样、边长 1024，约 20 秒
+for s in stalls ground; do STAGE=$s $B -b --factory-startup -P market.py -- 工作目录/signs.png 工作目录/out 128 3072 & done
+STAGE=gate $B -b --factory-startup -P market.py -- 工作目录/signs.png 工作目录/out 96 2048 & wait
+STAGE=merge $B -b --factory-startup -P market.py -- 工作目录/signs.png 工作目录/out
+```
+
+把 `工作目录/out/market*` 复制到 `public/assets/street/`。改布局时改 `market_bake.py` 的 `layout`，三段都要重跑。
+
 ## 室内写实层的素材
 
 输出到 `public/assets/venue/`，供 `src/venue/realism/` 使用。

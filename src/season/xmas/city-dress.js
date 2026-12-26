@@ -3,6 +3,7 @@ import { districtOf, PARK } from '../../world/world.js';
 import { disposeMarket } from '../../venue/market-scene.js';
 import { dressLights, dressSolids, christmasBulb, cranberry, evergreen, litPine, snow, timber, warm, wreath } from './dress-geometry.js';
 import { bridgeDress, giftSleigh, harborDress, stadiumDress, stringLights, venueEntrance } from './city-dress-landmarks.js';
+import { lampShoulder, POLE } from './light-geometry.js';
 
 const eaveSnow = ['#657989', '#8395a5', '#a5b9ca'];
 const districts = ['center', 'finance', 'harbor', 'market', 'civic'];
@@ -39,24 +40,6 @@ function roofDress(lots, solids, decorate) {
   return count;
 }
 
-function lampShoulder(road, x, z) {
-  let best = Infinity, nx = 0, nz = 0;
-  for (let i = 1; i < road.pts.length; i++) {
-    const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], dx = bx - ax, dz = bz - az;
-    const squared = dx * dx + dz * dz;
-    if (!squared) continue;
-    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / squared, 0, 1);
-    const distance = (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2;
-    if (distance >= best) continue;
-    best = distance;
-    const side = Math.sign((z - az) * dx - (x - ax) * dz) || 1;
-    const length = Math.sqrt(squared);
-    nx = -dz / length * side;
-    nz = dx / length * side;
-  }
-  return [nx, nz];
-}
-
 function lampDress({ lamps, lampRanges }, world, decorate) {
   const corners = [];
   const occupied = new Set();
@@ -69,7 +52,7 @@ function lampDress({ lamps, lampRanges }, world, decorate) {
       const key = Math.round(lightX / 29) + ':' + Math.round(lightZ / 29);
       if (occupied.has(key)) continue;
       const [nx, nz] = lampShoulder(road, lightX, lightZ);
-      const x = lightX + nx * 2.75, z = lightZ + nz * 2.75;
+      const x = lightX + nx * POLE, z = lightZ + nz * POLE;
       if (!world.seasonSite(x, z, .4)) continue;
       occupied.add(key);
       const district = districtOf(x, z);
@@ -78,9 +61,9 @@ function lampDress({ lamps, lampRanges }, world, decorate) {
       const at = (u, h, v) => [x + u * nz + v * nx, h, z - u * nx + v * nz];
       const ground = y - 8.42;
       solids.piece('box', [x, ground + .26, z], [.66, .52, .66], '#51483f', angle);
-      solids.beam([x, ground, z], [x, y, z], .26, '#55504a', 'tube');
-      solids.beam([x, y, z], [lightX, y, lightZ], .20, '#55504a');
-      solids.piece('box', [lightX, y, lightZ], [.6, .34, .48], '#715d4d', angle);
+      solids.beam([x, ground, z], [x, y, z], .2, '#26252a', 'tube');
+      solids.beam([x, y, z], [lightX, y, lightZ], .12, '#26252a');
+      solids.piece('box', [lightX, y, lightZ], [.6, .2, .4], '#26252a', angle);
       glow([lightX, y - .24, lightZ], .27, warm, 0);
       for (let stripe = 0; stripe < 7; stripe++) {
         solids.piece('box', at(0, ground + 1 + stripe * .47, 0), [.48, .50, .48], stripe % 2 ? cranberry : '#ead5c1', angle, .22);
@@ -226,6 +209,9 @@ export function mountCityDress({ scene, camera, world }) {
       detail.visible = distance < 560 ** 2;
     }
   }
+  // 屋檐、灯杆和人行道装饰都是静止的，摆好后不再逐帧重算位置
+  root.updateMatrixWorld(true);
+  root.updateMatrixWorld = () => {};
   readings({});
   update(camera);
   const snapshot = () => ({

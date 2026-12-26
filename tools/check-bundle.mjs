@@ -159,7 +159,9 @@ assert.ok(manifest[cityEntry].dynamicImports?.includes(skyline) && manifest[skyl
 const nightWindowsBudget = 600;
 // 对岸街网的光照、坡地铺面与岸边倒影
 const farShoreBudget = 500;
-budget('俯瞰写实层分块', related(skyline, [...initial, ...mapFiles]), 18_000 + nightWindowsBudget + farShoreBudget);
+// 普通楼房的屋顶零件、墙面细部和首层店面，实测增加约 4.05 kB
+const ordinaryBuildingsBudget = 4_300;
+budget('俯瞰写实层分块', related(skyline, [...initial, ...mapFiles]), 18_000 + nightWindowsBudget + farShoreBudget + ordinaryBuildingsBudget);
 const weather = 'src/world/city-weather.js';
 const weatherEffects = 'src/world/city-weather-effects.js';
 const weatherBase = [...initial, ...mapFiles];
@@ -274,7 +276,9 @@ assert.ok(!mapFiles.includes(manifest[streets].file) && !initial.includes(manife
 const streetDepthBudget = 2_100;
 // 外城：紧凑计划还原、城区切换与铺地拼接、分块零件和新车型约 1.8 kB，远楼夜窗约 2.7 kB
 const outerCityBudget = 5_100;
-budget('漫游街景分块', related(streets, [...initial, ...mapFiles, ...related(roaming)]), 42_300 + streetDepthBudget + outerCityBudget);
+// 远处楼墙复用俯瞰层的墙面代码（暗窗、窗台、壁柱），两个分块共用一个文件，各计一次，实测增加约 0.9 kB。
+const distantWallBudget = 1_000;
+budget('漫游街景分块', related(streets, [...initial, ...mapFiles, ...related(roaming)]), 42_300 + streetDepthBudget + outerCityBudget + distantWallBudget);
 
 // 真人球员、满座看台和写实草皮只在进入比赛场后下载。
 const match = 'src/render/match/index.js';

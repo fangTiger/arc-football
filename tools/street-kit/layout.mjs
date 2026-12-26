@@ -76,7 +76,7 @@ export async function districtLayout(id = 'cbd') {
   const clear = [...venueSites, ...cbd.HEROES.map(({ x, z, w }) => [x, z, w * 1.2])];
   const net = world.buildNetwork(clear, { quality: 'high' });
   const lots = world.buildLots(net.majors, clear, { quality: 'high', roads: net.roads });
-  const lamps = world.lampData(net.roads, [], []);
+  const lamps = world.lampData(net.roads, [], [], { plain: true }); // 分区灯色只用于显示，烘焙沿用原灯色
   // 金融区的塔楼和地标由另一套函数生成，其他城区只有普通楼
   const { used } = cbd.buildFinance(new THREE.Scene(), lots, [], [], venueSites);
   const near = (x, z, pad = 0) => Math.hypot(x - cx, z - cz) < r + pad;

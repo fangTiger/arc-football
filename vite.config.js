@@ -36,13 +36,22 @@ function cityPreviewImage(mode) {
   };
 }
 
+/** 着色器写在模板字符串里，压缩器不会动其中的注释；构建时清空整行 // 注释，保留空行以免行号错位。 */
+export function stripShaderComments() {
+  const source = /\/src\/.+\.js$/;
+  return { name: 'strip-shader-comments', apply: 'build', enforce: 'pre', transform(code, id) {
+    if (!source.test(id.split('?')[0]) || !code.includes('`')) return null;
+    return { code: code.replace(/^[ \t]*\/\/.*$/gm, ''), map: null };
+  } };
+}
+
 const build = { target: 'es2022', chunkSizeWarningLimit: 1200 };
 // 独立入口单独构建，保留城市首包的分块和预算。
 export default defineConfig(({ mode }) => mode === 'arcade-play' ? {
-  base: './',
+  base: './', plugins: [stripShaderComments()],
   build: { ...build, emptyOutDir: false, manifest: '.vite/play-manifest.json', rollupOptions: { input: 'play.html' } },
 } : ({ base: './', build: { ...build, manifest: true },
-  plugins: [cityPreviewImage(mode), venueAssetManifest(), recentSnapshotPlugin(createRecent({
+  plugins: [stripShaderComments(), cityPreviewImage(mode), venueAssetManifest(), recentSnapshotPlugin(createRecent({
     alchemyKey: loadEnv(mode, process.cwd(), 'ALCHEMY_API_KEY').ALCHEMY_API_KEY,
   })), transferIndexPlugin(() => {
     const loaded = loadEnv(mode, process.cwd(), '');

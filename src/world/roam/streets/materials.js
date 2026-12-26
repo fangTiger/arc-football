@@ -42,9 +42,32 @@ export const STREET_GLSL = `
   vec2 streetUV(vec2 p) { return (p - uStreetRect.xy) * uStreetRect.z; }
   // 街景是圆形范围，边缘 25 米内渐变
   float streetIn(vec2 p) { float edge = .5 - distance(streetUV(p), vec2(.5)); return smoothstep(0., 25., edge / uStreetRect.z); }
+  // 城区灯色与总览一致：金融区偏冷白，市集区偏品红，其余保持琥珀
+  vec3 zoneHue(vec2 p) {
+    vec2 a = (p - vec2(-900., -250.)) / 620., b = (p - vec2(1010., 260.)) / 520.;
+    float block = .55 + .45 * sin(p.x * .031 + 1.3 * sin(p.y * .023));
+    return mix(mix(vec3(1.), vec3(.74, .98, 1.55), .8 * exp(-dot(a, a)) * block), vec3(1.10, .80, 1.42), .75 * exp(-dot(b, b)) * block);
+  }
   // 街景范围外没有烘焙数据，用一档平均街灯亮度
-  vec3 streetAt(vec2 p) { return mix(vec3(.34, .25, .18), texture2D(uStreetLight, streetUV(p)).rgb * uStreetRect.w, streetIn(p)); }
+  vec3 streetAt(vec2 p) { return zoneHue(p) * mix(vec3(.34, .25, .18), texture2D(uStreetLight, streetUV(p)).rgb * uStreetRect.w, streetIn(p)); }
   vec3 streetKerb(vec2 p) { return (texture2D(uStreetKerb, streetUV(p)).rgb - .5) * 16.; }
+`;
+
+/** 草地：大片疏密、成簇的深浅和细草叶三层叠加，按像素宽度淡出。返回反照率；far 为到镜头的距离。 */
+export const TURF_GLSL = `
+  float turfHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float turfNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f);
+    return mix(mix(turfHash(i), turfHash(i + vec2(1., 0.)), f.x), mix(turfHash(i + vec2(0., 1.)), turfHash(i + 1.), f.x), f.y); }
+  vec3 turfAt(vec2 p, float far) {
+    float broad = turfNoise(p * .16), clump = turfNoise(p * 1.7 + broad * 3.), tuft = turfNoise(p * 7.3), near = 1. - smoothstep(10., 34., far), mid = 1. - smoothstep(35., 110., far);
+    // 草叶朝向随簇变化，拉成短短的细条
+    float turn = 6.28 * turfNoise(p * .9 + 7.); vec2 lean = vec2(cos(turn), sin(turn)), along = vec2(dot(p, lean), dot(p, vec2(-lean.y, lean.x)));
+    float blade = turfNoise(along * vec2(9., 46.)) * .6 + turfNoise(along.yx * vec2(38., 8.) + 3.) * .4;
+    vec3 base = mix(vec3(.050, .066, .026), vec3(.105, .112, .046), smoothstep(.25, .8, broad * .6 + clump * .4));
+    base = mix(base, vec3(.135, .115, .065), .55 * smoothstep(.66, .9, turfNoise(p * .37 + 19.)));
+    base *= 1. + (clump - .5) * .45 * mid + (tuft - .5) * .8 * mix(mid * .4, 1., near);
+    return base * mix(1., .42 + 1.25 * blade, near);
+  }
 `;
 
 /** 座驾大灯的照明，以及路灯下人和车的地面影子。影子图由 beams.js 每帧更新。只用于片元着色器。 */
@@ -82,7 +105,9 @@ export const ROAD_GLSL = {
   head: STREET_GLSL + BEAM_GLSL + 'uniform vec3 uStreetHaze;\n',
   // 路面原本遇雾只变暗，暖雾里远处的路会成黑带：灯光衰减得慢一些，并染上雾色
   fog: 'gl_FragColor = vec4(c * pow(vD, .7) + uStreetHaze * vec3(1.3, 1.01, .74) * (1. - vD), 1.);',
-  mask: 'if (deck < .5 && decal < .5 && streetIn(vW.xz) > .5) surface = max(surface, 1. - smoothstep(.25, .4, streetKerb(vW.xz).x));\n' +
+  mask: 'if (deck < .5 && decal < .5 && streetIn(vW.xz) > .5) { float off = streetKerb(vW.xz).x; surface = max(surface, 1. - smoothstep(.25, .4, off));' +
+    // 旧路面的路肩伸进场所用地时会盖住门前铺地，路缘以外不画
+    ' if (off > .55 && streetIn(vW.xz) > .95) discard; }\n' +
     // 城区以外的旧步道是平涂浅黄石板：压暗去黄，叠上颗粒和深浅不一的旧痕
     'if (deck < .5 && decal < .5 && surface < .98) { vec2 at = vW.xz; float grain = texture2D(uR4Asphalt, at / 2.6).g, worn = .5 + .5 * sin(at.x * .37 + sin(at.y * .29) * 2.);' +
     ' c = mix(c, mix(vec3(dot(c, vec3(.33))), c, .45) * (.26 + 1.5 * grain) * (.8 + .25 * worn), (1. - surface) * (1. - streetIn(at))); }\n',
@@ -110,11 +135,11 @@ export const ROAD_GLSL = {
  * 环境反射只留给需要的像素：砖墙、石材这类粗糙面改用固定的环境亮度，省去多次环境图取样。
  * @param {string} shiny 判断当前像素是否需要反射的表达式
  */
-const cheapAmbient = shiny => `
+const cheapAmbient = (shiny, mirror = 1) => `
   #if defined(USE_ENVMAP) && defined(RE_IndirectDiffuse)
     if (${shiny}) {
       iblIrradiance += getIBLIrradiance(geometryNormal);
-      radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
+      radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness)${mirror < 1 ? ` * vec3(1., .82, .62) * ${mirror}` : ''};
     } else iblIrradiance += vec3(.105, .082, .066);
   #endif`;
 
@@ -137,6 +162,25 @@ export function bounceLight(material, uniforms, gain = .5) {
       totalEmissiveRadiance += diffuseColor.rgb * ((around * ${gain.toFixed(2)} + .02) * exp(-max(0., vStreetPos.y - 1.) * .12) + beamAt(vStreetPos, turned));`);
   };
   material.customProgramCacheKey = () => 'street-bounce-4-' + gain;
+  return material;
+}
+
+/** 树叶：叶片朝向杂乱，不按法线算明暗，改由路灯从旁照亮、透光，树冠内侧和背灯一侧更暗。 */
+export function leafLight(material, uniforms) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'varying vec3 vStreetPos, vLeafAt;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + worldVertex + `
+      vLeafAt = position;`);
+    shader.fragmentShader = 'varying vec3 vStreetPos, vLeafAt;\n' + STREET_GLSL + BEAM_GLSL + TURF_GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec3 around = streetAt(vStreetPos.xz);
+      // 朝灯的一侧：街灯图往哪边更亮，那边的叶子就更亮
+      float level = dot(around, vec3(.333)), wider = .5 * (dot(streetAt(vStreetPos.xz + vec2(2.6, 0.)), vec3(.333)) + dot(streetAt(vStreetPos.xz + vec2(0., 2.6)), vec3(.333)));
+      float sprig = turfNoise(vStreetPos.xz * 2.6 + vStreetPos.y * 1.9), leafy = turfHash(floor(vStreetPos.xz * 9.) + floor(vStreetPos.y * 9.));
+      float shell = smoothstep(.05, .42, length(vLeafAt.xz)), low = exp(-max(0., vStreetPos.y - 3.) * .10);
+      vec3 hue = mix(vec3(.78, .95, .42), vec3(1.15, 1.02, .46), leafy) * (.55 + .9 * sprig);
+      totalEmissiveRadiance += diffuseColor.rgb * hue * ((around * (1.5 + clamp((level - wider) * 2.2, -.7, 1.4)) + vec3(.60, .50, .38)) * low * mix(.45, 1.15, shell) + beamAt(vStreetPos, normalize(uBeamAt.xyz - vStreetPos)) * .8);`);
+  };
+  material.customProgramCacheKey = () => 'street-leaf-1';
   return material;
 }
 
@@ -315,7 +359,7 @@ export function pavementMaterial(uniforms, { paveMap, paveNormal }, grounds) {
         }
         return gap;
       }
-    ` + STREET_GLSL + BEAM_GLSL + snowGLSL + shader.fragmentShader
+    ` + STREET_GLSL + BEAM_GLSL + TURF_GLSL + snowGLSL + shader.fragmentShader
       .replace('#include <map_fragment>', `
         vec2 p = vStreetPos.xz; vec3 edge = streetKerb(p);
         // 导数要在裁剪之前求；路面上的像素最多，先裁掉再比对场所边界
@@ -329,10 +373,20 @@ export function pavementMaterial(uniforms, { paveMap, paveNormal }, grounds) {
         // 离路 6.6 米以内或离楼 4 米以内铺装，其余是草地，交界处留一道窄石边
         float grass = (1. - stone) * smoothstep(-aa, aa, lawn), border = grass * (1. - smoothstep(.16, .16 + aa, lawn));
         vec3 brick = textureGrad(uPave, q, qx, qy).rgb, bump = textureGrad(uPaveNormal, q, qx, qy).xyz * 2. - 1.;
-        diffuseColor.rgb = mix(mix(vec3(dot(brick, vec3(.333))), brick, .35) * 1.25, vec3(.2, .195, .185) * (vStone > .5 ? .8 + .4 * brick.g : 1.), stone);
-        float blade = fract(sin(dot(floor(p * 9.), vec2(12.99, 78.23))) * 43758.5), clump = .5 + .5 * sin(p.x * .9 + sin(p.y * .7) * 2.);
-        float near = 1. - smoothstep(12., 45., length(cameraPosition - vStreetPos));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.052, .085, .03) * (.75 + .35 * clump + .5 * (blade - .5) * near), grass);
+        diffuseColor.rgb = mix(mix(vec3(dot(brick, vec3(.333))), brick, .35) * 1.25, vec3(.235, .21, .18) * (.55 + 1.1 * brick.g), stone);
+        float reach = length(cameraPosition - vStreetPos);
+        if (grass > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, turfAt(p, reach), grass);
+        if (vStone > .5) {
+          // 路缘石：九十厘米一块的花岗岩，接缝、棱边磨白、立面下半截积灰和轮胎擦痕
+          float along = vStone - 1., wide = max(fwidth(along), .002), tone = turfHash(vec2(floor(along / .9), 3.7)), fine = 1. - smoothstep(18., 60., reach);
+          float top = step(.5, abs(normalize(vNormal * mat3(viewMatrix)).y)), rise = clamp((vStreetPos.y - .56) / .16, 0., 1.);
+          float seam = 1. - smoothstep(.008, .008 + wide, abs(fract(along / .9 + .5) - .5) * .9);
+          float speck = turfNoise(vec2(along, top > .5 ? edge.x : vStreetPos.y) * 62.);
+          vec3 rock = mix(vec3(.30, .285, .265), vec3(.40, .385, .36), tone) * mix(1., .72 + .56 * speck, fine);
+          rock *= top > .5 ? 1.05 : mix(.42, .95, smoothstep(.0, .85, rise)) + .35 * smoothstep(.86, 1., rise);
+          rock *= 1. - .5 * (1. - top) * smoothstep(.62, .8, turfNoise(vec2(along * .8, rise * 3.)));
+          diffuseColor.rgb = rock * (1. - .75 * seam * fine);
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .235, .22), border);
         bump = mix(bump, vec3(0., 0., 1.), max(grass, stone));`)
       .replace('#include <roughnessmap_fragment>', `// 低洼处积水：近乎镜面，颜色更深
@@ -342,12 +396,13 @@ export function pavementMaterial(uniforms, { paveMap, paveNormal }, grounds) {
       .replace('#include <normal_fragment_maps>', 'if (vStone < .5) normal = normalize((viewMatrix * vec4(normalize(vec3(bump.x * .7, bump.z, -bump.y * .7)), 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', `
         vec3 street = streetAt(p) * (1. - .72 * floorShade(p));
+        if (stone > .5) street = max(street, vec3(.34, .26, .185));
         totalEmissiveRadiance += diffuseColor.rgb * (street * (1.15 + .5 * bump.y) + beamAt(vStreetPos, normalize(vec3(bump.x * .5, 1., -bump.y * .5))));`)
       .replace('#include <opaque_fragment>', `
         if (uSnow > 0.) outgoingLight = mix(outgoingLight, snowTint(street), uSnow * .75 * snowPatch(p));
         #include <opaque_fragment>`)
-      .replace('#include <lights_fragment_maps>', cheapAmbient('pool > .01'));
+      .replace('#include <lights_fragment_maps>', cheapAmbient('pool > .01', .22));
   };
-  material.customProgramCacheKey = () => 'street-pave-10-' + place.length;
+  material.customProgramCacheKey = () => 'street-pave-11-' + place.length;
   return material;
 }

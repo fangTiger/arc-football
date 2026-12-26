@@ -3,6 +3,7 @@
 import { BoxGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, Vector4 } from 'three';
 import { NIGHT_GLSL } from '../../night-windows.js';
 import { snowGLSL, snowUniforms } from '../../snow-cover.js';
+import { WALL_GLSL } from '../../skyline/walls.js';
 import { FADE_GLSL, STREET_GLSL } from './materials.js';
 import { BASE, BAY, CAP, FLOOR, GROUND_FLOOR, SHOPS, SHOP_WIDTH, WALLS } from './placement.js';
 import { FADE, NEAR } from './tiles.js';
@@ -25,6 +26,10 @@ function farMaterial(uniforms, { wallMap }) {
     shader.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uWallMap; uniform vec4 uFloors; uniform vec3 uShopWall[14], uShopTint[14]; uniform float uStreetOcc[5];
       varying vec3 vFarAt, vFarN; varying vec2 vFace; flat varying vec4 vSize, vFar; flat varying float vWide, vSide;
       ${STREET_GLSL} ${snowGLSL} ${FADE_GLSL} ${NIGHT_GLSL} vec3 nightGlow = vec3(0.);
+      #define skyHash nightHash
+      float skyNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(nightHash(i), nightHash(i + vec2(1., 0.)), f.x), mix(nightHash(i + vec2(0., 1.)), nightHash(i + 1.), f.x), f.y); }
+      ${WALL_GLSL}
       #define NIGHT_GLOW nightGlow
       float hash21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
       // 按像素宽度柔化的窗洞，远到不足一格时收敛为平均值
@@ -69,7 +74,8 @@ function farMaterial(uniforms, { wallMap }) {
         vec2 wallAt = vec2(vFace.x + seed, vFarAt.y);
         vec3 wall = texture(uWallMap, vec3(wallAt / 3.2, float(layer))).rgb * mix(vec3(.78, .74, .7), vec3(1.05), fract(seed * .37));
         vec3 bounce = streetAt(vFarAt.xz + vFarN.xz * 1.6), color;
-        vec3 ambient = bounce * .68 * exp(-vFace.y * .085) + vec3(.030, .026, .034);
+        // 朝向不同明暗不同，楼的体积才分得出来；高处留一点城市夜光
+        vec3 ambient = (bounce * .68 * exp(-vFace.y * .085) + vec3(.044, .037, .043) + bounce * .06) * mix(.72, 1.25, .5 + .5 * dot(vFarN.xz, vec2(.36, .93)));
         if (vFarN.y > .5) {
           color = vec3(.034, .030, .030) * (.7 + .5 * hash21(floor(vFarAt.xz / vec2(3., 7.)))) + bounce * .03;
           if (uSnow > 0.) color = mix(color, snowTint(vec3(.12)), uSnow * .8 * snowPatch(vFarAt.xz));
@@ -124,19 +130,36 @@ function farMaterial(uniforms, { wallMap }) {
             wall *= 1. + close * (.55 * ledge + 1.1 * sill) * (1. - smoothstep(.02, .2, soft.y));
           }
           // 窗洞小于几个像素后换成夜窗，与俯瞰画面一致；窗洞面积已计入，所以直接叠在墙面上
-          float distant = max(smoothstep(.045, .13, max(soft.x, soft.y)), smoothstep(150., 230., length(look)));
+          vec3 shell = kind == 2 ? vec3(.07) : wall;
+          float pit = 0., distant = max(smoothstep(.045, .13, max(soft.x, soft.y)), smoothstep(150., 230., length(look)));
           if (distant > 0. && vFace.y < top) {
             float busy = nightHash(vec2(seed * 3.11, 2.7)); bool office = kind == 2;
-            nightGlow = nightWindows(vec2(vFace.x + vSide * 97., vFace.y), vec2(fwidth(vFace.x), fwidth(vFace.y)), fract(seed * .1373), office ? mix(.06, .42, busy * busy) : mix(.12, .42, busy), office) * .62 * distant;
+            vec2 foot = vec2(fwidth(vFace.x), fwidth(vFace.y)); float along = vFace.x + vSide * 97., self = fract(seed * .1373), dark;
+            // 熄灯的窗也要看得见：玻璃比墙暗，再带上窗台、壁柱和雨渍
+            if (office) {
+              vec2 grid2 = vec2(along, vFace.y) / vec2(1.5, 4.), soft2 = max(foot / vec2(1.5, 4.), vec2(.01)); vec2 in2 = abs(fract(grid2) - vec2(.5, .6));
+              float crisp = 1. - smoothstep(.3, .9, max(soft2.x, soft2.y));
+              // 楼板和六米一根的立柱比玻璃亮
+              float rib = 1. - smoothstep(.24, .24 + foot.x, abs(mod(along, 6.) - 3.));
+              shell = mix(shell, mix(vec3(.30, .28, .27), vec3(.24, .27, .31), self) * (1. + .7 * rib), distant);
+              dark = mix(.6, clamp((.45 - in2.x) / soft2.x + .5, 0., 1.) * clamp((.33 - in2.y) / soft2.y + .5, 0., 1.), crisp);
+            } else {
+              vec4 detail = wallDetail(vec2(along, vFace.y - ROW_SHIFT), foot, min(vFace.x, vWide - vFace.x), vSize.y - vFace.y, self);
+              shell *= mix(vec3(1.), detail.rgb, distant); dark = detail.a;
+            }
+            pit = dark * distant;
+            shell *= 1. + (1.7 + 3.4 * smoothstep(200., 420., length(look))) * distant; // 隔着夜雾，墙面要亮一些才和暗窗分得开
+            nightGlow = nightWindows(vec2(along, vFace.y - (office ? 0. : ROW_SHIFT)), vec2(fwidth(vFace.x), fwidth(vFace.y)), self, office ? mix(.06, .42, busy * busy) : mix(.12, .42, busy), office) * (office ? 1. : rowKept(vFace.y, vSize.y)) * .62 * distant;
             glass *= 1. - distant;
           }
           // 首层上沿的洗墙灯，合成一条柔和的亮带
           float wash = mod(vFar.w, 32.) > 15.5 ? exp(-(vFace.y - first) * .42) * (.55 + .45 * cos(vFace.x * 1.745)) : 0.;
-          color = mix((kind == 2 ? vec3(.07) : wall) * (ambient + vec3(1., .68, .42) * wash * 1.1), lit, glass) + nightGlow;
+          color = mix(shell * (ambient + vec3(1., .68, .42) * wash * 1.1), lit, glass);
+          color = mix(color, vec3(.012, .014, .022) + bounce * .035 * exp(-vFace.y * .05), pit) + nightGlow;
         }
         diffuseColor.rgb = color;`);
   };
-  material.customProgramCacheKey = () => 'street-far-6';
+  material.customProgramCacheKey = () => 'street-far-9';
   return material;
 }
 

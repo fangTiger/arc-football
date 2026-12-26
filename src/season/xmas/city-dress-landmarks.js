@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PORT } from '../../world/world.js';
-import { christmasBulb, cranberry, evergreen, snow, timber, warm, wreath } from './dress-geometry.js';
+import { christmasBulb, cranberry, evergreen, pine, snow, timber, warm, wreath } from './dress-geometry.js';
 
 const unit = new THREE.Vector3();
 
@@ -32,9 +32,15 @@ export function venueEntrance(place, decorate) {
   const radius = Math.min(2.3, width * .14);
   // 场所门前的开敞步道不插入立柱。
   const top = height + radius;
-  solids.beam(at(-width / 2, top), at(width / 2, top), .36, evergreen);
+  // 门楣松枝：一簇簇斜插的枝叶沿垂弧排开，灯串贴着它走
+  const sprigs = Math.ceil(width / .62);
+  for (let i = 0; i <= sprigs; i++) for (const lean of [-1, 1]) {
+    const t = i / sprigs, drop = .85 * Math.sin(Math.PI * t), wobble = .5 + .5 * Math.sin(i * 12.9 + lean * 4.1);
+    solids.piece('sprig', at((t - .5) * width + lean * .14, top - drop + lean * (.06 + .1 * wobble), lean * .08),
+      [.44 + .14 * wobble, .12, .16], (i + lean) % 3 ? evergreen : pine, yaw, lean * (.35 + .4 * wobble) - Math.cos(Math.PI * t) * .15);
+  }
   wreath(solids, glow, (u, h, v) => at(u, top - radius * .30 + h, .55 + v), radius, yaw);
-  stringLights(glow, (t, sag) => at((t - .5) * width, top - .3 - sag, .45), width, .85, .24, 1.35);
+  stringLights(glow, (t, sag) => at((t - .5) * width, top - .2 - sag, .3), width, .85, .15, 1.1);
 }
 
 export function stadiumDress(decorate) {

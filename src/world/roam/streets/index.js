@@ -19,9 +19,9 @@ import { createGrove, createSurfaces } from './realism.js';
 import { createFar, plainBuildings } from './far.js';
 import { CELL, createTiles, instances, release } from './tiles.js';
 import { createTraffic } from './traffic.js';
-import { ROAD_GLSL, bounceLight, kitMaterial, materialId, pavementMaterial, shopGlass, shopMaterial, streetUniforms } from './materials.js';
+import { ROAD_GLSL, bounceLight, kitMaterial, leafLight, materialId, pavementMaterial, shopGlass, shopMaterial, streetUniforms } from './materials.js';
 import { cableItems, decalMaterial, planWear } from './wear.js';
-import { BASE, BAY, SHOP_WIDTH, SHOPS, WALLS, facadeParts } from './placement.js';
+import { kerbMiles, BASE, BAY, SHOP_WIDTH, SHOPS, WALLS, facadeParts } from './placement.js';
 
 const MIRROR_RANGE = 85;          // 倒影只画车周的街景，路面倒影在 50 米外开始淡出
 const PAVEMENT = .71;             // 人行道面高度，路面为 .59
@@ -166,19 +166,22 @@ function shopGeometry(root) {
 /** 路缘石和铺装：一整块铺装面由着色器裁形，路缘石按轮廓线挤出，并按方格分开以便剔除。 */
 function pavementGeometry(line, [x0, z0, size]) {
   const points = new Uint16Array(line), scale = size / 65535, BLOCK = 180, blocks = new Map();
-  const quad = (key, corners, n, isStone) => {
+  // aStone：铺装面为 0；路缘石为 1 加上沿线里程，用来画石块接缝
+  const quad = (key, corners, n, stones) => {
     if (!blocks.has(key)) blocks.set(key, { position: [], normal: [], stone: [], index: [] });
     const { position, normal, stone, index } = blocks.get(key), at = position.length / 3;
-    for (const corner of corners) { position.push(...corner); normal.push(...n); stone.push(isStone); }
+    corners.forEach((corner, i) => { position.push(...corner); normal.push(...n); stone.push(stones?.[i] ?? 0); });
     index.push(at, at + 1, at + 2, at, at + 2, at + 3);
   };
-  quad('floor', [[x0, PAVEMENT, z0], [x0, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0]], [0, 1, 0], 0);
+  quad('floor', [[x0, PAVEMENT, z0], [x0, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0]], [0, 1, 0]);
+  const miles = kerbMiles(points, scale);
   for (let i = 0; i < points.length; i += 4) {
     const ax = x0 + points[i] * scale, az = z0 + points[i + 1] * scale, bx = x0 + points[i + 2] * scale, bz = z0 + points[i + 3] * scale;
     const length = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / length, nz = (bx - ax) / length, key = Math.floor(ax / BLOCK) + ',' + Math.floor(az / BLOCK);
+    const from = 1 + miles[i / 4], to = from + length, run = [from, to, to, from];
     const top = PAVEMENT + .012, px = -nx * .2, pz = -nz * .2;
-    quad(key, [[ax, .56, az], [bx, .56, bz], [bx, top, bz], [ax, top, az]], [nx, 0, nz], 1);
-    quad(key, [[ax, top, az], [bx, top, bz], [bx + px, top, bz + pz], [ax + px, top, az + pz]], [0, 1, 0], 1);
+    quad(key, [[ax, .56, az], [bx, .56, bz], [bx, top, bz], [ax, top, az]], [nx, 0, nz], run);
+    quad(key, [[ax, top, az], [bx, top, bz], [bx + px, top, bz + pz], [ax + px, top, az + pz]], [0, 1, 0], run);
   }
   return [...blocks.values()].map(({ position, normal, stone, index }) => {
     const geometry = new BufferGeometry();
@@ -354,7 +357,7 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
 
   // 路灯、行道树、街边道具和停放车辆
   spread(merged(part('lamp')), solid, 'lamps', { range: 260 });
-  const leaf = bounceLight(new MeshStandardMaterial({ map: maps.leaf, alphaTest: .45, side: DoubleSide, roughness: .8, color: '#a9ad8c' }), uniforms, .95);
+  const leaf = leafLight(new MeshStandardMaterial({ map: maps.leaf, alphaTest: .45, side: DoubleSide, roughness: .8, color: '#a9ad8c' }), uniforms);
   for (const i of [0, 1]) {
     spread(merged(part('tree_' + i), name => name === 'bark'), solid, 'tree-bark-' + i, { range: 260 });
     spread(merged(part('tree_' + i), name => name === 'leaf'), leaf, 'tree-leaf-' + i, { range: 260 });

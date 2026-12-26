@@ -301,3 +301,22 @@ export function facadeParts(building) {
   }
   return parts;
 }
+
+/**
+ * 路缘石每段起点的沿线里程（米），石块接缝靠它对齐。线段是乱序存的，先按端点首尾相接。
+ * @param {Uint16Array} points 每四个数一段：起点、终点；scale 为每单位的米数
+ */
+export function kerbMiles(points, scale) {
+  const count = points.length / 4, miles = new Float32Array(count), visited = new Uint8Array(count), starts = new Map(), ends = new Set();
+  const spot = i => points[i] * 65536 + points[i + 1];
+  for (let i = 0; i < points.length; i += 4) { starts.set(spot(i), i); ends.add(spot(i + 2)); }
+  const walk = first => {
+    for (let i = first, mile = 0; i !== undefined && !visited[i / 4]; i = starts.get(spot(i + 2))) {
+      visited[i / 4] = 1; miles[i / 4] = mile;
+      mile = (mile + Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]) * scale) % 900; // 900 米回零，保住单精度
+    }
+  };
+  for (let i = 0; i < points.length; i += 4) if (!ends.has(spot(i))) walk(i);
+  for (let i = 0; i < points.length; i += 4) walk(i); // 剩下的是闭合环
+  return miles;
+}

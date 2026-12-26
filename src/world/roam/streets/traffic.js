@@ -49,7 +49,7 @@ function carMaterial(uniforms, { cars, carsMask }) {
         float paint = zone.r, pane = smoothstep(.4, .6, zone.g), lampOn = smoothstep(.4, .6, zone.b);
         float tail = smoothstep(.16, .32, skin.r - max(skin.g, skin.b) * 1.35) * (1. - lampOn);
         float shade = dot(skin, vec3(.333));
-        diffuseColor.rgb = mix(skin * .55, vCarLook.rgb * (.25 + .85 * shade), paint);
+        diffuseColor.rgb = mix(skin * .55, vCarLook.rgb * (.14 + .58 * shade), paint);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.006, .008, .010), pane);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.62, .2, paint), .05, pane);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(.12, .42, paint) * (1. - pane);')

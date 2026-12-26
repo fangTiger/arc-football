@@ -9,8 +9,8 @@ export async function loadRoamVehicle() {
   let brake = null;
 
   const paint = new MeshPhysicalMaterial({
-    color: '#dfe1e4', metalness: .31, roughness: .265, clearcoat: 1, clearcoatRoughness: .095,
-    emissive: '#aeb6c5', emissiveIntensity: .125,
+    color: '#8d949c', metalness: .31, roughness: .265, clearcoat: 1, clearcoatRoughness: .095,
+    emissive: '#aeb6c5', emissiveIntensity: .06,
   });
   paint.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `

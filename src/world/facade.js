@@ -37,10 +37,11 @@ export const FACADE_U = {
  * 路面、地面、楼脚都按世界坐标 xz 取样——不用真实 PointLight，没有额外绘制。uAoMap 是建筑占地模糊后的遮蔽（楼脚、楼间的暗部）。
  */
 export const LAMP_U = { uLampMap: { value: null }, uAoMap: { value: null }, uLampRect: { value: new THREE.Vector4(0, 0, 1e-9, 1e-9) } };
+// 多盏灯叠加处压住亮度、只把偏暖的灯归到琥珀色：青、蓝、冷白保持原色，全城冷暖分明
 export const LAMP_GLSL = `uniform sampler2D uLampMap, uAoMap; uniform vec4 uLampRect;
   vec2 lmUV(vec2 xz){ return (xz - uLampRect.xy) * uLampRect.zw; }
   float lmIn(vec2 u){ return step(0., u.x) * step(0., u.y) * step(u.x, 1.) * step(u.y, 1.); }
-  vec3 lampAt(vec2 xz){ vec2 u = lmUV(xz); return texture2D(uLampMap, u).rgb * lmIn(u); }
+  vec3 lampAt(vec2 xz){ vec2 u = lmUV(xz); vec3 l = texture2D(uLampMap, u).rgb * lmIn(u); l = mix(l, dot(l, vec3(.3, .5, .2)) * vec3(1.24, .88, .44), .40 * smoothstep(-.02, .10, l.r - l.b)); return l / (1. + 1.25 * max(l.r, max(l.g, l.b))); }
   float aoAt(vec2 xz){ vec2 u = lmUV(xz); return texture2D(uAoMap, u).r * lmIn(u); }`;
 export function facade({ base = '#161c27', metal = .4, rough = .55, style = 0, district = 0, temp = 0, occ = -1, size = null, seed = Math.random(), shp = [0, 0, 0, Math.random()], flood = [0, 0, 0, 0], harbour = false, windowTime = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: base, roughness: rough, metalness: metal });

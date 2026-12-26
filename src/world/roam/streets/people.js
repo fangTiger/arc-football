@@ -34,6 +34,9 @@ function personMaterial({ map, normalMap, pose }, uniforms, far) {
         vec3 here = streetAt(foot), ex = streetAt(foot + vec2(1.6, 0.)) - streetAt(foot - vec2(1.6, 0.)), ez = streetAt(foot + vec2(0., 1.6)) - streetAt(foot - vec2(0., 1.6));
         float mean = dot(here, vec3(.333)) + .02;
         vKey = mix(vec3(.46, .35, .27), here, known);
+        // 夜市场地不在街景烘焙范围内，摊位灯光单独补上（中心和朝向与场地一致）
+        vec2 stall = foot - vec2(900., 60.); stall = abs(vec2(stall.x * .9902 - stall.y * .1395, stall.x * .1395 + stall.y * .9902) - vec2(-4., 6.));
+        vKey += vec3(.62, .45, .29) * (1. - smoothstep(44., 56., stall.x)) * (1. - smoothstep(34., 54., stall.y));
         vKeyDir = normalize(vec3(known * dot(ex, vec3(.333)) / mean * 1.4 + aLook.x * .5, .75, known * dot(ez, vec3(.333)) / mean * 1.4 + aLook.y * .5));
         vFade = vec2(aLook.z, aPose.w); vHigh = transformed.y;
         vManPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;`);
@@ -49,12 +52,12 @@ function personMaterial({ map, normalMap, pose }, uniforms, far) {
         vec3 facing = normalize((vec4(normal, 0.) * viewMatrix).xyz);
         float wrap = clamp(dot(facing, vKeyDir) * .62 + .38, 0., 1.), under = clamp(.5 - .5 * facing.y, 0., 1.);
         // 地面反光照亮下半身，头顶补一点天光
-        vec3 light = vKey * (1.25 * wrap * wrap + .16 + .34 * under * exp(-vHigh * .9)) + vec3(.020, .024, .036) * (.6 + .4 * facing.y);
+        vec3 light = vKey * (1.75 * wrap * wrap + .30 + .46 * under * exp(-vHigh * .9)) + vec3(.050, .052, .066) * (.6 + .4 * facing.y);
         // 皮肤透光：明暗交界处偏暖
         if (!cloth) light += vKey * vec3(.20, .07, .035) * smoothstep(0., .35, wrap) * (1. - smoothstep(.35, .8, wrap));
         totalEmissiveRadiance += diffuseColor.rgb * (light + beamAt(vManPos, facing));`);
   };
-  material.customProgramCacheKey = () => 'street-people-2' + (far ? '-far' : '');
+  material.customProgramCacheKey = () => 'street-people-4' + (far ? '-far' : '');
   return material;
 }
 

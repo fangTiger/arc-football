@@ -14,9 +14,9 @@ const wetSurface = road => `
     vec2 delta = p - uR4RoadCenter;
     float along = dot(delta, uR4Forward);
     float lateral = abs(dot(delta, vec2(uR4Forward.y, -uR4Forward.x))) - .78;
-    vec2 tail = vec2((along + 5.2) / 3.1, lateral / .51);
+    vec2 tail = vec2((along + 4.1) / 1.7, lateral / .46);
     vec2 front = vec2((along - 9.4) / 8.5, lateral / 1.12);
-    return vec3(.106, .014, .008) * exp(-dot(tail, tail)) * (1. - smoothstep(-2.95, -1.9, along))
+    return vec3(.062, .009, .005) * exp(-dot(tail, tail)) * (1. - smoothstep(-2.95, -1.9, along))
       + vec3(.127, .094, .059) * exp(-dot(front, front)) * smoothstep(1.7, 3.2, along);
   }
 
@@ -34,7 +34,7 @@ const wetSurface = road => `
     float grit = 1. - smoothstep(.48, 1.7, max(fwidth(p.x), fwidth(p.y)));
     vec3 paved = cityColor * mix(.56, .73, roughness) + albedo * (vec3(.27, .31, .37) + 1.12 * pool);
     ${road?.light ?? ''}
-    paved += roamLampSpill(p)${road ? ' * vec3(1., .12, .12)' : ''};
+    paved += roamLampSpill(p) * (.35 + 5.5 * albedo.g)${road ? ' * vec3(1., .12, .12)' : ''};
     if (uRoamMirrorReady > .5 && range < 91. && abs(worldPoint.y - uRoamMirrorHeight) < .32) {
       // 用同一次镜像渲染的投影矩阵。仅在基准路面取样，避免跨层路段串色。
       vec4 projected = uRoamMirrorMatrix * vec4(worldPoint.x, uRoamMirrorHeight, worldPoint.z, 1.);
@@ -92,7 +92,7 @@ export async function loadRoamAsphalt() {
           (streets?.road.mask ?? '') + 'if (deck < .5 && surface > .02) c = mix(c, roamWetSurface(c, vW, pool), surface);');
         if (streets) shader.fragmentShader = shader.fragmentShader.replace('gl_FragColor = vec4(c * vD, 1.);', () => streets.road.fog);
       };
-      material.customProgramCacheKey = () => priorKey + ':roam-wet-r10' + (streets ? '-streets' : '');
+      material.customProgramCacheKey = () => priorKey + ':roam-wet-r11' + (streets ? '-streets' : '');
       material.needsUpdate = true;
       restore = () => {
         material.onBeforeCompile = prepare;

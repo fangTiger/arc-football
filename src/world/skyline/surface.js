@@ -3,6 +3,7 @@ import { LAMP_U } from '../facade.js';
 import { NIGHT_GLSL } from '../night-windows.js';
 import { GLOW_GLSL } from './glow.js';
 import { SKY_GLSL } from './sky.js';
+import { PAINT_GLSL, WALL_GLSL } from './walls.js';
 
 export const ANCHORS = {
   surface: '#include <opaque_fragment>', ground: 'gl_FragColor = vec4(col, 1.);', road: 'gl_FragColor = vec4(c * vD, 1.);',
@@ -28,7 +29,7 @@ const FACADE = `
     vec3 wide = glowAt(vWP.xz, 3.), street = glowAt(vWP.xz + upN.xz * 24., .6);
     float pickA = skyHash(vec2(vSeed * 917., 3.1)), pickB = skyHash(vec2(vSeed * 531., 8.7));
     vec3 moon = vec3(.020, .030, .056) * (.55 + .45 * max(0., dot(upN, normalize(vec3(-.45, .75, -.5)))));
-    vec3 lit;
+    vec3 lit; vec4 shop = vec4(1., 1., 1., 0.); float shopAt = 0.;
     if (upN.y > .5) {
       vec3 base = pickA < .38 ? vec3(.30, .285, .27) : pickA < .66 ? vec3(.15, .155, .17) : pickA < .84 ? vec3(.34, .27, .22) : vec3(.20, .235, .25);
       vec2 q = vLoc.xz, room = min(q, vSz.xz - q);
@@ -48,14 +49,27 @@ const FACADE = `
       }
     } else {
       bool glassy = vInf.x == 1. || vInf.x == 6.;
-      vec3 base = glassy ? mix(vec3(.10, .12, .15), vec3(.17, .15, .13), pickA)
-        : pickA < .3 ? vec3(.40, .33, .26) : pickA < .5 ? vec3(.34, .20, .15) : pickA < .75 ? vec3(.36, .355, .35) : vec3(.22, .22, .235);
+      vec3 base = wallPaint(pickA, glassy);
       float low = exp(-vWP.y / 20.), mid = exp(-vWP.y / 130.);
       // 墙脚由街灯打亮，往上过渡到整片街区的漫射光
       vec3 bounce = lampLift(lampAt(vWP.xz + upN.xz * 4.)) * (.62 * exp(-vWP.y / 9.)) + street * (.10 * low + .020) + wide * (.030 * mid + .006);
       float px = max(length(fwidth(vLoc.xz)), fwidth(vLoc.y));
-      float floors = 1. - .16 * (1. - smoothstep(.12, .24, abs(fract(vLoc.y / 3.6) - .5))) * (1. - smoothstep(.7, 1.8, px));
-      lit = base * floors * (bounce + moon * (glassy ? 1.5 : 1.05));
+      // 朝向不同，明暗不同，楼的体积才分得出来
+      vec3 light = (bounce + moon * (glassy ? 1.5 : 1.05)) * mix(.66, 1.22, .5 + .5 * dot(upN.xz, vec2(.36, .93)));
+      if (glassy || vInf.x > 9.5 || abs(vInf.x - 5.) < .5 || abs(vInf.x - 7.) < .5) lit = base * (1. - .16 * (1. - smoothstep(.12, .24, abs(fract(vLoc.y / 3.6) - .5))) * (1. - smoothstep(.7, 1.8, px))) * light;
+      else {
+        bool front = abs(vNl.z) > abs(vNl.x);
+        float run = front ? vLoc.x : vLoc.z, wide_ = front ? vSz.x : vSz.z;
+        vec4 detail = wallDetail(vec2((front ? vLoc.x : vLoc.z + 200.) + 64., vLoc.y + vInf.z - ROW_SHIFT), vec2(front ? fwidth(vLoc.x) : fwidth(vLoc.z), fwidth(vLoc.y)), min(run, wide_ - run), vSz.y - vLoc.y, vSeed);
+        float skim = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 3.);
+        if (vInf.z < .5 && vLoc.y < 5. && px < 1.6) {
+          vec2 run2 = normalize(vec2(-vNl.z, vNl.x) + 1e-5);
+          shop = shopFront(vec2(dot(vLoc.xz, run2) + 4096., vLoc.y), vec2(front ? fwidth(vLoc.x) : fwidth(vLoc.z), fwidth(vLoc.y)), 5. + 3. * hh(vec2(vSeed, 9.)), vSeed);
+          shopAt = (1. - smoothstep(4.5, 4.8, vLoc.y)) * (1. - smoothstep(.9, 1.6, px));
+          detail.rgb *= mix(1., .62, shopAt * step(vLoc.y, 3.4));
+        }
+        lit = mix(base * detail.rgb * light, vec3(.010, .013, .021) * (1. + 3. * skim) + light * .035, detail.a);
+      }
       if (glassy) lit += wide * .006 * mid;
     }
     float lum = dot(outgoingLight, vec3(.2126, .7152, .0722));
@@ -64,16 +78,17 @@ const FACADE = `
     float power = mix(.45, 1.65, pickA * pickA * .4 + .6 * skyHash(vec2(vSeed * 77., 5.5)));
     vec3 windows = outgoingLight * mix(vec3(upN.y > .5 ? .8 : 1.1), upN.y > .5 ? vec3(.8) : tone * power * (vInf.x == 1. || vInf.x == 6. || vInf.x > 9.5 ? 2.9 : 4.6), smoothstep(.010, .075, lum));
     windows /= 1. + max(0., dot(windows, vec3(.2126, .7152, .0722)) - .34) * 1.7;
+    windows *= mix(vec3(1.), shop.rgb * (1. - shop.a), shopAt * step(vLoc.y, 3.4));
     // 离得稍远就换成真实尺寸的窗灯；楼冠、机房、首层店面和近处的室内仍用原来的灯
     bool wall = upN.y < .5 && abs(vInf.x - 5.) > .5 && abs(vInf.x - 7.) > .5 && abs(vInf.x - 2.) > .5 && abs(vInf.x - 4.) > .5;
-    float metre = max(length(fwidth(vLoc.xz)), fwidth(vLoc.y)), swap = wall ? smoothstep(.09, .17, metre) * smoothstep(3.6, 5.2, vLoc.y + vInf.z) : 0.;
+    float metre = max(length(fwidth(vLoc.xz)), fwidth(vLoc.y)), swap = wall ? smoothstep(mix(.09, .025, uSkyline), mix(.17, .05, uSkyline), metre) * smoothstep(3.6, 5.2, vLoc.y + vInf.z) : 0.;
     if (swap > 0.) {
       bool office = vInf.x == 1. || vInf.x == 6. || vInf.x > 9.5;
       float along = vShp.z > .5 ? (atan(vLoc.z - vSz.z * .5, vLoc.x - vSz.x * .5) + 3.1416) * (vSz.x + vSz.z) * .25 : abs(vNl.x) > abs(vNl.z) ? vLoc.z + 200. : vLoc.x;
       float across = vShp.z > .5 ? length(fwidth(vLoc.xz)) : max(fwidth(vLoc.x), fwidth(vLoc.z)), head = vSz.y - vLoc.y;
       // 入住率逐栋不同：少数整栋漆黑，少数灯火通明
       float busy = skyHash(vec2(vSeed * 311., 2.7)), full = office ? mix(.05, .42, busy * busy) : mix(.10, .40, busy);
-      vec3 night = nightWindows(vec2(along + 64., vLoc.y + vInf.z), vec2(across, fwidth(vLoc.y)), vSeed, full, office) * smoothstep(1.2, 2.6, head);
+      vec3 night = nightWindows(vec2(along + 64., vLoc.y + vInf.z - (office ? 0. : ROW_SHIFT)), vec2(across, fwidth(vLoc.y)), vSeed, full, office) * (office ? smoothstep(1.2, 2.6, head) : rowKept(vLoc.y + vInf.z, vSz.y + vInf.z));
       night *= mix(vec3(1.), tone, .45) * (office ? .80 : .95) * mix(.75, 1.25, pickB);
       #ifdef HARBOUR_WINDOWS
         // 隔着海面看，颜色收淡、越往坡上越暗；明暗起伏也压小，免得一格格跳出来
@@ -89,7 +104,15 @@ const FACADE = `
       windows = mix(windows, night + mirror, swap);
       // 漫游贴地时俯瞰着色关闭，只把远处的窗灯换掉，并记下来穿透雾气
       float ground = swap * uNightFar * (1. - uSkyline);
-      outgoingLight = mix(outgoingLight, outgoingLight - totalEmissiveRadiance + night + mirror * .6, ground);
+      if (ground > 0.) {
+        // 贴地远看的墙面：住宅带暗窗、窗台和雨渍，写字楼带楼层和立柱
+        vec3 body = lit * 1.35;
+        if (office) {
+          float rib = 1. - smoothstep(.22, .22 + across, abs(mod(along + 64., 6.) - 3.)), slab = 1. - smoothstep(.45, .45 + across, abs(mod(vLoc.y + vInf.z, 4.) - .2));
+          body *= mix(.95, .48 + .95 * max(rib, slab * .7), 1. - smoothstep(.8, 2.2, across));
+        }
+        outgoingLight = mix(outgoingLight, body + night + mirror * .8, ground);
+      }
       nightGlow = night * ground;
     }
     outgoingLight = mix(outgoingLight, windows + lit, uSkyline);
@@ -167,7 +190,10 @@ const MODEL = `
 /** 广场与公园原有的低面树，写实层启用时由树冠批次替换。 */
 export function findGroves(scene) {
   const found = [];
-  scene.traverse(object => { if (object.isInstancedMesh && object.material.emissive?.getHex() === LEAF) found.push(object); });
+  scene.traverse(object => {
+    if (!object.isInstancedMesh) return;
+    if (object.material.emissive?.getHex() === LEAF || (object.geometry.type === 'SphereGeometry' && /^site-furniture-/.test(object.parent?.name))) found.push(object);
+  });
   return found;
 }
 
@@ -226,8 +252,8 @@ export function dressSurfaces({ scene, world, uniforms }) {
         undo.push(patch(material, uniforms, 'facade', shader => {
           shader.fragmentShader = insert(shader.fragmentShader, ANCHORS.surface, FACADE);
           // 夜窗完全取代的像素不必再算原来的窗格、室内和招牌，结果相同
-          shader.fragmentShader = shader.fragmentShader.replace(ANCHORS.panes, `if (uSkyline > .999 && vLoc.y + vInf.z > 5.2 && max(length(fwidth(vLoc.xz)), fwidth(vLoc.y)) > .17 && st != 2 && st != 4 && st != 5 && st != 7) {} else ${ANCHORS.panes}`);
-          prepend(shader, HEAD + LIFT + NIGHT_GLSL + 'uniform float uNightFar; vec3 nightGlow = vec3(0.);\n#define NIGHT_GLOW nightGlow\n');
+          shader.fragmentShader = shader.fragmentShader.replace(ANCHORS.panes, `if (uSkyline > .999 && vLoc.y + vInf.z > 5.2 && max(length(fwidth(vLoc.xz)), fwidth(vLoc.y)) > .05 && st != 2 && st != 4 && st != 5 && st != 7) {} else ${ANCHORS.panes}`);
+          prepend(shader, HEAD + LIFT + PAINT_GLSL + WALL_GLSL + NIGHT_GLSL + 'uniform float uNightFar; vec3 nightGlow = vec3(0.);\n#define NIGHT_GLOW nightGlow\n');
         }));
       } else if (material.isMeshStandardMaterial && object.name !== 'harbour-water') {
         if (material.emissive.getHex() === LEAF) continue;

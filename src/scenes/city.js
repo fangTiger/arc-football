@@ -66,7 +66,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   // 季外只有过期清理会用到它。季内的加载失败由下方外景挂载统一处理。
   storageReady.catch(() => {});
   let houseLoading;
-  let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad, skylineLoad, skyline;
+  let festive, xmas, xmasLoad, xmasWarm, xmasPrefetch, unsubscribeSeason, weatherLoad, skylineLoad, skyline, nightMarket;
   let festiveEnabled = season.get().enabled, pendingXmasEvents = [];
   const midnightAllowed = () => !motion.matches && !hud?.tv() && !visit?.capture && !visit?.params?.has('tv');
   const canMountXmas = () => world && active && !switching && !loan && season.get().enabled;
@@ -924,6 +924,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     skylineLoad = builtLow ? null : import('../world/skyline/index.js').then(({ createSkyline }) => {
       if (world === mountedWorld) skyline = createSkyline({ scene, engine, world, roaming: () => roam, lent: () => loan });
     }).catch(error => console.warn('俯瞰写实层加载失败：', error));
+    if (!builtLow) void import('../world/night-market.js').then(({ dressNightMarket }) => dressNightMarket({ place: mountedWorld.places.bazaar, renderer: engine.renderer, alive: () => world === mountedWorld })).then(dressed => {
+      if (!dressed) return;
+      nightMarket = dressed;
+      signMeshes.bazaar.push(dressed.sign);
+      signTextures.add(dressed.sign.material.map);
+    }).catch(error => console.warn('夜市写实外景加载失败，沿用原模型：', error));
     document.addEventListener('visibilitychange', visibilityChanged);
     motion.addEventListener('change', motionChanged);
     function go(id, opts) {
@@ -1224,7 +1230,8 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       weather = null;
       delete window.__debug.weather;
       skyline?.dispose();
-      skyline = null;
+      nightMarket?.dispose();
+      skyline = nightMarket = null;
       world.appearance.dispose();
       const resources = new Set([world.places.stadium.maskDisk.geometry, world.places.stadium.maskDisk.material]);
       scene.traverse(object => {
