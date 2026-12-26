@@ -127,7 +127,9 @@ export const ROAD_GLSL = {
             vec3 mirror = vec3(0.);
             float smear = mix((.05 + .13 * roughness) * (1. - wet * .6) * smoothstep(-8., 24., range), (.012 + .09 * roughness * (1. - wet * .5)) * smoothstep(1., 30., range), uStreetWet);
             float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5;
-            for (int i = -2; i <= 2; i++) mirror += min(texture2D(uRoamMirror, uv + vec2(0., (float(i) + jitter) * smear)).rgb, vec3(4.)) * (i == 0 ? .3 : abs(i) == 1 ? .22 : .13);
+            // 横向也略微散开，否则招牌边框会被拉成一道道硬细线
+            float spread = (fract(sin(dot(gl_FragCoord.xy, vec2(39.35, 11.14))) * 24634.63) - .5) * smear * .3;
+            for (int i = -2; i <= 2; i++) mirror += min(texture2D(uRoamMirror, uv + vec2(spread * (float(i) * .8 + (i == 0 ? .5 : 0.)), (float(i) + jitter) * smear)).rgb, vec3(4.)) * (i == 0 ? .3 : abs(i) == 1 ? .22 : .13);
             mirror *= mix(1., mix(.30 + .55 * wet, 1.45, uStreetWet), streetIn(worldPoint.xz));`,
 };
 
@@ -178,9 +180,9 @@ export function leafLight(material, uniforms) {
       float sprig = turfNoise(vStreetPos.xz * 2.6 + vStreetPos.y * 1.9), leafy = turfHash(floor(vStreetPos.xz * 9.) + floor(vStreetPos.y * 9.));
       float shell = smoothstep(.05, .42, length(vLeafAt.xz)), low = exp(-max(0., vStreetPos.y - 3.) * .10);
       vec3 hue = mix(vec3(.78, .95, .42), vec3(1.15, 1.02, .46), leafy) * (.55 + .9 * sprig);
-      totalEmissiveRadiance += diffuseColor.rgb * hue * ((around * (1.5 + clamp((level - wider) * 2.2, -.7, 1.4)) + vec3(.60, .50, .38)) * low * mix(.45, 1.15, shell) + beamAt(vStreetPos, normalize(uBeamAt.xyz - vStreetPos)) * .8);`);
+      totalEmissiveRadiance += diffuseColor.rgb * hue * ((around * (1.5 + clamp((level - wider) * 2.2, -.7, 1.4)) + vec3(.60, .50, .38) + vec3(.95, .80, .56) * (1. - smoothstep(.08, .5, level))) * max(low, .5) * mix(.45, 1.15, shell) + beamAt(vStreetPos, normalize(uBeamAt.xyz - vStreetPos)) * .8);`);
   };
-  material.customProgramCacheKey = () => 'street-leaf-1';
+  material.customProgramCacheKey = () => 'street-leaf-2';
   return material;
 }
 

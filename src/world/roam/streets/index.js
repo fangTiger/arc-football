@@ -22,7 +22,7 @@ import { CELL, createTiles, instances, release } from './tiles.js';
 import { createTraffic } from './traffic.js';
 import { ROAD_GLSL, bounceLight, kitMaterial, leafLight, materialId, pavementMaterial, shopGlass, shopMaterial, streetUniforms } from './materials.js';
 import { cableItems, decalMaterial, planWear } from './wear.js';
-import { kerbMiles, BASE, BAY, SHOP_WIDTH, SHOPS, WALLS, facadeParts } from './placement.js';
+import { kerbMiles, kerbMiters, BASE, BAY, SHOP_WIDTH, SHOPS, WALLS, facadeParts } from './placement.js';
 
 const MIRROR_RANGE = 85;          // 倒影只画车周的街景，路面倒影在 50 米外开始淡出
 const PAVEMENT = .71;             // 人行道面高度，路面为 .59
@@ -175,14 +175,14 @@ function pavementGeometry(line, [x0, z0, size]) {
     index.push(at, at + 1, at + 2, at, at + 2, at + 3);
   };
   quad('floor', [[x0, PAVEMENT, z0], [x0, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0]], [0, 1, 0]);
-  const miles = kerbMiles(points, scale);
+  const miles = kerbMiles(points, scale), inward = kerbMiters(points);
   for (let i = 0; i < points.length; i += 4) {
     const ax = x0 + points[i] * scale, az = z0 + points[i + 1] * scale, bx = x0 + points[i + 2] * scale, bz = z0 + points[i + 3] * scale;
     const length = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / length, nz = (bx - ax) / length, key = Math.floor(ax / BLOCK) + ',' + Math.floor(az / BLOCK);
     const from = 1 + miles[i / 4], to = from + length, run = [from, to, to, from];
-    const top = PAVEMENT + .012, px = -nx * .2, pz = -nz * .2;
+    const top = PAVEMENT + .012, [[ux, uz], [vx, vz]] = inward[i / 4];
     quad(key, [[ax, .56, az], [bx, .56, bz], [bx, top, bz], [ax, top, az]], [nx, 0, nz], run);
-    quad(key, [[ax, top, az], [bx, top, bz], [bx + px, top, bz + pz], [ax + px, top, az + pz]], [0, 1, 0], run);
+    quad(key, [[ax, top, az], [bx, top, bz], [bx - vx * .2, top, bz - vz * .2], [ax - ux * .2, top, az - uz * .2]], [0, 1, 0], run);
   }
   return [...blocks.values()].map(({ position, normal, stone, index }) => {
     const geometry = new BufferGeometry();

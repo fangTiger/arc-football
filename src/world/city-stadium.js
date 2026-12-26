@@ -192,15 +192,17 @@ export function buildStadium() {
       float ph(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(ph(i), ph(i + vec2(1., 0.)), f.x), mix(ph(i + vec2(0., 1.)), ph(i + 1.), f.x), f.y); }
       void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+      // 远看也压成真草的深绿，与场内草皮一致，飞近时不会突然变色
+      vec3 far = mix(vec3(1.15, .33, .62), vec3(.42), smoothstep(.1, .45, diffuseColor.r)); // 白线只压亮度，不染色
       if (uPitchLow > .001) {
         float px = length(fwidth(vPitch));
         float blade = mix(pn(vPitch * vec2(46., 15.)), .5, smoothstep(.02, .07, px)), clump = mix(pn(vPitch * 5.), .5, smoothstep(.1, .4, px));
         vec3 grass = diffuseColor.rgb, grey = vec3(dot(grass, vec3(.3, .6, .1)));
         grass = mix(grey, grass, .72) * vec3(.95, .80, .74) * (.17 + .21 * blade + .14 * clump + .08 * pn(vPitch * .22));
-        diffuseColor.rgb = mix(diffuseColor.rgb, grass, uPitchLow);
-      }`);
+        diffuseColor.rgb = mix(diffuseColor.rgb * far, grass, uPitchLow);
+      } else diffuseColor.rgb *= far;`);
   };
-  pitchMat.customProgramCacheKey = () => 'city-pitch-1';
+  pitchMat.customProgramCacheKey = () => 'city-pitch-4';
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(112, 76), pitchMat);
   // 草皮为避免远处闪烁垫高了 1.6 米，镜头贴地时降到路面高度，车辆才不会陷进草里
   const settle = (mesh, high, low) => { mesh.onBeforeRender = (renderer, scene, view) => {

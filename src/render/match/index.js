@@ -120,11 +120,12 @@ let current;
 export function enterMatch({ gfx, scene, camera, visuals }) {
   let layer, gone = false, graded = 0;
   const base = (import.meta.env?.BASE_URL ?? './') + 'assets/', live = () => !gone && suited(gfx);
-  const settle = () => new Promise(done => { const wait = () => gfx.transitioning && !gone ? setTimeout(wait, 120) : setTimeout(done, 350); wait(); });
+  // 飞行途中不更换，免得球场已在画面里时跳变
+  const settle = () => new Promise(done => { const wait = () => gfx.transitioning && !gone ? setTimeout(wait, 120) : done(); wait(); });
   async function dress() {
-    await settle();
     if (!live()) return;
     const assets = await loadMatch(base);
+    await settle();
     if (!live()) { assets.dispose(); return; }
     const made = mountMatch(scene, assets, visuals);
     try {

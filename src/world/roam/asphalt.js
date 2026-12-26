@@ -92,7 +92,7 @@ export async function loadRoamAsphalt() {
           (streets?.road.mask ?? '') + 'if (deck < .5 && surface > .02) c = mix(c, roamWetSurface(c, vW, pool), surface);');
         if (streets) shader.fragmentShader = shader.fragmentShader.replace('gl_FragColor = vec4(c * vD, 1.);', () => streets.road.fog);
       };
-      material.customProgramCacheKey = () => priorKey + ':roam-wet-r11' + (streets ? '-streets' : '');
+      material.customProgramCacheKey = () => priorKey + ':roam-wet-r12' + (streets ? '-streets' : '');
       material.needsUpdate = true;
       restore = () => {
         material.onBeforeCompile = prepare;
