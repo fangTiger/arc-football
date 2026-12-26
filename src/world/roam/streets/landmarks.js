@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vec
 import { LAYOUT } from '../../catalog.js';
 import { snowGLSL, snowUniforms } from '../../snow-cover.js';
 import { BEAM_GLSL, STREET_GLSL } from './materials.js';
+import { fetchPack } from '../../unpack.js';
 
 // 顺序与生成脚本的材质编号一致：[颜色, 粗糙度, 金属度, 自发光, 砌缝方式]。砌缝：1 错缝石块，2 方板
 const FINISH = [
@@ -169,7 +170,7 @@ function shellMaterial(uniforms, { wallMap }, light, scale) {
 
 export async function loadLandmarks(base, textures) {
   const read = async (name, as) => { const reply = await fetch(base + name); if (!reply.ok) throw new Error('场所外壳读取失败：' + name); return reply[as](); };
-  const [info, data] = await Promise.all([read('landmarks.json', 'json'), read('landmarks.bin', 'arrayBuffer')]);
+  const [info, data] = await Promise.all([read('landmarks.json', 'json'), fetchPack(base + 'landmarks.pack')]);
   const names = Object.keys(info.models), lights = await Promise.all(names.map(name => textures.loadAsync(base + 'landmark-' + name + '.webp')));
   for (const light of lights) { light.flipY = true; light.colorSpace = 'srgb'; light.anisotropy = 4; }
   return { info, data, lights: Object.fromEntries(names.map((name, i) => [name, lights[i]])), dispose() { for (const light of lights) light.dispose(); } };

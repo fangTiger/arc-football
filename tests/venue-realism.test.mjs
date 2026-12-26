@@ -1,6 +1,7 @@
 // 室内写实层：选角、动作映射、材质改写与还原、人物替换与还原、后期通道顶替与还原。
 import assert from 'node:assert/strict';
 import { readFile, stat, readdir } from 'node:fs/promises';
+import { readPack } from './helpers/pack.mjs';
 import test from 'node:test';
 import {
   BoxGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
@@ -21,8 +22,8 @@ import { isGlass } from '../src/venue/realism/windows.js';
 
 const asset = name => new URL('../public/assets/' + name, import.meta.url);
 async function read(path, heights) {
-  const info = JSON.parse(await readFile(asset(path + '.json'), 'utf8')), bytes = await readFile(asset(path + '.bin'));
-  return readPeople(info, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), heights);
+  const info = JSON.parse(await readFile(asset(path + '.json'), 'utf8'));
+  return readPeople(info, await readPack(asset(path + '.pack')), heights);
 }
 const street = await read('street/people');
 const heights = Object.fromEntries(['f', 'm'].map(sex => [sex, street.clips.find(clip => clip.sex === sex).height]));

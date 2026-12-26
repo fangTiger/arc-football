@@ -1,5 +1,6 @@
 // 写实人物的素材读取与骨骼姿势贴图，街景行人和场所室内共用。
 import { DataTexture, FloatType, NearestFilter, RGBAFormat, SRGBColorSpace } from 'three';
+import { fetchPack } from './unpack.js';
 
 const SPAN = 2;                          // 顶点坐标的量化范围（米）
 
@@ -78,11 +79,10 @@ export const pause = () => new Promise(done => setTimeout(done));
 
 /** 读取一组人物的网格与动作数据。 */
 export async function fetchPeople(path, stand) {
-  const [info, buffer] = await Promise.all(['.json', '.bin'].map(async (tail, i) => {
-    const reply = await fetch(path + tail);
-    if (!reply.ok) throw new Error('行人素材读取失败：' + path + tail);
-    return i ? reply.arrayBuffer() : reply.json();
-  }));
+  const [info, buffer] = await Promise.all([fetch(path + '.json').then(reply => {
+    if (!reply.ok) throw new Error('行人素材读取失败：' + path + '.json');
+    return reply.json();
+  }), fetchPack(path + '.pack')]);
   const set = readPeople(info, buffer, stand);
   set.people.forEach((person, i) => { person.file = path + '-' + String(i).padStart(2, '0'); });
   return set;

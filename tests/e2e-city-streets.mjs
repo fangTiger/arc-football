@@ -41,7 +41,7 @@ export async function testStreets({ test, open, settled, log }) {
       await leave(page, settled);
       assert.equal(await page.evaluate(() => window.__debug.skyline()), 1, '回到总览后恢复俯瞰写实层');
     }
-    for (const name of ['plan.json', 'ground.json', 'ground-light.jpg', 'kit.glb', 'landmarks.bin']) assert.ok(requests.has(name), '缺少 ' + name);
+    for (const name of ['plan.json', 'ground.json', 'ground-light.webp', 'kit.pack', 'landmarks.pack']) assert.ok(requests.has(name), '缺少 ' + name);
     log('街景反复进出', rounds);
     const [, second] = rounds, last = rounds.at(-1);
     assert.ok(last.geometries < second.geometries * 1.1 && last.textures <= second.textures + 4, '资源随进出次数增长 ' + JSON.stringify(rounds));
@@ -51,7 +51,7 @@ export async function testStreets({ test, open, settled, log }) {
   await test('写实街景：素材缺失时沿用原画面，仍可驾驶', async page => {
     const warnings = [];
     page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-    await page.route('**' + STREET + 'ground-light.jpg', route => route.fulfill({ status: 404, body: '' }));
+    await page.route('**' + STREET + 'ground-light.webp', route => route.fulfill({ status: 404, body: '' }));
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     await enter(page);
@@ -67,7 +67,7 @@ export async function testStreets({ test, open, settled, log }) {
   await test('写实街景：市集素材缺失时其他城区不受影响', async page => {
     const warnings = [];
     page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-    await page.route('**' + STREET + 'mkt/ground-light.jpg', route => route.fulfill({ status: 404, body: '' }));
+    await page.route('**' + STREET + 'mkt/ground-light.webp', route => route.fulfill({ status: 404, body: '' }));
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     await enter(page);
@@ -79,7 +79,7 @@ export async function testStreets({ test, open, settled, log }) {
   await test('写实街景：场所外壳缺失时街景照常显示', async page => {
     const warnings = [];
     page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-    await page.route('**' + STREET + 'landmarks.bin', route => route.fulfill({ status: 404, body: '' }));
+    await page.route('**' + STREET + 'landmarks.pack', route => route.fulfill({ status: 404, body: '' }));
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     await enter(page);

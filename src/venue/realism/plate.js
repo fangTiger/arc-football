@@ -1,6 +1,7 @@
 // 离线渲染底图：把 Blender 路径追踪的画面从场所机位投射回真实几何。光照和反射都在底图里，运行时只补人物的影子。
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, DepthTexture, Group, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, NoColorSpace, PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils, UnsignedIntType, Vector3, WebGLRenderTarget } from 'three';
 import { meshKey } from './mesh-key.js';
+import { fetchPack } from '../../world/unpack.js';
 
 // 混合方式写数值 0（NoBlending）：three 随首包加载，少引一个名字就少占首包
 const DEPTH = 2048, GLARE = '1.8', WIDE = '1.35'; // WIDE：背景图视野相对底图的倍数
@@ -9,7 +10,7 @@ export async function loadPlate(id, base, textures) {
   const at = `${base}venue/plate/${id}`;
   const fetched = async (name, read) => { const answer = await fetch(at + name); if (!answer.ok) throw new Error(`${id} 底图缺少 ${name}`); return answer[read](); };
   const about = fetched('.json', 'json');
-  const [info, bytes, map, back, side, { MeshoptDecoder }] = await Promise.all([about, fetched('.bin', 'arrayBuffer'), textures.loadAsync(at + '.webp'),
+  const [info, bytes, map, back, side, { MeshoptDecoder }] = await Promise.all([about, fetchPack(at + '.pack'), textures.loadAsync(at + '.webp'),
     about.then(({ back }) => back ? textures.loadAsync(at + '-back.webp') : null), about.then(({ sides }) => sides ? textures.loadAsync(at + '-side.webp') : null), import('three/addons/libs/meshopt_decoder.module.js')]);
   await MeshoptDecoder.ready;
   const position = new Uint16Array(info.vertices * 4), index = new Uint32Array(info.indices);

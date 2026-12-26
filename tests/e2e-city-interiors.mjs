@@ -36,7 +36,7 @@ export async function testInteriors({ test, open, settled, focusVenue, log }) {
       await settled(page, 'map');
     }
     log('室内反复进出', rounds);
-    for (const name of ['staff.json', 'staff.bin', 'surfaces.webp']) assert.ok(requests.has(name), '缺少 ' + name);
+    for (const name of ['staff.json', 'staff.pack', 'surfaces.webp']) assert.ok(requests.has(name), '缺少 ' + name);
     const [, second] = rounds, last = rounds.at(-1);
     assert.ok(last.geometries <= second.geometries + 6 && last.textures <= second.textures + 4, '资源随进出次数增长 ' + JSON.stringify(rounds));
     assert.deepEqual(problems, []);

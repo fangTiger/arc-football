@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyHeightFog } from './atmos.js';
 import { t } from './i18n-city-common.js';
 import { panel, rng, signTex } from './kit.js';
+import { fetchPack } from './unpack.js';
 
 const BASE = '/assets/street/';
 const FLOOR = .705; // 略高于场地原有的人行步道
@@ -121,7 +122,7 @@ function visitors(crowd) {
  */
 export async function dressNightMarket({ place, renderer, alive = () => true }) {
   const textures = new TextureLoader(), read = async (name, as) => { const reply = await fetch(BASE + name); if (!reply.ok) throw new Error('夜市素材读取失败：' + name); return reply[as](); };
-  const [info, data, ...maps] = await Promise.all([read('market.json', 'json'), read('market.bin', 'arrayBuffer'),
+  const [info, data, ...maps] = await Promise.all([read('market.json', 'json'), fetchPack(BASE + 'market.pack'),
     ...['market-stalls.webp', 'market-gate.webp', 'market-ground.webp', 'pave-diff.webp'].map(name => textures.loadAsync(BASE + name))]);
   if (!alive()) { for (const map of maps) map.dispose(); return null; }
   const [stallMap, gateMap, light, stone] = maps;

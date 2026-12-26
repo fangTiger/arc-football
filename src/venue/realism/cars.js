@@ -1,12 +1,13 @@
 // 室外场所的背景汽车：沿用原有路线，方盒子车身换成街景的车模。
 import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+import { fetchPack } from '../../world/unpack.js';
 
 const PAINT = [[.30, .012, .016], [.55, .54, .5], [.012, .02, .05], [.16, .17, .18], [.34, .34, .35], [.05, .075, .06]];
 const MODELS = ['hatch', 'suv', 'sedan'];
 
 export async function loadCars(base, textures) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const [{ scene }, map, mask] = await Promise.all([new GLTFLoader().loadAsync(base + 'street/cars.glb'), ...['cars', 'cars-mask'].map(name => textures.loadAsync(base + 'street/' + name + '.webp'))]);
+  const [{ scene }, map, mask] = await Promise.all([fetchPack(base + 'street/cars.pack').then(data => new GLTFLoader().parseAsync(data, '')), ...['cars', 'cars-mask'].map(name => textures.loadAsync(base + 'street/' + name + '.webp'))]);
   map.colorSpace = SRGBColorSpace;
   for (const texture of [map, mask]) { texture.flipY = false; texture.anisotropy = 4; }
   return { models: scene, map, mask, dispose() { map.dispose(); mask.dispose(); scene.traverse(({ geometry }) => geometry?.dispose()); } };

@@ -5,9 +5,10 @@ import test from 'node:test';
 import { Group } from 'three';
 import { BUILDERS } from '../src/world/places.js';
 import { planVenueSites } from '../src/world/venue-sites.js';
+import { readPack } from './helpers/pack.mjs';
 
 const read = name => readFile(new URL('../public/assets/street/' + name, import.meta.url));
-const info = JSON.parse(await read('market.json')), data = await read('market.bin');
+const info = JSON.parse(await read('market.json')), data = Buffer.from(await readPack(new URL('../public/assets/street/market.pack', import.meta.url)));
 const site = planVenueSites().find(({ id }) => id === 'bazaar'), { layout } = info;
 
 test('网格数据完整：索引不越界，贴图坐标与各部件都在文件内', () => {

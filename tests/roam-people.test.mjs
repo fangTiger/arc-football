@@ -7,12 +7,12 @@ import { createGrove, createSurfaces } from '../src/world/roam/streets/realism.j
 import { planStreets, roadGap } from '../src/world/roam/streets/placement.js';
 import { financeLayout } from '../tools/street-kit/layout.mjs';
 import { same } from './helpers/same.mjs';
+import { readPack } from './helpers/pack.mjs';
 
 const file = name => new URL('../public/assets/street/' + name, import.meta.url);
 const plan = JSON.parse(await readFile(file('plan.json'), 'utf8'));
 const info = JSON.parse(await readFile(file('people.json'), 'utf8'));
-const bytes = await readFile(file('people.bin'));
-const set = readPeople(info, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+const set = readPeople(info, await readPack(file('people.pack')));
 const SPAN = 2;
 
 /** 按姿势贴图把一个人物的顶点算出来。 */

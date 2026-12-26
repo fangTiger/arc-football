@@ -1924,7 +1924,7 @@ try {
     const departure = await roamState();
     assert.ok(hasRoamChunk(), '点击漫游后加载功能分块');
     assert.ok(departure.assets.vehicle && departure.assets.asphalt, '使用完整车模和路面贴图');
-    for (const filename of ['roadster-2020.glb', 'asphalt_02_diff.webp', 'asphalt_02_nor.webp', 'asphalt_02_rough.webp']) {
+    for (const filename of ['roadster-2020.pack', 'asphalt_02_diff.webp', 'asphalt_02_nor.webp', 'asphalt_02_rough.webp']) {
       assert.ok(requests.has('/assets/roam/' + filename), '点击漫游后加载 ' + filename);
     }
     const departureArt = page.locator('.roam-hud').getByRole('button', { name: '查看大图：After Dark' });

@@ -8,6 +8,7 @@ import { LOOKS } from '../src/venue/realism/looks.js';
 import { meshKey } from '../src/venue/realism/mesh-key.js';
 import { hideOriginals, lean, mountPlate } from '../src/venue/realism/plate.js';
 import { same } from './helpers/same.mjs';
+import { readPack } from './helpers/pack.mjs';
 
 const folder = new URL('../public/assets/venue/plate/', import.meta.url);
 const ids = Object.keys(LOOKS).filter(id => LOOKS[id].plate);
@@ -129,8 +130,8 @@ test('每处底图齐全，几何可解码，主体不超过 1.6 MB，侧图不�
   await MeshoptDecoder.ready;
   assert.equal(ids.length, 21);
   for (const id of ids) {
-    const info = JSON.parse(await readFile(new URL(id + '.json', folder), 'utf8')), bytes = await readFile(new URL(id + '.bin', folder));
-    const sizes = await Promise.all(['.json', '.bin', '.webp', ...(info.back ? ['-back.webp'] : [])].map(async kind => (await stat(new URL(id + kind, folder))).size));
+    const info = JSON.parse(await readFile(new URL(id + '.json', folder), 'utf8')), bytes = new Uint8Array(await readPack(new URL(id + '.pack', folder)));
+    const sizes = await Promise.all(['.json', '.pack', '.webp', ...(info.back ? ['-back.webp'] : [])].map(async kind => (await stat(new URL(id + kind, folder))).size));
     assert.ok(sizes.reduce((a, b) => a + b) <= 1_600_000, `${id} 底图合计 ${sizes.reduce((a, b) => a + b)} 字节`);
     if (info.sides) assert.ok((await stat(new URL(id + '-side.webp', folder))).size <= 1_000_000, id + ' 侧图过大');
     assert.ok(info.hide.length > 3 && info.camera.length === 16, id + ' 说明不完整');

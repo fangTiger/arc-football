@@ -1,10 +1,11 @@
 import { Box3, MeshPhysicalMaterial, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { fetchPack } from '../unpack.js';
 
 export async function loadRoamVehicle() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const { scene: model } = await loader.loadAsync(import.meta.env.BASE_URL + 'assets/roam/roadster-2020.glb');
+  const { scene: model } = await loader.parseAsync(await fetchPack(import.meta.env.BASE_URL + 'assets/roam/roadster-2020.pack'), '');
   const geometries = new Set(), materials = new Set(), textures = new Set(), replacements = new Map();
   let brake = null;
 

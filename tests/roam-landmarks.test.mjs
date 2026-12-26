@@ -6,10 +6,10 @@ import { createLandmarks, keepTriangles, paneGeometry, shellGeometry } from '../
 import { LAYOUT } from '../src/world/catalog.js';
 import { planVenueSites } from '../src/world/venue-sites.js';
 import { same } from './helpers/same.mjs';
+import { readPack } from './helpers/pack.mjs';
 
 const root = new URL('../public/assets/street/', import.meta.url);
-const info = JSON.parse(readFileSync(new URL('landmarks.json', root))), file = readFileSync(new URL('landmarks.bin', root));
-const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+const info = JSON.parse(readFileSync(new URL('landmarks.json', root))), data = await readPack(new URL('landmarks.pack', root));
 
 /** 每个三角面一组三个点。 */
 function triangles(...points) {

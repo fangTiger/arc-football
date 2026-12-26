@@ -16,6 +16,7 @@ blender -b --factory-startup -P tools/venue-plate/build.py -- fx 导出 素材 �
 blender -b --factory-startup -P tools/venue-plate/build.py -- fx 导出 素材 输出 4096 64 final
 # 5. 压缩后写入 public/assets/venue/plate/
 MESHOPT=某目录/node_modules/meshoptimizer node tools/venue-plate/pack.mjs 输出 fx
+MESHOPT=某目录/node_modules/meshoptimizer node tools/pack-assets.mjs public/assets/venue/plate/fx.bin   # 再压成页面读取的 .pack
 ```
 
 `素材` 目录放 Poly Haven 的 CC0 贴图，每种一个文件夹，内含 `diff.jpg`、`nor.jpg`、`arm.jpg`；另有自制的 `夜城全景.exr`，供窗玻璃按视线方向取景，用下面的命令生成（约 20 秒）：

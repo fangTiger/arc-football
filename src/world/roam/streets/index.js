@@ -1,12 +1,13 @@
 // 漫游街景：加载零件库和烘焙光照，按街景计划拼装楼面、店铺、人行道和街道设施。
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataArrayTexture, DoubleSide, FileLoader, Group,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataArrayTexture, DoubleSide, Group,
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace,
   PlaneGeometry, RepeatWrapping,
   SRGBColorSpace, TextureLoader, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyHeightFog } from '../../atmos.js';
+import { fetchPack } from '../../unpack.js';
 import { districtGap, isWhole, lampPairs, loadDistricts, mergePlans, pickDistrict, splitPlan } from './districts.js';
 import { groveClear } from '../../cbd.js';
 import { inDark } from '../../world.js';
@@ -52,20 +53,20 @@ function arrayTexture(image, layers, srgb) {
 
 export async function loadStreets(models) {
   const base = (import.meta.env?.BASE_URL ?? './') + 'assets/street/';
-  const textures = new TextureLoader(), binary = new FileLoader().setResponseType('arraybuffer');
+  const textures = new TextureLoader();
   const json = async name => {
     const reply = await fetch(base + name);
     if (!reply.ok) throw new Error('街景数据读取失败：' + name);
     return reply.json();
   };
-  const names = ['wall-diff.webp', 'wall-nor.webp', 'pave-diff.webp', 'pave-nor.webp', 'shop-light.png', 'leaf.png', 'billboard.webp', 'cars.webp', 'cars-mask.webp', 'decals.webp'];
+  const names = ['wall-diff.webp', 'wall-nor.webp', 'pave-diff.webp', 'pave-nor.webp', 'shop-light.webp', 'leaf.webp', 'billboard.webp', 'cars.webp', 'cars-mask.webp', 'decals.webp'];
   // 行人单独容错：缺素材时街景照常显示，沿用城市原有行人
   const crowd = loadPeople(base, textures).catch(error => { console.warn('写实行人加载失败，沿用原有行人：', error); return null; });
   const venues = loadLandmarks(base, textures).catch(error => { console.warn('场所写实外壳加载失败，沿用原有外观：', error); return null; });
   const image = name => textures.loadAsync(base + name);
   const [districts, kit, props, vehicles, worn, ...images] = await Promise.all([
-    loadDistricts({ json, image, bytes: name => binary.loadAsync(base + name) }),
-    ...['kit.glb', 'props.glb', 'cars.glb', 'wear.glb'].map(name => models.loadAsync(base + name)),
+    loadDistricts({ json, image, bytes: name => fetchPack(base + name) }),
+    ...['kit', 'props', 'cars', 'wear'].map(async name => models.parseAsync(await fetchPack(base + name + '.pack'), base)),
     ...names.map(image),
   ]);
   const [wallDiff, wallNor, paveMap, paveNormal, shopLight, leaf, billboard, cars, carsMask, decals] = images, lights = districts.map(({ light }) => light), kerbs = districts.map(({ kerb }) => kerb);

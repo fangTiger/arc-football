@@ -16,8 +16,8 @@ export const districtGap = ({ x, z, r }, px, pz) => Math.hypot(px - x, pz - z) -
  */
 export async function loadDistricts({ json, bytes, image }) {
   const load = async ([id, folder]) => {
-    const [plan, ground, kerbLine, light, kerb] = await Promise.all([json(folder + 'plan.json'), json(folder + 'ground.json'), bytes(folder + 'kerb.bin'),
-      image(folder + 'ground-light.jpg'), image(folder + 'kerb.png')]);
+    const [plan, ground, kerbLine, light, kerb] = await Promise.all([json(folder + 'plan.json'), json(folder + 'ground.json'), bytes(folder + 'kerb.pack'),
+      image(folder + 'ground-light.webp'), image(folder + 'kerb.webp')]);
     if (plan.fingerprint !== ground.fingerprint) throw new Error('街景计划与地面光照不是同一批');
     return { id, plan: unpackPlan(plan), ground, kerbLine, light, kerb };
   };

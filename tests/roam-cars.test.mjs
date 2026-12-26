@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Ray, Vector3 } from 'three';
+import { readPack } from './helpers/pack.mjs';
 
 /** 只读位置和索引，足够检查车身是否有洞。 */
 async function readCars() {
-  const bytes = await readFile(new URL('../public/assets/street/cars.glb', import.meta.url)), size = bytes.readUInt32LE(12);
+  const bytes = Buffer.from(await readPack(new URL('../public/assets/street/cars.pack', import.meta.url))), size = bytes.readUInt32LE(12);
   const json = JSON.parse(bytes.subarray(20, 20 + size)), start = 28 + size;
   const read = i => {
     const { bufferView, byteOffset = 0, componentType, count, type } = json.accessors[i], from = start + (json.bufferViews[bufferView].byteOffset ?? 0) + byteOffset;

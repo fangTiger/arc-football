@@ -54,7 +54,7 @@ test('场边人员都在边线之外', () => {
 
 test('素材齐全且总体积不超过 2.6 MB', () => {
   const dir = new URL('../public/assets/match/', import.meta.url), files = readdirSync(dir);
-  for (const name of ['players.bin', 'players.json', 'player-0.webp', 'player-1.webp', 'player-0-n.webp', 'player-1-n.webp', 'player-faces.webp', 'crowd.webp', 'crowd-mask.webp', 'grass.webp', 'grass-n.webp', 'LICENSE.txt']) assert.ok(files.includes(name), `缺少 ${name}`);
+  for (const name of ['players.pack', 'players.json', 'player-0.webp', 'player-1.webp', 'player-0-n.webp', 'player-1-n.webp', 'player-faces.webp', 'crowd.webp', 'crowd-mask.webp', 'grass.webp', 'grass-n.webp', 'LICENSE.txt']) assert.ok(files.includes(name), `缺少 ${name}`);
   const total = files.reduce((sum, name) => sum + statSync(new URL(name, dir)).size, 0);
   assert.ok(total <= 2.6 * 1024 * 1024, `${total} 字节`);
   const { clips } = JSON.parse(readFileSync(new URL('players.json', dir)));

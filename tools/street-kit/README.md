@@ -95,3 +95,16 @@ $B -b --factory-startup -P tools/street-kit/blender/spectators.py -- 工作目�
 ```
 
 `工作目录/match` 需含 `av/`（人物）和 `anim/*.fbx`（动作），取自 Rocketbox 仓库；草皮贴图是 ambientCG 的 Grass004，缩小后直接转成 WebP。
+
+## 打包与还原
+
+Blender 脚本写出的仍是 `.bin`、`.glb`、`.png` 和 `.jpg`。复制到 `public/assets/` 后再打包，页面只读打包后的文件：
+
+```bash
+# 网格、模型和底图几何 → .pack（写完逐字节核对，再删原文件）；人物、外壳和夜市要和同名 .json 放在一起
+MESHOPT=某目录/node_modules/meshoptimizer node tools/pack-assets.mjs public/assets/street/*.bin public/assets/street/*.glb
+# PNG → 无损 WebP（逐像素核对）；JPEG → 高质量 WebP
+SHARP=某目录/node_modules/sharp node tools/pack-assets.mjs --webp public/assets/street/kerb.png public/assets/street/ground-light.jpg
+# 需要原文件时（观众图块、树、室外底图等脚本读取 people.bin、kit.glb、cars.glb、trees.glb、leaf.png）
+node tools/pack-assets.mjs --unpack 输出目录 public/assets/street/kit.pack
+```
