@@ -191,12 +191,12 @@ for (const { src } of recordings) {
 }
 const bundled = Object.values(manifest).flatMap(asset => [asset.file, ...(asset.assets ?? [])]);
 assert.ok([...bundled, ...xmasManifest].every(file => !/\.(?:mp3|m4a)$/.test(file)),
-  '节日 MP3 不得进入构建依赖或预取清单');
+  '节日录音不得进入构建依赖或预取清单');
 for (const file of readdirSync(new URL('assets/', dist)).filter(file => file.endsWith('.js'))) {
   assert.ok(!/data:audio\/(?:mpeg|mp3|x-mp3|mp4|aac)\b/i.test(readFileSync(new URL('assets/' + file, dist), 'utf8')),
-    'MP3 不得内嵌在 JavaScript 分块：' + file);
+    '录音不得内嵌在 JavaScript 分块：' + file);
 }
-log('节日录音 ' + recordings.length + ' 首，作为独立 MP3 交付');
+log('节日录音 ' + recordings.length + ' 首，作为独立文件交付');
 // 曲目元数据与播放器计入节日按需资源，录音文件通过 public 独立交付。
 const xmasGzip = [...xmasAssets].reduce((total, file) => total + size(file), 0);
 log('圣诞节日季按需资源 ' + (xmasGzip / 1000).toFixed(3) + ' kB gzip，参考上限 180 kB');

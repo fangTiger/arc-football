@@ -15,5 +15,5 @@
 - 默认开声：偏好为开时加载即创建 AudioContext 并 resume，`onstatechange` 进入 running 时走正常开声流程；被浏览器拦截时保持 suspended，显示 `#soundHint`，首次交互开声。
 
 ## 2026-11-14 增补：公有领域球场经典歌单
-- 背景音乐来源的优先级：`audio/bgm.mp3`（用户自备）> 内置歌单（三首美国军乐队演奏的公有领域录音）> 合成音乐。
+- 背景音乐来源的优先级：`audio/bgm.mp3`（用户自备）> 内置歌单（两首美国军乐队演奏的公有领域录音）> 合成音乐。
 - 歌单用 `HTMLAudioElement` 播放，通过 `MediaElementSource` 接入 bgm 总线；`ended` 时切到下一首，`error` 时跳过，全部失败则回退到合成音乐。底部 `#nowPlaying` 显示曲名，点击切歌。

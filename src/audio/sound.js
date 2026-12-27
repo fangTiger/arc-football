@@ -653,7 +653,6 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   // 歌单均为美国军乐队演奏录音（美国联邦政府作品，公有领域），来源 Wikimedia Commons，见 README
   const TRACKS = [
     { src: 'audio/battle-hymn-glory-glory.m4a', title: 'Glory Glory (Battle Hymn of the Republic)', by: 'U.S. Air Forces in Europe Band' },
-    { src: 'audio/aida-triumphal-march.m4a', title: 'Triumphal March from Aida (Verdi)', by: 'U.S. Marine Band' },
     { src: 'audio/when-the-saints.m4a', title: 'When the Saints Go Marching In', by: 'U.S. Air Force Band of the West' },
   ];
   let list = [], trackIdx = 0, failures = 0;

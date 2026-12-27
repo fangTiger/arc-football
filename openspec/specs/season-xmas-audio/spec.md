@@ -91,13 +91,13 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 
 ### Requirement: 经典节日录音歌单
 
-系统 SHALL 将登记来源、演奏者、许可和时长的 12 首本地经典录音用于城市背景乐。录音 SHALL 与节日合成器共享城市音乐门控和电平，通过独立干声入口混音。音频文件 SHALL 独立于 JavaScript 分块，且只预加载当前曲目。
+系统 SHALL 将登记来源、演奏者、许可和时长的 4 首本地经典录音用于城市背景乐。录音 SHALL 与节日合成器共享城市音乐门控和电平，通过独立干声入口混音。音频文件 SHALL 独立于 JavaScript 分块，且只预加载当前曲目。
 
 #### Scenario: 常规节日轮播
 
 - **WHEN** 城市在降临期、圣诞、节礼日、十二日或其他非元旦阶段开始播放节日音乐
-- **THEN** 按包含 11 首的固定歌单从随机位置起播，随后顺序循环且相邻两首不同
-- **AND** 歌单前部依次是《Jingle Bells》《Deck the Halls》《We Wish You a Merry Christmas》《O Christmas Tree》《Up on a Housetop》
+- **THEN** 按包含 3 首的固定歌单从随机位置起播，随后顺序循环且相邻两首不同
+- **AND** 歌单依次是《Jingle Bells》《Deck the Halls》《Carol of the Bells》
 
 #### Scenario: 元旦优先曲目
 
@@ -117,12 +117,12 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 
 ### Requirement: 节日录音署名
 
-系统 SHALL 在关于页中以中英文标注军乐团录音的公有领域来源和 Kevin MacLeod 两首录音的 CC BY 3.0 许可，并在中文 README 记录节日歌单的来源。
+系统 SHALL 在关于页中以中英文标注军乐团录音的公有领域来源，并在中文 README 记录节日歌单的来源。
 
 #### Scenario: 查阅录音来源
 
 - **WHEN** 用户打开关于页或中文 README 的节日音乐说明
-- **THEN** 可找到 Wikimedia Commons 来源，以及《We Wish You a Merry Christmas》和《Up on a Housetop》的作者 Kevin MacLeod 与 CC BY 3.0 许可
+- **THEN** 可找到 Wikimedia Commons 来源和公有领域说明
 
 ### Requirement: 圣诞小屋录音混音
 

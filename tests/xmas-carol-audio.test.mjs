@@ -132,20 +132,17 @@ function start(t) {
 const season = (enabled, phase = 'advent') => bus.emit('season:state', { enabled, phase });
 
 test('各阶段的录音歌单保留常规顺序，跨年曲仅在元旦优先', () => {
-  const common = ['Jingle Bells', 'Deck the Halls', 'We Wish You a Merry Christmas', 'O Christmas Tree', 'Up on a Housetop'];
+  const common = ['Jingle Bells', 'Deck the Halls', 'Carol of the Bells'];
   for (const phase of ['advent', 'christmas', 'boxing-day', 'twelve-days', 'epiphany', 'new-years-eve']) {
     const tracks = recordingPlaylistForPhase(phase, () => 0);
-    assert.deepEqual(tracks.slice(0, 5).map(track => track.title), common);
-    assert.equal(tracks.length, 11);
-    assert.equal(new Set(tracks.map(track => track.src)).size, 11);
-    assert.ok(tracks.every(track => track.title !== 'Auld Lang Syne'));
+    assert.deepEqual(tracks.map(track => track.title), common);
+    assert.equal(new Set(tracks.map(track => track.src)).size, common.length);
   }
   for (const phase of ['new-year', 'new-years-day']) {
     const tracks = recordingPlaylistForPhase(phase, () => .99);
-    assert.deepEqual(tracks.slice(0, 6).map(track => track.title), ['Auld Lang Syne', ...common]);
-    assert.equal(tracks.length, 12);
+    assert.deepEqual(tracks.map(track => track.title), ['Auld Lang Syne', ...common]);
     assert.ok(tracks.every(track => track.performer && track.duration > 0 &&
-      /^(Public domain|CC BY 3\.0)$/.test(track.license) && track.sourcePage.startsWith('https://commons.wikimedia.org/wiki/File:')));
+      track.license === 'Public domain' && track.sourcePage.startsWith('https://commons.wikimedia.org/wiki/File:')));
   }
   const regular = recordingPlaylistForPhase('advent', () => 0);
   assert.deepEqual(recordingPlaylistForPhase('advent', () => .99), [regular.at(-1), ...regular.slice(0, -1)]);
@@ -164,13 +161,13 @@ test('录音逐首预加载、播放结束后顺序循环，跨年曲只播一�
   assert.equal(mediaSources.length, 1);
   assert.equal(snapshot().voices, 0);
   const titles = [snapshot().track];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 4; i++) {
     element.fire('ended');
     titles.push(snapshot().track);
   }
   assert.equal(titles[1], 'Jingle Bells');
-  assert.equal(new Set(titles.slice(1, 12)).size, 11);
-  assert.equal(titles[12], titles[1]);
+  assert.equal(new Set(titles.slice(1, 4)).size, 3);
+  assert.equal(titles[4], titles[1]);
   assert.ok(titles.every((title, i) => title !== titles[i - 1]));
   assert.equal(media.length, 1);
   assert.equal(mediaSources.length, 1);
@@ -182,7 +179,7 @@ test('加载失败时跳下一首，常规歌单全部失败后才启用合成�
   season(true);
   assert.equal(snapshot().source, 'recording');
   const [element] = media;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 2; i++) {
     const before = snapshot().track;
     element.fire('error');
     assert.equal(snapshot().source, 'recording');
@@ -190,7 +187,7 @@ test('加载失败时跳下一首，常规歌单全部失败后才启用合成�
   }
   element.fire('error');
   advance(.1);
-  assert.equal(new Set(element.history).size, 11);
+  assert.equal(new Set(element.history).size, 3);
   assert.equal(snapshot().source, 'synth');
   assert.equal(snapshot().playing, true);
   assert.ok(snapshot().voices > 0);

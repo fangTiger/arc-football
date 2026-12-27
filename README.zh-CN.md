@@ -83,18 +83,17 @@
 - **语言**：右上角语言按钮在英文（默认）和中文之间切换，不会刷新页面或重置比赛；网址加 `?lang=zh` 直接打开中文。
 - **声音**：默认开启。浏览器允许时打开页面就出声；被浏览器拦截时，比分牌下方会提示"点击任意位置开启声音"，点一下就有声。右上角喇叭按钮开关全部声音，音符按钮只开关背景音乐，选择会记在本机。
   - 比赛和看台音效由 WebAudio 现场合成。观众底噪会随比赛起伏，另有踢球声、射门呼啸、进球欢呼和号角、扑出时的叹息、开球和终场哨，外加体育场混响。
-  - 背景音乐是三首球场经典助威曲，随机起播、循环播放，底部显示曲名，点曲名切下一首。这三首都是公有领域录音，可以公开部署：
+  - 背景音乐是两首球场经典助威曲，随机起播、循环播放，底部显示曲名，点曲名切下一首。这两首都是公有领域录音，可以公开部署：
 
     | 文件 | 曲目 | 演奏 | 来源 |
     |---|---|---|---|
     | `public/audio/battle-hymn-glory-glory.m4a` | Glory Glory（Battle Hymn of the Republic，William Steffe） | U.S. Air Forces in Europe Band | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:%22The_Battle_Hymn_of_the_Republic%22_US_Air_Force_Band.ogg) |
-    | `public/audio/aida-triumphal-march.m4a` | Triumphal March from Aida（Verdi），截取 2:20 起的高潮段 | U.S. Marine Band | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Triumphal_March_from_Aida.ogg) |
     | `public/audio/when-the-saints.m4a` | When the Saints Go Marching In（传统曲） | U.S. Air Force Band of the West, Gateway Brass | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:When_the_Saints_Go_Marching_In_-_Gateway_Brass_-_United_States_Air_Force_Band_of_the_West.mp3) |
 
     以上录音都是美国联邦政府作品，属于公有领域。已经截取片段、统一响度到 -15 LUFS，转成 64 kbps 的 HE-AAC（`.m4a`）。如果这些文件都加载不出来，会改用原创的合成音乐（132 BPM）。
-  - 节日季城市歌单在 `public/audio/xmas/`，共 12 首，均来自 Wikimedia Commons，并已统一响度到 -16 LUFS、转成 64 kbps 立体声 HE-AAC（`.m4a`）。美国空军、陆军和海军乐团的 10 首录音是美国联邦政府作品，属于公有领域。另两首《We Wish You a Merry Christmas》和《Up on a Housetop》由 Kevin MacLeod (incompetech.com) 演奏，采用 CC BY 3.0 许可。[许可条款](https://creativecommons.org/licenses/by/3.0/) · [逐曲演奏者和来源页](src/season/xmas/audio/recordings.js)
+  - 节日季城市歌单在 `public/audio/xmas/`，共 4 首，均来自 Wikimedia Commons，并已统一响度到 -16 LUFS、转成 64 kbps 立体声 HE-AAC（`.m4a`）。都是美国空军和海军乐团的录音，属于美国联邦政府作品、公有领域。[逐曲演奏者和来源页](src/season/xmas/audio/recordings.js)
 
-    常规顺序为《Jingle Bells》《Deck the Halls》《We Wish You a Merry Christmas》《O Christmas Tree》《Up on a Housetop》《Celebration of Carols》《Carol of the Bells》《A Christmas Overture》《Here We Come A-wassailing》《Good King Wenceslas》《Pat-a-pan》。跨年优先播放《Auld Lang Syne》。
+    常规顺序为《Jingle Bells》《Deck the Halls》《Carol of the Bells》。跨年优先播放《Auld Lang Syne》。
   - 想换成自己有授权的音乐：把文件放到 `public/audio/bgm.mp3`，开声后会优先循环播放这个文件。
 - **看台拼图（Tifo）**：远端看台由上千张卡片拼出蓝底的"USDC"、硬币图标、ARC 和 LIVE 字样，两端球门后的看台拼出两队队色条纹。开场、进球后、新一场开球时，球迷会从一侧到另一侧依次把卡片举起来，平时约每 150 秒举一次，每次约 20 秒。不一直举着，是因为拼图会挡住看台上的转账闪光。
 - **站点配置 `public/site.json`**：四个可选项，留空表示不用，路径相对站点根目录。
