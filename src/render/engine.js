@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { createQuality } from './quality.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
 // 数值净化：NaN/Inf 和极端高亮会被泛光放大成大块白光
@@ -77,12 +78,13 @@ function createEngine() {
     return {
       webgl: false, degraded: true, grade: { uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms) },
       renderer: { domElement: canvas, info: { render: counts, memory: counts }, renderLists: { dispose: idle } },
-      setView: idle, render: idle, watch: idle, setGrade: idle, onDegrade(fn) { fn(); },
+      setView: idle, render: idle, watch: idle, setGrade: idle, onDegrade(fn) { fn(true); },
       stats: () => ({ ...counts, quality: '2d' }),
     };
   }
   const renderer = new THREE.WebGLRenderer({ canvas, context });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const quality = createQuality();
+  renderer.setPixelRatio(quality.ratio);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = STADIUM_GRADE.exposure; // 夜场：整体压暗，让灯光和泛光成为主角
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -137,35 +139,28 @@ function createEngine() {
   }
   addEventListener('resize', resize);
 
-  // 低帧率降级：连续 2 秒低于 40fps → 关闭 MSAA、泛光降分辨率、像素比降到 1
-  let slow = 0, quality = 'high';
+  // 卡顿时逐级降低清晰度，恢复流畅后升回来，规则见 quality.js
   function syncSamples() {
-    const next = quality === 'high' && !view.scene?.userData.disableMSAA ? highSamples : 0;
+    const next = quality.level === 'high' && !view.scene?.userData.disableMSAA ? highSamples : 0;
     if (sceneTarget.samples === next) return;
     sceneTarget.samples = next;
     sceneTarget.dispose();
   }
   const degradeListeners = [];
-  function watch(dt) {
-    if (quality === 'low' || capture) return;
-    slow = dt > 1 / 40 && dt < 1 ? slow + dt : 0;
-    if (slow < 2) return;
-    slow = 0;
-    quality = quality === 'high' ? 'medium' : 'low';
-    syncSamples();
-    renderer.setPixelRatio(quality === 'medium' ? Math.min(devicePixelRatio, 1.25) : 1);
-    composer.setPixelRatio(renderer.getPixelRatio());
+  function watch(dt, canRise) {
+    if (capture || !quality.watch(dt, canRise)) return;
+    renderer.setPixelRatio(quality.ratio);
+    composer.setPixelRatio(quality.ratio);
     resize();
-    if (quality === 'low') {
-      bloom.setSize(innerWidth / 2, innerHeight / 2);
-      for (const fn of degradeListeners) fn();
-    }
-    console.info('帧率偏低，已降低画质');
+    engine.setView(view.scene, view.camera); // 重设多重采样；城市对清晰度另有设定，也在这里套用
+    if (engine.degraded) bloom.setSize(innerWidth / 2, innerHeight / 2);
+    for (const fn of degradeListeners) fn(engine.degraded);
   }
-  return {
+  const engine = {
     webgl: true, renderer, composer, sceneTarget, bloom, grade, watch, setGrade,
-    get degraded() { return quality === 'low'; },
-    onDegrade(fn) { degradeListeners.push(fn); if (quality === 'low') fn(); },
+    get degraded() { return quality.level === 'low'; },
+    /** 每次换档后以“是否低档”调用 fn。 */
+    onDegrade(fn) { degradeListeners.push(fn); if (engine.degraded) fn(true); },
     setView(scene, camera) { view.scene = scene; view.camera = camera; fitCamera(camera); syncSamples(); grade.setScene?.(scene, dual); },
     setDual(pass) {
       if (dual) composer.removePass(dual);
@@ -178,7 +173,7 @@ function createEngine() {
     stats() {
       const { calls, triangles } = renderer.info.render;
       const { geometries, textures } = renderer.info.memory;
-      return { calls, triangles, geometries, textures, quality };
+      return { calls, triangles, geometries, textures, quality: quality.level };
     },
     render(t) {
       renderer.info.reset();
@@ -188,4 +183,5 @@ function createEngine() {
       else composer.render();
     },
   };
+  return engine;
 }

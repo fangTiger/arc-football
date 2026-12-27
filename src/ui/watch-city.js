@@ -202,6 +202,12 @@ export function createWatchCity({ net, getFeed, focus, route, mapView, canReplay
       live.style.opacity = String(Math.min(1, (toast.until - now) / 600));
       if (now >= toast.until) { toast = null; paint(); }
     }
+    if (playing) {
+      // 刚回到城市时画面可能卡一下，卡住的时间不算进展示时间，免得第一条一闪而过
+      const stall = now - (playing.last ?? now);
+      if (stall > 200) { playing.next += stall; playing.waitUntil += stall; }
+      playing.last = now;
+    }
     if (playing && now >= playing.next) {
       if (!view || view.focused() !== playing.place) {
         if (now >= playing.waitUntil) { stopReplay(); paint(); }

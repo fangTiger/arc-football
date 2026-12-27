@@ -161,7 +161,7 @@ export function createSorterScene(container, labels, motionPreference, winter) {
     const moon = new T.DirectionalLight('#ffeece', 1.55); moon.position.set(-7, 12, 8);
     scene.add(sky, moon);
     const { pavement, revealTrain, backdrop, replace } = buildStreet(scene, low);
-    night = dressNight('sorter', { renderer, scene, camera: view.camera, hide: backdrop, high: quality === 'high', onShow: made => replace(made.solid) });
+    night = dressNight('sorter', { renderer, scene, camera: view.camera, hide: backdrop, high: true, onShow: made => replace(made.solid) });
     const boxes = buildMailboxes(scene, labels, winter), fleet = createFleet(scene);
     const plates = createNameplates(scene, view, labels);
     const stars = batch(scene, stunStar(), new T.MeshBasicMaterial({ color: '#ffe85b',

@@ -109,24 +109,25 @@ export function mountMatch(scene, assets, { stadium, players, tifo, ball, cam })
   };
 }
 
-/** 触屏和已降档的设备沿用原画面。 */
-export const suited = gfx => gfx.webgl && gfx.stats().quality === 'high' && matchMedia('(hover: hover) and (pointer: fine)').matches;
-const watched = new WeakSet();
-let current;
+/** 只有触屏设备沿用原画面；电脑掉帧时只降清晰度，不退回。 */
+export const suited = gfx => gfx.webgl && matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /**
- * 进场镜头结束后下载、编译并换上写实层。离场或降档时调用 dispose，中途离场也能干净收尾。
+ * 进场后下载、编译并换上写实层，就绪前先藏起原来的球员和观众。离场时调用 dispose，中途离场也能干净收尾。
  */
 export function enterMatch({ gfx, scene, camera, visuals }) {
   let layer, gone = false, graded = 0;
-  const base = (import.meta.env?.BASE_URL ?? './') + 'assets/', live = () => !gone && suited(gfx);
+  const base = (import.meta.env?.BASE_URL ?? './') + 'assets/', { players, stadium } = visuals;
+  const stand = suited(gfx) ? [...players.bodies, stadium.crowd].filter(mesh => mesh.visible) : [];
+  const unveil = () => { for (const mesh of stand.splice(0)) mesh.visible = true; };
+  for (const mesh of stand) mesh.visible = false;
   // 飞行途中不更换，免得球场已在画面里时跳变
   const settle = () => new Promise(done => { const wait = () => gfx.transitioning && !gone ? setTimeout(wait, 120) : done(); wait(); });
   async function dress() {
-    if (!live()) return;
+    if (!suited(gfx)) return;
     const assets = await loadMatch(base);
     await settle();
-    if (!live()) { assets.dispose(); return; }
+    if (gone) { assets.dispose(); return; }
     const made = mountMatch(scene, assets, visuals);
     try {
       const { renderer, sceneTarget } = gfx, held = renderer.getRenderTarget();
@@ -138,12 +139,13 @@ export function enterMatch({ gfx, scene, camera, visuals }) {
       made.root.visible = false;
       await ready;
     } catch (error) { made.dispose(); throw error; }
-    if (!live()) { made.dispose(); return; }
+    if (gone) { made.dispose(); return; }
+    unveil();
     made.show();
     layer = made;
   }
-  const self = {
-    ready: dress().catch(error => console.warn('比赛场写实层加载失败，沿用原画面', error)),
+  return {
+    ready: dress().catch(error => { unveil(); console.warn('比赛场写实层加载失败，沿用原画面', error); }),
     get stats() { return layer?.stats; },
     favour(team) { layer?.favour(team); },
     update(dt, time, ball) {
@@ -153,10 +155,6 @@ export function enterMatch({ gfx, scene, camera, visuals }) {
       if (gfx.transitioning) graded = 0;
       else if (graded < 1) { graded = Math.min(1, graded + dt * 1.6); gfx.lerpGrade(STADIUM_GRADE, MATCH_GRADE, graded); }
     },
-    dispose() { gone = true; layer?.dispose(); layer = null; if (current === self) current = null; },
+    dispose() { gone = true; unveil(); layer?.dispose(); layer = null; },
   };
-  current = self;
-  // 引擎的降档回调不能注销，只登记一次，始终指向当前这一场
-  if (!watched.has(gfx)) { watched.add(gfx); gfx.onDegrade(() => current?.dispose()); }
-  return self;
 }

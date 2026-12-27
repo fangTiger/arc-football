@@ -60,9 +60,9 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
   }
   bus.on('season:state', syncWinter);
 
-  // 写实层：进场后再下载，换上之前一直显示原画面。
+  // 写实层：进场后再下载，换上之前不显示原来的球员和观众。
   function syncReal() {
-    visuals.real ??= import('../render/match/index.js').then(m => { visuals.real = playing ? m.enterMatch({ gfx, scene, camera, visuals }) : null; }, () => { visuals.real = null; });
+    visuals.real ??= import('../render/match/index.js').then(m => visuals.real = playing ? m.enterMatch({ gfx, scene, camera, visuals }) : null, () => visuals.real = null);
   }
 
   function* prepare() {
@@ -85,7 +85,7 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
     cam.update(0, { x: 0, z: 0 });
     const confetti = createConfetti(scene);
     const tifo = createTifo(scene);
-    gfx.onDegrade(() => { players.setQuality('low'); stadium.setQuality('low'); });
+    gfx.onDegrade(low => { for (const part of [players, stadium]) part.setQuality(low ? 'low' : 'high'); });
     visuals = { stadium, players, ball, lights, cam, confetti, tifo };
   }
 
@@ -98,6 +98,7 @@ export function createStadiumScene(gfx, { audio, report, site, getFeed, startFee
   return {
     id: 'stadium', scene, camera, keepTicking: true, prepareStep, returnToMap, loadWinter, prepareWinter,
     get mounted() { return !!runtime; },
+    firstFestiveFrame: async () => (await visuals.real)?.ready,
     get winterPending() { return !winter && canWinter(); },
     mount(ctx) {
       routeBack(ctx);

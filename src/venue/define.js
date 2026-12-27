@@ -33,7 +33,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
     const allowSingleSnapshot = !!snapshot || !globalThis.matchMedia?.('(pointer: coarse), (max-width: 650px)').matches;
     const backfill = defaultBackfill ?? (replaySnapshot && snapshotGap);
     const live = liveQuery && await import('./live-query.js');
-    let holiday, real, engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
+    let holiday, real, dressing, engine, interior, panel, overlay, handlers, display, closeReport, cues, picker, picked, facilityHits;
     let facilityNote, facilityInfo;
     let lookup;
     let query, signLanguage, net, session, retainedCycle, retained, backfillController, backfillRetryTimer;
@@ -563,11 +563,11 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
             signal, interior, engine, overlay, net, read: () => ({ actions, state }),
           }, value => { holiday = value; })).catch(optionalLoadFailed);
         }
-        real = null;
+        real = dressing = null;
         if (engine.webgl) {
           const { signal } = handlers;
-          void import('./realism/index.js').then(({ dressInterior }) => dressInterior(id, { engine, interior, signal }))
-            .then(value => { if (!signal.aborted) real = value; }).catch(error => console.warn('写实层加载失败：', error));
+          dressing = import('./realism/index.js').then(({ dressInTime }) => dressInTime(id, { engine, interior, signal }, value => { real = value; }))
+            .catch(error => console.warn('写实层加载失败：', error));
         }
         const root = interior.facilitiesRoot ?? interior.scene;
         if (engine.webgl && facilities && root) facilityHits = createFacilityHits(root, facilities, interior.facilityRoots);
@@ -659,6 +659,7 @@ export function defineVenue({ id, load, rules, period, backfill: defaultBackfill
         display?.tick();
         cues?.paint(interior.camera, engine.renderer.domElement, engine.transitioning);
       },
+      firstFestiveFrame: () => dressing,
       ambientStats: () => ({ ...(interior?.ambient?.stats() ?? { actors: 0, moving: 0 }), ...(real && { real: real.stats() }) }),
       ambientFraming: () => interior?.ambient?.framing(interior.camera, engine.renderer.domElement,
         ['apartments', 'bridge', 'bazaar', 'vending'].includes(id) ? 30 : 60),

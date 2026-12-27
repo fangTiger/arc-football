@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { DualPass } from '../render/dual-pass.js';
 import { CITY_GRADE } from '../place/transition.js';
 
-const DURATION = 1700;
+const DURATION = 1700, DOORWAY = .72; // 到门口时的进度，之后才淡入室内
 const point = values => new Vector3(...values);
 
 export function startVenueTransition(engine, city, venue, entering, interrupted) {
@@ -36,7 +36,10 @@ export function startVenueTransition(engine, city, venue, entering, interrupted)
   }
   const reversed = interrupted?.from === to.id && interrupted.to === from.id;
   let u = reversed ? 1 - interrupted.progress : 0, running = true;
-  const start = performance.now() - u * DURATION;
+  let start = performance.now() - u * DURATION;
+  // 写实画面还没下载完就先停在门口，最多等 8 秒
+  let waiting = entering;
+  void Promise.resolve(venue.firstFestiveFrame?.()).then(() => { waiting = false; });
   engine.transitioning = true;
   city.setTransition(true);
   pass.setViews(city.scene, camera, venue.scene, venue.camera);
@@ -58,6 +61,7 @@ export function startVenueTransition(engine, city, venue, entering, interrupted)
     progress: () => running ? { from: from.id, to: to.id, progress: u } : null,
     update(now) {
       if (!running) return;
+      if (waiting) start = Math.max(start, now - DURATION * DOORWAY);
       u = MathUtils.clamp((now - start) / DURATION, 0, 1);
       const p = entering ? u : 1 - u;
       if (u === 1) { finish(); return; }

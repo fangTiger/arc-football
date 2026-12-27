@@ -55,7 +55,6 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const boot = document.getElementById('city-boot');
   const reduced = motion.matches;
-  const low = () => phone || engine.degraded;
   const towerClock = createTowerClock();
   const season = startSeason();
   let seasonStorage;
@@ -142,7 +141,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const lighthouseRules = createLighthouseRules({ net });
   let lighthouseState, loan, parked;
   const running = () => active || Boolean(loan);
-  let visit, changeScene, builtLow, recentPlace, nextClock = 0;
+  let visit, changeScene, recentPlace, nextClock = 0;
   let world, controls, hud, travel, active = false, switching = false, idle;
   let lookup, ambient, rewind, rewindEntry, rewindFrame, rewindShows;
   let rewindCurveRequest, weather, weatherFog = 0;
@@ -153,10 +152,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   const chaseSession = {};
   let roamLoading = false, roamFailed = false;
   let transitionCamera = false;
-  engine.onDegrade(() => {
-    world?.appearance.disableEffects();
-    if (rewind) document.body.classList.remove('city-rewind-scan');
-  });
+  if (phone) engine.onDegrade(low => { if (low) world?.appearance.disableEffects(); });
   let places, points, signMeshes, signTextures, dust, sampler;
   let bazaarSeasonSample;
   const samples = {};
@@ -218,7 +214,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     let ambientWhales;
     const whaleLandings = new Map();
     const whales = compound.filter(event => event.kind === 'whale');
-    const exteriorBeam = overview && !motion.matches && !low();
+    const exteriorBeam = overview && !motion.matches && !phone;
     if (whales.length && (loan || exteriorBeam || ambient?.running)) {
       const result = lighthouseRules.reduce(lighthouseState, { events: whales, now: Date.now() });
       // 地图只保留配对窗口。图鉴、记分和航海日志由灯塔场所维护。
@@ -322,7 +318,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
   }
 
   function motionChanged() {
-    if (rewind) document.body.classList.toggle('city-rewind-scan', !low() && !motion.matches);
+    if (rewind) document.body.classList.toggle('city-rewind-scan', !phone && !motion.matches);
     if (motion.matches) {
       if (active && !loan) world.places.lighthouse.beam.clear();
     }
@@ -509,11 +505,11 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
 
   function updateReadouts() {
     if (rewindFrame) {
-      hud.data({ rewind: rewindFrame, heatMap: { places: rewindFrame.ratios }, low: low() });
+      hud.data({ rewind: rewindFrame, heatMap: { places: rewindFrame.ratios }, low: phone });
       panelDirty = false;
       return;
     }
-    hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, low: low() });
+    hud.data({ heat, heatMap, feed, feedAt, status, settle, settleAt, fog, samples, low: phone });
     const rate = formatFxRate(settle?.rate);
     const head = feed?.head;
     world.places.fx.setRate(rate, net.key === 'testnet' ? t('cityTestnet') : '');
@@ -579,22 +575,22 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       }
     }
     const staticMotion = motion.matches;
-    const stadiumShow = staticMotion || low() ? null : shows.find(show => show.entry.place === 'stadium');
+    const stadiumShow = staticMotion || phone ? null : shows.find(show => show.entry.place === 'stadium');
     const festive = world.seasonStreetEffects;
     festive?.readings(heatMap.districts, samples.apartments?.count);
     festive?.motion(staticMotion);
     const exteriorShows = festive && !rewind ? shows.filter(show => !festive.replaced(show)) : shows;
-    spectacleRenderer.update(exteriorShows, now, viewCamera, { low: low(), reduced: staticMotion }, roam?.paintChase);
+    spectacleRenderer.update(exteriorShows, now, viewCamera, { low: phone, reduced: staticMotion }, roam?.paintChase);
     points.visible = !staticMotion;
     if (rewindFrame) rewindBursts = rewindBursts.filter(point => now - point.at < pointLife);
     updatePoints(now);
     world.update(now / 1000, {
       camera: transitionCamera ? undefined : viewCamera, reduced,
-      quality: builtLow ? 'low' : engine.stats().quality,
+      quality: phone ? 'low' : 'high',
       trafficBodies: !loan,
       trafficReplay: rewindFrame?.total,
       lighthouseFollow: !rewind && !loan ? festive?.follow() : undefined,
-      streetDetails: active && !switching && !loan && !low(),
+      streetDetails: active && !switching && !loan && !phone,
       led: signBrightness[signLevel((rewindFrame?.ratios ?? heatMap.places).stadium ?? 0)],
       mintHeat: signLevel(rewindFrame ? rewindFrame.ratios.mint ?? 0 : heat.mint?.ratio ?? 0),
       beatAge: rewindFrame ? Infinity : (now - beatAt) / 1000,
@@ -603,12 +599,12 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       fx: staticMotion ? 0 : rewindFrame ? Number(shows.some(show => show.entry.kind === 'fx.settle'))
         : Math.max(0, 1 - (now - fxAt) / 3600),
     });
-    if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt);
+    if (!loan && !switching && !document.hidden && !ambient?.running) engine.watch(dt, !roam);
   }
 
   function stadiumTransition() {
     const stadium = stadiumScene();
-    if (stadium.mounted) return travel ??= createStadiumTransition(engine, city, stadium, world.places.stadium, () => low() || reduced);
+    if (stadium.mounted) return travel ??= createStadiumTransition(engine, city, stadium, world.places.stadium, () => phone || reduced);
   }
 
   let warming, warmed = false, prefetchStarted = false, assetIdle, assetPrefetch, assetVisit, hintedVenue, resumePrefetch;
@@ -770,7 +766,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       });
       document.body.classList.add('city-rewinding');
       hud.dismissGuide();
-      document.body.classList.toggle('city-rewind-scan', !low() && !motion.matches);
+      document.body.classList.toggle('city-rewind-scan', !phone && !motion.matches);
       hud.broadcast.rewind(undefined, true);
     } catch (error) {
       if (rewindFrame) restoreLive();
@@ -811,7 +807,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     try {
       const { createRoam, loadRoamAssets, warmRoamCity } = await import('../world/roam/index.js');
       if (current !== epoch || request !== navigation || !canStartRoam()) return;
-      assets = await loadRoamAssets({ streets: !builtLow });
+      assets = await loadRoamAssets({ streets: !phone });
       if (current !== epoch || request !== navigation || !canStartRoam()) return;
       warmRoamCity(scene, camera, engine, world);
       restoreRoamControls = controls.pauseForAmbient();
@@ -868,8 +864,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       xmasPrefetch = new AbortController();
       prefetchXmas(xmasPrefetch.signal, boot);
     }
-    builtLow = low();
-    world = buildCity(scene, { quality: builtLow ? 'low' : 'high', exteriors, renderer: engine.renderer });
+    world = buildCity(scene, { quality: phone ? 'low' : 'high', exteriors, renderer: engine.renderer });
     places = {};
     signMeshes = {};
     signTextures = new Set();
@@ -891,7 +886,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     places.bridge = { ...BRIDGE, at: bridge.clone(), base: bridge.clone().setY(0) };
     addPoints();
     spectacleRenderer = createSpectacleRenderer(scene, places, world);
-    hud = createCityHud({ places, recentActivity, contracts, low: phone, reduced, quietBrand: builtLow, openedAt, onPanelChange: syncFeeMeter,
+    hud = createCityHud({ places, recentActivity, contracts, low: phone, reduced, quietBrand: phone, openedAt, onPanelChange: syncFeeMeter,
       openCinema(ep, autoplay) {
         const place = placeContext, signal = place.signal;
         void import('../cinema/open.js').then(({ openEpisodeRoute }) => {
@@ -921,10 +916,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       if (rewindFrame) weather.replay(rewindFrame.at);
       window.__debug.weather = weather.force;
     }).catch(error => console.warn('城市天气加载失败：', error));
-    skylineLoad = builtLow ? null : import('../world/skyline/index.js').then(({ createSkyline }) => {
+    skylineLoad = phone ? null : import('../world/skyline/index.js').then(({ createSkyline }) => {
       if (world === mountedWorld) skyline = createSkyline({ scene, engine, world, roaming: () => roam, lent: () => loan });
     }).catch(error => console.warn('俯瞰写实层加载失败：', error));
-    if (!builtLow) void import('../world/night-market.js').then(({ dressNightMarket }) => dressNightMarket({ place: mountedWorld.places.bazaar, renderer: engine.renderer, alive: () => world === mountedWorld })).then(dressed => {
+    if (!phone) void import('../world/night-market.js').then(({ dressNightMarket }) => dressNightMarket({ place: mountedWorld.places.bazaar, renderer: engine.renderer, alive: () => world === mountedWorld })).then(dressed => {
       if (!dressed) return;
       nightMarket = dressed;
       signMeshes.bazaar.push(dressed.sign);
@@ -1131,7 +1126,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       syncFogDensity();
       landmark.setRoomOpen(true);
       return {
-        scene, landmark, quality: builtLow ? 'low' : 'high',
+        scene, landmark, quality: phone ? 'low' : 'high',
         update(dt, now) { if (loan === token) stepWorld(dt, now, borrowerCamera, false); },
         release() {
           if (loan !== token) return;
@@ -1255,14 +1250,6 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     get frameInterval() { return ambient?.running ? 1000 / 30 : 0; },
     update(dt, now) {
       if (loan) return;
-      if (low() && !builtLow && !switching && !roam && !rewind) {
-        // 画质降至低档时用相同的路由重新构建低密度楼宇和灯光。
-        const inspection = hud.inspection;
-        city.suspend();
-        city.dispose();
-        city.mount({ route: visit, go: changeScene, useSnapshot: Boolean(inspection) });
-        if (inspection) hud.inspect(inspection.id, inspection.render);
-      }
       if (now >= nextClock) {
         season.refresh();
         nextClock = now + 1000;
@@ -1292,7 +1279,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       }
       hud.broadcast.update(now);
       if (!switching) weather?.tick(now, Date.now(), camera, {
-        feed, status, heat, openedAt, roam: Boolean(roam), low: low(), reduced: motion.matches,
+        feed, status, heat, openedAt, roam: Boolean(roam), low: phone, reduced: motion.matches,
       });
       if (!switching) xmas?.update(now, Date.now());
       stepWorld(dt, now, camera, true, shows);

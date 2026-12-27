@@ -9,8 +9,7 @@ import { createSurfaces, LAYERS } from './surfaces.js';
 import { loadTrees, plantTrees } from './trees.js';
 
 const base = (import.meta.env?.BASE_URL ?? './') + 'assets/';
-let strip, leave;
-const watched = new WeakSet();
+let strip;
 
 /** 竖条图片读成贴图数组。图片只下载一次，显存随场所释放。 */
 async function loadSurfaces(textures) {
@@ -24,8 +23,8 @@ async function loadSurfaces(textures) {
   return map;
 }
 
-/** 触屏和已降档的设备沿用原画面。 */
-export const suited = engine => engine.webgl && engine.stats().quality === 'high' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+/** 只有触屏设备沿用原画面；电脑掉帧时只降清晰度，不退回。 */
+export const suited = engine => engine.webgl && matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /**
  * @returns {Promise<{update: (dt: number) => void, stats: () => object, dispose: () => void} | null>}
@@ -54,9 +53,6 @@ export async function dressInterior(id, { engine, interior, signal }) {
   if (cars && look.fleet) casts.push(createFleet({ root, set: cars }));
   for (const cast of casts) { cast.update(0, camera); undo.push(cast.dispose); }
   if (!look.shared) undo.push(createLight(scene, engine.renderer, look.light ?? {}).dispose);
-  // 引擎的降档回调不能注销，只登记一次，始终指向当前场所
-  leave = dispose;
-  if (!watched.has(engine)) { watched.add(engine); engine.onDegrade(() => leave?.()); }
   signal.addEventListener('abort', dispose, { once: true });
   let scanned = 0;
   return {
@@ -69,4 +65,11 @@ export async function dressInterior(id, { engine, interior, signal }) {
     stats: () => ({ people: casts.reduce((sum, cast) => sum + cast.count(), 0), surfaces: surfaces.count(), active: undo.length > 0, plate: stage?.hidden }),
     dispose,
   };
+}
+
+/** 换好后经 show 交出写实层；返回的承诺最多等 8 秒，供进门镜头和加载画面等待。 */
+export function dressInTime(id, options, show) {
+  const work = dressInterior(id, options).then(value => { if (!options.signal.aborted) show(value); })
+    .catch(error => console.warn('写实层加载失败：', error)); // 超时之后才失败也要有提示
+  return Promise.race([work, new Promise(done => setTimeout(done, 8000))]);
 }

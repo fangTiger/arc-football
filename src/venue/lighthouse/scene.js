@@ -299,7 +299,7 @@ export function createInterior({ markTransaction, city, engine, go, showReport, 
     resume() {
       loan = city.borrowScene({ camera, go });
       try {
-        room = buildRoom(engine.renderer, loan.quality === 'high');
+        room = buildRoom(engine.renderer, loan.quality !== 'low');
         loan.landmark.group.add(room.group);
         room.group.add(ambient.group);
         if (room.transmission) camera.userData.renderView = room.transmission.render;

@@ -1,4 +1,4 @@
-// 俯瞰写实层入口：改写城市材质、增补灯光，并在场景绘制后补上空气与水面反射。只在高档启用，按需加载。
+// 俯瞰写实层入口：改写城市材质、增补灯光，并在场景绘制后补上空气与水面反射。掉帧时只降清晰度，手机不启用，按需加载。
 import { glowTexture, glowUniforms } from './glow.js';
 import { dressSurfaces, findGroves } from './surface.js';
 import { createAir } from './air.js';
@@ -7,8 +7,6 @@ import { buildCanopy } from './canopy.js';
 import { buildRoofs } from './roofs.js';
 
 const CITY_SAMPLES = 2, CITY_RATIO = 1.5; // 与漫游相同，进出漫游时画布不用重建
-// 引擎的降档回调无法注销，每个引擎只登记一次，指向当前这座城市，避免反复进出后留住旧场景
-const current = new WeakMap();
 const smooth = (value, from, to) => {
   const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -27,7 +25,7 @@ export function createSkyline({ scene, engine, world, roaming = () => false, len
 
   const { appearance } = world, { setEnabled } = appearance, { onBeforeRender, onAfterRender } = scene;
   // 城市用 1.5 倍像素比，球场和室内仍用引擎原值；已降档时不插手。灯塔窗外就是整座城市，也用 1.5 倍
-  const { renderer, composer, sceneTarget, setView } = engine, full = renderer.getPixelRatio();
+  const { renderer, composer, sceneTarget, setView } = engine, full = engine.stats().quality === 'high' ? renderer.getPixelRatio() : Math.min(devicePixelRatio, 1.75); // 降档时进城，按引擎高档的比例记
   function sharpen(ratio) {
     if (engine.stats().quality !== 'high' || renderer.getPixelRatio() === ratio) return;
     renderer.setPixelRatio(ratio);
@@ -81,7 +79,6 @@ export function createSkyline({ scene, engine, world, roaming = () => false, len
   function dispose() {
     if (!alive) return;
     alive = false;
-    if (current.get(engine) === dispose) current.set(engine, null);
     appearance.setEnabled = setEnabled;
     engine.setView = setView;
     sharpen(full);
@@ -100,8 +97,5 @@ export function createSkyline({ scene, engine, world, roaming = () => false, len
     air.dispose();
     glow.dispose();
   }
-  if (!current.has(engine)) engine.onDegrade(() => current.get(engine)?.());
-  current.set(engine, dispose);
-  if (engine.stats().quality !== 'high') dispose(); // 下载期间已经降档
   return { dispose, get amount() { return uniforms.uSkyline.value; } };
 }

@@ -457,11 +457,8 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
 
   beams = createBeams({ scene, renderer: engine.renderer, uniforms, people: people?.bodies ?? [], cars: traffic.bodies });
   const mood = createMood(scene, CITY), { onBeforeRender, onAfterRender } = scene;
-  let retired = false;
   scene.onBeforeRender = (renderer, _, view, target) => {
     onBeforeRender.call(scene, renderer, scene, view, target); // 俯瞰写实层按镜头高度调整强度
-    // 画质被自动降到低档：等这一帧画完就收起街景，回到城市原有画面
-    if (engine.degraded && !retired) { retired = true; queueMicrotask(retire); }
     follow(view.position); lay(view.position); mood.enter(view.position); traffic.update(view); people?.update(view, clock()); refresh(view); tiles.stream(view.position); tiles.dress(view.position); far.update(view.position); beams.render(view, mood.amount(), mirrored); mirrored = false;
   };
   scene.onAfterRender = (renderer, _, view) => {

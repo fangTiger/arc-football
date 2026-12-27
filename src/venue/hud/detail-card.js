@@ -18,7 +18,6 @@ function details(title, content) {
 export function describeDetailCard(action, { net, search = globalThis.location?.search, close, select, goToPlace, anatomy, openLookup } = {}) {
   const list = fields => node('dl', null, (fields ?? []).flatMap(({ label, value, address, content, copy, transaction }) => {
     const title = describeHexText('dt', label);
-    if (['From', 'To', '付款方', '收款方'].includes(label)) title.attrs = { 'data-gift-address': '' };
     const custom = content?.(net);
     if (custom) return [title, node('dd', null, custom)];
     const full = display(value);

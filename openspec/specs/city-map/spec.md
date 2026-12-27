@@ -224,7 +224,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 - **THEN** 画质为低档，场所面板以可滚动的底部抽屉形式显示在竖屏下半部，画面上同时最多 2 个热点标签
 
 ### Requirement: 画质档位
-城市 SHALL 与体育场共用画质档位（高、中、低），连续 2 秒低于 40 fps 时降一档。地图总览的参考线为：高档 280 次绘制、30 万三角面；低档 150 次绘制、15 万三角面。参考线 MUST NOT 作为测试失败条件，超出时测试 SHALL 记录警告并给出实测值。系统 MUST NOT 提供 2D 或其他替代形态的地图；浏览器不支持 WebGL2 时，`?place=map` 和场所路由 SHALL 只显示“需要支持 WebGL2 的浏览器”的提示。
+城市 SHALL 与体育场共用画质档位（高、中、低），连续 2 秒低于 40 fps 时由高档降到中档，中档再连续 10 秒低于 40 fps 时降到低档。电脑降档 SHALL 只降低清晰度，MUST NOT 退回非写实画面；低密度城市只用于手机。恢复流畅后 SHALL 逐级回升：首次需持续约 10 秒，之后每回升一次等待时间加倍；漫游途中不回升。地图总览的参考线为：高档 280 次绘制、30 万三角面；低档 150 次绘制、15 万三角面。参考线 MUST NOT 作为测试失败条件，超出时测试 SHALL 记录警告并给出实测值。系统 MUST NOT 提供 2D 或其他替代形态的地图；浏览器不支持 WebGL2 时，`?place=map` 和场所路由 SHALL 只显示“需要支持 WebGL2 的浏览器”的提示。
 
 #### Scenario: 高档总览超出参考线
 - **WHEN** 桌面高档停在总览机位，`__debug.place().render.calls` 为 300
@@ -241,6 +241,14 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 #### Scenario: 没有 WebGL2
 - **WHEN** 浏览器不支持 WebGL2，用户打开 `?place=map`
 - **THEN** 页面显示“需要支持 WebGL2 的浏览器”，不加载任何城市分块
+
+#### Scenario: 卡顿后进入场所
+- **WHEN** 桌面页面持续卡顿降档，随后用户进入任一有写实画面的场所
+- **THEN** 场所显示写实画面，仅清晰度降低
+
+#### Scenario: 卡顿结束后恢复
+- **WHEN** 画质已降档，之后总览持续流畅
+- **THEN** 清晰度逐级回到高档，无需刷新页面
 
 ### Requirement: 城市广播
 系统 SHALL 在地图顶部居中显示一条单行城市广播（左侧固定标签“城市广播”，宽度稳定），取代原来的“最新区块”胶囊。广播内容 SHALL 由总线已有的原始和复合事件、比赛进球和地图抽样结果按模板生成，不新增任何请求；同场所的普通广播合并为最新一条；队列最多 20 条，每条显示约 6 秒。已开始的演出 SHALL 优先播报并保持事件文案，大档可抢占中档；同场所后续更新合并在普通等待队列。队列播完后 SHALL 继续显示最近一条，并附相对时间（如“2 分钟前”），不显示“安静”。首轮数据到达前 SHALL 显示“正在连接”；已同步但 10 分钟内没有任何可播事件时才显示“暂无新播报”。金额 SHALL 用紧凑格式（中文“120 万”，英文“1.2M”，小于 1000 时保留 2 位小数，小于 0.01 时保留 2 位有效数字）。点击一条广播 SHALL 飞到对应场所。区块号 SHALL 以心跳角标显示在广播条右端，每出一块闪一次。链上文本 MUST NOT 进入 innerHTML。
@@ -1053,7 +1061,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 ### Requirement: 俯瞰写实层
 桌面高档的城市总览 SHALL 加载独立的俯瞰写实层，呈现受街灯照亮的楼体与屋顶、加密的窗光、连续车流、行道树冠、低空光雾、映出实际楼体与灯光的水面，以及被城市照亮的云层。写实层 SHALL 全部由程序生成，MUST NOT 请求模型、贴图、HDR 或第三方资源。楼的位置、占地与高度、道路、场所位置、机位、点选与链上数据含义 MUST NOT 改变。
 
-写实层 SHALL 作为按需分块加载，MUST NOT 进入首页首包。低档画质、触屏设备、降档后或加载失败时 SHALL 显示原有城市画面。贴地漫游和借用地图场景的场所 SHALL 使用各自原有画面，漫游升降时两种画面 SHALL 连续过渡。
+写实层 SHALL 作为按需分块加载，MUST NOT 进入首页首包。手机或加载失败时 SHALL 显示原有城市画面。贴地漫游和借用地图场景的场所 SHALL 使用各自原有画面，漫游升降时两种画面 SHALL 连续过渡。
 
 #### Scenario: 打开总览
 - **WHEN** 桌面高档打开默认总览
@@ -1066,7 +1074,7 @@ TBD - created by archiving change add-city-map. Update Purpose after archive.
 
 #### Scenario: 运行中降档
 - **WHEN** 连续帧率偏低触发低档
-- **THEN** 写实层停用并释放显存，城市恢复原有画面
+- **THEN** 写实层保留，仅清晰度降低
 
 #### Scenario: 从总览进入漫游
 - **WHEN** 用户从总览进入漫游并降到街面

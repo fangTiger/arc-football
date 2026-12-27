@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 
 const STREET = '/assets/street/';
+// 市集在总览里就显示写实夜市，这几个文件随城市加载，见 src/world/night-market.js
+const NIGHT_MARKET = new Set(['market.json', 'market.pack', 'market-stalls.webp', 'market-gate.webp', 'market-ground.webp', 'pave-diff.webp']);
 const roam = page => page.evaluate(() => window.__debug.roam());
 const enter = async page => {
   await page.getByRole('button', { name: '漫游', exact: true }).click();
@@ -20,7 +22,8 @@ export async function testStreets({ test, open, settled, log }) {
     page.on('console', message => { if (/Shader Error|街景|外壳|行人加载失败|漫游画质资源加载失败/.test(message.text())) problems.push(message.text()); });
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
-    assert.equal(requests.size, 0, '总览不应请求街景素材');
+    const early = [...requests].filter(name => !NIGHT_MARKET.has(name));
+    assert.deepEqual(early, [], '总览只加载夜市外景，不应请求漫游街景素材');
 
     const rounds = [];
     for (let i = 0; i < 5; i++) {

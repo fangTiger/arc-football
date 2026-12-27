@@ -276,7 +276,9 @@ const pasteLookup = (page, text) => page.evaluate(text => {
 }, text);
 const settled = (page, id) => page.waitForFunction(id => {
   const place = window.__debug?.place?.();
-  return place?.current === id && !place.transition &&
+  // 直接打开链接时，加载画面要等写实画面换好才收起，之前点不到画布
+  const boot = document.getElementById('city-boot')?.dataset.phase;
+  return place?.current === id && !place.transition && !['download', 'build', 'frame'].includes(boot) &&
     (id !== 'xmas-house' || !document.querySelector('[data-house-loading]'));
 }, id);
 const visible = (page, selector) => page.locator(selector).waitFor({ state: 'visible' });

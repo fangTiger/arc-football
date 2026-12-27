@@ -26,7 +26,6 @@ export function createCard({ net, getReceipt, getHead, onClose, onLookup, goToPl
 
   function addrRow(label, addr) {
     const dd = el('dd', 'addr'), title = el('dt', null, label);
-    title.setAttribute('data-gift-address', '');
     if (addr === ZERO) { dd.append(el('span', 'mono', t(label === 'From' ? 'zeroMint' : 'zeroBurn'))); return [title, dd]; }
     const team = teamOfAddr(addr), dot = el('i', 'teamdot'); dot.style.background = TEAM[team].color; dot.title = teamName(team);
     dd.append(dot, renderHexChip(document, addr, {
