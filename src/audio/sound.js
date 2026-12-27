@@ -652,9 +652,9 @@ export function createAudio({ onChange, bgmSrc = '', place = 'stadium' } = {}) {
   // ---------- 背景音乐来源：site.json 的 bgm（用户自备）> 内置公有领域球场经典歌单 > 合成音乐 ----------
   // 歌单均为美国军乐队演奏录音（美国联邦政府作品，公有领域），来源 Wikimedia Commons，见 README
   const TRACKS = [
-    { src: 'audio/battle-hymn-glory-glory.mp3', title: 'Glory Glory (Battle Hymn of the Republic)', by: 'U.S. Air Forces in Europe Band' },
-    { src: 'audio/aida-triumphal-march.mp3', title: 'Triumphal March from Aida (Verdi)', by: 'U.S. Marine Band' },
-    { src: 'audio/when-the-saints.mp3', title: 'When the Saints Go Marching In', by: 'U.S. Air Force Band of the West' },
+    { src: 'audio/battle-hymn-glory-glory.m4a', title: 'Glory Glory (Battle Hymn of the Republic)', by: 'U.S. Air Forces in Europe Band' },
+    { src: 'audio/aida-triumphal-march.m4a', title: 'Triumphal March from Aida (Verdi)', by: 'U.S. Marine Band' },
+    { src: 'audio/when-the-saints.m4a', title: 'When the Saints Go Marching In', by: 'U.S. Air Force Band of the West' },
   ];
   let list = [], trackIdx = 0, failures = 0;
   const isAudio = async (u) => { try { const r = await fetch(u, { method: 'HEAD' }); return r.ok && /^audio\//.test(r.headers.get('content-type') || ''); } catch { return false; } };

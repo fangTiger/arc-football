@@ -53,7 +53,7 @@ cues.forEach(([id, at, length, i]) => {
 // 配乐：经典《Jingle Bells》（美国空军中部军乐团录音，公有领域），让乐曲结尾落在结尾卡上。
 const musicEnd = 118.8, musicStart = Math.max(0, musicEnd + 1 - total);
 const music = edit.length + caption;
-inputs.push('-ss', musicStart.toFixed(3), '-t', total.toFixed(3), '-i', root + 'public/audio/xmas/jingle-bells.mp3');
+inputs.push('-ss', musicStart.toFixed(3), '-t', total.toFixed(3), '-i', root + 'public/audio/xmas/jingle-bells.m4a');
 filters.push(`[${music}:a]afade=t=in:st=0:d=1.2,afade=t=out:st=${(total - 1.2).toFixed(2)}:d=1.2,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`);
 
 const file = out + 'night-city-xmas-x.mp4';

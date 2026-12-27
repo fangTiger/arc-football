@@ -190,10 +190,10 @@ for (const { src } of recordings) {
     '节日录音须原样发布为静态文件：' + src);
 }
 const bundled = Object.values(manifest).flatMap(asset => [asset.file, ...(asset.assets ?? [])]);
-assert.ok([...bundled, ...xmasManifest].every(file => !file.endsWith('.mp3')),
+assert.ok([...bundled, ...xmasManifest].every(file => !/\.(?:mp3|m4a)$/.test(file)),
   '节日 MP3 不得进入构建依赖或预取清单');
 for (const file of readdirSync(new URL('assets/', dist)).filter(file => file.endsWith('.js'))) {
-  assert.ok(!/data:audio\/(?:mpeg|mp3|x-mp3)\b/i.test(readFileSync(new URL('assets/' + file, dist), 'utf8')),
+  assert.ok(!/data:audio\/(?:mpeg|mp3|x-mp3|mp4|aac)\b/i.test(readFileSync(new URL('assets/' + file, dist), 'utf8')),
     'MP3 不得内嵌在 JavaScript 分块：' + file);
 }
 log('节日录音 ' + recordings.length + ' 首，作为独立 MP3 交付');

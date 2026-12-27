@@ -91,7 +91,7 @@ TBD - created by archiving change add-xmas-carol-audio. Update Purpose after arc
 
 ### Requirement: 经典节日录音歌单
 
-系统 SHALL 将登记来源、演奏者、许可和时长的 12 首本地经典录音用于城市背景乐。录音 SHALL 与节日合成器共享城市音乐门控和电平，通过独立干声入口混音。MP3 SHALL 独立于 JavaScript 分块，且只预加载当前曲目。
+系统 SHALL 将登记来源、演奏者、许可和时长的 12 首本地经典录音用于城市背景乐。录音 SHALL 与节日合成器共享城市音乐门控和电平，通过独立干声入口混音。音频文件 SHALL 独立于 JavaScript 分块，且只预加载当前曲目。
 
 #### Scenario: 常规节日轮播
 

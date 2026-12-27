@@ -1,6 +1,6 @@
 import { REGISTRY } from '../city/registry.js';
 
-// cirBTC 和 WETH 地址、小数位数见 prototype/city-concept/probe/city.mjs；币对见第八期样本。
+// cirBTC 和 WETH 地址、小数位数见 tools/probe-city/city.mjs；币对见第八期样本。
 export const USYC = '0x8a5d989bbb96929f689b0200f435f53da42bf490';
 
 export const TOKENS = Object.freeze({

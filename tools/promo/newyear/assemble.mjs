@@ -67,13 +67,13 @@ layers.forEach(([name, , from, to, fadeIn, fadeOut], i) => {
 filters.push(`[${chain}]fade=t=out:st=${TOTAL - .8}:d=0.8[v]`);
 const sound = order.length + layers.length;
 // 《友谊地久天长》（美国海军军乐团，公有领域）从零点进入。
-inputs.push('-i', out + 'sound.wav', '-i', root + 'public/audio/xmas/auld-lang-syne.mp3');
+inputs.push('-i', out + 'sound.wav', '-i', root + 'public/audio/xmas/auld-lang-syne.m4a');
 // 取第一段前两句，在换气处接副歌末两句，正好带上原曲的停顿和收尾长和弦；接点改动时要同步 fireworks.mjs 的 beats。
 filters.push(`[${sound + 1}:a]aresample=48000,asplit[m0][m1]`, '[m0]atrim=0.3:14.44,asetpts=PTS-STARTPTS[p0]', '[m1]atrim=42.96:60.6,asetpts=PTS-STARTPTS[p1]',
   `[p0][p1]acrossfade=d=0.08:c1=tri:c2=tri,volume='if(lt(t,21),1.1,1.75)':eval=frame,adelay=${MIDNIGHT * 1000}|${MIDNIGHT * 1000}[m]`);
 filters.push(`[${sound}:a][m]amix=inputs=2:normalize=0:duration=first,afade=t=out:st=${TOTAL - 1.6}:d=1.6[mix]`);
 // 先量整段响度再给固定增益，保住倒数、停顿和总爆发之间的强弱差。
-const audioOnly = ['-i', out + 'sound.wav', '-i', root + 'public/audio/xmas/auld-lang-syne.mp3'];
+const audioOnly = ['-i', out + 'sound.wav', '-i', root + 'public/audio/xmas/auld-lang-syne.m4a'];
 const audioGraph = filters.slice(-5).join(';').replaceAll(`[${sound + 1}:a]`, '[1:a]').replaceAll(`[${sound}:a]`, '[0:a]');
 const probe = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...audioOnly, '-filter_complex', audioGraph + ';[mix]ebur128[e]', '-map', '[e]', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
 const loudness = Number(probe.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/)[1]);

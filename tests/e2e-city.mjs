@@ -192,7 +192,7 @@ async function test(name, scenario, { webgl2 = true, respond = () => undefined, 
         // 模拟代理不可用，让旧地址链接走已拦截的 RPC 回退。
         return route.fulfill({ status: 503, json: { error: 'offline' } });
       }
-      if (url.origin === base && /^\/audio\/xmas\/[^/]+\.mp3$/.test(url.pathname)) {
+      if (url.origin === base && /^\/audio\/xmas\/[^/]+\.m4a$/.test(url.pathname)) {
         return route.fulfill({ path: root + 'tests/fixtures/xmas-silence.mp3', contentType: 'audio/mpeg' });
       }
       if (url.origin === base && ['GET', 'HEAD'].includes(request.method()) && !url.pathname.startsWith('/api/')) {

@@ -13,7 +13,7 @@
   - v4：对该 poolId 第一次看到的成交，读 1 次 `eth_getTransactionReceipt`。在同一交易里，取转入或转出池管理器的 Transfer 日志对应的两种代币；日志地址为 `0xffff…fffe` 时视为原生 USDC。识别不出就显示“池 #前6位”。
   - 12-06 核实：主网 `eth_getLogs` 的区块范围上限在 2 万到 3 万块之间（3 万和 5 万都报 “requested range too large”）。按 Initialize 分段查，最多只能覆盖约 6 万块，大部分池子查不到，所以改用收据。样本见 `tests/fixtures/city/bazaar-keys.json` 的 `v4SwapReceipt`：6 条日志，转入和转出池管理器的两条 Transfer 分别来自原生 USDC 和 1 个代币。
 - 价格：sqrtPriceX96 → price = (sqrtPriceX96 / 2^96)^2 × 10^(dec0 − dec1)，小数位数按白名单取。收到原生 USDC 的池子按 18 位计量，ERC-20 USDC 仍按 6 位计量。含未知代币的币对以原始比值显示，不标单位。
-- 白名单依据：USDC 和 EURC 的地址与 6 位小数见 `src/city/registry.js` 的主网表。cirBTC（`0x171a4217b86a807a64eb94757db6849fb4bdbaa0`，8 位）和 WETH（`0x128cc466b61f542da60c70e3aa11c10e19b84edb`，18 位）见 `prototype/city-concept/probe/city.mjs` 的地址与小数位表，地址亦与 `tests/fixtures/city/bazaar-keys.json` 的 `v3Pairs` 一致。
+- 白名单依据：USDC 和 EURC 的地址与 6 位小数见 `src/city/registry.js` 的主网表。cirBTC（`0x171a4217b86a807a64eb94757db6849fb4bdbaa0`，8 位）和 WETH（`0x128cc466b61f542da60c70e3aa11c10e19b84edb`，18 位）见 `tools/probe-city/city.mjs` 的地址与小数位表，地址亦与 `tests/fixtures/city/bazaar-keys.json` 的 `v3Pairs` 一致。
 - 方向：基础资产按白名单优先级确定（cirBTC > WETH > EURC > 其他），计价资产为 USDC；amount 的正负号决定是买入还是卖出。
 - 场景：
   - 灯笼街，最多 16 个摊位，其余合并为“小摊群”；

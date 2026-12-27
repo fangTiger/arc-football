@@ -1,4 +1,4 @@
-// 本地录音均经响度对齐并转为 MP3，时长以秒计。
+// 本地录音均经响度对齐并转为 64 kbps 的 AAC，时长以秒计。
 const commons = 'https://commons.wikimedia.org/wiki/File:';
 const publicDomain = 'Public domain';
 const airForce = 'U.S. Air Force Band';
@@ -11,7 +11,7 @@ const macLeodZh = '凯文·麦克劳德（incompetech.com）';
 
 function recording(file, title, performer, duration, source, [titleZh, performerZh], license = publicDomain) {
   return {
-    src: 'audio/xmas/' + file + '.mp3',
+    src: 'audio/xmas/' + file + '.m4a',
     title, titleZh, performer, performerZh, license, sourcePage: commons + source, duration,
   };
 }

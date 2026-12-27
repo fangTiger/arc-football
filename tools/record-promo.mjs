@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ADDR = (process.argv[2] || '0x2f1c53be84a0db9d21ebdc3896ea5cb1ad6d8a9a').toLowerCase();
-const BGM = root + 'public/audio/when-the-saints.mp3', BGM_END = 173.2; // 曲子在 173 秒左右自然收尾，视频结尾与之对齐
+const BGM = root + 'public/audio/when-the-saints.m4a', BGM_END = 173.2; // 曲子在 173 秒左右自然收尾，视频结尾与之对齐
 const out = root + 'media/', tmp = out + '.frames-promo/';
 mkdirSync(out, { recursive: true }); rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
 mkdirSync(root + 'log', { recursive: true });

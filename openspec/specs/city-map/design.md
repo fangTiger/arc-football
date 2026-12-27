@@ -4,7 +4,7 @@
   - `src/main.js` 是一个整体启动脚本：模块加载时就创建引擎、球场、球员、数据流和界面，用一个 RAF 循环渲染球场。
   - `src/render/engine.js` 持有 renderer、composer（半精度 MSAA → Sanitize → 泛光 → Output → Grade），以及低帧率降级。
   - 第一期的城市总线 `src/city/bus.js` 已经上线，广播 `city:events` / `city:heat` / `city:status`，但没有界面订阅。
-- **原型**：`prototype/city-concept/`（约 4,400 行，不打包，靠 importmap 加载）已经实现了 v8 可操控城市和造币厂室内样机：
+- **原型**（已于 2026-12-27 删除，可从 git 历史取回）：`prototype/city-concept/`（约 4,400 行，不打包，靠 importmap 加载）已经实现了 v8 可操控城市和造币厂室内样机：
   - 城市：`world/city/cbd/places/ships/macro/atmos/screens/web3/flows/stadium/kit`；
   - live 模式：`live.js`；
   - 双场景合成与碗口遮罩：`engine.js` 的 DualPass、`match-scene.js`；

@@ -1,5 +1,7 @@
 # Arc 不夜城（Arc After Hours）世界观扩展设计
 
+> 2026-12-27：文中的概念原型 `prototype/` 已删除，可从 git 历史取回；链上摸底脚本移到 `tools/probe-city/`。
+
 > 日期：2026-12-04 ｜ 状态：设计稿（尚未建 OpenSpec 提案） ｜ 适用项目：arc-football（Arc 夜场 · Arc Night Match）
 >
 > 本文所有链上数字均为 2026-12-04 用公共 RPC `https://rpc.mainnet.arc.io` 实测（脚本见附录 B），另有少量引用 11-19 的 Alchemy 摸底。数字会漂移，正式对外前需重跑脚本。
@@ -1505,7 +1507,7 @@ v4 新增的城市系统都是合批的，开销固定、与城市规模基本�
 
 ## 附录 B：摸底脚本与原始数字
 
-摸底脚本已随概念原型一起入库，位于 `prototype/city-concept/probe/`（只读查询，请求串行、带限流退避）。若要长期使用，可按下面的说明整理成 `tools/probe-city.mjs`。
+摸底脚本已随概念原型一起入库，现位于 `tools/probe-city/`（只读查询，请求串行、带限流退避）。若要长期使用，可按下面的说明整理成 `tools/probe-city.mjs`。
 
 | 脚本 | 用途 | 请求数 |
 |---|---|---|

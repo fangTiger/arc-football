@@ -2,7 +2,7 @@
 
 - VenueKit 已有 `defineVenue`、`runRules`、`createPeriod`、`openVenueReport`、`createVenueHud`、`backfill`、`scene-kit` 和施工中室内（`src/venue/`），但还没有任何真实场所用过它们。
 - 城市总线已经产出 `usdc.mint`、`usdc.burn`、`eurc.mint`、`eurc.burn`，以及复合事件 `mint`、`burn`（带 `crossChecked`）。
-- 原型 `prototype/city-concept/src/venue-mint.js`（约 740 行）有完整的造币车间、镜头和 HUD 样机，数据是示意的。
+- 原型（已于 2026-12-27 删除，可从 git 历史取回）`prototype/city-concept/src/venue-mint.js`（约 740 行）有完整的造币车间、镜头和 HUD 样机，数据是示意的。
 - 用户确认：精细度对齐体育场；只做桌面网页端；不做降级；由 Claude 主导连续推进。
 
 ## Goals / Non-Goals
