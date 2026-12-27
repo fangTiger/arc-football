@@ -10,19 +10,24 @@ export const isWhole = ({ r }) => r > WHOLE;
 /** 点到城区边缘的距离，范围内为负。 */
 export const districtGap = ({ x, z, r }, px, pz) => Math.hypot(px - x, pz - z) - r;
 
+// 漫游从中心区出发，外城的图覆盖全城：这两处的地面图先下，其余城区进入漫游后再补
+const FIRST = new Set(['mid', 'city']);
+
 /**
  * 读取各城区数据。金融区必需，其余城区缺素材时只是沿用原有画面。
+ * 不急用的城区先不带地面图（light、kerb 为空），调用 finish 再下载；外城缺失时没有图可以顶替，全部等齐。
  * @param {{json: (name: string) => Promise<object>, bytes: (name: string) => Promise<ArrayBuffer>, image: (name: string) => Promise<object>}} read 读取方法
  */
 export async function loadDistricts({ json, bytes, image }) {
   const load = async ([id, folder]) => {
-    const [plan, ground, kerbLine, light, kerb] = await Promise.all([json(folder + 'plan.json'), json(folder + 'ground.json'), bytes(folder + 'kerb.pack'),
-      image(folder + 'ground-light.webp'), image(folder + 'kerb.webp')]);
+    const images = () => Promise.all([image(folder + 'ground-light.webp'), image(folder + 'kerb.webp')]);
+    const [plan, ground, kerbLine, pair = []] = await Promise.all([json(folder + 'plan.json'), json(folder + 'ground.json'), bytes(folder + 'kerb.pack'), FIRST.has(id) ? images() : undefined]);
     if (plan.fingerprint !== ground.fingerprint) throw new Error('街景计划与地面光照不是同一批');
-    return { id, plan: unpackPlan(plan), ground, kerbLine, light, kerb };
+    return { id, plan: unpackPlan(plan), ground, kerbLine, light: pair[0], kerb: pair[1], async finish() { [this.light, this.kerb] = await images(); } };
   };
   const found = await Promise.all(DISTRICTS.map((district, i) => i ? load(district).catch(error => { console.warn(district[2] + '街景加载失败，沿用原有画面：', error); return null; }) : load(district)));
-  return found.filter(Boolean);
+  if (found.some(item => item && isWhole(item.plan.area))) return found.filter(Boolean);
+  return (await Promise.all(found.map((item, i) => item && (item.light ? item : item.finish().then(() => item, error => { if (!i) throw error; console.warn(DISTRICTS[i][2] + '地面图加载失败，沿用原有画面：', error); return null; }))))).filter(Boolean);
 }
 
 /** 把各城区的计划合成一份，次序固定，每次进入结果相同。 */

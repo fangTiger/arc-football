@@ -1,10 +1,9 @@
 import * as THREE from 'three';
+import { PADDING, paintAtlas } from './road-atlas.js';
 import { along, intersections, segmentsOf } from './road-topology.js';
 
 const TILE = 192;
-const PADDING = 4;
 const ATLAS_WIDTH = 4096;
-const JOIN_RADIUS = 2;
 const ARTERIES = new Set(['ring', 'radial', 'stub', 'shore', 'bridge']);
 export const ROAD_SURFACE_Y = .59;
 const typeAt = road => ARTERIES.has(road.name) ? 1 : [.72, .68, .46, .2][road.cls];
@@ -148,63 +147,38 @@ function atlasTiles(routes, low) {
   return { tiles, width, height: Math.max(1, y + row) };
 }
 
-function tracePaths(ctx, grouped, channel, expand = 0) {
-  for (const [road, items] of grouped) {
-    ctx.strokeStyle = channel ? ['#ff0000', '#00ff00', '#0000ff'][channel - 1]
-      : 'rgb(' + Array(3).fill(Math.round(typeAt(road) * 255)).join(',') + ')';
-    ctx.lineWidth = channel ? [road.w * .91, road.w * .91 + .75, road.w + 2.35][channel - 1] + expand : road.w + 2.35;
-    ctx.beginPath();
-    for (const { a, b } of items) { ctx.moveTo(...a); ctx.lineTo(...b); }
-    ctx.stroke();
-  }
+/** 只留绘制需要的数，便于交给后台线程。 */
+const atlasPlan = ({ tiles, width, height }) => ({ width, height, tiles: tiles.map(({ pixels, metre, x, z, u, v, groups }) => ({
+  pixels, metre, left: x * TILE, top: z * TILE, u, v,
+  roads: [...groups].map(([road, items]) => ({ w: road.w, type: typeAt(road), lines: Float64Array.from(items.flatMap(({ a, b }) => [...a, ...b])) })),
+})) });
+
+/** @returns {Promise<Uint8Array>} 后台线程不可用时改在当前线程绘制 */
+function paintAside(plan) {
+  return new Promise((done, fail) => {
+    const worker = new Worker(new URL('./road-atlas-worker.js', import.meta.url), { type: 'module' });
+    const finish = then => value => { worker.terminate(); then(value); };
+    worker.onmessage = finish(({ data }) => done(data));
+    worker.onerror = finish(event => fail(new Error(event.message || '后台线程没有启动')));
+    worker.postMessage(plan);
+  }).catch(error => {
+    console.warn('后台绘制路面失败，改在页面绘制：', error);
+    return paintAtlas(plan, document.createElement('canvas'));
+  });
 }
 
-// 两通道图集保存从步道到沥青的分段覆盖值，以及俯瞰使用的道路等级。
-function createAtlas(layout) {
-  const { tiles, width, height } = layout;
-  const data = new Uint8Array(width * height * 2), canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  for (const tile of tiles) {
-    const { pixels: n, metre, x, z, u, v, groups } = tile;
-    if (canvas.width !== n) { canvas.width = canvas.height = n; }
-    const setPass = () => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, n, n);
-      ctx.globalCompositeOperation = 'lighten'; ctx.lineCap = 'round';
-      ctx.setTransform(1 / metre, 0, 0, 1 / metre, PADDING - x * TILE / metre, PADDING - z * TILE / metre);
-    };
-    const close = metre === 1 ? JOIN_RADIUS : 0;
-    setPass();
-    for (const channel of [1, 2, 3]) tracePaths(ctx, groups, channel, close * 2);
-    const mask = ctx.getImageData(0, 0, n, n).data;
-    setPass();
-    tracePaths(ctx, groups, 0);
-    const type = ctx.getImageData(0, 0, n, n).data;
-    const shifts = close ? [-2, 2, -2 * n, 2 * n, -n - 1, -n + 1, n - 1, n + 1] : [];
-    for (let y = 0; y < n; y++) {
-      let dst = ((v + y) * width + u) * 2;
-      for (let x = 0, s = y * n * 4; x < n; x++, s += 4, dst += 2) {
-        let field = 0;
-        for (let c = 0; c < 3; c++) {
-          let value = mask[s + c];
-          // 先外扩再缩回，给交汇处的内角留圆弧。分块边缘使用同一世界坐标及留白。
-          if (value && close && x >= 2 && x < n - 2 && y >= 2 && y < n - 2) {
-            for (const offset of shifts) value = Math.min(value, mask[s + c + offset * 4]);
-          }
-          field += value * (c === 2 ? .4 : .3);
-        }
-        data[dst] = Math.round(field);
-        data[dst + 1] = type[s];
-      }
-    }
-  }
-  const texture = new THREE.DataTexture(data, width, height, THREE.RGFormat);
+/** aside 为真时先返回空贴图，由后台线程画好再填入，ready 在填好后完成。 */
+function createAtlas(layout, aside) {
+  const { width, height } = layout, plan = atlasPlan(layout);
+  const texture = new THREE.DataTexture(null, width, height, THREE.RGFormat);
   texture.name = 'city-road-coverage';
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
+  const fill = data => { texture.image.data = data; texture.needsUpdate = true; };
+  if (aside) return { texture, ready: paintAside(plan).then(fill) };
+  fill(paintAtlas(plan, document.createElement('canvas')));
+  return { texture };
 }
 
 function drawGeometry(layout, raised, routes, crossings) {
@@ -281,12 +255,12 @@ function drawGeometry(layout, raised, routes, crossings) {
   return geometry;
 }
 
-export function buildRoadSurface(roads, { low, bakedCrossing } = {}) {
+export function buildRoadSurface(roads, { low, bakedCrossing, aside } = {}) {
   const { routes, crossings } = roadJunctions(roads, bakedCrossing);
   const layout = atlasTiles(routes, low);
   const { tiles, width, height } = layout;
-  const texture = createAtlas(layout);
+  const { texture, ready } = createAtlas(layout, aside);
   const geometry = drawGeometry(layout, roads.filter(road => road.y), routes, crossings);
-  return { geometry, texture, info: { tiles: tiles.length, width, height,
+  return { geometry, texture, ready, info: { tiles: tiles.length, width, height,
     coreMetresPerPixel: low ? 2 : 1, bytes: Math.round(width * height * 2 * 4 / 3) } };
 }

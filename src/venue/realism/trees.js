@@ -4,8 +4,8 @@ import { fetchPack } from '../../world/unpack.js';
 
 export async function loadTrees(base, textures) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const [{ scene }, map] = await Promise.all([fetchPack(base + 'venue/trees.pack').then(data => new GLTFLoader().parseAsync(data, '')), textures.loadAsync(base + 'street/leaf.webp')]);
-  Object.assign(map, { colorSpace: SRGBColorSpace, flipY: false, anisotropy: 4 });
+  const [{ scene }, map] = await Promise.all([fetchPack(base + 'venue/trees.pack').then(data => new GLTFLoader().parseAsync(data, '')), textures.loadAsync(base + 'street/leaf.webp', false)]);
+  Object.assign(map, { colorSpace: SRGBColorSpace, anisotropy: 4 });
   return { models: scene, map, dispose() { map.dispose(); scene.traverse(({ geometry }) => geometry?.dispose()); } };
 }
 

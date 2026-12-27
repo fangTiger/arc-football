@@ -2,12 +2,13 @@
 // 桌面画质按需加载；读取完成前和失败时保留原模型。
 import {
   BufferAttribute, BufferGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, RepeatWrapping, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3,
+  Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, RepeatWrapping, SphereGeometry, SRGBColorSpace, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyHeightFog } from './atmos.js';
 import { t } from './i18n-city-common.js';
 import { panel, rng, signTex } from './kit.js';
+import { bitmaps } from './bitmap.js';
 import { fetchPack } from './unpack.js';
 
 const BASE = '/assets/street/';
@@ -121,9 +122,9 @@ function visitors(crowd) {
  * @returns {Promise<{sign: Mesh, dispose: () => void} | null>} 场景在读取期间已释放时返回 null
  */
 export async function dressNightMarket({ place, renderer, alive = () => true }) {
-  const textures = new TextureLoader(), read = async (name, as) => { const reply = await fetch(BASE + name); if (!reply.ok) throw new Error('夜市素材读取失败：' + name); return reply[as](); };
+  const read = async (name, as) => { const reply = await fetch(BASE + name); if (!reply.ok) throw new Error('夜市素材读取失败：' + name); return reply[as](); };
   const [info, data, ...maps] = await Promise.all([read('market.json', 'json'), fetchPack(BASE + 'market.pack'),
-    ...['market-stalls.webp', 'market-gate.webp', 'market-ground.webp', 'pave-diff.webp'].map(name => textures.loadAsync(BASE + name))]);
+    ...['market-stalls.webp', 'market-gate.webp', 'market-ground.webp', 'pave-diff.webp'].map(name => bitmaps.loadAsync(BASE + name))]);
   if (!alive()) { for (const map of maps) map.dispose(); return null; }
   const [stallMap, gateMap, light, stone] = maps;
   for (const map of maps) { map.colorSpace = SRGBColorSpace; map.anisotropy = 8; map.minFilter = LinearMipmapLinearFilter; map.magFilter = LinearFilter; }

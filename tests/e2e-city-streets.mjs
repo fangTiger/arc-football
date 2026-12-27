@@ -28,6 +28,8 @@ export async function testStreets({ test, open, settled, log }) {
     const rounds = [];
     for (let i = 0; i < 5; i++) {
       await enter(page);
+      // 其余三个城区的地面图进场后才补，补好前由外城的图顶替
+      await page.waitForFunction(() => window.__debug.roam().streets.detailed === 5, null, { timeout: 20_000 });
       // 依次到四个城区，让分块生成、回收和光照图切换都发生
       for (const [id, district] of [['fx', 'cbd'], ['keys', 'mkt'], ['council', 'civ'], ['stadium', 'mid']]) {
         await page.evaluate(id => window.__debug.roamChaseMove(id, { heading: 1.36, offset: [20, 10] }), id);
@@ -54,7 +56,7 @@ export async function testStreets({ test, open, settled, log }) {
   await test('写实街景：素材缺失时沿用原画面，仍可驾驶', async page => {
     const warnings = [];
     page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-    await page.route('**' + STREET + 'ground-light.webp', route => route.fulfill({ status: 404, body: '' }));
+    await page.route('**' + STREET + 'plan.json', route => route.fulfill({ status: 404, body: '' }));
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     await enter(page);
@@ -70,13 +72,47 @@ export async function testStreets({ test, open, settled, log }) {
   await test('写实街景：市集素材缺失时其他城区不受影响', async page => {
     const warnings = [];
     page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-    await page.route('**' + STREET + 'mkt/ground-light.webp', route => route.fulfill({ status: 404, body: '' }));
+    await page.route('**' + STREET + 'mkt/plan.json', route => route.fulfill({ status: 404, body: '' }));
     await open(page, '?place=map&lang=zh');
     await settled(page, 'map');
     await enter(page);
     const { streets } = await roam(page);
     assert.ok(streets.ready && streets.districts === 4 && streets.replaced === streets.expected);
     assert.ok(warnings.some(text => text.includes('市集街景加载失败')), '应给出中文警告');
+  });
+
+  await test('写实街景：城区地面图补不上时沿用外城的图', async page => {
+    const warnings = [];
+    page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
+    await page.route('**' + STREET + 'mkt/ground-light.webp', route => route.fulfill({ status: 404, body: '' }));
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    await enter(page);
+    await page.waitForFunction(() => window.__debug.roam().streets.detailed === 4, null, { timeout: 20_000 });
+    await page.evaluate(() => window.__debug.roamChaseMove('keys', { heading: 1.36, offset: [20, 10] }));
+    await page.waitForTimeout(900);
+    const { streets } = await roam(page);
+    assert.ok(streets.ready && streets.districts === 5 && streets.replaced === streets.expected, '楼体仍是写实的');
+    assert.equal(streets.district, 'city');
+    assert.ok(warnings.some(text => text.includes('街区地面图加载失败')), '应给出中文警告');
+  });
+
+  await test('写实街景：鼠标停在漫游按钮上就开始下载，路过不算', async page => {
+    const asked = [];
+    page.on('request', request => { const { pathname } = new URL(request.url()); if (pathname.startsWith(STREET + 'city/')) asked.push(pathname); });
+    await open(page, '?place=map&lang=zh');
+    await settled(page, 'map');
+    const button = page.getByRole('button', { name: '漫游', exact: true });
+    await button.dispatchEvent('pointerenter');
+    await button.dispatchEvent('pointerleave');
+    await page.waitForTimeout(400);
+    assert.deepEqual(asked, [], '一掠而过不应下载');
+    await button.hover();
+    await page.waitForTimeout(1500);
+    const early = asked.length;
+    assert.ok(early >= 5, '停留后应开始下载');
+    await enter(page);
+    assert.equal(asked.length, early, '点击后接着用，不重复下载');
   });
 
   await test('写实街景：场所外壳缺失时街景照常显示', async page => {

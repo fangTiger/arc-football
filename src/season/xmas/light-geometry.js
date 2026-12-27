@@ -15,18 +15,32 @@ const { trim, bulb, window: windowType, apartment } = decoration;
 const lerp = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
 const tintLight = district => new THREE.Color('#ffe3b0').lerp(new THREE.Color(DISTRICTS[district].color), .13).toArray();
 
+/** 逐个写入的浮点数组，装满就翻倍。全城灯饰有上百万个数，先攒普通数组再转换太慢。 */
+function floats() {
+  let data = new Float32Array(1536), count = 0;
+  return {
+    push(list) {
+      const size = list.length;
+      if (count + size > data.length) { const wider = new Float32Array(data.length * 2); wider.set(data); data = wider; }
+      data[count++] = list[0]; data[count++] = list[1]; data[count++] = list[2];
+      if (size > 3) data[count++] = list[3];
+    },
+    done: () => data.slice(0, count),
+  };
+}
+
 /** @param {ReturnType<typeof lightGeometry>} [shared] 远景光点并入这一批，本批只留近景网格 */
 export function lightGeometry(shared) {
-  const positions = [], colors = [], info = [], points = [], pointColors = [], pointInfo = [];
+  const [positions, colors, info, points, pointColors, pointInfo] = Array.from({ length: 6 }, floats);
   const add = (point, color, props) => {
-    positions.push(...point);
-    colors.push(...color);
-    info.push(...props);
+    positions.push(point);
+    colors.push(color);
+    info.push(props);
   };
   const point = shared?.point ?? ((p, color, props) => {
-    points.push(...p);
-    pointColors.push(...color);
-    pointInfo.push(...props);
+    points.push(p);
+    pointColors.push(color);
+    pointInfo.push(props);
   });
   const triangle = (vertices, color, props) => {
     for (const p of vertices) add(p, color, props);
@@ -58,9 +72,9 @@ export function lightGeometry(shared) {
     if (far) point(p, color, props);
   }
   function geometry(vertices, tints, data) {
-    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-      .setAttribute('aTint', new THREE.Float32BufferAttribute(tints, 3))
-      .setAttribute('aLight', new THREE.Float32BufferAttribute(data, 4));
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(vertices.done(), 3))
+      .setAttribute('aTint', new THREE.BufferAttribute(tints.done(), 3))
+      .setAttribute('aLight', new THREE.BufferAttribute(data.done(), 4));
   }
   return { triangle, quad, stem, lantern, point,
     mesh: () => geometry(positions, colors, info), points: () => geometry(points, pointColors, pointInfo) };

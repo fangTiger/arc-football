@@ -1,9 +1,10 @@
 // 小游戏共用的写实夜城部件：夜空、楼面、路灯和车。全部自带光照与调色，不依赖游戏场景里的灯。
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, ClampToEdgeWrapping, Color, CylinderGeometry, DataTexture, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearFilter, Matrix4,
-  Mesh, PlaneGeometry, Quaternion, RepeatWrapping, RGBAFormat, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3, Vector4,
+  Mesh, PlaneGeometry, Quaternion, RepeatWrapping, RGBAFormat, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, Vector4,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bitmaps } from '../../../world/bitmap.js';
 
 export const COMMON = `
   float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -324,8 +325,8 @@ export function createCarRows(mood, { models, map, mask }, list, { scale = 1 / m
 
 /** 下载地面贴图。任何一张失败都会抛出，由调用方保留原画面。 */
 export async function loadGround(base) {
-  const loader = new TextureLoader(), made = [], load = async (name, color) => {
-    const texture = await loader.loadAsync(base + name + '.webp');
+  const made = [], load = async (name, color) => {
+    const texture = await bitmaps.loadAsync(base + name + '.webp');
     texture.wrapS = texture.wrapT = RepeatWrapping; texture.anisotropy = 12;
     if (color) texture.colorSpace = SRGBColorSpace;
     made.push(texture);

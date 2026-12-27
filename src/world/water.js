@@ -3,9 +3,12 @@ import { canvas } from '../render/textures.js';
 
 /** 水面波纹法线贴图（多组正弦叠加的高度场求导，可平铺） */
 export function rippleNormal(size = 256) {
-  const [c, g] = canvas(size, size), img = g.createImageData(size, size), H = (x, y) => {
+  const [c, g] = canvas(size, size), img = g.createImageData(size, size), wide = size + 2, field = new Float64Array(wide * wide), wave = (x, y) => {
     let h = 0; for (const [kx, ky, a] of [[3, 1, 1], [1, 4, .7], [5, -2, .5], [-2, 7, .35], [9, 5, .2]]) h += a * Math.sin((kx * x + ky * y) / size * Math.PI * 2);
     return h; };
+  // 每个高度要被相邻四个像素用到，先算好存下，四周各多一格
+  for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) field[y * wide + x] = wave(x - 1, y - 1);
+  const H = (x, y) => field[(y + 1) * wide + x + 1];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const dx = H(x + 1, y) - H(x - 1, y), dy = H(x, y + 1) - H(x, y - 1), n = Math.hypot(dx, dy, 2), i = (y * size + x) * 4;
     img.data[i] = (-dx / n * .5 + .5) * 255; img.data[i + 1] = (-dy / n * .5 + .5) * 255; img.data[i + 2] = (2 / n * .5 + .5) * 255; img.data[i + 3] = 255; }

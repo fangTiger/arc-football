@@ -327,14 +327,18 @@ export function kerbMiles(points, scale) {
  * @returns {number[][][]} 每段 [起点方向, 终点方向]，长度已按转角放大
  */
 export function kerbMiters(points) {
-  const sums = {}, normals = [], spot = i => points[i] + ',' + points[i + 1];
+  const sums = new Map(), normals = [], spot = i => points[i] * 65536 + points[i + 1];
   for (let i = 0; i < points.length; i += 4) {
     const x = points[i + 1] - points[i + 3], z = points[i + 2] - points[i], length = Math.hypot(x, z) || 1;
-    for (const end of [i, i + 2]) { const sum = sums[spot(end)] ??= [0, 0]; sum[0] += x / length; sum[1] += z / length; }
+    for (const end of [i, i + 2]) {
+      let sum = sums.get(spot(end));
+      if (!sum) sums.set(spot(end), sum = [0, 0]);
+      sum[0] += x / length; sum[1] += z / length;
+    }
     normals.push([x / length, z / length]);
   }
   return normals.map((n, i) => [i * 4, i * 4 + 2].map(end => {
-    const [x, z] = sums[spot(end)], reach = x * n[0] + z * n[1];
+    const [x, z] = sums.get(spot(end)), reach = x * n[0] + z * n[1];
     // 两个单位方向之和除以它在本段方向上的投影，正好落在两条内沿的交点；对折和尖角处沿用本段方向，免得伸进人行道
     return reach < .5 * Math.hypot(x, z) + .01 ? n : [x / reach, z / reach];
   }));

@@ -29,7 +29,28 @@ export function intersections(a, b, c, d) {
   return hits;
 }
 
+// 每 16 段折线记一个外框，整条的外框放在最前，远处的点一次比较就能排除。折线生成后不再改动。
+const boxes = new WeakMap();
+export function boxesOf(points) {
+  const found = boxes.get(points);
+  if (found?.count === points.length) return found.box;
+  const box = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let from = 1; from < points.length; from += 16) {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = from - 1; i < Math.min(points.length, from + 16); i++) {
+      const [x, z] = points[i];
+      if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > d) d = z;
+    }
+    box.push(a, b, c, d);
+    if (a < box[0]) box[0] = a; if (b > box[1]) box[1] = b; if (c < box[2]) box[2] = c; if (d > box[3]) box[3] = d;
+  }
+  boxes.set(points, { count: points.length, box });
+  return box;
+}
+
 export function inPolygon(points, x, z) {
+  const box = boxesOf(points);
+  if (z < box[2] || z > box[3] || x > box[1]) return false;
   let inside = false;
   for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1], [bx, bz] = points[i];
@@ -38,15 +59,27 @@ export function inPolygon(points, x, z) {
   return inside;
 }
 
+// 边界有上千段，外框连续存放，逐段比较时不必反复读对象。
+const frames = new WeakMap();
+function framesOf(edges) {
+  const found = frames.get(edges);
+  if (found?.length === edges.length * 4) return found;
+  const list = Float64Array.from(edges.flatMap(({ minX, maxX, minZ, maxZ }) => [minX, maxX, minZ, maxZ]));
+  frames.set(edges, list);
+  return list;
+}
+
 // 以边界真实交点裁切，合并连续可通行的区间，并保留原曲线折点。
 export function cutRoad(points, boundaries, keep) {
+  const frame = framesOf(boundaries);
   const runs = [];
   let part;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i], cuts = [0, 1];
-    for (const edge of boundaries) {
-      if (Math.max(a[0], b[0]) < edge.minX || Math.min(a[0], b[0]) > edge.maxX ||
-          Math.max(a[1], b[1]) < edge.minZ || Math.min(a[1], b[1]) > edge.maxZ) continue;
+    const left = Math.min(a[0], b[0]), right = Math.max(a[0], b[0]), back = Math.min(a[1], b[1]), front = Math.max(a[1], b[1]);
+    for (let k = 0, at = 0; k < boundaries.length; k++, at += 4) {
+      if (right < frame[at] || left > frame[at + 1] || front < frame[at + 2] || back > frame[at + 3]) continue;
+      const edge = boundaries[k];
       for (const [t] of intersections(a, b, edge.a, edge.b)) cuts.push(t);
     }
     cuts.sort((a, b) => a - b);

@@ -1,5 +1,6 @@
 // 比赛场写实层：进入比赛场后按需加载，任何一步失败都保留原有画面。
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, TextureLoader } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, NoColorSpace, SRGBColorSpace } from 'three';
+import { bitmaps } from '../../world/bitmap.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fetchPeople, pause, poseTexture } from '../../world/people-kit.js';
 import { createGround } from './ground.js';
@@ -20,10 +21,11 @@ const TIFO_LIFT = .42, BALL = .62;
 
 /** 下载并解码全部素材。 */
 export async function loadMatch(base) {
-  const at = base + 'match/', loader = new TextureLoader(), made = [];
+  const at = base + 'match/', made = [];
+  // 图块在着色器里按上方为原点取格，只有观众的两张要翻转
   const image = async (name, space) => {
-    const texture = await loader.loadAsync(at + name + '.webp');
-    texture.colorSpace = space; texture.flipY = false; texture.anisotropy = 8;
+    const texture = await bitmaps.loadAsync(at + name + '.webp', name.startsWith('crowd'));
+    texture.colorSpace = space; texture.anisotropy = 8;
     made.push(texture);
     return texture;
   };
@@ -32,8 +34,6 @@ export async function loadMatch(base) {
   const done = await Promise.allSettled(jobs), broken = done.find(({ status }) => status === 'rejected');
   if (broken) { for (const texture of made) texture.dispose(); throw broken.reason; }
   const [set, kitA, bumpA, kitB, bumpB, faces, crowd, mask, grass, grassNormal] = done.map(({ value }) => value);
-  // 图块在着色器里按上方为原点取格
-  for (const texture of [crowd, mask]) { texture.flipY = true; texture.needsUpdate = true; }
   for (const person of set.people) { person.pose = poseTexture(set, person, set.clips); made.push(person.pose); await pause(); }
   return {
     set, players: { map: [{ map: kitA, normalMap: bumpA }, { map: kitB, normalMap: bumpB }], faces }, crowd: { map: crowd, mask }, ground: { grass, grassNormal },

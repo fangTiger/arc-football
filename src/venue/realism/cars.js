@@ -7,9 +7,9 @@ const MODELS = ['hatch', 'suv', 'sedan'];
 
 export async function loadCars(base, textures) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const [{ scene }, map, mask] = await Promise.all([fetchPack(base + 'street/cars.pack').then(data => new GLTFLoader().parseAsync(data, '')), ...['cars', 'cars-mask'].map(name => textures.loadAsync(base + 'street/' + name + '.webp'))]);
+  const [{ scene }, map, mask] = await Promise.all([fetchPack(base + 'street/cars.pack').then(data => new GLTFLoader().parseAsync(data, '')), ...['cars', 'cars-mask'].map(name => textures.loadAsync(base + 'street/' + name + '.webp', false))]);
   map.colorSpace = SRGBColorSpace;
-  for (const texture of [map, mask]) { texture.flipY = false; texture.anisotropy = 4; }
+  for (const texture of [map, mask]) texture.anisotropy = 4;
   return { models: scene, map, mask, dispose() { map.dispose(); mask.dispose(); scene.traverse(({ geometry }) => geometry?.dispose()); } };
 }
 

@@ -1,6 +1,7 @@
 // 小游戏写实背景：下载素材、编译着色器后一次换上；失败、低画质和触屏保留原背景。
-import { Color, TextureLoader, WebGLRenderTarget } from 'three';
+import { Color, WebGLRenderTarget } from 'three';
 import { loadCars } from '../../../venue/realism/cars.js';
+import { bitmaps } from '../../../world/bitmap.js';
 import { loadGround } from './kit.js';
 import { build as beat } from './avenue.js';
 import { build as river } from './river.js';
@@ -20,7 +21,7 @@ export function release(objects) {
 }
 
 export async function mountNight(id, { renderer, scene, camera, hide, alive }) {
-  const jobs = await Promise.allSettled([loadGround(base), id === 'bridge-hold' ? null : loadCars(base, new TextureLoader())]);
+  const jobs = await Promise.allSettled([loadGround(base), id === 'bridge-hold' ? null : loadCars(base, bitmaps)]);
   const [textures, cars] = jobs.map(({ value }) => value), broken = jobs.find(({ status }) => status === 'rejected');
   const drop = () => { textures?.dispose(); cars?.dispose(); };
   if (broken || !alive()) { drop(); if (broken) throw broken.reason; return null; }

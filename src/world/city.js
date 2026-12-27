@@ -26,7 +26,7 @@ import { buildVenueSite, planVenueSites } from './venue-sites.js';
 import { inSite } from './site-footprint.js';
 import { buildParkGround } from './parks.js';
 import { coastBase, coastZ, PORT, ISLAND, onIsland, RIVER, RIVER_W, RING, CANAL, CANAL_W, RAIL, RAIL_LINE,
-  buildNetwork, buildLots, roadMesh, lampData, nearLine } from './world.js';
+  buildNetwork, buildLots, roadMesh, lampData, roadsNear } from './world.js';
 
 import { LAYOUT } from './catalog.js';
 export { LAYOUT, DISTRICTS } from './catalog.js';
@@ -329,7 +329,7 @@ function extraLights(L, net, lots, quality, signHosts) {
   }
 }
 
-export function buildCity(scene, { quality = 'high', exteriors, renderer } = {}) {
+export function buildCity(scene, { quality = 'high', exteriors, renderer, opening } = {}) {
   const SK = SKY;
   scene.background = null;
   scene.userData.disableMSAA = quality === 'low';
@@ -354,9 +354,10 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
   const skyline = harbourSkyline(scene, quality, br, northGround);
   const harbourTime = quality === 'low' ? null : { value: 0 };
   buildings(scene, skyline.lots, { harbour: true, windowTime: harbourTime }).name = 'harbour-skyline';
-  const roads = roadMesh([...net.roads, ...skyline.roads], { quality }); scene.add(roads.mesh);
+  const roads = roadMesh([...net.roads, ...skyline.roads], { quality, aside: opening }); scene.add(roads.mesh);
   const lots = buildLots(net.majors, clear, { quality, roads: net.roads });
   const lampRanges = [];
+  let nearRoad;
   const L = lampData(net.roads, [], lampRanges);
   // 金融区：高街区合并成“裙楼 + 塔楼”，被取代的地块不再进普通楼的实例
   const beacons = [...skyline.beacons];
@@ -475,11 +476,11 @@ export function buildCity(scene, { quality = 'high', exteriors, renderer } = {})
     }
   }
   return { places, bridgeTops, bridgeTraffic, appearance, screens: leds, updateView, localizeStreet: street.localize, releaseStreetDetails: street.releaseDetails, info: { lots: lots.length, ships: shipInfo, lampMap: lmInfo, roofBoxes: roofInfo, leds: leds.info, finance: { towers: fin.towers, instances: fin.instances, calls: fin.calls, trees: fin.trees + ptrees.length, podiums: fin.podiums }, midLots: mids.length, lamps: (L.length + northLights.length + beacons.length) / 7, lampsCore: nCore, lampsMid: macro.mid, lampsFar: macro.far, lampsNorth: (northLights.length + skyline.beacons.length) / 7, roads: net.roads.length + skyline.roads.length, roadTris: roads.mesh.geometry.index.count / 3, reflStrips: refl.length, containers: boxes, lod },
-    roadSurface: roads.info,
+    roadSurface: roads.info, roadsReady: roads.ready,
     seasonStreets: () => ({ roads: net.roads, lamps: L, lampRanges, lots: streetLots, clearance, cables, ships: shipInfo.dress, extraLots: [...financeParts, ...skyline.lots] }),
     seasonSite(x, z, radius) {
       return clearance(x, z) >= radius && !sites.some(site => inSite(site, x, z, radius))
-        && !net.roads.some(road => nearLine(road.pts, x, z, road.w / 2 + radius));
+        && !(nearRoad ??= roadsNear(net.roads))(x, z, radius);
     },
     roamRoads: () => ({ roads: net.roads, clearance, roadMesh: roads.mesh, streetLights: L, lightCount: nCore,
       far: { roads: skyline.litRoads, lights: northLights },

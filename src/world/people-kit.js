@@ -89,9 +89,9 @@ export async function fetchPeople(path, stand) {
 }
 
 export async function dressPerson(person, textures) {
-  [person.map, person.normalMap] = await Promise.all(['.webp', '-n.webp'].map(tail => textures.loadAsync(person.file + tail)));
+  [person.map, person.normalMap] = await Promise.all(['.webp', '-n.webp'].map(tail => textures.loadAsync(person.file + tail, false)));
   person.map.colorSpace = SRGBColorSpace;
-  for (const texture of [person.map, person.normalMap]) { texture.flipY = false; texture.anisotropy = 4; }
+  for (const texture of [person.map, person.normalMap]) texture.anisotropy = 4;
 }
 
 /** 加载人物。任何文件缺失都会抛错，由街景决定沿用原有行人。 */

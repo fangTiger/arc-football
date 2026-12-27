@@ -797,6 +797,20 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     return !compact.matches && active && !switching && !loan && !lookup && !ambient?.running && !rewind && !visit?.focus && controls?.canRoam;
   }
 
+  let roamAssets;
+  /** 下载漫游素材。鼠标移上按钮就先开始，点击时接着用；一分钟内没有点就释放。 */
+  function fetchRoam() {
+    if (roamAssets) return roamAssets;
+    const fetching = roamAssets = import('../world/roam/index.js').then(async module => ({ module, assets: await module.loadRoamAssets({ streets: !phone }) }));
+    fetching.catch(() => { if (roamAssets === fetching) roamAssets = null; });
+    setTimeout(() => { if (roamAssets === fetching && !roamLoading) dropRoam(); }, 60_000);
+    return fetching;
+  }
+  function dropRoam() {
+    roamAssets?.then(({ assets }) => assets.dispose()).catch(() => {});
+    roamAssets = null;
+  }
+
   async function startRoam() {
     if (!canStartRoam() || roamLoading || roam) return;
     const current = epoch, request = navigation, button = roamEntry;
@@ -805,9 +819,9 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     localizeRoamEntry();
     let assets;
     try {
-      const { createRoam, loadRoamAssets, warmRoamCity } = await import('../world/roam/index.js');
-      if (current !== epoch || request !== navigation || !canStartRoam()) return;
-      assets = await loadRoamAssets({ streets: !phone });
+      const loaded = await fetchRoam(), { createRoam, warmRoamCity } = loaded.module;
+      ({ assets } = loaded);
+      roamAssets = null;
       if (current !== epoch || request !== navigation || !canStartRoam()) return;
       warmRoamCity(scene, camera, engine, world);
       restoreRoamControls = controls.pauseForAmbient();
@@ -858,13 +872,13 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     }
   }
 
-  function prepare(ctx) {
+  function prepare(ctx, opening) {
     if (world) return;
     if (boot.dataset.phase !== 'ready' && season.get().enabled) {
       xmasPrefetch = new AbortController();
       prefetchXmas(xmasPrefetch.signal, boot);
     }
-    world = buildCity(scene, { quality: phone ? 'low' : 'high', exteriors, renderer: engine.renderer });
+    world = buildCity(scene, { quality: phone ? 'low' : 'high', exteriors, renderer: engine.renderer, opening });
     places = {};
     signMeshes = {};
     signTextures = new Set();
@@ -952,6 +966,10 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     roamEntry.className = 'city-roam-entry';
     roamEntry.hidden = !canStartRoam();
     roamEntry.onclick = startRoam;
+    // 只是路过按钮不算，停留片刻才开始下载
+    let hovering;
+    roamEntry.onpointerenter = () => { hovering = setTimeout(() => { if (canStartRoam() && !navigator.connection?.saveData) void fetchRoam(); }, 120); };
+    roamEntry.onpointerleave = () => clearTimeout(hovering);
     roamLabel = document.createElement('span');
     roamEntry.append(roamLabel);
     localizeRoamEntry();
@@ -1076,6 +1094,23 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
     syncRewindEntry();
   }
 
+  let drawFirst;
+  /**
+   * 俯瞰写实层、天气和节日外景都会改动材质，加载画面也要等它们挂好才收起。
+   * 等到齐再画第一帧，着色器只编译一遍；写实层一到就先开始编译，与搭节日灯饰同时进行。路面图也在后台画，一并等它。
+   */
+  async function holdFirstFrame(release) {
+    drawFirst = release;
+    const compile = () => {
+      const { renderer, sceneTarget } = engine, target = renderer.getRenderTarget();
+      renderer.setRenderTarget(sceneTarget);
+      try { renderer.compile(scene, camera); } finally { renderer.setRenderTarget(target); }
+    };
+    try {
+      await Promise.race([new Promise(done => setTimeout(done, 5000)), Promise.all([skylineLoad?.then(compile), weatherLoad, xmasLoad, world.roadsReady])]);
+    } catch (error) { console.warn('首帧预编译失败：', error); } finally { release(); }
+  }
+
   const city = {
     id: 'map', scene, camera, lowQuality: phone,
     async firstFestiveFrame() {
@@ -1089,15 +1124,23 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
         city.openHouseLink(params.has('yule'));
       }
     },
-    mount(ctx) { prepare(ctx); city.resume(ctx); },
+    mount(ctx) {
+      const opening = !world && boot.dataset.phase !== 'ready' && Boolean(ctx.place);
+      prepare(ctx, opening);
+      city.resume(ctx);
+      if (opening) void holdFirstFrame(ctx.place.pauseRendering());
+    },
     beamState() {
       if (world) return { ...world.places.lighthouse.beam.snapshot(), halo: spectacles.update(performance.now()).some(({ entry }) => entry.place === 'stadium' && entry.tier === 'major') ? 'gold' : null };
     },
     get retained() { return Boolean(loan || parked); },
     houseEnabled: () => season.get().enabled,
     coverNavigation(next, previous, go) {
-      if (next.place === 'xmas-house' && previous.place !== next.place)
+      if (next.place === 'xmas-house' && previous.place !== next.place) {
+        // 小屋会暂停城市绘制，先放行首帧，否则开屏图一直盖着加载提示
+        drawFirst?.();
         return houseLoading?.(() => go('map', { focus: previous.focus, replace: true }), next, engine, go);
+      }
     },
     async loadHouse() {
       await xmasLoad;
@@ -1203,6 +1246,7 @@ export function createCityScene(engine, { openedAt, feedStatus, cityStatus, stad
       rewindEntry = null;
       window.removeEventListener('keydown', rewindKeys, true);
       stopRoam();
+      if (!roamLoading) dropRoam();
       roamEntry = roamLabel = null;
       roamLoading = roamFailed = false;
       document.removeEventListener('visibilitychange', visibilityChanged);

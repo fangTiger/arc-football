@@ -1,4 +1,5 @@
-import { RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
+import { RepeatWrapping, SRGBColorSpace, Vector2 } from 'three';
+import { bitmaps } from '../bitmap.js';
 
 const SURFACE_HOOK = '// ROAM_ROAD_SURFACE';
 
@@ -58,10 +59,9 @@ const wetSurface = road => `
 `;
 
 export async function loadRoamAsphalt() {
-  const loader = new TextureLoader();
   const base = import.meta.env?.BASE_URL ?? './';
   const settled = await Promise.allSettled(['diff', 'nor', 'rough'].map(kind =>
-    loader.loadAsync(base + 'assets/roam/asphalt_02_' + kind + '.webp')));
+    bitmaps.loadAsync(base + 'assets/roam/asphalt_02_' + kind + '.webp')));
   const failed = settled.find(item => item.status === 'rejected');
   if (failed) {
     for (const item of settled) if (item.status === 'fulfilled') item.value.dispose();

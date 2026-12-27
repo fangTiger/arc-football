@@ -105,6 +105,8 @@ Blender 脚本写出的仍是 `.bin`、`.glb`、`.png` 和 `.jpg`。复制到 `p
 MESHOPT=某目录/node_modules/meshoptimizer node tools/pack-assets.mjs public/assets/street/*.bin public/assets/street/*.glb
 # PNG → 无损 WebP（逐像素核对）；JPEG → 高质量 WebP
 SHARP=某目录/node_modules/sharp node tools/pack-assets.mjs --webp public/assets/street/kerb.png public/assets/street/ground-light.jpg
+# 路缘图再去掉着色器用不到的数值，约小四成五，画面不变；--check 只核对不写入
+SHARP=某目录/node_modules/sharp node tools/street-kit/slim-kerb.mjs public/assets/street/kerb.webp
 # 需要原文件时（观众图块、树、室外底图等脚本读取 people.bin、kit.glb、cars.glb、trees.glb、leaf.png）
 node tools/pack-assets.mjs --unpack 输出目录 public/assets/street/kit.pack
 ```

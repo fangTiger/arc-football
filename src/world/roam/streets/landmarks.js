@@ -171,7 +171,7 @@ function shellMaterial(uniforms, { wallMap }, light, scale) {
 export async function loadLandmarks(base, textures) {
   const [info, data] = await Promise.all([fetch(base + 'landmarks.json').then(reply => reply.json()), fetchPack(base + 'landmarks.pack')]);
   const names = Object.keys(info.models), lights = await Promise.all(names.map(name => textures.loadAsync(base + 'landmark-' + name + '.webp')));
-  for (const light of lights) { light.flipY = true; light.colorSpace = 'srgb'; light.anisotropy = 4; }
+  for (const light of lights) { light.colorSpace = 'srgb'; light.anisotropy = 4; }
   return { info, data, lights: Object.fromEntries(names.map((name, i) => [name, lights[i]])), dispose() { for (const light of lights) light.dispose(); } };
 }
 

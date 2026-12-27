@@ -1,5 +1,6 @@
 // 室内写实层：进场后按需加载，素材全部就绪再一次换上，离场时还原。
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, TextureLoader } from 'three';
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping } from 'three';
+import { bitmaps } from '../../world/bitmap.js';
 import { createCars, createFleet, isCar, loadCars } from './cars.js';
 import { createLight } from './light.js';
 import { LOOKS } from './looks.js';
@@ -13,7 +14,7 @@ let strip;
 
 /** 竖条图片读成贴图数组。图片只下载一次，显存随场所释放。 */
 async function loadSurfaces(textures) {
-  const { image } = await (strip ??= textures.loadAsync(base + 'venue/surfaces.webp').catch(error => { strip = null; throw error; }));
+  const { image } = await (strip ??= textures.loadAsync(base + 'venue/surfaces.webp', false).catch(error => { strip = null; throw error; }));
   const size = image.width, canvas = document.createElement('canvas');
   Object.assign(canvas, { width: size, height: size * LAYERS.length });
   const context = canvas.getContext('2d', { willReadFrequently: true });
@@ -31,7 +32,7 @@ export const suited = engine => engine.webgl && matchMedia('(hover: hover) and (
  */
 export async function dressInterior(id, { engine, interior, signal }) {
   if (!suited(engine) || !LOOKS[id]) return null;
-  const { scene, camera, ambient } = interior, look = LOOKS[id], textures = new TextureLoader();
+  const { scene, camera, ambient } = interior, look = LOOKS[id], textures = bitmaps;
   // 灯塔等场所的室内挂在城市场景下，只改自己的那一组
   const root = look.shared ? interior.facilitiesRoot ?? ambient?.group : scene, groups = new Set();
   // 有的场所除主要人群外另有一组固定岗位

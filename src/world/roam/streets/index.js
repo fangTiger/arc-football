@@ -3,10 +3,11 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, DataArrayTexture, DoubleSide, Group,
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace,
   PlaneGeometry, RepeatWrapping,
-  SRGBColorSpace, TextureLoader, Vector3,
+  SRGBColorSpace, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyHeightFog } from '../../atmos.js';
+import { bitmaps, uploadStrips } from '../../bitmap.js';
 import { fetchPack } from '../../unpack.js';
 import { districtGap, isWhole, lampPairs, loadDistricts, mergePlans, pickDistrict, splitPlan } from './districts.js';
 import { groveClear } from '../../cbd.js';
@@ -53,7 +54,6 @@ function arrayTexture(image, layers, srgb) {
 
 export async function loadStreets(models) {
   const base = (import.meta.env?.BASE_URL ?? './') + 'assets/street/';
-  const textures = new TextureLoader();
   const json = async name => {
     const reply = await fetch(base + name);
     if (!reply.ok) throw new Error('街景数据读取失败：' + name);
@@ -61,23 +61,26 @@ export async function loadStreets(models) {
   };
   const names = ['wall-diff.webp', 'wall-nor.webp', 'pave-diff.webp', 'pave-nor.webp', 'shop-light.webp', 'leaf.webp', 'billboard.webp', 'cars.webp', 'cars-mask.webp', 'decals.webp'];
   // 行人单独容错：缺素材时街景照常显示，沿用城市原有行人
-  const crowd = loadPeople(base, textures).catch(error => { console.warn('写实行人加载失败，沿用原有行人：', error); return null; });
-  const venues = loadLandmarks(base, textures).catch(error => { console.warn('场所写实外壳加载失败，沿用原有外观：', error); return null; });
-  const image = name => textures.loadAsync(base + name);
+  const crowd = loadPeople(base, bitmaps).catch(error => { console.warn('写实行人加载失败，沿用原有行人：', error); return null; });
+  const venues = loadLandmarks(base, bitmaps).catch(error => { console.warn('场所写实外壳加载失败，沿用原有外观：', error); return null; });
+  // 地面图第一行对应 z 最小处，直接按行取样，不翻转；墙面图要画进画布切层，也不翻转
+  const image = async name => {
+    const texture = await bitmaps.loadAsync(base + name, !/ground-light|kerb|shop-light|cars|wall-/.test(name));
+    if (name.endsWith('ground-light.webp')) texture.colorSpace = SRGBColorSpace;
+    if (name.endsWith('kerb.webp')) { texture.generateMipmaps = false; texture.minFilter = LinearFilter; }
+    return texture;
+  };
   const [districts, kit, props, vehicles, worn, ...images] = await Promise.all([
     loadDistricts({ json, image, bytes: name => fetchPack(base + name) }),
     ...['kit', 'props', 'cars', 'wear'].map(async name => models.parseAsync(await fetchPack(base + name + '.pack'), base)),
     ...names.map(image),
   ]);
-  const [wallDiff, wallNor, paveMap, paveNormal, shopLight, leaf, billboard, cars, carsMask, decals] = images, lights = districts.map(({ light }) => light), kerbs = districts.map(({ kerb }) => kerb);
+  const [wallDiff, wallNor, paveMap, paveNormal, shopLight, leaf, billboard, cars, carsMask, decals] = images;
   for (const texture of [paveMap, paveNormal]) {
     texture.wrapS = texture.wrapT = RepeatWrapping;
     texture.anisotropy = 8;
   }
-  // 地面图第一行对应 z 最小处，直接按行取样，不翻转。
-  for (const texture of [...lights, ...kerbs, shopLight, cars, carsMask]) texture.flipY = false;
-  for (const texture of [paveMap, ...lights, shopLight, leaf, billboard, cars, decals]) texture.colorSpace = SRGBColorSpace;
-  for (const kerb of kerbs) { kerb.generateMipmaps = false; kerb.minFilter = LinearFilter; }
+  for (const texture of [paveMap, shopLight, leaf, billboard, cars, decals]) texture.colorSpace = SRGBColorSpace;
   const wallMap = arrayTexture(wallDiff.image, WALLS.length, true), wallNormal = arrayTexture(wallNor.image, WALLS.length, false);
   const assets = { districts, kit: kit.scene, props: props.scene, vehicles: vehicles.scene, worn: worn.scene, people: await crowd, landmarks: await venues,
     maps: { wallMap, wallNormal, paveMap, paveNormal, shopLight, leaf, billboard, cars, carsMask, decals } };
@@ -171,7 +174,10 @@ function pavementGeometry(line, [x0, z0, size]) {
   const quad = (key, corners, n, stones) => {
     if (!blocks.has(key)) blocks.set(key, { position: [], normal: [], stone: [], index: [] });
     const { position, normal, stone, index } = blocks.get(key), at = position.length / 3;
-    corners.forEach((corner, i) => { position.push(...corner); normal.push(...n); stone.push(stones?.[i] ?? 0); });
+    for (let i = 0; i < 4; i++) {
+      const corner = corners[i];
+      position.push(corner[0], corner[1], corner[2]); normal.push(n[0], n[1], n[2]); stone.push(stones ? stones[i] : 0);
+    }
     index.push(at, at + 1, at + 2, at, at + 2, at + 3);
   };
   quad('floor', [[x0, PAVEMENT, z0], [x0, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0 + size], [x0 + size, PAVEMENT, z0]], [0, 1, 0]);
@@ -244,7 +250,10 @@ const CITY = { x: 0, z: 300, r: 2400 };   // 夜色和暖雾覆盖全城，出�
 function createStreets({ scene, camera, engine, lots = [], assets }) {
   const { districts, maps } = assets, plan = mergePlans(districts.map(district => district.plan)), { areas } = plan, whole = areas.findIndex(isWhole);
   // 着色器一次只读一个城区的光照图，area 与 uniforms 随镜头所在城区切换
-  let active = pickDistrict(areas, 0, camera.position.x, camera.position.z, 0);
+  // 地面图还没补到的城区先由外城的图顶替
+  const arrived = districts.map(({ light }) => Boolean(light));
+  const choose = (current, { x, z }, slack) => { const next = pickDistrict(areas, current, x, z, slack); return arrived[next] ? next : whole; };
+  let active = choose(0, camera.position, 0);
   const area = { ...areas[active] }, uniforms = { ...streetUniforms(districts[active]), ...beamUniforms(), uStreetHaze: { value: scene.fog.color } };
   const solid = kitMaterial(uniforms, maps), distant = kitMaterial(uniforms, maps, true), shopInside = shopMaterial(maps.shopLight, districts[0].ground.shopScale), glass = shopGlass();
   const levels = { solid, distant, fading: kitMaterial(uniforms, maps, true, true) };
@@ -388,7 +397,8 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
 
   // 每个城区的铺地固定用自己的光照图和路缘。外城的铺地覆盖全城，在当前城区的圆内让位给更细的那一块
   const hole = { value: new Vector3() };
-  const paving = districts.map(({ plan: { grounds }, ground, light, kerb }, i) => pavementMaterial({ ...uniforms, ...streetUniforms({ ground, light, kerb }), uStreetWet: uniforms.uStreetWet, uStreetHole: i === whole ? hole : { value: new Vector3() } }, maps, grounds));
+  const own = districts.map(district => streetUniforms(district.light ? district : districts[whole]));
+  const paving = districts.map(({ plan: { grounds } }, i) => pavementMaterial({ ...uniforms, ...own[i], uStreetWet: uniforms.uStreetWet, uStreetHole: i === whole ? hole : { value: new Vector3() } }, maps, grounds));
   const floors = [], kerbs = [];
   districts.forEach(({ kerbLine, ground }, i) => pavementGeometry(kerbLine, ground.rect).forEach((geometry, k) => {
     const pavement = new Mesh(geometry, paving[i]);
@@ -410,8 +420,8 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
     else groveClear.value.set(area.x, area.z, area.r + 6);
   }
   /** 换到镜头所在的城区：光照图、路缘、铺地、氛围中心和树木范围一起换。 */
-  function follow({ x, z }) {
-    const next = pickDistrict(areas, active, x, z);
+  function follow(point) {
+    const next = choose(active, point);
     if (next === active) return;
     active = next;
     Object.assign(area, areas[active]);
@@ -477,7 +487,7 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
   const target = renderer.getRenderTarget();
   renderer.setRenderTarget(sceneTarget);
   try {
-    for (const { light, kerb } of districts) { renderer.initTexture(light); renderer.initTexture(kerb); }
+    for (const { light, kerb } of districts) if (light) { renderer.initTexture(light); renderer.initTexture(kerb); }
     for (const mesh of flat.children) mesh.visible = true;
     renderer.compile(scene, camera);
     lay(camera.position);
@@ -497,6 +507,23 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
   if (fullRatio > ROAM_RATIO) sharpness(ROAM_RATIO);
 
   let live = true;
+  /** 逐个补上其余城区的地面图，补好前由外城的图顶替。 */
+  async function finish() {
+    for (const [i, district] of districts.entries()) {
+      if (district.light) continue;
+      try {
+        await district.finish();
+        for (const texture of [district.light, district.kerb]) for (const _ of uploadStrips(renderer, texture)) {
+          await new Promise(done => requestAnimationFrame(done));
+          if (!live) break;
+        }
+      } catch (error) { console.warn('街区地面图加载失败，沿用外城的图：', error); continue; }
+      if (!live) { district.light.dispose(); district.kerb.dispose(); return; }
+      for (const [name, { value }] of Object.entries(streetUniforms(district))) if (name !== 'uStreetWet') own[i][name].value = value;
+      arrived[i] = true;
+    }
+  }
+  void finish();
   const infill = plan.buildings.filter(({ infill: added }) => added).map(({ x, z, w, d, h, rot }) => ({ x, z, w, d, h, rot }));
   /** 收起街景并还原城市原貌，可重复调用。 */
   function retire() {
@@ -549,7 +576,7 @@ function createStreets({ scene, camera, engine, lots = [], assets }) {
       }
     },
     weather(wetness) { uniforms.uStreetWet.value = Math.max(0, Math.min(1, wetness)); },
-    stats: () => ({ ready: live, district: districts[active].id, districts: districts.length, buildings: plan.buildings.length, replaced: originals.count, expected: standing.length, shops: open, traffic: traffic.count(), people: people?.count(), landmarks: landmarks?.count ?? 0, batches: group.children.length - 1 + tiles.stats().batches, tiles: tiles.stats() }),
+    stats: () => ({ ready: live, district: districts[active].id, districts: districts.length, detailed: arrived.filter(Boolean).length, buildings: plan.buildings.length, replaced: originals.count, expected: standing.length, shops: open, traffic: traffic.count(), people: people?.count(), landmarks: landmarks?.count ?? 0, batches: group.children.length - 1 + tiles.stats().batches, tiles: tiles.stats() }),
     dispose: retire,
   };
 }
@@ -563,5 +590,5 @@ function disposeStreetAssets({ districts, kit, props, vehicles, worn, people, la
     for (const value of Object.values(mesh.material)) if (value?.isTexture) value.dispose();
     mesh.material.dispose();
   });
-  for (const texture of [...Object.values(maps), ...districts.flatMap(({ light, kerb }) => [light, kerb])]) texture.dispose();
+  for (const texture of [...Object.values(maps), ...districts.flatMap(({ light, kerb }) => [light, kerb])]) texture?.dispose();
 }

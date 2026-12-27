@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rng } from './kit.js';
 import { LAMP_U, LAMP_GLSL } from './facade.js';
 import { lampColor, HFOG_GLSL, fogDensity } from './atmos.js';
-import { along, cutRoad, inPolygon, projectPoint, retainConnectedRoads, segmentsOf, snapRoadEnds } from './road-topology.js';
+import { along, boxesOf, cutRoad, inPolygon, projectPoint, retainConnectedRoads, segmentsOf, snapRoadEnds } from './road-topology.js';
 import { snowGLSL, snowUniforms } from './snow-cover.js';
 import { inSite, lotOverlapsSite, siteBoundary, SITE_ROAD_WIDTH } from './site-footprint.js';
 import { LAYOUT } from './catalog.js';
@@ -72,14 +72,35 @@ export function distToLine(L, x, z) {
 
 // 地块只需判断是否落在道路留白内。跳过不可能命中的线段，命中即停止。
 export function nearLine(points, x, z, distance) {
-  const xMin = x - distance, xMax = x + distance, zMin = z - distance, zMax = z + distance;
+  const xMin = x - distance, xMax = x + distance, zMin = z - distance, zMax = z + distance, box = boxesOf(points);
+  const apart = at => box[at + 1] < xMin || box[at] > xMax || box[at + 3] < zMin || box[at + 2] > zMax;
+  if (apart(0)) return false;
   for (let i = 1; i < points.length; i++) {
+    if (i % 16 === 1 && apart(4 + (i >> 4) * 4)) { i += 15; continue; }
     const a = points[i - 1], b = points[i];
     if ((a[0] < xMin && b[0] < xMin) || (a[0] > xMax && b[0] > xMax) ||
         (a[1] < zMin && b[1] < zMin) || (a[1] > zMax && b[1] > zMax)) continue;
     if (Math.sqrt(segmentDistanceSq(a, b, x, z)) < distance) return true;
   }
   return false;
+}
+/** 多次查询“这一点附近有没有路”：先按 64 米方格找出候选，再逐条核对，结果与逐条查全部道路相同。 */
+export function roadsNear(roads) {
+  const size = 64, cells = new Map(), key = (i, j) => i * 4096 + j;
+  for (const road of roads) for (let k = 1; k < road.pts.length; k++) {
+    const [a, b] = [road.pts[k - 1], road.pts[k]], pad = road.w / 2;
+    for (let i = Math.floor((Math.min(a[0], b[0]) - pad) / size); i <= Math.floor((Math.max(a[0], b[0]) + pad) / size); i++)
+      for (let j = Math.floor((Math.min(a[1], b[1]) - pad) / size); j <= Math.floor((Math.max(a[1], b[1]) + pad) / size); j++) {
+        const cell = cells.get(key(i, j));
+        if (cell) cell.add(road); else cells.set(key(i, j), new Set([road]));
+      }
+  }
+  return (x, z, radius) => {
+    for (let i = Math.floor((x - radius) / size); i <= Math.floor((x + radius) / size); i++)
+      for (let j = Math.floor((z - radius) / size); j <= Math.floor((z + radius) / size); j++)
+        for (const road of cells.get(key(i, j)) ?? []) if (nearLine(road.pts, x, z, road.w / 2 + radius)) return true;
+    return false;
+  };
 }
 export const inRiver = (x, z, pad = 0) => nearLine(RIVER, x, z, RIVER_W / 2 + pad);
 export const onLand = (x, z, pad = 0) => z > coastZ(x) + pad && !inRiver(x, z, pad);
@@ -442,9 +463,9 @@ export function buildLots(majors, clear = [], { quality = 'high', seed = 21, roa
 }
 
 // ---------- 连续道路与独立架空桥面（一次绘制） ----------
-export function roadMesh(roads, { quality = 'high' } = {}) {
-  const { geometry, texture, info } = buildRoadSurface(roads, {
-    low: quality === 'low',
+export function roadMesh(roads, { quality = 'high', aside } = {}) {
+  const { geometry, texture, ready, info } = buildRoadSurface(roads, {
+    aside, low: quality === 'low',
     bakedCrossing(road) {
       if (!isMarketTrafficRoad(road)) return undefined;
       const { fraction } = marketCrossing(road);
@@ -549,7 +570,7 @@ export function roadMesh(roads, { quality = 'high' } = {}) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'city-road-surface';
   mesh.frustumCulled = false;
-  return { mesh, info };
+  return { mesh, info, ready };
 }
 
 /** 路灯光点：按道路等级区分颜色、亮度和间距（主干道钠灯橙、密；小街冷白 LED、稀） */

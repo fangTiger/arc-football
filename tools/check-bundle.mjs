@@ -274,11 +274,13 @@ assert.ok(!mapFiles.includes(manifest[streets].file) && !initial.includes(manife
 // 人物素材读取拆成与室内共用的分块，分开压缩多出约 0.5 kB，调到 42.3 kB
 // 城区外楼面的窗内与店内纵深、窗框线脚和中心区接入，实测约 1.8 kB
 const streetDepthBudget = 2_100;
+// 贴图后台解码与街区地面图后补：代码多 0.4 kB，进漫游前少下约 2.5 MB
+const streetLaterMapsBudget = 500;
 // 外城：紧凑计划还原、城区切换与铺地拼接、分块零件和新车型约 1.8 kB，远楼夜窗约 2.7 kB
 const outerCityBudget = 5_100;
 // 远处楼墙复用俯瞰层的墙面代码（暗窗、窗台、壁柱），两个分块共用一个文件，各计一次，实测增加约 0.9 kB。
 const distantWallBudget = 1_000;
-budget('漫游街景分块', related(streets, [...initial, ...mapFiles, ...related(roaming)]), 42_300 + streetDepthBudget + outerCityBudget + distantWallBudget);
+budget('漫游街景分块', related(streets, [...initial, ...mapFiles, ...related(roaming)]), 42_300 + streetDepthBudget + outerCityBudget + distantWallBudget + streetLaterMapsBudget);
 
 // 真人球员、满座看台和写实草皮只在进入比赛场后下载。
 const match = 'src/render/match/index.js';
